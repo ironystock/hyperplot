@@ -71,7 +71,8 @@ github.com/ironystock/hyperplot   (module root: go.mod and docs only, Go ≥ 1.2
 │                        (-out DIR writes it as static files)
 ├── examples/recipes/    one Go pattern each: polling-ptag, sse-stream, filters-form,
 │                        select-drilldown, brush-zoom (live); static-page, sizing,
-│                        theming, sparkline-table, standalone-svg (static)
+│                        theming, sparkline-table, standalone-svg (static);
+│                        -now/-utc clocks, -out DIR on three static ones
 ├── examples/python/,    Level 3 servers in Python and Node, standard library only
 │   examples/node/       (not Go packages; see "Testing standards")
 ├── .github/             CI, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, GOVERNANCE
@@ -220,6 +221,37 @@ the client side: the core is over its size budget (see "Size budget").
   `examples/recipes/README.md` index them (`docs/examples_test.go` fails
   when one is missing), and `client/browser/examples.browser.mjs` opens
   every example in Chrome.
+- **Example clocks.** Every Go server that draws times (dashboard,
+  sensors, builds and the nine recipes other than standalone-svg) takes
+  one flag set: `-addr`, `-speed N` (in (0, 1000], default 1), `-now
+  TIME` and `-utc`. `-now` takes an RFC 3339 time (`time.RFC3339Nano`)
+  and starts the simulated clock there; it is an anchor, not a frozen
+  clock, so the clock runs on at `-speed` and polls and streams still
+  move. `-utc` draws times in UTC instead of `time.Local`, which Go on
+  Windows takes from the system whatever `TZ` says; there is no zone-name
+  flag, since `time.LoadLocation` needs tzdata that a Windows binary may
+  lack. A bad value exits with an error that names the flag. Each package
+  has the same two functions, `clock` (flags to clock and zone) and
+  `fastClock(wall, start, speed)`, inline in each recipe so a recipe stays
+  one file; tests check the parsing, the anchoring, and that `-utc` draws
+  the same page whatever offset `-now` is written in. SSE keeps one frame
+  per real second at any speed. The Python and Node servers take
+  `--speed` and `--now` with the same meaning (`data.fast_clock`,
+  `fastClock`) and refuse a `--now` without an offset or with a lowercase
+  `t` or `z`, which RFC 3339 allows but `time.RFC3339Nano` refuses, so one
+  value works on every server; they always draw UTC, so they have no
+  `--utc`. The help text of each flag is the same in every Go server. The gallery, standalone-svg and basic have
+  no clock.
+- **Recipe exports.** static-page, theming and sparkline-table take
+  `-out DIR` like the gallery: the page template uses relative asset URLs
+  (`static/…`, which the server resolves to `/static/…`), the export
+  writes the policy as a `<meta>` CSP without `frame-ancestors`, and
+  theming writes one page per scheme and palette (`index.html`,
+  `light.html`, `dark.html`, `brand.html`, `brand-light.html`,
+  `brand-dark.html`) whose links name each other's files, where the
+  server links with `?theme=` and `?palette=`. The snapshot pages drop
+  "Reload for the next minute". With `-now` and `-utc` an export is the
+  same bytes on every run, which each recipe's `TestExport` checks.
 - `examples/python/` and `examples/node/`: Level 3 servers on each
   language's standard library, with the same URLs, tested by `unittest`
   and `node --test` (see "Testing standards").
@@ -2156,9 +2188,12 @@ open" below.
   select and brush, the builds' brush and filters, and the Python and
   Node gestures are tested over HTTP only.
 - The recipes are longer than one pattern needs: the live recipes'
-  `main.go` files run 228 to 390 lines and the static ones 153 to 264,
-  mostly the deliberately repeated server setup and the comments at each
-  htmx attribute.
+  `main.go` files run 273 to 435 lines and the static ones 153 to 388,
+  mostly the deliberately repeated server setup (now with the clock
+  flags' two functions) and the comments at each htmx attribute.
+- The recipes' clock is real time by default, so `examples.browser.mjs`
+  starts them without `-speed`; polling-ptag waits up to 25 s for its
+  data to move.
 - The Python and Node renderers draw no dots on a linear x axis, so the
   checker skips the `scatter-xy` fixture for them.
 - The Node example's zoom URL (`HX-Push-Url: /?from=…&to=…`) drops the

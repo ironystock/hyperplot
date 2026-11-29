@@ -5,6 +5,12 @@
 //	go run ./examples/builds              # http://localhost:8080
 //	go run ./examples/builds -addr :9000
 //	go run ./examples/builds -speed 60    # builds finish 60x faster
+//	go run ./examples/builds -now 2026-03-04T15:00:00Z -utc
+//
+// -now starts the simulated clock at that instant and -utc draws times in
+// UTC, so a recording looks the same on any machine. -now anchors the
+// clock rather than freezing it: it runs on from there at -speed, so
+// builds keep finishing.
 //
 // It is analytical rather than streaming: nothing is pushed, and the
 // charts change only when a build finishes. That makes it a good fit for
@@ -33,6 +39,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"log"
 	"net"
 	"net/http"
@@ -44,29 +51,31 @@ import (
 
 func main() {
 	addr := flag.String("addr", "localhost:8080", "address to listen on")
-	speed := flag.Float64("speed", 1, "how many times faster than real time the simulated clock runs, so builds finish sooner")
+	speed := flag.Float64("speed", 1, "how many times faster than real time the clock runs, in (0, 1000]")
+	start := flag.String("now", "", "start the clock at this RFC 3339 time; it keeps running from there (default: the real time)")
+	utc := flag.Bool("utc", false, "render times in UTC instead of the local time zone")
 	flag.Parse()
 	logger := log.New(os.Stderr, "builds: ", log.LstdFlags)
-	if !(*speed > 0 && *speed <= 1000) {
-		logger.Fatalf("-speed %v: want a number in (0, 1000]", *speed)
+	now, loc, err := clock(time.Now, *start, *speed, *utc)
+	if err != nil {
+		logger.Fatal(err)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := run(ctx, *addr, *speed, logger); err != nil {
+	if err := run(ctx, *addr, now, loc, logger); err != nil {
 		logger.Fatal(err)
 	}
 }
 
 // run serves the page on addr until ctx is canceled, then shuts down
-// gracefully. The simulated clock runs speed times faster than real time.
-func run(ctx context.Context, addr string, speed float64, logger *log.Logger) error {
+// gracefully. now is the simulated clock and loc the time zone the charts
+// are drawn in.
+func run(ctx context.Context, addr string, now func() time.Time, loc *time.Location, logger *log.Logger) error {
 	s, err := newServer(logger)
 	if err != nil {
 		return err
 	}
-	if speed != 1 {
-		s.now = fastClock(time.Now, speed)
-	}
+	s.now, s.loc = now, loc
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err
@@ -107,12 +116,39 @@ func newHTTPServer(ctx context.Context, h http.Handler, logger *log.Logger) *htt
 	}
 }
 
-// fastClock returns a clock that starts at now() and runs speed times
-// faster than it.
-func fastClock(now func() time.Time, speed float64) func() time.Time {
-	start := now()
+// clock turns the -now, -speed and -utc flags into the server's clock and
+// time zone. The clock starts at start, an RFC 3339 time (the wall time
+// when start is empty), and runs speed times faster than wall: -now anchors
+// time, it does not freeze it. Times are drawn in UTC with utc, else in the
+// local zone.
+func clock(wall func() time.Time, start string, speed float64, utc bool) (func() time.Time, *time.Location, error) {
+	if !(speed > 0 && speed <= 1000) {
+		return nil, nil, fmt.Errorf("-speed %v: want a number in (0, 1000]", speed)
+	}
+	loc := time.Local
+	if utc {
+		loc = time.UTC
+	}
+	if start == "" && speed == 1 {
+		return wall, loc, nil // no -now or -speed: the real clock
+	}
+	from := wall()
+	if start != "" {
+		t, err := time.Parse(time.RFC3339Nano, start)
+		if err != nil {
+			return nil, nil, fmt.Errorf("-now %q: want an RFC 3339 time such as 2026-03-03T14:00:00Z", start)
+		}
+		from = t
+	}
+	return fastClock(wall, from, speed), loc, nil
+}
+
+// fastClock returns a clock that reads start now and then runs speed times
+// faster than wall.
+func fastClock(wall func() time.Time, start time.Time, speed float64) func() time.Time {
+	t0 := wall()
 	return func() time.Time {
-		return start.Add(time.Duration(float64(now().Sub(start)) * speed))
+		return start.Add(time.Duration(float64(wall().Sub(t0)) * speed))
 	}
 }
 

@@ -45,9 +45,9 @@ servers read and write `hp` (classes, `data-hp*`, ids, parameters).
 | `internal/textwidth/` | text width estimation (Helvetica/Arial advances) |
 | `examples/dashboard/` | runnable live demo (`make demo`); also the end-to-end test of `plot`, `hx` and `client` |
 | `examples/basic/` | the README quick start; identical apart from its package comment (`docs/quickstart_test.go` checks) |
-| `examples/sensors/`, `examples/builds/` | two more live Go demos, shaped like the dashboard (`-addr`, `-speed`, `main_test.go`) |
+| `examples/sensors/`, `examples/builds/` | two more live Go demos, shaped like the dashboard (`-addr`, `-speed`, `-now`, `-utc`, `main_test.go`) |
 | `examples/gallery/` | every mark and variant beside the Go code that drew it (`charts.go`, embedded and parsed at startup); `-out DIR` writes static files |
-| `examples/recipes/` | ten one-file Go recipes: live (polling-ptag, sse-stream, filters-form, select-drilldown, brush-zoom) and static (static-page, sizing, theming, sparkline-table, standalone-svg); the static ones' `preview/` SVGs are rewritten by `make golden`; `README.md` indexes them |
+| `examples/recipes/` | ten one-file Go recipes: live (polling-ptag, sse-stream, filters-form, select-drilldown, brush-zoom) and static (static-page, sizing, theming, sparkline-table, standalone-svg); the static ones' `preview/` SVGs are rewritten by `make golden`; the nine servers take the dashboard's clock flags (`-addr`, `-speed`, `-now`, `-utc`), and static-page, theming and sparkline-table also `-out DIR`; `README.md` indexes them |
 | `examples/python/`, `examples/node/` | Level 3 servers on Python's and Node's standard libraries (no dependencies, no `package.json`); not Go packages, so `make py` / `make nodeex` test them |
 | `examples/README.md` | the index of every example (`docs/examples_test.go` fails when one is missing) |
 | `spec/hpcheck/` | the language-neutral conformance checker (one standard-library Python file, `test_hpcheck.py`, `targets/dashboard.json`); run by `make conformance` |

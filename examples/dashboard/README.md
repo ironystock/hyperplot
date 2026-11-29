@@ -7,10 +7,15 @@ kept live by htmx 4. It is the project's showcase and its integration test.
 go run ./examples/dashboard              # http://localhost:8080
 go run ./examples/dashboard -addr :9000
 go run ./examples/dashboard -speed 5     # simulated time runs 5x faster
+go run ./examples/dashboard -now 2026-03-03T14:00:00Z -utc   # a fixed start, times in UTC
 ```
 
 `-speed` makes the sliding windows move sooner, which helps when watching
 the slide and is what the real-browser tests in `client/browser/` use.
+`-now` starts the simulated clock at an RFC 3339 instant and `-utc` draws
+times in UTC instead of the local zone, so a recording or screenshot looks
+the same on any machine. `-now` anchors the clock rather than freezing it:
+it keeps running from there, at `-speed`, so the charts stay live.
 
 The server uses only the Go standard library. The page loads htmx 4.0.2 and
 its `hx-sse` and `hx-ptag` extensions from jsDelivr (pinned, with Subresource

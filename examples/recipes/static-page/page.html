@@ -4,21 +4,29 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
+{{- /* The static export (-out) has no server to send a CSP header, so it
+       carries the policy here. The server sends the header instead. */}}
+{{- with .Policy}}
+<meta http-equiv="Content-Security-Policy" content="{{.}}">
+{{- end}}
 <title>Static charts · hyperplot recipe</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="/static/hx-plot.css">
-<link rel="stylesheet" href="/static/app.css">
+{{- /* Relative URLs, so the exported files work from any path, or from
+       disk. On the server, static/ resolves to /static/. */}}
+<link rel="stylesheet" href="static/hx-plot.css">
+<link rel="stylesheet" href="static/app.css">
 <!-- No htmx on this page (and so no htmx-config meta): hx-plot.js alone.
      When it runs and finds no htmx, it starts in standalone mode
      (spec/spec.md §6.10) and enhances every inline chart. defer is fine:
      nothing else waits for it. -->
-<script defer src="/static/hx-plot.js"></script>
+<script defer src="static/hx-plot.js"></script>
 </head>
 <body>
 <main>
   <h1>Static charts</h1>
-  <p class="lede">Rendered once by the server, with no htmx on the page. Hover a chart, or press Tab to focus it and read it with the arrow keys. Reload for the next minute.</p>
-  {{- range .}}
+  {{- /* Only the server draws the next minute; the export is a snapshot. */}}
+  <p class="lede">Rendered once by the server, with no htmx on the page. Hover a chart, or press Tab to focus it and read it with the arrow keys.{{if not .Snapshot}} Reload for the next minute.{{end}}</p>
+  {{- range .Figures}}
   <section aria-labelledby="{{.ID}}-heading">
     <h2 id="{{.ID}}-heading">{{.Title}}</h2>
     {{.SVG}}

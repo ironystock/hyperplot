@@ -74,10 +74,13 @@ function round1(v) {
 // ---- The clock ----------------------------------------------------------------
 
 /**
- * fastClock returns a clock that starts at now() and runs speed times
- * faster, so --speed 10 shows a minute of data in six seconds.
+ * fastClock returns a clock that starts at start (epoch ms; default now())
+ * and runs speed times faster than now, so --speed 10 shows a minute of
+ * data in six seconds. --now sets start: it anchors the clock, it does not
+ * freeze it.
  */
-export function fastClock(now, speed) {
-  const start = now()
-  return () => start + (now() - start) * speed
+export function fastClock(now, speed, start) {
+  const t0 = now()
+  const first = start ?? t0
+  return () => first + (now() - t0) * speed
 }

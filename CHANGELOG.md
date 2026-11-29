@@ -199,6 +199,20 @@ Go library as its reference server ([ADR 0005](docs/adr/0005-htmx-community-firs
   timeout and middleware errors, which htmx 4 swaps and `hx-ptag` then pins
   in place), `Vary` for URLs that serve a page or a fragment, and autosized
   charts in a filtered area. Package `scale` has runnable examples.
+- Repeatable clocks for the example servers. Every Go server that draws
+  times (the dashboard, sensors, builds and nine recipes) takes the same
+  `-addr`, `-speed`, `-now TIME` and `-utc` flags, and the Python and Node
+  servers take `--now` beside `--speed` (they already draw UTC). `-now`
+  starts the simulated clock at an RFC 3339 instant and anchors it rather
+  than freezing it: the clock keeps running at `-speed`, so polls and
+  streams still move. `-utc` draws times in UTC instead of the local zone,
+  which Go on Windows reads from the system whatever `TZ` says, so a
+  recording looks the same on any machine.
+- `-out DIR` for the static-page, theming and sparkline-table recipes:
+  each writes its pages and the assets they load as static files, with
+  relative URLs and a `<meta>` CSP, the way the gallery's `-out` does
+  (theming writes one page per scheme and palette). With `-now` and `-utc`
+  an export is the same bytes on every run.
 
 ### Changed
 

@@ -53,8 +53,11 @@ def window_total(region: str, start: int) -> int:
     return sum(requests_per_minute(region, m) for m in range(first, first + WINDOW // 60))
 
 
-def fast_clock(speed: float, real: Callable[[], float] = time.time) -> Callable[[], float]:
-    """A clock in epoch seconds that starts at real() and runs speed times
-    faster than it, so windows slide sooner when you are watching."""
-    start = real()
-    return lambda: start + (real() - start) * speed
+def fast_clock(speed: float, real: Callable[[], float] = time.time,
+               start: float | None = None) -> Callable[[], float]:
+    """A clock in epoch seconds that starts at start (default: real()) and
+    runs speed times faster than real, so windows slide sooner when you are
+    watching. --now sets start: it anchors the clock, it does not freeze it."""
+    t0 = real()
+    first = t0 if start is None else start
+    return lambda: first + (real() - t0) * speed

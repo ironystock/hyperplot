@@ -10,7 +10,16 @@ and latency over the last 30 minutes, and no JavaScript at all.
 ```sh
 go run ./examples/recipes/sparkline-table            # http://localhost:8080
 go run ./examples/recipes/sparkline-table -addr :9000
+go run ./examples/recipes/sparkline-table -now 2026-03-03T14:00:00Z -utc   # a fixed start, times in UTC
+go run ./examples/recipes/sparkline-table -out out/sparkline-table -now 2026-03-03T14:00:00Z -utc   # static files, the same bytes every run
 ```
+
+`-now` starts the clock at that instant and keeps it running (at `-speed`,
+default 1); `-utc` draws times in UTC instead of the local zone. The
+[recipes index](../README.md#run) lists the flags every recipe takes.
+
+`-out DIR` writes the page as `index.html`, with its two stylesheets under
+`static/`, and exits. The export runs no script either.
 
 ## What to look at
 
@@ -37,6 +46,7 @@ go run ./examples/recipes/sparkline-table -addr :9000
 | `.spark .hp-spark { display: block }` drops the baseline gap | `app.css` |
 | `plot.Stylesheet()` colors the sparklines; nothing else is loaded | `main.go`: `routes` |
 | `scale.FormatNumber` for the figures, with thousands separators | `main.go`: `buildRows` |
+| `-out`: `index.html` with a `<meta>` CSP, and the stylesheets | `main.go`: `export` |
 
 ## How it works
 

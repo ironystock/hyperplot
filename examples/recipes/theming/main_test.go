@@ -6,7 +6,11 @@ import (
 	"encoding/xml"
 	"errors"
 	"flag"
+	"html"
 	"io"
+	"io/fs"
+	"maps"
+	"math"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -17,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ironystock/hyperplot/client"
 	"github.com/ironystock/hyperplot/plot"
 )
 
@@ -38,11 +43,11 @@ func TestPage(t *testing.T) {
 		target, html, stylesheet string
 		current                  []string // labels of the links marked current
 	}{
-		{"/", `<html lang="en">`, "/static/hx-plot.css", []string{"System", "Default"}},
-		{"/?theme=dark&palette=brand", `<html lang="en" data-theme="dark">`, "/static/brand.css", []string{"Dark", "Brand"}},
-		{"/?theme=light", `<html lang="en" data-theme="light">`, "/static/hx-plot.css", []string{"Light", "Default"}},
+		{"/", `<html lang="en">`, "static/hx-plot.css", []string{"System", "Default"}},
+		{"/?theme=dark&palette=brand", `<html lang="en" data-theme="dark">`, "static/brand.css", []string{"Dark", "Brand"}},
+		{"/?theme=light", `<html lang="en" data-theme="light">`, "static/hx-plot.css", []string{"Light", "Default"}},
 		// Untrusted values fall back to the defaults and are never echoed.
-		{`/?theme="><script>x</script>&palette=../../etc`, `<html lang="en">`, "/static/hx-plot.css", []string{"System", "Default"}},
+		{`/?theme="><script>x</script>&palette=../../etc`, `<html lang="en">`, "static/hx-plot.css", []string{"System", "Default"}},
 	}
 	for _, tt := range tests {
 		w := get(t, h, tt.target)
@@ -231,4 +236,163 @@ func wellFormed(s string) error {
 			return err
 		}
 	}
+}
+
+// TestClock checks the -now, -speed and -utc flags: -now anchors the clock,
+// which keeps running at -speed, and bad values name their flag.
+func TestClock(t *testing.T) {
+	wall := epoch
+	tick := func() time.Time { return wall }
+	for _, tt := range []struct {
+		start string
+		speed float64
+		utc   bool
+		want  time.Time      // the clock 2 s of wall time later
+		loc   *time.Location // nil: an error that names the flag in bad
+		bad   string
+	}{
+		{"", 1, false, epoch.Add(2 * time.Second), time.Local, ""},
+		{"", 5, true, epoch.Add(10 * time.Second), time.UTC, ""},
+		{"2026-03-03T09:00:00Z", 1, true, time.Date(2026, 3, 3, 9, 0, 2, 0, time.UTC), time.UTC, ""},
+		{"2026-03-03T09:00:00.5+01:00", 30, false, time.Date(2026, 3, 3, 8, 1, 0, 5e8, time.UTC), time.Local, ""},
+		{"2026-03-03T09:00:00", 1, false, time.Time{}, nil, "-now"}, // no zone
+		{"yesterday", 1, false, time.Time{}, nil, "-now"},
+		{"", 0, false, time.Time{}, nil, "-speed"},
+		{"", -1, false, time.Time{}, nil, "-speed"},
+		{"", 1001, false, time.Time{}, nil, "-speed"},
+		{"", math.NaN(), false, time.Time{}, nil, "-speed"},
+	} {
+		wall = epoch
+		now, loc, err := clock(tick, tt.start, tt.speed, tt.utc)
+		if tt.loc == nil {
+			if err == nil || !strings.HasPrefix(err.Error(), tt.bad+" ") {
+				t.Errorf("clock(%q, %v): error %v, want one naming %s", tt.start, tt.speed, err, tt.bad)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("clock(%q, %v): %v", tt.start, tt.speed, err)
+			continue
+		}
+		wall = epoch.Add(2 * time.Second)
+		if got := now(); !got.Equal(tt.want) || loc != tt.loc {
+			t.Errorf("clock(%q, %v, %v) = %v in %v, want %v in %v", tt.start, tt.speed, tt.utc, got, loc, tt.want, tt.loc)
+		}
+	}
+}
+
+// TestUTCFlag checks that -utc draws the same page whatever zone -now is
+// written in.
+func TestUTCFlag(t *testing.T) {
+	page := func(start string) string {
+		now, loc, err := clock(func() time.Time { return epoch }, start, 1, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := httptest.NewRecorder()
+		newServer(now, loc).routes().ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil))
+		return w.Body.String()
+	}
+	want := page(epoch.Format(time.RFC3339))
+	for _, zone := range []*time.Location{time.FixedZone("", 9*3600), time.FixedZone("", -5*3600)} {
+		if start := epoch.In(zone).Format(time.RFC3339); page(start) != want {
+			t.Errorf("-now %s -utc: the page differs from the one at %v", start, epoch)
+		}
+	}
+}
+
+// TestExport checks the -out files: a page per theme and palette whose
+// links name each other's files, relative URLs only, the CSP as a <meta>,
+// the assets byte for byte, the same bytes from two runs with the same
+// -now and -utc, and other bytes an hour later.
+func TestExport(t *testing.T) {
+	files := exportFiles(t, "2026-03-03T14:30:00Z") // mid-hour, so a run cannot straddle one
+	assets := map[string]string{
+		"static/hx-plot.js":  string(client.JS()),
+		"static/hx-plot.css": plot.Stylesheet(),
+		"static/brand.css":   brandTheme().CSS(),
+		"static/app.css":     appCSS,
+	}
+	for name, want := range assets {
+		if files[name] != want {
+			t.Errorf("%s differs from what the server serves", name)
+		}
+	}
+	pages := []struct {
+		file, html, stylesheet string
+		current                []string // labels of the links marked current
+	}{
+		{"index.html", `<html lang="en">`, "static/hx-plot.css", []string{"System", "Default"}},
+		{"light.html", `<html lang="en" data-theme="light">`, "static/hx-plot.css", []string{"Light", "Default"}},
+		{"dark.html", `<html lang="en" data-theme="dark">`, "static/hx-plot.css", []string{"Dark", "Default"}},
+		{"brand.html", `<html lang="en">`, "static/brand.css", []string{"System", "Brand"}},
+		{"brand-light.html", `<html lang="en" data-theme="light">`, "static/brand.css", []string{"Light", "Brand"}},
+		{"brand-dark.html", `<html lang="en" data-theme="dark">`, "static/brand.css", []string{"Dark", "Brand"}},
+	}
+	if len(files) != len(assets)+len(pages) {
+		t.Errorf("wrote %d files, want %d pages and %d assets", len(files), len(pages), len(assets))
+	}
+	href := regexp.MustCompile(`\s(?:href|src)="([^"#][^"]*)"`)
+	for _, p := range pages {
+		body := files[p.file]
+		checkMarkup(t, body, 2)
+		for _, want := range []string{
+			p.html, `<link rel="stylesheet" href="` + p.stylesheet + `">`,
+			`<meta http-equiv="Content-Security-Policy" content="` + html.EscapeString(exportPolicy) + `">`,
+			`2026-03-03T14:00:00Z`, // the hour -now names, in UTC
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s lacks %s", p.file, want)
+			}
+		}
+		for _, label := range p.current {
+			if !regexp.MustCompile(`aria-current="true">` + label + `<`).MatchString(body) {
+				t.Errorf("%s: %s is not marked current", p.file, label)
+			}
+		}
+		// Every link and asset is a file of the export.
+		for _, m := range href.FindAllStringSubmatch(body, -1) {
+			if _, ok := files[m[1]]; !ok && m[1] != "data:," {
+				t.Errorf("%s links to %s, which the export lacks", p.file, m[1])
+			}
+		}
+	}
+	if again := exportFiles(t, "2026-03-03T14:30:00Z"); !maps.Equal(files, again) {
+		t.Error("two exports with the same -now differ")
+	}
+	// The charts end at the last whole hour, so an hour later moves them.
+	if later := exportFiles(t, "2026-03-03T15:30:00Z"); later["index.html"] == files["index.html"] {
+		t.Error("an export an hour later is the same")
+	}
+}
+
+// exportFiles runs the export with -now start and -utc into a new
+// directory and returns its files by slash-separated path.
+func exportFiles(t *testing.T, start string) map[string]string {
+	t.Helper()
+	now, loc, err := clock(time.Now, start, 1, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := export(dir, newServer(now, loc)); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{}
+	err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(dir, path)
+		files[filepath.ToSlash(rel)] = string(b)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
 }

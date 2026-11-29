@@ -11,9 +11,13 @@ hx-plot.
 go run ./examples/sensors              # http://localhost:8080
 go run ./examples/sensors -speed 30    # simulated time 30x faster: minutes close every 2 s
 go run ./examples/sensors -addr :9000
+go run ./examples/sensors -now 2026-03-03T14:00:00Z -utc   # a fixed start, times in UTC
 ```
 
-`-speed` takes a number in (0, 1000]. The page loads htmx 4.0.2 and its
+`-speed` takes a number in (0, 1000]. `-now` starts the simulated clock at
+an RFC 3339 instant and `-utc` draws times in UTC instead of the local
+zone, so a recording looks the same on any machine; `-now` anchors the
+clock rather than freezing it, so it keeps running at `-speed`. The page loads htmx 4.0.2 and its
 `hx-sse` and `hx-ptag` extensions from a CDN, so the browser needs network
 access; the server serves `hx-plot.js`, `hx-plot-brush.js` and
 `hx-plot.css` itself, from this module.

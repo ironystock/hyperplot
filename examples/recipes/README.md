@@ -40,10 +40,35 @@ smallest of all: one bar chart from `net/http`.
 ## Run
 
 Run a recipe from the repository root. Every one but standalone-svg serves
-http://localhost:8080 and takes `-addr` to change it:
+http://localhost:8080 and takes the same flags:
 
 ```sh
 go run ./examples/recipes/polling-ptag -addr :9000
+go run ./examples/recipes/polling-ptag -now 2026-03-03T14:00:00Z -utc -speed 5
+```
+
+| Flag | Does |
+|---|---|
+| `-addr` | the address to listen on (default `localhost:8080`) |
+| `-speed N` | runs the clock N times faster than real time, N in (0, 1000] (default 1) |
+| `-now TIME` | starts the clock at TIME, an RFC 3339 instant with an uppercase `T` and `Z` (default: the real time) |
+| `-utc` | draws times in UTC instead of the local time zone |
+
+`-now` anchors the clock rather than freezing it: it keeps running from
+TIME at `-speed`, so the live recipes still poll and stream new data.
+With `-now` and `-utc` a recording looks the same on any machine (Go on
+Windows takes the local zone from the system and ignores `TZ`). Each
+recipe carries the two small functions that read these flags, `clock`
+and `fastClock`, in its own `main.go`.
+
+static-page, theming and sparkline-table also take `-out DIR`: they write
+their pages and the assets those load as static files, with relative URLs
+and the policy in a `<meta>` tag, and exit. theming writes one page per
+scheme and palette, linked by file name. With `-now` and `-utc` the files
+are the same bytes on every run:
+
+```sh
+go run ./examples/recipes/theming -out out/theming -now 2026-03-03T14:00:00Z -utc
 ```
 
 standalone-svg writes files and exits: to `-out DIR`, or, when `-out` is
