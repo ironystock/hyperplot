@@ -2051,14 +2051,19 @@ open" below.
 
 **Releasing**
 
-- Tag the first module version (`v0.1.0`) so the API reference appears on
-  pkg.go.dev; the README links to it already.
+- Tag the first module version, `v0.2.0` (not tagged yet), so the API
+  reference appears on pkg.go.dev; the README links to it already. The
+  maintainer chose 0.2.0 so that the Go module and the extension
+  (`htmx-ext-plot` 0.2.0) share their first release number; there is no
+  `v0.1.0` (the unpublished v0 client was `hyperplot.js` 0.1.0).
 - Get the core `hx-plot.js` back under its size budget (see "Size
   budget"), then add terser as an exact-version devDependency in
   `client/package.json`, a `make size` target and a size step in the CI
   client job (`npm ci && npm run size`), as the maintainer approved.
 - Publish `client/` to npm as `htmx-ext-plot`, then add SRI hashes to the
-  pinned jsDelivr URLs in `client/README.md`. The maintainer kept the name
+  pinned jsDelivr URLs in `client/README.md` and remove the notes there,
+  in the examples and in `README.md` that say the package is not
+  published yet. The maintainer kept the name
   (2026-11-26) after weighing the fallback `htmx-ext-hyperplot` and the
   soft collision with `c-cube/hx-plot`, an inactive, unlicensed htmx 2
   Vega-Lite extension that also registers `plot` (ADR 0005); check that the
