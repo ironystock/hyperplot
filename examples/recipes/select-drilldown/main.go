@@ -2,6 +2,7 @@
 //
 //	go run ./examples/recipes/select-drilldown            # http://localhost:8080
 //	go run ./examples/recipes/select-drilldown -addr :9000
+//	go run ./examples/recipes/select-drilldown -now 2026-03-03T14:00:00Z -utc   # clock starts there, keeps running; UTC times
 //
 // The pattern (docs/htmx.md, "Pattern 5: drill-down on select", and
 // spec/spec.md §5.2, §5.5): a click on a bar, or Enter on a focused one,
@@ -19,6 +20,7 @@ import (
 	"context"
 	_ "embed"
 	"flag"
+	"fmt"
 	"hash/fnv"
 	"html/template"
 	"io"
@@ -264,12 +266,52 @@ func securityHeaders(next http.Handler) http.Handler {
 
 func main() {
 	addr := flag.String("addr", "localhost:8080", "address to listen on")
+	speed := flag.Float64("speed", 1, "how many times faster than real time the clock runs, in (0, 1000]")
+	start := flag.String("now", "", "start the clock at this RFC 3339 time; it keeps running from there (default: the real time)")
+	utc := flag.Bool("utc", false, "render times in UTC instead of the local time zone")
 	flag.Parse()
+	now, loc, err := clock(time.Now, *start, *speed, *utc)
+	if err != nil {
+		log.Fatal(err)
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	err := run(ctx, *addr, newServer(time.Now, time.Local).routes())
+	err = run(ctx, *addr, newServer(now, loc).routes())
 	stop()
 	if err != nil {
 		log.Fatal(err)
+	}
+}
+
+// clock turns the -now, -speed and -utc flags into the server's clock and
+// time zone. The clock starts at start, an RFC 3339 time (the wall time
+// when start is empty), and runs speed times faster than wall: -now anchors
+// time, it does not freeze it. Times are drawn in UTC with utc, else in the
+// local zone. examples/dashboard has the same two functions.
+func clock(wall func() time.Time, start string, speed float64, utc bool) (func() time.Time, *time.Location, error) {
+	if !(speed > 0 && speed <= 1000) {
+		return nil, nil, fmt.Errorf("-speed %v: want a number in (0, 1000]", speed)
+	}
+	from := wall()
+	if start != "" {
+		t, err := time.Parse(time.RFC3339Nano, start)
+		if err != nil {
+			return nil, nil, fmt.Errorf("-now %q: want an RFC 3339 time such as 2026-03-03T14:00:00Z", start)
+		}
+		from = t
+	}
+	loc := time.Local
+	if utc {
+		loc = time.UTC
+	}
+	return fastClock(wall, from, speed), loc, nil
+}
+
+// fastClock returns a clock that reads start now and then runs speed times
+// faster than wall.
+func fastClock(wall func() time.Time, start time.Time, speed float64) func() time.Time {
+	t0 := wall()
+	return func() time.Time {
+		return start.Add(time.Duration(float64(wall().Sub(t0)) * speed))
 	}
 }
 
