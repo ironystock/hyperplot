@@ -255,8 +255,9 @@ budget").
   `frame-ancestors`, theming writes one page per scheme and palette
   (`index.html`, `light.html`, `dark.html`, `brand.html`,
   `brand-light.html`, `brand-dark.html`) and trace-theme one per scheme
-  (`index.html`, `light.html`, `dark.html`), whose links name each other's
-  files, where the server links with `?theme=` and `?palette=`. The snapshot pages drop
+  (`index.html`, `light.html`, `dark.html`); the exported pages' links name
+  each other's files, where the server links with `?theme=` (and theming
+  also `?palette=`). The snapshot pages drop
   "Reload for the next minute". With `-now` and `-utc` an export is the
   same bytes on every run, which each recipe's `TestExport` checks.
 - `examples/python/` and `examples/node/`: Level 3 servers on each
@@ -2161,6 +2162,12 @@ open" below.
 
 **Charts**
 
+- The focus ring under `TraceTheme()` on paper is gold: `Theme.CSS()`
+  writes `.hp:focus-visible { outline: 2px solid var(--hp-series-1) }`,
+  and slot 1 is `#a88d00` in light, while [docs/brand](brand/README.md)
+  says focus on light grounds uses ink, not gold. Found by the trace-theme
+  recipe; to decide between a per-theme focus color and a clarification
+  in the brand doc.
 - Horizontal bars. `Bar` draws vertical columns only.
 - Bars on a time or numeric x axis (histograms, time-bucketed counts).
   `Bar.X` is `Categories` only today.

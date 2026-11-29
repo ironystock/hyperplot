@@ -117,7 +117,8 @@ writes the same bytes on every run, on any machine.
 - The page loads htmx 4.0.2 and only the extensions it uses (`hx-sse`,
   `hx-ptag`) from pinned jsDelivr URLs with Subresource Integrity, without
   `defer`, then `hx-plot.js` with `defer`
-  ([setup](../docs/htmx.md#scripts-and-stylesheet)). The browser needs
+  ([setup](../docs/htmx.md#scripts-and-stylesheet)), and any script of
+  its own (errors-noswap's `status.js`) from its own origin. The browser needs
   network access for htmx. The gallery and the static-page, theming,
   trace-theme and sparkline-table recipes load no htmx at all.
 - Every page a server sends comes with a strict Content Security Policy,
