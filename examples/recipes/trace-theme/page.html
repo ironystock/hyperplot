@@ -1,0 +1,44 @@
+<!doctype html>
+{{- /* data-theme pins the palette: "light" or "dark". Without it the
+       stylesheet follows prefers-color-scheme. Only these two values ever
+       reach the attribute; the server drops anything else. */}}
+<html lang="en"{{with .Theme}} data-theme="{{.}}"{{end}}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+{{- /* The static export (-out) has no server to send a CSP header, so it
+       carries the policy here. The server sends the header instead. */}}
+{{- with .Policy}}
+<meta http-equiv="Content-Security-Policy" content="{{.}}">
+{{- end}}
+<title>Trace theme · hyperplot recipe</title>
+<link rel="icon" href="data:,">
+<!-- The opt-in: trace.css is plot.TraceTheme().CSS(), served where other
+     pages serve plot.Stylesheet() as hx-plot.css. The charts' markup is
+     the same with either. -->
+{{- /* Relative URLs, so the exported files work from any path, or from
+       disk. On the server, static/ resolves to /static/. */}}
+<link rel="stylesheet" href="static/trace.css">
+<link rel="stylesheet" href="static/app.css">
+<!-- hx-plot.js without htmx (spec/spec.md §6.10): its tooltip, .hp-tip,
+     takes the same --hp-* tokens as the charts. -->
+<script defer src="static/hx-plot.js"></script>
+</head>
+<body>
+<main>
+  <h1>Trace theme</h1>
+  <p class="lede">hyperplot's own palette, a phosphor trace on an oscilloscope's dark glass, with a paper version for light pages. It is opt-in: this page serves <code>plot.TraceTheme().CSS()</code> instead of <code>plot.Stylesheet()</code>, and nothing else changes.</p>
+  <nav class="switches" aria-label="Color scheme"><span class="label">Scheme</span>
+    {{- range .Themes}} <a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}
+  </nav>
+  {{- range .Figures}}
+  <section aria-labelledby="{{.ID}}-heading">
+    <h2 id="{{.ID}}-heading">{{.Title}}</h2>
+    {{.SVG}}
+    <details><summary>View as table</summary>{{.Table}}</details>
+  </section>
+  {{- end}}
+</main>
+</body>
+</html>
