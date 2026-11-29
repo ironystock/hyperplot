@@ -932,7 +932,12 @@ facts verified against four.htmx.org:
   `logAll`, and dispatches a cancelable `CustomEvent` (on `document` when
   `elt` is detached); `hx-on::plot:select` is shorthand for
   `hx-on:htmx:plot:select`, and with a metaCharacter `hx-on--plot-select`
-  maps to `htmx-plot-select`, the name htmx dispatches; `hx-config` (HCON or
+  maps to `htmx-plot-select`, the name htmx dispatches (but `hx-on` code
+  is compiled with `new Function`, in `#executeJavaScript`, so it needs
+  `script-src 'unsafe-eval'` and does not run under the examples' strict
+  policy, where pages use `hx-trigger` or `addEventListener` in a script
+  file; htmx's `hx-csp` extension with `safeEval` is the nonce-based
+  alternative, untested here); `hx-config` (HCON or
   JSON, own attribute or `:inherited`) is merged into `ctx.request` when the
   request context is created, so `hx-config="plot.slide:false"` arrives as
   `ctx.request.plot.slide`, and SSE messages reuse the stream's context;
@@ -1126,7 +1131,9 @@ the 4.0.2 sources (`htmx.js`, `hx-sse.js`, `hx-ptag.js`):
   the bug research, reproduced by the browser tests). The dashboard loads
   htmx and its extensions without `defer`; `hx-plot.js` may keep it,
   because htmx then waits for `DOMContentLoaded`, which follows deferred
-  scripts.
+  scripts, and every example page defers `hx-plot.js` and its companions.
+  A companion loads after `hx-plot.js` and the same way (it does nothing
+  if it runs before the core); docs/htmx.md and client/README.md say so.
 - **Error pages the handler never wrote are swapped too** (a proxy's 502, the
   503 of `http.TimeoutHandler`, middleware 401/403, ServeMux 404/405), and
   `makeFragment` copies their `<title>` into `document.title`. hx-ptag then
@@ -1158,7 +1165,11 @@ by the rev 2 implementation.
 
 ### Size budget
 
-Measured with terser 5.36 (`-c -m`) and `gzip -9`, on 2026-11-26:
+Measured with terser 5.36 (`-c -m`) and `gzip -9` on 2026-11-26; the
+three "after the second review's fixes" rows were re-measured in UTF-8
+bytes on 2026-11-29. Gzip figures are bytes throughout; the older
+`hx-plot*` rows' source and minified figures are characters (see the note
+below the table):
 
 | Script | Source | Minified | Minified + gzip |
 |---|---|---|---|
@@ -1166,22 +1177,31 @@ Measured with terser 5.36 (`-c -m`) and `gzip -9`, on 2026-11-26:
 | `hyperplot.js` after the two bug fixes | | 12,394 | 5,547 |
 | `hx-plot.js` 0.2.0 | 40,413 | 14,823 | 6,488 |
 | `hx-plot.js` 0.2.0 after the review fixes | 44,567 | 15,899 | 6,866 |
-| `hx-plot.js` 0.2.0 after the second review's fixes | 53,010 | 18,316 | 7,797 |
+| `hx-plot.js` 0.2.0 after the second review's fixes | 53,042 | 18,318 | 7,797 |
 | `hx-plot-brush.js` 0.2.0 | 9,663 | 3,161 | 1,631 |
-| `hx-plot-brush.js` 0.2.0 after the second review's fixes | 10,682 | 3,360 | 1,735 |
+| `hx-plot-brush.js` 0.2.0 after the second review's fixes | 10,684 | 3,360 | 1,735 |
 | `hx-plot-tween.js` 0.2.0 | 4,717 | 1,674 | 923 |
-| `hx-plot-tween.js` 0.2.0 after the second review's fixes | 5,507 | 1,842 | 1,014 |
+| `hx-plot-tween.js` 0.2.0 after the second review's fixes | 5,514 | 1,842 | 1,014 |
 | htmx 4.0.2 `htmx.js` | | 37,541 | 13,414 |
 | htmx 4.0.2 `hx-sse.js` | 17,482 | 5,918 | 2,363 |
 | htmx 4.0.2 `hx-live.js` | 35,656 | 15,011 | 5,775 |
+
+Until 2026-11-29, `build.mjs` counted the source and minified figures with
+a string's `length`, in UTF-16 code units, while gzip was always counted
+in bytes. The scripts hold a few non-ASCII characters (`§`, `→`, `…`,
+mostly in comments; the minified core keeps one `–`), so the older
+`hx-plot*` rows' source and minified figures are characters, a few bytes
+under the byte counts; on 2026-11-26 the core read 53,010 and 18,316, the
+brush 10,682 and the tween 5,507. `build.mjs` now counts every figure in
+UTF-8 bytes, as served, and compares the budgets in bytes.
 
 **Outcome (rev 2 build).** The estimate below was low: the bug fixes alone
 took the v0 file to 12,394 bytes minified, and rev 2's start-up, container
 attributes, events, select, gesture parameters, `strings` and the companion
 hooks added about 2.4 KB more. As the overflow rule says, the brush moved
 to `hx-plot-brush.js`, and the tween is its own file; both companions are
-within their budgets. The core is **5,004 bytes minified and 2,165 gzipped
-over** (18,316 and 7,797 against 13,312 and 5,632). It was 1,511 and 856
+within their budgets. The core is **5,006 bytes minified and 2,165 gzipped
+over** (18,318 and 7,797 bytes against 13,312 and 5,632). It was 1,511 and 856
 over when first built; the review fixes added about 1,080 and 380, and the
 second review's fixes the rest: marks redrawn inside the swap, a deferred
 mode decision, records that survive task copies, settings validation,
@@ -1225,10 +1245,11 @@ its own `<script>` tag after `hx-plot.js` and found through
 vendoring, and save little at these sizes.
 
 **Enforcement.** `client/build.mjs` (Node built-ins only) backs two
-scripts: `npm run size` minifies and gzips the three files and fails over
-budget (the brush's budget is 4,096 bytes minified and 2,048 gzipped), and
-`npm run build` writes `hx-plot.min.js` and the companions' `.min.js` with
-source maps (run by `prepack`; the minified files are not committed).
+scripts: `npm run size` minifies and gzips the three files, counts each
+size in UTF-8 bytes, and fails over budget (the brush's budget is 4,096
+bytes minified and 2,048 gzipped), and `npm run build` writes
+`hx-plot.min.js` and the companions' `.min.js` with source maps (run by
+`prepack`; the minified files are not committed).
 The maintainer approved terser as an exact-version devDependency and a CI
 size check (2026-11-26); neither is in place yet. Today `build.mjs` runs
 `npx --yes terser@5.36.0`, a throwaway copy in npx's cache, or the command
@@ -1441,8 +1462,10 @@ while building:
   `htmx:plot:brush`. `client/package.json`: name `htmx-ext-plot`, version
   0.2.0 for the first release, `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
   `files` `hx-plot.js`, `hx-plot.min.js`, `hx-plot.min.js.map`,
-  `hx-plot.css`, `README.md`, `peerDependencies` `{"htmx.org": ">=4.0.0"}`
-  marked optional in `peerDependenciesMeta`, keywords including `htmx`,
+  `hx-plot.css`, `README.md`, `peerDependencies`
+  `{"htmx.org": ">=4.0.2 <5"}` (4.0.2 is the only release the tests run
+  against, and htmx 5 may change the extension API) marked optional in
+  `peerDependenciesMeta`, keywords including `htmx`,
   `htmx-extension`, `htmx-4`. `dom.test.mjs` keeps checking that the
   banner, the global and `package.json` agree.
 - **Start-up.** The script decides once: htmx mode when
@@ -2013,7 +2036,7 @@ open" below.
 
 **Rev 2: open**
 
-1. **Client size.** The core `hx-plot.js` is 5,004 bytes minified and
+1. **Client size.** The core `hx-plot.js` is 5,006 bytes minified and
    2,165 gzipped over the approved budget, so `npm run size` fails (see
    "Size budget" for the options). Once it passes: terser as an
    exact-version devDependency, `make size`, and a size step in the CI
@@ -2063,21 +2086,26 @@ open" below.
 
 **Releasing**
 
-- Tag the first module version (`v0.1.0`) so the API reference appears on
-  pkg.go.dev; the README links to it already.
+- Tag the first module version, `v0.2.0` (not tagged yet), so the API
+  reference appears on pkg.go.dev; the README links to it already. The
+  maintainer chose 0.2.0 so that the Go module and the extension
+  (`htmx-ext-plot` 0.2.0) share their first release number; there is no
+  `v0.1.0` (the unpublished v0 client was `hyperplot.js` 0.1.0).
 - Get the core `hx-plot.js` back under its size budget (see "Size
   budget"), then add terser as an exact-version devDependency in
   `client/package.json`, a `make size` target and a size step in the CI
   client job (`npm ci && npm run size`), as the maintainer approved.
 - Publish `client/` to npm as `htmx-ext-plot`, then add SRI hashes to the
-  pinned jsDelivr URLs in `client/README.md`. The maintainer kept the name
+  pinned jsDelivr URLs in `client/README.md` and remove the notes there,
+  in the examples and in `README.md` that say the package is not
+  published yet. The maintainer kept the name
   (2026-11-26) after weighing the fallback `htmx-ext-hyperplot` and the
   soft collision with `c-cube/hx-plot`, an inactive, unlicensed htmx 2
   Vega-Lite extension that also registers `plot` (ADR 0005); check that the
   name is still free just before publishing. A release bumps
   `package.json`, the banner and `globalThis.hyperplot.version` together
   (`dom.test.mjs` checks them) and moves the changelog's Unreleased section
-  under the version. ADR 0005 becomes `accepted` when it is merged.
+  under the version.
 - After publishing, open one pull request against `bigskysoftware/htmx`,
   base `four`, adding one bullet to `www/src/content/extensions/community.md`
   (ADR 0005, "Submission path").

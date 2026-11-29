@@ -79,7 +79,8 @@ MINUTE = 60
 
 # The files the page loads from /static/. hx-plot.js, its brush companion
 # and the reference stylesheet come from the repository's client/
-# directory; a real app installs htmx-ext-plot from npm or a CDN instead.
+# directory; a real app self-hosts copies, or, once htmx-ext-plot is
+# published (it is not yet), installs it from npm or a CDN instead.
 STATIC = {
     'hx-plot.js': (os.path.join(CLIENT, 'hx-plot.js'), 'text/javascript; charset=utf-8'),
     'hx-plot-brush.js': (os.path.join(CLIENT, 'hx-plot-brush.js'), 'text/javascript; charset=utf-8'),

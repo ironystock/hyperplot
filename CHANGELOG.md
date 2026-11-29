@@ -255,6 +255,9 @@ published.
   a 32-bit FNV-1a, which a chosen series name could make equal to another
   chart's id). Set `Chart.ID` whenever titles or series names come from
   users.
+- The `htmx-ext-plot` package's optional peer dependency on `htmx.org` is
+  `>=4.0.2 <5` (was `>=4.0.0`): 4.0.2 is the only release the tests run
+  against, and htmx 5 may change the extension API.
 
 ### Fixed
 
@@ -292,5 +295,20 @@ published.
   like a category, so its id follows the spec and `hp-series` matches it.
 - A fixed `Axis.Domain` beyond ±1e300 is rejected as "must be finite and
   within ±1e300" (it said "must be finite" of finite values).
+- The htmx guide and the client README said to load htmx "and the
+  extensions" without `defer`, though every example defers `hx-plot.js`.
+  They now say that htmx and htmx's own extensions (`hx-sse`, `hx-ptag`)
+  load without `defer`, and that `hx-plot.js` and its companions may load
+  with or without it, the companions after the core and the same way.
+- The docs recommended `hx-on::plot:select` without saying that htmx 4.0.2
+  compiles `hx-on` code with `new Function`, which the guide's strict
+  `script-src 'self'` policy blocks. They now point pages under that policy
+  to `hx-trigger="htmx:plot:select"` or `addEventListener` in a script
+  file, and the CSP section names `hx-on`.
+- `npm run size` counted source and minified sizes in UTF-16 code units,
+  which undercounts the scripts' non-ASCII characters; it now counts UTF-8
+  bytes, as served (the core reads 18,318 bytes minified, not 18,316).
+- The client README's jsDelivr URLs for `htmx-ext-plot` are marked as not
+  working until the package is published.
 
 [Unreleased]: https://github.com/ironystock/hyperplot/commits/main

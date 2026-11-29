@@ -21,13 +21,19 @@ another language writes.
 
 Load the extension after htmx. It registers itself as `plot`.
 
+**`htmx-ext-plot` is not published on npm yet**, so the two
+`htmx-ext-plot` jsDelivr URLs below do not work yet; they show what the
+tags will be once it is published. Until then, self-host the files (next
+paragraph).
+
 ```html
 <script src="https://cdn.jsdelivr.net/npm/htmx.org@4.0.2/dist/htmx.min.js"></script>
+<!-- Not published yet: these two URLs work once htmx-ext-plot is on npm. -->
 <script src="https://cdn.jsdelivr.net/npm/htmx-ext-plot@0.2.0/hx-plot.js"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/htmx-ext-plot@0.2.0/hx-plot.css">
 ```
 
-The package is not on npm yet; until it is, copy `hx-plot.js` (and the
+Until the package is on npm, copy `hx-plot.js` (and the
 stylesheet, `plot.Stylesheet()` in Go) into your static files. Go
 programs serve the copies embedded in the `client` package:
 
@@ -43,8 +49,14 @@ animates value changes in Safari, whose CSS cannot transition a path's `d`.
 
 If you restrict extensions with `htmx.config.extensions`, list `plot`:
 `<meta name="htmx-config" content='{"noSwap":[204,304,"4xx","5xx"],"extensions":"sse,ptag,plot"}'>`.
-Load htmx and its extensions without `defer` (a deferred htmx 4.0.2 can start
-before a deferred extension has loaded).
+Load htmx itself without `defer`, and htmx's own extensions (`hx-sse`,
+`hx-ptag`) after it, also without `defer`: a deferred htmx 4.0.2 can start
+before a deferred extension has loaded. `hx-plot.js` and its companions may
+load with `defer`, as every example in the repository does, or without. A
+non-deferred htmx starts at `DOMContentLoaded`, after deferred scripts have
+run, and `hx-plot.js` registers with htmx whenever it runs. Load the
+companions after `hx-plot.js` and the same way (all deferred or none); a
+companion that runs before `hx-plot.js` does nothing.
 
 A module script (`<script type="module">`, which the `htmx.org` package's
 `module` entry needs) and an `async` script run later than a classic script
@@ -257,6 +269,13 @@ They go through htmx, so `htmx.config.metaCharacter` applies to their names,
 `logAll` logs them and `hx-on::plot:select="…"` works. Without htmx they are
 plain `CustomEvent`s.
 
+Under a strict Content Security Policy (`script-src 'self'`, as the
+[htmx guide](../docs/htmx.md#content-security-policy) recommends),
+`hx-on` does not run: htmx 4.0.2 compiles its code with `new Function`,
+which needs `'unsafe-eval'`. Use `hx-trigger="htmx:plot:select"` on an
+ancestor, or `addEventListener('htmx:plot:select', …)` in a script file,
+instead.
+
 ## Config
 
 Set page defaults in `htmx.config.plot` (for example in the `htmx-config`
@@ -317,12 +336,12 @@ carry-over or gestures.
 
 ## Size
 
-Measured with terser 5.36 (`-c -m`) and `gzip -9` by `npm run size`,
+Measured in bytes with terser 5.36 (`-c -m`) and `gzip -9` by `npm run size`,
 against the budgets in `build.mjs`:
 
 | File | Minified (budget) | Minified + gzip (budget) |
 |---|---|---|
-| `hx-plot.js` | 18,316 (13,312) | 7,797 (5,632) |
+| `hx-plot.js` | 18,318 (13,312) | 7,797 (5,632) |
 | `hx-plot-brush.js` | 3,360 (4,096) | 1,735 (2,048) |
 | `hx-plot-tween.js` | 1,842 (2,048) | 1,014 (1,024) |
 

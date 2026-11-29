@@ -79,7 +79,8 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("GET /detail/day", s.dayDetail)
 	mux.HandleFunc("GET /static/hx-plot.css", s.stylesheet)
 	// The extension and its brush companion, embedded by package client.
-	// Elsewhere they come from npm (htmx-ext-plot) or a CDN.
+	// Elsewhere they come from npm (htmx-ext-plot) or a CDN, once the
+	// package is published (it is not yet).
 	mux.Handle("GET /static/hx-plot.js", client.Handler())
 	mux.Handle("GET /static/hx-plot-brush.js", client.BrushHandler())
 	mux.Handle("GET /static/", http.StripPrefix("/static/", staticTypes(http.FileServerFS(static))))

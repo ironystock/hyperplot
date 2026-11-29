@@ -24,8 +24,9 @@ recording looks the same on any machine. Open the URL it prints. The page loads 
 `hx-ptag` extensions from jsDelivr (pinned, with Subresource Integrity), so
 the browser needs network access. The server reads `hx-plot.js`,
 `hx-plot-brush.js` and `hx-plot.css` from this repository's
-[`client/`](../../client/README.md) directory; a real app gets them from npm
-(`htmx-ext-plot`) or a CDN. Ctrl-C stops it.
+[`client/`](../../client/README.md) directory; a real app self-hosts
+copies of them or, once `htmx-ext-plot` is published (it is not yet), gets
+them from npm or a CDN. Ctrl-C stops it.
 
 ## What to look at
 

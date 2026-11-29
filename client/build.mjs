@@ -40,16 +40,21 @@ function minify(file, out) {
   return out ? readFileSync(dir + out, 'utf8') : r.stdout.replace(/\n$/, '')
 }
 
+// Every figure is in UTF-8 bytes, as served: a string's length counts
+// UTF-16 code units, which undercounts the scripts' non-ASCII characters.
+const bytes = (s) => Buffer.byteLength(s, 'utf8')
+
 let over = false
 for (const s of SCRIPTS) {
-  const src = readFileSync(dir + s.file, 'utf8')
+  const src = bytes(readFileSync(dir + s.file, 'utf8'))
   const code = minify(s.file, write && s.file.replace(/\.js$/, '.min.js'))
+  const min = bytes(code)
   const gz = gzipSync(code, { level: 9 }).length
-  const bad = code.length > s.min || gz > s.gz
+  const bad = min > s.min || gz > s.gz
   over ||= bad
   const n = (v, w) => String(v).padStart(w)
   console.log(
-    `${s.file.padEnd(17)} ${n(src.length, 6)} source ${n(code.length, 6)} min (budget ${s.min}) ${n(gz, 5)} gzip (budget ${s.gz})${bad ? '  OVER BUDGET' : ''}`,
+    `${s.file.padEnd(17)} ${n(src, 6)} source ${n(min, 6)} min (budget ${s.min}) ${n(gz, 5)} gzip (budget ${s.gz})${bad ? '  OVER BUDGET' : ''}`,
   )
 }
 if (over && !write) {

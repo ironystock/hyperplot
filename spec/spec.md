@@ -1170,8 +1170,11 @@ standalone mode the client dispatches a `CustomEvent` with the same name.
 Authors use them in `hx-trigger` (`hx-trigger="every 10s,
 htmx:plot:resize"`, with the metaCharacter spelling when one is set), in
 `hx-on::plot:select="…"` (htmx's shorthand for `hx-on:htmx:plot:select`),
-or in their own listeners. Later lifecycle events, if any, will follow the
-same pattern (`htmx:plot:before:slide`).
+or in their own listeners. htmx 4.0.2 compiles `hx-on` code with
+`new Function`, so `hx-on` does not run under the `script-src 'self'`
+policy of §7; pages under such a policy use `hx-trigger` or an
+`addEventListener` call in a script file. Later lifecycle events, if any,
+will follow the same pattern (`htmx:plot:before:slide`).
 
 ### 6.10 Without htmx
 
@@ -1196,7 +1199,9 @@ on the native fallback (§3.7).
 - **CSP.** Charts carry no inline styles, scripts or handlers, and the client
   sets styles only through the CSSOM and the Web Animations API, so pages
   can use `style-src 'self'` and `script-src 'self'` (the client never
-  evaluates code; gestures need no `hx-vals="js:…"`).
+  evaluates code; gestures need no `hx-vals="js:…"`). Under such a
+  policy `hx-on` handlers do not run: htmx compiles them with
+  `new Function` (§6.9).
 - **Parameters are input.** `hp-*` values arrive from the browser and can be
   anything. Servers MUST validate them like any parameter (§4.6, §5), and
   escape them if they echo them. A value that parses can still be absurd:
