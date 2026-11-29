@@ -2065,7 +2065,7 @@ open" below.
   name is still free just before publishing. A release bumps
   `package.json`, the banner and `globalThis.hyperplot.version` together
   (`dom.test.mjs` checks them) and moves the changelog's Unreleased section
-  under the version. ADR 0005 becomes `accepted` when it is merged.
+  under the version.
 - After publishing, open one pull request against `bigskysoftware/htmx`,
   base `four`, adding one bullet to `www/src/content/extensions/community.md`
   (ADR 0005, "Submission path").
