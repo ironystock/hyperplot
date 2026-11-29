@@ -83,9 +83,16 @@ update, and swap with `innerMorph` into a wrapper element.
 ```
 
 htmx 4 extensions are activated by loading their script. There is no
-`hx-ext` attribute. Load htmx and the extensions without `defer`: a
-deferred htmx 4.0.2 can start before a deferred extension has loaded, and
-an `hx-sse:connect` element then never connects. Pin exact versions in
+`hx-ext` attribute. Load htmx itself without `defer`, and htmx's own
+extensions (`hx-ptag`, `hx-sse`) after it, also without `defer`, as the
+examples do: a deferred htmx 4.0.2 can start before a deferred extension
+has loaded, and an `hx-sse:connect` element then never connects.
+`hx-plot.js` and its companions may load with `defer`, as every example
+does, or without, as above. A non-deferred htmx starts at
+`DOMContentLoaded`, which comes after deferred scripts have run, and
+`hx-plot.js` registers with htmx whenever it runs. Load the companions
+after `hx-plot.js` and the same way (all deferred or none): a companion
+that runs before `hx-plot.js` does nothing. Pin exact versions in
 production, or self-host the files (see
 [Content Security Policy](#content-security-policy)).
 
@@ -1170,10 +1177,12 @@ building the [example dashboard](../examples/dashboard/):
   initializes the element, before the ptag extension reads the attribute.
   Use `hx-trigger="load delay:1ms, every 2s"` when the first request should
   carry the seed.
-- **Don't `defer` htmx and its extensions.** A deferred htmx 4.0.2 starts on
-  a timer that can fire before a deferred extension script has loaded; the
-  extension then misses htmx's first pass, and an `hx-sse:connect` element
-  never connects.
+- **Don't `defer` htmx or its own extensions** (`hx-sse`, `hx-ptag`). A
+  deferred htmx 4.0.2 starts on a timer that can fire before a deferred
+  extension script has loaded; the extension then misses htmx's first
+  pass, and an `hx-sse:connect` element never connects. `hx-plot.js` and
+  its companions may keep `defer` (see
+  [Scripts and stylesheet](#scripts-and-stylesheet)).
 - **Morphs remove attributes the server didn't send**, such as the `open` of
   a `<details>` the reader expanded, or a class a script added. The
   extension handles `open` for `<details>` that hold a chart's table. For
@@ -1238,9 +1247,10 @@ data; determinism then lets you compare whole responses.
       aren't held back by proxy buffering.
 - [ ] The `http.Server` sets `ReadHeaderTimeout`, `ReadTimeout` and
       `WriteTimeout` (`hx.Stream` keeps streams alive past `WriteTimeout`).
-- [ ] htmx and the extensions load without `defer`; the stylesheet and
-      scripts are served from your origin with caching, and the CSP allows
-      them.
+- [ ] htmx and htmx's own extensions load without `defer` (`hx-plot.js`
+      and its companions may defer, all together, after htmx); the
+      stylesheet and scripts are served from your origin with caching, and
+      the CSP allows them.
 - [ ] Sliding charts fix `X.TimeDomain` to the window and include one point
       before it.
 - [ ] Gesture handlers treat `hp-*` values as input: unparsable values are

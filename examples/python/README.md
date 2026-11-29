@@ -19,8 +19,9 @@ Open the URL it prints. The page loads htmx 4.0.2 and its `hx-sse` and
 `hx-ptag` extensions from jsDelivr (pinned, with Subresource Integrity), so
 the browser needs network access. The server reads `hx-plot.js`,
 `hx-plot-brush.js` and `hx-plot.css` from this repository's
-[`client/`](../../client/README.md) directory; a real app gets them from npm
-(`htmx-ext-plot`) or a CDN. Ctrl-C stops it.
+[`client/`](../../client/README.md) directory; a real app self-hosts copies of them, or, once it is
+published (it is not yet), gets them from npm (`htmx-ext-plot`) or a CDN.
+Ctrl-C stops it.
 
 ## What to look at
 

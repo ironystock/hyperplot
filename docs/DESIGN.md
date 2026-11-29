@@ -1094,7 +1094,9 @@ the 4.0.2 sources (`htmx.js`, `hx-sse.js`, `hx-ptag.js`):
   the bug research, reproduced by the browser tests). The dashboard loads
   htmx and its extensions without `defer`; `hx-plot.js` may keep it,
   because htmx then waits for `DOMContentLoaded`, which follows deferred
-  scripts.
+  scripts, and every example page defers `hx-plot.js` and its companions.
+  A companion loads after `hx-plot.js` and the same way (it does nothing
+  if it runs before the core); docs/htmx.md and client/README.md say so.
 - **Error pages the handler never wrote are swapped too** (a proxy's 502, the
   503 of `http.TimeoutHandler`, middleware 401/403, ServeMux 404/405), and
   `makeFragment` copies their `<title>` into `document.title`. hx-ptag then

@@ -21,13 +21,19 @@ another language writes.
 
 Load the extension after htmx. It registers itself as `plot`.
 
+**`htmx-ext-plot` is not published on npm yet**, so the two
+`htmx-ext-plot` jsDelivr URLs below do not work yet; they show what the
+tags will be once it is published. Until then, self-host the files (next
+paragraph).
+
 ```html
 <script src="https://cdn.jsdelivr.net/npm/htmx.org@4.0.2/dist/htmx.min.js"></script>
+<!-- Not published yet: these two URLs work once htmx-ext-plot is on npm. -->
 <script src="https://cdn.jsdelivr.net/npm/htmx-ext-plot@0.2.0/hx-plot.js"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/htmx-ext-plot@0.2.0/hx-plot.css">
 ```
 
-The package is not on npm yet; until it is, copy `hx-plot.js` (and the
+Until the package is on npm, copy `hx-plot.js` (and the
 stylesheet, `plot.Stylesheet()` in Go) into your static files. Go
 programs serve the copies embedded in the `client` package:
 
@@ -43,8 +49,14 @@ animates value changes in Safari, whose CSS cannot transition a path's `d`.
 
 If you restrict extensions with `htmx.config.extensions`, list `plot`:
 `<meta name="htmx-config" content='{"noSwap":[204,304,"4xx","5xx"],"extensions":"sse,ptag,plot"}'>`.
-Load htmx and its extensions without `defer` (a deferred htmx 4.0.2 can start
-before a deferred extension has loaded).
+Load htmx itself without `defer`, and htmx's own extensions (`hx-sse`,
+`hx-ptag`) after it, also without `defer`: a deferred htmx 4.0.2 can start
+before a deferred extension has loaded. `hx-plot.js` and its companions may
+load with `defer`, as every example in the repository does, or without. A
+non-deferred htmx starts at `DOMContentLoaded`, after deferred scripts have
+run, and `hx-plot.js` registers with htmx whenever it runs. Load the
+companions after `hx-plot.js` and the same way (all deferred or none); a
+companion that runs before `hx-plot.js` does nothing.
 
 A module script (`<script type="module">`, which the `htmx.org` package's
 `module` entry needs) and an `async` script run later than a classic script

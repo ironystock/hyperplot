@@ -19,7 +19,8 @@ Proof that the extension needs no Go: each is a complete Level 3 server
 ([spec §2.1](../spec/spec.md#21-server-levels)) built on the standard
 library alone, with the same pages and URLs, so they read side by side.
 Both serve `hx-plot.js` from this repository's `client/` directory; a
-real app would install it from npm or a CDN.
+real app would install it from npm or a CDN once `htmx-ext-plot` is
+published (it is not yet; until then, self-host a copy).
 
 | Example | Language | Shows | Run |
 |---|---|---|---|
