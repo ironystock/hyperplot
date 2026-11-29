@@ -402,7 +402,9 @@ test('--now takes an RFC 3339 time with an offset, and nothing else', () => {
   assert.equal(parseNow('2026-03-03T14:20:05Z'), t)
   assert.equal(parseNow('2026-03-03T23:20:05+09:00'), t)
   assert.equal(parseNow('2026-03-03T09:20:05.5-05:00'), t + 500)
-  for (const s of ['', 'yesterday', '2026-03-03T14:20:05', '2026-03-03T14:20', '2026-03-03T14:20Z', '2026-03-03 14:20:05Z', 'March 3, 2026 14:20 Z']) {
+  for (const s of ['', 'yesterday', '2026-03-03T14:20:05', '2026-03-03T14:20', '2026-03-03T14:20Z', '2026-03-03 14:20:05Z', 'March 3, 2026 14:20 Z',
+    // Lowercase is RFC 3339, but Go's time.RFC3339Nano refuses it.
+    '2026-03-03t14:20:05z', '2026-03-03T14:20:05z', '2026-03-03t14:20:05+09:00']) {
     assert.throws(() => parseNow(s), RangeError, s)
   }
 })

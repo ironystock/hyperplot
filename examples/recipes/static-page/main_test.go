@@ -54,7 +54,10 @@ func TestPage(t *testing.T) {
 	}
 	body := w.Body.String()
 	checkMarkup(t, body, 2)
-	for _, want := range []string{`<script defer src="static/hx-plot.js">`, `id="latency"`, `id="regions"`, `id="latency-table"`} {
+	for _, want := range []string{
+		`<script defer src="static/hx-plot.js">`, `id="latency"`, `id="regions"`, `id="latency-table"`,
+		"Reload for the next minute.", // the server's page changes each minute; the export's never does
+	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %s", want)
 		}

@@ -93,7 +93,7 @@ template records any of them:
 | Flag | Does |
 |---|---|
 | `-speed N` | runs the clock N times faster than real time, N in (0, 1000] (default 1) |
-| `-now TIME` | starts the clock at TIME, an RFC 3339 instant such as `2026-03-03T14:00:00Z` (default: the real time) |
+| `-now TIME` | starts the clock at TIME, an RFC 3339 instant such as `2026-03-03T14:00:00Z`, with an uppercase `T` and `Z` (default: the real time) |
 | `-utc` | draws times in UTC instead of the local time zone |
 
 `-now` anchors the clock rather than freezing it: the clock keeps running

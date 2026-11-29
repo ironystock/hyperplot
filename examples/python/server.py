@@ -567,8 +567,12 @@ def make_server(app: App, host: str, port: int) -> ThreadingHTTPServer:
 
 def parse_now(s: str) -> float:
     """--now: an RFC 3339 time, offset and all, as epoch seconds. Raises
-    ValueError for anything else, a datetime-local value included."""
-    if s[-1:] not in ('Z', 'z') and not (len(s) > 6 and s[-6] in '+-'):
+    ValueError for anything else, a datetime-local value included, and for
+    a lowercase t or z, which the Go servers' time.RFC3339Nano refuses: one
+    --now value works on every example server."""
+    if 't' in s or 'z' in s:
+        raise ValueError(s)
+    if s[-1:] != 'Z' and not (len(s) > 6 and s[-6] in '+-'):
         raise ValueError(s)  # parse_time_value would read it in UTC
     return parse_time_value(s).timestamp()
 
@@ -577,9 +581,9 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description='An hx-plot server in Python (standard library only).')
     p.add_argument('--addr', default='127.0.0.1:8080', help='host:port to listen on (default 127.0.0.1:8080)')
     p.add_argument('--speed', type=float, default=1.0,
-                   help='how many times faster than real time the simulated clock runs, in (0, 1000]')
+                   help='how many times faster than real time the clock runs, in (0, 1000]')
     p.add_argument('--now', metavar='TIME',
-                   help='start the simulated clock at this RFC 3339 time; it keeps running from there '
+                   help='start the clock at this RFC 3339 time; it keeps running from there '
                         '(default: the real time)')
     args = p.parse_args(argv)
     if not 0 < args.speed <= 1000:

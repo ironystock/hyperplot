@@ -25,7 +25,7 @@
 <main>
   <h1>Static charts</h1>
   {{- /* Only the server draws the next minute; the export is a snapshot. */}}
-  <p class="lede">Rendered once by the server, with no htmx on the page. Hover a chart, or press Tab to focus it and read it with the arrow keys.{{if not .Policy}} Reload for the next minute.{{end}}</p>
+  <p class="lede">Rendered once by the server, with no htmx on the page. Hover a chart, or press Tab to focus it and read it with the arrow keys.{{if not .Snapshot}} Reload for the next minute.{{end}}</p>
   {{- range .Figures}}
   <section aria-labelledby="{{.ID}}-heading">
     <h2 id="{{.ID}}-heading">{{.Title}}</h2>

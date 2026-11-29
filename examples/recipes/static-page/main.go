@@ -93,13 +93,14 @@ type figure struct {
 
 // pageData is what page.html renders.
 type pageData struct {
-	Figures []figure
-	Policy  string // a <meta> CSP, for the static export only
+	Figures  []figure
+	Policy   string // a <meta> CSP, for the static export only
+	Snapshot bool   // the static export, which never changes: no "Reload for the next minute"
 }
 
 func (s *server) page(w http.ResponseWriter, _ *http.Request) {
 	var b bytes.Buffer
-	if err := s.render(&b, ""); err != nil {
+	if err := s.render(&b, false); err != nil {
 		log.Printf("page: %v", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
@@ -108,11 +109,15 @@ func (s *server) page(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write(b.Bytes())
 }
 
-// render writes the page. policy is the <meta> CSP of the static export,
-// or "" on the server, which sends the policy as a header instead.
-func (s *server) render(w io.Writer, policy string) error {
+// render writes the page: for the server, or, with snapshot, for the
+// static export, which carries the policy as a <meta> CSP (the server
+// sends it as a header instead).
+func (s *server) render(w io.Writer, snapshot bool) error {
 	end := s.now().Truncate(time.Minute) // the last whole minute: every reload inside it is identical
-	data := pageData{Policy: policy}
+	data := pageData{Snapshot: snapshot}
+	if snapshot {
+		data.Policy = exportPolicy
+	}
 	for _, c := range []*plot.Chart{latencyChart(end, s.loc), regionsChart(end)} {
 		svg, err := c.HTML() // escaped by construction, safe in html/template
 		if err != nil {
@@ -136,7 +141,7 @@ func export(dir string, s *server) error {
 		return err
 	}
 	var b bytes.Buffer
-	if err := s.render(&b, exportPolicy); err != nil {
+	if err := s.render(&b, true); err != nil {
 		return fmt.Errorf("index.html: %w", err)
 	}
 	files := map[string][]byte{

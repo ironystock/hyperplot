@@ -54,8 +54,8 @@ import (
 
 func main() {
 	addr := flag.String("addr", "localhost:8080", "address to listen on")
-	speed := flag.Float64("speed", 1, "how many times faster than real time the simulated clock runs, in (0, 1000], so minutes close sooner")
-	start := flag.String("now", "", "start the simulated clock at this RFC 3339 time; it keeps running from there (default: the real time)")
+	speed := flag.Float64("speed", 1, "how many times faster than real time the clock runs, in (0, 1000]")
+	start := flag.String("now", "", "start the clock at this RFC 3339 time; it keeps running from there (default: the real time)")
 	utc := flag.Bool("utc", false, "render times in UTC instead of the local time zone")
 	flag.Parse()
 	logger := log.New(os.Stderr, "sensors: ", log.LstdFlags)

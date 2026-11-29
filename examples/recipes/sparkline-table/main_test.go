@@ -61,6 +61,7 @@ func TestPage(t *testing.T) {
 		`aria-label="checkout requests per second, last 30 minutes`,
 		` req/s`,
 		`<th scope="row">inventory</th>`,
+		"Reload for the next minute.", // the server's page changes each minute; the export's never does
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %s", want)

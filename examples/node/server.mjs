@@ -358,11 +358,14 @@ export function parseAddr(addr) {
 
 /**
  * parseNow reads --now: an RFC 3339 time, offset and all, as epoch ms. It
- * throws for anything else, a datetime-local value included.
+ * throws for anything else, a datetime-local value included, and for a
+ * lowercase t or z, which the Go servers' time.RFC3339Nano refuses: one
+ * --now value works on every example server.
  */
 export function parseNow(s) {
+  if (/[tz]/.test(s)) throw new RangeError(`lowercase t or z: ${s}`)
   // parseTimeValue would read a time without an offset in UTC.
-  if (!/(?:[Zz]|[+-]\d\d:\d\d)$/.test(s)) throw new RangeError(`no offset: ${s}`)
+  if (!/(?:Z|[+-]\d\d:\d\d)$/.test(s)) throw new RangeError(`no offset: ${s}`)
   return parseTimeValue(s)
 }
 

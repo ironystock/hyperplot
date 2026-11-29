@@ -303,8 +303,8 @@ func TestUTCFlag(t *testing.T) {
 
 // TestExport checks the -out files: a page per theme and palette whose
 // links name each other's files, relative URLs only, the CSP as a <meta>,
-// the assets byte for byte, and the same bytes from two runs with the same
-// -now and -utc.
+// the assets byte for byte, the same bytes from two runs with the same
+// -now and -utc, and other bytes an hour later.
 func TestExport(t *testing.T) {
 	files := exportFiles(t, "2026-03-03T14:30:00Z") // mid-hour, so a run cannot straddle one
 	assets := map[string]string{
@@ -359,6 +359,10 @@ func TestExport(t *testing.T) {
 	}
 	if again := exportFiles(t, "2026-03-03T14:30:00Z"); !maps.Equal(files, again) {
 		t.Error("two exports with the same -now differ")
+	}
+	// The charts end at the last whole hour, so an hour later moves them.
+	if later := exportFiles(t, "2026-03-03T15:30:00Z"); later["index.html"] == files["index.html"] {
+		t.Error("an export an hour later is the same")
 	}
 }
 

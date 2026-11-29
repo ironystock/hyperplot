@@ -23,7 +23,7 @@
 <main>
   <h1>Services</h1>
   {{- /* Only the server draws the next minute; the export is a snapshot. */}}
-  <p class="lede">The last 30 minutes, one minute per point, up to {{.At}}.{{if not .Policy}} Reload for the next minute.{{end}}</p>
+  <p class="lede">The last 30 minutes, one minute per point, up to {{.At}}.{{if not .Snapshot}} Reload for the next minute.{{end}}</p>
   <div class="scroll" tabindex="0" role="region" aria-labelledby="kpi-caption">
     <table class="kpi">
       <caption id="kpi-caption">Traffic and latency by service</caption>

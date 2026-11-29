@@ -99,7 +99,7 @@ func (s *server) routes() http.Handler {
 
 func (s *server) page(w http.ResponseWriter, _ *http.Request) {
 	var b bytes.Buffer
-	if err := s.render(&b, ""); err != nil {
+	if err := s.render(&b, false); err != nil {
 		log.Printf("page: %v", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
@@ -108,18 +108,24 @@ func (s *server) page(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write(b.Bytes())
 }
 
-// render writes the page. policy is the <meta> CSP of the static export,
-// or "" on the server, which sends the policy as a header instead.
-func (s *server) render(w io.Writer, policy string) error {
+// render writes the page: for the server, or, with snapshot, for the
+// static export, which never changes (no "Reload for the next minute") and
+// carries the policy as a <meta> CSP (the server sends it as a header).
+func (s *server) render(w io.Writer, snapshot bool) error {
 	end := s.now().In(s.loc).Truncate(time.Minute)
 	rows, err := buildRows(end)
 	if err != nil {
 		return err
 	}
+	policy := ""
+	if snapshot {
+		policy = exportPolicy
+	}
 	return page.Execute(w, struct {
 		Rows       []row
 		At, Policy string
-	}{rows, end.Format("15:04 MST"), policy})
+		Snapshot   bool
+	}{rows, end.Format("15:04 MST"), policy, snapshot})
 }
 
 // export writes the page as static files: index.html, and the stylesheets
@@ -131,7 +137,7 @@ func export(dir string, s *server) error {
 		return err
 	}
 	var b bytes.Buffer
-	if err := s.render(&b, exportPolicy); err != nil {
+	if err := s.render(&b, true); err != nil {
 		return fmt.Errorf("index.html: %w", err)
 	}
 	files := map[string][]byte{

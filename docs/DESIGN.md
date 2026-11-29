@@ -237,8 +237,10 @@ the client side: the core is over its size budget (see "Size budget").
   the same page whatever offset `-now` is written in. SSE keeps one frame
   per real second at any speed. The Python and Node servers take
   `--speed` and `--now` with the same meaning (`data.fast_clock`,
-  `fastClock`) and refuse a `--now` without an offset; they always draw
-  UTC, so they have no `--utc`. The gallery, standalone-svg and basic have
+  `fastClock`) and refuse a `--now` without an offset or with a lowercase
+  `t` or `z`, which RFC 3339 allows but `time.RFC3339Nano` refuses, so one
+  value works on every server; they always draw UTC, so they have no
+  `--utc`. The help text of each flag is the same in every Go server. The gallery, standalone-svg and basic have
   no clock.
 - **Recipe exports.** static-page, theming and sparkline-table take
   `-out DIR` like the gallery: the page template uses relative asset URLs
@@ -2186,7 +2188,7 @@ open" below.
   select and brush, the builds' brush and filters, and the Python and
   Node gestures are tested over HTTP only.
 - The recipes are longer than one pattern needs: the live recipes'
-  `main.go` files run 270 to 432 lines and the static ones 153 to 385,
+  `main.go` files run 273 to 435 lines and the static ones 153 to 388,
   mostly the deliberately repeated server setup (now with the clock
   flags' two functions) and the comments at each htmx attribute.
 - The recipes' clock is real time by default, so `examples.browser.mjs`

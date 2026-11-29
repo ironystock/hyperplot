@@ -16,8 +16,9 @@ python3 examples/python/server.py --speed 5              # simulated time runs 5
 python3 examples/python/server.py --now 2026-03-03T14:00:00Z  # the clock starts there
 ```
 
-`--now` takes an RFC 3339 time with an offset and starts the simulated
-clock there; it anchors the clock rather than freezing it, so the charts
+`--now` takes an RFC 3339 time with an offset, written with an uppercase
+`T` and `Z` as the Go servers require, and starts the simulated clock
+there; it anchors the clock rather than freezing it, so the charts
 keep moving at `--speed`. Every time is drawn in UTC, so with `--now` a
 recording looks the same on any machine. Open the URL it prints. The page loads htmx 4.0.2 and its `hx-sse` and
 `hx-ptag` extensions from jsDelivr (pinned, with Subresource Integrity), so

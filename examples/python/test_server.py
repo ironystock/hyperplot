@@ -403,7 +403,9 @@ class ClockTest(unittest.TestCase):
             ('2026-03-03T09:20:05.5-05:00', NOW + 0.5),
         ]:
             self.assertEqual(server.parse_now(s), want, s)
-        for s in ['', 'yesterday', '2026-03-03T14:20:05', '2026-03-03T14:20', '2026-03-03T14:20Z', '2026-03-03 14:20:05Z']:
+        for s in ['', 'yesterday', '2026-03-03T14:20:05', '2026-03-03T14:20', '2026-03-03T14:20Z', '2026-03-03 14:20:05Z',
+                  # Lowercase is RFC 3339, but Go's time.RFC3339Nano refuses it.
+                  '2026-03-03t14:20:05z', '2026-03-03T14:20:05z', '2026-03-03t14:20:05+09:00']:
             with self.assertRaises(ValueError, msg=s):
                 server.parse_now(s)
 
