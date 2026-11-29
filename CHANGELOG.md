@@ -9,10 +9,14 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
-Initial development. Nothing has been released yet. The project is now
-presented as an htmx extension first: `hx-plot` (npm `htmx-ext-plot`) for
-charts a server renders as SVG, with a language-neutral wire spec, and the
-Go library as its reference server ([ADR 0005](docs/adr/0005-htmx-community-first.md)).
+## [0.2.0] - 2026-11-29
+
+The first release: the Go module's first tag, shared with the `hx-plot`
+extension's version 0.2.0 (the v0 client was `hyperplot.js` 0.1.0; there
+is no `v0.1.0` tag). The npm package `htmx-ext-plot` is not published
+yet. The project is now presented as an htmx extension first: `hx-plot`
+(npm `htmx-ext-plot`) for charts a server renders as SVG, with a
+language-neutral wire spec, and the Go library as its reference server ([ADR 0005](docs/adr/0005-htmx-community-first.md)).
 
 ### Added
 
@@ -56,8 +60,9 @@ Go library as its reference server ([ADR 0005](docs/adr/0005-htmx-community-firs
 - The optional companion `hx-plot-tween.js`, which animates value changes
   in browsers whose CSS can't transition a path's `d` (Safari).
 - npm packaging for `htmx-ext-plot` (not yet published), with a size check
-  and a minified build (`npm run size`, `npm run build`). The core script
-  is over its size budget for now, so `npm run size` fails.
+  and a minified build (`npm run size`, `npm run build`). The size check
+  runs in `make check` and CI (`make size`), with terser 5.36.0 as an
+  exact-version devDependency.
 - Renderer output for spec 1: `data-hp="1"`, the geometry attributes
   `data-hp-plot`, `data-hp-x` and `data-hp-y`, a row key `k` in every
   tooltip row, and ids on the table and every table row.
@@ -258,6 +263,9 @@ published.
 - The `htmx-ext-plot` package's optional peer dependency on `htmx.org` is
   `>=4.0.2 <5` (was `>=4.0.0`): 4.0.2 is the only release the tests run
   against, and htmx 5 may change the extension API.
+- The core `hx-plot.js` size budget is 20,480 bytes minified and 8,704
+  gzipped (was 13,312 and 5,632); it measures 18,318 and 7,797, so
+  `npm run size` passes. `make size`, `make check` and CI now run it.
 
 ### Fixed
 
@@ -311,4 +319,5 @@ published.
 - The client README's jsDelivr URLs for `htmx-ext-plot` are marked as not
   working until the package is published.
 
-[Unreleased]: https://github.com/ironystock/hyperplot/commits/main
+[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/ironystock/hyperplot/releases/tag/v0.2.0

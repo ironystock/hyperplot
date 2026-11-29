@@ -75,6 +75,7 @@
   },
   "devDependencies": {
     "htmx.org": "4.0.2",
-    "playwright-core": "1.65.1"
+    "playwright-core": "1.65.1",
+    "terser": "5.36.0"
   }
 }
