@@ -1150,18 +1150,18 @@ below the table):
 | `hx-plot-brush.js` 0.2.0 after the second review's fixes | 10,684 | 3,360 | 1,735 |
 | `hx-plot-tween.js` 0.2.0 | 4,717 | 1,674 | 923 |
 | `hx-plot-tween.js` 0.2.0 after the second review's fixes | 5,514 | 1,842 | 1,014 |
+| htmx 4.0.2 `htmx.js` | | 37,541 | 13,414 |
+| htmx 4.0.2 `hx-sse.js` | 17,482 | 5,918 | 2,363 |
+| htmx 4.0.2 `hx-live.js` | 35,656 | 15,011 | 5,775 |
 
 Until 2026-11-29, `build.mjs` counted the source and minified figures with
 a string's `length`, in UTF-16 code units, while gzip was always counted
 in bytes. The scripts hold a few non-ASCII characters (`§`, `→`, `…`,
-mostly in comments; the minified core keeps one `–`), so the older `hx-plot*` rows' source and minified
-figures are characters, a few bytes under the byte counts; on
-2026-11-26 the core read 53,010 and 18,316, the brush 10,682 and the tween
-5,507. `build.mjs` now counts every figure in UTF-8 bytes, as served, and
-compares the budgets in bytes.
-| htmx 4.0.2 `htmx.js` | | 37,541 | 13,414 |
-| htmx 4.0.2 `hx-sse.js` | 17,482 | 5,918 | 2,363 |
-| htmx 4.0.2 `hx-live.js` | 35,656 | 15,011 | 5,775 |
+mostly in comments; the minified core keeps one `–`), so the older
+`hx-plot*` rows' source and minified figures are characters, a few bytes
+under the byte counts; on 2026-11-26 the core read 53,010 and 18,316, the
+brush 10,682 and the tween 5,507. `build.mjs` now counts every figure in
+UTF-8 bytes, as served, and compares the budgets in bytes.
 
 **Outcome (rev 2 build).** The estimate below was low: the bug fixes alone
 took the v0 file to 12,394 bytes minified, and rev 2's start-up, container
@@ -1214,9 +1214,10 @@ vendoring, and save little at these sizes.
 
 **Enforcement.** `client/build.mjs` (Node built-ins only) backs two
 scripts: `npm run size` minifies and gzips the three files, counts each
-size in UTF-8 bytes, and fails over budget (the brush's budget is 4,096 bytes minified and 2,048 gzipped), and
-`npm run build` writes `hx-plot.min.js` and the companions' `.min.js` with
-source maps (run by `prepack`; the minified files are not committed).
+size in UTF-8 bytes, and fails over budget (the brush's budget is 4,096
+bytes minified and 2,048 gzipped), and `npm run build` writes
+`hx-plot.min.js` and the companions' `.min.js` with source maps (run by
+`prepack`; the minified files are not committed).
 The maintainer approved terser as an exact-version devDependency and a CI
 size check (2026-11-26); neither is in place yet. Today `build.mjs` runs
 `npx --yes terser@5.36.0`, a throwaway copy in npx's cache, or the command
