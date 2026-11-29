@@ -144,6 +144,13 @@ func clock(wall func() time.Time, start string, speed float64, utc bool) (func()
 	if !(speed > 0 && speed <= 1000) {
 		return nil, nil, fmt.Errorf("-speed %v: want a number in (0, 1000]", speed)
 	}
+	loc := time.Local
+	if utc {
+		loc = time.UTC
+	}
+	if start == "" && speed == 1 {
+		return wall, loc, nil // no -now or -speed: the real clock
+	}
 	from := wall()
 	if start != "" {
 		t, err := time.Parse(time.RFC3339Nano, start)
@@ -151,10 +158,6 @@ func clock(wall func() time.Time, start string, speed float64, utc bool) (func()
 			return nil, nil, fmt.Errorf("-now %q: want an RFC 3339 time such as 2026-03-03T14:00:00Z", start)
 		}
 		from = t
-	}
-	loc := time.Local
-	if utc {
-		loc = time.UTC
 	}
 	return fastClock(wall, from, speed), loc, nil
 }
