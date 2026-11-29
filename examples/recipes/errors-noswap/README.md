@@ -106,10 +106,12 @@ It writes with `textContent`, and only when the text changes, so the
 Why not without a script? An htmx attribute or a server-sent fragment can
 tell the reader about an answer that has a body, but not about the others:
 
-- `hx-status:5xx="…"` never applies here: htmx checks each pattern against
-  `noSwap` first, and `"5xx"` is in it. An exact code such as
-  `hx-status:503` is checked before the `"5xx"` pattern and would override
-  noSwap for that code, which is easy to do by accident.
+- In htmx 4.0.2's source, `hx-status:5xx="…"` never applies here: htmx
+  tries the exact code, then `50x`, then `5xx`, and checks each against
+  `noSwap` before `hx-status`, so `"5xx"` in noSwap wins. An exact
+  `hx-status:503` or a `hx-status:50x` is tried before the `"5xx"` pattern
+  and would override noSwap for those codes, which is easy to do by
+  accident.
 - In htmx 4.0.2's source, noSwap turns off only the main swap, so an
   `<hx-partial hx-target="#status">` in the error body would still reach
   the status line. But only for errors this handler wrote: a `204` has no
@@ -136,4 +138,6 @@ writes nothing to a client that has gone, that rendering is
 deterministic, and that `status.js` uses `textContent` only. The browser
 test runs the recipe in Chrome: the chart keeps its frame through `503`s
 (which come at least `Retry-After` apart), `500`s, a timeout and `204`s,
-the status line says which, and Healthy brings the chart back.
+the status line says which, the server sees a timed-out poll leave,
+Healthy brings the chart back, and with the server stopped the chart
+stays and the status line says the server may be down.

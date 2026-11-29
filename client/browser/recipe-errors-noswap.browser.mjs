@@ -5,8 +5,9 @@
 //     (noSwap), the status line says which and why, and status.js skips
 //     the polls inside the Retry-After wait;
 //   - a poll that times out (hx-config timeout) and a 204 keep the frame
-//     too, and say so;
-//   - picking Healthy again brings the chart back to life.
+//     too, and say so, and the server sees the timed-out client leave;
+//   - picking Healthy again brings the chart back to life;
+//   - with the server stopped, the frame stays and the status says so.
 //
 // The recipe's own tests (go test) cover each answer on the server; this
 // file proves what only the browser shows: what htmx swaps and what it
@@ -145,12 +146,15 @@ test('the chart keeps its last good frame through a 503 and a 500, and the statu
 })
 
 test('a timeout and a 204 keep the frame too', async () => {
-  let good = await frame()
+  await page.goto(server.url + '/')
+  let good = await live(await frame())
   await pick('slow')
   await waitStatus(/^Last poll: timed out, no answer within 3 s\. The chart keeps its last good frame\.$/, 'the timeout status')
   good = await frame() // a healthy poll may have landed before the pick
   await new Promise((r) => setTimeout(r, 3500)) // another poll times out
   await kept(good, 'after a timeout')
+  // htmx's abort reached the server: the handler saw its context end.
+  assert.match(server.log(), /fail=slow: the client gave up before the answer/)
 
   await pick('204')
   await waitStatus(/^Last poll: 204 No Content\. Nothing new/, 'the 204 status', 25000)
@@ -161,5 +165,16 @@ test('a timeout and a 204 keep the frame too', async () => {
 
   await pick('')
   await live(good)
+  assertClean()
+})
+
+// Last, since it stops the server: a poll with no answer at all.
+test('a stopped server keeps the frame, and the status says so', async () => {
+  await page.goto(server.url + '/')
+  const good = await live(await frame())
+  await server.stop()
+  await waitStatus(/^Last poll: no answer, the server may be down\. The chart keeps its last good frame\.$/, 'the server-down status')
+  await new Promise((r) => setTimeout(r, 2500)) // another poll fails
+  await kept(good, 'with the server stopped')
   assertClean()
 })
