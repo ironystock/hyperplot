@@ -250,7 +250,7 @@ func TestBuildRefuses(t *testing.T) {
 		"card twice":    {Slug: "x", File: "line.go", Sections: []Section{{Title: "A", Cards: []Card{good, good}}}},
 		"bad mode":      {Slug: "x", File: "line.go", Sections: []Section{{Title: "A", Cards: []Card{{Modes: []Mode{Static, 99}, Chart: lineGaps}}}}},
 		"chart and sparks": {Slug: "x", File: "line.go", Sections: []Section{{Title: "A", Cards: []Card{
-			{Modes: []Mode{Static}, Chart: lineGaps, Sparks: compactPlaceholder},
+			{Modes: []Mode{Static}, Chart: lineGaps, Sparks: compactSparklines},
 		}}}},
 		// lineCategorical has a band x: the client cannot brush it.
 		"brush on band": {Slug: "x", File: "line.go", Sections: []Section{{Title: "A", Cards: []Card{
