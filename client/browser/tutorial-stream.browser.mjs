@@ -115,6 +115,7 @@ async function open(page, path) {
   seen.on = true
   const res = await page.goto(server.url + path)
   assert.equal(res.status(), 200, `${path} answered ${res.status()}`)
+  assert.equal(res.headers()['content-security-policy'], CSP, `${path} is served under the strict policy`)
 }
 
 async function leave(page) {
@@ -151,7 +152,14 @@ test('/live streams the chart over SSE and morphs each moved window in', async (
     await page.evaluate(() => {
       window.__lt = document.getElementById('lt')
       window.__x = window.__lt.getAttribute('data-hp-x')
+      // Only a moved window slides: the slide is a Web Animation on the
+      // chart, not a CSS transition.
+      window.__sliding = () =>
+        window.__lt.getAnimations({ subtree: true }).some((a) => !(a instanceof CSSTransition) && !(a instanceof CSSAnimation))
     })
+    // The first stream frame changed the width, not the window, so nothing
+    // slides once its swap has settled.
+    await waitFor(page, () => !window.__sliding(), null, { what: 'no slide before the window moves', timeout: 5000 })
     await page.click('details > summary')
     assert.equal(await page.evaluate(() => document.querySelector('details').open), true, 'the table opens')
     await page.focus('#lt')
@@ -170,10 +178,7 @@ test('/live streams the chart over SSE and morphs each moved window in', async (
         if (!svg || svg.getAttribute('data-hp-x') === window.__x) return null
         return {
           same: svg === window.__lt,
-          // The slide runs as Web Animations, not CSS transitions.
-          sliding: svg
-            .getAnimations({ subtree: true })
-            .some((a) => !(a instanceof CSSTransition) && !(a instanceof CSSAnimation)),
+          sliding: window.__sliding(),
           focused: document.activeElement === svg,
           open: document.querySelector('details')?.open === true,
         }
