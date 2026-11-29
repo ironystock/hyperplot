@@ -1420,8 +1420,10 @@ while building:
   `htmx:plot:brush`. `client/package.json`: name `htmx-ext-plot`, version
   0.2.0 for the first release, `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
   `files` `hx-plot.js`, `hx-plot.min.js`, `hx-plot.min.js.map`,
-  `hx-plot.css`, `README.md`, `peerDependencies` `{"htmx.org": ">=4.0.0"}`
-  marked optional in `peerDependenciesMeta`, keywords including `htmx`,
+  `hx-plot.css`, `README.md`, `peerDependencies`
+  `{"htmx.org": ">=4.0.2 <5"}` (4.0.2 is the only release the tests run
+  against, and htmx 5 may change the extension API) marked optional in
+  `peerDependenciesMeta`, keywords including `htmx`,
   `htmx-extension`, `htmx-4`. `dom.test.mjs` keeps checking that the
   banner, the global and `package.json` agree.
 - **Start-up.** The script decides once: htmx mode when
