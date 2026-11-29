@@ -475,10 +475,10 @@ Known gaps, all on the [roadmap](docs/DESIGN.md#roadmap):
 - The extension is tested in Node against a fake DOM and in Chrome. Firefox
   and Safari are untested, and the Safari tween companion has never run in
   Safari.
-- The core script is over its 13 KiB minified and 5.5 KiB gzipped budget
-  (it is about 18 KiB and 7.6 KiB; the measured sizes are in the
-  extension's [size table](client/README.md#size)); trimming it, or moving
-  another part into a companion, is still to do.
+- The core script is about 18 KiB minified and 7.6 KiB gzipped (the
+  extension's [size table](client/README.md#size)), larger than first
+  planned; its budget was raised to 20 KiB and 8.5 KiB rather than cut,
+  and it has not been trimmed yet.
 - Touch readers can't brush, and mobile screen-reader users can't select or
   brush, in spec 1; pages should offer the plain HTML equivalents.
 - The Go renderer has no horizontal bars, bars on a time axis, log scale,

@@ -182,10 +182,21 @@ jobs:
           node-version: ${{ matrix.node }}
           package-manager-cache: false
 
-      # The client has no dependencies and no build step.
+      # The client has no runtime dependencies and no build step; its unit
+      # tests need nothing installed.
       - name: node --test
         working-directory: client
         run: node --test
+
+      # The size check needs the terser devDependency (docs/DESIGN.md,
+      # "Size budget"). --ignore-scripts: nothing here needs install scripts.
+      - name: npm ci
+        working-directory: client
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: npm run size
+        working-directory: client
+        run: npm run size
 
       # The Node example server (node: built-ins only, no package.json).
       # Its tests read client/, spec/spec.md and spec/conformance/, so
@@ -278,8 +289,8 @@ jobs:
           python-version: "3.x"
 
       # The dev dependencies only: playwright-core (which downloads no
-      # browser) and the htmx.org files the tests serve in place of the CDN,
-      # so the tests need no network once installed.
+      # browser), the htmx.org files the tests serve in place of the CDN,
+      # and terser, so the tests need no network once installed.
       - name: npm ci
         working-directory: client
         run: npm ci --ignore-scripts --no-audit --no-fund
