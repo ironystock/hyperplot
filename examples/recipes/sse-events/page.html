@@ -1,0 +1,87 @@
+{{define "page" -}}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<!-- noSwap: an error page never replaces a chart or the alerts. The
+     array replaces htmx's default. -->
+<meta name="htmx-config" content='{"noSwap":[204,304,"4xx","5xx"]}'>
+<title>Named SSE events · hyperplot recipe</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/hx-plot.css">
+<link rel="stylesheet" href="/static/app.css">
+<!-- htmx and hx-sse load in order and without defer: a deferred htmx
+     4.0.2 can start before a deferred hx-sse has loaded, and the stream
+     element then never connects. hx-plot.js may defer: htmx waits for
+     DOMContentLoaded, which runs after deferred scripts. -->
+<script src="https://cdn.jsdelivr.net/npm/htmx.org@4.0.2/dist/htmx.min.js" integrity="sha384-6NzMyCdh08UZ4b4M17SJJKQLdDijx4z2IqqKLKD0Q/PzCFQLpFuk3konY0WgqbTy" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/htmx.org@4.0.2/dist/ext/hx-sse.min.js" integrity="sha384-5zdqOOgEI+w1bvDhFjUeS1VYpPKkc1DFc4+WnvUe849JkM4u0s7JSeGpLon7/sRU" crossorigin="anonymous"></script>
+<script defer src="/static/hx-plot.js"></script>
+</head>
+<body>
+<main>
+  <h1>Named SSE events</h1>
+  <p class="lede">One stream pushes the chart every second and, when the queue crosses its limit, an <code>alert</code> event that makes the panel below fetch its list. In devtools' Network panel, open <code>/stream/queue</code> and its EventStream tab: frames have no type, alerts are of type <code>alert</code>.</p>
+  <div class="grid">
+    <section aria-labelledby="queue-heading">
+      <h2 id="queue-heading">Queue depth</h2>
+      {{- /*
+        The container of spec/spec.md §4.5, as in the sse-stream recipe: it
+        fetches the stream element at its real width on "load" and after a
+        resize, and replaces it with innerHTML, which closes the old stream.
+      */}}
+      <div id="queue-body" class="chart" hx-plot:autosize hx-get="/cards/queue"
+           hx-trigger="load, htmx:plot:resize" hx-swap="innerHTML">
+        {{- template "stream" .Stream}}
+      </div>
+    </section>
+    <section aria-labelledby="alerts-heading">
+      <h2 id="alerts-heading">Limit crossings</h2>
+      {{- /*
+        hx-trigger="alert from:body": hx-sse dispatches each named event as
+        a DOM event of that name on the stream element, and it bubbles, so
+        a listener on body hears it. Not from:#some-stream-id: htmx finds
+        the from: element once, when it processes this panel, and the
+        stream element is replaced on every resize.
+        hx-get="/alerts": the event is only a signal; the list comes from
+        an ordinary GET, the same template the page renders here.
+        hx-swap="innerMorph": rows keep their ids, so the morph inserts the
+        new row and the live region announces just that and the summary.
+        No hx-on: htmx 4.0.2 compiles it with new Function, which the
+        page's script-src 'self' blocks.
+      */}}
+      <div id="alerts" class="alerts" hx-get="/alerts" hx-trigger="alert from:body"
+           hx-swap="innerMorph" aria-live="polite">
+        {{- template "alerts" .Alerts}}
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>
+{{- end}}
+
+{{define "stream" -}}
+{{- /*
+  The page renders this without a URL: the first frame, no stream. The
+  card renders it with one.
+  hx-sse:connect: hx-sse opens the stream when htmx processes the element,
+  swaps every unnamed message into it, and dispatches every named one on it.
+  hx-swap="innerMorph": each frame keeps id="queue", so the morph updates
+  the chart in place and hx-plot.js slides the line.
+*/ -}}
+<div class="stream"{{with .URL}} hx-sse:connect="{{.}}" hx-swap="innerMorph"{{end}}>{{.Chart}}</div>
+{{- end}}
+
+{{define "alerts" -}}
+<p class="summary">{{.Summary}}</p>
+{{- if .Rows}}
+<ol class="crossings">
+{{- range .Rows}}
+  <li id="{{.ID}}" class="{{.Class}}"><time datetime="{{.Datetime}}">{{.Clock}}</time> {{.Text}}</li>
+{{- end}}
+</ol>
+{{- end}}
+{{- end}}
