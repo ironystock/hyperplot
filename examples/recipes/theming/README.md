@@ -13,7 +13,18 @@ links.
 ```sh
 go run ./examples/recipes/theming            # http://localhost:8080
 go run ./examples/recipes/theming -addr :9000
+go run ./examples/recipes/theming -now 2026-03-03T14:00:00Z -utc   # a fixed start, times in UTC
+go run ./examples/recipes/theming -out out/theming -now 2026-03-03T14:00:00Z -utc   # static files, the same bytes every run
 ```
+
+`-now` starts the clock at that instant and keeps it running (at `-speed`,
+default 1); `-utc` draws times in UTC instead of the local zone. The
+[recipes index](../README.md#run) lists the flags every recipe takes.
+
+`-out DIR` writes one page per scheme and palette (`index.html`,
+`light.html`, `dark.html`, `brand.html`, `brand-light.html`,
+`brand-dark.html`), whose Scheme and Palette links name each other's
+files, with the stylesheets and `hx-plot.js` under `static/`, and exits.
 
 ## What to look at
 
@@ -42,7 +53,8 @@ go run ./examples/recipes/theming -addr :9000
 | `plot.DefaultTheme()`, change some tokens | `main.go`: `brandTheme` |
 | A palette value of `var(--brand, #0b6bcb)` | `main.go`: `brandTheme`; `--brand` in `app.css` |
 | `Theme.CSS()` served as a stylesheet | `main.go`: `routes` |
-| `<html data-theme="…">` from `?theme=` | `main.go`: `page`; `page.html` |
+| `<html data-theme="…">` from `?theme=` | `main.go`: `page`, `render`; `page.html` |
+| `-out`: a page per scheme and palette, links by file name | `main.go`: `export`, `exportFile` |
 | `Slot: 5 + i` pins the bars' colors | `main.go`: `clientsChart` |
 | The page's own colors follow `data-theme` too | `app.css` |
 

@@ -13,9 +13,13 @@ Windows, type `python` or `py` for `python3`):
 python3 examples/python/server.py                        # http://127.0.0.1:8080
 python3 examples/python/server.py --addr 127.0.0.1:9000
 python3 examples/python/server.py --speed 5              # simulated time runs 5x faster
+python3 examples/python/server.py --now 2026-03-03T14:00:00Z  # the clock starts there
 ```
 
-Open the URL it prints. The page loads htmx 4.0.2 and its `hx-sse` and
+`--now` takes an RFC 3339 time with an offset and starts the simulated
+clock there; it anchors the clock rather than freezing it, so the charts
+keep moving at `--speed`. Every time is drawn in UTC, so with `--now` a
+recording looks the same on any machine. Open the URL it prints. The page loads htmx 4.0.2 and its `hx-sse` and
 `hx-ptag` extensions from jsDelivr (pinned, with Subresource Integrity), so
 the browser needs network access. The server reads `hx-plot.js`,
 `hx-plot-brush.js` and `hx-plot.css` from this repository's

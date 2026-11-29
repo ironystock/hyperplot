@@ -13,10 +13,15 @@ Node 22 or later. There is nothing to install.
 ```sh
 node examples/node/server.mjs
 node examples/node/server.mjs --addr 127.0.0.1:9000 --speed 10
+node examples/node/server.mjs --now 2026-03-03T14:00:00Z
 ```
 
 Open http://localhost:8080/. `--speed` runs the simulated clock faster
-(`10` shows a minute of data in six seconds). The server logs one line per
+(`10` shows a minute of data in six seconds). `--now` takes an RFC 3339
+time with an offset and starts the clock there; it anchors the clock
+rather than freezing it, so the charts keep moving at `--speed`. Every
+time is drawn in UTC, so with `--now` a recording looks the same on any
+machine. The server logs one line per
 request, so you can watch the `304`s go by. Ctrl-C stops it.
 
 The page loads htmx 4.0.2 and its `hx-sse` and `hx-ptag` extensions from

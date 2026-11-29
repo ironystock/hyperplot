@@ -10,12 +10,16 @@ with brush-to-zoom, select-to-drill-down and one filter form.
 go run ./examples/builds               # http://localhost:8080
 go run ./examples/builds -addr :9000
 go run ./examples/builds -speed 60     # simulated time runs 60x faster
+go run ./examples/builds -now 2026-03-04T15:00:00Z -utc   # a fixed start, times in UTC
 ```
 
 At normal speed a build finishes about every half hour during working
 hours (UTC), less often at night and at weekends, so most polls are 304s
 for a long time. `-speed 60` makes that about every 30 seconds, and
-`-speed 600` every few seconds. The server uses only the Go standard
+`-speed 600` every few seconds. `-now` starts the simulated clock at an
+RFC 3339 instant and `-utc` draws times in UTC instead of the local zone,
+so a recording looks the same on any machine; `-now` anchors the clock
+rather than freezing it, so builds keep finishing at `-speed`. The server uses only the Go standard
 library. The page loads htmx 4.0.2 and its `hx-ptag` extension from
 jsDelivr (pinned, with Subresource Integrity), so the browser needs
 network access; `hx-plot.js` and `hx-plot-brush.js` come from the Go

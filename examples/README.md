@@ -26,7 +26,8 @@ real app would install it from npm or a CDN.
 | [python](python/) | Python 3.10+, standard library | polling with `hx-ptag`, SSE, grouped bars, select, brush-to-zoom, a live table | `python3 examples/python/server.py` |
 | [node](node/) | Node 22+, `node:` built-ins only | the same pages and URLs as the Python example | `node examples/node/server.mjs` |
 
-Both take `--addr host:port` and `--speed N` and listen on port 8080 by
+Both take `--addr host:port`, `--speed N` and `--now TIME` (see
+[Repeatable clocks](#repeatable-clocks)) and listen on port 8080 by
 default (Python on http://127.0.0.1:8080, Node on http://localhost:8080). Their fixture renderers and
 `hpcheck.json` files plug into the conformance checker,
 [`spec/hpcheck`](../spec/hpcheck/README.md), which checks a server in any
@@ -42,8 +43,10 @@ Whole pages built with the Go reference server, several patterns at once.
 | [sensors](sensors/) | a grid of sparkline tiles over one SSE stream, select a sensor, brush to zoom its chart, threshold rules, a live alerts table | `go run ./examples/sensors` |
 | [builds](builds/) | polling with content tags, a scatter with brush-to-zoom, stacked bars with select-to-drill-down, one filter form | `go run ./examples/builds` |
 
-All three serve http://localhost:8080 and take `-addr` to change it and
-`-speed` to make simulated time run faster.
+All three serve http://localhost:8080 and take `-addr` to change it,
+`-speed` to make simulated time run faster, and `-now` and `-utc` for a
+clock that starts at a fixed instant and draws in UTC
+([Repeatable clocks](#repeatable-clocks)).
 
 ## Chart gallery
 
@@ -77,7 +80,33 @@ each one is.
 `standalone-svg` writes files: to `-out DIR`, or, when `-out` is left
 out, to `hyperplot-standalone` in the system's temporary directory, the
 same directory on every run. The others serve
-http://localhost:8080, and all of them but `basic` take `-addr`.
+http://localhost:8080, and all of them but `basic` take `-addr` and the
+clock flags below. static-page, theming and sparkline-table also take
+`-out DIR`, which writes their pages and the assets they load as static
+files and exits, the way the gallery's `-out` does.
+
+## Repeatable clocks
+
+Every server that draws times takes the same clock flags, so one command
+template records any of them:
+
+| Flag | Does |
+|---|---|
+| `-speed N` | runs the clock N times faster than real time, N in (0, 1000] (default 1) |
+| `-now TIME` | starts the clock at TIME, an RFC 3339 instant such as `2026-03-03T14:00:00Z` (default: the real time) |
+| `-utc` | draws times in UTC instead of the local time zone |
+
+`-now` anchors the clock rather than freezing it: the clock keeps running
+from TIME at `-speed`, so polls and streams still move. Go on Windows
+reads the local zone from the system and ignores `TZ`, so without `-utc`
+two machines draw different hours. The Python and Node servers take
+`--speed` and `--now` and always draw UTC, so they have no `--utc`. The
+gallery, standalone-svg and basic have no clock: their charts use fixed
+dates or no times at all.
+
+With an export, the flags make the files repeatable: `go run
+./examples/recipes/theming -out out/theming -now 2026-03-03T14:00:00Z -utc`
+writes the same bytes on every run, on any machine.
 
 ## What every example has in common
 

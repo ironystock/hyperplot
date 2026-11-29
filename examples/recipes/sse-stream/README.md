@@ -8,7 +8,12 @@ using htmx's `hx-sse` extension and `hx.Stream`.
 ```sh
 go run ./examples/recipes/sse-stream            # http://localhost:8080
 go run ./examples/recipes/sse-stream -addr :9000
+go run ./examples/recipes/sse-stream -now 2026-03-03T14:00:00Z -utc   # a fixed start, times in UTC
 ```
+
+`-now` starts the clock at that instant and keeps it running (at `-speed`,
+default 1); `-utc` draws times in UTC instead of the local zone. The
+[recipes index](../README.md#run) lists the flags every recipe takes.
 
 ## What to look at
 

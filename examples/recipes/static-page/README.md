@@ -10,7 +10,17 @@ Charts rendered once by the server on a page with no htmx at all:
 ```sh
 go run ./examples/recipes/static-page            # http://localhost:8080
 go run ./examples/recipes/static-page -addr :9000
+go run ./examples/recipes/static-page -now 2026-03-03T14:00:00Z -utc   # a fixed start, times in UTC
+go run ./examples/recipes/static-page -out out/static-page -now 2026-03-03T14:00:00Z -utc   # static files, the same bytes every run
 ```
+
+`-now` starts the clock at that instant and keeps it running (at `-speed`,
+default 1); `-utc` draws times in UTC instead of the local zone. The
+[recipes index](../README.md#run) lists the flags every recipe takes.
+
+`-out DIR` writes the page as `index.html`, with the stylesheets and
+`hx-plot.js` under `static/`, and exits. Every URL in it is relative, so
+the directory works on any static host, or opened from disk.
 
 ## What to look at
 
@@ -24,7 +34,7 @@ go run ./examples/recipes/static-page -addr :9000
    for screen readers and anyone who wants them exact.
 4. In devtools' Network panel, nothing happens after the page has loaded.
    View the page source: there is no htmx and no `hx-*` attribute, only
-   `<script defer src="/static/hx-plot.js">`.
+   `<script defer src="static/hx-plot.js">`.
 5. Turn JavaScript off (devtools: Ctrl+Shift+P, "Disable JavaScript") and
    reload. The charts still show; each bar keeps a native `<title>`
    tooltip, and the tables still work.
@@ -33,12 +43,13 @@ go run ./examples/recipes/static-page -addr :9000
 
 | What | Where |
 |---|---|
-| `Chart.HTML()` puts the chart in the page, escaped | `main.go`: `page` |
-| `Chart.Table()` beside it in `<details>` | `main.go`: `page`, `page.html` |
-| `<script defer src="/static/hx-plot.js">`, no htmx | `page.html` |
+| `Chart.HTML()` puts the chart in the page, escaped | `main.go`: `render` |
+| `Chart.Table()` beside it in `<details>` | `main.go`: `render`, `page.html` |
+| `<script defer src="static/hx-plot.js">`, no htmx | `page.html` |
 | `client.Handler()` serves the script, `plot.Stylesheet()` the CSS | `main.go`: `routes` |
 | An explicit, stable `Chart.ID` | `main.go`: `latencyChart`, `regionsChart` |
 | Data as a function of the minute, so a reload within a minute is identical | `main.go`: `latencyChart`, `noise` |
+| `-out`: `index.html` with a `<meta>` CSP, plus `client.JS()` and the stylesheets | `main.go`: `export` |
 
 ## How it works
 
