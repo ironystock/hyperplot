@@ -429,7 +429,8 @@ in three cumulative levels, so you can start small:
 | 3. Interactive | reads the gesture parameters | drill-down on click or Enter, brush-to-zoom with history |
 
 - [Implementing a server](docs/implementing-a-server.md) builds a Level 3
-  server in about 320 lines of standard-library Python, step by step, and
+  server in about 350 lines of standard-library Python, step by step (with
+  an SSE variant at `/live`), and
   ends with a conformance checklist.
 - [The spec's Appendix B](spec/spec.md#appendix-b-an-exchange-and-helpers-in-python)
   has the value-form, escaping and parsing helpers in Python.
@@ -454,7 +455,7 @@ lists them all.
 | Servers in other languages | [Python](examples/python/) and [Node](examples/node/), standard library only, with the same pages and URLs | `python3 examples/python/server.py` (`python` on Windows) |
 | Go demos | the [dashboard](examples/dashboard/) (every pattern on one page), [sensors](examples/sensors/) (SSE sparkline tiles, select, brush, alerts) and [builds](examples/builds/) (polling, scatter with brush, stacked bars with select, filters) | `go run ./examples/dashboard` |
 | Chart gallery | the [gallery](examples/gallery/): every mark and variant, each beside the Go code that drew it, in light and dark; `-out` writes it as static files | `go run ./examples/gallery` |
-| Go recipes | [ten recipes](examples/recipes/README.md), one pattern each: polling with ptag, SSE, filters, select, brush, a static page, sizing, theming, a sparkline table, standalone SVG files | `go run ./examples/recipes/polling-ptag` |
+| Go recipes | [thirteen recipes](examples/recipes/README.md), one pattern each: polling with ptag, SSE, named SSE events, filters, select, brush, server errors, a static page, sizing, theming, the Trace palette, a sparkline table, standalone SVG files | `go run ./examples/recipes/polling-ptag` |
 
 Each has its own tests, and a [browser test](client/browser/examples.browser.mjs)
 opens every one in Chrome and checks that its charts draw, that live ones
@@ -506,7 +507,7 @@ spec.
 - [Examples](examples/README.md): servers in Python and Node, three Go
   demos (the [dashboard](examples/dashboard/), run with `make demo`, has
   polling, SSE, filters, drill-down and brush-to-zoom on one page), a
-  chart gallery, and ten [Go recipes](examples/recipes/README.md) that
+  chart gallery, and thirteen [Go recipes](examples/recipes/README.md) that
   each show one pattern. [`examples/basic`](examples/basic/) is the Go
   quick start.
 - [hpcheck](spec/hpcheck/README.md): the conformance checker for a server

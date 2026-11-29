@@ -234,7 +234,7 @@ func TestBrowserStartedMutations(t *testing.T) {
 	// The theming entry, the line after it, and the standalone-svg test.
 	const (
 		theming    = "  { name: 'theming', go: 'recipes/theming', charts: 2, check: darkTheme },\n"
-		afterTheme = "  { name: 'sparkline-table',"
+		afterTheme = "  { name: 'trace-theme',"
 		standalone = "test('standalone-svg', async"
 		nextFunc   = "// record forgets"
 	)

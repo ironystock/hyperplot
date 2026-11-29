@@ -380,6 +380,13 @@ without htmx on added content, a cancelled tween, a brush across a slide,
 the band highlight, a hoverable tooltip);
 `tables.browser.mjs`, `slide.browser.mjs`, `dashboard.browser.mjs` and
 `dashboard-a11y.browser.mjs` build and run the Go dashboard.
+`recipe-sse-events.browser.mjs` runs the sse-events recipe (a named SSE event
+makes the alerts panel fetch, also after the stream element is replaced), and
+`recipe-errors-noswap.browser.mjs` the errors-noswap recipe (the chart survives
+a 5xx, a timeout, a 204 and a stopped server, and the status line updates).
+`tutorial-stream.browser.mjs` assembles the Python server of
+[Implementing a server](../docs/implementing-a-server.md) from its Markdown and
+runs its polling page and its SSE page (`/live`).
 
 ```sh
 npm ci

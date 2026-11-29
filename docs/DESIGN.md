@@ -69,10 +69,11 @@ github.com/ironystock/hyperplot   (module root: go.mod and docs only, Go ≥ 1.2
 │   examples/builds/
 ├── examples/gallery/    every mark and variant beside the Go code that drew it
 │                        (-out DIR writes it as static files)
-├── examples/recipes/    one Go pattern each: polling-ptag, sse-stream, filters-form,
-│                        select-drilldown, brush-zoom (live); static-page, sizing,
-│                        theming, sparkline-table, standalone-svg (static);
-│                        -now/-utc clocks, -out DIR on three static ones
+├── examples/recipes/    one Go pattern each: polling-ptag, sse-stream, sse-events,
+│                        filters-form, select-drilldown, brush-zoom, errors-noswap
+│                        (live); static-page, sizing, theming, trace-theme,
+│                        sparkline-table, standalone-svg (static);
+│                        -now/-utc clocks, -out DIR on four static ones
 ├── examples/python/,    Level 3 servers in Python and Node, standard library only
 │   examples/node/       (not Go packages; see "Testing standards")
 ├── .github/             CI, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, GOVERNANCE
@@ -101,7 +102,10 @@ documentation is repositioned around the extension: the README, the
 extension's README, `docs/htmx.md` (patterns 5 to 7) and a server guide,
 `docs/implementing-a-server.md`, whose standard-library Python server was
 checked against the `line-time` and `empty` fixtures' assertions and run
-against the extension in Chrome. Built, to fix the two reported bugs (Roadmap items
+against the extension in Chrome. Its SSE variant is served at `/live` (a
+stream element with `hx-plot:autosize`, so the stream connects with
+`hp-w`), and `client/browser/tutorial-stream.browser.mjs` runs both pages
+in Chrome. Built, to fix the two reported bugs (Roadmap items
 1 and 2): the renderer writes `data-hp="1"`, the geometry attributes, row
 keys `k`, table and row ids, and leaves points outside the x domain out of
 the payload and the table; the client slides, snaps, follows and keeps
@@ -213,16 +217,18 @@ budget").
   it, parsed from the embedded `charts.go` with `go/parser` at startup and
   looked up by the function actually called, so code and chart cannot
   drift; `-out DIR` writes it as static files with a `<meta>` CSP.
-  `examples/recipes/` holds ten one-file Go recipes: five live patterns
-  (polling-ptag, sse-stream, filters-form, select-drilldown, brush-zoom,
-  htmx guide patterns 1 to 6) and five static ones (static-page, sizing,
-  theming, sparkline-table, standalone-svg, each with preview SVGs its test
-  keeps current and `make golden` rewrites). `examples/README.md` and
+  `examples/recipes/` holds thirteen one-file Go recipes: seven live
+  patterns (polling-ptag, sse-stream, filters-form, select-drilldown,
+  brush-zoom, htmx guide patterns 1 to 6; sse-events, pattern 2's named
+  SSE events; errors-noswap, the guide's "Errors" section) and six static
+  ones (static-page, sizing, theming, trace-theme, sparkline-table,
+  standalone-svg, each with preview SVGs its test keeps current and `make
+  golden` rewrites). `examples/README.md` and
   `examples/recipes/README.md` index them (`docs/examples_test.go` fails
   when one is missing), and `client/browser/examples.browser.mjs` opens
   every example in Chrome.
 - **Example clocks.** Every Go server that draws times (dashboard,
-  sensors, builds and the nine recipes other than standalone-svg) takes
+  sensors, builds and the twelve recipes other than standalone-svg) takes
   one flag set: `-addr`, `-speed N` (in (0, 1000], default 1), `-now
   TIME` and `-utc`. `-now` takes an RFC 3339 time (`time.RFC3339Nano`)
   and starts the simulated clock there; it is an anchor, not a frozen
@@ -242,14 +248,15 @@ budget").
   value works on every server; they always draw UTC, so they have no
   `--utc`. The help text of each flag is the same in every Go server. The gallery, standalone-svg and basic have
   no clock.
-- **Recipe exports.** static-page, theming and sparkline-table take
-  `-out DIR` like the gallery: the page template uses relative asset URLs
-  (`static/…`, which the server resolves to `/static/…`), the export
-  writes the policy as a `<meta>` CSP without `frame-ancestors`, and
-  theming writes one page per scheme and palette (`index.html`,
-  `light.html`, `dark.html`, `brand.html`, `brand-light.html`,
-  `brand-dark.html`) whose links name each other's files, where the
-  server links with `?theme=` and `?palette=`. The snapshot pages drop
+- **Recipe exports.** static-page, theming, trace-theme and
+  sparkline-table take `-out DIR` like the gallery: the page template uses
+  relative asset URLs (`static/…`, which the server resolves to
+  `/static/…`), the export writes the policy as a `<meta>` CSP without
+  `frame-ancestors`, theming writes one page per scheme and palette
+  (`index.html`, `light.html`, `dark.html`, `brand.html`,
+  `brand-light.html`, `brand-dark.html`) and trace-theme one per scheme
+  (`index.html`, `light.html`, `dark.html`), whose links name each other's
+  files, where the server links with `?theme=` and `?palette=`. The snapshot pages drop
   "Reload for the next minute". With `-now` and `-utc` an export is the
   same bytes on every run, which each recipe's `TestExport` checks.
 - `examples/python/` and `examples/node/`: Level 3 servers on each
@@ -710,7 +717,8 @@ oscilloscope's dark glass, the "Trace" identity in [docs/brand/](brand/README.md
 It is **opt-in**. `DefaultTheme()` and `Stylesheet()` are unchanged, so goldens,
 conformance fixtures and `client/hx-plot.css` are unaffected. Pages use it by
 serving `TraceTheme().CSS()` in place of `Stylesheet()`; standalone SVG uses it
-by setting `Chart.Theme`.
+by setting `Chart.Theme`. [examples/recipes/trace-theme](../examples/recipes/trace-theme/)
+shows the opt-in on a page and in standalone files.
 
 | token | light (paper) | dark (glass) |
 |---|---|---|
@@ -958,7 +966,10 @@ facts verified against four.htmx.org:
   `htmx_config_request`.
 - `hx-sse` extension: `<div hx-sse:connect="/stream" hx-swap="innerMorph">`. Each
   unnamed `data:` message is swapped into the element. Named events (`event: foo`)
-  dispatch DOM events. `id:` and `Last-Event-ID` handle replay, and `retry:` sets
+  dispatch DOM events (`htmx.trigger` on the stream element, with the name
+  verbatim, bubbling; a named event is never swapped). An `hx-trigger`
+  `from:` selector is resolved once, so listen `from:body` when the stream
+  element is replaced (the sse-events recipe). `id:` and `Last-Event-ID` handle replay, and `retry:` sets
   the reconnect delay. Multi-line data uses repeated `data:` lines.
   CDN: `https://cdn.jsdelivr.net/npm/htmx.org@4.0.2/dist/ext/hx-sse.min.js`.
 - `hx-ptag` extension: the server sends `HX-PTag: "v42"`, the client echoes it as
@@ -1819,6 +1830,27 @@ Python.
   `dashboard-a11y.browser.mjs` runs the dashboard at `-speed 60`: a
   focused window link keeps its window (its id) as windows slide, and the
   page reflows at 320 CSS px without sideways scrolling.
+  `tutorial-stream.browser.mjs` builds the server guide's Python from its
+  Markdown (Appendix B as `hp_wire.py`, the five `server.py` parts,
+  `static/` from `node_modules` and `client/`), runs the guide's Handler
+  on a free port through a small runner, and serves its pages under the
+  strict policy. On `/live` the stream connects once with `hp-w`, the
+  first frame is drawn at that width, and a moved window morphs into the
+  same chart, which slides and keeps its focus and open `<details>`, with
+  no polls and no errors. On `/` the load poll draws at `hp-w`.
+  `recipe-sse-events.browser.mjs` runs the sse-events recipe at `-speed
+  10`: every named `alert` event, bubbling from the connected stream
+  element, triggers exactly one GET from the alerts panel (`HX-Source`
+  `div#alerts`) and no frame does; the panel's newest row is the crossing
+  the event named; and after a resize replaces the stream element, alerts
+  from the new stream still trigger the GET (`from:body`).
+  `recipe-errors-noswap.browser.mjs` runs the errors-noswap recipe at
+  `-speed 30`: a 503 and a 500 keep the frame and the status line says
+  why, polls inside a `Retry-After` wait are skipped (the next 503 comes
+  at least 4.5 s after the first), a timeout and a 204 keep the frame, the
+  server logs the timed-out client leaving, and a stopped server keeps the
+  frame. It fails on a page error or a CSP violation, but not on console
+  errors, since Chrome logs every 5xx.
   `examples.browser.mjs` opens every example in one Chrome, one at a time:
   `harness.buildGo` builds all the Go examples with one `go build`, and
   `harness.startServer` runs each (or the Python and Node servers, with
@@ -1900,8 +1932,11 @@ Python.
   servers (see "Example servers in other languages" above and Roadmap,
   "Rev 2: open", item 2). The server guide's Python
   (`docs/implementing-a-server.md`) was run through the assertions of
-  `line-time` and `empty` and against the extension in Chrome by hand;
-  `docs/wire_test.go` runs its helpers on edge cases.
+  `line-time` and `empty`; `docs/wire_test.go` runs its helpers on edge
+  cases and checks `/live` and the first `/stream` message (`retry:`
+  riding on data, a frame at `hp-w`), and
+  `client/browser/tutorial-stream.browser.mjs` runs its pages against the
+  extension in Chrome.
 - **Client size (rev 2)**: `npm run size` in `client/` (see "Size budget").
 
 ## Conventions
@@ -2027,8 +2062,8 @@ open" below.
    **Docs done**: the README and `client/README.md` lead with the
    extension; `docs/htmx.md` has the new names and patterns 5 to 7; and
    `docs/implementing-a-server.md` builds a Level 3 server in
-   standard-library Python (one live line chart: polling with ptag, SSE,
-   select, brush-to-zoom with `HX-Push-Url`, the from/to form and live
+   standard-library Python (one live line chart: polling with ptag, SSE
+   on a page of its own at `/live`, select, brush-to-zoom with `HX-Push-Url`, the from/to form and live
    regions). The guide's Python is run by `docs/wire_test.go`
    (lone surrogates in names, out-of-range brushes and select keys, and
    every server brush case of `params.json` through the Appendix B
@@ -2219,16 +2254,17 @@ open" below.
 
 - Browser coverage is a smoke test. `examples.browser.mjs` opens every
   example but `basic` (fixed port) and checks one update or gesture each;
-  only the dashboard has gesture-by-gesture browser tests. The sensors'
-  select and brush, the builds' brush and filters, and the Python and
-  Node gestures are tested over HTTP only.
+  only the dashboard has gesture-by-gesture browser tests, and only the
+  sse-events and errors-noswap recipes have browser tests of their own.
+  The sensors' select and brush, the builds' brush and filters, and the
+  Python and Node gestures are tested over HTTP only.
 - The recipes are longer than one pattern needs: the live recipes'
-  `main.go` files run 273 to 435 lines and the static ones 153 to 388,
+  `main.go` files run 273 to 502 lines and the static ones 153 to 398,
   mostly the deliberately repeated server setup (now with the clock
   flags' two functions) and the comments at each htmx attribute.
 - The recipes' clock is real time by default, so `examples.browser.mjs`
-  starts them without `-speed`; polling-ptag waits up to 25 s for its
-  data to move.
+  starts them without `-speed`; polling-ptag and errors-noswap wait up to
+  25 s for their data to move.
 - The Python and Node renderers draw no dots on a linear x axis, so the
   checker skips the `scatter-xy` fixture for them.
 - The Node example's zoom URL (`HX-Push-Url: /?from=…&to=…`) drops the
