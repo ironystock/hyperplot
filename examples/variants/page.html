@@ -1,0 +1,270 @@
+{{define "page" -}}
+<!doctype html>
+{{- /* data-theme pins the scheme, "light" or "dark"; without it the
+       stylesheets follow prefers-color-scheme. Only those two values reach
+       the attribute: server.go drops anything else. */}}
+<html lang="en"{{with .Scheme}} data-theme="{{.}}"{{end}}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+{{- if .Export}}
+{{- /* The static export has no server to send a CSP header, so it
+       carries the policy here, and it loads no htmx: hx-plot.js alone, in
+       standalone mode (spec/spec.md §6.10). */}}
+<meta http-equiv="Content-Security-Policy" content="{{.Policy}}">
+{{- else}}
+<!-- noSwap: an error page never replaces a chart, a 304 is never swapped,
+     and the 204 that answers an ignored brush swaps nothing. The array
+     replaces htmx's default. -->
+<meta name="htmx-config" content='{"noSwap":[204,304,"4xx","5xx"]}'>
+{{- end}}
+<meta name="description" content="Every chart type hyperplot draws, each card beside the Go code that drew it and the modes it supports.">
+<title>{{.Title}} · hyperplot variants</title>
+<link rel="icon" href="data:,">
+{{- /* Relative URLs, so the exported files work from any path, or from
+       disk. On the server, static/ resolves to /static/. The palette is
+       the stylesheet: plot.Stylesheet() or plot.TraceTheme().CSS(). */}}
+<link rel="stylesheet" href="{{.Stylesheet}}">
+<link rel="stylesheet" href="static/app.css">
+{{- if not .Export}}
+<!-- htmx and its extensions load in order and without defer: a deferred
+     htmx 4.0.2 can start before a deferred extension has loaded, and a
+     stream then never connects. hx-sse serves the Slide cards, hx-ptag
+     the Poll cards. hx-plot.js and its brush companion may defer: htmx
+     waits for DOMContentLoaded, which runs after deferred scripts, and
+     deferred scripts run in order. -->
+<script src="https://cdn.jsdelivr.net/npm/htmx.org@4.0.2/dist/htmx.min.js" integrity="sha384-6NzMyCdh08UZ4b4M17SJJKQLdDijx4z2IqqKLKD0Q/PzCFQLpFuk3konY0WgqbTy" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/htmx.org@4.0.2/dist/ext/hx-sse.min.js" integrity="sha384-5zdqOOgEI+w1bvDhFjUeS1VYpPKkc1DFc4+WnvUe849JkM4u0s7JSeGpLon7/sRU" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/htmx.org@4.0.2/dist/ext/hx-ptag.js" integrity="sha384-R20vL2ppRMMKzN1SVZdVpoeW1yH54eSH8rX3jz9NqpuWNqzwR5ngAqhCcKnK/b1s" crossorigin="anonymous"></script>
+<script defer src="static/hx-plot.js"></script>
+<script defer src="static/hx-plot-brush.js"></script>
+{{- else}}
+<script defer src="static/hx-plot.js"></script>
+{{- end}}
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <p class="kicker">hyperplot variants</p>
+    <h1>{{.Title}}</h1>
+    <p class="lede">{{.Lede}}</p>
+    <nav class="pages" aria-label="Chart types">
+      {{- range .Nav}} <a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}
+    </nav>
+    <div class="bar" id="themes">
+      <nav aria-label="Color scheme"><span class="bar-label">Scheme</span>
+        {{- range .Schemes}} <a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}
+      </nav>
+      <nav aria-label="Palette"><span class="bar-label">Palette</span>
+        {{- range .Palettes}} <a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}
+      </nav>
+      {{- with .Sections}}
+      <nav aria-label="Sections"><span class="bar-label">Jump to</span>
+        {{- range .}} <a href="#{{.ID}}">{{.Title}}</a>{{end}}
+      </nav>
+      {{- end}}
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  {{- if .Index}}
+  <section class="group" aria-labelledby="matrix-heading">
+    <h2 id="matrix-heading">Chart types and modes</h2>
+    <div class="matrix-scroll" tabindex="0" role="region" aria-labelledby="matrix-heading">
+    <table class="matrix">
+      <thead><tr><th scope="col">Type</th>{{range .Columns}}<th scope="col">{{.}}</th>{{end}}</tr></thead>
+      <tbody>
+        {{- range .Rows}}
+        {{- $type := .Title}}
+        <tr><th scope="row"><a href="{{.Href}}">{{.Title}}</a></th>
+          {{- range .Cells}}
+          {{- if eq .State "yes"}}<td class="yes"><a href="{{.Href}}"><span aria-hidden="true">✓</span><span class="sr-only">{{$type}}, {{.Column}}: {{.Card}}</span></a></td>
+          {{- else if eq .State "gap"}}<td class="gap"><span aria-hidden="true">–</span> <span class="reason">{{.Reason}}</span></td>
+          {{- else}}<td class="planned">planned</td>
+          {{- end}}
+          {{- end}}
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+    </div>
+  </section>
+  <section class="group" id="helpers" aria-labelledby="helpers-heading">
+    <h2 id="helpers-heading">Data helpers</h2>
+    <p class="note">The data every card draws, in <code>data.go</code>. It is made up but deterministic: a static card's values are a function of a series name and an index, a live card's of a series name and an instant, so <code>-now</code> and <code>-utc</code> make every run the same.</p>
+    <pre class="helpers" tabindex="0" aria-label="Go source of the data helpers"><code>{{.Helpers}}</code></pre>
+  </section>
+  {{- else}}
+  {{- range .Sections}}
+  <section class="group" id="{{.ID}}" aria-labelledby="{{.ID}}-heading">
+    <h2 id="{{.ID}}-heading">{{.Title}}</h2>
+    {{- range .Cards}}
+    {{template "card" .}}
+    {{- end}}
+  </section>
+  {{- end}}
+  {{- with .Gaps}}
+  <section class="group" id="gaps" aria-labelledby="gaps-heading">
+    <h2 id="gaps-heading">Not on this page</h2>
+    <dl class="gaps">
+      {{- range .}}
+      <dt>{{.Column}}</dt><dd>{{.Reason}}</dd>
+      {{- end}}
+    </dl>
+  </section>
+  {{- end}}
+  <section class="group" id="rest" aria-labelledby="rest-heading">
+    <h2 id="rest-heading">The rest of <code>{{.File}}</code></h2>
+    <p class="note">The page's registration and its own helpers. The shared data helpers are on the index.</p>
+    <pre class="helpers" tabindex="0" aria-label="Go source of the rest of {{.File}}"><code>{{.Rest}}</code></pre>
+  </section>
+  {{- end}}
+</main>
+<footer class="foot wrap">
+  Rendered by <a href="https://github.com/ironystock/hyperplot">hyperplot</a>{{if .Export}}: a static export, with hx-plot.js alone and no htmx. Run <code>go run ./examples/variants</code> for the live cards{{else}} and kept live by htmx 4.0.2{{end}}. The data is simulated and deterministic.
+</footer>
+</body>
+</html>
+{{- end}}
+
+{{define "card" -}}
+<article class="card" id="{{.Anchor}}" aria-labelledby="{{.Anchor}}-heading">
+  <header class="card-head">
+    <h3 id="{{.Anchor}}-heading"><a href="#{{.Anchor}}">{{.Title}}</a></h3>
+    <p class="note">{{.Note}}</p>
+    <p class="supports"><span class="supports-label">Supports</span>{{range .Supports}} <span class="mode">{{.}}</span>{{end}}</p>
+  </header>
+  <div class="card-figure">
+    {{- with .LiveNote}}
+    <p class="live-note">{{.}}</p>
+    {{- end}}
+    {{- if and .Select (not .Export)}}
+    {{- /*
+      Select to a detail panel (spec/spec.md §5.2). A click on a point, or
+      Enter on a focused one, makes hx-plot.js dispatch htmx:plot:select,
+      which bubbles here and becomes a request with hp-chart, hp-x (the
+      row's key) and hp-series. The panel goes into #ID-detail.
+    */}}
+    <div class="drill" hx-get="{{.Detail.URL}}" hx-trigger="htmx:plot:select"
+         hx-target="#{{.ID}}-detail" hx-swap="innerMorph">{{template "wired" .}}</div>
+    {{- else}}
+    {{template "wired" .}}
+    {{- end}}
+    {{- if .Table}}
+    {{- /* An autosize="both" box has a fixed height, so the chart's
+           table goes under it rather than in it. */}}
+    {{template "table" .}}
+    {{- end}}
+    {{- if .Select}}
+    <section id="{{.ID}}-detail" class="detail" aria-label="{{.Title}}: detail">{{template "detail" .Detail}}</section>
+    {{- end}}
+    {{- if .Themed}}
+    <nav class="card-themes" aria-label="{{.Title}}: themes"><span class="bar-label">See it in</span>
+      {{- range .Themes}} <a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}
+    </nav>
+    {{- end}}
+  </div>
+  <div class="card-code">
+    {{- range .Code}}
+    <figure>
+      <figcaption><code>{{.File}}</code> · <code>{{.Func}}</code></figcaption>
+      {{- /* tabindex: a scrollable region must be reachable from the
+             keyboard. */}}
+      <pre tabindex="0" aria-label="Go source of {{.Func}}"><code>{{.Code}}</code></pre>
+    </figure>
+    {{- end}}
+  </div>
+</article>
+{{- end}}
+
+{{define "wired" -}}
+{{- if and .Brush (not .Export)}}
+{{- /*
+  Brush to zoom (spec/spec.md §5.3, §5.4). hx-plot:brush lets the reader
+  drag a range across the chart (or mark one with Shift+arrows and
+  Enter); hx-plot-brush.js dispatches htmx:plot:brush, which this element
+  turns into a request with hp-chart, hp-x0 and hp-x1. The zoomed chart
+  goes into the box, and its status line rides along as an <hx-partial>.
+  hx-sync="replace": a brush aborts a request already in flight here.
+*/}}
+<div class="zoom" hx-plot:brush hx-get="{{.ChartURL}}" hx-trigger="htmx:plot:brush"
+     hx-target="#{{.ID}}-body" hx-swap="innerMorph" hx-sync="replace">
+  <div class="zoom-bar">
+    <p id="{{.ID}}-status" class="status" role="status">{{.Status}}</p>
+    <button type="button" hx-get="{{.ChartURL}}" hx-target="#{{.ID}}-body" hx-swap="innerMorph"
+            hx-sync="closest .zoom:replace">Reset zoom</button>
+  </div>
+  {{template "box" .}}
+</div>
+{{- else}}
+{{template "box" .}}
+{{- end}}
+{{- end}}
+
+{{define "box" -}}
+{{- /*
+  The card's box, #ID-body. Its wiring comes from the card's modes
+  (views.go, card): a Slide box fetches its stream element on load and
+  after a resize; a Poll box polls with a seeded hx-ptag; an autosize box
+  (hx-plot:autosize, "both") is fetched again at its size. innerMorph
+  keeps the chart's id, so htmx morphs it in place.
+*/ -}}
+<div id="{{.ID}}-body" class="chart{{if eq .Autosize "both"}} box box-both{{else if .Autosize}} box{{end}}"
+     {{- if eq .Autosize "both"}} hx-plot:autosize="both"{{else if .Autosize}} hx-plot:autosize{{end}}
+     {{- with .Get}} hx-get="{{.}}" hx-trigger="{{$.Trigger}}" hx-swap="{{$.Swap}}"{{end}}
+     {{- with .Tag}} hx-ptag="{{.}}"{{end}}>
+  {{- if and .Slide (not .Export)}}{{template "stream" .}}{{else}}{{.Body}}{{end -}}
+</div>
+{{- end}}
+
+{{define "stream" -}}
+{{- /*
+  The page renders this without a URL: the first frame, no stream. The
+  live endpoint renders it with one. hx-sse:connect: hx-sse opens the
+  stream and swaps every unnamed message into this element, with
+  innerMorph, so hx-plot.js slides the lines.
+*/ -}}
+<div class="stream"{{with .StreamURL}} hx-sse:connect="{{.}}" hx-swap="innerMorph"{{end}}>{{.Body}}</div>
+{{- end}}
+
+{{define "detail" -}}
+{{- /*
+  role="status": a polite live region. Its id stays the same, so the morph
+  changes its text and screen readers announce what the select did
+  (spec/spec.md §5.5).
+*/ -}}
+<p id="{{.ID}}-detail-status" class="status" role="status">{{.Status}}</p>
+{{- if .Body}}
+<header class="detail-head">
+  <h4>{{.Heading}}</h4>
+  <button type="button" hx-get="{{.URL}}" hx-target="#{{.ID}}-detail" hx-swap="innerMorph">Close</button>
+</header>
+<div class="chart">{{.Body}}</div>
+{{- else}}
+<p class="hint">{{if .Export}}When served, a click on a point opens its detail here.{{else}}Click a point, or press Enter on a focused one, to open its detail here.{{end}}</p>
+{{- end}}
+{{- end}}
+
+{{define "body" -}}
+{{- if .Sparks -}}
+<table class="sparks">
+<thead><tr><th scope="col">Metric</th><th scope="col">Last 30 days</th><th scope="col">Latest</th></tr></thead>
+<tbody>
+{{- range .Sparks}}
+<tr><th scope="row">{{.Label}}</th><td>{{.SVG}}</td><td class="num">{{.Last}}</td></tr>
+{{- end}}
+</tbody>
+</table>
+{{- else -}}
+{{.SVG}}
+{{- /* The table is the chart's accessible equivalent, and for a line
+       chart the only way to read values without script (spec/spec.md
+       §3.8). The client keeps it open or closed across morphs. */ -}}
+{{- with .Table}}{{template "table" $}}{{end -}}
+{{- end -}}
+{{- end}}
+
+{{define "table" -}}
+<details class="table-view"><summary>View as table</summary><div class="table-scroll" tabindex="0" role="region" aria-label="{{.Title}}: data table">{{.Table}}</div></details>
+{{- end}}
