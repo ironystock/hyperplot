@@ -76,20 +76,15 @@ before(async () => {
 
 after(cleanup)
 
-const state = (page) =>
-  page.evaluate(() => ({
-    seq: window.__seq.join(''),
-    alerts: window.__alerts,
-    frames: window.__frames,
-    panel: document.querySelector('#alerts li')?.textContent.trim() ?? '',
-  }))
+const state = (page) => page.evaluate(() => ({ seq: window.__seq.join(''), alerts: window.__alerts }))
 
 // The clock of an alert's data, "above 700 at 14:21:49 (711 jobs)".
 const clockOf = (data) => /\bat (\d\d:\d\d:\d\d)\b/.exec(data)?.[1]
 
 // settled waits until every alert so far has had its GET answered and
-// swapped: as many Gs as As, and the panel's newest row at the clock of
-// the newest alert.
+// swapped (as many Gs as As, and the panel's newest row at the clock of
+// the newest alert), and returns what the page saw at that moment, so an
+// alert arriving after the wait cannot change what the test asserts.
 const settled = (page, what) =>
   waitFor(
     page,
@@ -98,16 +93,30 @@ const settled = (page, what) =>
       const a = window.__alerts.at(-1)
       const m = a && /\bat (\d\d:\d\d:\d\d)\b/.exec(a.data)
       const li = document.querySelector('#alerts li')
-      return (
+      const done =
         m &&
         seq.split('A').length === seq.split('G').length &&
         li?.querySelector('time')?.textContent === m[1] &&
         !document.querySelector('#alerts').classList.contains('htmx-request')
-      )
+      return done ? { seq, alerts: [...window.__alerts], frames: window.__frames, panel: li.textContent.trim() } : null
     },
     null,
     { what, timeout: 30000 },
   )
+
+// panelSent waits until Node has seen the panel's first n requests (its
+// request events can trail the page's own count) and checks that each
+// came from the panel.
+async function panelSent(n) {
+  for (let waited = 0; panelRequests.length < n && waited < 5000; waited += 50) {
+    await new Promise((r) => setTimeout(r, 50))
+  }
+  assert.ok(panelRequests.length >= n, `${panelRequests.length} GET /alerts seen, want ${n}`)
+  assert.ok(
+    panelRequests.slice(0, n).every((h) => h === 'div#alerts'),
+    `every GET /alerts comes from the panel (HX-Source): ${panelRequests}`,
+  )
+}
 
 // checkCausal asserts that the page's sequence is alert, GET, alert, GET…:
 // every GET follows its own alert, and nothing else made the panel ask.
@@ -123,15 +132,10 @@ test('an alert event makes the panel fetch /alerts; frames do not', async () => 
   assert.doesNotMatch(html, /hx-on/, 'the page uses no hx-on')
   assert.match(html, /hx-trigger="alert from:body"/)
   await waitFor(page, () => window.__alerts.length >= 2, null, { what: 'two alert events', timeout: 60000 })
-  await settled(page, 'the panel to show the newest alert')
-  const s = await state(page)
+  const s = await settled(page, 'the panel to show the newest alert')
   checkCausal(s.seq)
   assert.ok(s.frames > s.alerts.length, `frames (${s.frames}) outnumber alerts (${s.alerts.length})`)
-  assert.equal(panelRequests.length, s.alerts.length, 'one GET /alerts per alert event')
-  assert.ok(
-    panelRequests.every((h) => h === 'div#alerts'),
-    `every GET /alerts comes from the panel: ${panelRequests}`,
-  )
+  await panelSent(s.alerts.length)
   // The event was dispatched on the stream element, which bubbled it to
   // body; the panel's newest row is the crossing the newest event named.
   for (const a of s.alerts) {
@@ -172,10 +176,9 @@ test('after a resize replaces the stream, the panel still hears its alerts', asy
     [n, newStream],
     { what: 'an alert from the new stream', timeout: 60000 },
   )
-  await settled(page, 'the panel to show the new stream\'s alert')
-  const s = await state(page)
+  const s = await settled(page, "the panel to show the new stream's alert")
   checkCausal(s.seq)
-  assert.equal(panelRequests.length, s.alerts.length, 'one GET /alerts per alert event')
+  await panelSent(s.alerts.length)
   // Only the stream on the page sends alerts: the old one is closed.
   assert.ok(
     s.alerts.slice(n).every((a) => a.stream === newStream && a.connected),

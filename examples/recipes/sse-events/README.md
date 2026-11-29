@@ -36,8 +36,9 @@ default 1); `-utc` draws times in UTC instead of the local zone. The
    [sse-stream](../sse-stream/) recipe. The panel keeps hearing alerts,
    now from the new stream.
 5. Stop the server while the page is open, wait for a crossing's worth of
-   time, and start it again with the same flags. `hx-sse` reconnects with
-   the last frame's id as `Last-Event-ID`; if the queue crossed the limit
+   time, and start it again (without `-now`, which would start the clock
+   over, behind the second the page shows). `hx-sse` reconnects with the
+   last frame's id as `Last-Event-ID`; if the queue crossed the limit
    since that second, the first message is an `alert`, so the panel
    catches up.
 
