@@ -51,7 +51,7 @@ go run ./examples/recipes/polling-ptag -now 2026-03-03T14:00:00Z -utc -speed 5
 |---|---|
 | `-addr` | the address to listen on (default `localhost:8080`) |
 | `-speed N` | runs the clock N times faster than real time, N in (0, 1000] (default 1) |
-| `-now TIME` | starts the clock at TIME, an RFC 3339 instant (default: the real time) |
+| `-now TIME` | starts the clock at TIME, an RFC 3339 instant with an uppercase `T` and `Z` (default: the real time) |
 | `-utc` | draws times in UTC instead of the local time zone |
 
 `-now` anchors the clock rather than freezing it: it keeps running from
