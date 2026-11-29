@@ -86,12 +86,12 @@ promoted later without breaking anything.
 ## Status of existing code
 
 v0 (everything below) is implemented, documented and tested against this
-document. Nothing has been tagged or published yet: there is no module
-version on pkg.go.dev and no package on npm. Known gaps and planned work are
-listed under [Roadmap](#roadmap).
+document. The first module version is `v0.2.0` (2026-11-29), shared with
+the extension's 0.2.0; the npm package is not published yet. Known gaps
+and planned work are listed under [Roadmap](#roadmap).
 
-**Rev 2 (spec 1) is built, and the two reported bugs are fixed; the
-release steps are open** (Roadmap, "Releasing"). Servers in Python and Node and the checker `spec/hpcheck/`
+**Rev 2 (spec 1) is built and released as v0.2.0, and the two reported
+bugs are fixed; publishing to npm is open** (Roadmap, "Releasing"). Servers in Python and Node and the checker `spec/hpcheck/`
 now show the spec without Go (Roadmap, "Rev 2: open", item 2).
 [spec.md](../spec/spec.md), [ADR 0005](adr/0005-htmx-community-first.md) and the
 fixtures in `spec/conformance/` were revised after a design review by
@@ -2096,11 +2096,12 @@ open" below.
 
 **Releasing**
 
-- Tag the first module version, `v0.2.0` (not tagged yet), so the API
-  reference appears on pkg.go.dev; the README links to it already. The
-  maintainer chose 0.2.0 so that the Go module and the extension
-  (`htmx-ext-plot` 0.2.0) share their first release number; there is no
-  `v0.1.0` (the unpublished v0 client was `hyperplot.js` 0.1.0).
+- **Done:** the first module version, `v0.2.0` (2026-11-29), so the API
+  reference appears on pkg.go.dev. The maintainer chose 0.2.0 so that the
+  Go module and the extension (`htmx-ext-plot` 0.2.0) share their first
+  release number; there is no `v0.1.0` (the unpublished v0 client was
+  `hyperplot.js` 0.1.0). Later releases move the changelog's Unreleased
+  section under the new version and tag the merged `main` commit.
 - Publish `client/` to npm as `htmx-ext-plot`, then add SRI hashes to the
   pinned jsDelivr URLs in `client/README.md` and remove the notes there,
   in the examples and in `README.md` that say the package is not

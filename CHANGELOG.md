@@ -9,10 +9,14 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
-Initial development. Nothing has been released yet. The project is now
-presented as an htmx extension first: `hx-plot` (npm `htmx-ext-plot`) for
-charts a server renders as SVG, with a language-neutral wire spec, and the
-Go library as its reference server ([ADR 0005](docs/adr/0005-htmx-community-first.md)).
+## [0.2.0] - 2026-11-29
+
+The first release: the Go module's first tag, shared with the `hx-plot`
+extension's version 0.2.0 (the v0 client was `hyperplot.js` 0.1.0; there
+is no `v0.1.0` tag). The npm package `htmx-ext-plot` is not published
+yet. The project is now presented as an htmx extension first: `hx-plot`
+(npm `htmx-ext-plot`) for charts a server renders as SVG, with a
+language-neutral wire spec, and the Go library as its reference server ([ADR 0005](docs/adr/0005-htmx-community-first.md)).
 
 ### Added
 
@@ -315,4 +319,5 @@ published.
 - The client README's jsDelivr URLs for `htmx-ext-plot` are marked as not
   working until the package is published.
 
-[Unreleased]: https://github.com/ironystock/hyperplot/commits/main
+[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/ironystock/hyperplot/releases/tag/v0.2.0
