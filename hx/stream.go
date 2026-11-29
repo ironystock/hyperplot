@@ -155,7 +155,9 @@ func checkID(id string) error {
 
 // Event writes a named event. hx-sse does not swap it; it dispatches a DOM
 // event called name on the connecting element, with event.detail.data set
-// to data, so the page can react with hx-on or hx-trigger="name from:body".
+// to data, so the page can react with hx-trigger="name from:body", a
+// listener in a script file, or hx-on (which htmx 4.0.2 compiles with new
+// Function, so a script-src 'self' policy blocks it).
 // Two names are special to hx-sse: the name given in the element's
 // hx-sse:close attribute closes the connection, and "hx:release" ends the
 // request lifecycle (indicators) early.

@@ -241,7 +241,11 @@ URL values win.
 htmx 4 event names follow `htmx:phase:action`; the htmx 2 names (for
 example `htmx:afterSwap`) don't fire. The extension sends its events
 through htmx, so `metaCharacter` applies to their names and
-`hx-on::plot:select="…"` works.
+`hx-on::plot:select="…"` works, though not under the strict policy in
+[Content Security Policy](#content-security-policy): htmx 4.0.2 compiles
+`hx-on` code with `new Function`, which `script-src 'self'` blocks. Under
+that policy, use `hx-trigger="htmx:plot:select"`, or
+`addEventListener('htmx:plot:select', …)` in a script file.
 
 `htmx:after:swap` does not fire on the swapped element when the request
 comes from somewhere else. With the [filter form](#pattern-3-filters)
@@ -1118,9 +1122,17 @@ Things to watch:
   self-contained as a file. Inline `<style>` needs `style-src 'unsafe-inline'`
   or a hash, so don't embed standalone charts in pages; use the normal output
   and the stylesheet.
-- Some htmx features evaluate expressions (for example inline event-handler
-  attributes and trigger filters); check htmx's own security documentation
-  if you use them. The patterns in this guide need none of them.
+- **`hx-on` doesn't run under this policy.** htmx 4.0.2 compiles every
+  `hx-on:*` attribute's code (`hx-on::plot:select="…"` included) with
+  `new Function`, which `script-src 'self'` blocks without
+  `'unsafe-eval'`; so do trigger filters (`hx-trigger="click[ctrlKey]"`),
+  `js:` values in `hx-vals`, `hx-headers` and `hx-confirm`, and `js:`
+  request URLs. React to
+  the extension's events with `hx-trigger="htmx:plot:select"` or with
+  `addEventListener` in a script file instead. htmx's `hx-csp` extension
+  (`safeEval`) runs such code under a nonce-based policy rather than
+  `'self'`; this project doesn't test it. The patterns in this guide need
+  none of these features.
 
 ## htmx 4 gotchas
 

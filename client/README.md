@@ -269,6 +269,13 @@ They go through htmx, so `htmx.config.metaCharacter` applies to their names,
 `logAll` logs them and `hx-on::plot:select="…"` works. Without htmx they are
 plain `CustomEvent`s.
 
+Under a strict Content Security Policy (`script-src 'self'`, as the
+[htmx guide](../docs/htmx.md#content-security-policy) recommends),
+`hx-on` does not run: htmx 4.0.2 compiles its code with `new Function`,
+which needs `'unsafe-eval'`. Use `hx-trigger="htmx:plot:select"` on an
+ancestor, or `addEventListener('htmx:plot:select', …)` in a script file,
+instead.
+
 ## Config
 
 Set page defaults in `htmx.config.plot` (for example in the `htmx-config`

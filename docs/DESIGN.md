@@ -900,7 +900,12 @@ facts verified against four.htmx.org:
   `logAll`, and dispatches a cancelable `CustomEvent` (on `document` when
   `elt` is detached); `hx-on::plot:select` is shorthand for
   `hx-on:htmx:plot:select`, and with a metaCharacter `hx-on--plot-select`
-  maps to `htmx-plot-select`, the name htmx dispatches; `hx-config` (HCON or
+  maps to `htmx-plot-select`, the name htmx dispatches (but `hx-on` code
+  is compiled with `new Function`, in `#executeJavaScript`, so it needs
+  `script-src 'unsafe-eval'` and does not run under the examples' strict
+  policy, where pages use `hx-trigger` or `addEventListener` in a script
+  file; htmx's `hx-csp` extension with `safeEval` is the nonce-based
+  alternative, untested here); `hx-config` (HCON or
   JSON, own attribute or `:inherited`) is merged into `ctx.request` when the
   request context is created, so `hx-config="plot.slide:false"` arrives as
   `ctx.request.plot.slide`, and SSE messages reuse the stream's context;
