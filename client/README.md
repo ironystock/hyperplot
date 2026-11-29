@@ -317,12 +317,12 @@ carry-over or gestures.
 
 ## Size
 
-Measured with terser 5.36 (`-c -m`) and `gzip -9` by `npm run size`,
+Measured in bytes with terser 5.36 (`-c -m`) and `gzip -9` by `npm run size`,
 against the budgets in `build.mjs`:
 
 | File | Minified (budget) | Minified + gzip (budget) |
 |---|---|---|
-| `hx-plot.js` | 18,316 (13,312) | 7,797 (5,632) |
+| `hx-plot.js` | 18,318 (13,312) | 7,797 (5,632) |
 | `hx-plot-brush.js` | 3,360 (4,096) | 1,735 (2,048) |
 | `hx-plot-tween.js` | 1,842 (2,048) | 1,014 (1,024) |
 
