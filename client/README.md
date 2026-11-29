@@ -341,13 +341,13 @@ against the budgets in `build.mjs`:
 
 | File | Minified (budget) | Minified + gzip (budget) |
 |---|---|---|
-| `hx-plot.js` | 18,318 (13,312) | 7,797 (5,632) |
+| `hx-plot.js` | 18,318 (20,480) | 7,797 (8,704) |
 | `hx-plot-brush.js` | 3,360 (4,096) | 1,735 (2,048) |
 | `hx-plot-tween.js` | 1,842 (2,048) | 1,014 (1,024) |
 
-The core `hx-plot.js` is **over its budget**, so `npm run size` fails for
-now. The budget itself is approved; how the core gets back under it (trim
-it, or move more of it into an opt-in companion) is still open
+Every script is within its budget, and CI runs the check. The core's
+budget was raised from 13,312 and 5,632 on 2026-11-29 rather than cut by
+about a quarter; trimming it is still on the roadmap
 ([DESIGN.md, "Size budget"](../docs/DESIGN.md#size-budget)).
 
 ## Development

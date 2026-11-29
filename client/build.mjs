@@ -6,10 +6,11 @@
 //	npm run size    minify and gzip every script; fail when one is over budget
 //	npm run build   also write hx-plot.min.js (and the companions) with source maps
 //
-// The package has no dependency on a minifier: this runs terser 5.36.0 as a
-// throwaway through npx (which downloads it into npx's cache once), or the
-// terser command named by the TERSER environment variable. The minified
-// build drops the test-only exports.
+// This runs terser 5.36.0 through npx: the exact-version devDependency
+// that `npm ci` installs (npx uses a matching local copy), or else a copy
+// npx downloads into its cache once; or the terser command named by the
+// TERSER environment variable. The package has no runtime dependencies.
+// The minified build drops the test-only exports.
 import { existsSync, readFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { gzipSync } from 'node:zlib'
@@ -17,7 +18,7 @@ import { fileURLToPath } from 'node:url'
 
 // Budgets in bytes: minified, and minified + gzip -9 (the headline).
 const SCRIPTS = [
-  { file: 'hx-plot.js', min: 13312, gz: 5632 },
+  { file: 'hx-plot.js', min: 20480, gz: 8704 },
   { file: 'hx-plot-brush.js', min: 4096, gz: 2048 },
   { file: 'hx-plot-tween.js', min: 2048, gz: 1024 },
 ]

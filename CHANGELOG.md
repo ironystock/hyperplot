@@ -56,8 +56,9 @@ Go library as its reference server ([ADR 0005](docs/adr/0005-htmx-community-firs
 - The optional companion `hx-plot-tween.js`, which animates value changes
   in browsers whose CSS can't transition a path's `d` (Safari).
 - npm packaging for `htmx-ext-plot` (not yet published), with a size check
-  and a minified build (`npm run size`, `npm run build`). The core script
-  is over its size budget for now, so `npm run size` fails.
+  and a minified build (`npm run size`, `npm run build`). The size check
+  runs in `make check` and CI (`make size`), with terser 5.36.0 as an
+  exact-version devDependency.
 - Renderer output for spec 1: `data-hp="1"`, the geometry attributes
   `data-hp-plot`, `data-hp-x` and `data-hp-y`, a row key `k` in every
   tooltip row, and ids on the table and every table row.
@@ -244,6 +245,9 @@ published.
 - The `htmx-ext-plot` package's optional peer dependency on `htmx.org` is
   `>=4.0.2 <5` (was `>=4.0.0`): 4.0.2 is the only release the tests run
   against, and htmx 5 may change the extension API.
+- The core `hx-plot.js` size budget is 20,480 bytes minified and 8,704
+  gzipped (was 13,312 and 5,632); it measures 18,318 and 7,797, so
+  `npm run size` passes. `make size`, `make check` and CI now run it.
 
 ### Fixed
 

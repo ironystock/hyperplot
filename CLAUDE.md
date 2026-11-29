@@ -64,13 +64,14 @@ Run Go commands from Git Bash on Windows. Each make target wraps one command.
 ```sh
 make test     # go test ./..., then make client, make py, make nodeex and make conformance
 make client   # cd client && node --test  (from the root, node --test finds nothing)
+make size     # cd client && npm run size  (byte budgets in DESIGN.md; needs npm ci in client/)
 make py       # python3 -m unittest discover examples/python, then spec/hpcheck  (on Windows: make py PYTHON=python)
 make nodeex   # cd examples/node && node --test
 make conformance  # hpcheck on the Python and Node fixture output, the gallery export, and the dashboard, Python and Node servers
 make race     # go test -race ./...
 make lint     # hygiene, then gofumpt -l, go vet, staticcheck, golangci-lint run
 make hygiene  # LF line endings, zero dependencies, go mod tidy -diff
-make check    # what CI runs, on one machine: lint, race tests, goldens unchanged, benchmarks once, client, py, nodeex, conformance, browser (needs Chrome and npm ci in client/)
+make check    # what CI runs, on one machine: lint, race tests, goldens unchanged, benchmarks once, client, size, py, nodeex, conformance, browser (needs Chrome and npm ci in client/)
 make fmt      # gofumpt -w .
 make golden   # go test ./plot -run Golden -update, then -run Preview -update on the examples with preview/  (then review the diff)
 make fuzz     # every Fuzz* target, FUZZTIME=30s each
@@ -89,12 +90,13 @@ Lint config check: `golangci-lint config verify`.
   `cd client && node --test` includes `conformance.test.mjs`.
 - **Stylesheet file:** `go test ./plot -run StylesheetFile -update` writes
   `client/hx-plot.css` from `Stylesheet()`; never edit that file by hand.
-- **Client size:** `cd client && npm run size` checks the minified and
-  gzipped sizes against the budget in DESIGN.md (it runs terser through
-  `npx`); `npm run build` writes the `.min.js` files, which are not
-  committed. The core `hx-plot.js` is over budget for now, so `npm run
-  size` fails; it is not part of `make check` or CI yet (DESIGN.md,
-  "Size budget"). Don't grow the core without a reason.
+- **Client size:** `make size` (`cd client && npm run size`) checks the
+  minified and gzipped sizes in bytes against the budgets in DESIGN.md
+  ("Size budget"); it runs the terser devDependency through `npx`, so it
+  needs `npm ci` in `client/`. `make check` and CI run it. `npm run
+  build` writes the `.min.js` files, which are not committed. The core
+  budget was raised once (2026-11-29); don't grow the core without a
+  reason, and move a new feature to a companion before raising it again.
 - **Browser tests** (`client/browser/`) use `playwright-core` and an
   installed Chrome (`CHROME_PATH`); `HP_BROWSER_TMP` sets where Chrome
   profiles go. They build and run the dashboard, so they need Go too.

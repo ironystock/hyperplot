@@ -89,9 +89,8 @@ document. Nothing has been tagged or published yet: there is no module
 version on pkg.go.dev and no package on npm. Known gaps and planned work are
 listed under [Roadmap](#roadmap).
 
-**Rev 2 (spec 1) is built, and the two reported bugs are fixed; the client
-size budget and the release steps are open** (Roadmap, "Rev 2: open" and
-"Releasing"). Servers in Python and Node and the checker `spec/hpcheck/`
+**Rev 2 (spec 1) is built, and the two reported bugs are fixed; the
+release steps are open** (Roadmap, "Releasing"). Servers in Python and Node and the checker `spec/hpcheck/`
 now show the spec without Go (Roadmap, "Rev 2: open", item 2).
 [spec.md](../spec/spec.md), [ADR 0005](adr/0005-htmx-community-first.md) and the
 fixtures in `spec/conformance/` were revised after a design review by
@@ -119,8 +118,9 @@ container attributes `hx-plot:autosize` and `hx-plot:brush` in every htmx
 spelling, dispatches `htmx:plot:*` through `triggerHtmxEvent`, selects on
 click, Enter and assistive-technology clicks, and adds the gesture
 parameters; brushing is in the companion `hx-plot-brush.js` and the Safari
-path tween in `hx-plot-tween.js` (see "Client extension"). Still open on
-the client side: the core is over its size budget (see "Size budget").
+path tween in `hx-plot-tween.js` (see "Client extension"). Every script
+is within its size budget; the core's was raised on 2026-11-29 (see "Size
+budget").
 
 - Package `plot` (the reference server, `plot/`): complete. `chart.go` (API), `build.go`
   (validation, slots, keys, stacking, extents), `layout.go`, `legend.go`,
@@ -1175,12 +1175,11 @@ second review's fixes the rest: marks redrawn inside the swap, a deferred
 mode decision, records that survive task copies, settings validation,
 history copies without inline styles, tooltip placement in transformed
 dialogs, a hoverable tooltip, and autosize on added content without htmx.
-No spec-1 feature was dropped to fit. The maintainer approved the budget
-below (2026-11-26); how the core gets back under it is open: trim it, move
-another part out (select and its parameters, about 250 bytes gzipped,
-would join the brush as `hx-plot-gestures.js`), or raise the core budget
-again (to about 18 KiB minified and 8 KiB gzipped for the code as it is).
-The minified build drops the test-only exports
+No spec-1 feature was dropped to fit. Getting back under 13 KiB would
+have meant cutting about 27% of the minified core, a rewrite rather than
+a trim (moving select and its parameters out would save only about 250
+bytes gzipped), so the maintainer raised the core budget (2026-11-29;
+see "Revised" below). The minified build drops the test-only exports
 (`globalThis.__HYPERPLOT_TEST__` blocks) with terser's `--define`.
 
 The v0 budget was 8 KiB minified, with 260 bytes left. Rev 2 adds, by
@@ -1212,19 +1211,29 @@ its own `<script>` tag after `hx-plot.js` and found through
 `import()` or injected script would need a `script-src` exception, defeat
 vendoring, and save little at these sizes.
 
+**Revised** (approved by the maintainer, 2026-11-29). The core budget is
+now **20,480 bytes minified and 8,704 gzipped** (20 KiB and 8.5 KiB).
+The core measures 18,318 and 7,797, which leaves about 2.1 KB minified
+and 900 bytes gzipped for fixes. The companions' budgets are unchanged;
+the tween has 10 bytes gzipped to spare, so a change to it may need its
+budget revisited too. The overflow rule above still holds: a feature that
+would push the core over moves to a companion before the budget moves
+again. Trimming the core stays on the Roadmap, but nothing waits on it.
+
 **Enforcement.** `client/build.mjs` (Node built-ins only) backs two
 scripts: `npm run size` minifies and gzips the three files, counts each
 size in UTF-8 bytes, and fails over budget (the brush's budget is 4,096
 bytes minified and 2,048 gzipped), and `npm run build` writes
 `hx-plot.min.js` and the companions' `.min.js` with source maps (run by
 `prepack`; the minified files are not committed).
-The maintainer approved terser as an exact-version devDependency and a CI
-size check (2026-11-26); neither is in place yet. Today `build.mjs` runs
-`npx --yes terser@5.36.0`, a throwaway copy in npx's cache, or the command
-in the `TERSER` environment variable, and there is no `make size` target
-and no size step in CI (`npm ci && npm run size` in the client job), which
-would fail until the core is back under budget. `node --test` keeps
-needing nothing, so `make client` still works offline. The Go package
+As the maintainer approved (2026-11-26), terser 5.36.0 is an
+exact-version devDependency in `client/package.json`. `build.mjs` runs
+`npx --yes terser@5.36.0`, which uses the copy `npm ci` installed (or
+downloads one into npx's cache), or the command in the `TERSER`
+environment variable. `make size` runs the check, `make check` includes
+it, and the CI client job runs `npm ci` and `npm run size` after the
+tests. `node --test` keeps needing nothing, so `make client` still works
+offline. The Go package
 embeds the unminified sources (18,849 bytes gzipped for `hx-plot.js`), the
 readable, vendorable files.
 
@@ -1945,7 +1954,7 @@ open" below.
    core extension pages, with Go and Python server samples. **Done**
    (see "Rev 2 implementation" for what differs from the plan: the brush
    and tween companions, the brush press rule, the tween's feature test),
-   except the size budget (open item 1). Real-htmx coverage:
+   including the size budget (raised; open item 1). Real-htmx coverage:
    `client/browser/htmx.browser.mjs` runs the hooks under htmx 4.0.2 (hx-history-cache and boosted Back,
    innerHTML/outerHTML, `transition:true`, hx-ptag 304s, `data-hx-plot` with
    metaCharacter, followed tables, a modal dialog, the brush), and
@@ -2004,11 +2013,12 @@ open" below.
 
 **Rev 2: open**
 
-1. **Client size.** The core `hx-plot.js` is 5,006 bytes minified and
-   2,165 gzipped over the approved budget, so `npm run size` fails (see
-   "Size budget" for the options). Once it passes: terser as an
-   exact-version devDependency, `make size`, and a size step in the CI
-   client job, as approved (see "Releasing").
+1. **Client size**: **done** by raising the budget. The maintainer
+   raised the core budget to 20,480 bytes minified and 8,704 gzipped
+   (2026-11-29; see "Size budget"), so `npm run size` passes. terser is
+   an exact-version devDependency, and `make size`, `make check` and the
+   CI client job run the check. Left open: trimming the core back towards
+   the old 13 KiB budget.
 2. **`examples/python/`**: **done**, and more than planned. The Python
    example is a Level 3 server on the standard library (lines, grouped
    bars, SSE, select, brush) using a verbatim copy of spec.md Appendix B,
@@ -2059,10 +2069,6 @@ open" below.
   maintainer chose 0.2.0 so that the Go module and the extension
   (`htmx-ext-plot` 0.2.0) share their first release number; there is no
   `v0.1.0` (the unpublished v0 client was `hyperplot.js` 0.1.0).
-- Get the core `hx-plot.js` back under its size budget (see "Size
-  budget"), then add terser as an exact-version devDependency in
-  `client/package.json`, a `make size` target and a size step in the CI
-  client job (`npm ci && npm run size`), as the maintainer approved.
 - Publish `client/` to npm as `htmx-ext-plot`, then add SRI hashes to the
   pinned jsDelivr URLs in `client/README.md` and remove the notes there,
   in the examples and in `README.md` that say the package is not

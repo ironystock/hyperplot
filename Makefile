@@ -79,6 +79,13 @@ conformance: ## Check the Python and Node fixture output, the gallery export and
 client: ## Run the client tests (node --test in client/).
 	cd client && node --test
 
+# The size check minifies with the terser devDependency (run `npm ci` in
+# client/ first; otherwise npx downloads the same version) and fails when
+# a script is over its budget (docs/DESIGN.md, "Size budget").
+.PHONY: size
+size: ## Check the client scripts' minified and gzipped sizes against their budgets (needs npm ci in client/).
+	cd client && npm run size
+
 # The real-browser tests build and run the Go examples, start the Python
 # and Node examples (with $(PYTHON) and node), and drive an installed
 # Chrome (CHROME_PATH) through playwright-core, a dev-only dependency: run
@@ -181,6 +188,7 @@ check: lint ## Run the CI checks locally, except the fuzz smoke test and the OS/
 	fi
 	$(GO) test -run '^$$' -bench . -benchtime 1x $(PKGS)
 	$(MAKE) --no-print-directory client
+	$(MAKE) --no-print-directory size
 	$(MAKE) --no-print-directory py
 	$(MAKE) --no-print-directory nodeex
 	$(MAKE) --no-print-directory conformance

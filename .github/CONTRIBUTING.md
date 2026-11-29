@@ -35,8 +35,8 @@ You need:
 - **Node.js 22 or later**, to run the client tests (`node --test`). The
   client has no runtime dependencies, and its unit tests need nothing
   installed. The real-browser tests (`make browser`) also need Chrome and
-  the dev dependencies (`npm ci` in `client/`), and `npm run size` fetches
-  terser through `npx`. The Node example (`examples/node`) needs Node 22
+  the dev dependencies (`npm ci` in `client/`), which include the terser
+  that `npm run size` runs. The Node example (`examples/node`) needs Node 22
   or later and nothing installed.
 - **Python 3.10 or later**, standard library only, for the Python example
   and the conformance checker (`make py`, `make conformance`). Make calls
@@ -136,9 +136,9 @@ change as the API.
   `tween.test.mjs` (against the fake browser in `fakedom.mjs`) for the DOM
   and htmx wiring; `conformance.test.mjs` when a fixture's `client`
   expectations change. Keep the scripts within their size budget
-  (`npm run size` in `client/`). The core `hx-plot.js` is over its budget
-  for now (see "Size budget" in [DESIGN.md](../docs/DESIGN.md#size-budget)),
-  so the check fails; a change should not make it larger without a reason.
+  (`make size`, or `npm run size` in `client/`; CI runs it). The budgets
+  are in "Size budget" in [DESIGN.md](../docs/DESIGN.md#size-budget); a
+  change should not make the core larger without a reason.
 - Behaviour that only a real browser shows (scrolling, animation, the morph
   itself, pointer capture) belongs in `client/browser/` too.
 
