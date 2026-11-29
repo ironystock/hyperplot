@@ -4,18 +4,26 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
+{{- /* The static export (-out) has no server to send a CSP header, so it
+       carries the policy here. The server sends the header instead. */}}
+{{- with .Policy}}
+<meta http-equiv="Content-Security-Policy" content="{{.}}">
+{{- end}}
 <title>Sparkline table · hyperplot recipe</title>
 <link rel="icon" href="data:,">
 <!-- The stylesheet colors the sparklines (they use the chart classes
      hp-s1, hp-line, hp-area and hp-end) and switches them to the dark
      palette with the page. No script: sparklines have nothing to hover. -->
-<link rel="stylesheet" href="/static/hx-plot.css">
-<link rel="stylesheet" href="/static/app.css">
+{{- /* Relative URLs, so the exported files work from any path, or from
+       disk. On the server, static/ resolves to /static/. */}}
+<link rel="stylesheet" href="static/hx-plot.css">
+<link rel="stylesheet" href="static/app.css">
 </head>
 <body>
 <main>
   <h1>Services</h1>
-  <p class="lede">The last 30 minutes, one minute per point, up to {{.At}}. Reload for the next minute.</p>
+  {{- /* Only the server draws the next minute; the export is a snapshot. */}}
+  <p class="lede">The last 30 minutes, one minute per point, up to {{.At}}.{{if not .Policy}} Reload for the next minute.{{end}}</p>
   <div class="scroll" tabindex="0" role="region" aria-labelledby="kpi-caption">
     <table class="kpi">
       <caption id="kpi-caption">Traffic and latency by service</caption>

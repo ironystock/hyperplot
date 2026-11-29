@@ -7,16 +7,23 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
+{{- /* The static export (-out) has no server to send a CSP header, so it
+       carries the policy here. The server sends the header instead. */}}
+{{- with .Policy}}
+<meta http-equiv="Content-Security-Policy" content="{{.}}">
+{{- end}}
 <title>Theming · hyperplot recipe</title>
 <link rel="icon" href="data:,">
 <!-- The palette is the only thing that changes between the two
      stylesheets: plot.Stylesheet() or brandTheme().CSS(). The charts'
      markup is the same in both. -->
+{{- /* Relative URLs, so the exported files work from any path, or from
+       disk. On the server, static/ resolves to /static/. */}}
 <link rel="stylesheet" href="{{.Stylesheet}}">
-<link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="static/app.css">
 <!-- hx-plot.js without htmx (spec/spec.md §6.10): its tooltip, .hp-tip,
      takes the same --hp-* tokens as the charts. -->
-<script defer src="/static/hx-plot.js"></script>
+<script defer src="static/hx-plot.js"></script>
 </head>
 <body>
 <main>

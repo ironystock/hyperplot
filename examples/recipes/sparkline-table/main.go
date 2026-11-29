@@ -3,6 +3,12 @@
 //
 //	go run ./examples/recipes/sparkline-table            # http://localhost:8080
 //	go run ./examples/recipes/sparkline-table -addr :9000
+//	go run ./examples/recipes/sparkline-table -now 2026-03-03T14:00:00Z -utc   # clock starts there, keeps running; UTC times
+//	go run ./examples/recipes/sparkline-table -out out/sparkline-table   # write static files and exit
+//
+// With -out, the page is written as index.html, with the stylesheets under
+// static/, ready for any static host; add -now and -utc and every run
+// writes the same bytes.
 //
 // The pattern: a plot.Sparkline is a small, axis-free <svg
 // class="hp-spark"> that sits in a table cell like an image. It has no ids,
@@ -20,6 +26,7 @@ import (
 	"context"
 	_ "embed"
 	"flag"
+	"fmt"
 	"hash/fnv"
 	"html/template"
 	"io"
@@ -29,6 +36,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"syscall"
 	"time"
@@ -52,6 +60,12 @@ var (
 const contentSecurityPolicy = "default-src 'self'; script-src 'none'; " +
 	"style-src 'self'; img-src 'self' data:; connect-src 'self'; " +
 	"base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+
+// exportPolicy is the policy the static export carries in a <meta> tag,
+// since a static host may send no headers: still no script. frame-ancestors
+// is left out: browsers ignore it in a <meta> and log a warning.
+const exportPolicy = "default-src 'self'; script-src 'none'; style-src 'self'; " +
+	"img-src 'self' data:; base-uri 'none'; form-action 'none'"
 
 var services = []string{"checkout", "search", "auth", "payments", "inventory"}
 
@@ -84,21 +98,53 @@ func (s *server) routes() http.Handler {
 }
 
 func (s *server) page(w http.ResponseWriter, _ *http.Request) {
-	end := s.now().In(s.loc).Truncate(time.Minute)
-	rows, err := buildRows(end)
 	var b bytes.Buffer
-	if err == nil {
-		err = page.Execute(&b, struct {
-			Rows []row
-			At   string
-		}{rows, end.Format("15:04 MST")})
-	}
-	if err != nil {
+	if err := s.render(&b, ""); err != nil {
+		log.Printf("page: %v", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = w.Write(b.Bytes())
+}
+
+// render writes the page. policy is the <meta> CSP of the static export,
+// or "" on the server, which sends the policy as a header instead.
+func (s *server) render(w io.Writer, policy string) error {
+	end := s.now().In(s.loc).Truncate(time.Minute)
+	rows, err := buildRows(end)
+	if err != nil {
+		return err
+	}
+	return page.Execute(w, struct {
+		Rows       []row
+		At, Policy string
+	}{rows, end.Format("15:04 MST"), policy})
+}
+
+// export writes the page as static files: index.html, and the stylesheets
+// it loads under static/. Every URL in the page is relative, so the
+// directory works from any path on any host, or opened from disk.
+// examples/gallery exports the same way.
+func export(dir string, s *server) error {
+	if err := os.MkdirAll(filepath.Join(dir, "static"), 0o755); err != nil {
+		return err
+	}
+	var b bytes.Buffer
+	if err := s.render(&b, exportPolicy); err != nil {
+		return fmt.Errorf("index.html: %w", err)
+	}
+	files := map[string][]byte{
+		"index.html":         b.Bytes(),
+		"static/hx-plot.css": []byte(plot.Stylesheet()),
+		"static/app.css":     []byte(appCSS),
+	}
+	for name, body := range files {
+		if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(name)), body, 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // buildRows renders one row per service for the 30 minutes up to end.
@@ -182,13 +228,61 @@ func securityHeaders(next http.Handler) http.Handler {
 
 func main() {
 	addr := flag.String("addr", "localhost:8080", "address to listen on")
+	speed := flag.Float64("speed", 1, "how many times faster than real time the clock runs, in (0, 1000]")
+	start := flag.String("now", "", "start the clock at this RFC 3339 time; it keeps running from there (default: the real time)")
+	utc := flag.Bool("utc", false, "render times in UTC instead of the local time zone")
+	out := flag.String("out", "", "write the page as static files to this directory and exit")
 	flag.Parse()
+	now, loc, err := clock(time.Now, *start, *speed, *utc)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if *out != "" {
+		if err := export(*out, newServer(now, loc)); err != nil {
+			log.Fatal(err)
+		}
+		log.Printf("wrote %s", filepath.Join(*out, "index.html"))
+		return
+	}
 	// Ctrl-C cancels ctx, and run shuts the server down cleanly.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	err := run(ctx, *addr, newServer(time.Now, time.Local).routes())
+	err = run(ctx, *addr, newServer(now, loc).routes())
 	stop()
 	if err != nil {
 		log.Fatal(err)
+	}
+}
+
+// clock turns the -now, -speed and -utc flags into the server's clock and
+// time zone. The clock starts at start, an RFC 3339 time (the wall time
+// when start is empty), and runs speed times faster than wall: -now anchors
+// time, it does not freeze it. Times are drawn in UTC with utc, else in the
+// local zone. examples/dashboard has the same two functions.
+func clock(wall func() time.Time, start string, speed float64, utc bool) (func() time.Time, *time.Location, error) {
+	if !(speed > 0 && speed <= 1000) {
+		return nil, nil, fmt.Errorf("-speed %v: want a number in (0, 1000]", speed)
+	}
+	from := wall()
+	if start != "" {
+		t, err := time.Parse(time.RFC3339Nano, start)
+		if err != nil {
+			return nil, nil, fmt.Errorf("-now %q: want an RFC 3339 time such as 2026-03-03T14:00:00Z", start)
+		}
+		from = t
+	}
+	loc := time.Local
+	if utc {
+		loc = time.UTC
+	}
+	return fastClock(wall, from, speed), loc, nil
+}
+
+// fastClock returns a clock that reads start now and then runs speed times
+// faster than wall.
+func fastClock(wall func() time.Time, start time.Time, speed float64) func() time.Time {
+	t0 := wall()
+	return func() time.Time {
+		return start.Add(time.Duration(float64(wall().Sub(t0)) * speed))
 	}
 }
 

@@ -3,6 +3,13 @@
 //
 //	go run ./examples/recipes/theming            # http://localhost:8080
 //	go run ./examples/recipes/theming -addr :9000
+//	go run ./examples/recipes/theming -now 2026-03-03T14:00:00Z -utc   # clock starts there, keeps running; UTC times
+//	go run ./examples/recipes/theming -out out/theming   # write static files and exit
+//
+// With -out, each theme and palette is written as its own page (index.html,
+// light.html, dark.html, brand.html, brand-light.html, brand-dark.html),
+// linked by file name, with the stylesheets and hx-plot.js under static/;
+// add -now and -utc and every run writes the same bytes.
 //
 // The pattern: charts carry classes, never colors (hp-s1 … hp-s8), and one
 // stylesheet maps them to colors through CSS custom properties (--hp-*).
@@ -20,6 +27,7 @@ import (
 	"context"
 	_ "embed"
 	"flag"
+	"fmt"
 	"hash/fnv"
 	"html/template"
 	"io"
@@ -30,7 +38,9 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -54,6 +64,12 @@ var (
 const contentSecurityPolicy = "default-src 'self'; script-src 'self'; " +
 	"style-src 'self'; img-src 'self' data:; connect-src 'self'; " +
 	"base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+
+// exportPolicy is the policy the static export carries in a <meta> tag,
+// since a static host may send no headers. frame-ancestors is left out:
+// browsers ignore it in a <meta> and log a warning.
+const exportPolicy = "default-src 'self'; script-src 'self'; style-src 'self'; " +
+	"img-src 'self' data:; base-uri 'none'; form-action 'none'"
 
 // brandTheme keeps the default series order, which is what keeps adjacent
 // series apart for color-vision deficiencies, and changes the surface, the
@@ -105,19 +121,38 @@ func (s *server) page(w http.ResponseWriter, r *http.Request) {
 	if theme != "light" && theme != "dark" {
 		theme = "" // follow the reader's system setting
 	}
-	// The palette picks the stylesheet; the charts are the same either way.
-	stylesheet := "/static/brand.css"
 	if palette != "brand" {
-		palette, stylesheet = "default", "/static/hx-plot.css"
+		palette = "default"
 	}
-	href := func(t, p string) string { return "/?" + url.Values{"theme": {t}, "palette": {p}}.Encode() }
+	query := func(t, p string) string { return "/?" + url.Values{"theme": {t}, "palette": {p}}.Encode() }
+	var b bytes.Buffer
+	if err := s.render(&b, theme, palette, query, ""); err != nil {
+		log.Printf("page: %v", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = w.Write(b.Bytes())
+}
+
+// render writes the page in one theme ("", "light" or "dark") and palette
+// ("default" or "brand"). href gives the link to each theme and palette: a
+// query string on the server, a file name in the static export. policy is
+// the export's <meta> CSP, or "" on the server, which sends a header.
+func (s *server) render(w io.Writer, theme, palette string, href func(theme, palette string) string, policy string) error {
+	// The palette picks the stylesheet; the charts are the same either way.
+	stylesheet := "static/hx-plot.css"
+	if palette == "brand" {
+		stylesheet = "static/brand.css"
+	}
 	data := struct {
-		Theme, Stylesheet string
-		Themes, Palettes  []link
-		Figures           []figure
+		Theme, Stylesheet, Policy string
+		Themes, Palettes          []link
+		Figures                   []figure
 	}{
 		Theme:      theme,
 		Stylesheet: stylesheet,
+		Policy:     policy,
 		Themes: []link{
 			{"System", href("", palette), theme == ""},
 			{"Light", href("light", palette), theme == "light"},
@@ -132,23 +167,61 @@ func (s *server) page(w http.ResponseWriter, r *http.Request) {
 	for _, c := range []*plot.Chart{regionsChart(end, s.loc), clientsChart()} {
 		svg, err := c.HTML()
 		if err != nil {
-			http.Error(w, "internal error", http.StatusInternalServerError)
-			return
+			return err
 		}
 		table, err := c.Table()
 		if err != nil {
-			http.Error(w, "internal error", http.StatusInternalServerError)
-			return
+			return err
 		}
 		data.Figures = append(data.Figures, figure{c.ID, c.Title, svg, table})
 	}
-	var b bytes.Buffer
-	if err := page.Execute(&b, data); err != nil {
-		http.Error(w, "internal error", http.StatusInternalServerError)
-		return
+	return page.Execute(w, data)
+}
+
+// exportFile names a theme and palette's page in the static export:
+// index.html, light.html and dark.html in the default palette, and
+// brand.html, brand-light.html and brand-dark.html.
+func exportFile(theme, palette string) string {
+	name := theme
+	if palette == "brand" {
+		name = strings.TrimSuffix("brand-"+theme, "-")
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = w.Write(b.Bytes())
+	if name == "" {
+		return "index.html"
+	}
+	return name + ".html"
+}
+
+// export writes the page as static files, one per theme and palette, whose
+// links point at each other by file name, and the assets under static/.
+// Every URL is relative, so the directory works from any path on any
+// host, or opened from disk. examples/gallery exports the same way.
+func export(dir string, s *server) error {
+	if err := os.MkdirAll(filepath.Join(dir, "static"), 0o755); err != nil {
+		return err
+	}
+	files := map[string][]byte{
+		"static/hx-plot.js":  client.JS(),
+		"static/hx-plot.css": []byte(plot.Stylesheet()),
+		"static/brand.css":   []byte(brandTheme().CSS()),
+		"static/app.css":     []byte(appCSS),
+	}
+	for _, theme := range []string{"", "light", "dark"} {
+		for _, palette := range []string{"default", "brand"} {
+			name := exportFile(theme, palette)
+			var b bytes.Buffer
+			if err := s.render(&b, theme, palette, exportFile, exportPolicy); err != nil {
+				return fmt.Errorf("%s: %w", name, err)
+			}
+			files[name] = b.Bytes()
+		}
+	}
+	for name, body := range files {
+		if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(name)), body, 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // regionsChart is requests per hour for four regions: slots 1 to 4.
@@ -212,13 +285,61 @@ func securityHeaders(next http.Handler) http.Handler {
 
 func main() {
 	addr := flag.String("addr", "localhost:8080", "address to listen on")
+	speed := flag.Float64("speed", 1, "how many times faster than real time the clock runs, in (0, 1000]")
+	start := flag.String("now", "", "start the clock at this RFC 3339 time; it keeps running from there (default: the real time)")
+	utc := flag.Bool("utc", false, "render times in UTC instead of the local time zone")
+	out := flag.String("out", "", "write the pages as static files to this directory and exit")
 	flag.Parse()
+	now, loc, err := clock(time.Now, *start, *speed, *utc)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if *out != "" {
+		if err := export(*out, newServer(now, loc)); err != nil {
+			log.Fatal(err)
+		}
+		log.Printf("wrote %s", filepath.Join(*out, "index.html"))
+		return
+	}
 	// Ctrl-C cancels ctx, and run shuts the server down cleanly.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	err := run(ctx, *addr, newServer(time.Now, time.Local).routes())
+	err = run(ctx, *addr, newServer(now, loc).routes())
 	stop()
 	if err != nil {
 		log.Fatal(err)
+	}
+}
+
+// clock turns the -now, -speed and -utc flags into the server's clock and
+// time zone. The clock starts at start, an RFC 3339 time (the wall time
+// when start is empty), and runs speed times faster than wall: -now anchors
+// time, it does not freeze it. Times are drawn in UTC with utc, else in the
+// local zone. examples/dashboard has the same two functions.
+func clock(wall func() time.Time, start string, speed float64, utc bool) (func() time.Time, *time.Location, error) {
+	if !(speed > 0 && speed <= 1000) {
+		return nil, nil, fmt.Errorf("-speed %v: want a number in (0, 1000]", speed)
+	}
+	from := wall()
+	if start != "" {
+		t, err := time.Parse(time.RFC3339Nano, start)
+		if err != nil {
+			return nil, nil, fmt.Errorf("-now %q: want an RFC 3339 time such as 2026-03-03T14:00:00Z", start)
+		}
+		from = t
+	}
+	loc := time.Local
+	if utc {
+		loc = time.UTC
+	}
+	return fastClock(wall, from, speed), loc, nil
+}
+
+// fastClock returns a clock that reads start now and then runs speed times
+// faster than wall.
+func fastClock(wall func() time.Time, start time.Time, speed float64) func() time.Time {
+	t0 := wall()
+	return func() time.Time {
+		return start.Add(time.Duration(float64(wall().Sub(t0)) * speed))
 	}
 }
 
