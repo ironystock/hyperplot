@@ -108,7 +108,10 @@ a brush or slide on a band axis, a slide without `Animate`, a gesture on
 sparklines, a brush that is also polled or autosized. A chart func takes a
 `Frame` (the instant, the zone, the box's size and the brushed range) and
 must be a pure function of it. A mode a type cannot have is a `Gap` with
-its reason, which the matrix shows.
+its reason, which the matrix shows. Every page shares `package main`, so
+every top-level name in a page file and its test file starts with the
+page's name (`lineRegions`, `TestLineBrush`); shared helpers live in
+`data.go` and `main_test.go`.
 
 ## Key code
 

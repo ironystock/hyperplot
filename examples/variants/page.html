@@ -249,7 +249,7 @@
 {{define "body" -}}
 {{- if .Sparks -}}
 <table class="sparks">
-<thead><tr><th scope="col">Metric</th><th scope="col">Last 30 days</th><th scope="col">Latest</th></tr></thead>
+<thead><tr><th scope="col">Metric</th><th scope="col">Trend</th><th scope="col">Latest</th></tr></thead>
 <tbody>
 {{- range .Sparks}}
 <tr><th scope="row">{{.Label}}</th><td>{{.SVG}}</td><td class="num">{{.Last}}</td></tr>

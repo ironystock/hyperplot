@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -23,6 +24,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -341,8 +343,11 @@ func TestEveryChartFuncIsACard(t *testing.T) {
 				t.Errorf("%s: %s returns %s and is on the page %d times, want once", p.File, fd.Name.Name, b.String(), used[fd.Name.Name])
 			}
 		}
-		if strings.Contains(html.UnescapeString(stripTags(string(p.rest))), "\nfunc "+funcName(p.cards[0].Chart)) {
-			t.Errorf("%s: a card's func is also under the rest of the file", p.File)
+		rest := "\n" + html.UnescapeString(stripTags(string(p.rest)))
+		for name := range used {
+			if strings.Contains(rest, "\nfunc "+name+"(") {
+				t.Errorf("%s: %s is a card's func and also under the rest of the file", p.File, name)
+			}
 		}
 	}
 }
@@ -988,6 +993,96 @@ func wellFormed(t *testing.T, where, markup string) {
 }
 
 func stripTags(s string) string { return anyTagRE.ReplaceAllString(s, "") }
+
+// ---- Helpers for the page test files --------------------------------------
+//
+// Every page's tests share package main: a page test file declares only
+// Test<Page>… funcs and names prefixed with its page, and uses these.
+
+// tickingServer moves one second on per clock read, so every stream tick
+// is a new frame.
+func tickingServer(t *testing.T) http.Handler {
+	t.Helper()
+	var n atomic.Int64
+	return newServer(mustSite(t), func() time.Time {
+		return epoch.Add(time.Duration(n.Add(1)) * time.Second)
+	}, time.UTC, 5*time.Millisecond).routes()
+}
+
+// message is one server-sent event.
+type message struct{ id, retry, data string }
+
+// openStream opens an event stream on srv as hx-sse does.
+func openStream(t *testing.T, srv *httptest.Server, path string, header http.Header) (*http.Response, context.CancelFunc) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range header {
+		req.Header[k] = v
+	}
+	req.Header.Set("Accept", "text/event-stream")
+	res, err := srv.Client().Do(req)
+	if err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	if ct := res.Header.Get("Content-Type"); ct != "text/event-stream" {
+		cancel()
+		t.Fatalf("Content-Type %q, want text/event-stream", ct)
+	}
+	return res, cancel
+}
+
+// readMessages parses n messages that carry data from an event stream.
+func readMessages(t *testing.T, r io.Reader, n int) []message {
+	t.Helper()
+	var msgs []message
+	var cur message
+	sc := bufio.NewScanner(r)
+	sc.Buffer(make([]byte, 0, 64<<10), 4<<20)
+	for len(msgs) < n && sc.Scan() {
+		line := sc.Text()
+		field, value, _ := strings.Cut(line, ": ")
+		switch {
+		case line == "":
+			if cur.data != "" {
+				msgs = append(msgs, cur)
+			}
+			cur = message{}
+		case field == "retry":
+			cur.retry = value
+		case field == "id":
+			cur.id = value
+		case field == "data":
+			if cur.data != "" {
+				cur.data += "\n"
+			}
+			cur.data += value
+		}
+	}
+	if len(msgs) < n {
+		t.Fatalf("got %d messages, want %d (scan error: %v)", len(msgs), n, sc.Err())
+	}
+	return msgs
+}
+
+// noFlush hides the recorder's Flush, so hx.NewStream cannot stream.
+type noFlush struct{ http.ResponseWriter }
+
+// poll is a request as htmx and the ptag extension send it.
+func poll(tag string) http.Header {
+	h := http.Header{"Hx-Request": {"true"}, "Hx-Request-Type": {"partial"}}
+	if tag != "" {
+		h.Set("HX-PTag", tag)
+	}
+	return h
+}
+
+// xDomainRE reads a time x domain (spec/spec.md §4.2) in epoch ms.
+var xDomainRE = regexp.MustCompile(`data-hp-x="time (\d+) (\d+)"`)
 
 // query builds a target with parameters.
 func query(path string, kv ...string) string {

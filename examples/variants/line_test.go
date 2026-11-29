@@ -1,10 +1,7 @@
 package main
 
 import (
-	"bufio"
-	"context"
 	"html"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -21,76 +18,6 @@ import (
 // the other pages' test files.
 
 func TestLinePage(t *testing.T) { testPage(t, &linePage) }
-
-// tickingServer moves one second on per clock read, so every stream tick
-// is a new frame.
-func tickingServer(t *testing.T) http.Handler {
-	t.Helper()
-	var n atomic.Int64
-	return newServer(mustSite(t), func() time.Time {
-		return epoch.Add(time.Duration(n.Add(1)) * time.Second)
-	}, time.UTC, 5*time.Millisecond).routes()
-}
-
-type message struct{ id, retry, data string }
-
-func openStream(t *testing.T, srv *httptest.Server, path string, header http.Header) (*http.Response, context.CancelFunc) {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+path, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for k, v := range header {
-		req.Header[k] = v
-	}
-	req.Header.Set("Accept", "text/event-stream")
-	res, err := srv.Client().Do(req)
-	if err != nil {
-		cancel()
-		t.Fatal(err)
-	}
-	if ct := res.Header.Get("Content-Type"); ct != "text/event-stream" {
-		cancel()
-		t.Fatalf("Content-Type %q, want text/event-stream", ct)
-	}
-	return res, cancel
-}
-
-// readMessages parses n messages that carry data from an event stream.
-func readMessages(t *testing.T, r io.Reader, n int) []message {
-	t.Helper()
-	var msgs []message
-	var cur message
-	sc := bufio.NewScanner(r)
-	sc.Buffer(make([]byte, 0, 64<<10), 4<<20)
-	for len(msgs) < n && sc.Scan() {
-		line := sc.Text()
-		field, value, _ := strings.Cut(line, ": ")
-		switch {
-		case line == "":
-			if cur.data != "" {
-				msgs = append(msgs, cur)
-			}
-			cur = message{}
-		case field == "retry":
-			cur.retry = value
-		case field == "id":
-			cur.id = value
-		case field == "data":
-			if cur.data != "" {
-				cur.data += "\n"
-			}
-			cur.data += value
-		}
-	}
-	if len(msgs) < n {
-		t.Fatalf("got %d messages, want %d (scan error: %v)", len(msgs), n, sc.Err())
-	}
-	return msgs
-}
-
-var xDomainRE = regexp.MustCompile(`data-hp-x="time (\d+) (\d+)"`)
 
 // TestLineStream reads frames as hx-sse would: each message is one whole
 // chart with its table at the stream's width, with an id a second after
@@ -177,9 +104,6 @@ func TestLineStreamResume(t *testing.T) {
 	}
 }
 
-// noFlush hides the recorder's Flush, so hx.NewStream cannot stream.
-type noFlush struct{ http.ResponseWriter }
-
 func TestLineStreamCannotStart(t *testing.T) {
 	now := epoch
 	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/line/stream/line-stream", nil)
@@ -224,15 +148,6 @@ func TestLineLive(t *testing.T) {
 		}
 		checkMarkup(t, "live"+tt.query, body, 1)
 	}
-}
-
-// poll is a request as htmx and the ptag extension send it.
-func poll(tag string) http.Header {
-	h := http.Header{"Hx-Request": {"true"}, "Hx-Request-Type": {"partial"}}
-	if tag != "" {
-		h.Set("HX-PTag", tag)
-	}
-	return h
 }
 
 // TestLinePoll checks polling with content tags: the page seeds the tag

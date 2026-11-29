@@ -305,15 +305,15 @@ func linePoll(f Frame) *plot.Chart {
 
 // ---- Interactive ------------------------------------------------------------
 
-// regions are the series of lineSelect, in slot order.
-var regions = []string{"us-east", "eu-west", "ap-south"}
+// lineRegions are the series of lineSelect, in slot order.
+var lineRegions = []string{"us-east", "eu-west", "ap-south"}
 
 // lineSelect is a day of requests per hour by region. A select sends the
 // hour's row key as hp-x and the clicked line's name as hp-series.
 func lineSelect(Frame) *plot.Chart {
 	xs := hours(24)
 	var marks []plot.Mark
-	for _, region := range regions {
+	for _, region := range lineRegions {
 		ys := wave(region, 24, 3000, 1400)
 		marks = append(marks, plot.Line{Name: region, X: xs, Y: ys, Points: true})
 	}
@@ -335,13 +335,13 @@ func lineSelectDetail(_ Frame, sel hx.Selection) *plot.Chart {
 	if err != nil || hour < 0 {
 		return nil
 	}
-	shown := regions
-	if slices.Contains(regions, sel.Series) {
+	shown := lineRegions
+	if slices.Contains(lineRegions, sel.Series) {
 		shown = []string{sel.Series} // a hint: Enter sends no series
 	}
 	endpoints := plot.Categories{"/search", "/cart", "/checkout", "/login"}
 	var marks []plot.Mark
-	for slot, region := range regions {
+	for slot, region := range lineRegions {
 		if !slices.Contains(shown, region) {
 			continue
 		}
