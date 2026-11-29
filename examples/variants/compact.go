@@ -57,6 +57,11 @@ var compactPage = Page{
 				Title: "Autosize: width", Modes: []Mode{Static, Autosize}, Sparks: compactAutosize,
 				Note: "Resize the window: the sparklines are drawn again to fill the table's width.",
 			},
+			{
+				Title: "Autosize: width and height", Modes: []Mode{Static, AutosizeBoth},
+				Sparks: compactAutosizeBoth,
+				Note:   "The box's height comes from CSS: two tall sparklines share it, as in a stat tile.",
+			},
 		}},
 		{Title: "Themes", Cards: []Card{
 			{
@@ -76,18 +81,14 @@ var compactPage = Page{
 		{Brush, "No brush here. The client brushes only svg.hp charts with a " +
 			"time or linear x (spec/spec.md §6.4, §6.6), and this page's charts " +
 			"are here for their tables. The line and scatter pages brush to zoom."},
-		{AutosizeBoth, "No autosize both here. A sparkline is as tall as the " +
-			"table row or tile it sits in, which its text sets, so a box's height " +
-			"has nothing to give it. The line and scatter pages draw a chart at " +
-			"its box's width and height."},
 	},
 }
 
 // ---- Sparklines -------------------------------------------------------------
 
 // compactSparklines draws four sparklines. Label and Unit make each one's
-// accessible name ("p95 latency: first 172.4 ms, min …"), so a reader
-// hears what a sighted reader sees; Area adds a light wash under the line.
+// accessible name ("p95 latency: first 187 ms, min 152.3 ms, …"), so a
+// reader hears what a sighted reader sees; Area adds a wash under the line.
 func compactSparklines(Frame) []plot.Sparkline {
 	return []plot.Sparkline{
 		{Label: "Requests per second", Values: wave("rps", 30, 820, 140), Area: true},
@@ -98,8 +99,9 @@ func compactSparklines(Frame) []plot.Sparkline {
 }
 
 // compactMissing draws sparklines with missing values. A NaN breaks the
-// line, a lone value between two gaps is a dot, and a sparkline with no
-// finite value draws no line and is named "…: no data".
+// line, a lone value between two gaps is a dot (a zero-length segment
+// with round caps), and a sparkline with no finite value draws no line
+// and is named "…: no data".
 func compactMissing(Frame) []plot.Sparkline {
 	gaps := wave("temp", 30, 21, 3)
 	for _, i := range []int{8, 9, 10, 12, 13, 22} {
@@ -217,6 +219,20 @@ func compactAutosize(f Frame) []plot.Sparkline {
 	return []plot.Sparkline{
 		{Label: "Requests per second", Values: rps, Width: spark, Area: true},
 		{Label: "p95 latency", Unit: " ms", Values: p95, Width: spark},
+	}
+}
+
+// compactAutosizeBoth draws two sparklines that share their box's width
+// and height (hp-w, hp-h): the width less the text columns, and half the
+// height less the header row and the cells' padding; never under 10 px.
+// Only a box whose height CSS sets may report it (app.css .box-both).
+func compactAutosizeBoth(f Frame) []plot.Sparkline {
+	w, h := cmp.Or(f.Width, 640), cmp.Or(f.Height, 300)
+	sw, sh := max(60, math.Round(w-300)), max(10, math.Round((h-64)/2))
+	rps, p95 := wave("rps", 60, 820, 140), wave("p95", 60, 180, 30)
+	return []plot.Sparkline{
+		{Label: "Requests per second", Values: rps, Width: sw, Height: sh, Area: true},
+		{Label: "p95 latency", Unit: " ms", Values: p95, Width: sw, Height: sh},
 	}
 }
 

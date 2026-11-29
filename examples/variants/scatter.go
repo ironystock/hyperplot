@@ -131,8 +131,9 @@ func scatterLabels(Frame) *plot.Chart {
 }
 
 // scatterFit draws dots and the least-squares line through them. A line
-// makes the chart hover by x (mode x), so each tooltip has the dot and
-// the fit at that x; the x values are distinct, as a line's must be.
+// makes the chart hover by x (mode x), one row per x value (spec/spec.md
+// §4.3), so the x values are kept distinct: each row is one dot and the
+// fit at its x.
 func scatterFit(Frame) *plot.Chart {
 	kb, ms := make(plot.Floats, 30), make([]float64, 30)
 	var sx, sy, sxx, sxy float64

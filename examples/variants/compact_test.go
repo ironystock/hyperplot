@@ -139,7 +139,7 @@ func TestCompactUntrusted(t *testing.T) {
 	if !ok {
 		t.Fatal("the page has no untrusted-text card with code")
 	}
-	for _, raw := range []string{"<script>", "<img", "<b>", "<i>", "</details></details>", "<votes>"} {
+	for _, raw := range []string{"<script>", "<img", "<b>", "<i>", "</table></details>", "<votes>"} {
 		if strings.Contains(figure, raw) {
 			t.Errorf("the card's chart or table has a raw %s", raw)
 		}
@@ -182,5 +182,19 @@ func TestCompactAutosize(t *testing.T) {
 			t.Errorf("%s: %d sparklines, want 2 with %s", tt.query, n, tt.width)
 		}
 		checkMarkup(t, "autosize"+tt.query, body, 2)
+	}
+	if want := `<div id="compact-autosize-both-body" class="chart box box-both" hx-plot:autosize="both" hx-get="/compact/chart/compact-autosize-both" hx-trigger="load, htmx:plot:resize" hx-swap="innerMorph">`; !strings.Contains(page, want) {
+		t.Errorf("page lacks %s", want)
+	}
+	for _, tt := range []struct{ query, size string }{
+		{"?hp-w=500&hp-h=300", `width="200" height="118"`},
+		{"?hp-w=500&hp-h=60", `width="200" height="10"`},
+		{"?hp-w=x", `width="340" height="118"`},
+	} {
+		body := get(t, h, "/compact/chart/compact-autosize-both"+tt.query, htmxRequest).Body.String()
+		if strings.Count(body, tt.size) != 2 {
+			t.Errorf("%s: sparklines are not %s", tt.query, tt.size)
+		}
+		checkMarkup(t, "autosize-both"+tt.query, body, 2)
 	}
 }
