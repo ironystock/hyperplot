@@ -160,6 +160,29 @@ func TestAnnotationsStream(t *testing.T) {
 	}
 }
 
+// TestAnnotationsLiveInDomain checks that the live cards' data stays
+// inside their fixed y domains for an hour of frames, so nothing is
+// drawn clipped at the top.
+func TestAnnotationsLiveInDomain(t *testing.T) {
+	for s := range 3600 {
+		f := Frame{Now: epoch.Add(time.Duration(s) * time.Second), Loc: time.UTC}
+		for _, c := range []*plot.Chart{annotationsStream(f), annotationsPoll(f)} {
+			var ys []float64
+			switch m := c.Marks[0].(type) {
+			case plot.Line:
+				ys = m.Y
+			case plot.Bar:
+				ys = m.Y
+			}
+			for _, v := range ys {
+				if d := c.Y.Domain; v < d[0] || v > d[1] {
+					t.Fatalf("%s at %v: %v is outside %v", c.ID, f.Now, v, d)
+				}
+			}
+		}
+	}
+}
+
 // TestAnnotationsLive checks the stream card's box and its live endpoint.
 func TestAnnotationsLive(t *testing.T) {
 	now := epoch

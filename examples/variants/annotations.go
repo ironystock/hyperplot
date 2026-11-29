@@ -196,8 +196,8 @@ func annotationsFormats(Frame) *plot.Chart {
 // is not x-anchored, so it stays still. Y is fixed, so it never moves.
 func annotationsStream(f Frame) *plot.Chart {
 	end := f.Now.Truncate(time.Second)
-	xs := window(end, time.Minute, time.Second) // and one second before, clipped
-	cpu := liveWave("cpu", xs, time.Second, 62, 40)
+	xs := window(end, time.Minute, time.Second)     // and one second before, clipped
+	cpu := liveWave("cpu", xs, time.Second, 56, 36) // 20 to 92: inside the fixed y
 	return &plot.Chart{
 		ID:       "annotations-stream", // stable, so each frame morphs in place
 		Title:    "CPU, last minute",
