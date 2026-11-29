@@ -1200,7 +1200,7 @@ on the native fallback (§3.7).
   sets styles only through the CSSOM and the Web Animations API, so pages
   can use `style-src 'self'` and `script-src 'self'` (the client never
   evaluates code; gestures need no `hx-vals="js:…"`). Under such a
-  policy htmx itself refuses `hx-on` handlers, which it compiles with
+  policy `hx-on` handlers do not run: htmx compiles them with
   `new Function` (§6.9).
 - **Parameters are input.** `hp-*` values arrive from the browser and can be
   anything. Servers MUST validate them like any parameter (§4.6, §5), and

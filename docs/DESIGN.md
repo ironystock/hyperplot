@@ -1133,9 +1133,11 @@ by the rev 2 implementation.
 
 ### Size budget
 
-Measured with terser 5.36 (`-c -m`) and `gzip -9`, in bytes, on
-2026-11-26 (the three "after the second review's fixes" rows re-measured
-in UTF-8 bytes on 2026-11-29):
+Measured with terser 5.36 (`-c -m`) and `gzip -9` on 2026-11-26; the
+three "after the second review's fixes" rows were re-measured in UTF-8
+bytes on 2026-11-29. Gzip figures are bytes throughout; the older
+`hx-plot*` rows' source and minified figures are characters (see the note
+below the table):
 
 | Script | Source | Minified | Minified + gzip |
 |---|---|---|---|
