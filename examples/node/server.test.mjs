@@ -8,8 +8,8 @@ import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import net from 'node:net'
 import { after, before, test } from 'node:test'
-import { MINUTE } from './data.mjs'
-import { CSP, createApp } from './server.mjs'
+import { MINUTE, fastClock } from './data.mjs'
+import { CSP, createApp, parseFlags, parseNow } from './server.mjs'
 import { fixture, parseXml, select } from './testing.mjs'
 import { timeValue } from './wire.mjs'
 
@@ -377,5 +377,45 @@ test('SSE: one fragment per new second, split into data: lines; retry: on the fi
   } finally {
     ac.abort()
     await stop(s)
+  }
+})
+
+test('fastClock starts at --now and keeps running at --speed', () => {
+  let wall = T0
+  const start = Date.UTC(2030, 0, 2, 3, 4, 5)
+  for (const [first, speed, after, want] of [
+    [undefined, 5, 2000, T0 + 10_000], // starts at the real time
+    [start, 1, 0, start],
+    [start, 1, 2000, start + 2000], // --now alone still moves
+    [start, 30, 2000, start + 60_000],
+    [start, 0.5, 2000, start + 1000],
+  ]) {
+    wall = T0
+    const c = fastClock(() => wall, speed, first)
+    wall = T0 + after
+    assert.equal(c(), want, `start ${first}, speed ${speed}, after ${after}`)
+  }
+})
+
+test('--now takes an RFC 3339 time with an offset, and nothing else', () => {
+  const t = Date.UTC(2026, 2, 3, 14, 20, 5)
+  assert.equal(parseNow('2026-03-03T14:20:05Z'), t)
+  assert.equal(parseNow('2026-03-03T23:20:05+09:00'), t)
+  assert.equal(parseNow('2026-03-03T09:20:05.5-05:00'), t + 500)
+  for (const s of ['', 'yesterday', '2026-03-03T14:20:05', '2026-03-03T14:20', '2026-03-03T14:20Z', '2026-03-03 14:20:05Z', 'March 3, 2026 14:20 Z']) {
+    assert.throws(() => parseNow(s), RangeError, s)
+  }
+})
+
+test('parseFlags reads --addr, --speed and --now; bad values name the flag', () => {
+  assert.deepEqual(parseFlags([]), { host: 'localhost', port: 8080, speed: 1, start: null })
+  assert.deepEqual(parseFlags(['--addr', '127.0.0.1:0', '--speed', '30', '--now', '2026-03-03T14:00:02Z']),
+    { host: '127.0.0.1', port: 0, speed: 30, start: T0 })
+  for (const [args, flag] of [
+    [['--now', 'yesterday'], '--now'], [['--now', '2026-03-03T14:00'], '--now'],
+    [['--speed', '0'], '--speed'], [['--speed', '1001'], '--speed'], [['--speed', 'fast'], '--speed'],
+    [['--addr', 'nowhere'], '--addr'],
+  ]) {
+    assert.throws(() => parseFlags(args), (err) => err.message.includes(flag), args.join(' '))
   }
 })

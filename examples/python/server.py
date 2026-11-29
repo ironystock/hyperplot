@@ -3,6 +3,11 @@
     python3 examples/python/server.py                       # http://127.0.0.1:8080
     python3 examples/python/server.py --addr 127.0.0.1:9000
     python3 examples/python/server.py --speed 5             # time runs 5x faster
+    python3 examples/python/server.py --now 2026-03-03T14:00:00Z  # the clock starts there
+
+--now anchors the simulated clock rather than freezing it: it keeps
+running from there, at --speed, so the charts stay live. Times are always
+UTC, so with --now a recording looks the same on any machine.
 
 It serves one page of live charts and implements the hx-plot wire spec
 (spec/spec.md) at Level 3 without any Go: it is the proof that the htmx
@@ -560,18 +565,39 @@ def make_server(app: App, host: str, port: int) -> ThreadingHTTPServer:
     return server
 
 
+def parse_now(s: str) -> float:
+    """--now: an RFC 3339 time, offset and all, as epoch seconds. Raises
+    ValueError for anything else, a datetime-local value included."""
+    if s[-1:] not in ('Z', 'z') and not (len(s) > 6 and s[-6] in '+-'):
+        raise ValueError(s)  # parse_time_value would read it in UTC
+    return parse_time_value(s).timestamp()
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description='An hx-plot server in Python (standard library only).')
     p.add_argument('--addr', default='127.0.0.1:8080', help='host:port to listen on (default 127.0.0.1:8080)')
     p.add_argument('--speed', type=float, default=1.0,
                    help='how many times faster than real time the simulated clock runs, in (0, 1000]')
+    p.add_argument('--now', metavar='TIME',
+                   help='start the simulated clock at this RFC 3339 time; it keeps running from there '
+                        '(default: the real time)')
     args = p.parse_args(argv)
     if not 0 < args.speed <= 1000:
         p.error(f'--speed {args.speed}: want a number in (0, 1000]')
+    start = None
+    if args.now is not None:
+        try:
+            start = parse_now(args.now)
+        except ValueError:
+            p.error(f'--now {args.now!r}: want an RFC 3339 time such as 2026-03-03T14:00:00Z')
     host, sep, port = args.addr.rpartition(':')
     if not sep or not port.isdigit():
         p.error(f'--addr {args.addr!r}: want host:port')
-    app = App(now=data.fast_clock(args.speed) if args.speed != 1 else time.time)
+    if args.speed == 1 and start is None:
+        now = time.time
+    else:
+        now = data.fast_clock(args.speed, start=start)
+    app = App(now=now)
     server = make_server(app, host or '127.0.0.1', int(port))
     shown = host if host not in ('', '0.0.0.0', '::') else 'localhost'
     print(f'listening on http://{shown}:{server.server_address[1]}', file=sys.stderr, flush=True)

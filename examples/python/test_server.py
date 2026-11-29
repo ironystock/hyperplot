@@ -9,7 +9,9 @@ parameter, however odd, gets a 5xx.
 
 from __future__ import annotations
 
+import contextlib
 import http.client
+import io
 import itertools
 import json
 import os
@@ -374,6 +376,45 @@ class StreamTest(unittest.TestCase):
             self.assertEqual((status, h['HX-Reswap']), (503, 'none'))
         finally:
             s.stop()
+
+
+class ClockTest(unittest.TestCase):
+    """--speed and --now: the clock starts at --now and keeps running."""
+
+    def test_fast_clock(self):
+        wall = [NOW]
+        start = 1893553445.0  # 2030-01-02T03:04:05Z
+        for first, speed, after, want in [
+            (None, 5, 2, NOW + 10),  # starts at the real time
+            (start, 1, 0, start),
+            (start, 1, 2, start + 2),  # --now alone still moves
+            (start, 30, 2, start + 60),
+            (start, 0.5, 2, start + 1),
+        ]:
+            wall[0] = NOW
+            clock = server.data.fast_clock(speed, lambda: wall[0], start=first)
+            wall[0] = NOW + after
+            self.assertEqual(clock(), want, (first, speed, after))
+
+    def test_parse_now(self):
+        for s, want in [
+            ('2026-03-03T14:20:05Z', NOW),
+            ('2026-03-03T23:20:05+09:00', NOW),
+            ('2026-03-03T09:20:05.5-05:00', NOW + 0.5),
+        ]:
+            self.assertEqual(server.parse_now(s), want, s)
+        for s in ['', 'yesterday', '2026-03-03T14:20:05', '2026-03-03T14:20', '2026-03-03T14:20Z', '2026-03-03 14:20:05Z']:
+            with self.assertRaises(ValueError, msg=s):
+                server.parse_now(s)
+
+    def test_bad_flags_name_the_flag(self):
+        for argv, flag in [(['--now', 'yesterday'], '--now'), (['--now', '2026-03-03T14:20'], '--now'),
+                           (['--speed', '0'], '--speed'), (['--speed', '1001'], '--speed')]:
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as cm:
+                server.main(argv)
+            self.assertEqual(cm.exception.code, 2, argv)
+            self.assertIn(f'error: {flag} ', err.getvalue(), argv)
 
 
 if __name__ == '__main__':

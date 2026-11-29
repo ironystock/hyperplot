@@ -2,10 +2,13 @@
 // dependencies and no framework, speaking the hx-plot wire spec
 // (spec/spec.md) at Level 3.
 //
-//   node examples/node/server.mjs [--addr localhost:8080] [--speed 1]
+//   node examples/node/server.mjs [--addr localhost:8080] [--speed 1] [--now 2026-03-03T14:00:00Z]
 //
 // then open http://localhost:8080/. --speed runs the simulated clock
-// faster (10 shows a minute of data in six seconds).
+// faster (10 shows a minute of data in six seconds). --now starts it at an
+// RFC 3339 time and anchors it rather than freezing it: it keeps running
+// from there, at --speed. Times are always UTC, so with --now a recording
+// looks the same on any machine.
 //
 // What it shows, in htmx terms:
 //   - /charts/latency: a line chart polled with hx-get every 2 s and
@@ -35,7 +38,9 @@ import { REGIONS, REQUEST_MINUTES, SECOND, fastClock } from './data.mjs'
 import {
   chartBody, detailCard, html, page, partial, poller, raw, requestsBody, requestsPoller, stream, zoomStatus,
 } from './page.mjs'
-import { bareTag, brushTimes, readBrush, readSelect, readSize, sseMessage, timeValue } from './wire.mjs'
+import {
+  bareTag, brushTimes, parseTimeValue, readBrush, readSelect, readSize, sseMessage, timeValue,
+} from './wire.mjs'
 
 const WIDTH = 640 // the first paint's width; the "load" poll fetches the real one
 
@@ -351,23 +356,53 @@ export function parseAddr(addr) {
   return { host: addr.slice(0, i).replace(/^\[(.*)\]$/, '$1'), port }
 }
 
-function main() {
+/**
+ * parseNow reads --now: an RFC 3339 time, offset and all, as epoch ms. It
+ * throws for anything else, a datetime-local value included.
+ */
+export function parseNow(s) {
+  // parseTimeValue would read a time without an offset in UTC.
+  if (!/(?:[Zz]|[+-]\d\d:\d\d)$/.test(s)) throw new RangeError(`no offset: ${s}`)
+  return parseTimeValue(s)
+}
+
+/**
+ * parseFlags reads the command line: --addr, --speed and --now. start is
+ * the instant the simulated clock starts at, or null for the real time.
+ * It throws an Error that names the flag.
+ */
+export function parseFlags(args) {
   const { values } = parseArgs({
-    options: { addr: { type: 'string', default: 'localhost:8080' }, speed: { type: 'string', default: '1' } },
+    args,
+    options: {
+      addr: { type: 'string', default: 'localhost:8080' },
+      speed: { type: 'string', default: '1' },
+      now: { type: 'string' },
+    },
   })
   const speed = Number(values.speed)
-  if (!(speed > 0 && speed <= 1000)) {
-    console.error('--speed must be a number in (0, 1000]')
-    process.exit(2)
+  if (!(speed > 0 && speed <= 1000)) throw new Error('--speed must be a number in (0, 1000]')
+  let start = null
+  if (values.now !== undefined) {
+    try {
+      start = parseNow(values.now)
+    } catch {
+      throw new Error(`--now ${values.now}: want an RFC 3339 time such as 2026-03-03T14:00:00Z`)
+    }
   }
-  let host, port
+  return { ...parseAddr(values.addr), speed, start }
+}
+
+function main() {
+  let flags
   try {
-    ({ host, port } = parseAddr(values.addr))
+    flags = parseFlags(process.argv.slice(2))
   } catch (err) {
     console.error(err.message)
     process.exit(2)
   }
-  const now = speed === 1 ? Date.now : fastClock(Date.now, speed)
+  const { host, port, speed, start } = flags
+  const now = speed === 1 && start === null ? Date.now : fastClock(Date.now, speed, start ?? undefined)
   const app = createApp({ now, tick: Math.max(20, 250 / speed), log: (line) => console.log(line) })
   const server = createServer({ requestTimeout: 30_000, headersTimeout: 10_000, keepAliveTimeout: 120_000 }, app)
   server.listen(port, host || undefined, () => {
