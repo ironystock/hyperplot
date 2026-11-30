@@ -11,6 +11,7 @@ No client chart library.**
 [![Go Reference](https://pkg.go.dev/badge/github.com/ironystock/hyperplot/plot.svg)](https://pkg.go.dev/github.com/ironystock/hyperplot/plot)
 [![CI](https://github.com/ironystock/hyperplot/actions/workflows/ci.yml/badge.svg)](https://github.com/ironystock/hyperplot/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![hyperplot on vibehyper](https://vibehyper.media/badge/hyperplot.svg)](https://hyperplot.vibehyper.media/)
 
 <p align="center">
   <picture>
@@ -35,9 +36,9 @@ extension is a short [wire spec](spec/spec.md) with
 this repository is the reference server, and the
 [server guide](docs/implementing-a-server.md) builds one in Python.
 
-> **Status: pre-release.** The extension (0.2.0) and spec version 1 are
-> complete and tested, but nothing is on npm or tagged yet, and names may
-> still change before the first publish. Feedback is very welcome. See
+> **Status: early release.** The extension (0.2.0) and spec version 1 are
+> complete and tested. The Go module is tagged v0.2.0, but nothing is on
+> npm yet, and names may still change before the first npm publish. Feedback is very welcome. See
 > [Status](#status).
 
 **Contents**
@@ -232,8 +233,8 @@ svg, err := chart.Render() // []byte of well-formed, deterministic SVG
 go get github.com/ironystock/hyperplot/plot
 ```
 
-It requires Go 1.24 or later. No version is tagged yet, so this fetches the
-latest commit.
+It requires Go 1.24 or later, and fetches the latest tagged version
+(v0.2.0 or later).
 
 ### Quick start
 
@@ -468,7 +469,7 @@ brush and tween companions), spec version 1 with its fixtures and the
 `hpcheck` checker, the Go reference server at Level 3 (renderer, `scale`,
 `hx`, the `client` package), and the [examples](examples/README.md),
 including Level 3 servers in Python and Node that pass the checker.
-Nothing is on npm and no Go version is tagged.
+The Go module is tagged v0.2.0; nothing is on npm yet.
 
 Known gaps, all on the [roadmap](docs/DESIGN.md#roadmap):
 
@@ -511,8 +512,7 @@ spec.
   quick start.
 - [hpcheck](spec/hpcheck/README.md): the conformance checker for a server
   in any language.
-- Go API reference on [pkg.go.dev](https://pkg.go.dev/github.com/ironystock/hyperplot/plot)
-  (available once a version is tagged).
+- Go API reference on [pkg.go.dev](https://pkg.go.dev/github.com/ironystock/hyperplot/plot).
 
 ## Contributing
 
