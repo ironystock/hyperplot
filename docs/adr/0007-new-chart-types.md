@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-29
 decision-makers: hyperplot maintainers
 ---
@@ -17,9 +17,11 @@ stay as they are). The workflow brief that commissioned the design widened
 this with horizontal bars, histograms and bars on a time or numeric axis,
 a log scale, vertical rules and shaded ranges, bullet, dumbbell and slope,
 diverging bars and small multiples, and described the wider scope as
-approved by the maintainer; nothing in the repository records that
-approval, so the plan asks the maintainer to confirm it and builds the
-requested charts first. Every new type is to be drawn by all three
+approved by the maintainer. The maintainer approved the direction on
+2026-11-29, in a comment on PR #9 that also settled the plan's main open
+questions (new-marks.md §11); the revision that accepted this record
+lists the full scope, the widened items included, and its merge confirms
+it. The plan builds the requested charts first. Every new type is to be drawn by all three
 reference servers (Go, Python, Node) and pinned by conformance fixtures.
 
 The wire spec ([spec.md](../../spec/spec.md), version 1) knows three hover
@@ -124,9 +126,10 @@ Chosen: **options 1, 5 and 8.**
   missing and counted in the description; errors stay for structure.
 * **Arcs do not animate.** A server should not put `hp-anim` on a chart
   whose arcs change, so pies and gauges snap; an arc spike is later work.
-* **Everything lands in the core client**, an estimated +1,290 bytes
-  minified and +590 gzipped, leaving about 317 gzipped, behind a gate set
-  from what must still fit: if the core passes 8,429 bytes gzipped when
+* **Everything lands in the core client**, about +1,434 bytes minified
+  and +588 gzipped, leaving about 319 gzipped. Gate G1 measured mode
+  `el` (W5) at +1,174 / +463, 8,260 bytes gzipped; the W9 and W10 parts
+  are estimated. It sits behind a gate set from what must still fit: if the core passes 8,429 bytes gzipped when
   mode `el` lands, the grid keys, the edge re-announcement and the re-hit
   move to an opt-in companion behind a core hook (DESIGN.md's overflow
   rule). The halo never moves: without it the outline is under 3:1 against
@@ -199,25 +202,27 @@ field), extra entries in `x` and `band` rows, three-number `pts`, and
 * Bad, because a version-1 client gives element and horizontal charts no
   hover or keyboard reading, only native titles and the table. Pages
   pinned to 0.2.0 get less on those charts.
-* Bad, because real hit testing has never run in a browser and the
-  prototype must be rebuilt; the spike and `client/browser/` tests must
-  pass before the spec text freezes, and Firefox and WebKit remain
-  unchecked.
-* Bad, because every client figure is estimated, and the core's headroom
-  falls to about 317 bytes gzipped.
+* Bad, because real hit testing is verified in Chrome only: gate G1
+  rebuilt the prototype and its 20 `client/browser/` tests pass in Chrome
+  ([g1-findings.md](../design/g1-findings.md)), while Firefox and WebKit
+  remain unchecked.
+* Bad, because the core's headroom falls to about 319 bytes gzipped;
+  W5's figure is measured (169 bytes under the gate), W9's and W10's are
+  estimated.
 * Bad, because v0.2.0 `hpcheck` and `checkSpec` reject every new chart, and
   both must change, in step, in every wave.
 * Bad, because the work is large: about 72 engineer-weeks, half of it in
   the Python and Node ports.
-* Bad, because the repository has no colour-vision test code; W0 must add
-  it, and its measurements may lower the pie's slice cap or change slot
-  assignments.
+* Bad, because colour measurements may lower the pie's slice cap or
+  change slot assignments: W0 added the colour-vision test helper
+  (`plot/cvd_test.go`), and it already measures the 8-slice wrap pair
+  below the palettes' floor in one theme.
 * Neutral, because pies and gauges snap on live updates; a later wave can
   animate them without a wire change.
 * Neutral, because bubbles larger than 12 CSS px activate only near their
   centre until the radius field lands; their native titles still read.
 * Neutral, because pie charts were a v0 non-goal in DESIGN.md; the
-  maintainer's confirmation of this scope would replace it. Dual y-axes
+  confirmed scope replaces it, and W5 drops it from DESIGN.md. Dual y-axes
   stay a non-goal, so a radar has one scale for every spoke.
 
 ### Confirmation

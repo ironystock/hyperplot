@@ -2283,10 +2283,13 @@ open" below.
 - **New chart types**: [ADR 0007](adr/0007-new-chart-types.md)
   and [design/new-marks.md](design/new-marks.md) design the chart types
   requested on 2026-11-29 and the wider scope the design brief added
-  (several in the list below among them; the maintainer is asked to
-  confirm the scope), and the waves W0 to W15 that build them; each wave
-  amends this document with its code. **W0 is done**: the Go internals of the plan's §4.7 (see "Status
-  of existing code", under package `plot`), with no change to any
+  (several in the list below among them; the plan and ADR are accepted,
+  scope included), and the waves W0 to W15 that build them; each wave
+  amends this document with its code. W1 (the Python and Node pipelines)
+  and gate G1 (the element hit spike, [design/g1-findings.md](design/g1-findings.md),
+  folded into the plan) are done too. **W0 is done**: the Go internals of
+  the plan's §4.7 (see "Status of existing code", under package `plot`),
+  with no change to any
   golden, conformance reference or fuzz corpus output, and the
   color-vision helper with the palettes' measured floors (see "Measured
   floors"). Left to the waves that read them: the series' channel
@@ -2430,9 +2433,10 @@ open" below.
   20 KB a second), and the export is about 8 MB (each page in six
   schemes and palettes).
 - The Python and Node renderers draw areas, rules and stacking, but no
-  fixture pins them, and neither the conformance README's `input.json`
-  table nor ADR 0007's vocabulary table (new-marks.md §4.10) names their
-  fields. Both example fixture readers take the same extra set:
+  fixture pins them, and the conformance README's `input.json` table
+  does not name their fields (ADR 0007's vocabulary table,
+  new-marks.md §4.10, lists them as a W1 row). Both example fixture
+  readers take the same extra set:
   `type: "area"` with `base`, `type: "rule"` with `y` and `label`, a
   chart's `stack`, and `x.domain`. Go's conformance runner reads
   `x.domain` but not the other three, so the first fixture that uses them
