@@ -317,6 +317,17 @@ test('rule drawer: reference lines that are not series', () => {
   assert.equal(select(none.root, 'g.hp-rules').length, 0)
 })
 
+test('mark list: an unnamed series (no name, or "") is "Series N", as in Go', () => {
+  for (const name of [undefined, '']) {
+    const marks = [{ type: 'line', name: 'a', x: { floats: [1, 2] }, y: [1, 2] }, { type: 'line', name, x: { floats: [1, 2] }, y: [2, 3] }]
+    const f = frame({ id: 'un', title: 'Unnamed', width: 320, height: 180, marks })
+    const g = select(f.root, 'g.hp-series')[1]
+    assert.deepEqual([g.attrs.id, g.attrs['data-hp-series']], [`un-s-${fnv('#1')}`, 'Series 2'])
+    assert.deepEqual(f.tips.rows[0].v[1], [2, 'Series 2', '2'])
+    assert.deepEqual(select(f.table, 'thead th').map(text), ['X', 'a', 'Series 2'])
+  }
+})
+
 test('stack: bars by category, positive and negative stacks apart', () => {
   const bars = () => [[3, -2], [-1, 4], [2, -3], [null, 1]].map((ys) => ({ type: 'bar', xs: ['p', 'q'], ys }))
   const s = bars()

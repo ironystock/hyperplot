@@ -24,12 +24,13 @@
 // Structure does (mixed x kinds, lengths that disagree, a category twice
 // in one bar series, more than 8 series), as in the Go renderer.
 //
-// The renderer is a pipeline, with the same stages as the Python example's:
+// The renderer is a pipeline with the stages of the Python example
+// (examples/python/render.py), numbered and named as there, in camel case:
 //
 //   1. x mappers (xMappers): time, linear, band;
 //   2. y mappers (yMappers): linear;
-//   3. the mark list (markList) with one drawer per kind (drawers): line,
-//      bar, dot, area, rule;
+//   3. the mark list (3a, markList) with one drawer per kind (3b,
+//      drawers): line, area, bar, dot, rule;
 //   4. the mode chooser (chooseMode, spec §3.5) and one tips writer per
 //      mode (tipsWriters): x, band, xy;
 //   5. table writers (tableWriters): flat (modes x and band) and point
@@ -37,6 +38,10 @@
 //   6. the key-set helper of spec §4.1 (keys, in wire.mjs), which every id
 //      and row id goes through;
 //   7. stacking (stack).
+//
+// render() runs markList, stack, chooseMode, the y mapper, the x mapper
+// (whose plot width depends on the y tick labels), the drawers, the tips
+// writer and the table writer, in that order.
 //
 // Everything the extension reads is here: the root attributes and geometry
 // (spec §3.2, §4.2), stable ids (§4.1), the hover JSON (§3.5) and the table
@@ -177,9 +182,10 @@ const DATA_KINDS = new Set(['line', 'area', 'bar', 'dot'])
 // markList splits the chart's marks into data series and rules, and
 // returns the x kind they share. A series is the renderer's view of a
 // data mark: its x values (epoch ms, numbers or categories; null where
-// unusable), y values, colour slot and id key. An unnamed series hashes
-// "#index", its position among data marks; two series of one name still
-// get distinct keys (spec §4.1).
+// unusable), y values, colour slot and id key. An unnamed series (no
+// name, or ''), as in the Go renderer, is shown as "Series N" (N from 1)
+// and hashes "#index", its position among data marks (from 0); two series
+// of one name still get distinct keys (spec §4.1).
 function markList(chart) {
   const series = []
   const rules = []
@@ -207,7 +213,7 @@ function markList(chart) {
     }
     const xs = kind === 'band' ? raw.map((c) => (c == null ? '' : String(c))) : raw.map((v) => (finite(v) ? v : null))
     if (m.type === 'bar' && new Set(xs).size !== xs.length) throw new RangeError(`render: mark ${mi} (bar) lists a category twice`)
-    series.push({ type: m.type, index: series.length, name: m.name ?? '', keyInput: m.name ?? `#${series.length}`, pin: m.slot, xs, ys, base: m.base, labels: m.labels })
+    series.push({ type: m.type, index: series.length, name: m.name || `Series ${series.length + 1}`, keyInput: m.name || `#${series.length}`, pin: m.slot, xs, ys, base: m.base, labels: m.labels })
   }
   if (series.length > MAX_SERIES) throw new RangeError('render: at most 8 series per chart')
   const slots = assignSlots(series)
@@ -718,7 +724,7 @@ function pointList(ctx) {
 function describe(ctx, rows, unit) {
   const { series, mode, x, y } = ctx
   if (!series.length) return 'Empty chart.'
-  const list = series.map((s) => s.name || 'unnamed').join(', ')
+  const list = series.map((s) => s.name).join(', ')
   const types = new Set(series.map((s) => s.type))
   const kind = types.size > 1 ? 'Chart' : { line: 'Line chart', area: 'Area chart', bar: 'Bar chart', dot: 'Scatter plot' }[series[0].type]
   const axis = mode === 'xy' ? `${x.describe([])} ${rows.length} points.` : x.describe(rows)
