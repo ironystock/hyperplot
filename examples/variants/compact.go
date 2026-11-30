@@ -71,16 +71,16 @@ var compactPage = Page{
 		}},
 	},
 	Gaps: []Gap{
-		{Slide, "No slide here. A sparkline is svg.hp-spark, not a chart " +
+		{Slide, "No slide: sparklines are not charts. A sparkline is svg.hp-spark " +
 			"(spec/spec.md §6.4), with no data-hp-x to slide (§6.8.3, rule 1), and " +
 			"the live table's chart grows into a fixed ten minutes rather than sliding. " +
 			"The line page slides a chart over SSE."},
-		{Select, "No select here. The client selects only svg.hp charts " +
-			"(spec/spec.md §6.4), and a sparkline has no hover rows; this page's " +
+		{Select, "No select: sparklines are not charts. The client selects only svg.hp " +
+			"charts (spec/spec.md §6.4), and a sparkline has no hover rows; this page's " +
 			"charts are here for their tables. The line and scatter pages select a point."},
-		{Brush, "No brush here. The client brushes only svg.hp charts with a " +
-			"time or linear x (spec/spec.md §6.4, §6.6), and this page's charts " +
-			"are here for their tables. The line and scatter pages brush to zoom."},
+		{Brush, "No brush: sparklines are not charts. The client brushes only svg.hp " +
+			"charts with a time or linear x (spec/spec.md §6.4, §6.6), and this page's " +
+			"charts are here for their tables. The line and scatter pages brush to zoom."},
 	},
 }
 

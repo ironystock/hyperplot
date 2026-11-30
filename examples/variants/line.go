@@ -72,7 +72,7 @@ var linePage = Page{
 		{Title: "Interactive", Cards: []Card{
 			{
 				Title: "Select to a detail panel", Modes: []Mode{Static, Select},
-				Chart: lineSelect, Detail: lineSelectDetail,
+				Chart: lineSelect, Detail: lineSelectPanel,
 				Note: "Click a point, or focus the chart, move with the arrow keys and press Enter.",
 			},
 			{
@@ -325,11 +325,11 @@ func lineSelect(Frame) *plot.Chart {
 	}
 }
 
-// lineSelectDetail draws the selected hour by endpoint, for the clicked
+// lineSelectPanel draws the selected hour by endpoint, for the clicked
 // region or all of them. hp-x and hp-series come from the browser, so
 // both are matched against the chart's own keys; anything else is no
 // selection (spec/spec.md §5.2).
-func lineSelectDetail(_ Frame, sel hx.Selection) *plot.Chart {
+func lineSelectPanel(_ Frame, sel hx.Selection) *plot.Chart {
 	t, err := sel.Time()
 	hour := slices.IndexFunc(hours(24), t.Equal)
 	if err != nil || hour < 0 {
@@ -354,7 +354,7 @@ func lineSelectDetail(_ Frame, sel hx.Selection) *plot.Chart {
 		marks = append(marks, bar)
 	}
 	return &plot.Chart{
-		ID:     "line-select-detail",
+		ID:     "line-select-panel",
 		Title:  "Requests by endpoint, " + t.UTC().Format("Jan 2, 3 PM"),
 		Height: 240,
 		Y:      plot.Axis{Unit: " req"},

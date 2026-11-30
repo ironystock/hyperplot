@@ -80,8 +80,7 @@
         <tr><th scope="row"><a href="{{.Href}}">{{.Title}}</a></th>
           {{- range .Cells}}
           {{- if eq .State "yes"}}<td class="yes"><a href="{{.Href}}"><span aria-hidden="true">✓</span><span class="sr-only">{{$type}}, {{.Column}}: {{.Card}}</span></a></td>
-          {{- else if eq .State "gap"}}<td class="gap"><span aria-hidden="true">–</span> <span class="reason">{{.Reason}}</span></td>
-          {{- else}}<td class="planned">planned</td>
+          {{- else}}<td class="gap"><span aria-hidden="true">–</span> <span class="reason">{{.Reason}}</span></td>
           {{- end}}
           {{- end}}
         </tr>
@@ -223,7 +222,7 @@
   The page renders this without a URL: the first frame, no stream. The
   live endpoint renders it with one. hx-sse:connect: hx-sse opens the
   stream and swaps every unnamed message into this element, with
-  innerMorph, so hx-plot.js slides the lines.
+  innerMorph, so hx-plot.js slides the chart.
 */ -}}
 <div class="stream"{{with .StreamURL}} hx-sse:connect="{{.}}" hx-swap="innerMorph"{{end}}>{{.Body}}</div>
 {{- end}}
@@ -242,7 +241,7 @@
 </header>
 <div class="chart">{{.Body}}</div>
 {{- else}}
-<p class="hint">{{if .Export}}When served, a click on a point opens its detail here.{{else}}Click a point, or press Enter on a focused one, to open its detail here.{{end}}</p>
+<p class="hint">{{if .Export}}When served, a click on the chart opens a detail here.{{else}}Click the chart, or focus it and press Enter, to open a detail here.{{end}}</p>
 {{- end}}
 {{- end}}
 

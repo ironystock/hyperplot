@@ -132,12 +132,9 @@ type Page struct {
 	File string
 	// Sections are the page's cards.
 	Sections []Section
-	// Gaps are the modes no card shows.
+	// Gaps are the modes no card shows, each with its reason. Every mode
+	// is a card or a gap: build refuses a page that leaves one out.
 	Gaps []Gap
-	// Stub marks a page whose cards are still to come: its matrix cells
-	// may be neither a card nor a gap ("planned"). Drop it when the page
-	// is done; the tests then require every mode to be one or the other.
-	Stub bool
 }
 
 // Frame is what a card's funcs draw from: the instant (read once per
@@ -288,7 +285,14 @@ func buildPage(p *Page, fsys fs.FS) (*pageSite, error) {
 			for _, ref := range c.code {
 				shown[ref.Func] = true
 			}
-			for _, id := range []string{c.ID, "ex-" + c.ID} {
+			// Every id page.html derives from the card, and the detail
+			// chart's: a detail func named xSelectDetail would draw an svg
+			// with the id of its own #x-select-detail panel.
+			own := []string{c.ID, "ex-" + c.ID, "ex-" + c.ID + "-heading", c.ID + "-body", c.ID + "-status"}
+			if c.Detail != nil {
+				own = append(own, c.ID+"-detail", c.ID+"-detail-status", kebab(funcName(c.Detail)))
+			}
+			for _, id := range own {
 				if ids[id] {
 					return nil, fmt.Errorf("%s: the id %s is taken", c.code[0].Func, id)
 				}
@@ -311,6 +315,12 @@ func buildPage(p *Page, fsys fs.FS) (*pageSite, error) {
 			return nil, fmt.Errorf("gap %v: listed twice", g.Mode)
 		}
 		gaps[g.Mode] = true
+	}
+	// The matrix has a check mark or a reason in every cell.
+	for _, m := range modes {
+		if !gaps[m] && ps.first(m) == nil {
+			return nil, fmt.Errorf("mode %v: neither a card nor a Gap with the reason", m)
+		}
 	}
 	var rest []string
 	for _, d := range decls {

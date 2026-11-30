@@ -59,7 +59,7 @@ var areaPage = Page{
 		{Title: "Interactive", Cards: []Card{
 			{
 				Title: "Select to a detail panel", Modes: []Mode{Static, Select},
-				Chart: areaSelect, Detail: areaSelectDetail,
+				Chart: areaSelect, Detail: areaSelectPanel,
 				Note: "Click inside a layer: the hour and that layer's source go to the server. Enter on a focused chart sends the hour alone.",
 			},
 			{
@@ -261,11 +261,11 @@ func areaSelect(Frame) *plot.Chart {
 	}
 }
 
-// areaSelectDetail draws the selected hour's visits by landing page, for
+// areaSelectPanel draws the selected hour's visits by landing page, for
 // the clicked source or all of them. hp-x and hp-series come from the
 // browser, so both are matched against the chart's own keys; anything
 // else is no selection (spec/spec.md §5.2).
-func areaSelectDetail(_ Frame, sel hx.Selection) *plot.Chart {
+func areaSelectPanel(_ Frame, sel hx.Selection) *plot.Chart {
 	t, err := sel.Time()
 	hour := slices.IndexFunc(hours(24), t.Equal)
 	if err != nil || hour < 0 {
@@ -290,7 +290,7 @@ func areaSelectDetail(_ Frame, sel hx.Selection) *plot.Chart {
 		marks = append(marks, bar)
 	}
 	return &plot.Chart{
-		ID:     "area-select-detail",
+		ID:     "area-select-panel",
 		Title:  "Visits by landing page, " + t.UTC().Format("Jan 2, 3 PM"),
 		Height: 240,
 		Y:      plot.Axis{Unit: " visits"},

@@ -237,32 +237,45 @@ func TestCheckModes(t *testing.T) {
 	}
 }
 
-// TestBuildRefuses checks that build refuses a broken page.
+// TestBuildRefuses checks that build refuses a broken page, and for the
+// reason the case is about: most cases are also uncovered pages, which
+// build refuses last.
 func TestBuildRefuses(t *testing.T) {
 	good := linePage.Sections[0].Cards[0]
-	for name, p := range map[string]Page{
-		"bad slug":      {Slug: "Line", File: "line.go"},
-		"missing file":  {Slug: "x", File: "nope.go"},
-		"foreign func":  {Slug: "x", File: "area.go", Sections: []Section{{Title: "A", Cards: []Card{good}}}},
-		"gap and card":  {Slug: "x", File: "line.go", Sections: []Section{{Title: "A", Cards: []Card{good}}}, Gaps: []Gap{{Static, "no"}}},
-		"gap twice":     {Slug: "x", File: "line.go", Gaps: []Gap{{Brush, "a"}, {Brush, "b"}}},
-		"gap no reason": {Slug: "x", File: "line.go", Gaps: []Gap{{Brush, ""}}},
-		"card twice":    {Slug: "x", File: "line.go", Sections: []Section{{Title: "A", Cards: []Card{good, good}}}},
-		"bad mode":      {Slug: "x", File: "line.go", Sections: []Section{{Title: "A", Cards: []Card{{Modes: []Mode{Static, 99}, Chart: lineGaps}}}}},
-		"chart and sparks": {Slug: "x", File: "line.go", Sections: []Section{{Title: "A", Cards: []Card{
-			{Modes: []Mode{Static}, Chart: lineGaps, Sparks: compactSparklines},
-		}}}},
+	one := func(cards ...Card) []Section { return []Section{{Title: "A", Cards: cards}} }
+	for _, tt := range []struct {
+		name, want string
+		p          Page
+	}{
+		{"bad slug", "the slug must be", Page{Slug: "Line", File: "line.go"}},
+		{"missing file", "nope.go", Page{Slug: "x", File: "nope.go"}},
+		{"foreign func", "not declared in area.go", Page{Slug: "x", File: "area.go", Sections: one(good)}},
+		{"gap and card", "a card shows that mode", Page{Slug: "x", File: "line.go", Sections: one(good), Gaps: []Gap{{Static, "no"}}}},
+		{"gap twice", "listed twice", Page{Slug: "x", File: "line.go", Gaps: []Gap{{Brush, "a"}, {Brush, "b"}}}},
+		{"gap no reason", "needs a mode and a reason", Page{Slug: "x", File: "line.go", Gaps: []Gap{{Brush, ""}}}},
+		{"card twice", "is taken", Page{Slug: "x", File: "line.go", Sections: one(good, good)}},
+		{"bad mode", "unknown or listed twice", Page{Slug: "x", File: "line.go", Sections: one(Card{Modes: []Mode{Static, 99}, Chart: lineGaps})}},
+		{"chart and sparks", "exactly one of Chart and Sparks", Page{Slug: "x", File: "line.go", Sections: one(
+			Card{Modes: []Mode{Static}, Chart: lineGaps, Sparks: compactSparklines},
+		)}},
+		// Two panels would draw two svgs with the id line-select-panel.
+		{"detail twice", "the id line-select-panel is taken", Page{Slug: "x", File: "line.go", Sections: one(
+			Card{Modes: []Mode{Static, Select}, Chart: lineSelect, Detail: lineSelectPanel},
+			Card{Modes: []Mode{Static, Select}, Chart: lineGaps, Detail: lineSelectPanel},
+		)}},
 		// lineCategorical has a band x: the client cannot brush it.
-		"brush on band": {Slug: "x", File: "line.go", Sections: []Section{{Title: "A", Cards: []Card{
-			{Modes: []Mode{Static, Brush}, Chart: lineCategorical},
-		}}}},
+		{"brush on band", "need a time or linear x", Page{Slug: "x", File: "line.go", Sections: one(
+			Card{Modes: []Mode{Static, Brush}, Chart: lineCategorical},
+		)}},
 		// lineGaps is not animated: it would snap, not slide.
-		"slide without anim": {Slug: "x", File: "line.go", Sections: []Section{{Title: "A", Cards: []Card{
-			{Modes: []Mode{Slide}, Chart: lineGaps},
-		}}}},
+		{"slide without anim", "a slide needs Chart.Animate", Page{Slug: "x", File: "line.go", Sections: one(
+			Card{Modes: []Mode{Slide}, Chart: lineGaps},
+		)}},
+		// Every matrix cell is a check mark or a reason.
+		{"uncovered", "mode slide: neither a card nor a Gap", Page{Slug: "x", File: "line.go", Sections: one(good)}},
 	} {
-		if _, err := build([]*Page{&p}, sources); err == nil {
-			t.Errorf("%s: build accepted it", name)
+		if _, err := build([]*Page{&tt.p}, sources); err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%s: build said %v, want an error with %q", tt.name, err, tt.want)
 		}
 	}
 	if _, err := build([]*Page{&linePage, &linePage}, sources); err == nil {
@@ -458,8 +471,7 @@ func TestPages(t *testing.T) {
 
 // TestMatrix checks the index's chart-type × mode matrix: a row per
 // page, a cell per mode; each check mark links to the first card that
-// shows the mode and resolves to it; each dash carries the page's reason;
-// only a stub page has planned cells.
+// shows the mode and resolves to it; each dash carries the page's reason.
 func TestMatrix(t *testing.T) {
 	now := epoch
 	h := testServer(t, &now)
@@ -469,7 +481,7 @@ func TestMatrix(t *testing.T) {
 	if len(rows) != len(site.pages) {
 		t.Fatalf("%d matrix rows, want %d", len(rows), len(site.pages))
 	}
-	cellRE := regexp.MustCompile(`<td class="(yes|gap|planned)">(.*?)</td>`)
+	cellRE := regexp.MustCompile(`<td class="(yes|gap)">(.*?)</td>`)
 	for i, p := range site.pages {
 		row := rows[i]
 		if row[1] != p.Slug || row[2] != p.Title {
@@ -496,18 +508,13 @@ func TestMatrix(t *testing.T) {
 					t.Errorf("%s %v: cell %s %q, want the gap's reason", p.Slug, m, state, cell)
 				}
 			default:
-				if state != "planned" {
-					t.Errorf("%s %v: cell %s, want planned", p.Slug, m, state)
-				}
-				if !p.Stub {
-					t.Errorf("%s %v: neither a card nor a gap; add one, or a Gap with the reason", p.Slug, m)
-				}
+				t.Errorf("%s %v: neither a card nor a gap; build should have refused it", p.Slug, m)
 			}
 		}
 	}
 	// The line page is the model: every mode is a card.
 	for _, m := range modes {
-		if linePage.Stub || mustSite(t).pages[0].first(m) == nil {
+		if mustSite(t).pages[0].first(m) == nil {
 			t.Errorf("line: no card for %v", m)
 		}
 	}

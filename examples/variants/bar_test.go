@@ -30,8 +30,8 @@ func TestBarBandAxis(t *testing.T) {
 			p = q
 		}
 	}
-	if p == nil || p.Stub {
-		t.Fatal("the bar page is missing or still a stub")
+	if p == nil {
+		t.Fatal("the bar page is missing")
 	}
 	for _, c := range p.cards {
 		if c.XKind != "band" {
@@ -212,7 +212,7 @@ func TestBarSelect(t *testing.T) {
 	// The detail's hours add up to the bar that was clicked.
 	for ci, class := range barClasses {
 		total := barSelect(sample).Marks[ci].(plot.Bar).Y[3]
-		d := barSelectDetail(sample, hx.Selection{Chart: "bar-select", X: "accounts & login", Series: class})
+		d := barSelectPanel(sample, hx.Selection{Chart: "bar-select", X: "accounts & login", Series: class})
 		sum := 0.0
 		for _, v := range d.Marks[0].(plot.Line).Y {
 			sum += v

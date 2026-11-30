@@ -63,7 +63,7 @@ var annotationsPage = Page{
 		{Title: "Interactive", Cards: []Card{
 			{
 				Title: "Select to a detail panel", Modes: []Mode{Static, Select},
-				Chart: annotationsSelect, Detail: annotationsSelectDetail,
+				Chart: annotationsSelect, Detail: annotationsSelectPanel,
 				Note: "Click a point, or focus the chart, move with the arrow keys and press Enter. Rules have no points: the detail is the hour's.",
 			},
 			{
@@ -241,7 +241,7 @@ func annotationsPoll(f Frame) *plot.Chart {
 
 // ---- Interactive ------------------------------------------------------------
 
-// annotationsEndpoints are the endpoints of annotationsSelectDetail.
+// annotationsEndpoints are the endpoints of annotationsSelectPanel.
 var annotationsEndpoints = plot.Categories{"/search", "/cart", "/checkout", "/login"}
 
 // annotationsSelect is a day of error rates per hour under the error
@@ -262,11 +262,11 @@ func annotationsSelect(Frame) *plot.Chart {
 	}
 }
 
-// annotationsSelectDetail draws the selected hour's error rate by
+// annotationsSelectPanel draws the selected hour's error rate by
 // endpoint, under the same budget. hp-x comes from the browser, so it is
 // matched against the chart's own keys; anything else is no selection
 // (spec/spec.md §5.2).
-func annotationsSelectDetail(_ Frame, sel hx.Selection) *plot.Chart {
+func annotationsSelectPanel(_ Frame, sel hx.Selection) *plot.Chart {
 	t, err := sel.Time()
 	hour := slices.IndexFunc(hours(24), t.Equal)
 	if err != nil || hour < 0 {
@@ -277,7 +277,7 @@ func annotationsSelectDetail(_ Frame, sel hx.Selection) *plot.Chart {
 		rates[i] = round1(0.1 + 1.6*noise("errors"+e, int64(hour)))
 	}
 	return &plot.Chart{
-		ID:     "annotations-select-detail",
+		ID:     "annotations-select-panel",
 		Title:  "Error rate by endpoint, " + t.UTC().Format("Jan 2, 3 PM"),
 		Height: 240,
 		Y:      plot.Axis{Unit: "%"},

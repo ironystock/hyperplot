@@ -60,7 +60,7 @@ var barPage = Page{
 		{Title: "Interactive", Cards: []Card{
 			{
 				Title: "Select to a detail panel", Modes: []Mode{Static, Select},
-				Chart: barSelect, Detail: barSelectDetail,
+				Chart: barSelect, Detail: barSelectPanel,
 				Note: "Click a bar for that service's errors of that class by hour, or focus the chart, move with the arrow keys and press Enter for both classes.",
 			},
 		}},
@@ -83,11 +83,13 @@ var barPage = Page{
 		}},
 	},
 	Gaps: []Gap{
-		{Slide, "bars: no slide, band axis. A Bar's x is Categories, drawn " +
+		{Slide, "No slide: bars sit on a band axis. A Bar's x is Categories, drawn " +
 			`with data-hp-x="band", and the client slides only a time or ` +
-			"linear x (spec/spec.md §6.8.3, rule 1). Polled bars still morph."},
-		{Brush, "bars: no brush, band axis. The client brushes only a chart " +
-			"whose x is time or linear (spec/spec.md §6.6)."},
+			"linear x (spec/spec.md §6.8.3, rule 1). Polled bars still morph; " +
+			"the line page slides a chart over SSE."},
+		{Brush, "No brush: bars sit on a band axis. The client brushes only a chart " +
+			"whose x is time or linear (spec/spec.md §6.6). The line, area and " +
+			"scatter pages brush to zoom."},
 	},
 }
 
@@ -241,7 +243,7 @@ var (
 )
 
 // barErrors returns a service's errors of one class in each hour of the
-// day. barSelect draws their sums, and barSelectDetail the hours.
+// day. barSelect draws their sums, and barSelectPanel the hours.
 func barErrors(service, class string) []float64 {
 	ys := make([]float64, 24)
 	for h := range ys {
@@ -272,11 +274,11 @@ func barSelect(Frame) *plot.Chart {
 	}
 }
 
-// barSelectDetail draws the selected service's errors by hour, for the
+// barSelectPanel draws the selected service's errors by hour, for the
 // clicked class or both. hp-x and hp-series come from the browser, so
 // both are matched against the chart's own categories and names; anything
 // else is no selection (spec/spec.md §5.2).
-func barSelectDetail(_ Frame, sel hx.Selection) *plot.Chart {
+func barSelectPanel(_ Frame, sel hx.Selection) *plot.Chart {
 	if !slices.Contains(barServices, sel.X) {
 		return nil
 	}
@@ -295,7 +297,7 @@ func barSelectDetail(_ Frame, sel hx.Selection) *plot.Chart {
 		marks = append(marks, line)
 	}
 	return &plot.Chart{
-		ID:     "bar-select-detail",
+		ID:     "bar-select-panel",
 		Title:  title + " per hour, " + sel.X,
 		Height: 240,
 		Y:      plot.Axis{Unit: " errors", Zero: true},

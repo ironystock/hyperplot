@@ -124,9 +124,9 @@ type matrixRow struct {
 }
 
 // matrixCell is a check mark linking to the first card that shows the
-// mode, or a gap with its reason, or "planned" on a stub page.
+// mode, or a gap with its reason (build refuses a page with neither).
 type matrixCell struct {
-	Column, State string // State: "yes", "gap" or "planned"
+	Column, State string // State: "yes" or "gap"
 	Href, Card    string
 	Reason        string
 }
@@ -186,11 +186,9 @@ func (v view) index() pageView {
 	for _, p := range v.site.pages {
 		row := matrixRow{Title: p.Title, Href: v.href(p.Slug, v.theme)}
 		for _, m := range modes {
-			cell := matrixCell{Column: modeNames[m].column, State: "planned"}
+			cell := matrixCell{Column: modeNames[m].column, State: "gap", Reason: p.gap(m)}
 			if c := p.first(m); c != nil {
 				cell.State, cell.Card, cell.Href = "yes", c.Title, row.Href+"#ex-"+c.ID
-			} else if reason := p.gap(m); reason != "" {
-				cell.State, cell.Reason = "gap", reason
 			}
 			row.Cells = append(row.Cells, cell)
 		}
@@ -321,12 +319,12 @@ func liveNote(c *cardSite) string {
 	var does []string
 	switch {
 	case c.has(Slide):
-		does = append(does, "it streams a new frame every second over server-sent events, and the lines slide")
+		does = append(does, "it streams a new frame every second over server-sent events, and the chart slides")
 	case c.has(Poll):
 		does = append(does, "it polls every 2 s and the server answers an unchanged chart with a bodiless 304")
 	}
 	if c.has(Select) {
-		does = append(does, "a click on a point opens its detail")
+		does = append(does, "a click on the chart opens the detail of what it picks")
 	}
 	if c.has(Brush) {
 		does = append(does, "a drag across it zooms in")
