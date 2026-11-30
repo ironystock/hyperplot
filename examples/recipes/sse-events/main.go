@@ -21,8 +21,10 @@
 // hx-sse does not swap a named event. It dispatches a DOM event of that
 // name on the stream element, which bubbles, so the alerts panel listens
 // with hx-trigger="alert from:body" and fetches /alerts, which renders
-// the list from the data alone. No script and no hx-on: the page runs
-// under script-src 'self'.
+// the list from the data alone. It also fetches the list each time a
+// stream opens (htmx:sse:after:connection from:body), since a new stream
+// cannot know what the panel missed while no stream was open. No script
+// and no hx-on: the page runs under script-src 'self'.
 package main
 
 import (
@@ -161,9 +163,10 @@ func (s *server) card(w http.ResponseWriter, r *http.Request) {
 	s.write(w, b.Bytes(), err)
 }
 
-// alerts answers the panel's hx-trigger="alert from:body" requests. The
-// event's data does not travel with the request (htmx does not send it),
-// and is not needed: the list is a function of the data and the clock.
+// alerts answers the panel's requests, sent on every alert event and
+// every time a stream opens. The event's data does not travel with the
+// request (htmx does not send it), and is not needed: the list is a
+// function of the data and the clock, so asking twice is harmless.
 func (s *server) alerts(w http.ResponseWriter, _ *http.Request) {
 	var b bytes.Buffer
 	err := page.ExecuteTemplate(&b, "alerts", s.alertsData(s.now()))
@@ -205,8 +208,10 @@ func (s *server) stream(w http.ResponseWriter, r *http.Request) {
 	// shows. That second is not sent again, and a crossing after it that
 	// the client missed while it was away is reported on the first frame.
 	// A new connection (the page's first, or one after a resize) has no
-	// id: the panel was rendered with the page, and the stream reports the
-	// crossings from its first frame on.
+	// id, so the stream cannot tell what the client missed while no stream
+	// was open, and reports crossings from its first frame on. The panel
+	// catches up itself: it re-reads /alerts whenever a stream opens
+	// (htmx:sse:after:connection, page.html).
 	last, seen := parseID(stream.LastEventID())
 	t := time.NewTicker(s.tick)
 	defer t.Stop()

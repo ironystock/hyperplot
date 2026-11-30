@@ -76,8 +76,11 @@ func TestPage(t *testing.T) {
 		`hx-plot:autosize hx-get="/cards/queue"`,
 		`hx-trigger="load, htmx:plot:resize" hx-swap="innerHTML"`,
 		`id="queue"`,
-		// The panel reacts to the named event from anywhere below body.
-		`<div id="alerts" class="alerts" hx-get="/alerts" hx-trigger="` + alertEvent + ` from:body"`,
+		// The panel reacts to the named event from anywhere below body,
+		// and re-reads the list whenever a stream opens: a new stream
+		// has no Last-Event-ID, so it cannot replay what the panel missed.
+		`<div id="alerts" class="alerts" hx-get="/alerts"`,
+		`hx-trigger="` + alertEvent + ` from:body, htmx:sse:after:connection from:body"`,
 		`hx-swap="innerMorph" aria-live="polite">`,
 		`<p class="summary">`,
 	} {

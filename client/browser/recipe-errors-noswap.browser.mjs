@@ -128,9 +128,11 @@ test('the chart keeps its last good frame through a 503 and a 500, and the statu
   await kept(good, 'after two 503s')
   // status.js skipped the polls inside the wait: the second 503 came at
   // least the 5 s Retry-After after the first, not one 2-second poll later.
+  // (In practice 6 s: htmx's every 2s keeps its own interval, so the
+  // first poll after the wait is the one at 6 s.)
   const fives = polls.filter((p) => p.status === 503)
   const gap = fives[n].at - fives[n - 1].at
-  assert.ok(gap >= 4500, `the next 503 came ${gap} ms after the first; Retry-After asks for 5 s`)
+  assert.ok(gap >= 5000, `the next 503 came ${gap} ms after the first; Retry-After asks for 5 s`)
 
   // 500: the render fails, nothing half-drawn reaches the page, no wait.
   await pick('500')

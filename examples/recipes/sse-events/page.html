@@ -45,14 +45,21 @@
         a listener on body hears it. Not from:#some-stream-id: htmx finds
         the from: element once, when it processes this panel, and the
         stream element is replaced on every resize.
-        hx-get="/alerts": the event is only a signal; the list comes from
+        htmx:sse:after:connection from:body: hx-sse fires it, bubbling, on
+        the stream element each time a stream opens. A new stream has no
+        Last-Event-ID, so a crossing while no stream was open (after the
+        page was rendered, or between the old stream and the new one on a
+        resize) is never sent as an alert: re-reading the list on every
+        connection catches the panel up.
+        hx-get="/alerts": the events are only signals; the list comes from
         an ordinary GET, the same template the page renders here.
         hx-swap="innerMorph": rows keep their ids, so the morph inserts the
         new row and the live region announces just that and the summary.
         No hx-on: htmx 4.0.2 compiles it with new Function, which the
         page's script-src 'self' blocks.
       */}}
-      <div id="alerts" class="alerts" hx-get="/alerts" hx-trigger="alert from:body"
+      <div id="alerts" class="alerts" hx-get="/alerts"
+           hx-trigger="alert from:body, htmx:sse:after:connection from:body"
            hx-swap="innerMorph" aria-live="polite">
         {{- template "alerts" .Alerts}}
       </div>

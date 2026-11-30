@@ -20,7 +20,9 @@ under **Changed** and marked **Breaking**.
   a named `alert` event (`hx.Stream.Event`) when the queue crosses its
   limit; an alerts panel reacts with `hx-trigger="alert from:body"` and a
   GET, with no script and no `hx-on`; a reconnect with `Last-Event-ID`
-  replays a missed alert. Its real-browser test is
+  replays a missed alert, and the panel also re-reads the list whenever a
+  stream opens (`htmx:sse:after:connection from:body`), which covers the
+  gap a new stream cannot replay. Its real-browser test is
   `client/browser/recipe-sse-events.browser.mjs`.
 - `examples/recipes/errors-noswap`: what a live chart does when its server
   fails. `noSwap` keeps the last good frame through 503 (with

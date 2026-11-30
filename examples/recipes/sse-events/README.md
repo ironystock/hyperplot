@@ -30,23 +30,26 @@ default 1); `-utc` draws times in UTC instead of the local zone. The
    `alert` comes just before a frame, with data such as
    `above 700 at 14:20:33 (708 jobs)` and no id.
 3. Right after each `alert`, a `GET /alerts` appears in the Network panel,
-   sent by the panel (`HX-Source: div#alerts`). Frames send no request.
+   sent by the panel (`HX-Source: div#alerts`). One more comes each time
+   a stream opens, starting with the page's first. Frames send no request.
 4. Resize the window. The chart's container fetches a new stream element
    at its new width and the old stream closes, as in the
-   [sse-stream](../sse-stream/) recipe. The panel keeps hearing alerts,
-   now from the new stream.
+   [sse-stream](../sse-stream/) recipe. When the new stream opens the
+   panel fetches its list once, which catches it up with any crossing
+   between the two streams, and from then on it hears the new stream's
+   alerts.
 5. Stop the server while the page is open, wait for a crossing's worth of
    time, and start it again (without `-now`, which would start the clock
    over, behind the second the page shows). `hx-sse` reconnects with the
    last frame's id as `Last-Event-ID`; if the queue crossed the limit
-   since that second, the first message is an `alert`, so the panel
-   catches up.
+   since that second, the first message is an `alert`. Either way the
+   panel fetches its list when the stream opens again, so it catches up.
 
 ## Key code
 
 | What | Where |
 |---|---|
-| The panel: `hx-get="/alerts" hx-trigger="alert from:body" hx-swap="innerMorph"` | `page.html` |
+| The panel: `hx-get="/alerts" hx-trigger="alert from:body, htmx:sse:after:connection from:body" hx-swap="innerMorph"` | `page.html` |
 | The container and the stream element, as in sse-stream | `page.html`; `main.go`: `card` |
 | `stream.Event("alert", …)` before `stream.SendID(id, svg)` | `main.go`: `stream` |
 | A missed crossing replayed after `stream.LastEventID()` | `main.go`: `stream` |
@@ -67,7 +70,7 @@ one is not swapped: htmx 4.0.2's `hx-sse` calls
 [Named events](../../../docs/htmx.md#named-events) in the htmx guide
 shows.
 
-Two things decide how this page listens:
+Three things decide how this page listens:
 
 - **`from:body`, not `from:` the stream element.** htmx finds a `from:`
   element once, when it processes the listening element. Here the stream
@@ -83,15 +86,25 @@ Two things decide how this page listens:
   a trigger filter (`alert[...]`) to use it: htmx 4.0.2 compiles both with
   `new Function`, which a `script-src 'self'` policy blocks (see
   [Content Security Policy](../../../docs/htmx.md#content-security-policy)).
+- **Re-read the list whenever a stream opens.** A new connection (on
+  `load`, and after every resize) has no `Last-Event-ID`, so the server
+  cannot know what the panel missed while no stream was open: the time
+  between rendering the page and the first stream, or between the old
+  stream's last frame and the new one's first, which is a second or so of
+  clock time at `-speed 1` and ten or more at `-speed 10`. A crossing in
+  that gap is never sent as an alert. So the panel also listens for
+  `htmx:sse:after:connection from:body`, which `hx-sse` fires, bubbling,
+  on the stream element each time a stream opens (reconnects included),
+  and fetches the list then too. The GET only re-reads the list, so an
+  extra one is harmless.
 
 The stream sends the alert before the frame that first shows the
 crossing. An event carries no id, so the frame's id acknowledges
 everything before it: a client that drops between the two reconnects
 with the previous second and gets the alert again. Twice is harmless,
-because the panel's GET only re-reads the list. A new connection (on
-`load` or after a resize) has no `Last-Event-ID` and reports crossings
-from its first frame on; the panel was rendered with the page, so a
-crossing in the moment between the two shows at the next one.
+because the panel's GET only re-reads the list. A new connection reports
+crossings from its first frame on, and the panel's GET when it opens
+covers the time before that.
 
 The panel swaps with `innerMorph`, and each row's id is the second of its
 crossing, so the morph inserts only the new row; with `aria-live="polite"`
@@ -153,8 +166,12 @@ stream open, and the `-now`, `-speed` and `-utc` flags.
 (`cd client && npm ci`, then
 `node --test --test-concurrency=1 --test-timeout=180000 browser/recipe-sse-events.browser.mjs`):
 every `alert` event reaches the page as a bubbling event from the stream
-element and is followed by exactly one `GET /alerts` from the panel, no
-request comes without one while frames outnumber alerts, the panel then
-shows the crossing the event named, and after a resize replaces the
-stream the panel still hears the new stream's alerts, all with no page or
-console error under the page's policy.
+element, and every alert and every stream opening is followed by a
+`GET /alerts` from the panel; no request comes without one while frames
+outnumber alerts. The panel then shows the crossing the event named, and
+its summary is what `GET /alerts` answers. After a resize replaces the
+stream (the test holds the new stream back for seven seconds, so the
+queue crosses the limit while no stream is open), the panel's first
+request is the new connection's, its answer shows that crossing, and the
+panel still hears the new stream's alerts, all with no page or console
+error under the page's policy.

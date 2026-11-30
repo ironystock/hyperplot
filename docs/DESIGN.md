@@ -971,7 +971,11 @@ facts verified against four.htmx.org:
   verbatim, bubbling; a named event is never swapped). An `hx-trigger`
   `from:` selector is resolved once, so listen `from:body` when the stream
   element is replaced (the sse-events recipe). `id:` and `Last-Event-ID` handle replay, and `retry:` sets
-  the reconnect delay. Multi-line data uses repeated `data:` lines.
+  the reconnect delay. A new stream (not a reconnect) has no `Last-Event-ID`,
+  so a listener that must not miss a change also fetches on
+  `htmx:sse:after:connection from:body`, which `hx-sse` fires, bubbling, on the
+  stream element each time a stream opens (`hx-sse.js`, both on the first
+  response and after a reconnect). Multi-line data uses repeated `data:` lines.
   CDN: `https://cdn.jsdelivr.net/npm/htmx.org@4.0.2/dist/ext/hx-sse.min.js`.
 - `hx-ptag` extension: the server sends `HX-PTag: "v42"`, the client echoes it as
   the `HX-PTag` request header, and the server replies `304` when unchanged, which
@@ -1841,14 +1845,19 @@ Python.
   no polls and no errors. On `/` the load poll draws at `hp-w`.
   `recipe-sse-events.browser.mjs` runs the sse-events recipe at `-speed
   10`: every named `alert` event, bubbling from the connected stream
-  element, triggers exactly one GET from the alerts panel (`HX-Source`
-  `div#alerts`) and no frame does; the panel's newest row is the crossing
-  the event named; and after a resize replaces the stream element, alerts
-  from the new stream still trigger the GET (`from:body`).
+  element, and every stream opening (`htmx:sse:after:connection`)
+  triggers a GET from the alerts panel (`HX-Source` `div#alerts`) and no
+  frame does; the panel's newest row is the crossing the event named, and
+  its summary is what `GET /alerts` answers; after a resize replaces the
+  stream element (the test holds the new stream back 7 s, so the queue
+  crosses the limit while no stream is open), the new connection's GET
+  shows that crossing, and alerts from the new stream still trigger the
+  GET (`from:body`).
   `recipe-errors-noswap.browser.mjs` runs the errors-noswap recipe at
   `-speed 30`: a 503 and a 500 keep the frame and the status line says
   why, polls inside a `Retry-After` wait are skipped (the next 503 comes
-  at least 4.5 s after the first), a timeout and a 204 keep the frame, the
+  at least the 5 s `Retry-After` after the first; in practice 6 s, the
+  first 2 s poll after the wait), a timeout and a 204 keep the frame, the
   server logs the timed-out client leaving, and a stopped server keeps the
   frame. It fails on a page error or a CSP violation, but not on console
   errors, since Chrome logs every 5xx.

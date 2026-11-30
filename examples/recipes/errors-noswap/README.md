@@ -25,7 +25,10 @@ default 1); `-utc` draws times in UTC instead of the local zone. The
    *Last poll: 503 Service Unavailable (the metrics store is down for
    maintenance). The chart keeps its last good frame. Waiting
    5 s before the next poll, as Retry-After asks.* In devtools' Network
-   panel the polls now come five seconds apart instead of two.
+   panel the polls now come about six seconds apart instead of two: htmx
+   keeps its two-second interval, and the script skips the polls at two
+   and four seconds, so the first one after the five-second wait is the
+   one at six.
 2. Pick **500**. The server's render fails (the recipe feeds it one value
    too few). The answer is a plain-text `500`, never half an SVG, and the
    error itself is in the server's log, not the page.
@@ -98,7 +101,9 @@ htmx events from the polling wrapper:
   the server could not be reached.
 - `htmx:before:request` is cancelled while a `Retry-After` wait runs. htmx
   does not read `Retry-After` and keeps polling every two seconds; the
-  script skips those polls, so the server is asked again only after the wait.
+  script skips those polls, so the server is asked again only after the wait,
+  at the first two-second poll after it (six seconds after a
+  `Retry-After: 5`).
 
 It writes with `textContent`, and only when the text changes, so the
 `role="status"` line is not announced again for every identical answer.
