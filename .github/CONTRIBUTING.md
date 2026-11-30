@@ -77,7 +77,7 @@ directly; each target is a one-line wrapper).
 | `make client` | The client tests: `node --test`, run inside `client/` |
 | `make py` | The Python example's and the checker's tests (`unittest`) |
 | `make nodeex` | The Node example's tests: `node --test`, run inside `examples/node/` |
-| `make conformance` | `spec/hpcheck` on the Python and Node fixture output, on the gallery's static export, and on the dashboard, Python and Node servers (each started on a free port and stopped) |
+| `make conformance` | `spec/hpcheck` on the Python and Node fixture output, on the gallery's and variants' static exports, and on the dashboard, variants, Python and Node servers (each started on a free port and stopped) |
 | `make browser` | The real-browser tests in `client/browser/`, including one that opens every example (needs Chrome, Python and `npm ci` in `client/`) |
 | `make race` | `go test -race ./...` |
 | `make hygiene` | LF line endings only, zero dependencies, `go mod tidy -diff` |

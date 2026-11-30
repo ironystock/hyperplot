@@ -455,6 +455,7 @@ lists them all.
 | Servers in other languages | [Python](examples/python/) and [Node](examples/node/), standard library only, with the same pages and URLs | `python3 examples/python/server.py` (`python` on Windows) |
 | Go demos | the [dashboard](examples/dashboard/) (every pattern on one page), [sensors](examples/sensors/) (SSE sparkline tiles, select, brush, alerts) and [builds](examples/builds/) (polling, scatter with brush, stacked bars with select, filters) | `go run ./examples/dashboard` |
 | Chart gallery | the [gallery](examples/gallery/): every mark and variant, each beside the Go code that drew it, in light and dark; `-out` writes it as static files | `go run ./examples/gallery` |
+| Live gallery | the [variants](examples/variants/): every chart type in every mode the extension gives it (SSE, polling, select, brush, autosize, themes), each card beside its code, with a type × mode matrix | `go run ./examples/variants` |
 | Go recipes | [thirteen recipes](examples/recipes/README.md), one pattern each: polling with ptag, SSE, named SSE events, filters, select, brush, server errors, a static page, sizing, theming, the Trace palette, a sparkline table, standalone SVG files | `go run ./examples/recipes/polling-ptag` |
 
 Each has its own tests, and a [browser test](client/browser/examples.browser.mjs)
@@ -507,7 +508,8 @@ spec.
 - [Examples](examples/README.md): servers in Python and Node, three Go
   demos (the [dashboard](examples/dashboard/), run with `make demo`, has
   polling, SSE, filters, drill-down and brush-to-zoom on one page), a
-  chart gallery, and thirteen [Go recipes](examples/recipes/README.md) that
+  chart gallery, a live gallery of every chart type in every mode, and
+  thirteen [Go recipes](examples/recipes/README.md) that
   each show one pattern. [`examples/basic`](examples/basic/) is the Go
   quick start.
 - [hpcheck](spec/hpcheck/README.md): the conformance checker for a server

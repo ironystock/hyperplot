@@ -1,0 +1,174 @@
+/* Page styles for the variants. The charts' own colors come from
+   hx-plot.css or trace.css (plot.Stylesheet, plot.TraceTheme().CSS());
+   this file lays out the matrix, the cards, the live boxes and the detail
+   panels, and colors the code. */
+:root {
+  --page: #f4f5f7;
+  --card: #ffffff;      /* the charts' surface color (dot rings use it) */
+  --ink: #191919;
+  --muted: #5f6368;
+  --line: #e3e5e8;
+  --link: #1f6fd1;
+  --code-bg: #f6f7f9;
+  --yes: #0a7a3d;
+  --tok-c: #5f6b7a;     /* comments */
+  --tok-s: #0a7a3d;     /* strings */
+  --tok-k: #7a3ce0;     /* keywords */
+  --tok-n: #a14d06;     /* numbers */
+  color-scheme: light dark;
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+/* Dark tokens, under the same switch as the charts: data-theme wins, and
+   without it the system setting does. The block appears twice because CSS
+   cannot say "dark system and no light override, or a dark override" in
+   one selector. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --page: #0f0f0f; --card: #191919; --ink: #efefef; --muted: #a0a0a0; --line: #303030;
+    --link: #6aa9f0; --code-bg: #212121; --yes: #7ee2a8;
+    --tok-c: #8b949e; --tok-s: #7ee2a8; --tok-k: #c3a6ff; --tok-n: #f0b35a;
+  }
+}
+:root[data-theme="dark"] {
+  --page: #0f0f0f; --card: #191919; --ink: #efefef; --muted: #a0a0a0; --line: #303030;
+  --link: #6aa9f0; --code-bg: #212121; --yes: #7ee2a8;
+  --tok-c: #8b949e; --tok-s: #7ee2a8; --tok-k: #c3a6ff; --tok-n: #f0b35a;
+  color-scheme: dark;
+}
+:root[data-theme="light"] { color-scheme: light }
+
+body { margin: 0; background: var(--page); color: var(--ink) }
+a { color: var(--link) }
+code, pre { font: 12px/1.55 ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace }
+.wrap { max-width: 1480px; margin: 0 auto; padding: 0 16px }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+
+/* Header: title, the page links, the scheme and palette links. */
+.top { background: var(--card); border-bottom: 1px solid var(--line); padding: 20px 0 14px }
+.kicker { margin: 0; color: var(--muted); font-size: .8rem; letter-spacing: .04em; text-transform: uppercase }
+h1 { font-size: 1.7rem; margin: 0 0 .25rem }
+.lede { margin: 0 0 .75rem; max-width: 80ch; color: var(--muted) }
+.pages { display: flex; flex-wrap: wrap; gap: .25rem .5rem; margin-bottom: .5rem }
+.pages a { padding: .125rem .5rem; border-radius: 4px; text-decoration: none; font-weight: 600 }
+.bar { display: flex; flex-wrap: wrap; gap: .5rem 2rem; font-size: .9rem }
+.bar-label { color: var(--muted); margin-right: .25rem }
+.bar a, .card-themes a { padding: .125rem .375rem; border-radius: 4px; text-decoration: none }
+.pages a:hover, .bar a:hover, .card-themes a:hover { text-decoration: underline }
+/* The current page and theme are bold and underlined: both survive
+   forced colors, where the background is replaced. */
+.pages a[aria-current], .bar a[aria-current], .card-themes a[aria-current] {
+  font-weight: 700; text-decoration: underline; background: color-mix(in srgb, currentColor 12%, transparent)
+}
+
+/* The matrix. */
+.group { padding-top: 24px }
+.group > h2 { font-size: 1.25rem; margin: 0 0 12px }
+/* position: relative makes the box the containing block of the cells'
+   absolutely positioned .sr-only spans, so they scroll with the table
+   instead of widening the page on a phone. */
+.matrix-scroll { position: relative; overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: 10px }
+.matrix { border-collapse: collapse; width: 100%; font-size: .9rem }
+.matrix th, .matrix td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top }
+.matrix thead th { color: var(--muted); font-weight: 600; white-space: nowrap }
+.matrix tbody th { white-space: nowrap }
+.matrix .yes { text-align: center; font-size: 1.1rem }
+.matrix .yes a { color: var(--yes); text-decoration: none; font-weight: 700 }
+.matrix .gap { color: var(--muted); font-size: .8rem; min-width: 12ch; max-width: 28ch }
+.matrix .gap a { color: inherit }
+
+/* Cards. */
+.card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "head" "figure" "code";
+  gap: 12px 24px;
+  margin: 0 0 16px;
+  padding: 16px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  scroll-margin-top: 16px;
+}
+/* Wide windows: the chart on the left, the code on the right, wide enough
+   for the page files' 88-column lines. Narrower windows stack them. */
+@media (min-width: 1400px) {
+  .card { grid-template-columns: minmax(0, 660px) minmax(0, 1fr); grid-template-areas: "head head" "figure code" }
+}
+.card-head { grid-area: head }
+.card-head h3 { font-size: 1.05rem; margin: 0 }
+.card-head h3 a { color: inherit; text-decoration: none }
+.card-head h3 a:hover { text-decoration: underline }
+.note { margin: .125rem 0 0; color: var(--muted); max-width: 80ch }
+.supports { margin: .375rem 0 0; font-size: .8rem; display: flex; flex-wrap: wrap; gap: .25rem; align-items: baseline }
+.supports-label { color: var(--muted); margin-right: .25rem }
+.mode { padding: 0 .5rem; border: 1px solid var(--line); border-radius: 999px; white-space: nowrap }
+.card-figure { grid-area: figure; min-width: 0; display: flex; flex-direction: column; gap: 8px }
+.live-note { margin: 0; padding: 6px 10px; font-size: .85rem; color: var(--muted); border-left: 3px solid var(--line) }
+/* An inline <svg> sits on the text baseline and leaves a gap under it. */
+.chart .hp { display: block }
+summary { cursor: pointer; margin-top: .5rem; color: var(--muted); font-size: .9rem }
+.table-scroll { overflow-x: auto; margin-top: .5rem }
+
+/* Autosize boxes: what the chart fits. The "both" box's height comes
+   from here, so its reported hp-h is stable (docs/htmx.md#height); its
+   table is under the box, not in it. */
+.box { border: 1px dashed color-mix(in srgb, currentColor 30%, transparent); border-radius: 6px }
+.box-both { height: 300px; overflow: hidden }
+
+/* Brush: the status line and Reset above the chart. */
+.zoom-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px }
+.status { margin: 0; font-size: .875rem; color: var(--muted) }
+button {
+  font: inherit; font-size: .85rem; padding: .2rem .7rem; border-radius: 6px; cursor: pointer;
+  color: var(--ink); background: var(--code-bg); border: 1px solid var(--line)
+}
+button:hover { border-color: var(--muted) }
+
+/* Select: the detail panel under the chart. */
+.detail { border-top: 1px solid var(--line); padding-top: 8px }
+.detail-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 }
+.detail-head h4 { margin: 0; font-size: .95rem }
+.hint { margin: .25rem 0 0; font-size: .85rem; color: var(--muted) }
+
+/* Sparkline tables. */
+.sparks { border-collapse: collapse; font-variant-numeric: tabular-nums }
+.sparks th, .sparks td { padding: 6px 16px 6px 0; text-align: left; border-bottom: 1px solid var(--line) }
+.sparks thead th { color: var(--muted); font-weight: 600; font-size: .85rem }
+.sparks tbody th { font-weight: 400 }
+.sparks td { vertical-align: middle }
+.sparks .hp-spark { display: block }
+.sparks .num { text-align: right }
+
+/* The compact page's live table scrolls inside a box of its own, so the
+   client can keep a reader at its end as rows arrive (spec/spec.md
+   §6.8.7, follow: the box needs overflow-y auto). */
+#compact-live-table-body .table-scroll { max-height: 12rem; overflow-y: auto }
+
+/* Gaps on a page. */
+.gaps { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px }
+.gaps dt { font-weight: 600 }
+.gaps dd { margin: 0; color: var(--muted) }
+
+/* The code. */
+.card-code { grid-area: code; min-width: 0; display: flex; flex-direction: column; gap: 8px }
+.card-code figure { margin: 0 }
+.card-code figcaption { color: var(--muted); font-size: .85rem; margin-bottom: 4px }
+.card-code figcaption code { font-size: .85rem }
+pre {
+  margin: 0;
+  padding: 12px 14px;
+  background: var(--code-bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: auto;
+  max-height: 30rem;
+  tab-size: 4;
+}
+pre:focus-visible, .matrix-scroll:focus-visible { outline: 2px solid var(--link); outline-offset: 2px }
+pre.helpers { max-height: 40rem }
+.tok-c { color: var(--tok-c); font-style: italic }
+.tok-s { color: var(--tok-s) }
+.tok-k { color: var(--tok-k) }
+.tok-n { color: var(--tok-n) }
+
+.foot { color: var(--muted); font-size: .875rem; padding-top: 16px; padding-bottom: 48px }

@@ -11,6 +11,16 @@ under **Changed** and marked **Breaking**.
 
 ### Added
 
+- `examples/variants`, a live gallery: one page per chart type (line,
+  area, bar, scatter, annotations, compact), each card a chart beside the
+  Go function that drew it and the modes it supports: static, a sliding
+  window over SSE, polling with content tags, select to a detail panel,
+  brush to zoom, autosize (width and both) and themes (light, dark,
+  Trace), under a strict CSP. The index is a chart-type × mode matrix
+  that links each check mark to its card and gives the reason for each
+  dash. Takes `-addr`, `-speed`, `-now`, `-utc` and `-out DIR`. hpcheck
+  checks its export and its server (`spec/hpcheck/targets/variants.json`)
+  in `make conformance`, and the examples browser test opens every page.
 - `examples/recipes/trace-theme`: the first example of `plot.TraceTheme()`,
   the opt-in branded palette, served with `TraceTheme().CSS()` in place of
   `Stylesheet()`. It has three charts using all eight slots, light (paper)

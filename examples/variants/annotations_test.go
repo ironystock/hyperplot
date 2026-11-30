@@ -1,0 +1,371 @@
+package main
+
+import (
+	"html"
+	"net/http"
+	"net/http/httptest"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ironystock/hyperplot/plot"
+)
+
+// The annotations page's endpoints, one test per mode it wires, and the
+// claims its static cards make about rules, domains and formats.
+
+func TestAnnotationsPage(t *testing.T) { testPage(t, &annotationsPage) }
+
+// annotationsRuleRE reads a drawn rule: x1, x2 and y1.
+var annotationsRuleRE = regexp.MustCompile(`<line class="hp-rule" x1="([^"]+)" x2="([^"]+)" y1="([^"]+)"`)
+
+// annotationsRules returns the drawn rules of a chart, each [x1, x2, y].
+func annotationsRules(body string) [][]string {
+	var rules [][]string
+	for _, m := range annotationsRuleRE.FindAllStringSubmatch(body, -1) {
+		rules = append(rules, m[1:])
+	}
+	return rules
+}
+
+// annotationsRender renders a chart func at sample.
+func annotationsRender(t *testing.T, fn func(Frame) *plot.Chart) string {
+	t.Helper()
+	b, err := fn(sample).Render()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// annotationsDesc returns a chart's description.
+func annotationsDesc(body string) string {
+	m := regexp.MustCompile(`<desc id="[^"]*">([^<]*)</desc>`).FindStringSubmatch(body)
+	if m == nil {
+		return ""
+	}
+	return html.UnescapeString(m[1])
+}
+
+// annotationsTable returns a chart's table (the "View as table" markup).
+func annotationsTable(t *testing.T, fn func(Frame) *plot.Chart) string {
+	t.Helper()
+	tb, err := fn(sample).Table()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(tb)
+}
+
+// TestAnnotationsStatic checks what the static cards say: rules take no
+// slot or legend entry and stretch a fitted y domain; one rule spans a
+// band axis; a computed mean is in the description, not the table; a
+// rule outside a fixed domain is not drawn; Format writes ticks, values
+// and the description, and the rule's label matches.
+func TestAnnotationsStatic(t *testing.T) {
+	th := annotationsRender(t, annotationsThresholds)
+	if n := len(annotationsRules(th)); n != 2 {
+		t.Errorf("thresholds: %d rules drawn, want 2", n)
+	}
+	if n := strings.Count(th, ` data-hp-series="`); n != 1 {
+		t.Errorf("thresholds: %d series; rules are not series", n)
+	}
+	// Three lines and two rules: three legend entries, slots 1 to 3.
+	themes := annotationsRender(t, annotationsThemes)
+	if n := strings.Count(themes, `class="hp-legend-item"`); n != 3 || len(annotationsRules(themes)) != 2 {
+		t.Errorf("themes: %d legend entries and %d rules, want 3 and 2", n, len(annotationsRules(themes)))
+	}
+	if strings.Contains(themes, "hp-s4") {
+		t.Error("themes: a rule took a color slot")
+	}
+	if !strings.Contains(th, `data-hp-y="linear 0 400"`) {
+		t.Error("thresholds: the fitted y domain does not stretch to the 400 ms rule")
+	}
+
+	target := annotationsRender(t, annotationsTarget)
+	if !strings.Contains(target, `data-hp-x="band"`) || len(annotationsRules(target)) != 1 ||
+		!strings.Contains(target, `>target 40</text>`) {
+		t.Error("target: want one labeled rule over a band axis")
+	}
+
+	avg := annotationsRender(t, annotationsAverage)
+	ys := wave("egress", 48, 420, 160)
+	var sum float64
+	for _, v := range ys {
+		sum += v
+	}
+	mean := strconv.FormatFloat(float64(int(sum/48+0.5)), 'f', -1, 64)
+	if want := "Reference line mean " + mean + " Mbit/s at " + mean + " Mbit/s."; !strings.Contains(annotationsDesc(avg), want) {
+		t.Errorf("average: description %q lacks %q", annotationsDesc(avg), want)
+	}
+	if tb := annotationsTable(t, annotationsAverage); strings.Contains(tb, "mean "+mean) || strings.Contains(tb, "Reference") {
+		t.Error("average: the table lists the rule")
+	}
+
+	fixed := annotationsRender(t, annotationsFixedDomain)
+	if rules := annotationsRules(fixed); len(rules) != 1 {
+		t.Errorf("fixed domain: %d rules drawn, want 1 (110%% is outside the domain)", len(rules))
+	}
+	week := strconv.FormatInt(start.UnixMilli(), 10) + " " + strconv.FormatInt(start.AddDate(0, 0, 7).UnixMilli(), 10)
+	if !strings.Contains(fixed, `data-hp-y="linear 0 100"`) || !strings.Contains(fixed, `data-hp-x="time `+week+`"`) {
+		t.Error("fixed domain: y is not 0–100 or x not the week")
+	}
+	if d := annotationsDesc(fixed); strings.Contains(d, "never drawn") || !strings.Contains(d, "Reference line alert at 90%.") {
+		t.Errorf("fixed domain: description %q", d)
+	}
+
+	formats := annotationsRender(t, annotationsFormats)
+	for _, want := range []string{`>$10k</text>`, `>$40k</text>`, `>budget $40k</text>`, `"$42.25k"`} {
+		if !strings.Contains(formats, want) {
+			t.Errorf("formats: lacks %s", want)
+		}
+	}
+	if tb := annotationsTable(t, annotationsFormats); !strings.Contains(tb, "$42.25k") {
+		t.Error("formats: the table does not use Format")
+	}
+	if d := annotationsDesc(formats); !strings.Contains(d, "Reference line budget $40k at $40k.") {
+		t.Errorf("formats: description %q", d)
+	}
+}
+
+// TestAnnotationsStream reads frames as hx-sse would: the window moves a
+// second a frame while y stays fixed, so the rule is drawn at the same
+// place in every frame (spec/spec.md §6.8.3).
+func TestAnnotationsStream(t *testing.T) {
+	srv := httptest.NewServer(tickingServer(t))
+	defer srv.Close()
+	res, cancel := openStream(t, srv, "/annotations/stream/annotations-stream?hp-w=500", nil)
+	defer cancel()
+	defer res.Body.Close()
+	msgs := readMessages(t, res.Body, 3)
+	var rule []string
+	prevEnd := int64(0)
+	for i, m := range msgs {
+		if !strings.Contains(m.data, ` id="annotations-stream"`) || !strings.Contains(m.data, `class="hp hp-anim"`) ||
+			!strings.Contains(m.data, `width="500"`) || !strings.Contains(m.data, `data-hp-y="linear 0 100"`) {
+			t.Errorf("message %d is not the animated chart, 500 wide, y fixed", i)
+		}
+		d := xDomainRE.FindStringSubmatch(m.data)
+		if d == nil {
+			t.Fatalf("message %d has no time domain", i)
+		}
+		end, _ := strconv.ParseInt(d[2], 10, 64)
+		if end <= prevEnd {
+			t.Errorf("message %d: the window did not move on", i)
+		}
+		prevEnd = end
+		rules := annotationsRules(m.data)
+		if len(rules) != 1 {
+			t.Fatalf("message %d: %d rules", i, len(rules))
+		}
+		if len(rule) == 3 && rules[0][2] != rule[2] {
+			t.Errorf("message %d: the rule moved from y %s to %s", i, rule[2], rules[0][2])
+		}
+		rule = rules[0]
+		checkMarkup(t, "message", m.data, 1)
+	}
+}
+
+// TestAnnotationsLiveInDomain checks that the live cards' data stays
+// inside their fixed y domains for an hour of frames, so nothing is
+// drawn clipped at the top.
+func TestAnnotationsLiveInDomain(t *testing.T) {
+	for s := range 3600 {
+		f := Frame{Now: epoch.Add(time.Duration(s) * time.Second), Loc: time.UTC}
+		for _, c := range []*plot.Chart{annotationsStream(f), annotationsPoll(f)} {
+			var ys []float64
+			switch m := c.Marks[0].(type) {
+			case plot.Line:
+				ys = m.Y
+			case plot.Bar:
+				ys = m.Y
+			}
+			for _, v := range ys {
+				if d := c.Y.Domain; v < d[0] || v > d[1] {
+					t.Fatalf("%s at %v: %v is outside %v", c.ID, f.Now, v, d)
+				}
+			}
+		}
+	}
+}
+
+// TestAnnotationsLive checks the stream card's box and its live endpoint.
+func TestAnnotationsLive(t *testing.T) {
+	now := epoch
+	h := testServer(t, &now)
+	page := get(t, h, "/annotations", nil).Body.String()
+	want := `<div id="annotations-stream-body" class="chart box" hx-plot:autosize hx-get="/annotations/live/annotations-stream" hx-trigger="load, htmx:plot:resize" hx-swap="innerHTML">`
+	if !strings.Contains(page, want) {
+		t.Errorf("page lacks %s", want)
+	}
+	w := get(t, h, "/annotations/live/annotations-stream?hp-w=480", htmxRequest)
+	body := w.Body.String()
+	if w.Code != http.StatusOK || !strings.HasPrefix(body, `<div class="stream" hx-sse:connect="/annotations/stream/annotations-stream?hp-w=480" hx-swap="innerMorph">`) {
+		t.Errorf("live: %d %.120s", w.Code, body)
+	}
+	checkMarkup(t, "live", body, 1)
+}
+
+// TestAnnotationsPoll checks the polled bars: the seeded tag is a 304, so
+// is any poll in the same bucket; the next bucket has new bars and a new
+// tag, with the capacity rule where it was.
+func TestAnnotationsPoll(t *testing.T) {
+	now := epoch
+	h := testServer(t, &now)
+	page := get(t, h, "/annotations", nil).Body.String()
+	m := regexp.MustCompile(`<div id="annotations-poll-body" class="chart" hx-get="/annotations/chart/annotations-poll" hx-trigger="every 2s" hx-swap="innerMorph" hx-ptag="([^"]*)">`).FindStringSubmatch(page)
+	if m == nil {
+		t.Fatal("the page has no polling box with a seeded hx-ptag")
+	}
+	seed := html.UnescapeString(m[1])
+	if w := get(t, h, "/annotations/chart/annotations-poll", poll(seed)); w.Code != http.StatusNotModified || w.Body.Len() != 0 {
+		t.Errorf("first poll with the seeded tag: %d, %d bytes; want a bodiless 304", w.Code, w.Body.Len())
+	}
+	first := get(t, h, "/annotations/chart/annotations-poll", poll("")).Body.String()
+	now = epoch.Add(9 * time.Second)
+	if w := get(t, h, "/annotations/chart/annotations-poll", poll(seed)); w.Code != http.StatusNotModified {
+		t.Errorf("a poll in the same bucket: %d, want 304", w.Code)
+	}
+	now = epoch.Add(10 * time.Second)
+	w := get(t, h, "/annotations/chart/annotations-poll", poll(seed))
+	if next := w.Header().Get("HX-PTag"); w.Code != http.StatusOK || next == seed || next == "" {
+		t.Fatalf("after the data moved on: %d, tag %q; want 200 and a new tag", w.Code, next)
+	}
+	next := w.Body.String()
+	checkMarkup(t, "poll", next, 1)
+	r0, r1 := annotationsRules(first), annotationsRules(next)
+	if len(r0) != 1 || len(r1) != 1 || r0[0][2] != r1[0][2] {
+		t.Errorf("the capacity rule moved: %v, then %v", r0, r1)
+	}
+	bars := regexp.MustCompile(`class="hp-bar"[^>]* d="([^"]*)"`)
+	if a, b := bars.FindAllStringSubmatch(first, -1), bars.FindAllStringSubmatch(next, -1); len(a) != 5 || len(b) != 5 ||
+		strings.Join(a[0], "") == strings.Join(b[0], "") && strings.Join(a[4], "") == strings.Join(b[4], "") {
+		t.Errorf("the bars did not change between buckets: %d and %d bars", len(a), len(b))
+	}
+}
+
+// TestAnnotationsSelect checks the detail panel: an hour of the chart
+// draws its endpoints under the same budget rule; anything else is no
+// selection, and untrusted values are never echoed.
+func TestAnnotationsSelect(t *testing.T) {
+	now := epoch
+	h := testServer(t, &now)
+	page := get(t, h, "/annotations", nil).Body.String()
+	if want := `<div class="drill" hx-get="/annotations/detail/annotations-select" hx-trigger="htmx:plot:select"`; !strings.Contains(page, want) {
+		t.Errorf("page lacks %s", want)
+	}
+	key := "2026-03-02T05:00:00Z"
+	for _, tt := range []struct {
+		params []string
+		status string
+		charts int
+	}{
+		{[]string{"hp-chart", "annotations-select", "hp-x", key, "hp-series", "errors"}, "Showing Error rate by endpoint, Mar 2, 5 AM.", 1},
+		{[]string{"hp-chart", "annotations-select", "hp-x", key}, "Showing Error rate by endpoint, Mar 2, 5 AM.", 1},
+		{[]string{"hp-chart", "annotations-select", "hp-x", "<svg onload=x>"}, "Nothing to show for that point.", 0},
+		{[]string{"hp-chart", "annotations-brush", "hp-x", key}, "Nothing selected yet.", 0},
+		{nil, "Nothing selected yet.", 0},
+	} {
+		target := "/annotations/detail/annotations-select"
+		if tt.params != nil {
+			target = query(target, tt.params...)
+		}
+		w := get(t, h, target, htmxRequest)
+		body := w.Body.String()
+		if want := `<p id="annotations-select-detail-status" class="status" role="status">` + html.EscapeString(tt.status) + `</p>`; w.Code != http.StatusOK || !strings.HasPrefix(body, want) {
+			t.Errorf("%s: %d %.140s, want %s", target, w.Code, body, want)
+		}
+		if strings.Contains(body, "<svg onload") {
+			t.Errorf("%s: echoes an untrusted value", target)
+		}
+		if got := len(annotationsRules(body)); got != tt.charts {
+			t.Errorf("%s: %d rules in the detail, want %d", target, got, tt.charts)
+		}
+		checkMarkup(t, target, body, tt.charts)
+	}
+}
+
+// TestAnnotationsBrush checks brush to zoom with the rules kept: every
+// zoom draws both rules, since they count in the fitted y domain.
+func TestAnnotationsBrush(t *testing.T) {
+	now := epoch
+	h := testServer(t, &now)
+	page := get(t, h, "/annotations", nil).Body.String()
+	if want := `<div class="zoom" hx-plot:brush hx-get="/annotations/chart/annotations-brush" hx-trigger="htmx:plot:brush"`; !strings.Contains(page, want) {
+		t.Errorf("page lacks %s", want)
+	}
+	for _, tt := range []struct {
+		params []string
+		code   int
+	}{
+		{[]string{"hp-chart", "annotations-brush", "hp-x0", "2026-03-06T00:00:00Z", "hp-x1", "2026-03-06T08:00:00Z"}, 200},
+		{[]string{"hp-x0", "2026-03-10T03:00:00Z", "hp-x1", "2026-03-10T03:00:00.001Z"}, 200}, // widened to six hours
+		{nil, 200},
+		{[]string{"hp-x0", "1", "hp-x1", "2"}, 204},
+	} {
+		target := "/annotations/chart/annotations-brush"
+		if tt.params != nil {
+			target = query(target, tt.params...)
+		}
+		w := get(t, h, target, htmxRequest)
+		if w.Code != tt.code {
+			t.Errorf("%s: status %d, want %d", target, w.Code, tt.code)
+			continue
+		}
+		if tt.code != 200 {
+			continue
+		}
+		body := w.Body.String()
+		checkMarkup(t, target, body, 1)
+		if n := len(annotationsRules(body)); n != 2 {
+			t.Errorf("%s: %d rules drawn, want both", target, n)
+		}
+		if !strings.Contains(body, `data-hp-y="linear 0 400"`) {
+			t.Errorf("%s: y does not reach the 400 ms rule", target)
+		}
+		if !strings.Contains(body, `<hx-partial hx-target="#annotations-brush-status" hx-swap="innerHTML">`) {
+			t.Errorf("%s: no status partial", target)
+		}
+	}
+}
+
+// TestAnnotationsAutosize checks both sized cards: the rule spans the
+// plot to its right edge at every width.
+func TestAnnotationsAutosize(t *testing.T) {
+	now := epoch
+	h := testServer(t, &now)
+	for _, tt := range []struct{ target, size, title string }{
+		{"/annotations/chart/annotations-autosize?hp-w=500", `viewBox="0 0 500 260"`, "drawn 500 px wide"},
+		{"/annotations/chart/annotations-autosize?hp-w=900", `viewBox="0 0 900 260"`, "drawn 900 px wide"},
+		{"/annotations/chart/annotations-autosize-both?hp-w=420&hp-h=280", `viewBox="0 0 420 280"`, "drawn at 420 × 280 px"},
+	} {
+		body := get(t, h, tt.target, htmxRequest).Body.String()
+		if !strings.Contains(body, tt.size) || !strings.Contains(body, tt.title) {
+			t.Errorf("%s: not %s with %q", tt.target, tt.size, tt.title)
+		}
+		rules := annotationsRules(body)
+		plotRight := regexp.MustCompile(`data-hp-plot="\S+ \S+ (\S+) `).FindStringSubmatch(body)
+		if len(rules) != 1 || plotRight == nil || rules[0][1] != plotRight[1] {
+			t.Errorf("%s: rule %v does not end at the plot's right edge %v", tt.target, rules, plotRight)
+		}
+		checkMarkup(t, tt.target, body, 1)
+	}
+}
+
+// TestAnnotationsThemes checks the themes card's links.
+func TestAnnotationsThemes(t *testing.T) {
+	now := epoch
+	h := testServer(t, &now)
+	page := get(t, h, "/annotations?palette=trace", nil).Body.String()
+	nav := regexp.MustCompile(`(?s)<nav class="card-themes".*?</nav>`).FindString(page)
+	for _, want := range []string{
+		`href="annotations?theme=light#ex-annotations-themes"`, `href="annotations?theme=dark#ex-annotations-themes"`,
+		`href="annotations?palette=trace#ex-annotations-themes"`,
+	} {
+		if !strings.Contains(nav, want) {
+			t.Errorf("themes card lacks %s", want)
+		}
+	}
+}
