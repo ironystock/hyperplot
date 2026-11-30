@@ -1,0 +1,23 @@
+/* Page layout for this recipe. */
+:root { color-scheme: light dark; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif }
+body { margin: 0; background: Canvas; color: CanvasText }
+main { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px }
+h1 { font-size: 1.6rem; margin: 0 0 .25rem }
+h2 { font-size: 1rem; margin: 0 0 .5rem }
+.lede { margin: 0 0 1rem; color: GrayText }
+
+.modes { margin: 0 0 1.5rem }
+.modes fieldset { display: grid; gap: .25rem; margin: 0; border: 1px solid color-mix(in srgb, CanvasText 20%, transparent); border-radius: 6px }
+.modes legend { font-size: .875rem; color: GrayText }
+
+/* The status line. status.js sets data-state: ok (200), idle (204) or
+   error (a 4xx or 5xx, a timeout, no answer). The color is a hint only;
+   the text says the same. */
+.status { margin: 0 0 .75rem; padding: .375rem .75rem; border-left: 4px solid; border-radius: 2px; background: color-mix(in srgb, CanvasText 5%, transparent) }
+.status[data-state="ok"] { border-color: #2e8b57 }
+.status[data-state="idle"] { border-color: GrayText }
+.status[data-state="error"] { border-color: #d0453a; background: color-mix(in srgb, #d0453a 12%, transparent) }
+
+/* The chart is drawn 640 px wide; on a narrower screen the stylesheet's
+   max-width scales it down. display: block drops the inline baseline gap. */
+.chart .hp { display: block }
