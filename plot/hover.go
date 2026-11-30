@@ -54,10 +54,10 @@ func r2(v float64) float64 {
 // tipMode returns the hover mode: "band" for charts with bars, "xy" for
 // charts with only dots, and "x" otherwise.
 func (p *plan) tipMode() string {
-	if p.hasBar {
+	if p.has(kindBar) {
 		return "band"
 	}
-	if len(p.series) > 0 && !p.hasLine && !p.hasArea {
+	if len(p.series) > 0 && !p.has(kindLine, kindArea) {
 		return "xy"
 	}
 	return "x"

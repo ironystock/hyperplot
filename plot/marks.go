@@ -119,6 +119,10 @@ type RuleY struct {
 	Label string
 }
 
+// Every Mark type needs an entry in markTypes (build.go) as well as an
+// isMark method, and a case in TestMarkInfo: without the entry, Render
+// fails with "unknown mark type".
+
 func (Line) isMark()  {}
 func (Area) isMark()  {}
 func (Bar) isMark()   {}
@@ -159,6 +163,22 @@ const (
 	kindBar
 	kindDot
 )
+
+// kindSet is a set of series kinds, one bit per kind.
+type kindSet uint8
+
+// with returns the set with k added.
+func (ks kindSet) with(k seriesKind) kindSet { return ks | 1<<k }
+
+// has reports whether the chart has a series of any of the kinds ks.
+func (p *plan) has(ks ...seriesKind) bool {
+	for _, k := range ks {
+		if p.kinds&(1<<k) != 0 {
+			return true
+		}
+	}
+	return false
+}
 
 func (k seriesKind) String() string {
 	switch k {

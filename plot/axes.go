@@ -14,8 +14,9 @@ func crisp(y float64) float64 { return math.Round(y) + 0.5 }
 // baselineY returns the y of the baseline: the zero line when the chart
 // has bars or areas and 0 is in the domain, and the plot bottom otherwise.
 func (p *plan) baselineY() float64 {
-	if p.hasBar || p.hasArea {
-		lo, hi := math.Min(p.y.Domain[0], p.y.Domain[1]), math.Max(p.y.Domain[0], p.y.Domain[1])
+	if p.has(kindBar, kindArea) {
+		d := p.y.Domain()
+		lo, hi := math.Min(d[0], d[1]), math.Max(d[0], d[1])
 		if lo <= 0 && hi >= 0 {
 			return crisp(p.y.Map(0))
 		}
@@ -79,7 +80,8 @@ func (p *plan) writeYLabel(w *svg.Writer) {
 
 // visibleRules returns the rules inside the Y domain, with their y.
 func (p *plan) visibleRules() ([]RuleY, []float64) {
-	lo, hi := math.Min(p.y.Domain[0], p.y.Domain[1]), math.Max(p.y.Domain[0], p.y.Domain[1])
+	d := p.y.Domain()
+	lo, hi := math.Min(d[0], d[1]), math.Max(d[0], d[1])
 	var rules []RuleY
 	var ys []float64
 	for _, r := range p.rules {
