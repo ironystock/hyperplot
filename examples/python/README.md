@@ -85,6 +85,7 @@ them from npm or a CDN. Ctrl-C stops it.
 | `text/event-stream`, `retry:`, `data:` lines, 503 with `HX-Reswap: none` | [`server.py`](server.py): `Handler.throughput_stream`; [`hp_wire.py`](hp_wire.py): `sse_message` |
 | `hx-plot:autosize` and `hp-w`, clamped to [50, 4096] | [`server.py`](server.py): `size` |
 | the chart: root attributes, ids, geometry, hover payload, table | [`render.py`](render.py): `render` |
+| the pipeline: x mappers, mark list, stacking, y mappers, mode chooser, drawers, tips and table writers | [`render.py`](render.py): `X_MAPPERS`, `mark_list`, `stack`, `Y_MAPPERS`, `choose_mode`, `DRAWERS`, `TIPS_WRITERS`, `TABLE_WRITERS` |
 | FNV-1a keys with the collision rule | [`render.py`](render.py): `fnv1a`, `keys` |
 | value forms and escaping | [`hp_wire.py`](hp_wire.py), the spec's Appendix B verbatim |
 
@@ -97,7 +98,17 @@ attributes, ids and geometry that the extension reads
 ([§3](../../spec/spec.md#3-the-chart-document-level-1),
 [§4.1](../../spec/spec.md#41-identity),
 [§4.2](../../spec/spec.md#42-geometry-attributes)), and the table equivalent
-([§3.8](../../spec/spec.md#38-the-table-equivalent)).
+([§3.8](../../spec/spec.md#38-the-table-equivalent)). The page draws
+lines on a time axis and grouped bars, but `render.py` also draws areas,
+dots, horizontal rules and stacked bars and areas, on a time, linear or band
+x axis, so it can render every conformance fixture. It is a pipeline with
+the seven stages of the [Node example](../node/README.md)'s renderer,
+numbered and named as there (in snake case): (1) x mappers (time, linear,
+band), (2) y mappers (linear), (3) the mark list with one drawer per kind
+of mark, (4) the mode chooser of [§3.5](../../spec/spec.md#35-hover-metadata)
+with one tips writer per mode, (5) the table writers (flat and point),
+(6) the key-set helper of [§4.1](../../spec/spec.md#41-identity) and (7)
+stacking.
 [`data.py`](data.py) makes up values that depend only on their time bucket,
 so an unchanged window renders the same bytes and its poll costs a 304.
 [`hp_wire.py`](hp_wire.py) is the spec's
@@ -140,7 +151,10 @@ python3 -m unittest discover examples/python
   cases are skipped on a Python without a tz database, such as Windows
   without the `tzdata` package).
 - `test_render.py`: the renderer against the
-  [conformance fixtures](../../spec/conformance/README.md) it can draw.
+  [conformance fixtures](../../spec/conformance/README.md), its stages on
+  their own (the mode rule, stacking, the linear x mapper), and each
+  drawer on charts no fixture covers (areas, rules, stacking, mixed marks),
+  which also pass the checker's universal spec checks.
 - `test_server.py`: a server on a free port with a fixed clock: CSP, XML
   well-formedness, 304s, `hp-w`, brush, select, the stream, and that no
   parameter gets a 5xx.
@@ -154,13 +168,12 @@ outside the repository:
 out=$(mktemp -d)
 python3 examples/python/render_fixtures.py "$out"
 python3 spec/hpcheck/hpcheck.py fixtures --out "$out" \
-    --require line-time,empty,bars-band,escaping,collisions
+    --require line-time,empty,bars-band,escaping,collisions,scatter-xy
 python3 spec/hpcheck/hpcheck.py server http://127.0.0.1:8080 \
     --config examples/python/hpcheck.json \
     --spawn "python3 examples/python/server.py --addr 127.0.0.1:{port}"
 ```
 
-`render_fixtures.py` draws `line-time`, `empty`, `bars-band`, `escaping`,
-`collisions` and `slide`; it skips `scatter-xy`, because this example has no
-scatter chart. [`hpcheck.json`](hpcheck.json) tells the checker which URLs
-to exercise.
+`render_fixtures.py` draws every fixture: `line-time`, `empty`,
+`bars-band`, `scatter-xy`, `escaping`, `collisions` and `slide`.
+[`hpcheck.json`](hpcheck.json) tells the checker which URLs to exercise.

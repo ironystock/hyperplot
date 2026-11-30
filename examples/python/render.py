@@ -1,23 +1,51 @@
 """render.py: draw hx-plot charts as SVG, and their data tables, in Python.
 
 This is the part of a server that the wire spec (spec/spec.md) is about. It
-draws two kinds of chart, which is what the example page needs:
+draws lines, areas, bars and dots, and horizontal rules, on a time, linear
+or band (category) x axis:
 
-- line charts on a time axis (hover mode "x", spec §3.5), which can slide
-  as their window moves (spec §4.4);
-- grouped bars on a band axis (hover mode "band").
+- lines and areas are hovered by x (mode "x", spec §3.5), and on a time
+  axis they can slide as their window moves (spec §4.4);
+- bars take a band axis, grouped or stacked (mode "band");
+- a chart of only dots is a scatter plot (mode "xy").
 
-A chart with no marks at all is drawn as an empty mode "x" chart. render()
+A chart with no data marks is drawn as an empty mode "x" chart. render()
 returns the <svg> and the <table> that goes with it (spec §3.8). Nothing in
 here knows about HTTP or htmx: server.py decides what to draw, this module
 only draws it, and render_fixtures.py feeds it the conformance fixtures.
+
+render() is a pipeline with the stages of the Node example
+(examples/node/render.mjs), numbered and named as there, in snake case:
+
+1. x mappers (X_MAPPERS): time, linear, band (x_time, x_linear, x_band);
+2. y mappers (Y_MAPPERS): linear (y_linear), over every point's edges and
+   the rules;
+3. the mark list (3a, mark_list: one series per data mark, with keys and
+   slots; rules are kept apart, since they are not series) with one
+   drawer per kind (3b, DRAWERS): line, area, bar, dot, rule;
+4. the mode chooser (4a, choose_mode, spec §3.5, with what each mode
+   hovers: rows_x, rows_band, points_xy) and one tips writer per mode (4b,
+   TIPS_WRITERS): x, band, xy;
+5. table writers (TABLE_WRITERS): flat (modes x and band) and point
+   (charts of only dots), spec §3.8;
+6. the key-set helper of spec §4.1 (keys), which every id and row id goes
+   through;
+7. stacking (stack): each point's lower and upper edge in data units.
+
+plan() chooses the mode, then runs the x mapper, the mark list, stacking
+and the y mapper, in that order; _svg() runs the drawers and the tips
+writer, and render() the table writer.
 
 The output meets spec Level 2: ids for every chart, series, bar and table
 row (§4.1), the geometry attributes (§4.2) and row keys (§4.3). Every string
 that comes from data goes through hp_wire's xml_text, xml_attr or tips_json
 (§3.6), and every number that is compared as text goes through number,
 epoch_ms or time_value (§1.1). The same Chart always gives the same bytes
-(§4.4), which is what lets polls be answered with 304.
+(§4.4), which is what lets polls be answered with 304. Data never raises:
+a missing or non-finite value, or one beyond ±1e300 (as in the Go and Node
+renderers), is a gap. Only a chart that cannot be drawn (a bad id,
+mismatched lengths, mixed x kinds, a category twice in one bar series, too
+small) raises ValueError.
 """
 
 from __future__ import annotations
@@ -26,7 +54,7 @@ import math
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone, tzinfo
-from typing import Iterable, Optional, Sequence
+from typing import Callable, Iterable, Optional, Sequence, Union
 
 from hp_wire import epoch_ms, number, time_value, tips_json, wire_text, xml_attr, xml_text
 
@@ -34,16 +62,33 @@ FONT = "system-ui, -apple-system, 'Segoe UI', sans-serif"
 DASH = chr(0x2013)  # the en dash that stands for a missing value (spec §3.5)
 MISSING_CELL = f'<td><span aria-hidden="true">{DASH}</span><span class="hp-sr"> no data</span></td>'  # spec §3.8
 MAX_SERIES = 8  # the stylesheet has eight colour slots (spec §3.3)
+KINDS = ('line', 'area', 'bar', 'dot')
+MAX_VALUE = 1e300  # as in the Go renderer: beyond it a value is missing, so spans and piles stay finite
 
 
 @dataclass
 class Mark:
-    """One data series. kind is 'line' (xs are aware datetimes) or 'bar'
-    (xs are category strings). ys holds one value per x; None is missing."""
+    """One data series. kind is 'line', 'area', 'bar' or 'dot'. xs are aware
+    datetimes (a time axis), numbers (a linear axis) or category strings (a
+    band axis); every mark in a chart uses one kind, and bars take
+    categories, each once per series. ys holds one value per x. A missing
+    or non-finite value or one beyond ±1e300, or a None x, is a point that
+    is not plotted: lines and areas break there."""
     kind: str
     name: Optional[str]  # None: an unnamed series
     xs: Sequence
     ys: Sequence[Optional[float]]
+    labels: Optional[Sequence[str]] = None  # dots: one label per point, '' for none
+    base: Optional[Sequence[Optional[float]]] = None  # areas: the lower edge per point; None fills to zero; ignored when stacked
+
+
+@dataclass
+class Rule:
+    """A horizontal reference line at y, such as a target or a threshold. It
+    is an annotation, not a series: it takes no slot, no legend entry and no
+    hover row, and a rule outside a fixed y domain is not drawn."""
+    y: float
+    label: str = ''  # drawn above the rule's right end
 
 
 @dataclass
@@ -52,20 +97,21 @@ class Chart:
     shows 1:1 as CSS px."""
     id: str  # unique on the page and stable across frames (spec §4.1)
     title: str
-    marks: list[Mark] = field(default_factory=list)
+    marks: list[Union[Mark, Rule]] = field(default_factory=list)
     width: float = 640
     height: float = 320
     animate: bool = False  # class hp-anim: slide and tween updates (spec §6.8)
-    x_domain: Optional[tuple[datetime, datetime]] = None  # a time window, used exactly
+    x_domain: Optional[tuple] = None  # (t0, t1) datetimes or (x0, x1) numbers, used exactly
     y_domain: Optional[tuple[float, float]] = None  # used exactly; else a nice extent
     unit: str = ''  # appended to every formatted value
     decimals: int = 2  # values are rounded to this many decimals for display
     tz: tzinfo = timezone.utc  # the zone of tick labels and row headings
     heading: str = '%H:%M:%S'  # strftime format of a row heading on a time axis
-    x_label: str = ''  # the table's first column; default "Time" or "Category"
+    x_label: str = ''  # the table's x column; default "Time", "X" or "Category"
+    stack: bool = False  # stack bars (by category) and areas (by x) instead of grouping or overlapping them
 
 
-# ---- Keys and ids (spec §4.1, Appendix A) -----------------------------------
+# ---- Stage 6: the key-set helper (spec §4.1, Appendix A) --------------------
 
 def fnv1a(s: str) -> str:
     """32-bit FNV-1a of the UTF-8 bytes, as 8 lowercase hex digits. wire_text
@@ -110,14 +156,43 @@ def coord(v: float):
 
 
 def nice(span: float, count: float) -> float:
-    """A 1, 2 or 5 step that cuts span into about count intervals."""
-    p = 10 ** math.floor(math.log10(span / count))
-    return next(m * p for m in (1, 2, 5, 10) if m * p >= span / count)
+    """A 1, 2 or 5 step that cuts span into about count intervals; 1 when
+    span is too small for a float step (a span of 5e-324)."""
+    raw = span / count
+    if not (raw > 0 and math.isfinite(raw)):
+        return 1.0
+    p = 10 ** math.floor(math.log10(raw))
+    return next((m * p for m in (1, 2, 5, 10) if m * p >= raw), 1.0)
+
+
+def clean(v: float) -> float:
+    """v rounded to 12 significant digits, which drops float noise such as
+    0.30000000000000004 from a multiple of a step."""
+    return float(f'{v:.12g}')
+
+
+def steps(lo: float, hi: float, step: float) -> list[float]:
+    """The multiples of step from lo to hi, with a little slack for float
+    noise at both ends."""
+    return [n * step for n in range(math.ceil(lo / step - 1e-9), math.floor(hi / step + 1e-9) + 1)]
 
 
 def finite(v) -> Optional[float]:
-    """v as a float, or None when it is missing or not finite."""
-    return float(v) if v is not None and math.isfinite(v) else None
+    """v as a float, or None when it cannot be drawn: missing, not a number,
+    not finite (an int too large for a float, 10**400, included) or beyond
+    ±MAX_VALUE. Every data value (x, y, base, rule y) goes through it."""
+    if v is None or isinstance(v, (str, bytes)):
+        return None
+    try:
+        f = float(v)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return f if math.isfinite(f) and abs(f) <= MAX_VALUE else None
+
+
+def _desc(i: int, m: Mark) -> str:
+    """How an error names a mark: by index and name."""
+    return f'mark {i} ({m.kind} {m.name!r})'
 
 
 _ID = re.compile(r'[A-Za-z0-9_:.-]+')  # spec §3.2: the id appears in url(#...)
@@ -125,160 +200,793 @@ _TIME_STEPS = (1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600,
                7200, 10800, 21600, 43200, 86400)
 
 
-# ---- The chart ----------------------------------------------------------------
+# ---- Stage 1: x mappers ------------------------------------------------------
+#
+# One class per kind of x axis, all with the same methods. Each knows its
+# domain, maps an x value to a viewBox x once bound to the plot's left and
+# right edges, and writes what the wire says about x: data-hp-x (§4.2), the
+# row key (§1.1, §4.3) and the row heading.
 
-def render(c: Chart) -> tuple[str, str]:
-    """One frame of chart c: (svg, table)."""
+class x_time:
+    """A time axis over aware datetimes. The domain is used exactly: it is
+    the window a sliding chart compares between frames (spec §6.8.3)."""
+    kind = 'time'
+    room = 24  # room right of the plot for a tick label centred on its edge
+
+    def __init__(self, domain: tuple[datetime, datetime], tz: tzinfo, heading: str):
+        if domain[0] == domain[1]:  # a degenerate domain is widened (§4.2)
+            domain = (domain[0] - timedelta(seconds=30), domain[1] + timedelta(seconds=30))
+        if not domain[0] < domain[1]:
+            raise ValueError('time domain: the start must come before the end')
+        self.domain, self.tz, self.fmt = domain, tz, heading
+
+    @staticmethod
+    def valid(t) -> bool:
+        """Whether x value t is plottable."""
+        return t is not None
+
+    def bind(self, left: float, right: float) -> None:
+        self.left, self.right = left, right
+        self.s0, self.s1 = self.domain[0].timestamp(), self.domain[1].timestamp()
+
+    def px(self, t: datetime) -> float:
+        return self.left + (t.timestamp() - self.s0) / (self.s1 - self.s0) * (self.right - self.left)
+
+    def key(self, t: datetime) -> str:
+        return time_value(t)  # a time value (§1.1)
+
+    def order(self, t: datetime):
+        return t
+
+    def heading(self, t: datetime) -> str:
+        return t.astimezone(self.tz).strftime(self.fmt)
+
+    def inside(self, t: datetime) -> bool:
+        return self.domain[0] <= t <= self.domain[1]
+
+    def attr(self) -> str:
+        # Written exactly, never rounded: the client compares the domain
+        # between frames to tell a moved window from changed values.
+        return f'time {epoch_ms(self.domain[0])} {epoch_ms(self.domain[1])}'
+
+    def ticks(self) -> list[tuple[float, str]]:
+        """Ticks on round times, about 70 px apart, with labels in tz."""
+        s0, s1 = self.s0, self.s1
+        step = next((s for s in _TIME_STEPS if (s1 - s0) / s <= max(1.0, (self.right - self.left) / 70)), 86400)
+        label = '%b %d' if step >= 86400 else '%H:%M' if step >= 60 else '%H:%M:%S'
+        out = []
+        for s in range(math.ceil(s0 / step) * step, math.floor(s1) + 1, step):
+            t = datetime.fromtimestamp(s, timezone.utc)
+            out.append((self.px(t), t.astimezone(self.tz).strftime(label)))
+        return out
+
+    def describe(self) -> str:
+        return f'Time from {self.heading(self.domain[0])} to {self.heading(self.domain[1])}.'
+
+
+class x_linear:
+    """A linear axis over numbers. A given domain is used exactly; the
+    data's extent is widened to the tick step once the plot's width is
+    known (bind), as in the Go and Node renderers. data-hp-x writes the
+    domain exactly and every point is drawn through it, so a key mapped
+    through data-hp-x lands on its point (§4.2)."""
+    kind = 'linear'
+    room = 24
+
+    def __init__(self, domain: tuple[float, float], fixed: bool = True):
+        d0, d1 = finite(domain[0]), finite(domain[1])
+        if d0 is None or d1 is None:
+            raise ValueError(f'x domain {domain!r}: both ends must be finite numbers')
+        if d0 == d1:  # a degenerate domain is widened (§4.2)
+            pad = abs(d0) * 0.1 or 1.0
+            d0, d1 = d0 - pad, d1 + pad
+        if not d0 < d1:
+            raise ValueError('x domain: x0 must be below x1')
+        self.domain, self.fixed = (d0, d1), fixed
+
+    @staticmethod
+    def valid(v) -> bool:
+        return finite(v) is not None
+
+    def bind(self, left: float, right: float) -> None:
+        """Bind to the plot's edges, choose the tick step (about one per
+        70 px) and, for the data's extent, widen it to whole steps."""
+        self.left, self.right = left, right
+        d0, d1 = self.domain
+        self.step = nice(d1 - d0, max(2, math.floor((right - left) / 70)))
+        if not self.fixed:
+            n0, n1 = clean(math.floor(d0 / self.step) * self.step), clean(math.ceil(d1 / self.step) * self.step)
+            if finite(n0) is not None and finite(n1) is not None:
+                self.domain = (min(n0, d0), max(n1, d1))
+
+    def px(self, v: float) -> float:
+        d0, d1 = self.domain
+        return self.left + (v - d0) / (d1 - d0) * (self.right - self.left)
+
+    def key(self, v: float) -> str:
+        return number(float(v))  # a number (§1.1): 2, not 2.0
+
+    def order(self, v: float):
+        return float(v)
+
+    def heading(self, v: float) -> str:
+        return number(float(v))
+
+    def inside(self, v: float) -> bool:
+        return self.domain[0] <= v <= self.domain[1]
+
+    def attr(self) -> str:
+        return f'linear {number(self.domain[0])} {number(self.domain[1])}'
+
+    def ticks(self) -> list[tuple[float, str]]:
+        """Ticks on the 1-2-5 step chosen in bind."""
+        d0, d1 = self.domain
+        return [(self.px(v), number(clean(v))) for v in steps(d0, d1, self.step)]
+
+    def describe(self) -> str:
+        d0, d1 = self.domain
+        return f'X axis {number(round(d0, 9))} to {number(round(d1, 9))}.'
+
+
+class x_band:
+    """A band axis: one band per category, in order of first appearance
+    across series in mark order. The category is its own key and heading."""
+    kind = 'band'
+    room = 12
+
+    def __init__(self, cats: list[str]):
+        self.cats = cats
+        self.index = {c: i for i, c in enumerate(cats)}
+        self.cat_keys = dict(zip(cats, keys(cats)))  # the bar id key set (§4.1)
+
+    @staticmethod
+    def valid(cat) -> bool:
+        return cat is not None
+
+    def bind(self, left: float, right: float) -> None:
+        self.left, self.right = left, right
+        self.bw = (right - left) / max(len(self.cats), 1)  # the band step
+
+    def centre(self, i: int) -> float:
+        return self.left + self.bw * (i + 0.5)
+
+    def px(self, cat: str) -> float:
+        return self.centre(self.index[cat])
+
+    def key(self, cat: str) -> str:
+        return cat
+
+    def order(self, cat: str):
+        return self.index[cat]
+
+    def heading(self, cat: str) -> str:
+        return cat
+
+    def inside(self, cat: str) -> bool:
+        return True
+
+    def attr(self) -> str:
+        return 'band'
+
+    def ticks(self) -> list[tuple[float, str]]:
+        every = max(1, math.ceil(len(self.cats) * 60 / (self.right - self.left)))  # thin crowded labels
+        return [(self.centre(n), cat) for n, cat in enumerate(self.cats) if n % every == 0]
+
+    def describe(self) -> str:
+        cats = self.cats
+        return f'{len(cats)} categories from {cats[0]} to {cats[-1]}.' if cats else 'No categories.'
+
+
+def _x_kind(i: int, m: Mark) -> Optional[str]:
+    """The kind of x axis a mark's xs need, or None when it has none."""
+    found = set()
+    for v in m.xs:
+        if v is None:
+            continue
+        if isinstance(v, datetime):
+            found.add('time')
+        elif isinstance(v, str):
+            found.add('band')
+        elif isinstance(v, (int, float)) and not isinstance(v, bool):
+            found.add('linear')
+        else:
+            raise ValueError(f'{_desc(i, m)}: x value {v!r} is not a datetime, a number or a category')
+    if len(found) > 1:
+        raise ValueError(f'{_desc(i, m)}: x values of kinds {sorted(found)}; use one kind')
+    return found.pop() if found else None
+
+
+X_MAPPERS = {'time': x_time, 'linear': x_linear, 'band': x_band}
+
+
+def x_mapper(c: Chart, marks: list[Mark]):
+    """The x mapper the marks need (None when the chart has no x values):
+    band for categories, and always when the chart has a bar; time for
+    datetimes; linear for numbers. c.x_domain fixes a time or linear
+    domain."""
+    found = {}
+    for i, m in enumerate(marks):
+        if (k := _x_kind(i, m)) is not None:
+            found.setdefault(k, i)
+    if any(m.kind == 'bar' for m in marks):
+        found.setdefault('band', None)
+    if len(found) > 1:
+        raise ValueError(f'x kinds {sorted(found)}: all marks in a chart use one kind of x (bars take categories)')
+    kind = next(iter(found), None)
+    if kind == 'band':
+        return X_MAPPERS['band'](list(dict.fromkeys(v for m in marks for v in m.xs if v is not None)))
+    d = c.x_domain
+    if d is not None:
+        dk = 'time' if isinstance(d[0], datetime) else 'linear'
+        if kind not in (None, dk):
+            raise ValueError(f'x domain {d!r} does not fit {kind} x values')
+        kind = dk
+    if kind == 'time':
+        times = [t for m in marks for t in m.xs if t is not None]
+        return X_MAPPERS['time'](d or (min(times), max(times)), c.tz, c.heading)
+    if kind == 'linear':
+        if d is not None:
+            return X_MAPPERS['linear'](d)
+        v = [f for m in marks for x in m.xs if (f := finite(x)) is not None]
+        return X_MAPPERS['linear']((min(v), max(v)), fixed=False) if v else None
+    return None
+
+
+# ---- Stage 3a: the mark list -------------------------------------------------
+
+@dataclass
+class Point:
+    """One data point of a series. v is its own value (None: missing), k the
+    row key of its x (None: a missing x), base an area's lower edge (None:
+    missing, or no base), and lo and hi its lower and upper edges in data
+    units after stacking (hi None: not plotted)."""
+    x: object
+    v: Optional[float]
+    k: Optional[str]
+    label: str = ''
+    base: Optional[float] = None
+    lo: Optional[float] = None
+    hi: Optional[float] = None
+    px: float = 0.0
+
+
+@dataclass
+class Series:
+    """A data mark as the drawers see it: display name, key, slot, and its
+    points with their keys (spec §4.1)."""
+    mark: Mark
+    kind: str
+    name: str
+    key: str
+    slot: int
+    points: list[Point]
+    bar: int = 0  # position among the bar series
+    at: dict = field(default_factory=dict)  # row key -> the plotted Points there, in data order
+
+    def plotted(self) -> list[Point]:
+        """The plotted points, in data order."""
+        return [p for p in self.points if p.hi is not None]
+
+
+def mark_list(marks: list[Mark], x) -> list[Series]:
+    """The chart's series in mark order: display names, keys from the series
+    key set, and slots 1, 2, ... An unnamed series (no name, or ''), as in
+    the Go renderer, is shown as 'Series N' (N from 1) and keyed '#index'
+    (from 0) among data marks. Every point stays in the list, so lines can
+    break at missing values."""
+    names = [m.name or f'Series {i + 1}' for i, m in enumerate(marks)]
+    skeys = keys(m.name or f'#{i}' for i, m in enumerate(marks))
+    out, bars = [], 0
+    for i, (m, n, sk) in enumerate(zip(marks, names, skeys)):
+        pts = []
+        for j, (xv, yv) in enumerate(zip(m.xs, m.ys)):
+            ok = x is not None and x.valid(xv)
+            pt = Point(xv, finite(yv), x.key(xv) if ok else None)
+            if m.kind == 'dot' and m.labels is not None:
+                pt.label = m.labels[j] or ''
+            if m.kind == 'area' and m.base is not None:
+                pt.base = finite(m.base[j])  # used only when the chart does not stack
+            pts.append(pt)
+        out.append(Series(m, m.kind, n, sk, i + 1, pts, bars))
+        bars += m.kind == 'bar'
+    return out
+
+
+# ---- Stage 7: stacking -------------------------------------------------------
+
+def stack(series: list[Series], on: bool) -> None:
+    """Set each point's edges, lo and hi, in data units.
+
+    Unstacked, a line or dot is its value, a bar spans zero to its value and
+    an area its base (or zero) to its value; an area point whose base value
+    is missing is not plotted. Stacked (on), bars stack by category,
+    positive values upward from zero and negative values downward from
+    zero, apart; areas stack on the areas before them in mark order,
+    matching points by x key, and ignore base (as in the Go renderer). A
+    series never stacks on itself: an area's totals join the pile after its
+    last point (a repeated x keeps the last). A missing value adds nothing
+    to its pile, and a total beyond ±MAX_VALUE is not plotted and not
+    added. Lines and dots never stack.
+
+    Then each series' at lists its plotted points by row key."""
+    pile: dict = {}  # area totals by x key
+    pos: dict = {}  # bar totals by category, upward
+    neg: dict = {}  # and downward
+    for s in series:
+        own: dict = {}
+        for pt in s.points:
+            pt.lo = pt.hi = None
+            if pt.v is None or pt.k is None:
+                continue
+            if s.kind in ('line', 'dot'):
+                pt.hi = pt.v
+                continue
+            totals = None  # the pile this point adds to
+            if s.kind == 'area' and on:
+                totals = own
+                lo = pile.get(pt.k, 0.0)
+                hi = lo + pt.v
+            elif s.kind == 'area':
+                lo = pt.base if s.mark.base is not None else 0.0
+                hi = pt.v
+            elif on:  # a bar
+                totals = pos if pt.v >= 0 else neg
+                lo = totals.get(pt.k, 0.0)
+                hi = lo + pt.v
+            else:
+                lo, hi = 0.0, pt.v
+            if lo is None or finite(hi) is None:
+                continue  # no lower edge, or a pile past ±MAX_VALUE
+            pt.lo, pt.hi = lo, hi
+            if totals is not None:
+                totals[pt.k] = hi
+        pile.update(own)
+    for s in series:
+        s.at = {}
+        for pt in s.plotted():
+            s.at.setdefault(pt.k, []).append(pt)
+
+
+# ---- Stage 2: y mappers ------------------------------------------------------
+
+class y_linear:
+    """A linear y axis: the given domain exactly, or the data's extent
+    widened to nice ticks, with zero included when asked."""
+
+    def __init__(self, fixed: Optional[tuple[float, float]], values: list[float], zero: bool):
+        if fixed:
+            y0, y1 = fixed
+            if not (y0 < y1 and finite(y0) is not None and finite(y1) is not None and math.isfinite(y1 - y0)):
+                raise ValueError(f'y domain {fixed!r}: y0 must be below y1, both finite')
+            step = nice(y1 - y0, 4)
+        else:
+            lo, hi = (min(values), max(values)) if values else (0.0, 1.0)
+            if zero:
+                lo, hi = min(lo, 0.0), max(hi, 0.0)
+            if lo == hi:  # widened by 1, or by a tenth when 1 is lost to rounding (1e300)
+                pad = 1.0 if lo - 1 != lo else abs(lo) * 0.1
+                lo, hi = (lo - pad, hi + pad) if lo else (0.0, 1.0)
+            step = nice(hi - lo, 4)
+            y0, y1 = math.floor(lo / step) * step, math.ceil(hi / step) * step
+            if not (y0 < y1 and math.isfinite(y0) and math.isfinite(y1)):
+                y0, y1, step = lo, hi, hi - lo  # float precision ran out: the extent itself
+        self.y0, self.y1 = y0, y1
+        self.ticks = steps(y0, y1, step)
+        self.labels = [number(round(v, 9)) for v in self.ticks]
+
+    def bind(self, top: float, bottom: float) -> None:
+        self.top, self.bottom = top, bottom
+
+    def py(self, v: float) -> float:
+        return self.bottom - (v - self.y0) / (self.y1 - self.y0) * (self.bottom - self.top)
+
+    def clamp(self, v: float) -> float:
+        return min(max(v, self.y0), self.y1)
+
+    def inside(self, v: float) -> bool:
+        return self.y0 <= v <= self.y1
+
+    def attr(self) -> str:
+        return f'linear {number(self.y0)} {number(self.y1)}'
+
+    def describe(self, unit: str) -> str:
+        return f'Y axis {number(round(self.y0, 9))} to {number(round(self.y1, 9))}{unit}.'
+
+
+Y_MAPPERS = {'linear': y_linear}
+
+
+# ---- Stage 4a: the mode chooser and what each mode hovers --------------------
+
+def choose_mode(kinds: set[str]) -> str:
+    """The hover mode of spec §3.5: band if the chart has a bar; otherwise x
+    if it has a line or an area, or no data marks; otherwise (only dots)
+    xy."""
+    if 'bar' in kinds:
+        return 'band'
+    if 'line' in kinds or 'area' in kinds or not kinds:
+        return 'x'
+    return 'xy'
+
+
+@dataclass
+class Row:
+    """One hover row of modes x and band (spec §3.5): its heading, key, x
+    position and, for each series, its plotted points there in data order
+    (empty: no value)."""
+    t: str
+    k: str
+    px: float
+    points: list[list[Point]]
+
+
+def rows_band(series: list[Series], x: x_band) -> list[Row]:
+    """Every category is a row, in axis order."""
+    return [Row(cat, cat, x.centre(i), [s.at.get(cat, []) for s in series]) for i, cat in enumerate(x.cats)]
+
+
+def rows_x(series: list[Series], x) -> list[Row]:
+    """Every x inside the domain where some series has a value, in axis
+    order. Points outside the domain (the overscan point of a sliding
+    window, spec §4.4) are drawn, clipped, but have no row (§3.5)."""
+    at: dict = {}
+    for s in series:
+        for k, pts in s.at.items():
+            if k not in at and x.inside(pts[0].x):
+                at[k] = pts[0]
+    cols = sorted(at.values(), key=lambda p: x.order(p.x))
+    return [Row(x.heading(p.x), p.k, x.px(p.x), [s.at.get(p.k, []) for s in series]) for p in cols]
+
+
+def points_xy(series: list[Series], x) -> list[tuple[Series, Point]]:
+    """Mode xy: every plotted point inside the x domain, series by series in
+    mark order and in data order within a series (§3.5)."""
+    return [(s, p) for s in series for p in s.plotted() if x.inside(p.x)]
+
+
+# ---- The plan: every number the writers need --------------------------------------
+
+@dataclass
+class Plan:
+    c: Chart
+    series: list[Series]
+    rules: list[Rule]
+    mode: str
+    x: object  # an x mapper, or None when the chart has no x values
+    y: y_linear
+    left: float
+    top: float
+    right: float
+    bottom: float
+    rows: list[Row]  # modes x and band
+    points: list[tuple[Series, Point]]  # mode xy
+    fmt: Callable[[Optional[float]], str]
+
+
+def plan(c: Chart) -> Plan:
+    """Validate c and lay it out: scales, series, plot rectangle and rows."""
     if not _ID.fullmatch(c.id):
         raise ValueError(f'chart id {c.id!r}: use ASCII letters, digits, "-", "_", ":" and "."')
-    if len(c.marks) > MAX_SERIES:
-        raise ValueError(f'{len(c.marks)} series: at most {MAX_SERIES}')
-    kinds = {m.kind for m in c.marks}
-    if not kinds <= {'line', 'bar'} or len(kinds) > 1:
-        raise ValueError(f'mark kinds {sorted(kinds)}: draw lines or bars, not both')
-    for m in c.marks:
+    marks = [m for m in c.marks if isinstance(m, Mark)]
+    rules = [m for m in c.marks if isinstance(m, Rule)]
+    if len(marks) + len(rules) != len(c.marks):
+        raise ValueError('marks: draw Mark and Rule values')
+    if len(marks) > MAX_SERIES:
+        raise ValueError(f'{len(marks)} series: at most {MAX_SERIES}')
+    for i, m in enumerate(marks):
+        if m.kind not in KINDS:
+            raise ValueError(f'{_desc(i, m)}: the kind is one of {", ".join(KINDS)}')
         if len(m.xs) != len(m.ys):
-            raise ValueError(f'series {m.name!r}: {len(m.xs)} x values but {len(m.ys)} y values')
-    band = kinds == {'bar'}
-    mode = 'band' if band else 'x'  # the mode rule of spec §3.5 (no dots here)
-
-    # Series: display names, keys and colour slots, in mark order (§4.1).
-    names = [m.name if m.name is not None else f'Series {i + 1}' for i, m in enumerate(c.marks)]
-    skeys = keys(m.name if m.name is not None else f'#{i}' for i, m in enumerate(c.marks))
-    slots = range(1, len(c.marks) + 1)
+            raise ValueError(f'{_desc(i, m)}: {len(m.xs)} x values but {len(m.ys)} y values')
+        for extra in ('labels', 'base'):
+            if getattr(m, extra) is not None and len(getattr(m, extra)) != len(m.ys):
+                raise ValueError(f'{_desc(i, m)}: {len(getattr(m, extra))} {extra} but {len(m.ys)} y values')
+    mode = choose_mode({m.kind for m in marks})
 
     def fmt(v: Optional[float]) -> str:
         return DASH if v is None else number(round(v, c.decimals)) + c.unit
 
-    # Rows: one per x value the reader can hover, in axis order. Each is
-    # (heading, key, [value per series]). On a band axis every category
-    # is a row; on a time axis, every x inside the domain where some series
-    # has a value (§3.5).
-    W, H = c.width, c.height
-    if band:
-        cats = list(dict.fromkeys(x for m in c.marks for x in m.xs))  # first appearance, mark order
-        by_cat = [_first_values(m.xs, m.ys) for m in c.marks]
-        rows = [(cat, cat, [vals.get(cat) for vals in by_cat]) for cat in cats]
-        domain = None
-    else:
-        times = sorted({t for m in c.marks for t in m.xs})
-        domain = c.x_domain or ((times[0], times[-1]) if times else None)
-        if domain and domain[0] == domain[1]:  # a degenerate domain is widened (§4.2)
-            domain = (domain[0] - timedelta(seconds=30), domain[1] + timedelta(seconds=30))
-        if domain and not domain[0] < domain[1]:
-            raise ValueError('time domain: the start must come before the end')
-        by_time = [_first_values([time_value(t) for t in m.xs], m.ys) for m in c.marks]
-        rows, row_times = [], []
-        for t in times:
-            k = time_value(t)  # the row key: a time value (§1.1)
-            vals = [v.get(k) for v in by_time]
-            if domain[0] <= t <= domain[1] and any(v is not None for v in vals):
-                rows.append((t.astimezone(c.tz).strftime(c.heading), k, vals))
-                row_times.append(t)
+    x = x_mapper(c, marks)
+    for i, m in enumerate(marks):  # as in the Go renderer: one bar per category and series
+        if m.kind == 'bar':
+            seen: set = set()
+            for cat in m.xs:
+                if cat in seen:
+                    raise ValueError(f'{_desc(i, m)}: category {cat!r} appears more than once')
+                if cat is not None:
+                    seen.add(cat)
+    series = mark_list(marks, x)
+    stack(series, c.stack)
 
-    # The y scale: the given domain, or the data's extent widened to nice
-    # ticks. Bars always include zero.
-    ys = [y for m in c.marks for v in m.ys if (y := finite(v)) is not None]
-    if c.y_domain:
-        y0, y1 = c.y_domain
-        if not y0 < y1:
-            raise ValueError('y domain: y0 must be below y1')
-        ystep = nice(y1 - y0, 4)
-    else:
-        lo, hi = (min(ys), max(ys)) if ys else (0.0, 1.0)
-        if band:
-            lo, hi = min(lo, 0.0), max(hi, 0.0)
-        if lo == hi:
-            lo, hi = (lo - 1, hi + 1) if lo else (0.0, 1.0)
-        ystep = nice(hi - lo, 4)
-        y0, y1 = math.floor(lo / ystep) * ystep, math.ceil(hi / ystep) * ystep
-    yticks = [n * ystep for n in range(math.ceil(y0 / ystep - 1e-9), math.floor(y1 / ystep + 1e-9) + 1)]
-    ylabels = [number(round(v, 9)) for v in yticks]
+    # The y mapper, over every edge and rule. Bars and areas include zero.
+    values = [v for s in series for p in s.points for v in (p.lo, p.hi) if v is not None]
+    values += [y for r in rules if (y := finite(r.y)) is not None]
+    y = Y_MAPPERS['linear'](c.y_domain, values, zero=any(s.kind in ('bar', 'area') for s in series))
 
     # The plot rectangle (§4.2): room for the y tick labels on the left, the
     # x tick labels below and, with several series, a legend above. A time
-    # axis keeps room on the right for a tick label centred on the edge.
-    legend = len(c.marks) > 1
-    L = min(max(len(s) for s in ylabels) * 7 + 12, W * 0.4)
-    R = W - (24 if domain else 12)
-    T = 26 if legend else 8
+    # or linear axis keeps room on the right for a tick label centred on the
+    # edge.
+    W, H = c.width, c.height
+    L = min(max(len(s) for s in y.labels) * 7 + 12, W * 0.4)
+    R = W - (x.room if x else 12)
+    T = 26 if len(series) > 1 else 8
     B = H - 22
     if not (L < R and T < B):
         raise ValueError(f'{W} x {H} is too small to draw a plot')
+    y.bind(T, B)
+    rows, points = [], []
+    if x:
+        x.bind(L, R)
+        for s in series:
+            for p in s.points:
+                if p.k is not None:
+                    p.px = x.px(p.x)
+        if mode == 'band':
+            rows = rows_band(series, x)
+        elif mode == 'x':
+            rows = rows_x(series, x)
+        else:
+            points = points_xy(series, x)
+    return Plan(c, series, rules, mode, x, y, L, T, R, B, rows, points, fmt)
 
-    def y(v: float) -> float:
-        return B - (v - y0) / (y1 - y0) * (B - T)
 
-    if domain:
-        s0, s1 = domain[0].timestamp(), domain[1].timestamp()
+# ---- Stage 3b: drawers, one per kind -----------------------------------------
+#
+# A drawer returns the elements inside its series group. Points outside the
+# x domain (the overscan point before a sliding window, spec §4.4) are drawn
+# and then clipped. No transform attributes in here: the client slides
+# these with CSS (spec §3.3).
 
-        def x(t: datetime) -> float:
-            return L + (t.timestamp() - s0) / (s1 - s0) * (R - L)
+def _in_axis_order(p: Plan, s: Series) -> list[Point]:
+    """The points with an x, in axis order (data order among equal xs)."""
+    return sorted((pt for pt in s.points if pt.k is not None), key=lambda pt: p.x.order(pt.x))
 
-    # The hover payload (§3.5). xs are positions in viewBox units.
-    if band:
-        bw = (R - L) / max(len(cats), 1)  # the band step
-        xs = [L + bw * (i + 0.5) for i in range(len(cats))]
-    else:
-        bw = 0
-        xs = [x(t) for t in row_times]
-    tips = {'mode': mode, 'xs': [coord(v) for v in xs], 'bw': coord(bw), 'top': coord(T), 'bottom': coord(B),
-            'rows': [{'t': t, 'k': k, 'v': [[s, n, fmt(v)] for s, n, v in zip(slots, names, vals)]}
-                     for t, k, vals in rows]}
 
-    i = c.id  # checked above: safe in attributes and url(#...)
+def draw_line(p: Plan, s: Series) -> list[str]:
+    """The path of one line through each point's upper edge, in axis
+    order, broken at missing values."""
+    d, pen = [], 'M'
+    for pt in _in_axis_order(p, s):
+        if pt.hi is None:
+            pen = 'M'  # a gap
+            continue
+        d.append(f'{pen}{num(pt.px)},{num(p.y.py(pt.hi))}')
+        pen = 'L'
+    return [f'<path class="hp-line" d="{"".join(d)}" fill="none" stroke="currentColor" stroke-width="2" '
+            'stroke-linejoin="round" stroke-linecap="round"/>']
+
+
+def draw_area(p: Plan, s: Series) -> list[str]:
+    """A light wash between each point's lower and upper edge, one closed
+    subpath per run of two or more plotted points, then the line on its
+    upper edge."""
+    d, run = [], []
+    for pt in [*_in_axis_order(p, s), None]:
+        if pt is not None and pt.hi is not None:
+            run.append(pt)
+            continue
+        if len(run) > 1:  # a single point encloses nothing
+            top = [f'{num(q.px)},{num(p.y.py(q.hi))}' for q in run]
+            bottom = [f'{num(q.px)},{num(p.y.py(q.lo))}' for q in reversed(run)]
+            d.append(f'M{"L".join(top)}L{"L".join(bottom)}Z')
+        run = []
+    return [f'<path class="hp-area" d="{"".join(d)}" fill="currentColor" fill-opacity="0.1"/>', *draw_line(p, s)]
+
+
+def draw_bar(p: Plan, s: Series) -> list[str]:
+    """Series s in a grouped or stacked bar chart: one path per present
+    value, with the id {chart}-b-{seriesKey}-{catKey} (§4.1) and a native
+    <title> tooltip that works without script (§3.7). Only bar series share
+    a band; a stacked segment leaves a 2 px gap above the one below."""
+    gap = 2
+    k, j = (1, 0) if p.c.stack else (sum(t.kind == 'bar' for t in p.series), s.bar)
+    w = max(1.0, min(28.0, (p.x.bw * 0.8 - gap * (k - 1)) / k))
+    out = []
+    for cat in p.x.cats:
+        if not (pts := s.at.get(cat)):
+            continue  # a missing value has no bar
+        pt = pts[0]  # plan() allows each category once in a bar series
+        bx = p.x.px(cat) - (k * w + (k - 1) * gap) / 2 + j * (w + gap)
+        base = p.y.py(p.y.clamp(pt.lo))  # from zero (or the pile below), or the domain's edge
+        top = p.y.py(p.y.clamp(pt.hi))
+        if p.c.stack and pt.lo != 0:
+            base = max(base - gap, top) if top <= base else min(base + gap, top)
+        out.append(f'<path id="{p.c.id}-b-{s.key}-{p.x.cat_keys[cat]}" class="hp-bar" '
+                   f'd="M{num(bx)},{num(base)}V{num(top)}H{num(bx + w)}V{num(base)}Z" fill="currentColor">'
+                   f'<title>{xml_text(f"{s.name} · {cat}: {p.fmt(pt.v)}")}</title></path>')
+    return out
+
+
+def draw_dot(p: Plan, s: Series) -> list[str]:
+    """One circle per plotted point, in data order, with a native <title>
+    (§3.7): "{series} · {label} · {x}: {value}"."""
+    out = []
+    for pt in s.plotted():
+        what = f'{pt.label} · {p.x.heading(pt.x)}' if pt.label else p.x.heading(pt.x)
+        out.append(f'<circle class="hp-dot" cx="{num(pt.px)}" cy="{num(p.y.py(pt.hi))}" r="4" fill="currentColor" '
+                   f'stroke="#fff" stroke-width="2"><title>{xml_text(f"{s.name} · {what}: {p.fmt(pt.v)}")}</title>'
+                   '</circle>')
+    return out
+
+
+def draw_rule(p: Plan, r: Rule) -> list[str]:
+    """A rule across the plot, in g.hp-rules rather than a series group,
+    with its label above the right end (or below it, when there is no room
+    above)."""
+    ry = p.y.py(r.y)
+    out = [f'<line class="hp-rule" x1="{num(p.left)}" x2="{num(p.right)}" y1="{num(ry)}" y2="{num(ry)}" '
+           'stroke="currentColor" stroke-opacity="0.5"/>']
+    if r.label:
+        ly = ry - 5 if ry - 17 >= 0 else ry + 15
+        out.append(f'<text class="hp-rule-label" x="{num(p.right)}" y="{num(ly)}" text-anchor="end" '
+                   f'fill="currentColor" fill-opacity="0.7">{xml_text(r.label)}</text>')
+    return out
+
+
+DRAWERS = {'line': draw_line, 'area': draw_area, 'bar': draw_bar, 'dot': draw_dot, 'rule': draw_rule}
+
+
+def end_dot(p: Plan, s: Series) -> Optional[tuple[float, float]]:
+    """The newest plotted point of a line or area inside the domain, for its
+    end dot."""
+    end = None
+    for pt in _in_axis_order(p, s):
+        if pt.hi is not None and p.x.inside(pt.x):
+            end = (pt.px, p.y.py(pt.hi))
+    return end
+
+
+def _in_plot(p: Plan, px: float, py: float) -> bool:
+    """Whether a point lies inside the clip-padded plot."""
+    return p.left - 6 <= px <= p.right + 6 and p.top - 6 <= py <= p.bottom + 6
+
+
+# ---- Stage 4b: tips writers, one per mode (spec §3.5) ------------------------
+
+def _entries(p: Plan, r: Row) -> list:
+    """[slot, name, value] for every series, in series order, the value
+    DASH where a series has none. Several points of a series at one x list
+    every value, joined by ", " (as in the Go and Node renderers); the
+    labels of dots there follow the series name, joined the same way."""
+    out = []
+    for s, pts in zip(p.series, r.points):
+        labels = ', '.join(pt.label for pt in pts if pt.label)
+        out.append([s.slot, f'{s.name} · {labels}' if labels else s.name,
+                    ', '.join(p.fmt(pt.v) for pt in pts) if pts else DASH])
+    return out
+
+
+def tips_x(p: Plan) -> dict:
+    return {'mode': 'x', 'xs': [coord(r.px) for r in p.rows], 'bw': 0, 'top': coord(p.top),
+            'bottom': coord(p.bottom), 'rows': [{'t': r.t, 'k': r.k, 'v': _entries(p, r)} for r in p.rows]}
+
+
+def tips_band(p: Plan) -> dict:
+    return {'mode': 'band', 'xs': [coord(r.px) for r in p.rows], 'bw': coord(p.x.bw), 'top': coord(p.top),
+            'bottom': coord(p.bottom), 'rows': [{'t': r.t, 'k': r.k, 'v': _entries(p, r)} for r in p.rows]}
+
+
+def tips_xy(p: Plan) -> dict:
+    """One point and one row per plotted point. A label heads the row,
+    ahead of the x value; the row lists the point's own series only."""
+    return {'mode': 'xy', 'pts': [[coord(pt.px), coord(p.y.py(pt.hi))] for _, pt in p.points],
+            'rows': [{'t': f'{pt.label} · {p.x.heading(pt.x)}' if pt.label else p.x.heading(pt.x), 'k': pt.k,
+                      'v': [[s.slot, s.name, p.fmt(pt.v)]]} for s, pt in p.points]}
+
+
+TIPS_WRITERS = {'x': tips_x, 'band': tips_band, 'xy': tips_xy}
+
+
+# ---- Stage 5: table writers (spec §3.8) --------------------------------------
+
+def _x_head(p: Plan) -> str:
+    kind = p.x.kind if p.x else 'time'
+    return p.c.x_label or {'band': 'Category', 'linear': 'X'}.get(kind, 'Time')
+
+
+def _labelled(p: Plan) -> bool:
+    return any(s.kind == 'dot' and s.mark.labels is not None for s in p.series)
+
+
+def table_flat(p: Plan) -> str:
+    """Modes x and band: one row per hover row, in the same order and with
+    the same formatted values, one column per series, and the ids of §4.1.
+    A band row shares its key with the category's bars. Dot labels, when
+    there are any, fill a first column."""
+    c, labelled = p.c, _labelled(p)
+    names = ['Label'] * labelled + [_x_head(p), *(s.name for s in p.series)]
+    head = ''.join(f'<th scope="col">{xml_text(n)}</th>' for n in names)
+    body = []
+    for rk, r in zip(keys(r.k for r in p.rows), p.rows):
+        lead = ''
+        if labelled:
+            lead = f'<td>{xml_text(", ".join(pt.label for pts in r.points for pt in pts if pt.label))}</td>'
+        cells = ''.join(f'<td>{xml_text(v)}</td>' if pts else MISSING_CELL
+                        for pts, (_, _, v) in zip(r.points, _entries(p, r)))
+        body.append(f'<tr id="{c.id}-r-{rk}">{lead}<th scope="row">{xml_text(r.t)}</th>{cells}</tr>')
+    return _table(c, head, body)
+
+
+def table_point(p: Plan) -> str:
+    """Mode xy: one row per point, in the metadata's order, headed by its x.
+    Row ids are {seriesKey}-{key}, from one key set per series (§4.1)."""
+    c, labelled, multi = p.c, _labelled(p), len(p.series) > 1
+    names = ['Label'] * labelled + ['Series'] * multi + [_x_head(p), 'Y']
+    head = ''.join(f'<th scope="col">{xml_text(n)}</th>' for n in names)
+    body = []
+    for s in p.series:
+        mine = [pt for t, pt in p.points if t is s]
+        for rk, pt in zip(keys(pt.k for pt in mine), mine):
+            cells = f'<td>{xml_text(pt.label)}</td>' * labelled + f'<td>{xml_text(s.name)}</td>' * multi
+            body.append(f'<tr id="{c.id}-r-{s.key}-{rk}">{cells}<th scope="row">{xml_text(p.x.heading(pt.x))}</th>'
+                        f'<td>{xml_text(p.fmt(pt.v))}</td></tr>')
+    return _table(c, head, body)
+
+
+def _table(c: Chart, head: str, body: list[str]) -> str:
+    return (f'<table class="hp-table" id="{c.id}-table"><caption>{xml_text(c.title)}</caption>'
+            f'<thead><tr>{head}</tr></thead><tbody>{"".join(body)}</tbody></table>')
+
+
+TABLE_WRITERS = {'flat': table_flat, 'point': table_point}
+
+
+# ---- The chart ----------------------------------------------------------------
+
+def render(c: Chart) -> tuple[str, str]:
+    """One frame of chart c: (svg, table)."""
+    p = plan(c)
+    return _svg(p), TABLE_WRITERS['point' if p.mode == 'xy' else 'flat'](p)
+
+
+def _svg(p: Plan) -> str:
+    c, x, y = p.c, p.x, p.y
+    L, T, R, B = p.left, p.top, p.right, p.bottom
+    W, H = c.width, c.height
+    i = c.id  # checked in plan(): safe in attributes and url(#...)
     a = [f'<svg xmlns="http://www.w3.org/2000/svg" id="{i}" class="hp{" hp-anim" if c.animate else ""}"',
          f' viewBox="0 0 {number(W)} {number(H)}" width="{number(W)}" height="{number(H)}"',
          f' role="img" aria-labelledby="{i}-title" aria-describedby="{i}-desc" tabindex="0"',
-         # spec §4.2: the scales actually used to draw this frame. The time
-         # domain is written exactly, never rounded: the client compares it
-         # between frames to tell a moved window from changed values.
+         # spec §4.2: the scales actually used to draw this frame.
          f' data-hp="1" data-hp-plot="{num(L)} {num(T)} {num(R)} {num(B)}"']
-    if band:
-        a.append(' data-hp-x="band"')
-    elif domain:
-        a.append(f' data-hp-x="time {epoch_ms(domain[0])} {epoch_ms(domain[1])}"')
-    a.append(f' data-hp-y="linear {number(y0)} {number(y1)}" font-family="{FONT}" font-size="12">')
+    if x:
+        a.append(f' data-hp-x="{x.attr()}"')
+    a.append(f' data-hp-y="{y.attr()}" font-family="{FONT}" font-size="12">')
     out = [''.join(a),
            # spec §3.3: <title> and <desc> are the first two children.
            f'<title id="{i}-title">{xml_text(c.title)}</title>',
-           f'<desc id="{i}-desc">{xml_text(_describe(c, names, band, domain, rows, y0, y1))}</desc>',
+           f'<desc id="{i}-desc">{xml_text(_describe(p))}</desc>',
            # The clip is padded a little, so strokes and end dots on the
            # plot's edge are not cut. The plot above is the unpadded area.
            f'<defs><clipPath id="{i}-clip"><rect x="{num(L - 6)}" y="{num(T - 6)}" '
            f'width="{num(R - L + 12)}" height="{num(B - T + 12)}"/></clipPath></defs>']
 
-    if legend:
+    if len(p.series) > 1:
         out.append('<g class="hp-legend" aria-hidden="true">')
         lx = 0.0
-        for s, n in zip(slots, names):
-            out.append(f'<g class="hp-legend-item"><rect class="hp-key hp-s{s}" x="{num(lx)}" y="4" width="10" '
-                       f'height="10" rx="2" fill="currentColor"/><text class="hp-legend-label" x="{num(lx + 16)}" '
-                       f'y="9" dy="0.32em" fill="currentColor" fill-opacity="0.7">{xml_text(n)}</text></g>')
-            lx += 16 + len(n) * 6.5 + 14
+        for s in p.series:
+            key = (f'<circle class="hp-key hp-s{s.slot}" cx="{num(lx + 5)}" cy="9" r="4" fill="currentColor"/>'
+                   if s.kind == 'dot' else
+                   f'<rect class="hp-key hp-s{s.slot}" x="{num(lx)}" y="4" width="10" height="10" rx="2" '
+                   'fill="currentColor"/>')
+            out.append(f'<g class="hp-legend-item">{key}<text class="hp-legend-label" x="{num(lx + 16)}" '
+                       f'y="9" dy="0.32em" fill="currentColor" fill-opacity="0.7">{xml_text(s.name)}</text></g>')
+            lx += 16 + len(s.name) * 6.5 + 14
         out.append('</g>')
 
     out.append('<g class="hp-grid" aria-hidden="true" stroke="currentColor" stroke-opacity="0.12">')
-    out += [f'<line x1="{num(L)}" x2="{num(R)}" y1="{num(y(v))}" y2="{num(y(v))}"/>' for v in yticks if v != y0]
+    out += [f'<line x1="{num(L)}" x2="{num(R)}" y1="{num(y.py(v))}" y2="{num(y.py(v))}"/>' for v in y.ticks if v != y.y0]
     out.append('</g>')
-    if band:  # spec §3.3: the band highlight sits under the bars, hidden
-        out.append(f'<rect class="hp-band-hl" visibility="hidden" x="{num(L)}" y="{num(T)}" width="{num(bw)}" '
+    if p.mode == 'band':  # spec §3.3: the band highlight sits under the bars, hidden
+        out.append(f'<rect class="hp-band-hl" visibility="hidden" x="{num(L)}" y="{num(T)}" width="{num(x.bw)}" '
                    f'height="{num(B - T)}" fill="currentColor" fill-opacity="0.06"/>')
 
     # The marks: one group per series, its id from the series key (§4.1).
-    # No transform attributes in here: the client slides these with CSS.
     out.append(f'<g class="hp-marks" clip-path="url(#{i}-clip)">')
-    ends = []  # the newest point of each line, for its end dot
-    for j, (m, n, sk, s) in enumerate(zip(c.marks, names, skeys, slots)):
-        out.append(f'<g id="{i}-s-{sk}" class="hp-series hp-s{s}" data-hp-series="{xml_attr(n)}">')
-        if band:
-            out += _bars(i, j, len(c.marks), m, n, sk, cats, xs, bw, y, y0, y1, fmt)
-        else:
-            d, end = _line_path(m, x, y, domain)
-            out.append(f'<path class="hp-line" d="{d}" fill="none" stroke="currentColor" stroke-width="2" '
-                       'stroke-linejoin="round" stroke-linecap="round"/>')
-            if end:
-                ends.append((s, end))
+    for s in p.series:
+        out.append(f'<g id="{i}-s-{s.key}" class="hp-series hp-s{s.slot}" data-hp-series="{xml_attr(s.name)}">')
+        out += DRAWERS[s.kind](p, s)
         out.append('</g>')
     out.append('</g>')
 
@@ -288,118 +996,53 @@ def render(c: Chart) -> tuple[str, str]:
                f'x2="{num(R)}" y1="{num(B + 0.5)}" y2="{num(B + 0.5)}" stroke="currentColor" stroke-opacity="0.3"/>')
     tick = ('<text class="hp-tick" x="{}" y="' + num(H - 6) + '" text-anchor="middle" fill="currentColor" '
             'fill-opacity="0.7">{}</text>')
-    if band:
-        every = max(1, math.ceil(len(cats) * 60 / (R - L)))  # thin crowded labels
-        out += [tick.format(num(cx), xml_text(cat)) for n, (cat, cx) in enumerate(zip(cats, xs)) if n % every == 0]
-    elif domain:
-        out += [tick.format(num(x(t)), xml_text(label)) for t, label in _time_ticks(domain, R - L, c.tz)]
+    if x:
+        out += [tick.format(num(tx), xml_text(label)) for tx, label in x.ticks()]
     out.append('</g><g class="hp-axis hp-axis-y" aria-hidden="true">')
-    out += [f'<text class="hp-tick" x="{num(L - 8)}" y="{num(y(v))}" dy="0.32em" text-anchor="end" '
-            f'fill="currentColor" fill-opacity="0.7">{label}</text>' for v, label in zip(yticks, ylabels)]
+    out += [f'<text class="hp-tick" x="{num(L - 8)}" y="{num(y.py(v))}" dy="0.32em" text-anchor="end" '
+            f'fill="currentColor" fill-opacity="0.7">{label}</text>' for v, label in zip(y.ticks, y.labels)]
     out.append('</g>')
 
+    rules = [r for r in p.rules if (v := finite(r.y)) is not None and y.inside(v)]
+    if rules:
+        out.append('<g class="hp-rules" aria-hidden="true">')
+        for r in rules:
+            out += DRAWERS['rule'](p, r)
+        out.append('</g>')
+
+    # Direct labels: end dots on lines and areas, then dot labels beside
+    # their points (to the right; this renderer does not avoid overlaps).
     out.append('<g class="hp-labels" aria-hidden="true">')
-    out += [f'<circle class="hp-end hp-s{s}" cx="{num(px)}" cy="{num(py)}" r="4" fill="currentColor" '
-            'stroke="#fff" stroke-width="2"/>' for s, (px, py) in ends]
-    if not c.marks:
+    for s in p.series:
+        if s.kind in ('line', 'area') and (end := end_dot(p, s)):
+            out.append(f'<circle class="hp-end hp-s{s.slot}" cx="{num(end[0])}" cy="{num(end[1])}" r="4" '
+                       'fill="currentColor" stroke="#fff" stroke-width="2"/>')
+    for pt in (pt for s in p.series if s.kind == 'dot' for pt in s.plotted()):
+        if pt.label and _in_plot(p, pt.px, py := p.y.py(pt.hi)):
+            out.append(f'<text class="hp-label hp-dot-label" x="{num(pt.px + 7)}" y="{num(py)}" dy="0.32em" '
+                       f'text-anchor="start" fill="currentColor" fill-opacity="0.7">{xml_text(pt.label)}</text>')
+    if not p.series:
         out.append(f'<text class="hp-label hp-empty" x="{num((L + R) / 2)}" y="{num((T + B) / 2)}" dy="0.32em" '
                    'text-anchor="middle" fill="currentColor" fill-opacity="0.7">No data</text>')
     out.append('</g>')
 
-    # The hover group (§3.3): the crosshair in mode x, and the payload.
-    # tips_json escapes <, > and &, so the JSON can never close the element.
+    # The hover group (§3.3): the crosshair outside mode band, and the
+    # payload. tips_json escapes <, > and &, so the JSON can never close
+    # the element.
     out.append('<g class="hp-hover" aria-hidden="true">')
-    if not band:
+    if p.mode != 'band':
         out.append(f'<line class="hp-crosshair" visibility="hidden" x1="{num(L)}" x2="{num(L)}" y1="{num(T)}" '
                    f'y2="{num(B)}" stroke="currentColor" stroke-opacity="0.4"/>')
-    out.append(f'<metadata class="hp-tips">{tips_json(tips)}</metadata></g></svg>')
-
-    return ''.join(out), _table(c, names, rows, band, fmt)
-
-
-def _first_values(xs: Sequence, ys: Sequence) -> dict:
-    """{x: y} for one series, keeping the first value of a repeated x."""
-    out: dict = {}
-    for k, v in zip(xs, ys):
-        out.setdefault(k, finite(v))
-    return out
+    out.append(f'<metadata class="hp-tips">{tips_json(TIPS_WRITERS[p.mode](p))}</metadata></g></svg>')
+    return ''.join(out)
 
 
-def _line_path(m: Mark, x, y, domain) -> tuple[str, Optional[tuple[float, float]]]:
-    """The path of one line, broken at missing values, and its newest point
-    inside the domain. Points outside the domain (the overscan point before
-    a sliding window, spec §4.4) are drawn and then clipped."""
-    d, pen, end = [], 'M', None
-    for t, v in sorted(zip(m.xs, m.ys), key=lambda p: p[0]):
-        v = finite(v)
-        if v is None:
-            pen = 'M'  # a gap
-            continue
-        px, py = x(t), y(v)
-        d.append(f'{pen}{num(px)},{num(py)}')
-        pen = 'L'
-        if domain[0] <= t <= domain[1]:
-            end = (px, py)
-    return ''.join(d), end
-
-
-def _bars(cid, j, k, m, name, sk, cats, centres, bw, y, y0, y1, fmt) -> list[str]:
-    """Series j of k in a grouped bar chart: one path per present value,
-    with the id {chart}-b-{seriesKey}-{catKey} (§4.1) and a native <title>
-    tooltip that works without script (§3.7)."""
-    ckeys = dict(zip(cats, keys(cats)))
-    vals = _first_values(m.xs, m.ys)
-    gap = 2
-    w = max(1.0, min(28.0, (bw * 0.8 - gap * (k - 1)) / k))
-    base = y(min(max(0.0, y0), y1))  # bars grow from zero, or the domain's edge
-    out = []
-    for cat, cx in zip(cats, centres):
-        v = vals.get(cat)
-        if v is None:
-            continue  # a missing value has no bar
-        bx = cx - (k * w + (k - 1) * gap) / 2 + j * (w + gap)
-        top = y(min(max(v, y0), y1))
-        out.append(f'<path id="{cid}-b-{sk}-{ckeys[cat]}" class="hp-bar" '
-                   f'd="M{num(bx)},{num(base)}V{num(top)}H{num(bx + w)}V{num(base)}Z" fill="currentColor">'
-                   f'<title>{xml_text(f"{name} · {cat}: {fmt(v)}")}</title></path>')
-    return out
-
-
-def _time_ticks(domain, width: float, tz: tzinfo) -> list[tuple[datetime, str]]:
-    """Ticks on round times, about 70 px apart, with labels in tz."""
-    s0, s1 = domain[0].timestamp(), domain[1].timestamp()
-    step = next((s for s in _TIME_STEPS if (s1 - s0) / s <= max(1.0, width / 70)), 86400)
-    label = '%b %d' if step >= 86400 else '%H:%M' if step >= 60 else '%H:%M:%S'
-    ticks = []
-    for s in range(math.ceil(s0 / step) * step, math.floor(s1) + 1, step):
-        t = datetime.fromtimestamp(s, timezone.utc)
-        ticks.append((t, t.astimezone(tz).strftime(label)))
-    return ticks
-
-
-def _describe(c: Chart, names, band, domain, rows, y0, y1) -> str:
+def _describe(p: Plan) -> str:
     """The chart's <desc>: its type, series and the range of each axis (§3.3)."""
-    if not c.marks:
+    if not p.series:
         return 'Empty chart.'
-    kind = 'Bar chart' if band else 'Line chart'
-    yrange = f'Y axis {number(round(y0, 9))} to {number(round(y1, 9))}{c.unit}.'
-    if band:
-        xrange = f'{len(rows)} categories from {rows[0][0]} to {rows[-1][0]}.' if rows else 'No categories.'
-    else:
-        f = c.heading
-        xrange = f'Time from {domain[0].astimezone(c.tz).strftime(f)} to {domain[1].astimezone(c.tz).strftime(f)}.'
-    return f'{kind} of {", ".join(names)}. {xrange} {yrange}'
-
-
-def _table(c: Chart, names, rows, band, fmt) -> str:
-    """The table equivalent (§3.8): one row per hover row, in the same order
-    and with the same formatted values, and the ids of §4.1. A band row
-    shares its key with the category's bars."""
-    first = c.x_label or ('Category' if band else 'Time')
-    head = ''.join(f'<th scope="col">{xml_text(n)}</th>' for n in [first, *names])
-    body = []
-    for rk, (t, _, vals) in zip(keys(k for _, k, _ in rows), rows):
-        cells = ''.join(MISSING_CELL if v is None else f'<td>{xml_text(fmt(v))}</td>' for v in vals)
-        body.append(f'<tr id="{c.id}-r-{rk}"><th scope="row">{xml_text(t)}</th>{cells}</tr>')
-    return (f'<table class="hp-table" id="{c.id}-table"><caption>{xml_text(c.title)}</caption>'
-            f'<thead><tr>{head}</tr></thead><tbody>{"".join(body)}</tbody></table>')
+    kinds = {s.kind for s in p.series}
+    kind = {'band': 'Bar chart', 'xy': 'Scatter plot'}.get(p.mode)
+    kind = kind or ('Area chart' if 'line' not in kinds and 'area' in kinds else 'Line chart')
+    xrange = p.x.describe() if p.x else 'No x values.'
+    return f'{kind} of {", ".join(s.name for s in p.series)}. {xrange} {p.y.describe(p.c.unit)}'
