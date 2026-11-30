@@ -10,24 +10,24 @@ import (
 // chart".
 func (p *plan) chartType() string {
 	var kinds []string
-	if p.hasBar {
+	if p.has(kindBar) {
 		if p.c.Stack {
 			kinds = append(kinds, "stacked bar")
 		} else {
 			kinds = append(kinds, "bar")
 		}
 	}
-	if p.hasArea {
+	if p.has(kindArea) {
 		if p.c.Stack {
 			kinds = append(kinds, "stacked area")
 		} else {
 			kinds = append(kinds, "area")
 		}
 	}
-	if p.hasLine {
+	if p.has(kindLine) {
 		kinds = append(kinds, "line")
 	}
-	if p.hasDot {
+	if p.has(kindDot) {
 		if len(kinds) == 0 && p.xk != xBand {
 			return "Scatter plot"
 		}
@@ -115,7 +115,7 @@ func (p *plan) describeX() string {
 		}
 		return axisName("X axis", c.X.Label) + " " + strconv.Itoa(n) + " categories from " + p.cats[0] + " to " + p.cats[n-1] + "."
 	case xLinear:
-		d := p.x.lin.Domain
+		d := p.x.lin.Domain()
 		lo, hi := math.Min(d[0], d[1]), math.Max(d[0], d[1])
 		lv, hv := p.xPlain(lo), p.xPlain(hi)
 		if c.X.Format == nil && lv == hv && lo < hi {
@@ -129,7 +129,7 @@ func (p *plan) describeX() string {
 // describeY names the Y range, with its end points written so that they
 // differ when the domain does, and the unit in full.
 func (p *plan) describeY() string {
-	d := p.y.Domain
+	d := p.y.Domain()
 	lo, hi := math.Min(d[0], d[1]), math.Max(d[0], d[1])
 	lv, hv := p.yNumber(lo), p.yNumber(hi)
 	if p.c.Y.Format == nil && lv == hv && lo < hi {

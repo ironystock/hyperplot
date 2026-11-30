@@ -71,10 +71,11 @@ github.com/ironystock/hyperplot   (module root: go.mod and docs only, Go ≥ 1.2
 │                        (-out DIR writes it as static files)
 ├── examples/variants/   a live gallery: chart type × mode, each card beside its code
 │                        (one page file per type; -out DIR writes static files)
-├── examples/recipes/    one Go pattern each: polling-ptag, sse-stream, filters-form,
-│                        select-drilldown, brush-zoom (live); static-page, sizing,
-│                        theming, sparkline-table, standalone-svg (static);
-│                        -now/-utc clocks, -out DIR on three static ones
+├── examples/recipes/    one Go pattern each: polling-ptag, sse-stream, sse-events,
+│                        filters-form, select-drilldown, brush-zoom, errors-noswap
+│                        (live); static-page, sizing, theming, trace-theme,
+│                        sparkline-table, standalone-svg (static);
+│                        -now/-utc clocks, -out DIR on four static ones
 ├── examples/python/,    Level 3 servers in Python and Node, standard library only
 │   examples/node/       (not Go packages; see "Testing standards")
 ├── .github/             CI, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, GOVERNANCE
@@ -103,7 +104,10 @@ documentation is repositioned around the extension: the README, the
 extension's README, `docs/htmx.md` (patterns 5 to 7) and a server guide,
 `docs/implementing-a-server.md`, whose standard-library Python server was
 checked against the `line-time` and `empty` fixtures' assertions and run
-against the extension in Chrome. Built, to fix the two reported bugs (Roadmap items
+against the extension in Chrome. Its SSE variant is served at `/live` (a
+stream element with `hx-plot:autosize`, so the stream connects with
+`hp-w`), and `client/browser/tutorial-stream.browser.mjs` runs both pages
+in Chrome. Built, to fix the two reported bugs (Roadmap items
 1 and 2): the renderer writes `data-hp="1"`, the geometry attributes, row
 keys `k`, table and row ids, and leaves points outside the x domain out of
 the payload and the table; the client slides, snaps, follows and keeps
@@ -127,11 +131,44 @@ budget").
 
 - Package `plot` (the reference server, `plot/`): complete. `chart.go` (API), `build.go`
   (validation, slots, keys, stacking, extents), `layout.go`, `legend.go`,
-  `axes.go`, `curve.go`, `marks_render.go`, `labels.go`, `hover.go` +
+  `axes.go`, `axisscale.go`, `curve.go`, `marks_render.go`, `labels.go`, `hover.go` +
   `tipsjson.go`, `desc.go`, `format.go`, `theme.go`, `table.go`,
   `sparkline.go`, `render.go`. Covered by 15 golden files (plus 6 standalone
   previews), unit and robustness tests, the well-formedness fuzz test,
   `Example*` functions and benchmarks (see "Testing standards").
+  - **Internals that new marks build on** (wave W0 of ADR 0007's plan,
+    `docs/design/new-marks.md` §4.7 in PR #9; no output changed). A mark
+    is viewed through one table, `markTypes` in `build.go`, with one entry
+    per mark type: `markInfo(m)` returns its kind name (which the default
+    id is hashed from, see `defaultIDKey`) and its series (with the name
+    and x the caller set) or its rule, and `viewAs` handles the pointer
+    forms, so a new mark is added in one place. A nil mark or nil pointer
+    is "mark N is nil", and a type with no entry (a caller's struct that
+    embeds a mark, or a new mark nobody listed) is "mark N has unknown
+    mark type T". The kinds of a chart's series are a bitset,
+    `p.kinds`, read through `p.has(kind…)` by the hover mode (`tipMode`),
+    the chart type in the description, the baseline (`baselineY`) and
+    `yDomain`'s zero rule. `rect.hp-band-hl` is written in hover mode
+    `band` (spec.md §3.5), not "when the chart has bars"; today these are
+    the same charts.
+  - The y scale and a linear x scale are an `axisScale` (`axisscale.go`:
+    `Map`, `Invert`, `Ticks`, `Domain`, `Kind`), so another scale kind (a
+    log scale) can take an axis without changing what draws it; `Kind`
+    is the word `data-hp-x` and `data-hp-y` write. `linearAxis` wraps
+    `scale.Linear`, which cannot implement the interface itself because
+    its `Domain` is a field. Time and band x axes keep `scale.Time` and
+    `scale.Band` in `xScale`.
+  - The legend lays out and writes `legendEntry` values (a color slot or
+    a key class, the full label, and a key shape: swatch, line or dot)
+    rather than series, so legends of other things (pie slices, ramp
+    steps) can reuse it; `seriesLegend` makes the entries of a chart's
+    series. The two casts of a bar's x to `Categories` (rounding in
+    `computeEdges`, and `writeBars`) are checked, so a bar-like mark on a
+    time or numeric axis is skipped there instead of panicking. The
+    internal `series` has no fields yet for the channels later marks
+    need (size, open and close, box statistics, bin edges, totals):
+    fields nothing reads fail `unused` in `make lint`, so each wave adds
+    the ones it reads.
 - `scale/`: done and tested. `Linear` (Map/Invert/Ticks/TickStep/Nice), `Ticks`,
   `TickStep`, `Time` (Map/Invert/Ticks/TickFormat/TickFormatFor/Format/Formatter/FormatterFor,
   US calendar: Sunday weeks, 12-hour clock), `Band` (Map/MapIndex/Index/Bandwidth/Step), `FormatNumber`,
@@ -225,16 +262,18 @@ budget").
   x, slide without `Animate`), two cards or panels with one id, and a page
   that leaves a mode without a card or a `Gap` with its reason. The index
   is a type × mode matrix linking each check mark to its card.
-  `examples/recipes/` holds ten one-file Go recipes: five live patterns
-  (polling-ptag, sse-stream, filters-form, select-drilldown, brush-zoom,
-  htmx guide patterns 1 to 6) and five static ones (static-page, sizing,
-  theming, sparkline-table, standalone-svg, each with preview SVGs its test
-  keeps current and `make golden` rewrites). `examples/README.md` and
+  `examples/recipes/` holds thirteen one-file Go recipes: seven live
+  patterns (polling-ptag, sse-stream, filters-form, select-drilldown,
+  brush-zoom, htmx guide patterns 1 to 6; sse-events, pattern 2's named
+  SSE events; errors-noswap, the guide's "Errors" section) and six static
+  ones (static-page, sizing, theming, trace-theme, sparkline-table,
+  standalone-svg, each with preview SVGs its test keeps current and `make
+  golden` rewrites). `examples/README.md` and
   `examples/recipes/README.md` index them (`docs/examples_test.go` fails
   when one is missing), and `client/browser/examples.browser.mjs` opens
   every example in Chrome.
 - **Example clocks.** Every Go server that draws times (dashboard,
-  sensors, builds, variants and the nine recipes other than standalone-svg) takes
+  sensors, builds, variants and the twelve recipes other than standalone-svg) takes
   one flag set: `-addr`, `-speed N` (in (0, 1000], default 1), `-now
   TIME` and `-utc`. `-now` takes an RFC 3339 time (`time.RFC3339Nano`)
   and starts the simulated clock there; it is an anchor, not a frozen
@@ -254,14 +293,16 @@ budget").
   value works on every server; they always draw UTC, so they have no
   `--utc`. The help text of each flag is the same in every Go server. The gallery, standalone-svg and basic have
   no clock.
-- **Recipe exports.** static-page, theming and sparkline-table take
-  `-out DIR` like the gallery: the page template uses relative asset URLs
-  (`static/…`, which the server resolves to `/static/…`), the export
-  writes the policy as a `<meta>` CSP without `frame-ancestors`, and
-  theming writes one page per scheme and palette (`index.html`,
-  `light.html`, `dark.html`, `brand.html`, `brand-light.html`,
-  `brand-dark.html`) whose links name each other's files, where the
-  server links with `?theme=` and `?palette=`. The snapshot pages drop
+- **Recipe exports.** static-page, theming, trace-theme and
+  sparkline-table take `-out DIR` like the gallery: the page template uses
+  relative asset URLs (`static/…`, which the server resolves to
+  `/static/…`), the export writes the policy as a `<meta>` CSP without
+  `frame-ancestors`, theming writes one page per scheme and palette
+  (`index.html`, `light.html`, `dark.html`, `brand.html`,
+  `brand-light.html`, `brand-dark.html`) and trace-theme one per scheme
+  (`index.html`, `light.html`, `dark.html`); the exported pages' links name
+  each other's files, where the server links with `?theme=` (and theming
+  also `?palette=`). The snapshot pages drop
   "Reload for the next minute". With `-now` and `-utc` an export is the
   same bytes on every run, which each recipe's `TestExport` checks.
   variants' `-out` works the same way and writes every page once per
@@ -417,7 +458,7 @@ the Go renderer's exact output, which meets Level 3.
   <g class="hp-legend" aria-hidden="true">…</g>               (when shown)
   <text class="hp-axis-label hp-ylabel" …>…</text>           (Y.Label)
   <g class="hp-grid" aria-hidden="true"><line …/>…</g>
-  <rect class="hp-band-hl" visibility="hidden" …/>            (charts with bars: hover band highlight)
+  <rect class="hp-band-hl" visibility="hidden" …/>            (hover mode band, i.e. charts with bars: hover band highlight)
   <g class="hp-marks" clip-path="url(#{ID}-clip)">
     <g id="{ID}-s-{key}" class="hp-series hp-s{slot}" data-hp-series="{name}">
       <path class="hp-area" …/> <path class="hp-line" …/> <path class="hp-bar" id="{ID}-b-{key}-{catkey}" …><title>…</title></path>
@@ -719,6 +760,43 @@ good; slots 2 and 8 sit near serious and critical). A page's own dark-mode
 status colors must not reuse a series token either. `TestStatusColorsDifferFromSeries`
 fails if any other series token equals a status color.
 
+**Measured floors** (`plot/cvd_test.go`, 2026-11-29). The palettes were
+validated outside the test suite; the color-vision helper measures them,
+and every later color claim (pie slices, ramps, diverging levels) is
+checked with it. It simulates protanopia, deuteranopia and tritanopia
+with the severity-1.0 matrices of Machado, Oliveira and Fernandes (2009),
+applied to linear sRGB and clamped, takes CIEDE2000 differences in CIELAB
+(D65; checked against all 34 pairs of Sharma, Wu and Dalal's test data),
+and WCAG contrast. The floors below are the smallest ΔE00 of the
+validated adjacent pairs (slots 1–2 to 7–8) and the smallest contrast of
+a slot against its surface, exactly as `paletteFloors` records them:
+each measured minimum rounded down, ΔE00 to 0.1 and contrast to 0.01
+(the test's `-v` log has the measurements to four decimals):
+
+| palette | normal | protanopia | deuteranopia | tritanopia | contrast |
+|---|---|---|---|---|---|
+| default light | 41.3 | 19.3 | 23.4 | 8.1 (slots 4–5) | 2.05:1 (slot 4) |
+| default dark | 35.3 | 19.5 | 20.4 | 11.9 (slots 4–5) | 4.74:1 (slot 5) |
+| Trace light | 46.8 | 33.7 | 20.4 | 24.0 | 3.06:1 |
+| Trace dark | 48.6 | 30.0 | 18.1 | 20.3 | 3.09:1 |
+
+`TestPaletteFloors` fails when a palette drops below its row, and
+`cvdFloorDeltaE` (8.1) and `seriesContrastFloor` (2.05) are the lowest
+of them, the bar new adjacencies and new colors must clear. The ΔE00
+floors hold for these exact constants (the sRGB-to-XYZ matrix, the D65
+white and the clamp to [0, 1]), not only for the palettes: default
+light under normal vision measures 41.3011, 0.001 above its floor, and
+the tritanopia floor's pair (`#f2a600`, `#ee7fac`) measures 8.17
+clamped but 8.56 unclamped, because the simulation pushes `#f2a600`'s
+red past 1. A change to those constants re-measures every floor in the
+same change; it is not a palette regression.
+Two findings: default light slots 2 to 5 are below WCAG 1.4.11's 3:1
+against white (2.88, 2.54, 2.05, 2.54), so "3:1 against the surface"
+holds for the dark default and both Trace palettes only; and pairs the
+palette does not validate can be far closer (default dark slots 2 and 4
+under deuteranopia: 3.6), which is why marks that put more than three
+colors side by side label them.
+
 ### Trace theme (TraceTheme)
 
 `TraceTheme()` is hyperplot's own branded palette: a phosphor trace on an
@@ -726,7 +804,8 @@ oscilloscope's dark glass, the "Trace" identity in [docs/brand/](brand/README.md
 It is **opt-in**. `DefaultTheme()` and `Stylesheet()` are unchanged, so goldens,
 conformance fixtures and `client/hx-plot.css` are unaffected. Pages use it by
 serving `TraceTheme().CSS()` in place of `Stylesheet()`; standalone SVG uses it
-by setting `Chart.Theme`.
+by setting `Chart.Theme`. [examples/recipes/trace-theme](../examples/recipes/trace-theme/)
+shows the opt-in on a page and in standalone files.
 
 | token | light (paper) | dark (glass) |
 |---|---|---|
@@ -749,9 +828,10 @@ Rules:
   `#fae431`. On paper it is `#a88d00`, because the phosphor is 1.2:1 on paper.
 - **No series is red.** Red (`#db0018`, the vibehyper Signal red) belongs only
   to the spot in the mark.
-- It was validated with the same method as the default: 3:1 against the
-  surface, and adjacent slots distinguishable under the three color-vision
-  simulations. Dark slot 1 is lighter than the usual lightness band, on
+- It was validated with the same method as the default: a target of 3:1
+  against the surface, which Trace meets in every slot of both modes (the
+  light default does not; see "Measured floors"), and adjacent slots
+  distinguishable under the three color-vision simulations. Dark slot 1 is lighter than the usual lightness band, on
   purpose, so the trace leads.
 - `TestTraceTheme` checks contrast, that no series is red or a status color,
   that every value survives `CSS()`, and slot 1.
@@ -974,8 +1054,15 @@ facts verified against four.htmx.org:
   `htmx_config_request`.
 - `hx-sse` extension: `<div hx-sse:connect="/stream" hx-swap="innerMorph">`. Each
   unnamed `data:` message is swapped into the element. Named events (`event: foo`)
-  dispatch DOM events. `id:` and `Last-Event-ID` handle replay, and `retry:` sets
-  the reconnect delay. Multi-line data uses repeated `data:` lines.
+  dispatch DOM events (`htmx.trigger` on the stream element, with the name
+  verbatim, bubbling; a named event is never swapped). An `hx-trigger`
+  `from:` selector is resolved once, so listen `from:body` when the stream
+  element is replaced (the sse-events recipe). `id:` and `Last-Event-ID` handle replay, and `retry:` sets
+  the reconnect delay. A new stream (not a reconnect) has no `Last-Event-ID`,
+  so a listener that must not miss a change also fetches on
+  `htmx:sse:after:connection from:body`, which `hx-sse` fires, bubbling, on the
+  stream element each time a stream opens (`hx-sse.js`, both on the first
+  response and after a reconnect). Multi-line data uses repeated `data:` lines.
   CDN: `https://cdn.jsdelivr.net/npm/htmx.org@4.0.2/dist/ext/hx-sse.min.js`.
 - `hx-ptag` extension: the server sends `HX-PTag: "v42"`, the client echoes it as
   the `HX-PTag` request header, and the server replies `304` when unchanged, which
@@ -1732,6 +1819,17 @@ Python.
 - CI runs every benchmark once (`-benchtime 1x`), so a broken benchmark fails CI.
 - `Example*` functions for godoc (`ExampleChart_Render`, `ExampleSparkline`, the
   `hx` examples).
+- **Color vision** (`plot/cvd_test.go`): `cvdSims` (normal vision and the
+  Machado 2009 dichromacy matrices), `deltaE2000`, `cvdDeltaE` and, from
+  `robustness_test.go`, `contrastRatio`. `TestCVDMatrices` is a coarse
+  guard on the matrices' transcription (each row sums to 1, which a swap
+  within a row passes; the values were checked by hand against the
+  source), `TestDeltaE2000` checks the
+  formula against Sharma, Wu and Dalal's 34 pairs, and `TestPaletteFloors`
+  measures every palette against `paletteFloors` and logs the full table
+  (`go test ./plot -run PaletteFloors -v`); see "Measured floors" under
+  the default theme tokens. Tests of new colors compare with
+  `cvdFloorDeltaE` and `seriesContrastFloor`.
 - Benchmarks: render 1 line × 1,000 points, 8 series × 200 points, and 50 bars.
   Target well under 1 ms for typical charts (up to a few hundred points),
   which they meet. Measured on a Ryzen 5 5600X, across runs and machine load:
@@ -1761,10 +1859,11 @@ Python.
   `make conformance` (in `make test`, `make check` and a CI job) runs the
   checker on what those tests never read: the files the Python and Node
   fixture renderers write (`hpcheck fixtures --out DIR --require
-  line-time,empty,bars-band,escaping,collisions`), the gallery's and the
-  variants' `-out` exports (`hpcheck file`, every chart kind against the
-  universal rules), and the dashboard, variants, Python and Node servers
-  through their configs (`spec/hpcheck/targets/` and each `hpcheck.json`)
+  line-time,empty,bars-band,escaping,collisions,scatter-xy`), the
+  gallery's and the variants' `-out` exports (`hpcheck file`, every chart
+  kind against the universal rules), and the dashboard, variants, Python
+  and Node servers through their configs (`spec/hpcheck/targets/` and
+  each `hpcheck.json`)
   (`hpcheck server --spawn`). `docs/wiring_test.go` fails if a directory
   of examples or tools has Python or Node tests, a fixture renderer or a
   checker config that `make test`, `make check` or CI does not run. It
@@ -1836,6 +1935,32 @@ Python.
   `dashboard-a11y.browser.mjs` runs the dashboard at `-speed 60`: a
   focused window link keeps its window (its id) as windows slide, and the
   page reflows at 320 CSS px without sideways scrolling.
+  `tutorial-stream.browser.mjs` builds the server guide's Python from its
+  Markdown (Appendix B as `hp_wire.py`, the five `server.py` parts,
+  `static/` from `node_modules` and `client/`), runs the guide's Handler
+  on a free port through a small runner, and serves its pages under the
+  strict policy. On `/live` the stream connects once with `hp-w`, the
+  first frame is drawn at that width, and a moved window morphs into the
+  same chart, which slides and keeps its focus and open `<details>`, with
+  no polls and no errors. On `/` the load poll draws at `hp-w`.
+  `recipe-sse-events.browser.mjs` runs the sse-events recipe at `-speed
+  10`: every named `alert` event, bubbling from the connected stream
+  element, and every stream opening (`htmx:sse:after:connection`)
+  triggers a GET from the alerts panel (`HX-Source` `div#alerts`) and no
+  frame does; the panel's newest row is the crossing the event named, and
+  its summary is what `GET /alerts` answers; after a resize replaces the
+  stream element (the test holds the new stream back 7 s, so the queue
+  crosses the limit while no stream is open), the new connection's GET
+  shows that crossing, and alerts from the new stream still trigger the
+  GET (`from:body`).
+  `recipe-errors-noswap.browser.mjs` runs the errors-noswap recipe at
+  `-speed 30`: a 503 and a 500 keep the frame and the status line says
+  why, polls inside a `Retry-After` wait are skipped (the next 503 comes
+  at least the 5 s `Retry-After` after the first; in practice 6 s, the
+  first 2 s poll after the wait), a timeout and a 204 keep the frame, the
+  server logs the timed-out client leaving, and a stopped server keeps the
+  frame. It fails on a page error or a CSP violation, but not on console
+  errors, since Chrome logs every 5xx.
   `examples.browser.mjs` opens every example in one Chrome, one at a time:
   `harness.buildGo` builds all the Go examples with one `go build`, and
   `harness.startServer` runs each (or the Python and Node servers, with
@@ -1917,8 +2042,11 @@ Python.
   servers (see "Example servers in other languages" above and Roadmap,
   "Rev 2: open", item 2). The server guide's Python
   (`docs/implementing-a-server.md`) was run through the assertions of
-  `line-time` and `empty` and against the extension in Chrome by hand;
-  `docs/wire_test.go` runs its helpers on edge cases.
+  `line-time` and `empty`; `docs/wire_test.go` runs its helpers on edge
+  cases and checks `/live` and the first `/stream` message (`retry:`
+  riding on data, a frame at `hp-w`), and
+  `client/browser/tutorial-stream.browser.mjs` runs its pages against the
+  extension in Chrome.
 - **Client size (rev 2)**: `npm run size` in `client/` (see "Size budget").
 
 ## Conventions
@@ -2044,8 +2172,8 @@ open" below.
    **Docs done**: the README and `client/README.md` lead with the
    extension; `docs/htmx.md` has the new names and patterns 5 to 7; and
    `docs/implementing-a-server.md` builds a Level 3 server in
-   standard-library Python (one live line chart: polling with ptag, SSE,
-   select, brush-to-zoom with `HX-Push-Url`, the from/to form and live
+   standard-library Python (one live line chart: polling with ptag, SSE
+   on a page of its own at `/live`, select, brush-to-zoom with `HX-Push-Url`, the from/to form and live
    regions). The guide's Python is run by `docs/wire_test.go`
    (lone surrogates in names, out-of-range brushes and select keys, and
    every server brush case of `params.json` through the Appendix B
@@ -2072,17 +2200,26 @@ open" below.
    example is a Level 3 server on the standard library (lines, grouped
    bars, SSE, select, brush) using a verbatim copy of spec.md Appendix B,
    which its tests compare with the spec; `examples/node/` is the same
-   server on Node's built-ins. The checker is its own tool,
+   server on Node's built-ins. Their renderers (`render.py`,
+   `render.mjs`) are one pipeline in two languages, with the same seven
+   stages under the same names: x mappers (time, linear, band), y mappers
+   (linear), the mark list with one drawer per kind (line, area, bar, dot,
+   rule), the mode chooser of spec §3.5 with one tips writer per mode,
+   table writers (flat and point), the key-set helper of spec §4.1, and
+   stacking (bars by category, positive and negative apart; areas on
+   earlier areas by x). They draw lines, areas, bars, dots and horizontal
+   rules on a time, linear or band x axis, grouped or stacked, and mixed
+   marks on one kind of x. The checker is its own tool,
    `spec/hpcheck/` (one standard-library Python file), rather than a
    script in the example's directory: it runs every fixture's
    `checks.json` and the universal checks of `checkSpec` on any renderer's
    output, and checks a running server over HTTP. Both examples' fixture
-   output passes `line-time`, `empty`, `bars-band`, `escaping` and
-   `collisions`, and both servers, like the dashboard, pass the server
-   checks (`make conformance`, also a CI job that has not run on GitHub
-   yet). Left out: neither renderer draws `scatter-xy` (dots on a linear
-   axis), so the checker skips it for them. ADR 0005's confirmation names
-   this item.
+   output passes every fixture: `line-time`, `empty`, `bars-band`,
+   `escaping`, `collisions` and `scatter-xy` (required since the
+   pipelines, wave W1 of ADR 0007's plan, drew dots on a linear axis), and
+   both servers, like the dashboard, pass the server checks (`make
+   conformance`, also a CI job that has not run on GitHub yet). ADR 0005's
+   confirmation names this item.
 3. **Stable right margin.** Reserve half the widest x tick label on time
    and linear axes whether or not a tick sits at the plot's end, so the
    plot width stops changing as ticks move (spec.md §4.4 SHOULD). Today the
@@ -2143,9 +2280,32 @@ open" below.
 
 **Charts**
 
+- **New chart types**: [ADR 0007](adr/0007-new-chart-types.md)
+  and [design/new-marks.md](design/new-marks.md) design the chart types
+  requested on 2026-11-29 and the wider scope the design brief added
+  (several in the list below among them; the maintainer is asked to
+  confirm the scope), and the waves W0 to W15 that build them; each wave
+  amends this document with its code. **W0 is done**: the Go internals of the plan's §4.7 (see "Status
+  of existing code", under package `plot`), with no change to any
+  golden, conformance reference or fuzz corpus output, and the
+  color-vision helper with the palettes' measured floors (see "Measured
+  floors"). Left to the waves that read them: the series' channel
+  fields, and `scale.Log` behind `axisScale` (W12). Measured for W5: the
+  pair a pie adds, slots 8 and 1, falls to ΔE00 6.2 in Trace light under
+  protanopia, below `cvdFloorDeltaE`. Left for W3 (candles on time or
+  linear x) and W14 (bins): the bar rounding in `computeEdges` and
+  `writeBars` skip a series whose x is not `Categories` without a sound
+  (`TestBarOnNonCategoryX`), so those waves give their marks their own
+  rounding and writer, or a validation error, and the skip never ships.
+- The focus ring under `TraceTheme()` on paper is gold: `Theme.CSS()`
+  writes `.hp:focus-visible { outline: 2px solid var(--hp-series-1) }`,
+  and slot 1 is `#a88d00` in light, while [docs/brand](brand/README.md)
+  says focus on light grounds uses ink, not gold. Found by the trace-theme
+  recipe; to decide between a per-theme focus color and a clarification
+  in the brand doc.
 - Horizontal bars. `Bar` draws vertical columns only.
 - Bars on a time or numeric x axis (histograms, time-bucketed counts).
-  `Bar.X` is `Categories` only today.
+  `Bar.X` is `Categories` only today (W14).
 - A log scale in `scale` and an `Axis` option to use it (for latency
   percentiles and other heavy-tailed data).
 - Small multiples: a helper that lays out one chart per group with shared
@@ -2236,16 +2396,17 @@ open" below.
 
 - Browser coverage is a smoke test. `examples.browser.mjs` opens every
   example but `basic` (fixed port) and checks one update or gesture each;
-  only the dashboard has gesture-by-gesture browser tests. The sensors'
-  select and brush, the builds' brush and filters, and the Python and
-  Node gestures are tested over HTTP only.
+  only the dashboard has gesture-by-gesture browser tests, and only the
+  sse-events and errors-noswap recipes have browser tests of their own.
+  The sensors' select and brush, the builds' brush and filters, and the
+  Python and Node gestures are tested over HTTP only.
 - The recipes are longer than one pattern needs: the live recipes'
-  `main.go` files run 273 to 435 lines and the static ones 153 to 388,
+  `main.go` files run 273 to 502 lines and the static ones 153 to 398,
   mostly the deliberately repeated server setup (now with the clock
   flags' two functions) and the comments at each htmx attribute.
 - The recipes' clock is real time by default, so `examples.browser.mjs`
-  starts them without `-speed`; polling-ptag waits up to 25 s for its
-  data to move.
+  starts them without `-speed`; polling-ptag and errors-noswap wait up to
+  25 s for their data to move.
 - variants: the brush cards send no `HX-Push-Url` (spec §5.3 SHOULD), so
   a zoom is not page state; on a page of many cards the URL would have to
   carry the card, the range and the theme. hpcheck warns, once per brush
@@ -2268,8 +2429,33 @@ open" below.
   there are no `304`s. Each SSE frame carries the chart's table (about
   20 KB a second), and the export is about 8 MB (each page in six
   schemes and palettes).
-- The Python and Node renderers draw no dots on a linear x axis, so the
-  checker skips the `scatter-xy` fixture for them.
+- The Python and Node renderers draw areas, rules and stacking, but no
+  fixture pins them, and neither the conformance README's `input.json`
+  table nor ADR 0007's vocabulary table (new-marks.md §4.10) names their
+  fields. Both example fixture readers take the same extra set:
+  `type: "area"` with `base`, `type: "rule"` with `y` and `label`, a
+  chart's `stack`, and `x.domain`. Go's conformance runner reads
+  `x.domain` but not the other three, so the first fixture that uses them
+  adds them to the README table and to Go's runner. Unit tests in each
+  example cover them.
+- The two example renderers agree with Go on data: values beyond ±1e300
+  are missing, a category twice in one bar series is an error, every
+  value of a series at one x is listed (joined by ", "), an area's base
+  is ignored when stacking, an automatic linear x domain is widened to
+  whole tick steps, and an unnamed series (no name, or `""`) is "Series
+  N". They still differ from Go where no fixture looks: the linear x
+  widening uses one tick per 70 px (Go: its own count, about one per 90
+  px), so at some widths the domains differ (0.5 to 7 at width 500: `0 8`
+  in the examples, `0 7` in Go); a bar series with
+  no categories is an error in Go and draws nothing in the examples (an
+  empty poll is data); the table's x column defaults to "Time" or
+  "Category" rather than Go's "X"; negative values use "-" rather than
+  Go's "−" (U+2212); mode `band` has no crosshair line (Go draws a hidden
+  one), nor does Node's mode `xy`; Node writes no `hp-area` path for an
+  area with no run of two points, where Go and Python write one with no
+  outline;
+  and Node places dot labels so they do not overlap, where Python puts
+  each to the right of its point.
 - The Node example's zoom URL (`HX-Push-Url: /?from=…&to=…`) drops the
   `theme` parameter, so reloading a zoomed page returns to the system
   theme.

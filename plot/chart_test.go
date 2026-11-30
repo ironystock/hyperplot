@@ -13,6 +13,10 @@ import (
 	"time"
 )
 
+// embeddedLine is a Mark with no markTypes entry: a caller's struct that
+// embeds a mark satisfies the interface but is not a mark Render draws.
+type embeddedLine struct{ Line }
+
 func TestRenderErrors(t *testing.T) {
 	cats := Categories{"a", "b"}
 	nine := make([]Mark, 9)
@@ -49,6 +53,8 @@ func TestRenderErrors(t *testing.T) {
 		{"bad id", Chart{ID: `x") onload="`}, "ID"},
 		{"nil mark", Chart{Marks: []Mark{nil}}, "mark 0 is nil"},
 		{"nil pointer mark", Chart{Marks: []Mark{(*Line)(nil)}}, "mark 0 is nil"},
+		{"unknown mark type", Chart{Marks: []Mark{Line{}, embeddedLine{}}}, "mark 1 has unknown mark type plot.embeddedLine"},
+		{"nil pointer to unknown type", Chart{Marks: []Mark{(*embeddedLine)(nil)}}, "mark 0 is nil"},
 		{"non-finite domain", Chart{Y: Axis{Domain: [2]float64{0, math.Inf(1)}}}, "Y.Domain"},
 	}
 	for _, tt := range tests {
@@ -421,7 +427,7 @@ func TestYDomain(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if d := p.y.Domain; d[0] != tt.lo || d[1] != tt.hi {
+			if d := p.y.Domain(); d[0] != tt.lo || d[1] != tt.hi {
 				t.Errorf("domain %v, want [%v %v]", d, tt.lo, tt.hi)
 			}
 		})
@@ -695,5 +701,52 @@ func TestDescription(t *testing.T) {
 	custom := &Chart{Description: "Custom."}
 	if b := mustRender(t, custom); !bytes.Contains(b, []byte(">Custom.</desc>")) {
 		t.Error("Description not used")
+	}
+}
+
+// TestMarkInfo checks that every mark type listed here has a markTypes
+// entry, that a pointer is viewed as the mark it points to, and that nil,
+// nil pointers and a type with no entry are reported. The list is by
+// hand, so a new mark type adds its cases here (see marks.go); one that
+// is missing from markTypes fails Render with "unknown mark type".
+func TestMarkInfo(t *testing.T) {
+	x := Floats{1}
+	tests := []struct {
+		m          Mark
+		ok         bool
+		kind, name string
+	}{
+		{Line{Name: "l", X: x}, true, "Line", "l"},
+		{&Line{Name: "l", X: x}, true, "Line", "l"},
+		{(*Line)(nil), false, "", ""},
+		{Area{Name: "a"}, true, "Area", "a"},
+		{&Area{Name: "a"}, true, "Area", "a"},
+		{(*Area)(nil), false, "", ""},
+		{Bar{Name: "b"}, true, "Bar", "b"},
+		{&Bar{Name: "b"}, true, "Bar", "b"},
+		{(*Bar)(nil), false, "", ""},
+		{Dot{Name: "\xff"}, true, "Dot", "\xff"}, // not yet validated
+		{&Dot{Name: "d"}, true, "Dot", "d"},
+		{(*Dot)(nil), false, "", ""},
+		{RuleY{Y: 2, Label: "r"}, true, "RuleY", ""},
+		{&RuleY{Y: 2, Label: "r"}, true, "RuleY", ""},
+		{(*RuleY)(nil), false, "", ""},
+		{nil, false, "", ""},
+		{embeddedLine{Line{Name: "e"}}, false, "", ""},
+	}
+	for i, tt := range tests {
+		v, ok := markInfo(tt.m)
+		if ok != tt.ok || v.kind != tt.kind || v.name() != tt.name {
+			t.Errorf("%d: markInfo(%#v) = %q %q %v, want %q %q %v", i, tt.m, v.kind, v.name(), ok, tt.kind, tt.name, tt.ok)
+		}
+		if tt.kind == "RuleY" && (v.s != nil || v.rule != (RuleY{Y: 2, Label: "r"})) {
+			t.Errorf("%d: rule view %+v", i, v)
+		}
+		if tt.ok && tt.kind != "RuleY" && v.s.kind.String() != tt.kind {
+			t.Errorf("%d: series kind %v, want %s", i, v.s.kind, tt.kind)
+		}
+	}
+	if v, _ := markInfo(Line{X: x}); v.s.x == nil || v.s.x.Len() != 1 {
+		t.Error("the series does not carry the mark's X")
 	}
 }

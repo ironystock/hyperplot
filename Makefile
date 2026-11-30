@@ -53,7 +53,7 @@ nodeex: ## Run the Node example tests (node --test in examples/node).
 # output goes to a scratch directory that is removed afterwards; pwd -W
 # turns it into a path the Windows Python can start a program from.
 HPCHECK   = $(PYTHON) spec/hpcheck/hpcheck.py
-HPREQUIRE = line-time,empty,bars-band,escaping,collisions
+HPREQUIRE = line-time,empty,bars-band,escaping,collisions,scatter-xy
 
 .PHONY: conformance
 conformance: ## Check the Python and Node fixture output, the gallery and variants exports and the dashboard, variants, Python and Node servers with hpcheck.

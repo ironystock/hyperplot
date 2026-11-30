@@ -5,7 +5,9 @@
 //   node examples/node/render-fixtures.mjs OUT
 //
 // writes OUT/<fixture>/chart.svg and table.html (or frame-*.svg for the
-// slide fixture). scatter-xy is skipped: this renderer draws no dots.
+// slide fixture). Every fixture of spec 1 is supported: line-time, empty,
+// bars-band, escaping, collisions, scatter-xy and slide. A fixture with a
+// mark this renderer does not draw is skipped.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -20,13 +22,19 @@ export function chartFromInput(c) {
   return {
     ...c,
     x: c.x?.timeDomain ? { ...c.x, timeDomain: ms(c.x.timeDomain) } : c.x,
-    marks: (c.marks ?? []).map((m) => ({ ...m, x: m.x.times ? { times: ms(m.x.times) } : m.x })),
+    marks: (c.marks ?? []).map((m) => (m.x?.times ? { ...m, x: { ...m.x, times: ms(m.x.times) } } : m)),
   }
 }
 
-/** supported reports whether render() can draw a fixture's chart (lines on time, or bars). */
+/**
+ * supported reports whether render() can draw a fixture's chart: lines,
+ * areas and dots on times, floats or categories, bars on categories, and
+ * rules.
+ */
 export function supported(c) {
-  return (c.marks ?? []).every((m) => (m.type === 'line' && m.x.times) || (m.type === 'bar' && m.x.categories))
+  return (c.marks ?? []).every((m) => m.type === 'rule' ||
+    (['line', 'area', 'dot'].includes(m.type) && Boolean(m.x?.times ?? m.x?.floats ?? m.x?.categories)) ||
+    (m.type === 'bar' && Boolean(m.x?.categories)))
 }
 
 /** renderFixtures writes every supported fixture under out and returns their names. */

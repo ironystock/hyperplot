@@ -85,8 +85,9 @@ func DefaultTheme() Theme {
 // light paper. No slot is red: in the identity, red belongs only to the
 // spot in the mark, and a red series reads as an alarm.
 //
-// Validated like the default theme. Every series color has at least 3:1
-// contrast against its surface, and adjacent slots stay distinguishable
+// Every series color has at least 3:1 contrast against its surface in
+// both modes (the light default theme's slots 2 to 5 do not), and
+// adjacent slots stay distinguishable
 // under protanopia, deuteranopia and tritanopia. One deliberate exception:
 // the dark phosphor is lighter than the usual lightness band, so slot 1
 // leads every chart. As with the default theme, charts that need more

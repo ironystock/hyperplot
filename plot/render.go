@@ -70,7 +70,9 @@ func (p *plan) render() []byte {
 	p.writeLegend(&w)
 	p.writeYLabel(&w)
 	p.writeGrid(&w)
-	if p.hasBar {
+	// The band highlight belongs to hover mode band (spec/spec.md §3.5),
+	// not to bars as such.
+	if p.tipMode() == "band" {
 		w.Void("rect", svg.A("class", "hp-band-hl"), svg.A("visibility", "hidden"),
 			svg.N("x", p.l), svg.N("y", p.t), svg.N("width", p.x.band.Step()), svg.N("height", p.b-p.t),
 			svg.A("fill", "currentColor"), svg.A("fill-opacity", "0.06"))

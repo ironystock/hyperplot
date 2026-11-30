@@ -2,16 +2,13 @@
 
     python3 examples/python/render_fixtures.py OUT [--fixtures spec/conformance]
 
-For every fixture in spec/conformance/ whose chart this renderer can
-draw (lines on a time axis, bars on a band axis, no marks), it reads
-input.json and writes OUT/<fixture>/chart.svg and table.html, or one
-OUT/slide/<frame>.svg per frame. The language-neutral checker then runs each
-fixture's checks.json against them:
+For every fixture in spec/conformance/ (its marks are lines, bars and
+dots, on a time, linear or band axis), it reads input.json and writes
+OUT/<fixture>/chart.svg and table.html, or one OUT/slide/<frame>.svg per
+frame. A fixture whose input it cannot read is skipped, with a note. The
+language-neutral checker then runs each fixture's checks.json against them:
 
-    python3 spec/hpcheck/hpcheck.py fixtures --out OUT --require line-time,empty,bars-band,escaping,collisions
-
-scatter-xy (dots, hover mode "xy") is skipped: the example page has no
-scatter chart, so this renderer does not draw one.
+    python3 spec/hpcheck/hpcheck.py fixtures --out OUT --require line-time,empty,bars-band,escaping,collisions,scatter-xy
 """
 
 from __future__ import annotations
@@ -22,7 +19,7 @@ import os
 import sys
 
 from hp_wire import parse_time_value
-from render import Chart, Mark, render
+from render import Chart, Mark, Rule, render
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIXTURES = os.path.join(HERE, '..', '..', 'spec', 'conformance')
@@ -30,19 +27,34 @@ FIXTURES = os.path.join(HERE, '..', '..', 'spec', 'conformance')
 
 def chart_from_input(c: dict) -> Chart:
     """A Chart from a fixture's language-neutral chart description (see
-    spec/conformance/README.md). Raises ValueError for marks this
-    renderer does not draw."""
-    marks = []
+    spec/conformance/README.md). It reads the README's fields, plus x.domain
+    (which Go's conformance runner reads too) and the fields the Node
+    example's reader passes through and no fixture uses yet: type "area"
+    with base, type "rule" with y and label, and the chart's stack. Raises
+    ValueError for marks this renderer does not draw."""
+    marks: list = []
     for m in c.get('marks', []):
         x = m.get('x', {})
-        if m.get('type') == 'line' and 'times' in x:
+        if m.get('type') == 'rule':
+            marks.append(Rule(m.get('y'), m.get('label', '')))
+            continue
+        if m.get('type') not in ('line', 'area', 'bar', 'dot'):
+            raise ValueError(f"a {m.get('type')} mark is not supported")
+        if 'times' in x:
             xs = [parse_time_value(t) for t in x['times']]
-        elif m.get('type') == 'bar' and 'categories' in x:
+        elif 'floats' in x:
+            xs = list(x['floats'])
+        elif 'categories' in x:
             xs = list(x['categories'])
         else:
             raise ValueError(f"a {m.get('type')} mark on {sorted(x)} is not supported")
-        marks.append(Mark(m['type'], m.get('name'), xs, m.get('y', [])))
-    xd, yd = c.get('x', {}).get('timeDomain'), c.get('y', {}).get('domain')
+        marks.append(Mark(m['type'], m.get('name'), xs, m.get('y', []), labels=m.get('labels'), base=m.get('base')))
+    td, xd, yd = c.get('x', {}).get('timeDomain'), c.get('x', {}).get('domain'), c.get('y', {}).get('domain')
+    for name, d in (('x.timeDomain', td), ('x.domain', xd), ('y.domain', yd)):
+        if d is not None and len(d) != 2:
+            raise ValueError(f'{name} needs two values')
+    if td and xd:
+        raise ValueError('x.timeDomain and x.domain: give one')
     return Chart(
         id=c['id'],
         title=c.get('title', ''),
@@ -50,9 +62,10 @@ def chart_from_input(c: dict) -> Chart:
         width=c.get('width', 640),
         height=c.get('height', 320),
         animate=c.get('animate', False),
-        x_domain=tuple(parse_time_value(t) for t in xd) if xd else None,
+        x_domain=tuple(parse_time_value(t) for t in td) if td else tuple(xd) if xd else None,
         y_domain=tuple(yd) if yd else None,
         unit=c.get('y', {}).get('unit', ''),
+        stack=bool(c.get('stack', False)),
     )
 
 

@@ -1,0 +1,55 @@
+/* Page styles for this recipe. The chart colors come from trace.css
+   (plot.TraceTheme().CSS()); this file styles the page around them in the
+   same tokens: paper and ink when light, glass when dark. Inline charts
+   draw no background of their own, and their dot rings and label halos
+   paint in the surface color, so the page background must be the theme's
+   surface. main_test.go checks that these values match TraceTheme. */
+:root {
+  --page-bg: #fbfaf6;     /* Light.Surface, paper */
+  --page-ink: #101818;    /* Light.Text, ink */
+  --page-muted: #525d5e;  /* Light.TextMuted */
+  --page-rule: #e3e1db;   /* Light.Grid */
+  /* On light grounds the glass carries the brand: links and focus are
+     ink, never gold (docs/brand/README.md). */
+  --page-link: #101818;
+  color-scheme: light;
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+/* The page follows the same switch as the charts: data-theme wins, and
+   without it the system setting does. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --page-bg: #111a1a;     /* Dark.Surface, glass */
+    --page-ink: #efecd6;    /* Dark.Text */
+    --page-muted: #a3b3a6;  /* Dark.TextMuted */
+    --page-rule: #253432;   /* Dark.Grid */
+    --page-link: #fae431;   /* Dark.Series[0], the phosphor */
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --page-bg: #111a1a;
+  --page-ink: #efecd6;
+  --page-muted: #a3b3a6;
+  --page-rule: #253432;
+  --page-link: #fae431;
+  color-scheme: dark;
+}
+
+body { margin: 0; background: var(--page-bg); color: var(--page-ink) }
+main { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px }
+h1 { font-size: 1.6rem; margin: 0 0 .25rem }
+h2 { font-size: 1.1rem; margin: 2rem 0 .5rem }
+section { border-top: 1px solid var(--page-rule); margin-top: 1.5rem }
+.lede { margin: 0 0 1rem; color: var(--page-muted) }
+code { font-size: .9em }
+summary { cursor: pointer; margin-top: .5rem }
+.hp-table { margin-top: .5rem }
+
+a { color: var(--page-link) }
+a:focus-visible { outline: 2px solid var(--page-link); outline-offset: 2px; border-radius: 2px }
+.switches .label { color: var(--page-muted); margin-right: .25rem }
+.switches a { padding: .125rem .375rem; border-radius: 4px }
+/* The current choice is bold and not underlined, which survives forced
+   colors, where background colors are replaced. */
+.switches a[aria-current] { font-weight: 700; text-decoration: none; background: color-mix(in srgb, currentColor 12%, transparent) }

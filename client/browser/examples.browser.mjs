@@ -1,5 +1,5 @@
 // Every example in a real browser (examples/README.md): the Go dashboard,
-// sensors, builds and gallery, every page of the variants, the ten Go
+// sensors, builds and gallery, every page of the variants, the thirteen Go
 // recipes, and the Python and Node servers. Each one is started on a free
 // port in turn (the variants once per page), opened in one Chrome
 // (reused from example to example), and checked for what any reader would
@@ -69,12 +69,15 @@ const examples = [
   { name: 'variants-compact', go: 'variants', path: '/compact', charts: 20, live: ['#compact-live-table', '#compact-live-sparks-body'], liveTimeout: 25000, check: variantsDark, shot: true },
   { name: 'polling-ptag', go: 'recipes/polling-ptag', charts: 1, live: '#connections', liveTimeout: 25000, check: notModified },
   { name: 'sse-stream', go: 'recipes/sse-stream', charts: 1, live: '#throughput' },
+  { name: 'sse-events', go: 'recipes/sse-events', charts: 1, live: '#queue' },
   { name: 'filters-form', go: 'recipes/filters-form', charts: 3, check: filterChange },
   { name: 'select-drilldown', go: 'recipes/select-drilldown', charts: 1, check: selectService },
   { name: 'brush-zoom', go: 'recipes/brush-zoom', charts: 1, check: brushZoom },
+  { name: 'errors-noswap', go: 'recipes/errors-noswap', charts: 1, live: '#requests', liveTimeout: 25000 },
   { name: 'static-page', go: 'recipes/static-page', charts: 2, check: hover },
   { name: 'sizing', go: 'recipes/sizing', charts: 3, check: autosized },
   { name: 'theming', go: 'recipes/theming', charts: 2, check: darkTheme },
+  { name: 'trace-theme', go: 'recipes/trace-theme', charts: 3, check: darkTheme },
   { name: 'sparkline-table', go: 'recipes/sparkline-table', charts: 10, kbd: false },
   // standalone-svg writes files: its own test below.
 ]
@@ -396,7 +399,7 @@ async function hover(page) {
   await page.mouse.move(0, 0)
 }
 
-// gallery, theming: the dark link is a plain link; the server writes
+// gallery, theming, trace-theme: the dark link is a plain link; the server writes
 // data-theme on <html> and the charts draw in the dark palette.
 async function darkTheme(page, url) {
   const ink = () => page.evaluate(() => getComputedStyle(document.querySelector('svg.hp')).getPropertyValue('--hp-series-1'))

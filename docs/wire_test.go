@@ -297,6 +297,33 @@ for path, want in [
 ]:
     got = status(path)
     check(got == want, 'GET %s: %s, want %d' % (path, got, want))
+
+# The SSE variant: /live paints a frame inside its stream element, and
+# /stream is an event stream whose first message carries retry: (hx-sse
+# ignores one in a message of its own) and a frame at the requested width.
+base = 'http://127.0.0.1:%d' % httpd.server_address[1]
+try:
+    with opener.open(base + '/live', timeout=20) as r:
+        page = r.read().decode()
+    check('<div hx-sse:connect="/stream" hx-swap="innerMorph" hx-plot:autosize><svg ' in page and 'id="lt"' in page,
+          'GET /live: no stream element around the first frame')
+except Exception as e:
+    check(False, 'GET /live raised %r' % e)
+try:
+    with opener.open(base + '/stream?hp-w=500', timeout=20) as r:
+        ctype = r.headers.get('Content-Type', '')
+        check(ctype.startswith('text/event-stream'), 'GET /stream: Content-Type %r' % ctype)
+        lines = []
+        for line in r:  # the first message ends at the first empty line
+            if not line.strip(b'\r\n'):
+                break
+            lines.append(line.decode().rstrip('\r\n'))
+    check(lines[:1] == ['retry: 2000'], 'GET /stream: first message starts %r, want retry: 2000' % lines[:1])
+    data = '\n'.join(s[len('data: '):] for s in lines if s.startswith('data: '))
+    check(len(lines) > 1 and all(s.startswith('data: ') for s in lines[1:]), 'GET /stream: first message %r' % lines[:3])
+    check('id="lt"' in data and 'viewBox="0 0 500 ' in data, 'GET /stream?hp-w=500: no 500 px frame in the first message')
+except Exception as e:
+    check(False, 'GET /stream raised %r' % e)
 httpd.shutdown()
 
 # The server cases of the shared fixture, read with parse_number and
@@ -348,7 +375,9 @@ raise SystemExit(1 if fails else 0)
 // in a series name must not make them raise (spec §3.5); a brush or
 // bookmark range, or a select key, that parses but lies outside the data
 // (year 1, 9999) must get a 204 rather than a request that ends with no
-// response; and the parsers must pass the server brush cases of
+// response; the SSE variant's page must hold a stream element, and the
+// stream's first message must carry retry: and a frame at hp-w (spec
+// §4.5); and the parsers must pass the server brush cases of
 // spec/conformance/params.json. It needs Python 3.8 or later and is
 // skipped without one.
 func TestPythonHelpers(t *testing.T) {

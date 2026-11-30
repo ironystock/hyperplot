@@ -104,10 +104,12 @@ func (p *plan) layout() {
 	// Y scale, which fixes the left margin.
 	count := tickCount(c.Y.Ticks, p.b-p.t, 50)
 	lo, hi, fixed := p.yDomain()
-	p.y = scale.NewLinear(lo, hi, p.b, p.t)
+	ys := scale.NewLinear(lo, hi, p.b, p.t)
 	if !fixed {
-		p.y = niceSafe(p.y, count)
+		ys = niceSafe(ys, count)
 	}
+	p.yLin = linearAxis{ys}
+	p.y = &p.yLin
 	ticks := p.y.Ticks(count)
 	format := c.Y.Format
 	if format == nil {
@@ -200,10 +202,12 @@ func (p *plan) layoutHeader(budget float64) float64 {
 		p.showLegend = len(p.series) >= 2
 	}
 	maxName := math.Max(40, math.Min(200, cw-24))
+	var entries []legendEntry
 	if p.showLegend {
+		entries = p.seriesLegend()
 		fits := false
 		for _, mn := range []float64{maxName, math.Min(maxName, 60)} {
-			if titleH+yLabelH+float64(p.layoutLegend(0, mn))*rowH <= budget {
+			if titleH+yLabelH+float64(p.layoutLegend(entries, 0, mn))*rowH <= budget {
 				fits, maxName = true, mn
 				break
 			}
@@ -226,7 +230,7 @@ func (p *plan) layoutHeader(budget float64) float64 {
 		top += titleH
 	}
 	if p.showLegend {
-		top += float64(p.layoutLegend(top, maxName)) * rowH
+		top += float64(p.layoutLegend(entries, top, maxName)) * rowH
 	}
 	if yLabelH > 0 {
 		p.yLabel = textwidth.Truncate(c.Y.Label, f, cw)
@@ -281,10 +285,12 @@ func (p *plan) setXScale() {
 		p.x.band = scale.NewBand(p.cats, p.l, p.r)
 	default:
 		lo, hi, fixed := p.xDomain()
-		p.x.lin = scale.NewLinear(lo, hi, p.l, p.r)
+		xs := scale.NewLinear(lo, hi, p.l, p.r)
 		if !fixed {
-			p.x.lin = niceSafe(p.x.lin, count)
+			xs = niceSafe(xs, count)
 		}
+		p.xLin = linearAxis{xs}
+		p.x.lin = &p.xLin
 	}
 }
 

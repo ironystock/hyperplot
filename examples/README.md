@@ -74,12 +74,15 @@ each one is.
 |---|---|---|
 | [polling-ptag](recipes/polling-ptag/) | polling every 2 s, with an empty `304` while the data is unchanged | `go run ./examples/recipes/polling-ptag` |
 | [sse-stream](recipes/sse-stream/) | a chart pushed once a second over server-sent events, with `retry:` and `Last-Event-ID` | `go run ./examples/recipes/sse-stream` |
+| [sse-events](recipes/sse-events/) | one stream with chart frames and a named `alert` event that makes a panel fetch its list (`hx-trigger="alert from:body"`, no `hx-on`) | `go run ./examples/recipes/sse-events` |
 | [filters-form](recipes/filters-form/) | one form that redraws three charts, plus a summary updated by `<hx-partial>` | `go run ./examples/recipes/filters-form` |
 | [select-drilldown](recipes/select-drilldown/) | click or Enter on a bar for its detail, with a plain link per bar | `go run ./examples/recipes/select-drilldown` |
 | [brush-zoom](recipes/brush-zoom/) | drag to zoom a live chart; the zoom is a URL and Back undoes it | `go run ./examples/recipes/brush-zoom` |
+| [errors-noswap](recipes/errors-noswap/) | a live chart that keeps its last good frame when the server answers 503, 500, 429, times out or sends 204, with a status line that says why | `go run ./examples/recipes/errors-noswap` |
 | [static-page](recipes/static-page/) | charts rendered once, no htmx: `hx-plot.js` alone adds tooltips, a crosshair and keyboard reading | `go run ./examples/recipes/static-page` |
 | [sizing](recipes/sizing/) | scaled by CSS, `hx-plot:autosize` and `hx-plot:autosize="both"` | `go run ./examples/recipes/sizing` |
 | [theming](recipes/theming/) | a custom palette with `Theme.CSS()`, light and dark, switched with plain links | `go run ./examples/recipes/theming` |
+| [trace-theme](recipes/trace-theme/) | hyperplot's branded palette, `plot.TraceTheme()`, served in place of `Stylesheet()`, light and dark | `go run ./examples/recipes/trace-theme` |
 | [sparkline-table](recipes/sparkline-table/) | a KPI table with a sparkline per row and no JavaScript | `go run ./examples/recipes/sparkline-table` |
 | [standalone-svg](recipes/standalone-svg/) | self-contained `.svg` files for a README, report or `<img>` | `go run ./examples/recipes/standalone-svg -out DIR` |
 | [basic](basic/) | the README quick start: one bar chart from `net/http` | `go run ./examples/basic` |
@@ -88,7 +91,7 @@ each one is.
 out, to `hyperplot-standalone` in the system's temporary directory, the
 same directory on every run. The others serve
 http://localhost:8080, and all of them but `basic` take `-addr` and the
-clock flags below. static-page, theming and sparkline-table also take
+clock flags below. static-page, theming, trace-theme and sparkline-table also take
 `-out DIR`, which writes their pages and the assets they load as static
 files and exits, the way the gallery's `-out` does.
 
@@ -120,9 +123,11 @@ writes the same bytes on every run, on any machine.
 - The page loads htmx 4.0.2 and only the extensions it uses (`hx-sse`,
   `hx-ptag`) from pinned jsDelivr URLs with Subresource Integrity, without
   `defer`, then `hx-plot.js` with `defer`
-  ([setup](../docs/htmx.md#scripts-and-stylesheet)). The browser needs
+  ([setup](../docs/htmx.md#scripts-and-stylesheet)), and any script of
+  its own (errors-noswap's `status.js`) from its own origin. The browser needs
   network access for htmx. The gallery, the variants export and the
-  static-page, theming and sparkline-table recipes load no htmx at all.
+  static-page, theming, trace-theme and sparkline-table recipes load no
+  htmx at all.
 - Every page a server sends comes with a strict Content Security Policy,
   and no markup carries `style=""` or inline event handlers.
 - Data is simulated and deterministic, so the tests can check exact output.
