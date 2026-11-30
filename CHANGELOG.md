@@ -9,6 +9,19 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+### Added
+
+- `examples/variants`, a live gallery: one page per chart type (line,
+  area, bar, scatter, annotations, compact), each card a chart beside the
+  Go function that drew it and the modes it supports: static, a sliding
+  window over SSE, polling with content tags, select to a detail panel,
+  brush to zoom, autosize (width and both) and themes (light, dark,
+  Trace), under a strict CSP. The index is a chart-type × mode matrix
+  that links each check mark to its card and gives the reason for each
+  dash. Takes `-addr`, `-speed`, `-now`, `-utc` and `-out DIR`. hpcheck
+  checks its export and its server (`spec/hpcheck/targets/variants.json`)
+  in `make conformance`, and the examples browser test opens every page.
+
 ## [0.2.0] - 2026-11-29
 
 The first release: the Go module's first tag, shared with the `hx-plot`

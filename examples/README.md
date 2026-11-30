@@ -11,6 +11,7 @@ Where to start:
 - **Not using Go?** Read the [Python](python/) or [Node](node/) server.
 - **Want one pattern?** Pick a [recipe](recipes/README.md).
 - **Want to see what it draws?** Run the [gallery](gallery/).
+- **Want every chart type in every mode, live?** Run the [variants](variants/).
 - **Want everything at once?** Run the [dashboard](dashboard/).
 
 ## Servers in other languages
@@ -54,9 +55,14 @@ clock that starts at a fixed instant and draws in UTC
 | Example | Shows | Run |
 |---|---|---|
 | [gallery](gallery/) | every mark and variant the Go renderer draws (lines, areas, bars, scatter, rules, fixed domains, formats, edge cases, sparklines, a data table), each card beside the Go function that drew it, in light and dark | `go run ./examples/gallery` |
+| [variants](variants/) | a live gallery: one page per chart type (line, area, bar, scatter, annotations, compact), each card beside the Go function that drew it and the modes it supports (static, a sliding window over SSE, polling with content tags, select, brush, autosize, themes), with an index matrix of chart type × mode | `go run ./examples/variants` |
 
 `go run ./examples/gallery -out out/gallery` writes the same pages as
-static files instead (`out/` is ignored by git).
+static files instead (`out/` is ignored by git). The variants take the
+clock flags of the Go demos ([Repeatable clocks](#repeatable-clocks)) and
+`-out DIR` too: `go run ./examples/variants -out out/variants -now
+2026-03-03T14:00:00Z -utc` writes every page in every scheme and palette,
+the same bytes on every run.
 
 ## Go recipes
 
@@ -115,8 +121,8 @@ writes the same bytes on every run, on any machine.
   `hx-ptag`) from pinned jsDelivr URLs with Subresource Integrity, without
   `defer`, then `hx-plot.js` with `defer`
   ([setup](../docs/htmx.md#scripts-and-stylesheet)). The browser needs
-  network access for htmx. The gallery and the static-page, theming and
-  sparkline-table recipes load no htmx at all.
+  network access for htmx. The gallery, the variants export and the
+  static-page, theming and sparkline-table recipes load no htmx at all.
 - Every page a server sends comes with a strict Content Security Policy,
   and no markup carries `style=""` or inline event handlers.
 - Data is simulated and deterministic, so the tests can check exact output.
@@ -127,7 +133,7 @@ writes the same bytes on every run, on any machine.
 go test ./examples/...                       # every Go example
 python3 -m unittest discover examples/python # make py (also runs the checker's tests)
 cd examples/node && node --test              # make nodeex
-make conformance                             # hpcheck on the Python and Node output, the gallery export, and the dashboard, Python and Node servers
+make conformance                             # hpcheck on the Python and Node output, the gallery and variants exports, and the dashboard, variants, Python and Node servers
 make golden                                  # after a renderer change: also rewrites the recipes' preview/ SVGs
 make browser                                 # opens every example in Chrome (needs npm ci in client/)
 ```
@@ -139,8 +145,9 @@ and checker READMEs and at the top of their scripts, and pass
 `PYTHON=python` to make.
 
 The browser test, [`examples.browser.mjs`](../client/browser/examples.browser.mjs),
-starts every example but `basic` on a free port in turn and opens it in
-one Chrome: the page must draw all its charts with no console error,
+starts every example but `basic` on a free port in turn (the variants
+once per page) and opens it in one Chrome: the page must draw all its
+charts with no console error,
 failed request or Content Security Policy violation; it must load
 `hx-plot.js` (all but sparkline-table) and answer the keyboard; a live
 example must update a chart on its own; and a gesture example must

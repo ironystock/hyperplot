@@ -1,0 +1,42 @@
+{
+  "level": 3,
+  "pages": ["/", "/line", "/area", "/bar", "/scatter", "/annotations", "/compact"],
+  "charts": [
+    {"url": "/line/chart/line-poll", "ptag": true, "autosize": false, "table": true, "brush": null, "select": null},
+    {"url": "/line/chart/line-autosize", "ptag": false, "autosize": true, "table": true, "brush": null, "select": null},
+    {"url": "/line/chart/line-autosize-both", "ptag": false, "autosize": true, "table": false, "brush": null, "select": null},
+    {"url": "/line/chart/line-brush", "ptag": false, "autosize": false, "table": true, "brush": "/line/chart/line-brush", "select": null},
+    {"url": "/line/chart/line-select", "ptag": false, "autosize": false, "table": true, "brush": null, "select": "/line/detail/line-select"},
+    {"url": "/line/live/line-stream", "ptag": false, "autosize": true, "table": true, "brush": null, "select": null},
+    {"url": "/area/chart/area-poll", "ptag": true, "autosize": false, "table": true, "brush": null, "select": null},
+    {"url": "/area/chart/area-autosize", "ptag": false, "autosize": true, "table": true, "brush": null, "select": null},
+    {"url": "/area/chart/area-autosize-both", "ptag": false, "autosize": true, "table": false, "brush": null, "select": null},
+    {"url": "/area/chart/area-brush", "ptag": false, "autosize": false, "table": true, "brush": "/area/chart/area-brush", "select": null},
+    {"url": "/area/chart/area-select", "ptag": false, "autosize": false, "table": true, "brush": null, "select": "/area/detail/area-select"},
+    {"url": "/area/live/area-stream", "ptag": false, "autosize": true, "table": true, "brush": null, "select": null},
+    {"url": "/bar/chart/bar-poll", "ptag": true, "autosize": false, "table": true, "brush": null, "select": null},
+    {"url": "/bar/chart/bar-autosize", "ptag": false, "autosize": true, "table": true, "brush": null, "select": null},
+    {"url": "/bar/chart/bar-autosize-both", "ptag": false, "autosize": true, "table": false, "brush": null, "select": null},
+    {"url": "/bar/chart/bar-select", "ptag": false, "autosize": false, "table": true, "brush": null, "select": "/bar/detail/bar-select"},
+    {"url": "/bar/chart/bar-stacked", "ptag": false, "autosize": false, "table": true, "brush": null, "select": null},
+    {"url": "/scatter/chart/scatter-poll", "ptag": true, "autosize": false, "table": true, "brush": null, "select": null},
+    {"url": "/scatter/chart/scatter-autosize", "ptag": false, "autosize": true, "table": true, "brush": null, "select": null},
+    {"url": "/scatter/chart/scatter-autosize-both", "ptag": false, "autosize": true, "table": false, "brush": null, "select": null},
+    {"url": "/scatter/chart/scatter-brush", "ptag": false, "autosize": false, "table": true, "brush": "/scatter/chart/scatter-brush", "select": null},
+    {"url": "/scatter/chart/scatter-select", "ptag": false, "autosize": false, "table": true, "brush": null, "select": "/scatter/detail/scatter-select"},
+    {"url": "/scatter/live/scatter-stream", "ptag": false, "autosize": true, "table": true, "brush": null, "select": null},
+    {"url": "/annotations/chart/annotations-poll", "ptag": true, "autosize": false, "table": true, "brush": null, "select": null},
+    {"url": "/annotations/chart/annotations-autosize", "ptag": false, "autosize": true, "table": true, "brush": null, "select": null},
+    {"url": "/annotations/chart/annotations-autosize-both", "ptag": false, "autosize": true, "table": false, "brush": null, "select": null},
+    {"url": "/annotations/chart/annotations-brush", "ptag": false, "autosize": false, "table": true, "brush": "/annotations/chart/annotations-brush", "select": null},
+    {"url": "/annotations/chart/annotations-select", "ptag": false, "autosize": false, "table": true, "brush": null, "select": "/annotations/detail/annotations-select"},
+    {"url": "/annotations/live/annotations-stream", "ptag": false, "autosize": true, "table": true, "brush": null, "select": null},
+    {"url": "/compact/chart/compact-live-table", "ptag": true, "autosize": false, "table": true, "brush": null, "select": null}
+  ],
+  "sse": [
+    {"url": "/line/stream/line-stream", "frames": 2, "timeout": 10},
+    {"url": "/area/stream/area-stream", "frames": 2, "timeout": 10},
+    {"url": "/scatter/stream/scatter-stream", "frames": 2, "timeout": 10},
+    {"url": "/annotations/stream/annotations-stream", "frames": 2, "timeout": 10}
+  ]
+}

@@ -1,6 +1,7 @@
 // Every example in a real browser (examples/README.md): the Go dashboard,
-// sensors, builds and gallery, the ten Go recipes, and the Python and Node
-// servers. Each one is started on a free port in turn, opened in one Chrome
+// sensors, builds and gallery, every page of the variants, the ten Go
+// recipes, and the Python and Node servers. Each one is started on a free
+// port in turn (the variants once per page), opened in one Chrome
 // (reused from example to example), and checked for what any reader would
 // notice first:
 //
@@ -45,7 +46,13 @@ const CHARTS = 'svg.hp[data-hp], svg.hp-spark[role="img"]'
 // (CHARTS) the page draws on load; it must draw exactly that many, each
 // with a size. kbd: false for a page that loads no hx-plot.js; every
 // other page must load it and answer the keyboard. live: a chart that
-// must change on its own. check: the example's gesture or feature.
+// must change on its own. check: the example's gesture or feature. path:
+// the page to open, if not /.
+//
+// The variants take no -speed: the stream sends a frame a real second and
+// the polls run every 2 s over 10-second buckets, so a faster clock snaps
+// the slide (spec §6.8.3, rule 9) and leaves no 304s. A polled card
+// changes within a bucket and a poll, hence its liveTimeout.
 const examples = [
   { name: 'python', cmd: [python, 'examples/python/server.py', '--speed', SPEED], addr: '--addr', charts: 3, live: '#throughput-body svg.hp', shot: true },
   { name: 'node', cmd: ['node', 'examples/node/server.mjs', '--speed', SPEED], addr: '--addr', charts: 3, live: '#throughput-body svg.hp', shot: true },
@@ -53,6 +60,12 @@ const examples = [
   { name: 'sensors', go: 'sensors', args: ['-speed', SPEED], charts: 14, live: '#tiles svg.hp-spark', shot: true },
   { name: 'builds', go: 'builds', args: ['-speed', SPEED], charts: 5, check: selectDay, shot: true },
   { name: 'gallery', go: 'gallery', charts: 25, check: darkTheme, shot: true },
+  { name: 'variants-line', go: 'variants', path: '/line', charts: 15, live: '#line-stream', check: all(variantsMatrix, variantsSelect('line-select'), variantsBrush('line-brush')), shot: true },
+  { name: 'variants-area', go: 'variants', path: '/area', charts: 12, live: '#area-stream', check: variantsSelect('area-select') },
+  { name: 'variants-bar', go: 'variants', path: '/bar', charts: 11, live: '#bar-poll', liveTimeout: 25000, check: variantsSelect('bar-select') },
+  { name: 'variants-scatter', go: 'variants', path: '/scatter', charts: 10, live: '#scatter-stream', check: all(variantsSelect('scatter-select'), variantsBrush('scatter-brush')) },
+  { name: 'variants-annotations', go: 'variants', path: '/annotations', charts: 12, live: '#annotations-stream', check: variantsBrush('annotations-brush') },
+  { name: 'variants-compact', go: 'variants', path: '/compact', charts: 20, live: '#compact-live-table', liveTimeout: 25000, check: variantsDark, shot: true },
   { name: 'polling-ptag', go: 'recipes/polling-ptag', charts: 1, live: '#connections', liveTimeout: 25000, check: notModified },
   { name: 'sse-stream', go: 'recipes/sse-stream', charts: 1, live: '#throughput' },
   { name: 'filters-form', go: 'recipes/filters-form', charts: 3, check: filterChange },
@@ -73,7 +86,8 @@ let browser
 const seen = { on: false, failed: [], responses: [] }
 
 before(async () => {
-  bins = buildGo([...examples.filter((e) => e.go).map((e) => './examples/' + e.go), './examples/recipes/standalone-svg'])
+  // A Set: the variants' pages are six entries of one package.
+  bins = buildGo([...new Set(examples.filter((e) => e.go).map((e) => './examples/' + e.go)), './examples/recipes/standalone-svg'])
   // Every example listens on 127.0.0.1; requests anywhere else are
   // refused, apart from the pinned htmx files (see launch).
   browser = await launch('http://127.0.0.1:')
@@ -94,7 +108,7 @@ for (const ex of examples) {
     const [cmd, ...args] = ex.go ? [bins.bin('./examples/' + ex.go), ...(ex.args ?? [])] : ex.cmd
     const server = await startServer(cmd, [...args, ex.addr ?? '-addr', '127.0.0.1:0'], { name: ex.name })
     try {
-      await open(page, server.url + '/', ex)
+      await open(page, server.url + (ex.path ?? '/'), ex)
       if (ex.live) await updates(page, ex.live, ex.liveTimeout)
       await ex.check?.(page, server.url)
       if (ex.shot) await shot(page.locator('body'), 'example-' + ex.name)
@@ -386,4 +400,118 @@ async function darkTheme(page, url) {
   assert.equal(res.status(), 200)
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark')
   assert.notEqual(await ink(), light, 'the dark page looks different')
+}
+
+// all runs checks one after another, as one example's check.
+function all(...checks) {
+  return async (page, url) => {
+    for (const check of checks) await check(page, url)
+  }
+}
+
+// aside opens url in a second page of the same Chrome and runs fn on it:
+// the variants' pages stream and poll, and leaving the main page would
+// abort those requests mid-recording.
+async function aside(page, url, fn) {
+  const p = await page.context().newPage()
+  try {
+    const res = await p.goto(url)
+    assert.equal(res.status(), 200, `${url} answered ${res.status()}`)
+    return await fn(p)
+  } finally {
+    await p.close()
+  }
+}
+
+// variants: the index's matrix. Every check mark opens a card that is on
+// its page, and every dash gives a reason (build refuses a page that has
+// neither for a mode).
+async function variantsMatrix(page, url) {
+  const cells = await aside(page, url + '/', (p) =>
+    p.evaluate(() => ({
+      links: [...document.querySelectorAll('table.matrix td.yes a')].map((a) => a.href),
+      reasons: [...document.querySelectorAll('table.matrix td.gap')].map((td) => td.querySelector('.reason')?.textContent.trim() ?? ''),
+      cells: document.querySelectorAll('table.matrix tbody td').length,
+    })),
+  )
+  assert.equal(cells.links.length + cells.reasons.length, cells.cells, 'variants: a matrix cell is neither a link nor a reason')
+  assert.ok(cells.links.length >= 40, `variants: ${cells.links.length} matrix links`)
+  assert.deepEqual(
+    cells.reasons.filter((r) => r === ''),
+    [],
+    'variants: a dash without a reason',
+  )
+  // One visit per page, then every anchor the matrix links on it.
+  const byPage = Map.groupBy(cells.links, (href) => href.split('#')[0])
+  for (const [href, links] of byPage) {
+    const missing = await aside(page, href, (p) =>
+      p.evaluate((ids) => ids.filter((id) => !document.getElementById(id)), links.map((l) => new URL(l).hash.slice(1))),
+    )
+    assert.deepEqual(missing, [], `${href} lacks the cards its matrix links name`)
+  }
+}
+
+// variants: Enter on a select card's first point opens its detail panel,
+// whose chart is #ID-panel, and Close empties it again.
+function variantsSelect(id) {
+  return async (page) => {
+    await page.focus('#' + id)
+    await page.keyboard.press('Home')
+    await page.keyboard.press('Enter')
+    await waitFor(page, (id) => document.getElementById(id + '-panel'), id, { what: `the ${id} detail` })
+    assert.match(await page.locator(`#${id}-detail-status`).textContent(), /^Showing /)
+    await page.locator(`#${id}-detail button`).click()
+    await waitFor(page, (id) => !document.getElementById(id + '-panel'), id, { what: `the ${id} detail closed` })
+  }
+}
+
+// variants: a drag across a brush card zooms it through the server, with
+// its status line, and Reset zoom draws the whole range again.
+function variantsBrush(id) {
+  return async (page) => {
+    const span = () =>
+      page.evaluate((id) => {
+        const [, d0, d1] = document.getElementById(id).getAttribute('data-hp-x').split(' ')
+        return d1 - d0
+      }, id)
+    const whole = await span()
+    await page.locator('#' + id).scrollIntoViewIfNeeded()
+    const [x0, y] = await plotPoint(page, id, 0.3)
+    const [x1] = await plotPoint(page, id, 0.7)
+    await page.mouse.move(x0, y)
+    await page.mouse.down()
+    await page.mouse.move(x1, y, { steps: 10 })
+    await page.mouse.up()
+    await waitFor(
+      page,
+      ([id, whole]) => {
+        const [, d0, d1] = document.getElementById(id).getAttribute('data-hp-x').split(' ')
+        return d1 - d0 < whole * 0.7 && document.getElementById(id + '-status').textContent.startsWith('Zoomed to ')
+      },
+      [id, whole],
+      { what: `the zoomed ${id}` },
+    )
+    await page.locator(`#ex-${id} button`, { hasText: 'Reset zoom' }).click()
+    await waitFor(
+      page,
+      ([id, whole]) => {
+        const [, d0, d1] = document.getElementById(id).getAttribute('data-hp-x').split(' ')
+        return d1 - d0 === whole && document.getElementById(id + '-status').textContent.startsWith('The whole range')
+      },
+      [id, whole],
+      { what: `${id} reset` },
+    )
+  }
+}
+
+// variants: the scheme and palette links write data-theme on <html> and
+// swap the stylesheet: Trace's first series is its yellow in dark.
+async function variantsDark(page, url) {
+  const href = await page.evaluate(() => document.querySelector('.card-themes a[href*="theme=dark"]')?.href)
+  assert.ok(href, 'variants: no Dark link on a themes card')
+  await aside(page, url + '/compact?palette=trace&theme=dark', async (p) => {
+    assert.equal(await p.evaluate(() => document.documentElement.dataset.theme), 'dark')
+    const ink = await p.evaluate(() => getComputedStyle(document.querySelector('svg.hp, svg.hp-spark')).getPropertyValue('--hp-series-1').trim())
+    assert.equal(ink.toLowerCase(), '#fae431', 'Trace in dark')
+  })
 }

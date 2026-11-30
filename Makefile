@@ -44,17 +44,19 @@ nodeex: ## Run the Node example tests (node --test in examples/node).
 
 # The checker (spec/hpcheck) against what the example tests cannot see:
 # the files the Python and Node fixture renderers write, the gallery's
-# static export (every chart kind, checked with the universal rules), and
-# the dashboard, Python and Node servers over HTTP, each started on a free port by
-# --spawn and stopped afterwards. The dashboard is built rather than run
-# with go run, so stopping it stops the server and not only go run. The
+# and the variants' static exports (every chart kind, checked with the
+# universal rules; index*.html and the other schemes hold the same charts),
+# and the dashboard, variants, Python and Node servers over HTTP, each
+# started on a free port by --spawn and stopped afterwards. The Go servers
+# are built rather than run with go run, so stopping one stops the server
+# and not only go run. The
 # output goes to a scratch directory that is removed afterwards; pwd -W
 # turns it into a path the Windows Python can start a program from.
 HPCHECK   = $(PYTHON) spec/hpcheck/hpcheck.py
 HPREQUIRE = line-time,empty,bars-band,escaping,collisions
 
 .PHONY: conformance
-conformance: ## Check the Python and Node fixture output, the gallery export and the dashboard, Python and Node servers with hpcheck.
+conformance: ## Check the Python and Node fixture output, the gallery and variants exports and the dashboard, variants, Python and Node servers with hpcheck.
 	$(HPCHECK) fixtures
 	@set -e; out="$$(mktemp -d)"; trap 'rm -rf "$$out"' EXIT; \
 	out="$$(cd "$$out" && { pwd -W 2>/dev/null || pwd; })"; \
@@ -65,9 +67,15 @@ conformance: ## Check the Python and Node fixture output, the gallery export and
 	$(HPCHECK) fixtures --out "$$out/node" --require $(HPREQUIRE); \
 	$(GO) run ./examples/gallery -out "$$out/gallery"; \
 	$(HPCHECK) file "$$out/gallery/index.html" "$$out/gallery/light.html" "$$out/gallery/dark.html"; \
+	$(GO) run ./examples/variants -out "$$out/variants" -now 2026-03-03T14:20:30Z -utc; \
+	$(HPCHECK) file "$$out/variants/line.html" "$$out/variants/area.html" "$$out/variants/bar.html" \
+		"$$out/variants/scatter.html" "$$out/variants/annotations.html" "$$out/variants/compact.html"; \
 	$(GO) build -o "$$out/dashboard.exe" ./examples/dashboard; \
 	$(HPCHECK) server http://127.0.0.1:8080 --config spec/hpcheck/targets/dashboard.json \
 		--spawn "$$out/dashboard.exe -addr 127.0.0.1:{port}"; \
+	$(GO) build -o "$$out/variants.exe" ./examples/variants; \
+	$(HPCHECK) server http://127.0.0.1:8080 --config spec/hpcheck/targets/variants.json \
+		--spawn "$$out/variants.exe -addr 127.0.0.1:{port}"; \
 	$(HPCHECK) server http://127.0.0.1:8080 --config examples/python/hpcheck.json \
 		--spawn "$(PYTHON) examples/python/server.py --addr 127.0.0.1:{port}"; \
 	$(HPCHECK) server http://127.0.0.1:8080 --config examples/node/hpcheck.json \

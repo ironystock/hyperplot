@@ -43,8 +43,10 @@ another process answered), is a usage error that shows the server's
 output; one that exits during the run is a `FAIL §2`. On every way out,
 Ctrl-C included, the spawned server and its child processes are stopped.
 
-The Go dashboard's config is [`targets/dashboard.json`](targets/dashboard.json).
-Build it first, so that stopping the server stops the server and not only
+The Go dashboard's config is [`targets/dashboard.json`](targets/dashboard.json),
+and the variants' (every page, and each poll, autosize, brush, select and
+stream card) is [`targets/variants.json`](targets/variants.json). Build the
+server first, so that stopping the server stops the server and not only
 `go run`:
 
 ```sh

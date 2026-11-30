@@ -52,9 +52,13 @@ writes the same bytes. URLs are relative and the policy is a `<meta>` tag.
 
 | Route | Contents |
 |---|---|
-| `/` | the chart-type × mode matrix: a check mark links to the first card that shows the mode, a dash gives the reason a type has none (bars: no brush, band axis) |
+| `/` | the chart-type × mode matrix: a check mark links to the first card that shows the mode, a dash gives the reason a type has none (bars: no slide or brush on a band axis; compact: no slide, select or brush) |
 | `/line` | the model page: direct labels, legend only, gaps, curves, categorical x, linear x, fixed domains, custom formats; a sliding window over SSE; polling with content tags; select to a detail panel; brush to zoom; autosize width and both; themes |
-| `/area`, `/bar`, `/scatter`, `/annotations`, `/compact` | one placeholder card each, for now (see the TODO in each file) |
+| `/area` | one area, overlapping areas, stacked (`Chart.Stack`), a band across zero (`Area.Base`, with a `Line` along its base so the low has a row), steps; stacked areas sliding over SSE; a polled area with content tags; select by stacked layer (a click inside a layer sends it as `hp-series`); brush to zoom; autosize width and both; themes |
+| `/bar` | single, grouped, negative, stacked with negatives, long category names; a card on the band axis (no brush, no slide); polling with content tags (stacked bars whose heights morph in place); select to a detail panel (the clicked service and class, by hour); autosize width and both; themes |
+| `/scatter` | two series over a linear x, labeled points, dots with a fitted line (mode x); slow requests sliding over SSE; polled queries that move every 10 s; select a service to its panel (mode xy); brush to zoom a linear x; autosize width and both; themes |
+| `/annotations` | `RuleY` thresholds over a line (a fitted y stretches to a rule), a target over bars, a mean computed from the data over an area, fixed domains (a rule outside one is not drawn), `Axis.Format` shared with a rule's label; a threshold under a sliding window (the rule stays still, §6.8.3); polled bars under a fixed capacity rule; select and brush with the rules kept; autosize width and both; themes |
+| `/compact` | sparklines with Label and Unit, gaps and no data; an empty chart; untrusted text in a chart and its table; a live table the client keeps open and at its end as rows arrive; live sparklines with content tags; sparklines sized to their box (width, and both); themes. No slide, select or brush: sparklines are not charts, and the page's charts are there for their tables |
 
 `?theme=light` or `?theme=dark` writes `data-theme` on `<html>`, and
 `?palette=trace` serves `plot.TraceTheme().CSS()` instead of
@@ -105,10 +109,15 @@ A card has exactly one data mode (`Static`, `Slide` or `Poll`) and any of
 `Themed`. The framework wires each mode (htmx attributes, endpoints,
 detail panel, status line) and refuses at startup what it cannot keep:
 a brush or slide on a band axis, a slide without `Animate`, a gesture on
-sparklines, a brush that is also polled or autosized. A chart func takes a
-`Frame` (the instant, the zone, the box's size and the brushed range) and
-must be a pure function of it. A mode a type cannot have is a `Gap` with
-its reason, which the matrix shows. Every page shares `package main`, so
+sparklines, a brush that is also polled or autosized, two cards or panels
+with one id. A chart func takes a `Frame` (the instant, the zone, the
+box's size and the brushed range) and must be a pure function of it. A
+mode a page has no card for is a `Gap` with its reason, which the matrix
+shows; `build` refuses a page that leaves a mode with neither. A card's
+id is its func's name in kebab case (`lineSelect` is `line-select`), and
+the page derives its box, status and panel ids from it (`#line-select-body`,
+`#line-select-detail`), so name a detail func `xSelectPanel`, not
+`xSelectDetail`. Every page shares `package main`, so
 every top-level name in a page file and its test file starts with the
 page's name (`lineRegions`, `TestLineBrush`); shared helpers live in
 `data.go` and `main_test.go`.
@@ -129,7 +138,7 @@ page's name (`lineRegions`, `TestLineBrush`); shared helpers live in
 
 ```sh
 go test ./examples/variants
-cd out/variants && python3 ../../spec/hpcheck/hpcheck.py file line.html area.html bar.html scatter.html annotations.html   # after -out out/variants
+cd out/variants && python3 ../../spec/hpcheck/hpcheck.py file line.html area.html bar.html scatter.html annotations.html compact.html   # after -out out/variants
 ```
 
 `main_test.go` is driven by `pages`: every card draws at many frames
@@ -139,6 +148,11 @@ every chart func in a page file is a card, the claims match the charts
 renders in every theme with its cards, every fragment endpoint answers,
 the matrix's links resolve, and `TestClock`, `TestUTCFlag` and
 `TestExport` (twice with the same `-now`, the same bytes; a second later,
-other bytes). `line_test.go` drives the line page's stream, polls (`304`
-on an unchanged tag), select, brush and autosize endpoints; each other
-page has its own test file.
+other bytes). Each page's own test file (`line_test.go`, `area_test.go`,
+`bar_test.go`, `scatter_test.go`, `annotations_test.go`,
+`compact_test.go`) drives its stream, polls (`304` on an unchanged tag),
+select, brush and autosize endpoints, and checks what its static cards
+claim. `make conformance` runs hpcheck on the export and on the server
+(`spec/hpcheck/targets/variants.json`), and `make browser` opens every
+page in Chrome, follows every matrix link, and drives the live cards, a
+select and a brush.

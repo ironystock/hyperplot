@@ -69,6 +69,8 @@ github.com/ironystock/hyperplot   (module root: go.mod and docs only, Go ≥ 1.2
 │   examples/builds/
 ├── examples/gallery/    every mark and variant beside the Go code that drew it
 │                        (-out DIR writes it as static files)
+├── examples/variants/   a live gallery: chart type × mode, each card beside its code
+│                        (one page file per type; -out DIR writes static files)
 ├── examples/recipes/    one Go pattern each: polling-ptag, sse-stream, filters-form,
 │                        select-drilldown, brush-zoom (live); static-page, sizing,
 │                        theming, sparkline-table, standalone-svg (static);
@@ -213,6 +215,16 @@ budget").
   it, parsed from the embedded `charts.go` with `go/parser` at startup and
   looked up by the function actually called, so code and chart cannot
   drift; `-out DIR` writes it as static files with a `<meta>` CSP.
+  `examples/variants/` is the live counterpart: one page per chart type
+  (line, area, bar, scatter, annotations, compact), each a file declaring
+  its cards in a `Page` value listed in `variants.go`, with the gallery's
+  source technique. A card names its chart func and its modes; the
+  framework wires each mode (SSE slide, polling with tags, select, brush,
+  autosize width and both, themes) and refuses at startup a combination
+  it cannot keep, a claim the chart contradicts (brush or slide on a band
+  x, slide without `Animate`), two cards or panels with one id, and a page
+  that leaves a mode without a card or a `Gap` with its reason. The index
+  is a type × mode matrix linking each check mark to its card.
   `examples/recipes/` holds ten one-file Go recipes: five live patterns
   (polling-ptag, sse-stream, filters-form, select-drilldown, brush-zoom,
   htmx guide patterns 1 to 6) and five static ones (static-page, sizing,
@@ -222,7 +234,7 @@ budget").
   when one is missing), and `client/browser/examples.browser.mjs` opens
   every example in Chrome.
 - **Example clocks.** Every Go server that draws times (dashboard,
-  sensors, builds and the nine recipes other than standalone-svg) takes
+  sensors, builds, variants and the nine recipes other than standalone-svg) takes
   one flag set: `-addr`, `-speed N` (in (0, 1000], default 1), `-now
   TIME` and `-utc`. `-now` takes an RFC 3339 time (`time.RFC3339Nano`)
   and starts the simulated clock there; it is an anchor, not a frozen
@@ -252,6 +264,10 @@ budget").
   server links with `?theme=` and `?palette=`. The snapshot pages drop
   "Reload for the next minute". With `-now` and `-utc` an export is the
   same bytes on every run, which each recipe's `TestExport` checks.
+  variants' `-out` works the same way and writes every page once per
+  scheme and palette (`line.html`, `line-dark.html`,
+  `line-trace-light.html`, …) from one clock read, a live card as one
+  frame with a note that it is live when served.
 - `examples/python/` and `examples/node/`: Level 3 servers on each
   language's standard library, with the same URLs, tested by `unittest`
   and `node --test` (see "Testing standards").
@@ -1745,9 +1761,10 @@ Python.
   `make conformance` (in `make test`, `make check` and a CI job) runs the
   checker on what those tests never read: the files the Python and Node
   fixture renderers write (`hpcheck fixtures --out DIR --require
-  line-time,empty,bars-band,escaping,collisions`), the gallery's `-out`
-  export (`hpcheck file`, every chart kind against the universal rules),
-  and the dashboard, Python and Node servers through their `hpcheck.json` configs
+  line-time,empty,bars-band,escaping,collisions`), the gallery's and the
+  variants' `-out` exports (`hpcheck file`, every chart kind against the
+  universal rules), and the dashboard, variants, Python and Node servers
+  through their configs (`spec/hpcheck/targets/` and each `hpcheck.json`)
   (`hpcheck server --spawn`). `docs/wiring_test.go` fails if a directory
   of examples or tools has Python or Node tests, a fixture renderer or a
   checker config that `make test`, `make check` or CI does not run. It
@@ -2229,6 +2246,27 @@ open" below.
 - The recipes' clock is real time by default, so `examples.browser.mjs`
   starts them without `-speed`; polling-ptag waits up to 25 s for its
   data to move.
+- variants: the brush cards send no `HX-Push-Url` (spec §5.3 SHOULD), so
+  a zoom is not page state; on a page of many cards the URL would have to
+  carry the card, the range and the theme. hpcheck warns, once per brush
+  card.
+- variants: Brush with Poll, Autosize or AutosizeBoth is refused at
+  startup, since a poll or resize would fetch the chart unzoomed; it
+  needs the brush-zoom recipe's pattern (the range in the polling
+  element's `hx-get`).
+- variants: some allowed combinations have unit tests but no browser
+  test: Poll with Autosize or AutosizeBoth, Slide with Select, Brush with
+  Select. `examples.browser.mjs` drives the live card of every page, a
+  select on line, area, bar and scatter, and a brush on line, scatter and
+  annotations; the deeper checks each page's author ran once in Chrome (a
+  click inside a stacked layer, the band axis refusing a brush, the live
+  table kept open and followed) are not in the suite.
+- variants: the stream sends a frame a real second and the polls run
+  every 2 s over 10-second buckets whatever `-speed` says, so past
+  `-speed 15` the slide snaps (spec §6.8.3, rule 9) and from `-speed 5`
+  there are no `304`s. Each SSE frame carries the chart's table (about
+  20 KB a second), and the export is about 8 MB (each page in six
+  schemes and palettes).
 - The Python and Node renderers draw no dots on a linear x axis, so the
   checker skips the `scatter-xy` fixture for them.
 - The Node example's zoom URL (`HX-Push-Url: /?from=…&to=…`) drops the
