@@ -124,7 +124,7 @@
   function parseTips(text) {
     try {
       const o = JSON.parse(text)
-      if (!['x', 'band', 'xy'].includes(o?.mode)) return null
+      if (!['x', 'band', 'xy', 'el'].includes(o?.mode)) return null
       const xs = arr(o.xs)
       if (!xs.every(isNum)) return null
       const span = isNum(o.top) && isNum(o.bottom)
@@ -133,7 +133,8 @@
         mode: o.mode,
         xs,
         pts,
-        ord: o.mode === 'xy' ? keyOrder(pts) : xs.map((_, i) => i),
+        // (G1 spike: mode el steps through its rows in data order.)
+        ord: o.mode === 'xy' ? keyOrder(pts) : (o.mode === 'el' ? pts : xs).map((_, i) => i),
         bw: o.bw > 0 && isNum(o.bw) ? o.bw : 0,
         top: span ? Math.min(o.top, o.bottom) : null,
         bottom: span ? Math.max(o.top, o.bottom) : null,
@@ -404,7 +405,7 @@
     for (const k in a) el?.setAttribute(k, typeof a[k] === 'number' ? Math.round(a[k] * 100) / 100 : a[k])
   }
 
-  const MARK = ['.hp-crosshair', '.hp-band-hl', '.hp-focus']
+  const MARK = ['.hp-crosshair', '.hp-band-hl', '.hp-focus', /*<g1:halo*/ '.hp-halo' /*g1:halo>*/]
   const VISIBLE = MARK.map((s) => s + '[visibility="visible"]').join()
 
   function clearMarks(svg) {
@@ -518,6 +519,7 @@
   }
 
   function hide() {
+    /*<g1:title*/ aside1(null) /*g1:title>*/
     if (shown) clearMarks(shown)
     // Clearing the region lets the same row be announced again next time.
     if (cur?.src === 'k' && live?.textContent) live.textContent = ''
@@ -527,15 +529,71 @@
 
   // hit returns the point that a pointer at client (x, y) activates on a
   // chart with payload t and screen matrix m, or -1 (spec/spec.md §6.5).
-  function hit(t, m, x, y, touch) {
+  function hit(svg, t, m, x, y, touch) {
     const p = new DOMPoint(x, y).matrixTransform(m.inverse())
-    if (t.mode === 'xy') return nearestPoint(t.pts, p.x, p.y, (touch ? 2 * HIT : HIT) / Math.hypot(m.a, m.b))
+    const near = () => nearestPoint(t.pts, p.x, p.y, (touch ? 2 * HIT : HIT) / Math.hypot(m.a, m.b))
+    if (t.mode === 'el') {
+      // G1 spike, mode el: the topmost target of this chart at the pointer,
+      // looking past everything that is not one (labels, the tooltip,
+      // visible marks drawn over a hit-only target); else the nearest
+      // anchor within the hit radius.
+      for (const e of doc.elementsFromPoint(x, y)) {
+        const g = e.closest('g.hp-marks [data-hp-i]')
+        const i = g && svg.contains(g) ? +g.getAttribute('data-hp-i') : -1
+        if (i >= 0 && i < t.pts.length) return i
+      }
+      return /*<g1:fallback*/ t.pts.length ? near() : /*g1:fallback>*/ -1
+    }
+    if (t.mode === 'xy') return near()
     // Hover counts inside the plot's vertical span and, for bands, inside
     // the outer bands.
     const half = t.mode === 'band' ? t.bw / 2 : Infinity
     const inside = (t.top == null || (p.y >= t.top && p.y <= t.bottom)) && p.x >= t.xs[0] - half && p.x <= t.xs[t.xs.length - 1] + half
     return inside ? nearestIndex(t.xs, p.x) : -1
   }
+
+  // target returns the element that is row i's hit target in mode el, or null.
+  const target = (svg, i) => svg.querySelector(`g.hp-marks [data-hp-i="${i}"]`)
+
+  // outline draws the active row's outline in mode el (G1 spike): a copy of
+  // its target's d, or for any other element its box grown by 2 viewBox
+  // units, or for a row without a target a ring at its anchor, drawn as two
+  // arcs so that mode el owns paths only; over a halo in the surface colour
+  // that keeps the outline readable on every slot.
+  function outline(svg, i, ax, ay) {
+    const g = target(svg, i)
+    const a = { fill: 'none', 'vector-effect': 'non-scaling-stroke' }
+    let d = ''
+    /*<g1:fallback*/ d = `M${ax - 7},${ay}a7,7 0 1 0 14,0a7,7 0 1 0-14,0` /*g1:fallback>*/
+    if (g?.localName === 'path') d = g.getAttribute('d')
+    else if (g) {
+      const b = g.getBBox()
+      const r = (v) => Math.round(v * 100) / 100
+      d = `M${r(b.x - 2)},${r(b.y - 2)}h${r(b.width + 4)}v${r(b.height + 4)}h${r(-b.width - 4)}Z`
+    }
+    /*<g1:halo*/ attrs(own(svg, 'path', 'hp-halo', { ...a, stroke: '#fff', 'stroke-width': 4 }), { d, visibility: 'visible' }) /*g1:halo>*/
+    attrs(own(svg, 'path', 'hp-focus', { ...a, stroke: 'currentColor', 'stroke-width': 2 }), { d, visibility: 'visible' })
+    /*<g1:title*/ aside1(g) /*g1:title>*/
+  }
+
+  /*<g1:title*/
+  // aside1 moves the native <title> of the active target g aside while the
+  // client's tooltip shows it, and puts the last one back (G1 spike, off
+  // unless hyperplot.titleAside is set): a measurement, not a proposal.
+  let aside = null // [title, its target]
+  function aside1(g) {
+    if (aside && aside[1] !== g) {
+      const [ti, p] = aside
+      if (p.isConnected && !p.querySelector(':scope>title')) p.prepend(ti)
+      aside = null
+    }
+    const ti = H.titleAside && g?.querySelector(':scope>title')
+    if (ti) {
+      aside = [ti, g]
+      ti.remove()
+    }
+  }
+  /*g1:title>*/
 
   // render draws the state in cur: it resolves the chart (by id when a swap
   // replaced the node), picks the point, and shows the marks and tooltip.
@@ -552,18 +610,23 @@
     const m = svg.getScreenCTM()
     if (!t || !m) return hide()
     const xy = t.mode === 'xy'
-    const n = xy ? t.pts.length : t.xs.length
-    const i = c.src === 'p' ? hit(t, m, c.x, c.y, c.touch) : keepIndex(t.rows, c.key, c.i, n)
+    const ele = t.mode === 'el'
+    // (Modes xy and el place their rows at anchors, pts.)
+    const P = xy || ele
+    const n = P ? t.pts.length : t.xs.length
+    // During a view transition the browser hit-tests its snapshot, so an
+    // el pointer keeps its row by key instead (G1 spike).
+    const i = c.src === 'p' /*<g1:vt*/ && !(ele && vt) /*g1:vt>*/ ? hit(svg, t, m, c.x, c.y, c.touch) : keepIndex(t.rows, c.key, c.i, n)
     // A kept index can land on a point with no position after an update.
-    if (i < 0 || (xy && !(isNum(t.pts[i][0]) && isNum(t.pts[i][1])))) return hide()
+    if (i < 0 || (P && !(isNum(t.pts[i][0]) && isNum(t.pts[i][1])))) return hide()
     if (c.i !== i) c.since = now()
     c.i = i
     c.key = rowKey(t.rows[i])
     if (shown && shown !== svg) clearMarks(shown)
     shown = svg
 
-    const ax = xy ? t.pts[i][0] : t.xs[i]
-    const ay = xy ? t.pts[i][1] : t.top || 0
+    const ax = P ? t.pts[i][0] : t.xs[i]
+    const ay = P ? t.pts[i][1] : t.top || 0
     const cross = svg.querySelector('.hp-crosshair')
     const x = t.mode === 'x'
     const b = t.mode === 'band' && t.top != null
@@ -579,10 +642,13 @@
     )
     // In mode xy the tooltip alone cannot tell neighboring dots apart, so a
     // ring marks the active one, for the pointer and the keyboard alike.
-    attrs(
-      xy ? own(svg, 'circle', 'hp-focus', { r: 7, fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }) : svg.querySelector('.hp-focus'),
-      xy ? { cx: ax, cy: ay, visibility: 'visible' } : { visibility: 'hidden' },
-    )
+    if (ele) outline(svg, i, ax, ay)
+    else {
+      attrs(
+        xy ? own(svg, 'circle', 'hp-focus', { r: 7, fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }) : svg.querySelector('.hp-focus'),
+        xy ? { cx: ax, cy: ay, visibility: 'visible' } : { visibility: 'hidden' },
+      )
+    }
 
     const el = tipEl(svg)
     const row = t.rows[i]
@@ -597,10 +663,14 @@
     el.style.display = ''
     const s = new DOMPoint(ax, ay).matrixTransform(m)
     // The tooltip follows the pointer vertically, except with reduced motion,
-    // where it moves only when the active point changes.
-    const sy = c.src === 'p' && !xy && !reduced?.matches ? c.y : s.y
+    // where it moves only when the active point changes. In mode el a mouse
+    // or pen tooltip follows it on both axes, and a touch tooltip sits at
+    // the anchor, not under the fingertip (G1 spike).
+    const by = c.src === 'p' && !reduced?.matches /*<g1:follow*/ && !(ele && c.touch) /*g1:follow>*/
+    const sx = /*<g1:follow*/ ele && by ? c.x : /*g1:follow>*/ s.x
+    const sy = by && !xy ? c.y : s.y
     const root = doc.documentElement
-    const pos = placeTooltip(s.x, sy, el.offsetWidth, el.offsetHeight, root.clientWidth, root.clientHeight)
+    const pos = placeTooltip(sx, sy, el.offsetWidth, el.offsetHeight, root.clientWidth, root.clientHeight)
     const put = (l, t) => {
       el.style.left = l + 'px'
       el.style.top = t + 'px'
@@ -687,7 +757,14 @@
   function select(svg, t, i, series) {
     const row = t?.rows[i]
     if (row?.k == null) return
-    if (t.mode === 'xy') series = svg.querySelector('g.hp-series.hp-s' + row.v[0]?.[0])?.getAttribute('data-hp-series') ?? ''
+    const slot = () => svg.querySelector('g.hp-series.hp-s' + row.v[0]?.[0])?.getAttribute('data-hp-series') ?? ''
+    if (t.mode === 'xy') series = slot()
+    // Mode el (G1 spike): without a clicked series, the group that holds
+    // the row's target; for a row without a target, mode xy's slot rule.
+    if (t.mode === 'el' && !series) {
+      const g = target(svg, i)
+      series = g ? (seriesOf(g) ?? '') : /*<g1:fallback*/ slot() || /*g1:fallback>*/ ''
+    }
     emit(svg, 'htmx:plot:select', { chart: svg.id, x: row.k, series, index: i })
   }
 
@@ -703,7 +780,7 @@
     let i = -1
     if (!e.detail) i = cur?.svg === svg && cur.src === 'k' ? cur.i : -1
     else if (t && m) {
-      i = hit(t, m, e.clientX, e.clientY, down?.touch)
+      i = hit(svg, t, m, e.clientX, e.clientY, down?.touch)
       if (down?.touch && (down.svg !== svg || down.i !== i)) i = -1
     }
     // The series under the click, or, when pointer capture (a brushable
@@ -734,8 +811,12 @@
     const n = ord.length
     // Without an active point, the arrows start from the nearer end.
     const r = cur?.svg === svg ? ord.indexOf(cur.i) : -1
-    const j = { ArrowRight: r < 0 ? 0 : r + 1, ArrowLeft: r < 0 ? n - 1 : r - 1, Home: 0, End: n - 1 }[e.key]
-    if (!n || j == null) return
+    const ele = t?.mode === 'el'
+    // Mode el (G1 spike): ArrowDown and ArrowUp step like ArrowRight and
+    // ArrowLeft, and a step past either end is left to the page.
+    const key = /*<g1:keys*/ (ele && { ArrowDown: 'ArrowRight', ArrowUp: 'ArrowLeft' }[e.key]) || /*g1:keys>*/ e.key
+    const j = { ArrowRight: r < 0 ? 0 : r + 1, ArrowLeft: r < 0 ? n - 1 : r - 1, Home: 0, End: n - 1 }[key]
+    if (!n || j == null /*<g1:keys*/ || (ele && (j < 0 || j >= n)) /*g1:keys>*/) return
     e.preventDefault()
     const prev = k && { i: k.i, key: k.key }
     cur = { svg, id: svg.id, src: 'k', i: ord[Math.max(0, Math.min(j, n - 1))] }
@@ -936,6 +1017,10 @@
         cur.svg = svg
         render()
         B('swap')
+        // A swap of an animated el chart moves its targets by CSS
+        // transitions: a pointer resting on it is hit again once they end
+        // (G1 spike).
+        /*<g1:rehit*/ if (cur?.src === 'p' && f.anim && tipsOf(svg)?.mode === 'el') setTimeout(render, rec.conf.duration) /*g1:rehit>*/
         if (cur?.src !== 'k') continue
         if (moved) svg.focus({ preventScroll: true })
         if (r.outcome === 'slide') move(svg.querySelectorAll('.hp-crosshair,.hp-focus,.hp-brush'), r, rec.conf, slides.get(svg.id))
@@ -1193,7 +1278,8 @@
     // renders without them.
     htmx_history_cache_before_save() {
       unsave()
-      saved = [...doc.querySelectorAll('div.hp-tip,div.hp-live,.hp-focus,.hp-brush')].map((el) => [el, el.parentNode, el.nextSibling])
+      /*<g1:title*/ aside1(null) /*g1:title>*/
+      saved = [...doc.querySelectorAll('div.hp-tip,div.hp-live,.hp-focus,.hp-brush' /*<g1:halo*/ + ',.hp-halo' /*g1:halo>*/)].map((el) => [el, el.parentNode, el.nextSibling])
       for (const [el] of saved) el.remove()
       // (Put back through the CSSOM, which a strict style-src allows.)
       for (const el of doc.querySelectorAll('svg.hp[style],svg.hp [style]')) {
