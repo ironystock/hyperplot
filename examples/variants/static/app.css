@@ -63,7 +63,10 @@ h1 { font-size: 1.7rem; margin: 0 0 .25rem }
 /* The matrix. */
 .group { padding-top: 24px }
 .group > h2 { font-size: 1.25rem; margin: 0 0 12px }
-.matrix-scroll { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: 10px }
+/* position: relative makes the box the containing block of the cells'
+   absolutely positioned .sr-only spans, so they scroll with the table
+   instead of widening the page on a phone. */
+.matrix-scroll { position: relative; overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: 10px }
 .matrix { border-collapse: collapse; width: 100%; font-size: .9rem }
 .matrix th, .matrix td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top }
 .matrix thead th { color: var(--muted); font-weight: 600; white-space: nowrap }

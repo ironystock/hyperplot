@@ -440,14 +440,26 @@ async function aside(page, url, fn) {
 
 // variants: the index's matrix. Every check mark opens a card that is on
 // its page, and every dash gives a reason (build refuses a page that has
-// neither for a mode).
+// neither for a mode). At phone width the matrix scrolls in its own box
+// and the page does not scroll sideways (the cells' .sr-only spans are
+// absolutely positioned, so the box must be their containing block).
 async function variantsMatrix(page, url) {
-  const cells = await aside(page, url + '/', (p) =>
-    p.evaluate(() => ({
+  const cells = await aside(page, url + '/', async (p) => {
+    const out = await p.evaluate(() => ({
       links: [...document.querySelectorAll('table.matrix td.yes a')].map((a) => a.href),
       reasons: [...document.querySelectorAll('table.matrix td.gap')].map((td) => td.querySelector('.reason')?.textContent.trim() ?? ''),
       cells: document.querySelectorAll('table.matrix tbody td').length,
-    })),
+    }))
+    await p.setViewportSize({ width: 390, height: 844 })
+    out.phone = await p.evaluate(() => {
+      const de = document.documentElement
+      return { scrollWidth: de.scrollWidth, clientWidth: de.clientWidth }
+    })
+    return out
+  })
+  assert.ok(
+    cells.phone.scrollWidth <= cells.phone.clientWidth,
+    `variants: the index scrolls sideways at 390 px: scrollWidth ${cells.phone.scrollWidth}, clientWidth ${cells.phone.clientWidth}`,
   )
   assert.equal(cells.links.length + cells.reasons.length, cells.cells, 'variants: a matrix cell is neither a link nor a reason')
   assert.ok(cells.links.length >= 40, `variants: ${cells.links.length} matrix links`)
