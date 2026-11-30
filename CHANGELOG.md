@@ -37,6 +37,34 @@ under **Changed** and marked **Breaking**.
   `innerMorph` and `hx-plot:autosize`.
   `client/browser/tutorial-stream.browser.mjs` builds the guide's server
   from its Markdown and runs both its pages in Chrome.
+- The Python and Node example renderers (`examples/python/render.py`,
+  `examples/node/render.mjs`) draw areas (to zero or to a base), dots on
+  a time, linear or band x axis, horizontal rules, and stacked bars (by
+  category, positive and negative apart) and areas, and mix marks that
+  share one kind of x. Both are rebuilt as one pipeline with the same
+  stages and names: x mappers, y mappers, the mark list with one drawer
+  per kind, the mode chooser with one tips writer per mode, table
+  writers, the key-set helper, and stacking. Their output for every
+  fixture they drew before and every chart the example servers draw is
+  unchanged, byte for byte.
+
+### Changed
+
+- `make conformance` now requires the `scatter-xy` fixture of the Python
+  and Node fixture output too, so both examples pass every fixture.
+- The Python and Node example renderers let lines and bars share a chart
+  (it is mode `band`), and their errors name the mark by its index.
+  Node now rejects an unknown mark type, which it used to draw as a line.
+- The Python and Node example renderers agree with the Go renderer on
+  data: a value beyond ±1e300 is missing (Python used to raise
+  `OverflowError` on bars of 1e308 and -1e308, and to plot such values),
+  a category given twice in one bar series is an error (Python used to
+  drop the later value), several values of one series at one x are all
+  listed in the tip and the table cell, joined by ", " (Python listed the
+  first), an area's base is ignored when the chart stacks, Python widens
+  an automatic linear x domain to whole tick steps (as Node and, with its
+  own tick count, Go do), and a series named `""`
+  is unnamed, shown as "Series N" (Node showed an empty name).
 
 ### Fixed
 
