@@ -1745,7 +1745,7 @@ Python.
   `make conformance` (in `make test`, `make check` and a CI job) runs the
   checker on what those tests never read: the files the Python and Node
   fixture renderers write (`hpcheck fixtures --out DIR --require
-  line-time,empty,bars-band,escaping,collisions`), the gallery's `-out`
+  line-time,empty,bars-band,escaping,collisions,scatter-xy`), the gallery's `-out`
   export (`hpcheck file`, every chart kind against the universal rules),
   and the dashboard, Python and Node servers through their `hpcheck.json` configs
   (`hpcheck server --spawn`). `docs/wiring_test.go` fails if a directory
@@ -2055,17 +2055,26 @@ open" below.
    example is a Level 3 server on the standard library (lines, grouped
    bars, SSE, select, brush) using a verbatim copy of spec.md Appendix B,
    which its tests compare with the spec; `examples/node/` is the same
-   server on Node's built-ins. The checker is its own tool,
+   server on Node's built-ins. Their renderers (`render.py`,
+   `render.mjs`) are one pipeline in two languages, with the same seven
+   stages under the same names: x mappers (time, linear, band), y mappers
+   (linear), the mark list with one drawer per kind (line, area, bar, dot,
+   rule), the mode chooser of spec §3.5 with one tips writer per mode,
+   table writers (flat and point), the key-set helper of spec §4.1, and
+   stacking (bars by category, positive and negative apart; areas on
+   earlier areas by x). They draw lines, areas, bars, dots and horizontal
+   rules on a time, linear or band x axis, grouped or stacked, and mixed
+   marks on one kind of x. The checker is its own tool,
    `spec/hpcheck/` (one standard-library Python file), rather than a
    script in the example's directory: it runs every fixture's
    `checks.json` and the universal checks of `checkSpec` on any renderer's
    output, and checks a running server over HTTP. Both examples' fixture
-   output passes `line-time`, `empty`, `bars-band`, `escaping` and
-   `collisions`, and both servers, like the dashboard, pass the server
-   checks (`make conformance`, also a CI job that has not run on GitHub
-   yet). Left out: neither renderer draws `scatter-xy` (dots on a linear
-   axis), so the checker skips it for them. ADR 0005's confirmation names
-   this item.
+   output passes every fixture: `line-time`, `empty`, `bars-band`,
+   `escaping`, `collisions` and `scatter-xy` (required since the
+   pipelines, wave W1 of ADR 0007's plan, drew dots on a linear axis), and
+   both servers, like the dashboard, pass the server checks (`make
+   conformance`, also a CI job that has not run on GitHub yet). ADR 0005's
+   confirmation names this item.
 3. **Stable right margin.** Reserve half the widest x tick label on time
    and linear axes whether or not a tick sits at the plot's end, so the
    plot width stops changing as ticks move (spec.md §4.4 SHOULD). Today the
@@ -2229,8 +2238,30 @@ open" below.
 - The recipes' clock is real time by default, so `examples.browser.mjs`
   starts them without `-speed`; polling-ptag waits up to 25 s for its
   data to move.
-- The Python and Node renderers draw no dots on a linear x axis, so the
-  checker skips the `scatter-xy` fixture for them.
+- The Python and Node renderers draw areas, rules and stacking, but no
+  fixture pins them, and neither the conformance README's `input.json`
+  table nor ADR 0007's vocabulary table (new-marks.md §4.10) names their
+  fields. Both example fixture readers take the same extra set:
+  `type: "area"` with `base`, `type: "rule"` with `y` and `label`, a
+  chart's `stack`, and `x.domain`. Go's conformance runner reads
+  `x.domain` but not the other three, so the first fixture that uses them
+  adds them to the README table and to Go's runner. Unit tests in each
+  example cover them.
+- The two example renderers agree with Go on data: values beyond ±1e300
+  are missing, a category twice in one bar series is an error, every
+  value of a series at one x is listed (joined by ", "), an area's base
+  is ignored when stacking, an automatic linear x domain is widened to
+  whole tick steps, and an unnamed series (no name, or `""`) is "Series
+  N". They still differ from Go where no fixture looks: a bar series with
+  no categories is an error in Go and draws nothing in the examples (an
+  empty poll is data); the table's x column defaults to "Time" or
+  "Category" rather than Go's "X"; negative values use "-" rather than
+  Go's "−" (U+2212); mode `band` has no crosshair line (Go draws a hidden
+  one), nor does Node's mode `xy`; Node writes no `hp-area` path for an
+  area with no run of two points, where Go and Python write one with no
+  outline;
+  and Node places dot labels so they do not overlap, where Python puts
+  each to the right of its point.
 - The Node example's zoom URL (`HX-Push-Url: /?from=…&to=…`) drops the
   `theme` parameter, so reloading a zoomed page returns to the system
   theme.
