@@ -19,7 +19,8 @@
 // horizontal reference line, not a series. All marks of a chart share one
 // kind of x (times, floats or categories); bars need categories.
 //
-// Values never cause an error: null, NaN and the infinities are missing.
+// Values never cause an error: null, NaN, the infinities and magnitudes
+// beyond 1e300 are missing.
 // Structure does (mixed x kinds, lengths that disagree, a category twice
 // in one bar series, more than 8 series), as in the Go renderer.
 //
@@ -72,7 +73,9 @@ const round2 = (v) => Math.round(v * 100) / 100
 const clean = (v) => Number(v.toPrecision(12))
 // textWidth estimates a label's width at 12 px; good enough for margins.
 const textWidth = (s) => [...s].length * 6.6
-const finite = (v) => typeof v === 'number' && Number.isFinite(v)
+// finite reports whether v can be drawn: a number within ±1e300, as in the
+// Go renderer, so that spans and stacked totals stay finite.
+const finite = (v) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 1e300
 
 // nice returns a 1, 2 or 5 step that cuts span into about count intervals.
 function nice(span, count) {
@@ -197,7 +200,8 @@ function markList(chart) {
     if (raw.length !== ys.length) throw new RangeError(`render: mark ${mi} (${m.type}) has ${raw.length} x values but ${ys.length} y values`)
     if (m.base && m.base.length !== ys.length) throw new RangeError(`render: mark ${mi} (area) has ${m.base.length} base values but ${ys.length} y values`)
     firstKind ??= kind
-    if (raw.length) {
+    // A bar sets the kind even with no categories: mode band needs a band axis.
+    if (raw.length || m.type === 'bar') {
       if (xKind === null) [xKind, firstAt] = [kind, mi]
       else if (kind !== xKind) throw new RangeError(`render: mark ${mi} has ${kind} x values but mark ${firstAt} has ${xKind}; a chart uses one kind`)
     }

@@ -415,7 +415,18 @@ test('values never cause an error; structure does', () => {
   })
   assert.equal(f.tips.rows.length, 0)
   assert.equal(select(f.root, 'text.hp-empty').length, 1) // nothing is plotted: "No data"
+  // Beyond 1e300 is missing too, so spans and stacked totals stay finite.
+  const huge = frame({
+    id: 'h', title: 'Huge', width: 320, height: 180, stack: true,
+    marks: [{ type: 'bar', name: 'a', x: { categories: ['p', 'q'] }, y: [1e308, 2] }, { type: 'bar', name: 'b', x: { categories: ['p', 'q'] }, y: [-1e308, 3] }],
+  })
+  assert.deepEqual(specProblems(huge), [])
+  assert.equal(select(huge.root, 'path.hp-bar').length, 2)
+  assert.deepEqual(huge.tips.rows.map((r) => r.v.map((e) => e[2])), [['–', '–'], ['2', '3']])
   const bad = (marks) => () => render({ id: 'x', title: '', marks })
+  // A bar with no categories still needs a band axis.
+  assert.throws(bad([{ type: 'bar', x: { categories: [] }, y: [] }, { type: 'line', x: { times: [1, 2] }, y: [1, 2] }]), /one kind/)
+  assert.throws(bad([{ type: 'line', x: { times: [1, 2] }, y: [1, 2] }, { type: 'bar', x: { categories: [] }, y: [] }]), /one kind/)
   assert.throws(bad([{ type: 'line', x: { floats: [1] }, y: [1] }, { type: 'line', x: { times: [1] }, y: [1] }]), /one kind/)
   assert.throws(bad([{ type: 'bar', x: { times: [1] }, y: [1] }]), /categories/)
   assert.throws(bad([{ type: 'bar', x: { categories: ['a', 'a'] }, y: [1, 2] }]), /twice/)
