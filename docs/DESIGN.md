@@ -2126,6 +2126,12 @@ open" below.
 
 **Charts**
 
+- **Proposed plan for new chart types**: [ADR 0007](adr/0007-new-chart-types.md)
+  and [design/new-marks.md](design/new-marks.md) design the chart types
+  requested on 2026-11-29 and the wider scope the design brief added
+  (several in the list below among them; the maintainer is asked to
+  confirm the scope), and the waves that build them. Nothing there is
+  built yet; each wave amends this document with its code.
 - Horizontal bars. `Bar` draws vertical columns only.
 - Bars on a time or numeric x axis (histograms, time-bucketed counts).
   `Bar.X` is `Categories` only today.
