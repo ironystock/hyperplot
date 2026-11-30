@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"html/template"
 	"log"
+	"math"
 	"net/http"
 	"strings"
 	"time"
@@ -109,6 +110,36 @@ func ExampleChart_Table() {
 	fmt.Println(table)
 	// Output:
 	// <table class="hp-table" id="hp-ebb8e6092fae8e75-table"><caption>Error rate</caption><thead><tr><th scope="col">X</th><th scope="col">api</th></tr></thead><tbody><tr id="hp-ebb8e6092fae8e75-r-340ca71c"><th scope="row">1</th><td>0.5%</td></tr><tr id="hp-ebb8e6092fae8e75-r-370cabd5"><th scope="row">2</th><td>1.25%</td></tr></tbody></table>
+}
+
+func ExampleWaterfall() {
+	chart := &plot.Chart{
+		ID:    "cash",
+		Title: "Cash flow",
+		Marks: []plot.Mark{plot.Waterfall{
+			Name:   "Cash",
+			X:      plot.Categories{"Opening", "Sales", "Costs", "Closing"},
+			Y:      []float64{100, 30, -20, math.NaN()},
+			Totals: []bool{true, false, false, true},
+		}},
+	}
+	svg, err := chart.Render()
+	if err != nil {
+		log.Fatal(err)
+	}
+	s := string(svg)
+	fmt.Println(strings.Count(s, `class="hp-bar hp-total"`), "totals,", strings.Count(s, `class="hp-link"`), "links")
+	fmt.Println(strings.Contains(s, "<title>Cash · Costs: Change −20; Total 110</title>"))
+	table, err := chart.Table()
+	if err != nil {
+		log.Fatal(err)
+	}
+	head := string(table)
+	fmt.Println(head[strings.Index(head, "<thead>"):strings.Index(head, "<tbody>")])
+	// Output:
+	// 2 totals, 3 links
+	// true
+	// <thead><tr><th scope="col">Step</th><th scope="col" data-hp-part="Change">Change</th><th scope="col" data-hp-part="Total">Total</th></tr></thead>
 }
 
 func ExampleSparkline() {

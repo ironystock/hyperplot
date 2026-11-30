@@ -1,0 +1,332 @@
+package plot
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+// The spec's universal checks are written twice, here (checkSpec) and in
+// spec/hpcheck/hpcheck.py (check_spec), so that a server in any language
+// can run them. TestCheckersAgree keeps the two from drifting: it runs both
+// on one corpus, the goldens, the conformance references and mutations of
+// a waterfall's chart and table that one checker or the other is there to
+// catch, and requires the same verdict on each, pass or fail. The messages
+// differ in wording, so only the verdicts are compared.
+
+// crossInput is a corpus case: a chart, its table (nil for none), and
+// whether it breaks the spec, which both checkers must then report.
+type crossInput struct {
+	chart, table []byte
+	bad          bool
+}
+
+// crossCase is one chart and its table (nil for none) for both checkers.
+type crossCase struct {
+	Name  string `json:"name"`
+	Chart string `json:"chart"`
+	Table string `json:"table,omitempty"`
+}
+
+// crossDriver runs hpcheck's check_spec on each case of a manifest and
+// prints the violations of each, by name, as JSON.
+const crossDriver = `import json, sys
+sys.path.insert(0, sys.argv[1])
+import hpcheck
+with open(sys.argv[2], encoding='utf-8') as f:
+    cases = json.load(f)
+out = {}
+for c in cases:
+    with open(c['chart'], 'rb') as f:
+        chart = f.read()
+    table = None
+    if c.get('table'):
+        with open(c['table'], 'rb') as f:
+            table = f.read()
+    out[c['name']] = hpcheck.check_spec(chart, table)
+sys.stdout.write(json.dumps(out))
+`
+
+// crossPython returns a Python 3.8+ interpreter, or "" when there is none
+// (docs/wire_test.go's pythonCommand: python3 may be the Windows Store
+// stub, so each candidate is run once).
+func crossPython(ctx context.Context) string {
+	for _, name := range []string{"python3", "python"} {
+		path, err := exec.LookPath(name)
+		if err != nil {
+			continue
+		}
+		if exec.CommandContext(ctx, path, "-c", "import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)").Run() == nil {
+			return path
+		}
+	}
+	return ""
+}
+
+// crossCorpus returns the charts and tables both checkers judge, keyed by
+// name: each golden (and its standalone form), each conformance reference,
+// mutations of a waterfall and of a two-series parts table, and, when
+// HP_CROSSCHECK_DIR names a directory, every NAME.svg in it with
+// NAME.table.html beside it when there is one (charts taken from a page,
+// such as the gallery or variants exports).
+func crossCorpus(t *testing.T) map[string]crossInput {
+	t.Helper()
+	corpus := map[string]crossInput{}
+	add := func(name string, chart, table []byte, bad bool) {
+		if _, dup := corpus[name]; dup {
+			t.Fatalf("corpus case %q twice", name)
+		}
+		corpus[name] = crossInput{chart, table, bad}
+	}
+	for _, gc := range goldenCases {
+		c := gc.chart()
+		table, err := c.Table()
+		if err != nil {
+			t.Fatal(err)
+		}
+		add("golden/"+gc.name, mustRender(t, c), []byte(table), false)
+		s := *c
+		s.Standalone = true
+		add("golden/"+gc.name+"/standalone", mustRender(t, &s), nil, false)
+	}
+	refs, err := filepath.Glob("../spec/conformance/*/*.svg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range refs {
+		chart := readFile(t, f)
+		var table []byte
+		if filepath.Base(f) == "chart.svg" {
+			if b, err := os.ReadFile(filepath.Join(filepath.Dir(f), "table.html")); err == nil {
+				table = b
+			}
+		}
+		add("conformance/"+filepath.Base(filepath.Dir(f))+"/"+filepath.Base(f), chart, table, false)
+	}
+
+	// A waterfall and its table, then each mutation of one of them.
+	c := &Chart{ID: "w", Marks: []Mark{Waterfall{
+		Name: "Cash", X: Categories{"Open", "In", "Gap", "Close"},
+		Y: []float64{100, 30, nan, nan}, Totals: []bool{true, false, false, true},
+	}}}
+	good := mustRender(t, c)
+	tb, err := c.Table()
+	if err != nil {
+		t.Fatal(err)
+	}
+	table := string(tb)
+	add("waterfall", good, []byte(table), false)
+	for _, m := range []struct {
+		name, from, to string
+		bad            bool
+	}{
+		{"part cell differs", `<td>+30</td>`, `<td>+31</td>`, true},
+		{"part cell missing", `<td>+30</td>`, `<td>` + missingCell + `</td>`, true},
+		{
+			"part cell empty", `<tr id="w-r-` + rowKeyOf(t, table, "Open") + `"><th scope="row">Open</th><td>` + missingCell + `</td>`,
+			`<tr id="w-r-` + rowKeyOf(t, table, "Open") + `"><th scope="row">Open</th><td></td>`, true,
+		},
+		{"part cell a bare dash", `<td>+30</td>`, `<td>–</td>`, true},
+		{"part label differs", `data-hp-part="Change"`, `data-hp-part="Delta"`, true},
+		{"part label emptied", `data-hp-part="Change"`, `data-hp-part=""`, true},
+		{"part column without scope", `<th scope="col" data-hp-part="Total">`, `<th data-hp-part="Total">`, true},
+		{"part column a td", `<th scope="col" data-hp-part="Total">Total</th>`, `<td scope="col" data-hp-part="Total">Total</td>`, true},
+		{"lost part column", `<th scope="col" data-hp-part="Total">`, `<th scope="col">`, true},
+		{"extra cell", `<td>+30</td>`, `<td>+30</td><td>1</td>`, true},
+		{"three head rows", `</thead>`, `<tr><th scope="col">x</th></tr><tr><th scope="col">y</th></tr></thead>`, true},
+		{"two runs of part columns", `<th scope="col" data-hp-part="Total">`, `<th scope="col">Gap</th><th scope="col" data-hp-part="Total">`, true},
+		{"one colgroup head", `<thead><tr><th scope="col">Step</th>`, `<thead><tr><th scope="col" rowspan="2">Step</th><th scope="colgroup" colspan="2">Cash</th></tr><tr>`, false},
+		{"one colgroup head, colspan 02", `<thead><tr><th scope="col">Step</th>`, `<thead><tr><th scope="col" rowspan="2">Step</th><th scope="colgroup" colspan="02">Cash</th></tr><tr>`, true},
+	} {
+		if !strings.Contains(table, m.from) {
+			t.Fatalf("%s: %q not in the table:\n%s", m.name, m.from, table)
+		}
+		add("waterfall/table/"+m.name, good, []byte(strings.Replace(table, m.from, m.to, 1)), m.bad)
+	}
+	for _, m := range []struct{ name, from, to string }{
+		{"dash inside a value", `"Change +30; Total 130"`, `"Change –; Total 130"`},
+		{"value differs", `"Change +30; Total 130"`, `"Change +30; Total 131"`},
+		{"link id", `id="w-l-`, `id="w-x-`},
+	} {
+		if !bytes.Contains(good, []byte(m.from)) {
+			t.Fatalf("%s: %q not in the chart", m.name, m.from)
+		}
+		add("waterfall/chart/"+m.name, bytes.Replace(good, []byte(m.from), []byte(m.to), 1), []byte(table), true)
+	}
+	loc := regexp.MustCompile(`id="w-l-[0-9a-f]{8}"`).FindIndex(good)
+	if loc == nil {
+		t.Fatal("no link id in the chart")
+	}
+	add("waterfall/chart/link key emptied", append(append(append([]byte(nil), good[:loc[0]]...), `id="w-l-"`...), good[loc[1]:]...), []byte(table), true)
+	// A dash inside a part's value is formatting, not a missing part: the
+	// value and its cell agree, so both checkers pass it.
+	add("waterfall/dash as a minus sign",
+		bytes.Replace(good, []byte(`"Change +30; Total 130"`), []byte(`"Change –30; Total 130"`), 1),
+		[]byte(strings.Replace(table, `<td>+30</td>`, `<td>–30</td>`, 1)), false)
+	add("waterfall/no table", good, nil, false)
+
+	// Two series with parts need the two-row head (§3.8). No chart draws
+	// them in this wave, so a plan of one waterfall is given a second
+	// whose one drawn step has no link (TestPartsTableTwoSeries).
+	p, err := newPlan(&Chart{ID: "w2", Marks: []Mark{Waterfall{
+		Name: "A", X: Categories{"Open", "In", "Gap"}, Y: []float64{100, 30, nan}, Totals: []bool{true, false, false},
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := *p.series[0]
+	b.index, b.mark, b.slot, b.key, b.name, b.label = 1, 1, 2, "bkey", "B", "B"
+	b.total = []float64{100, nan, nan}
+	b.hi = []float64{100, nan, nan}
+	// Clear the copied pixel positions of the steps B does not draw, or
+	// B draws A's link again under the same id.
+	b.pyHi = []float64{b.pyHi[0], nan, nan}
+	b.pyLo = []float64{b.pyLo[0], nan, nan}
+	p.series = append(p.series, &b)
+	two, twoTable := p.render(), p.table()
+	add("two series", two, []byte(twoTable), false)
+	for _, m := range []struct{ name, from, to string }{
+		{"colgroup too wide", `colspan="2">B`, `colspan="3">B`},
+		{"colgroup too narrow", `colspan="2">A`, `colspan="1">A`},
+		{"row heading spans one row", `rowspan="2">Step`, `>Step`},
+		{"second-series part differs", `<td>100</td></tr>`, `<td>101</td></tr>`},
+		{"one head row", `<th scope="colgroup" colspan="2">A</th><th scope="colgroup" colspan="2">B</th></tr><tr>`, ``},
+	} {
+		if !strings.Contains(twoTable, m.from) {
+			t.Fatalf("%s: %q not in the table:\n%s", m.name, m.from, twoTable)
+		}
+		add("two series/"+m.name, two, []byte(strings.Replace(twoTable, m.from, m.to, 1)), true)
+	}
+
+	if dir := os.Getenv("HP_CROSSCHECK_DIR"); dir != "" {
+		files, err := filepath.Glob(filepath.Join(dir, "*.svg"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(files) == 0 {
+			t.Fatalf("HP_CROSSCHECK_DIR=%s holds no .svg files", dir)
+		}
+		for _, f := range files {
+			var table []byte
+			if b, err := os.ReadFile(strings.TrimSuffix(f, ".svg") + ".table.html"); err == nil {
+				table = b
+			}
+			add("dir/"+filepath.Base(f), readFile(t, f), table, false)
+		}
+	}
+	return corpus
+}
+
+// rowKeyOf returns the row key of the table row headed by category.
+func rowKeyOf(t *testing.T, table, category string) string {
+	t.Helper()
+	m := regexp.MustCompile(`<tr id="w-r-([0-9a-f]{8})"><th scope="row">` + regexp.QuoteMeta(category) + `</th>`).FindStringSubmatch(table)
+	if m == nil {
+		t.Fatalf("no row %q in the table:\n%s", category, table)
+	}
+	return m[1]
+}
+
+func readFile(t *testing.T, path string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// TestCheckersAgree runs checkSpec and hpcheck's check_spec on one corpus
+// and requires the same verdict, and the expected one, on every case
+// (plan W2: "cross-checks both table checkers on one corpus"). It needs
+// Python 3.8 or later and is skipped without one, and under -short.
+func TestCheckersAgree(t *testing.T) {
+	if testing.Short() {
+		t.Skip("runs Python")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	py := crossPython(ctx)
+	if py == "" {
+		t.Skip("no Python 3.8+ on PATH")
+	}
+	corpus := crossCorpus(t)
+	dir := t.TempDir()
+	names := make([]string, 0, len(corpus))
+	for name := range corpus {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	var cases []crossCase
+	for i, name := range names {
+		c := crossCase{Name: name, Chart: filepath.Join(dir, "c"+strconv.Itoa(i)+".svg")}
+		if err := os.WriteFile(c.Chart, corpus[name].chart, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if corpus[name].table != nil {
+			c.Table = filepath.Join(dir, "t"+strconv.Itoa(i)+".html")
+			if err := os.WriteFile(c.Table, corpus[name].table, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		cases = append(cases, c)
+	}
+	manifest, err := json.Marshal(cases)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for file, b := range map[string][]byte{"cases.json": manifest, "driver.py": []byte(crossDriver)} {
+		if err := os.WriteFile(filepath.Join(dir, file), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hp, err := filepath.Abs("../spec/hpcheck")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(ctx, py, filepath.Join(dir, "driver.py"), hp, filepath.Join(dir, "cases.json"))
+	cmd.Env = append(os.Environ(), "PYTHONIOENCODING=utf-8", "PYTHONDONTWRITEBYTECODE=1")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("hpcheck driver: %v\n%s", err, stderr.Bytes())
+	}
+	var pyReports map[string][]string
+	if err := json.Unmarshal(out, &pyReports); err != nil {
+		t.Fatalf("hpcheck driver output: %v\n%s", err, out)
+	}
+	fails := 0
+	for _, name := range names {
+		in := corpus[name]
+		goReport := checkSpec(in.chart, in.table)
+		pyReport, ok := pyReports[name]
+		if !ok {
+			t.Errorf("%s: hpcheck gave no verdict", name)
+			continue
+		}
+		if len(goReport) > 0 {
+			fails++
+		}
+		if (len(goReport) > 0) != in.bad {
+			t.Errorf("%s: checkSpec says bad=%v, the case expects bad=%v: %q", name, len(goReport) > 0, in.bad, goReport)
+		}
+		if (len(goReport) == 0) != (len(pyReport) == 0) {
+			t.Errorf("%s: the checkers disagree\ncheckSpec: %q\nhpcheck:   %q", name, goReport, pyReport)
+		}
+	}
+	// The corpus must hold both verdicts, or agreement says nothing.
+	if fails == 0 || fails == len(names) {
+		t.Errorf("%d of %d cases fail: the corpus needs passing and failing cases", fails, len(names))
+	}
+	t.Logf("%d cases, %d failing in both checkers", len(names), fails)
+}

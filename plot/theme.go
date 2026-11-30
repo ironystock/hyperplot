@@ -303,6 +303,14 @@ func (t Theme) CSS() string {
 		n := strconv.Itoa(i)
 		w(".hp-s", n, "{color:var(--hp-series-", n, ")}")
 	}
+	// Direction without hue (a waterfall's steps): an increase is hollow,
+	// a decrease filled, both in the series color, and a total is in
+	// neutral ink; never status colors, never red and green. The links
+	// between steps are in the muted ink.
+	w(".hp-up{fill:var(--hp-surface);stroke:currentColor;stroke-width:1.5px}")
+	w(".hp-down{fill:currentColor}")
+	w(".hp-total{color:var(--hp-text-muted)}")
+	w(".hp-link{stroke:var(--hp-text-muted);stroke-width:1px}")
 
 	// Motion: animate morph updates only for readers who allow motion.
 	w("@media (prefers-reduced-motion:no-preference){",
@@ -359,6 +367,7 @@ func (t Theme) CSS() string {
 		".hp .hp-grid{stroke:GrayText}.hp .hp-baseline,.hp .hp-rule,.hp .hp-crosshair{stroke:CanvasText}",
 		".hp .hp-dot,.hp .hp-end,.hp-spark .hp-end,.hp .hp-label,.hp .hp-rule-label{stroke:Canvas}.hp .hp-bg{fill:Canvas}",
 		".hp .hp-band-hl{fill:Highlight;fill-opacity:.25;stroke:Highlight;stroke-width:2px}",
+		".hp .hp-up{fill:Canvas}",
 		".hp .hp-brush{fill:Highlight;fill-opacity:.25;stroke:Highlight}",
 		".hp-tip{border:1px solid CanvasText;forced-color-adjust:none;background:Canvas;color:CanvasText}",
 		".hp-tip-t,.hp-tip-v,.hp-tip-n{color:CanvasText}}")

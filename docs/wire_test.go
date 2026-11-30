@@ -254,6 +254,27 @@ for name in (LONE, ESC):
 check(server.fnv1a('p50') == '2e119f3a', 'fnv1a(p50)')
 check(server.keys(['p50', 'p50']) == ['2e119f3a', '4e3e42de'], 'keys(p50, p50)')
 
+# Spec 3.5, 3.8: values with parts. The unlabelled main value comes first and
+# stands alone, a missing part is left out (never an en dash), and a value
+# whose parts are all missing is the missing form.
+DASH = chr(0x2013)
+for parts, want in [
+    ([('Change', '+12'), ('Total', '140')], 'Change +12; Total 140'),
+    ([('Change', None), ('Total', '140')], 'Total 140'),
+    ([('Change', None), ('Total', None)], DASH),
+    ([('', '58'), ('Change', '+12')], '58; Change +12'),
+    ([('', '58'), ('Change', None)], '58'),
+    ([('', None), ('Requests', '1.2K')], 'Requests 1.2K'),
+    ([('', '1,200'), ('Conversion', '40%'), ('Overall', '12%')], '1,200; Conversion 40%; Overall 12%'),
+    ([], DASH),
+]:
+    try:
+        got = hp_wire.join_parts(parts)
+        check(got == want, 'join_parts(%r) = %r, want %r' % (parts, got, want))
+        check(got == DASH or DASH not in got, 'join_parts(%r) holds an en dash: %r' % (parts, got))
+    except Exception as e:
+        check(False, 'join_parts(%r) raised %r' % (parts, e))
+
 now = datetime.now(timezone.utc)
 try:
     svg, table = server.chart('c', 'T', [LONE, ESC], server.load(now - timedelta(minutes=5), now),
@@ -372,7 +393,9 @@ raise SystemExit(1 if fails else 0)
 
 // TestPythonHelpers runs the Python in spec.md Appendix B and in
 // implementing-a-server.md, which the guide says to copy: lone surrogates
-// in a series name must not make them raise (spec §3.5); a brush or
+// in a series name must not make them raise (spec §3.5); join_parts must
+// write values with parts by the rule of spec §3.5 (the unlabelled main
+// value first, missing parts left out, all missing giving "–"); a brush or
 // bookmark range, or a select key, that parses but lies outside the data
 // (year 1, 9999) must get a 204 rather than a request that ends with no
 // response; the SSE variant's page must hold a stream element, and the

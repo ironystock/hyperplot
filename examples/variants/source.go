@@ -23,7 +23,7 @@ import (
 // sources holds every file a card's code can come from. A new page file
 // is added here and to pages (variants.go).
 //
-//go:embed line.go area.go bar.go scatter.go annotations.go compact.go data.go
+//go:embed line.go area.go bar.go waterfall.go scatter.go annotations.go compact.go data.go
 var sources embed.FS
 
 // decl is one top-level declaration of a Go file.

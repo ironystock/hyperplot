@@ -1,6 +1,6 @@
 {
   "level": 3,
-  "pages": ["/", "/line", "/area", "/bar", "/scatter", "/annotations", "/compact"],
+  "pages": ["/", "/line", "/area", "/bar", "/waterfall", "/scatter", "/annotations", "/compact"],
   "charts": [
     {"url": "/line/chart/line-poll", "ptag": true, "autosize": false, "table": true, "brush": null, "select": null},
     {"url": "/line/chart/line-autosize", "ptag": false, "autosize": true, "table": true, "brush": null, "select": null},
@@ -19,6 +19,11 @@
     {"url": "/bar/chart/bar-autosize-both", "ptag": false, "autosize": true, "table": false, "brush": null, "select": null},
     {"url": "/bar/chart/bar-select", "ptag": false, "autosize": false, "table": true, "brush": null, "select": "/bar/detail/bar-select"},
     {"url": "/bar/chart/bar-stacked", "ptag": false, "autosize": false, "table": true, "brush": null, "select": null},
+    {"url": "/waterfall/chart/waterfall-poll", "ptag": true, "autosize": false, "table": true, "brush": null, "select": null},
+    {"url": "/waterfall/chart/waterfall-autosize", "ptag": false, "autosize": true, "table": true, "brush": null, "select": null},
+    {"url": "/waterfall/chart/waterfall-autosize-both", "ptag": false, "autosize": true, "table": false, "brush": null, "select": null},
+    {"url": "/waterfall/chart/waterfall-select", "ptag": false, "autosize": false, "table": true, "brush": null, "select": "/waterfall/detail/waterfall-select"},
+    {"url": "/waterfall/chart/waterfall-skipped", "ptag": false, "autosize": false, "table": true, "brush": null, "select": null},
     {"url": "/scatter/chart/scatter-poll", "ptag": true, "autosize": false, "table": true, "brush": null, "select": null},
     {"url": "/scatter/chart/scatter-autosize", "ptag": false, "autosize": true, "table": true, "brush": null, "select": null},
     {"url": "/scatter/chart/scatter-autosize-both", "ptag": false, "autosize": true, "table": false, "brush": null, "select": null},

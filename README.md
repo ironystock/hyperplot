@@ -403,11 +403,13 @@ plot.Line{Name: "us-east", Slot: 2, X: plot.Times(ts), Y: us}
 | `Area` | A filled wash with a line on top | Stacks with `Chart.Stack`; `Base` draws a band between two series |
 | `Bar` | One column per category | Grouped side by side, or stacked with `Chart.Stack`; rounded data ends |
 | `Dot` | One point per value | Scatter plots; optional per-point labels for tooltips and the table |
+| `Waterfall` | A running total as floating bars | Increases hollow, decreases filled, totals from zero in neutral ink, 1 px links between steps; `Totals` marks opening balances and subtotals; tooltips read "Change +12; Total 140" |
 | `RuleY` | A horizontal reference line | Targets, thresholds, averages; not a series |
 | `Sparkline` | A compact, axis-free line | For stat tiles; separate type, same stylesheet |
 
 Marks share the chart's scales, so you can combine them, for example bars with
-a `RuleY` target. The x values pick the scale: `Floats` (linear), `Times`
+a `RuleY` target; a `Waterfall` is drawn alone, with rules only. The x
+values pick the scale: `Floats` (linear), `Times`
 (time) or `Categories` (band). `Chart.Table()` renders the accessible
 `<table>` equivalent of any chart. The defaults follow data-visualization
 practice: a colourblind-aware 8-colour palette in a fixed order with its own

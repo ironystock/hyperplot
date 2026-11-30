@@ -289,7 +289,8 @@ func TestNoMutation(t *testing.T) {
 		},
 	}
 	bars := &Chart{Stack: true, Marks: []Mark{Bar{X: cats, Y: []float64{1, -1}}, Bar{X: cats, Y: []float64{2, -2}}}}
-	for _, ch := range []*Chart{c, bars} {
+	wf := &Chart{Stack: true, Marks: []Mark{Waterfall{X: cats, Y: []float64{1, -2}, Totals: []bool{false, true}}}} // no NaN: DeepEqual
+	for _, ch := range []*Chart{c, bars, wf} {
 		before := *ch
 		marks := append([]Mark(nil), ch.Marks...)
 		snapshot := func() []any {
@@ -323,6 +324,11 @@ func deepCopyMark(m Mark) any {
 	case Bar:
 		m.Y = cp(m.Y)
 		m.X = append(Categories(nil), m.X...)
+		return m
+	case Waterfall:
+		m.Y = cp(m.Y)
+		m.X = append(Categories(nil), m.X...)
+		m.Totals = append([]bool(nil), m.Totals...)
 		return m
 	}
 	return m
@@ -728,6 +734,9 @@ func TestMarkInfo(t *testing.T) {
 		{Dot{Name: "\xff"}, true, "Dot", "\xff"}, // not yet validated
 		{&Dot{Name: "d"}, true, "Dot", "d"},
 		{(*Dot)(nil), false, "", ""},
+		{Waterfall{Name: "w"}, true, "Waterfall", "w"},
+		{&Waterfall{Name: "w"}, true, "Waterfall", "w"},
+		{(*Waterfall)(nil), false, "", ""},
 		{RuleY{Y: 2, Label: "r"}, true, "RuleY", ""},
 		{&RuleY{Y: 2, Label: "r"}, true, "RuleY", ""},
 		{(*RuleY)(nil), false, "", ""},

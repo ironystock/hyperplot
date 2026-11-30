@@ -1,0 +1,19 @@
+{
+  "spec": 1,
+  "chart": {
+    "id": "wf",
+    "title": "Cash flow",
+    "width": 240,
+    "height": 120,
+    "marks": [
+      {
+        "type": "waterfall",
+        "name": "Cash",
+        "x": { "categories": ["Opening", "Sales", "Costs", "Fees", "Closing"] },
+        "y": [100, 30, -20, null, null],
+        "totals": [true, false, false, false, true]
+      }
+    ]
+  },
+  "table": true
+}

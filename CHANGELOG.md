@@ -11,8 +11,17 @@ under **Changed** and marked **Breaking**.
 
 ### Added
 
+- `plot.Waterfall`, a running total drawn as floating bars: increases
+  hollow, decreases filled, totals from zero in neutral ink, 1 px links at
+  each running total. Its readings are the first with **parts**
+  (`Change +30; Total 130`), and its table gives each part its own column
+  (`th[data-hp-part]`). Spec 1 gains the parts and part-column text, the
+  `{id}-l-` link ids and Appendix B's `join_parts`; both validators check
+  part columns by joining them (`TestCheckersAgree` keeps them in step);
+  new fixture `waterfall-band`; a gallery entry and a waterfall page in
+  `examples/variants`. (ADR 0007, wave W2.)
 - `examples/variants`, a live gallery: one page per chart type (line,
-  area, bar, scatter, annotations, compact), each card a chart beside the
+  area, bar, waterfall, scatter, annotations, compact), each card a chart beside the
   Go function that drew it and the modes it supports: static, a sliding
   window over SSE, polling with content tags, select to a detail panel,
   brush to zoom, autosize (width and both) and themes (light, dark,

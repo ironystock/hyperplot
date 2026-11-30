@@ -44,8 +44,9 @@ all capitals.
 - **Chart**: one `<svg class="hp">` element and its content. A **frame** is
   one rendering of a chart; live charts replace frames with newer frames.
 - **Plot**: the rectangle inside the chart where data is drawn.
-- **Data mark**: a line, area, bar or dot series. Reference lines (rules)
-  are not data marks.
+- **Data mark**: a mark that draws data and has hover rows: a line,
+  area, bar or dot series, and the marks §3.5's mode rule names.
+  Reference lines (rules) and other annotations are not data marks.
 - **viewBox units**: the chart's own coordinate system (`viewBox="0 0 W H"`).
   **CSS px**: page pixels.
 
@@ -97,7 +98,7 @@ Levels are cumulative: a Level 2 server also meets Level 1.
 
 | Level | Name | A server at this level | The page gets |
 |---|---|---|---|
-| 1 | Static | emits charts per §3 | native `<title>` tooltips on bars and dots without script; with the client: tooltips, crosshair, band highlight, keyboard reading and announcements, on any page, with or without htmx |
+| 1 | Static | emits charts per §3 | native `<title>` tooltips on the elements §3.7 names without script; with the client: tooltips, crosshair, band highlight, keyboard reading and announcements, on any page, with or without htmx |
 | 2 | Live | also emits §4 identity, geometry and keys, and serves frames over htmx polling or SSE | morph updates that keep hover and keyboard state, sliding windows, tables that keep their place, open disclosures that stay open, 304s for unchanged polls (with `hx-ptag`) |
 | 3 | Interactive | also reads the §5 gesture parameters | drill-down on click or Enter, and brush-to-zoom with history |
 
@@ -216,7 +217,9 @@ instead. Elsewhere (the legend, the y axis) `transform` is allowed.
 
 What the stylesheet and the slide (§6.8.3) rely on, and so what a server
 SHOULD use when it draws these things: `path.hp-line`, `path.hp-area`,
-`path.hp-bar`, `circle.hp-dot` inside series groups; `g.hp-labels` for
+`path.hp-bar`, `circle.hp-dot` inside series groups; a waterfall's steps as
+`path.hp-bar` with one of `hp-up`, `hp-down` or `hp-total`, and its
+connectors as `path.hp-link`; `g.hp-labels` for
 direct labels (`text.hp-direct`), dot labels (`text.hp-dot-label`) and end
 dots (`circle.hp-end`); `text.hp-tick` in `g.hp-axis-x` for x tick labels
 (directly or in a plain `g`); the plot's clip path on `g.hp-marks`, not on a
@@ -254,9 +257,10 @@ hovered and what each position reads. Its shape depends on `mode`:
 ROW = {"t":"Mar 3, 2026 2:10 PM", "k":"2026-03-03T14:10:00Z", "v":[[1,"p50","45 ms"], …]}
 ```
 
-The mode follows from the chart's data marks: **`band`** if it has any bar;
-otherwise **`x`** if it has any line or area, or no data marks at all;
-otherwise (only dots) **`xy`**.
+The mode follows from the chart's data marks: **`band`** if it has any
+mark drawn per category band (bars, waterfall steps); otherwise **`x`** if
+it has any line or area, or no data marks at all; otherwise (only dots)
+**`xy`**.
 
 | Field | Mode | Type | Meaning |
 |---|---|---|---|
@@ -286,6 +290,16 @@ Rules:
 - Coordinates SHOULD be rounded to 2 decimals. All numbers MUST be finite.
 - Values are preformatted by the server, with units. The client never
   formats data.
+- **Values with parts.** A value that holds several numbers (a total
+  beside a change) writes them as **parts**: `{label} {value}`, or
+  `{value}` alone for an unlabelled main value, which comes first, joined
+  by `"; "` in a fixed order per mark. A part with no value is left out,
+  never written as `"–"`; a value whose parts are all missing is `"–"`.
+  The value stays one preformatted string: clients show and speak it
+  unchanged and MUST NOT parse it. Labels are the server's words, like
+  every formatted value. A waterfall step reads `"Change +12; Total 140"`,
+  a total step `"Total 140"`, and a skipped step `"–"`. Appendix B's
+  `join_parts` writes the form.
 - The JSON MUST be written with `<`, `>` and `&` escaped as `\u003c`,
   `\u003e` and `\u0026`, and MUST escape the characters XML forbids
   (C0 controls other than tab, LF and CR, and U+FFFE, U+FFFF) as `\uXXXX`.
@@ -332,9 +346,11 @@ every channel. Appendix B has `xml_text` and `xml_attr` in Python.
 
 ### 3.7 Native fallback
 
-Each bar and each dot SHOULD have a `<title>` child,
-`"{series} · {x label}: {value}"`, so browsers show a native tooltip with no
-script, in standalone files and through `<img>`. Lines and areas have no
+Each data element that reads one x (a bar, waterfall step or dot) SHOULD
+have a `<title>` child, `"{series} · {x label}: {value}"`, with the value's
+parts (§3.5), so browsers show a native tooltip with no script, in
+standalone files and through `<img>`. A browser may show a title's own
+tooltip beside the client's; that is expected. Lines and areas have no
 native tooltip, so for a line chart without the client the table (§3.8) is
 the only way to read values.
 
@@ -346,11 +362,14 @@ and, for line charts, the only fallback without script. When it does, the
 table:
 
 - MUST be `<table class="hp-table">` with a `<caption>` (the chart title),
-  a `<thead>` row of `<th scope="col">` and a `<tbody>`;
+  a `<thead>` and a `<tbody>`; the `<thead>` holds a row of
+  `<th scope="col">`, or, when more than one series has parts (below),
+  two rows, the first holding `<th scope="colgroup">` cells and the cells
+  that span both rows;
 - in a chart with modes `x` or `band`, MUST have one row per entry of the
   metadata's `rows`, in the same (axis) order, each headed by
   `<th scope="row">` with the x label, and SHOULD have one column per
-  series in series order;
+  series in series order (or, for a series with parts, its part columns);
 - in a chart of only dots, MUST have one row per point, in the metadata's
   order (series by series, data order); its columns and where its
   `<th scope="row">` sits are the server's choice;
@@ -359,6 +378,17 @@ table:
   `<td><span aria-hidden="true">–</span><span class="hp-sr"> no data</span></td>`,
   because screen readers skip a bare en dash;
 - MUST use the same formatted values as the metadata;
+- MAY give each part of a value (§3.5) its own column. A part column is
+  headed `<th scope="col" data-hp-part="{label}">` (an empty label for
+  the unlabelled part), whose text is the label, or a name for the value
+  when the label is empty, and each of its cells holds that part's value
+  or the missing form. When more than one series has parts, the header is
+  two rows: the row heading and the series without parts span both
+  (`rowspan="2"`), each series with parts heads its part columns with
+  `<th scope="colgroup" colspan="n">` holding the series name. Joining a
+  series' part cells by the rule of §3.5 (labels from `data-hp-part`,
+  missing parts left out, all missing giving `"–"`) MUST give its value;
+  a waterfall's series, for example, gets a Change and a Total column;
 - at Level 2, MUST carry the ids of §4.1.
 
 ## 4. Live updates (Level 2)
@@ -373,12 +403,15 @@ Level 2:
   frames;
 - MUST give every series group an id, `{id}-s-{key}`, unique in the chart
   and stable for as long as the series exists;
-- MUST give every bar an id, `{id}-b-{seriesKey}-{catKey}`;
+- MUST give every bar and waterfall step an id,
+  `{id}-b-{seriesKey}-{catKey}`;
+- MUST give every connector (a waterfall's link from one step to the
+  next) an id, `{id}-l-{xKey}`;
 - MUST give a table `id="{id}-table"` and every body row an id,
   `{id}-r-{rowKey}`, stable for as long as the row's x value is in the
   table (and a page MUST NOT show the same chart's table twice);
-- MUST NOT reuse an id for a different series, bar or row, and MUST keep
-  every id unique, even when two series share a name.
+- MUST NOT reuse an id for a different series, bar, connector or row, and
+  MUST keep every id unique, even when two series share a name.
 
 Stable row ids keep a screen reader's reading position on the same data row
 while rows come and go, and let the morph move rows instead of rewriting
@@ -397,6 +430,7 @@ hash is free.
 |---|---|---|
 | series `{key}` | the chart's series, in mark order | the series name; for an unnamed series `#` followed by its index among data marks, from 0 |
 | bar `{catKey}` | the chart's categories, in order of first appearance across series in mark order | the category |
+| connector `{xKey}` | as bars, so a connector shares the `{catKey}` of the step at its left end | the category of the connector's left end |
 | table row `{rowKey}`, modes x and band | the table's rows, in row order | the row's **key** (§1.1); in mode band this gives the same keys as the categories, so a band row and its bars share `{catKey}` |
 | table row `{rowKey}`, charts of only dots | per series, that series' rows in row order; the id is `{seriesKey}-{key}` | the row's key |
 
@@ -1326,10 +1360,10 @@ data: <details><summary>View as table</summary><table class="hp-table" id="lt-ta
 
 ```
 
-The value forms, the escaping and the parsing in Python (standard library
-only, Python 3.8+; `number` agrees with JavaScript's `String(v)` and Go's
-`encoding/json`, and `xml_text`/`xml_attr` reproduce the reference bytes of
-the `escaping` fixture):
+The value forms, the escaping, the parsing and the parts join in Python
+(standard library only, Python 3.8+; `number` agrees with JavaScript's
+`String(v)` and Go's `encoding/json`, and `xml_text`/`xml_attr` reproduce
+the reference bytes of the `escaping` fixture):
 
 ```python
 import json
@@ -1465,6 +1499,15 @@ def sse_message(fragment: str) -> str:
     """One unnamed SSE message: a data: line per line of the fragment, split
     on CRLF, CR and LF as hx-sse splits them."""
     return ''.join('data: ' + line + '\n' for line in re.split(r'\r\n|\r|\n', fragment)) + '\n'
+
+
+def join_parts(parts) -> str:
+    """A value with parts (§3.5) from (label, value) pairs in the mark's
+    order: '{label} {value}', or the value alone for the unlabelled main
+    part (label ''), joined by '; '. A part whose value is None is left
+    out; when every part is, the value is the missing form, an en dash."""
+    out = [v if not label else label + ' ' + v for label, v in parts if v is not None]
+    return '; '.join(out) if out else chr(0x2013)
 ```
 
 Python's `str(2.0)` is `"2.0"` and `datetime.isoformat()` writes
@@ -1473,6 +1516,12 @@ and `time_value` for every `k`, `data-hp-*` value and parameter. Python
 strings can also hold lone surrogates, which neither UTF-8 nor XML can carry:
 `xml_text` and `xml_attr` drop them, `tips_json` replaces them with U+FFFD,
 and a key's input needs `wire_text` before it is encoded and hashed.
+
+`join_parts` gives a payload value from its parts, and a checker gives the
+same value from a table's part cells (§3.8), reading a cell in the missing
+form as `None`: `join_parts([('Change', '+12'), ('Total', '140')])` is
+`"Change +12; Total 140"`, `join_parts([('', '58'), ('Change', None)])` is
+`"58"`, and with every value `None` it is `"–"`.
 
 ## Appendix C: class names (informative)
 
@@ -1495,6 +1544,8 @@ read by the client (§3.3, §6.8.3).
 | `hp-marks` † | `g` | the clipped data group |
 | `hp-series` † | `g` | one series |
 | `hp-line`, `hp-area`, `hp-bar`, `hp-dot` | `path`, `path`, `path`, `circle` | data marks |
+| `hp-up`, `hp-down`, `hp-total` | bar-like `path` (with `hp-bar`) | direction without hue: an increase drawn hollow, a decrease filled, a total in neutral ink (waterfall steps) |
+| `hp-link` | `path` | a connector between marks (a waterfall's step links) |
 | `hp-rules`, `hp-rule`, `hp-rule-label` | `g`, `line`, `text` | reference lines |
 | `hp-labels` † | `g` | text over the plot |
 | `hp-label`, `hp-direct` †, `hp-dot-label` † | `text` | labels: every label, a series label at its end, a dot's label |

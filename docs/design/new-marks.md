@@ -639,7 +639,9 @@ The table MAY give each part its own column; the reference does:
 * joining a series' part cells as above (labels from `data-hp-part`,
   missing parts left out, all missing giving `"–"`) MUST give the entry
   value. Both validators check it by joining, never by splitting; the
-  rule also rejects a `"–"` inside a value, since no cell can produce it.
+  rule also rejects a part written as `"–"`, since a missing cell is left
+  out. An en dash inside a real value (`"Change –5"`) passes, because its
+  cell produces it (W2, decided 2026-11-30).
 
 This keeps `len(v)` equal to the series count in modes `x` and `band`, so
 the row rule and `checkTableRow`'s order are unchanged apart from the

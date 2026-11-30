@@ -1,0 +1,86 @@
+{
+  "fixture": "waterfall-band",
+  "about": "A waterfall on a band axis: an opening total, an increase, a decrease, a skipped step and a closing subtotal. Step bar ids and native titles, link ids, mode band metadata with values in parts, the band highlight, part columns in the table that join back to each value, and select on a step. Band axes never slide and cannot be brushed.",
+  "level": 3,
+  "input": "input.json",
+  "reference": { "chart": "chart.svg", "table": "table.html" },
+  "forbid": {
+    "elements": ["script", "foreignObject"], "attrs": ["style"], "attrPrefixes": ["on"],
+    "where": [
+      { "sel": "svg", "attrs": ["transform"] },
+      { "sel": "g.hp-marks", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-labels", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-axis-x", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-hover", "attrs": ["transform"], "deep": true },
+      { "sel": "rect.hp-band-hl", "attrs": ["transform"] }
+    ]
+  },
+  "server": [
+    {
+      "sel": "svg", "count": 1, "classes": ["hp"],
+      "attrs": { "id": "wf", "role": "img", "tabindex": "0", "aria-labelledby": "wf-title", "aria-describedby": "wf-desc", "data-hp": "1", "data-hp-x": "band" },
+      "match": {
+        "data-hp-plot": "^-?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$",
+        "data-hp-y": "^linear -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$"
+      }
+    },
+    { "sel": "g.hp-marks > g.hp-series", "count": 1 },
+    { "sel": "g.hp-series[data-hp-series=\"Cash\"]", "count": 1 },
+    { "sel": "g.hp-series.hp-s1", "count": 1, "attrs": { "data-hp-series": "Cash" }, "should": true },
+    { "sel": "g.hp-series > path.hp-bar", "count": 4, "match": { "id": "^wf-b-" }, "should": true, "note": "a skipped step draws no bar" },
+    { "sel": "path.hp-bar#wf-b-16517cf2-015825b7", "count": 1, "classes": ["hp-total"], "should": true },
+    { "sel": "path.hp-bar#wf-b-16517cf2-2ed1f157", "count": 1, "classes": ["hp-up"], "should": true },
+    { "sel": "path.hp-bar#wf-b-16517cf2-b9e030b1", "count": 1, "classes": ["hp-down"], "should": true },
+    { "sel": "path.hp-bar#wf-b-16517cf2-663bdde4", "count": 1, "classes": ["hp-total"], "should": true },
+    { "sel": "path.hp-bar.hp-up", "count": 1, "attrs": { "fill": "none", "stroke": "currentColor" }, "should": true, "note": "presentation fallback: an increase is hollow" },
+    { "sel": "path.hp-bar.hp-down", "count": 1, "attrs": { "fill": "currentColor" }, "should": true },
+    { "sel": "path.hp-link", "count": 3, "match": { "id": "^wf-l-.+$" }, "should": true, "note": "between drawn neighbours; the reference's link from Costs spans the skipped step" },
+    { "sel": "path.hp-link#wf-l-b9e030b1", "count": 1, "should": true },
+    { "sel": "path.hp-bar > title", "count": 4, "should": true },
+    { "sel": "path.hp-bar#wf-b-16517cf2-2ed1f157 > title", "count": 1, "text": "Cash · Sales: Change +30; Total 130", "should": true },
+    { "sel": "path.hp-bar#wf-b-16517cf2-663bdde4 > title", "count": 1, "text": "Cash · Closing: Total 110", "should": true },
+    { "sel": "rect.hp-band-hl", "count": 1, "attrs": { "visibility": "hidden" } },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1,
+      "tips": { "mode": "band", "count": 5, "k": ["Opening", "Sales", "Costs", "Fees", "Closing"], "names": ["Cash"] }
+    },
+    { "sel": "g.hp-hover > metadata.hp-tips", "count": 1, "tips": { "slots": [[1, "Cash"]] }, "should": true },
+    { "in": "table", "sel": "table.hp-table", "count": 1, "attrs": { "id": "wf-table" } },
+    { "in": "table", "sel": "tbody > tr", "count": 5 },
+    { "in": "table", "sel": "thead th[data-hp-part]", "count": 2, "attrs": { "scope": "col" }, "should": true, "note": "part columns are a MAY (spec §3.8)" },
+    { "in": "table", "sel": "th[data-hp-part=\"Change\"]", "count": 1, "text": "Change", "should": true },
+    { "in": "table", "sel": "th[data-hp-part=\"Total\"]", "count": 1, "text": "Total", "should": true },
+    { "in": "table", "sel": "tbody > tr#wf-r-3461c070 > td > span.hp-sr", "count": 2, "text": " no data", "should": true, "note": "the skipped step: both part cells missing" },
+    { "in": "table", "sel": "tbody > tr#wf-r-015825b7 > td > span.hp-sr", "count": 1, "should": true, "note": "a total step has no change" },
+    { "in": "table", "sel": "td > span.hp-sr", "text": " no data" },
+    { "in": "table", "sel": "td > span[aria-hidden=\"true\"]", "text": "–" }
+  ],
+  "client": {
+    "geometry": { "plot": [28.82, 8, 228, 98], "x": ["band"], "y": ["linear", 0, 200] },
+    "tips": { "mode": "band", "n": 5, "ord": [0, 1, 2, 3, 4], "k": ["Opening", "Sales", "Costs", "Fees", "Closing"] },
+    "hover": [
+      { "at": [88, 60], "index": 1 },
+      { "at": [168, 60], "index": 3, "note": "a skipped step keeps its row" },
+      { "at": [20, 60], "index": -1, "note": "left of the outer band edge, 48.73 - 39.84/2" }
+    ],
+    "tooltip": [
+      { "at": [88, 60], "heading": "Sales", "rows": [[1, "Cash", "Change +30; Total 130"]] },
+      { "at": [208, 60], "heading": "Closing", "rows": [[1, "Cash", "Total 110"]] }
+    ],
+    "select": [
+      {
+        "click": [128, 60], "target": "#wf-b-16517cf2-b9e030b1",
+        "detail": { "chart": "wf", "x": "Costs", "series": "Cash", "index": 2 },
+        "params": { "hp-chart": "wf", "hp-x": "Costs", "hp-series": "Cash" }
+      },
+      {
+        "click": [168, 60], "target": "svg",
+        "detail": { "chart": "wf", "x": "Fees", "series": "", "index": 3 },
+        "params": { "hp-chart": "wf", "hp-x": "Fees" }
+      }
+    ],
+    "brush": [
+      { "from": 40, "to": 200, "detail": null, "note": "band x axes are not brushable in spec 1" }
+    ]
+  }
+}

@@ -175,6 +175,36 @@ var goldenCases = []goldenCase{
 		}
 	}},
 	{"empty", false, func() *Chart { return &Chart{ID: "empty", Title: "Nothing yet"} }},
+	{"waterfall", true, func() *Chart {
+		return &Chart{
+			ID: "cash", Title: "Cash flow",
+			Y: Axis{Label: "$K", Unit: "K"},
+			Marks: []Mark{Waterfall{
+				Name:   "Cash",
+				X:      Categories{"Opening", "Q1", "Q2", "Q3", "Q4", "Closing"},
+				Y:      []float64{120, 45, -30, 20, -15, nan},
+				Totals: []bool{true, false, false, false, false, true},
+			}},
+		}
+	}},
+	{"waterfall_negative", false, func() *Chart {
+		// Totals and a change that cross zero, a skipped step whose total
+		// carries over, a subtotal, a reference line and the legend.
+		return &Chart{
+			ID: "variance", Title: "Budget variance", Legend: LegendShow, Width: 480, Height: 260,
+			Y: Axis{Unit: " h"},
+			Marks: []Mark{
+				RuleY{Y: 0, Label: "Plan"},
+				Waterfall{
+					Name:   "Hours",
+					X:      Categories{"Start", "Design", "Review", "Build", "Subtotal", "Rework", "End"},
+					Y:      []float64{20, -35, nan, -10, nan, 50, nan},
+					Totals: []bool{true, false, false, false, true, false, true},
+					Slot:   3,
+				},
+			},
+		}
+	}},
 	{"band_area_negative", false, func() *Chart {
 		return &Chart{
 			ID: "band", Title: "Temperature range",

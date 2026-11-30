@@ -3,6 +3,7 @@ package plot
 import (
 	"html/template"
 	"math"
+	"strconv"
 	"strings"
 
 	"github.com/ironystock/hyperplot/internal/svg"
@@ -11,10 +12,13 @@ import (
 // Table returns an accessible HTML <table class="hp-table"> holding the
 // chart's data, the equivalent of the chart for screen readers, keyboard
 // users and anyone who wants exact numbers. Its caption is the chart's
-// title, and the x column is headed by X.Label ("Time" or "X" when it is
-// empty). There is one row per x value and one column per series, with
-// values formatted like the tooltips (Y.Format plus Y.Unit) and "–" for
-// missing values; Dot labels, when present, fill the first column. A
+// title, and the x column is headed by X.Label ("Time", "Step" for a
+// [Waterfall], or "X" when it is empty). There is one row per x value and
+// one column per series, with values formatted like the tooltips
+// (Y.Format plus Y.Unit) and "–" for missing values; Dot labels, when
+// present, fill the first column. A series whose values have parts (a
+// Waterfall's change and running total) has one column per part, headed
+// with data-hp-part, whose cells join back to the tooltip's value. A
 // chart of only dots lists one row per point instead. Points outside the
 // x domain (the overscan point of a sliding window) have no row.
 //
@@ -80,6 +84,8 @@ func (p *plan) table() string {
 	case xHead != "":
 	case p.xk == xTime:
 		xHead = "Time"
+	case p.has(kindWaterfall):
+		xHead = "Step"
 	default:
 		xHead = "X"
 	}
@@ -118,15 +124,8 @@ func (p *plan) seriesTable(t *tableWriter, xHead string) {
 	for _, s := range p.series {
 		hasLabels = hasLabels || s.labels != nil
 	}
-	t.raw("<thead><tr>")
-	if hasLabels {
-		t.cell("th", "col", "Label")
-	}
-	t.cell("th", "col", xHead)
-	for _, s := range p.series {
-		t.cell("th", "col", s.label)
-	}
-	t.raw("</tr></thead><tbody>")
+	p.seriesHead(t, xHead, hasLabels)
+	t.raw("<tbody>")
 	for _, r := range rows {
 		t.row(p.id + "-r-" + r.id)
 		if hasLabels {
@@ -144,12 +143,79 @@ func (p *plan) seriesTable(t *tableWriter, xHead string) {
 			t.cell("td", "", strings.Join(labels, ", "))
 		}
 		t.cell("th", "row", r.head)
-		for _, e := range p.entries(idx, r.k) {
-			t.value(e.value)
+		for si, e := range p.entries(idx, r.k) {
+			s := p.series[si]
+			if s.partLabels() == nil {
+				t.value(e.value)
+				continue
+			}
+			// One cell per part, which joins back to e.value (§3.8).
+			for _, v := range p.parts(s, idx[s.index].at(r.k)) {
+				if v == "" {
+					v = missing
+				}
+				t.value(v)
+			}
 		}
 		t.raw("</tr>")
 	}
 	t.raw("</tbody>")
+}
+
+// seriesHead writes the head of a series table: the label and x columns,
+// then one column per series, or per part for a series whose values have
+// parts (spec/spec.md §3.8). A part column is headed
+// <th scope="col" data-hp-part="{label}">. When more than one series has
+// parts, the head is two rows: the label, x and plain series columns span
+// both, and each series with parts heads its part columns with a
+// colgroup cell.
+func (p *plan) seriesHead(t *tableWriter, xHead string, hasLabels bool) {
+	withParts := 0
+	for _, s := range p.series {
+		if s.partLabels() != nil {
+			withParts++
+		}
+	}
+	span := ""
+	if withParts > 1 {
+		span = ` rowspan="2"`
+	}
+	head := func(text string) {
+		t.raw(`<th scope="col"` + span + ">" + svg.Escape(text) + "</th>")
+	}
+	partCells := func(s *series) {
+		for _, l := range s.partLabels() {
+			name := l
+			if name == "" {
+				name = s.label // the unlabelled part is the value itself
+			}
+			t.raw(`<th scope="col" data-hp-part="` + svg.Escape(l) + `">` + svg.Escape(name) + "</th>")
+		}
+	}
+	t.raw("<thead><tr>")
+	if hasLabels {
+		head("Label")
+	}
+	head(xHead)
+	for _, s := range p.series {
+		switch labels := s.partLabels(); {
+		case labels == nil:
+			head(s.label)
+		case withParts > 1:
+			t.raw(`<th scope="colgroup" colspan="` + strconv.Itoa(len(labels)) + `">` + svg.Escape(s.label) + "</th>")
+		default:
+			partCells(s)
+		}
+	}
+	t.raw("</tr>")
+	if withParts > 1 {
+		t.raw("<tr>")
+		for _, s := range p.series {
+			partCells(s)
+		}
+		t.raw("</tr>")
+	}
+	t.raw("</thead>")
 }
 
 // pointTable writes one row per point, for charts of only dots.

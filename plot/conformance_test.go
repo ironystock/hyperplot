@@ -62,6 +62,7 @@ type confMark struct {
 	} `json:"x"`
 	Y      []*float64 `json:"y"`
 	Labels []string   `json:"labels"`
+	Totals []bool     `json:"totals"`
 }
 
 // chart maps the fixture's chart to a Chart.
@@ -124,6 +125,9 @@ func (in *confChart) chart() (*Chart, error) {
 		default:
 			return nil, fmt.Errorf("mark %d has no x values", mi)
 		}
+		if m.Totals != nil && m.Type != "waterfall" {
+			return nil, fmt.Errorf("mark %d: totals belong to a waterfall, not a %s", mi, m.Type)
+		}
 		switch m.Type {
 		case "line":
 			c.Marks = append(c.Marks, Line{Name: name, X: x, Y: y})
@@ -137,6 +141,12 @@ func (in *confChart) chart() (*Chart, error) {
 				return nil, fmt.Errorf("mark %d: bars need categories", mi)
 			}
 			c.Marks = append(c.Marks, Bar{Name: name, X: cats, Y: y})
+		case "waterfall":
+			cats, ok := x.(Categories)
+			if !ok {
+				return nil, fmt.Errorf("mark %d: a waterfall needs categories", mi)
+			}
+			c.Marks = append(c.Marks, Waterfall{Name: name, X: cats, Y: y, Totals: m.Totals})
 		default:
 			return nil, fmt.Errorf("mark %d: unknown type %q", mi, m.Type)
 		}

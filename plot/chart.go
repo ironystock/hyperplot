@@ -5,7 +5,7 @@
 // htmx-ext-plot).
 //
 // A [Chart] is plain data: a size, two axes and a list of marks ([Line],
-// [Area], [Bar], [Dot] and [RuleY]). [Chart.Render] turns it into a
+// [Area], [Bar], [Dot], [Waterfall] and [RuleY]). [Chart.Render] turns it into a
 // self-describing, accessible SVG element whose output is deterministic,
 // so the same data always yields the same bytes. That makes charts cheap
 // to cache, hash (for htmx's hx-ptag) and morph in place (with htmx's
@@ -178,8 +178,10 @@ var errNilChart = errors.New("hyperplot: nil *Chart")
 
 // Render renders the chart as an <svg> element. It returns an error, and
 // never panics, for invalid input: mismatched X and Y lengths, mixed x
-// kinds across marks, a Bar with no categories or a repeated category, an
-// invalid or doubly pinned Slot, more than eight series
+// kinds across marks, a Bar with no categories or a repeated category, a
+// Waterfall with a repeated step, Totals of the wrong length or another
+// data mark beside it, an invalid or doubly pinned Slot, more than eight
+// series
 // ([ErrTooManySeries]), an invalid ID, or a size out of range.
 //
 // The output meets Level 3 of the hx-plot wire spec (spec/spec.md), which

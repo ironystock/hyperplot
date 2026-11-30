@@ -14,6 +14,7 @@ const (
 	keySwatch keyShape = iota // a rounded square, for filled marks
 	keyLine                   // a short stroke
 	keyDot                    // a dot
+	keyHollow                 // a square outline, for hollow marks (a waterfall's increases)
 )
 
 // width is the width of the key.
@@ -64,8 +65,14 @@ func (k seriesKind) keyShape() keyShape {
 	return keySwatch
 }
 
-// seriesLegend returns one legend entry per series, in series order.
+// seriesLegend returns one legend entry per series, in series order, or
+// for a waterfall chart the keys of its encoding.
 func (p *plan) seriesLegend() []legendEntry {
+	for _, s := range p.series {
+		if s.kind == kindWaterfall {
+			return s.waterfallLegend()
+		}
+	}
 	es := make([]legendEntry, len(p.series))
 	for i, s := range p.series {
 		es[i] = legendEntry{slot: s.slot, label: s.label, key: s.kind.keyShape()}
@@ -111,6 +118,11 @@ func (p *plan) writeLegend(w *svg.Writer) {
 				svg.A("stroke", "currentColor"), svg.A("stroke-width", "2"), svg.A("stroke-linecap", "round"))
 		case keyDot:
 			w.Void("circle", svg.A("class", cls), svg.N("cx", it.x+4), svg.N("cy", it.y), svg.A("r", "4"), svg.A("fill", "currentColor"))
+		case keyHollow:
+			// Inset by half the stroke, so that its outer size is the swatch's.
+			w.Void("rect", svg.A("class", cls), svg.N("x", it.x+upStroke/2), svg.N("y", it.y-5+upStroke/2),
+				svg.N("width", 10-upStroke), svg.N("height", 10-upStroke), svg.A("rx", "1.5"),
+				svg.A("fill", "none"), svg.A("stroke", "currentColor"), svg.A("stroke-width", "1.5"))
 		default:
 			w.Void("rect", svg.A("class", cls), svg.N("x", it.x), svg.N("y", it.y-5), svg.A("width", "10"), svg.A("height", "10"),
 				svg.A("rx", "2"), svg.A("fill", "currentColor"))

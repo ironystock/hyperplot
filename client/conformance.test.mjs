@@ -19,7 +19,7 @@ const json = (path) => JSON.parse(read(path))
 const plain = (v) => JSON.parse(JSON.stringify(v))
 const near = (got, want, tol, what) => assert.ok(Math.abs(got - want) <= tol, `${what}: ${got} != ${want}`)
 
-const CHARTS = ['line-time', 'bars-band', 'scatter-xy', 'escaping', 'empty']
+const CHARTS = ['line-time', 'bars-band', 'scatter-xy', 'escaping', 'empty', 'waterfall-band']
 
 // page loads the client and a fixture's chart, inside an element with
 // hx-plot:brush that is also the swap target.

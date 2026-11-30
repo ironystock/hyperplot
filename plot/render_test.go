@@ -671,6 +671,11 @@ func TestThemeCSS(t *testing.T) {
 		".hp .hp-brush{fill:currentColor;fill-opacity:.1;",
 		`:is([hx-plot\:brush],[data-hx-plot\:brush]) .hp{cursor:crosshair}`,
 		".hp .hp-brush{fill:Highlight;fill-opacity:.25;stroke:Highlight}",
+		// Direction without hue (docs/design/new-marks.md §4.11): never
+		// status colors, never red and green.
+		".hp-up{fill:var(--hp-surface);stroke:currentColor;stroke-width:1.5px}",
+		".hp-down{fill:currentColor}", ".hp-total{color:var(--hp-text-muted)}",
+		".hp-link{stroke:var(--hp-text-muted);stroke-width:1px}",
 	} {
 		if !strings.Contains(css, want) {
 			t.Errorf("stylesheet lacks %s", want)

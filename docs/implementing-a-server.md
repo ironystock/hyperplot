@@ -31,6 +31,7 @@ it to.
 - [Step 5: answer requests](#step-5-answer-requests)
 - [Run it](#run-it)
 - [Check your output](#check-your-output)
+- [Values with several numbers](#values-with-several-numbers)
 - [Conformance checklist](#conformance-checklist)
 - [Mistakes that are easy to make](#mistakes-that-are-easy-to-make)
 
@@ -710,6 +711,46 @@ opens it in Chrome, and fails on a console error, a failed request, a
 chart that never updates or a gesture with no answer. Point a copy of it
 at your server for the same smoke test.
 
+## Values with several numbers
+
+The chart in this guide reads one number per series at each x. Some charts
+read more: a waterfall step has the change at that step and the running
+total after it. Such a value is still **one** preformatted string in the
+payload, written as **parts** ([§3.5](../spec/spec.md#35-hover-metadata)):
+
+- a part is `{label} {value}`, or the value alone for an unlabelled main
+  value, which comes first;
+- parts are joined by `"; "`, in a fixed order per mark;
+- a part with no value is left out, never written as `"–"`;
+- a value whose parts are all missing is `"–"`, as any missing value is.
+
+So a waterfall step reads `"Change +12; Total 140"`, a total step `"Total
+140"`, and a skipped step `"–"`. The extension shows and speaks the string
+as it is and never parses it, so the labels are yours to word (or
+translate). The bar's native `<title>` carries the same parts
+([§3.7](../spec/spec.md#37-native-fallback)). Appendix B's `join_parts`
+writes the form from `(label, value)` pairs, with `None` for a missing
+part:
+
+```python
+from hp_wire import join_parts
+
+join_parts([('Change', '+12'), ('Total', '140')])  # 'Change +12; Total 140'
+join_parts([('Change', None), ('Total', '140')])   # 'Total 140', a total step
+join_parts([('Change', None), ('Total', None)])    # '–', a skipped step
+```
+
+The table may give each part a column of its own
+([§3.8](../spec/spec.md#38-the-table-equivalent)): head it
+`<th scope="col" data-hp-part="Change">Change</th>`, put each part's value
+(or the missing form) in its cell, and make sure that joining a row's part
+cells with the same rule gives the payload's value, because that is how
+the checkers compare them. With parts from more than one series, the
+header becomes two rows, a `<th scope="colgroup">` per series above its
+part columns. The `waterfall-band` fixture in
+[`spec/conformance/`](../spec/conformance/README.md) shows the whole
+chart.
+
 ## Conformance checklist
 
 Levels are cumulative. State the level your server meets
@@ -717,8 +758,8 @@ Levels are cumulative. State the level your server meets
 
 ### Level 1: static
 
-The page gets native tooltips on bars and dots, and with the extension,
-tooltips, a crosshair and keyboard reading on any page.
+The page gets native tooltips on bars, waterfall steps and dots, and with
+the extension, tooltips, a crosshair and keyboard reading on any page.
 
 - [ ] Each chart is an inline `<svg>` that is well-formed XML, contains no
       raw CR byte, and has the root attributes of [§3.2](../spec/spec.md#32-the-root-element):
@@ -736,11 +777,12 @@ tooltips, a crosshair and keyboard reading on any page.
 - [ ] The payload follows [§3.5](../spec/spec.md#35-hover-metadata): the mode rule,
       `xs` non-decreasing, one row per entry, every series in every row in
       modes `x` and `band`, preformatted values, `"–"` for missing ones,
-      `<`, `>` and `&` escaped in the JSON.
+      values with several numbers written as parts (`"; "`, missing parts
+      left out), `<`, `>` and `&` escaped in the JSON.
 - [ ] Every string from data is escaped per [§3.6](../spec/spec.md#36-text-and-safety),
       including control characters; no `<script>`, `<foreignObject>`,
       `style` or `on*` attributes, and no external references.
-- [ ] Bars and dots have a native `<title>` (SHOULD,
+- [ ] Bars, waterfall steps and dots have a native `<title>` (SHOULD,
       [§3.7](../spec/spec.md#37-native-fallback)).
 - [ ] A table equivalent per [§3.8](../spec/spec.md#38-the-table-equivalent) next to
       each chart (SHOULD; the MUSTs apply when you offer one).
@@ -755,7 +797,8 @@ unchanged polls.
 
 - [ ] Ids per [§4.1](../spec/spec.md#41-identity): the chart (stable across
       frames), `{id}-s-{key}` per series, `{id}-b-{seriesKey}-{catKey}` per
-      bar, `{id}-table` and `{id}-r-{rowKey}` per table row, all unique, with
+      bar or waterfall step, `{id}-l-{xKey}` per waterfall link,
+      `{id}-table` and `{id}-r-{rowKey}` per table row, all unique, with
       the collision rule.
 - [ ] `data-hp-plot`, `data-hp-x` and `data-hp-y` describe the scales used to
       draw the frame, in the number form, with unrounded domains

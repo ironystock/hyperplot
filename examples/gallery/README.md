@@ -31,8 +31,9 @@ exported pages carry their Content Security Policy in a `<meta>` tag
 
 1. The cards: lines with and without direct labels, gaps, curves,
    categorical and numeric x; single, stacked and banded areas (the band
-   crosses zero); single, grouped and stacked bars, with negatives;
-   scatter plots with and without point labels; reference lines, fixed
+   crosses zero); single, grouped and stacked bars, with negatives; a
+   cash-flow waterfall (hollow rises, filled falls, totals and a skipped
+   step); scatter plots with and without point labels; reference lines, fixed
    domains and custom formats; long names, an empty chart and untrusted
    text; sparklines and a data table.
 2. The code beside each chart is the func in `charts.go` that returned

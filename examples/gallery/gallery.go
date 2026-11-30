@@ -115,6 +115,17 @@ var sections = []section{
 		},
 	},
 	{
+		ID:    "waterfalls", // not "waterfall": that is a chart's id
+		Title: "Waterfall",
+		Entries: []entry{
+			{
+				Title: "Cash flow",
+				Chart: waterfall,
+				Note:  "Hollow rises, filled falls and neutral totals, joined by thin links at the running total. Grants is skipped (NaN): the tooltip and the table show no data there, and the total carries over.",
+			},
+		},
+	},
+	{
 		ID:    "scatter-plots", // not "scatter": that is a chart's id, and ids share one page
 		Title: "Scatter",
 		Entries: []entry{

@@ -95,14 +95,17 @@ a `<style>` element (a standalone file's theme) with no `@import` and no
 `url(…)` to anything else (§3.6); a `<style>` element in a chart on a page
 warns, as a strict CSP refuses it (§7); no
 `transform` where positions must be absolute (§3.3); ids unique and in the
-chart's namespace, series and bar ids (§4.1); across an HTML page or
+chart's namespace, series, bar and connector (`path.hp-link`) ids (§4.1); across an HTML page or
 fragment, each chart id and each `{id}-table` once, and no id shared by
 two charts or tables (§4.1); series groups and slots (§3.3); the geometry
 attributes in the number form (§1.1, §4.2); the hover metadata: its raw
 text, its JSON, its mode, its rows and their keys, and that each key mapped
 through the geometry lands where its row is drawn (§3.5, §4.2, §4.3); and,
-with the table, its caption, headers, row ids, and rows that match the
-metadata row for row (§3.8).
+with the table, its caption, headers (part columns under one header row
+or two, with colgroups), row ids, and rows that match the metadata row for
+row, a series' part cells joined into its value (§3.5, §3.8). `go test
+./plot -run CheckersAgree` runs these checks and Go's own on one corpus and
+requires the same verdicts.
 
 **fixtures** adds each fixture's `checks.json`: `forbid`, `raw.absent`,
 `tipsRaw.absent`, the `server` assertions, `unique` and `stable`. The

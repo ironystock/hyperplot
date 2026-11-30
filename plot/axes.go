@@ -12,9 +12,10 @@ import (
 func crisp(y float64) float64 { return math.Round(y) + 0.5 }
 
 // baselineY returns the y of the baseline: the zero line when the chart
-// has bars or areas and 0 is in the domain, and the plot bottom otherwise.
+// has bars, areas or a waterfall and 0 is in the domain, and the plot
+// bottom otherwise.
 func (p *plan) baselineY() float64 {
-	if p.has(kindBar, kindArea) {
+	if p.has(kindBar, kindArea, kindWaterfall) {
 		d := p.y.Domain()
 		lo, hi := math.Min(d[0], d[1]), math.Max(d[0], d[1])
 		if lo <= 0 && hi >= 0 {

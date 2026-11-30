@@ -31,7 +31,8 @@ func mustZone(name string) *time.Location {
 // any chart it accepts is well-formed XML with a valid tooltip payload
 // and no non-finite numbers.
 //
-// flags picks the x kind, the mark kinds and boolean options; shape
+// flags picks the x kind, the mark kinds (on categories with
+// flags/3%7 == 6, a waterfall alone) and boolean options; shape
 // picks the number of series (1–8) and points (0–11), and the layout
 // options that depend on them: fixed X and Y domains, font size, bar
 // width, legend mode, slots, tick counts and the time zone. Points cycle
@@ -63,6 +64,11 @@ func FuzzRender(f *testing.F) {
 	// on a line and on bars.
 	f.Add("x\xfe1", "x\xff", 1.0, 2.0, 3.0, uint8(2), uint32(2*8))
 	f.Add("x\xfe1", "x\xff", 1.0, 2.0, 3.0, uint8(11), uint32(2*8))
+	// Waterfalls: steps up and down with Stack set (ignored); totals, huge
+	// and missing values, fixed domains and a pinned slot; an empty one.
+	f.Add("cash", "step", 100.0, 30.0, -20.0, uint8(20), uint32(5*8))
+	f.Add("cash", "", 1e300, -1e300, math.NaN(), uint8(41), uint32(7*8+96*0b100001))
+	f.Add("e", "", 1.0, 2.0, 3.0, uint8(62), uint32(0))
 	f.Fuzz(func(t *testing.T, name, cat string, a, b, c float64, flags uint8, shape uint32) {
 		vals := [3]float64{a, b, c}
 		at := func(i int) float64 { return vals[i%3] + float64(i/3) }
@@ -138,6 +144,28 @@ func FuzzRender(f *testing.F) {
 			default:
 				marks = append(marks, Bar{Name: sname, X: x.(Categories), Y: y, Slot: slot})
 			}
+		}
+		// A waterfall is drawn alone, with the rule. Its condition is one
+		// no earlier seed meets, so they still make the charts they made.
+		if xKind == 2 && flags/3%7 == 6 {
+			y := make([]float64, nPts)
+			var totals []bool
+			if flags&8 != 0 {
+				totals = make([]bool, nPts)
+			}
+			for i := range y {
+				if y[i] = at(i); i%2 == 1 {
+					y[i] = -y[i]
+				}
+				if totals != nil {
+					totals[i] = i%3 == 0
+				}
+			}
+			slot := 0
+			if opt&32 != 0 {
+				slot = 8
+			}
+			marks = []Mark{Waterfall{Name: name, X: x.(Categories), Y: y, Totals: totals, Slot: slot}}
 		}
 		marks = append(marks, RuleY{Y: b, Label: name})
 

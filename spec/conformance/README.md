@@ -29,6 +29,7 @@ with a handful of points, and the times are all on 2026-03-03 in UTC.
 | `escaping/` | 3 | markup characters, TAB, LF, CR and U+0001 in the title, series name and a category, through every channel (text, attributes, JSON, table, tooltip, event detail, URL) |
 | `collisions/` | 2 | two series with one name and two categories whose hashes collide: every id stays unique (spec Appendix A) |
 | `empty/` | 1 | no marks: still a complete document, mode `x`; no `data-hp-x`; nothing to hover or select |
+| `waterfall-band/` | 3 | a waterfall on a band axis (an opening total, an increase, a decrease, a skipped step, a closing subtotal): step bar ids and native `<title>`s, connector (`-l-`) ids, mode `band` with values in parts, part columns (`th[data-hp-part]`) that join back to each value, a skipped step's missing part cells, select on a step; band axes never slide or brush |
 | `slide/` | 2 | the sliding-window decision between frames, the elements that slide and how, an overscan point, and a pointer brush across a swap |
 | `params.json` | 2, 3 | what the extension adds to requests, and how servers read `hp-*` parameters |
 
@@ -58,17 +59,22 @@ fixtures use:
 | `x.timeDomain` | two RFC 3339 times: the x domain, exactly (`data-hp-x` is those two instants in epoch ms) | the data's extent, widened as the server likes |
 | `y.domain` | two numbers: the y domain, exactly (`data-hp-y="linear y0 y1"`) | the data's extent, widened as the server likes |
 | `y.unit` | a suffix on every formatted y value (`" ms"`) | none |
-| `marks[].type` | `line`, `bar` or `dot` | |
+| `marks[].type` | `line`, `bar`, `dot` or `waterfall` | |
 | `marks[].name` | the series name | an unnamed series |
 | `marks[].x` | `{"times": […]}` (RFC 3339), `{"floats": […]}` or `{"categories": […]}` | |
-| `marks[].y` | numbers; `null` is a missing value | |
+| `marks[].y` | numbers; `null` is a missing value (for a `waterfall`, the change at each step: `null` skips the step and the running total carries over) | |
+| `marks[].totals` | `waterfall` only: booleans, one per step; `true` draws that step from zero to the running total, adding its `y` first when it is a number (an opening balance), or as a pure subtotal when it is `null` | none: no total steps |
 | `marks[].labels` | dot labels, one per point; `""` for none | none |
 
 Formatted text (headings, values, tick labels, the description) is
 presentation and is never asserted, except where an assertion quotes a
 plain value such as `"1"`. Where a result depends on a server's own choices
 (an automatic domain, slot order, class names the spec only recommends, the
-FNV-1a ids), the assertion is marked `should`.
+FNV-1a ids), the assertion is marked `should`. So are part labels
+(`"Change"`, `"Total"`), text that quotes them (a native `<title>`), and
+part columns (`th[data-hp-part]`), since spec §3.8 makes part columns a
+MAY; the validators' join rule checks part columns wherever a table has
+them.
 
 ## `checks.json`
 
