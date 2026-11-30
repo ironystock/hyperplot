@@ -483,6 +483,20 @@ stream.Event("errors-changed", nil)
      hx-swap="innerMorph">{{.Chart}}</div>
 ```
 
+The `from:#alerts` above holds only while the stream element stays in the
+page: htmx resolves a `from:` selector once, when it processes the listening
+element. When the stream element is replaced (on `load` or a resize, as in the
+container of [spec §4.5](../spec/spec.md#45-transports)), listen with
+`from:body`; the event bubbles.
+
+A named event only reaches a page while a stream is open, and a new stream
+(not a reconnect) sends no `Last-Event-ID`, so the server cannot replay what
+happened before it. When the listener's content must not miss a change, also
+fetch on `htmx:sse:after:connection`, which `hx-sse` fires, bubbling, on the
+stream element each time a stream opens:
+`hx-trigger="errors-changed from:body, htmx:sse:after:connection from:body"`.
+Runnable: the [sse-events recipe](../examples/recipes/sse-events/).
+
 ### Operational notes
 
 - **Reverse proxies** may buffer responses. `NewStream` sets
@@ -1076,6 +1090,11 @@ The guard doesn't cover middleware that redirects: a `302` to a login page is
 followed by the browser, and the login page arrives as a `200`. Have such
 middleware answer htmx requests (`hx.IsRequest(r)`) with `401` instead, or
 send an `HX-Redirect` header to move the whole page.
+
+The [errors-noswap recipe](../examples/recipes/errors-noswap/) shows the guard
+working: a polled chart keeps its last good frame through a 503, a 500, a
+timeout and a 204, and a status line written from `htmx:after:request` and
+`htmx:error` tells the reader why.
 
 ### Render errors
 

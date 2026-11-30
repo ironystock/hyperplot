@@ -6,12 +6,13 @@ requests and reads a few request parameters, and the extension does the rest.
 The contract between the two is the [wire spec](../spec/spec.md). This guide walks
 through it by building a working server in Python with only the standard
 library: one live line chart that polls, slides as its time window moves,
-drills down on a click and zooms on a drag. It meets
+drills down on a click and zooms on a drag, and a second page that streams
+the same chart over server-sent events. It meets
 [Level 3](../spec/spec.md#21-server-levels), the highest level.
 
 The code below is complete. Put the blocks in one file, in order, and it
 runs. It was tested with Python 3.13, htmx 4.0.2 and `hx-plot.js` 0.2.0 in
-Chrome. It's about 320 lines, half of them drawing the chart. A real server
+Chrome. It's about 350 lines, half of them drawing the chart. A real server
 would use its own templates and data, but the wire details are the same.
 For more than one chart, the [Python](../examples/python/) and
 [Node](../examples/node/) examples are complete servers on the same
@@ -55,7 +56,7 @@ directory next to `server.py`:
 | File | What it is |
 |---|---|
 | `htmx.min.js`, `hx-ptag.js` | htmx 4.0.2 and its polling-tag extension, from `htmx.org@4.0.2/dist/` |
-| `hx-sse.js` | htmx's server-sent events extension; only for the SSE variant |
+| `hx-sse.js` | htmx's server-sent events extension; only for the SSE variant, `/live` |
 | `hx-plot.js` | the extension |
 | `hx-plot-brush.js` | its brushing companion, for drag to zoom |
 | `hx-plot.css` | the reference stylesheet. It colours series by slot and sets the `touch-action` that touch scrubbing needs ([§3.4](../spec/spec.md#34-presentation)) |
@@ -414,6 +415,20 @@ PAGE = '''<!doctype html>
 </section>
 <p id="detail" aria-live="polite"></p>
 '''
+
+STREAM_PAGE = '''<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Latency (stream)</title>
+<meta name="htmx-config" content='{"noSwap":[204,304,"4xx","5xx"]}'>
+<link rel="stylesheet" href="/static/hx-plot.css">
+<script src="/static/htmx.min.js"></script>
+<script src="/static/hx-sse.js"></script>
+<script src="/static/hx-plot.js"></script>
+<h1>Request latency, streamed</h1>
+<p><a href="/">Back to the polling page</a></p>
+<div hx-sse:connect="/stream" hx-swap="innerMorph" hx-plot:autosize>%s</div>
+'''
 ```
 
 The page is plain htmx. Reading it from the inside out:
@@ -460,6 +475,9 @@ The page is plain htmx. Reading it from the inside out:
 The scripts load without `defer`, htmx first. No `hx-ext` attribute is
 needed: htmx 4 activates an extension when its script loads.
 
+`STREAM_PAGE` is the page of the SSE variant, served at `/live`; it is
+explained with the `/stream` route below.
+
 ## Step 5: answer requests
 
 ```python
@@ -475,6 +493,9 @@ class Handler(BaseHTTPRequestHandler):
             self.chart(q)
         elif url.path == '/detail':
             self.detail(q)
+        elif url.path == '/live':
+            t0, t1, _ = window({})
+            self.send(200, STREAM_PAGE % frame(t0, t1, 640))
         elif url.path == '/stream':
             self.stream(q)
         elif url.path.startswith('/static/'):
@@ -514,16 +535,19 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Type', 'text/event-stream')
         self.send_header('Cache-Control', 'no-cache')
         self.end_headers()
-        last = None
+        last, retry = None, b'retry: 2000\n'  # hx-sse reads retry: only in a message with data
         try:
-            self.wfile.write(b'retry: 2000\n\n')
             while True:
                 t0, t1, _ = window({})
                 try:
                     body = frame(t0, t1, width(q))
                 except Exception:  # skip the frame: ending the stream makes every page reconnect (§4.5)
                     body = last
-                self.wfile.write(sse_message(body).encode() if body != last else b': ping\n\n')
+                if body != last:
+                    self.wfile.write(retry + sse_message(body).encode())
+                    retry = b''
+                else:
+                    self.wfile.write(b': ping\n\n')
                 self.wfile.flush()
                 last = body
                 time.sleep(1)
@@ -576,12 +600,23 @@ What each route does:
   `datetime.fromtimestamp`, which raises on year 1 or 9999 on Windows.
 - **`/stream` sends the same frames over server-sent events.** `sse_message`
   splits a fragment into `data:` lines at every line break, as hx-sse reads
-  them. To use it, load `hx-sse.js` and put the chart on its own page (chart
-  ids must be unique on a page):
+  them. It sends a frame only when the window has moved, and a comment line
+  in between, which notices a browser that has gone away. The `retry:` line
+  rides on the first frame: hx-sse 4.0.2 ignores a `retry:` in a message
+  that carries no data.
+- **`/live` is the streamed page.** It loads `hx-sse.js` instead of
+  `hx-ptag.js` and puts the chart on a page of its own, because chart ids
+  must be unique on a page. The page paints the first frame, and its stream
+  element connects once:
 
   ```html
-  <div hx-sse:connect="/stream" hx-swap="innerMorph"></div>
+  <div hx-sse:connect="/stream" hx-swap="innerMorph" hx-plot:autosize>…</div>
   ```
+
+  `hx-plot:autosize` adds `hp-w` to the connection request, so the stream's
+  frames fit the container from the first one. The stream URL is fixed
+  when it connects, though, so this page keeps that width until it
+  reloads, and it has no brush or select.
 
   hx-sse never retries a stream whose first connection fails, and backs
   off only on a non-2xx status when it reconnects one that dropped, so a
@@ -616,6 +651,11 @@ Open http://127.0.0.1:8000/ and try:
   returns to the live view. Polls keep the zoom.
 - Open the table under the chart: it updates with the chart, and stays open.
 - Make the window narrower: the chart re-renders at the new width.
+
+Then open http://127.0.0.1:8000/live for the SSE variant: the same chart
+slides every ten seconds, with one long-lived `/stream` request and no
+polls. Hover and keyboard reading work as on the polling page, and the
+table stays open across frames.
 
 ## Check your output
 
