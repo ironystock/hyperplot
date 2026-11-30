@@ -2256,8 +2256,9 @@ open" below.
   element's `hx-get`).
 - variants: some allowed combinations have unit tests but no browser
   test: Poll with Autosize or AutosizeBoth, Slide with Select, Brush with
-  Select. `examples.browser.mjs` drives the live card of every page, a
-  select on line, area, bar and scatter, and a brush on line, scatter and
+  Select. `examples.browser.mjs` opens every page and the index, watches
+  every live card update, follows every matrix link, and drives a select
+  on line, area, bar and scatter and a brush on line, scatter and
   annotations; the deeper checks each page's author ran once in Chrome (a
   click inside a stacked layer, the band axis refusing a brush, the live
   table kept open and followed) are not in the suite.

@@ -45,8 +45,9 @@ const CHARTS = 'svg.hp[data-hp], svg.hp-spark[role="img"]'
 // under examples/; cmd: any other command. charts: how many charts
 // (CHARTS) the page draws on load; it must draw exactly that many, each
 // with a size. kbd: false for a page that loads no hx-plot.js; every
-// other page must load it and answer the keyboard. live: a chart that
-// must change on its own. check: the example's gesture or feature. path:
+// other page must load it and answer the keyboard. live: a chart (or a
+// list of them) that must change on its own. check: the example's gesture
+// or feature. path:
 // the page to open, if not /.
 //
 // The variants take no -speed: the stream sends a frame a real second and
@@ -60,12 +61,12 @@ const examples = [
   { name: 'sensors', go: 'sensors', args: ['-speed', SPEED], charts: 14, live: '#tiles svg.hp-spark', shot: true },
   { name: 'builds', go: 'builds', args: ['-speed', SPEED], charts: 5, check: selectDay, shot: true },
   { name: 'gallery', go: 'gallery', charts: 25, check: darkTheme, shot: true },
-  { name: 'variants-line', go: 'variants', path: '/line', charts: 15, live: '#line-stream', check: all(variantsMatrix, variantsSelect('line-select'), variantsBrush('line-brush')), shot: true },
-  { name: 'variants-area', go: 'variants', path: '/area', charts: 12, live: '#area-stream', check: variantsSelect('area-select') },
+  { name: 'variants-line', go: 'variants', path: '/line', charts: 15, live: ['#line-stream', '#line-poll'], liveTimeout: 25000, check: all(variantsMatrix, variantsSelect('line-select'), variantsBrush('line-brush')), shot: true },
+  { name: 'variants-area', go: 'variants', path: '/area', charts: 12, live: ['#area-stream', '#area-poll'], liveTimeout: 25000, check: variantsSelect('area-select') },
   { name: 'variants-bar', go: 'variants', path: '/bar', charts: 11, live: '#bar-poll', liveTimeout: 25000, check: variantsSelect('bar-select') },
-  { name: 'variants-scatter', go: 'variants', path: '/scatter', charts: 10, live: '#scatter-stream', check: all(variantsSelect('scatter-select'), variantsBrush('scatter-brush')) },
-  { name: 'variants-annotations', go: 'variants', path: '/annotations', charts: 12, live: '#annotations-stream', check: variantsBrush('annotations-brush') },
-  { name: 'variants-compact', go: 'variants', path: '/compact', charts: 20, live: '#compact-live-table', liveTimeout: 25000, check: variantsDark, shot: true },
+  { name: 'variants-scatter', go: 'variants', path: '/scatter', charts: 10, live: ['#scatter-stream', '#scatter-poll'], liveTimeout: 25000, check: all(variantsSelect('scatter-select'), variantsBrush('scatter-brush')) },
+  { name: 'variants-annotations', go: 'variants', path: '/annotations', charts: 12, live: ['#annotations-stream', '#annotations-poll'], liveTimeout: 25000, check: variantsBrush('annotations-brush') },
+  { name: 'variants-compact', go: 'variants', path: '/compact', charts: 20, live: ['#compact-live-table', '#compact-live-sparks-body'], liveTimeout: 25000, check: variantsDark, shot: true },
   { name: 'polling-ptag', go: 'recipes/polling-ptag', charts: 1, live: '#connections', liveTimeout: 25000, check: notModified },
   { name: 'sse-stream', go: 'recipes/sse-stream', charts: 1, live: '#throughput' },
   { name: 'filters-form', go: 'recipes/filters-form', charts: 3, check: filterChange },
@@ -276,10 +277,14 @@ const changed = (page, sel, first, opts) =>
   )
 
 // updates waits until the chart sel shows different data on its own.
+// sel may be a list: every chart is read first, then each must change.
 async function updates(page, sel, timeout = 15000) {
-  const first = await page.evaluate((sel) => window.__hpSignature(sel), sel)
-  assert.ok(first, `no ${sel}`)
-  await changed(page, sel, first, { what: `a live update of ${sel}`, timeout })
+  const sels = [sel].flat()
+  const firsts = await page.evaluate((sels) => sels.map((s) => window.__hpSignature(s)), sels)
+  for (const [i, s] of sels.entries()) {
+    assert.ok(firsts[i], `no ${s}`)
+    await changed(page, s, firsts[i], { what: `a live update of ${s}`, timeout })
+  }
 }
 
 // plotPoint returns page coordinates at fraction f across the plot of
@@ -411,14 +416,24 @@ function all(...checks) {
 
 // aside opens url in a second page of the same Chrome and runs fn on it:
 // the variants' pages stream and poll, and leaving the main page would
-// abort those requests mid-recording.
+// abort those requests mid-recording. The second page is held to the
+// same rules as the main one: no page or console error (a CSP violation
+// is one), no failed request, no 4xx or 5xx, checked before it closes.
 async function aside(page, url, fn) {
   const p = await page.context().newPage()
+  const bad = []
+  p.on('pageerror', (e) => bad.push(e.message))
+  p.on('console', (m) => m.type() === 'error' && bad.push(m.text()))
+  p.on('requestfailed', (r) => bad.push(`${r.url()}: ${r.failure()?.errorText}`))
+  p.on('response', (r) => r.status() >= 400 && bad.push(`${r.url()}: HTTP ${r.status()}`))
   try {
     const res = await p.goto(url)
     assert.equal(res.status(), 200, `${url} answered ${res.status()}`)
-    return await fn(p)
+    const out = await fn(p)
+    assert.deepEqual(bad, [], `${url}: errors or failed requests`)
+    return out
   } finally {
+    p.removeAllListeners()
     await p.close()
   }
 }

@@ -52,7 +52,7 @@ writes the same bytes. URLs are relative and the policy is a `<meta>` tag.
 
 | Route | Contents |
 |---|---|
-| `/` | the chart-type × mode matrix: a check mark links to the first card that shows the mode, a dash gives the reason a type has none (bars: no slide or brush on a band axis; compact: no slide, select or brush) |
+| `/` | the chart-type × mode matrix: a check mark links to the first card that shows the mode, a dash gives the first sentence of the reason a type has none and links to the page's "Not on this page" list, which gives all of it (bars: no slide or brush on a band axis; compact: no slide, select or brush) |
 | `/line` | the model page: direct labels, legend only, gaps, curves, categorical x, linear x, fixed domains, custom formats; a sliding window over SSE; polling with content tags; select to a detail panel; brush to zoom; autosize width and both; themes |
 | `/area` | one area, overlapping areas, stacked (`Chart.Stack`), a band across zero (`Area.Base`, with a `Line` along its base so the low has a row), steps; stacked areas sliding over SSE; a polled area with content tags; select by stacked layer (a click inside a layer sends it as `hp-series`); brush to zoom; autosize width and both; themes |
 | `/bar` | single, grouped, negative, stacked with negatives, long category names; a card on the band axis (no brush, no slide); polling with content tags (stacked bars whose heights morph in place); select to a detail panel (the clicked service and class, by hour); autosize width and both; themes |
@@ -112,8 +112,10 @@ a brush or slide on a band axis, a slide without `Animate`, a gesture on
 sparklines, a brush that is also polled or autosized, two cards or panels
 with one id. A chart func takes a `Frame` (the instant, the zone, the
 box's size and the brushed range) and must be a pure function of it. A
-mode a page has no card for is a `Gap` with its reason, which the matrix
-shows; `build` refuses a page that leaves a mode with neither. A card's
+mode a page has no card for is a `Gap` with its reason, whose first
+sentence stands alone in the matrix ("No brush: bars sit on a band
+axis.", at most 80 bytes); `build` refuses a page that leaves a mode
+with neither. A card's
 id is its func's name in kebab case (`lineSelect` is `line-select`), and
 the page derives its box, status and panel ids from it (`#line-select-body`,
 `#line-select-detail`), so name a detail func `xSelectPanel`, not
