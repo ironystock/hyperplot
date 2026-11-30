@@ -136,6 +136,11 @@ button:hover { border-color: var(--muted) }
 .sparks .hp-spark { display: block }
 .sparks .num { text-align: right }
 
+/* The compact page's live table scrolls inside a box of its own, so the
+   client can keep a reader at its end as rows arrive (spec/spec.md
+   §6.8.7, follow: the box needs overflow-y auto). */
+#compact-live-table-body .table-scroll { max-height: 12rem; overflow-y: auto }
+
 /* Gaps on a page. */
 .gaps { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px }
 .gaps dt { font-weight: 600 }

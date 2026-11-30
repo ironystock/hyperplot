@@ -356,7 +356,11 @@ func render(c *cardSite, f Frame) (template.HTML, *plot.Chart, error) {
 			if err != nil {
 				return "", nil, err
 			}
-			bv.Sparks = append(bv.Sparks, sparkRow{Label: s.Label, Last: last(s.Values) + s.Unit, SVG: svg})
+			latest := last(s.Values)
+			if latest != "–" {
+				latest += s.Unit // "– °C" would read as a value
+			}
+			bv.Sparks = append(bv.Sparks, sparkRow{Label: s.Label, Last: latest, SVG: svg})
 		}
 	} else {
 		chart = c.Chart(f)
