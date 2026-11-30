@@ -12,6 +12,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	_ "embed"
 	"html"
 	"html/template"
@@ -150,7 +151,7 @@ func (s *server) frame(r *http.Request, c *cardSite) Frame {
 func (s *server) chart(w http.ResponseWriter, r *http.Request, c *cardSite) {
 	f := s.frame(r, c)
 	if c.has(Brush) {
-		z, brushed, ok := s.zoom(r, c)
+		z, brushed, ok := zoom(r, c, f)
 		if brushed && !ok {
 			// spec/spec.md §5.3: ignore a brush that does not parse, or
 			// another chart's. 204: the chart stays as it was.
@@ -182,9 +183,10 @@ func (s *server) chart(w http.ResponseWriter, r *http.Request, c *cardSite) {
 	writeHTML(w, b)
 }
 
-// zoom reads a brush (hp-x0, hp-x1) by the card's x kind. brushed is
-// false for a plain request (a Reset); ok is false for a brush to ignore.
-func (s *server) zoom(r *http.Request, c *cardSite) (z Zoom, brushed, ok bool) {
+// zoom reads a brush (hp-x0, hp-x1) by the card's x kind, for a card
+// drawn at frame f. brushed is false for a plain request (a Reset); ok is
+// false for a brush to ignore.
+func zoom(r *http.Request, c *cardSite, f Frame) (z Zoom, brushed, ok bool) {
 	b, brushed := hx.Brushed(r)
 	if !brushed {
 		return Zoom{}, false, true
@@ -194,9 +196,16 @@ func (s *server) zoom(r *http.Request, c *cardSite) (z Zoom, brushed, ok bool) {
 	}
 	switch c.XKind {
 	case "time":
-		// TimesIn orders the ends and reads datetime-local values in the
-		// card's zone. Static cards draw in UTC; live ones in s.loc.
-		t0, t1, err := b.TimesIn(s.loc)
+		// TimesIn orders the ends and reads datetime-local values (a
+		// plain from/to form, spec/spec.md §5.5) in the chart's time zone
+		// (§5.3): the one the card's chart draws in, unzoomed, which is
+		// UTC when it sets no Location (whatever -utc says), as in
+		// zoomStatus.
+		loc := time.UTC
+		if c.Chart != nil {
+			loc = cmp.Or(c.Chart(f).Location, time.UTC)
+		}
+		t0, t1, err := b.TimesIn(loc)
 		if err != nil || !t0.Before(t1) {
 			return Zoom{}, true, false
 		}

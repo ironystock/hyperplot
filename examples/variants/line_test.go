@@ -243,6 +243,31 @@ func TestLineSelect(t *testing.T) {
 	}
 }
 
+// TestBrushDatetimeLocalZone checks that a datetime-local brush (a plain
+// from/to form) is read in the zone the card's chart draws in, not the
+// server's: every Brush card on a time axis draws in UTC, so a server run
+// without -utc in any zone zooms to the same range (spec/spec.md §5.3).
+func TestBrushDatetimeLocalZone(t *testing.T) {
+	now := epoch
+	from, to := time.Date(2026, 3, 3, 0, 0, 0, 0, time.UTC), time.Date(2026, 3, 4, 0, 0, 0, 0, time.UTC)
+	for _, zone := range []*time.Location{time.FixedZone("", 9*3600), time.FixedZone("", -5*3600)} {
+		h := newServer(mustSite(t), func() time.Time { return now }, zone, 5*time.Millisecond).routes()
+		for _, card := range []string{"/line/chart/line-brush", "/area/chart/area-brush", "/annotations/chart/annotations-brush"} {
+			target := query(card, "hp-x0", "2026-03-03T00:00", "hp-x1", "2026-03-04T00:00")
+			w := get(t, h, target, htmxRequest)
+			if w.Code != 200 {
+				t.Errorf("%v %s: status %d", zone, target, w.Code)
+				continue
+			}
+			d := xDomainRE.FindStringSubmatch(w.Body.String())
+			want := []string{strconv.FormatInt(from.UnixMilli(), 10), strconv.FormatInt(to.UnixMilli(), 10)}
+			if len(d) < 3 || d[1] != want[0] || d[2] != want[1] {
+				t.Errorf("%v %s: domain %v, want %v", zone, target, d, want)
+			}
+		}
+	}
+}
+
 // TestLineBrush checks brush to zoom: a brush in either order, as RFC
 // 3339 or datetime-local, fixes the x domain to the range; a tiny brush
 // is widened to six hours; one that does not parse, or another chart's,
