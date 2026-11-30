@@ -47,10 +47,11 @@ servers read and write `hp` (classes, `data-hp*`, ids, parameters).
 | `examples/basic/` | the README quick start; identical apart from its package comment (`docs/quickstart_test.go` checks) |
 | `examples/sensors/`, `examples/builds/` | two more live Go demos, shaped like the dashboard (`-addr`, `-speed`, `-now`, `-utc`, `main_test.go`) |
 | `examples/gallery/` | every mark and variant beside the Go code that drew it (`charts.go`, embedded and parsed at startup); `-out DIR` writes static files |
+| `examples/variants/` | a live gallery, chart type × mode: one page per chart type (line, area, bar, scatter, annotations, compact), each a file declaring its cards in a `Page` value listed in `variants.go`, each card beside its code; the recipes' clock flags plus `-out DIR` (static export) |
 | `examples/recipes/` | ten one-file Go recipes: live (polling-ptag, sse-stream, filters-form, select-drilldown, brush-zoom) and static (static-page, sizing, theming, sparkline-table, standalone-svg); the static ones' `preview/` SVGs are rewritten by `make golden`; the nine servers take the dashboard's clock flags (`-addr`, `-speed`, `-now`, `-utc`), and static-page, theming and sparkline-table also `-out DIR`; `README.md` indexes them |
 | `examples/python/`, `examples/node/` | Level 3 servers on Python's and Node's standard libraries (no dependencies, no `package.json`); not Go packages, so `make py` / `make nodeex` test them |
 | `examples/README.md` | the index of every example (`docs/examples_test.go` fails when one is missing) |
-| `spec/hpcheck/` | the language-neutral conformance checker (one standard-library Python file, `test_hpcheck.py`, `targets/dashboard.json`); run by `make conformance` |
+| `spec/hpcheck/` | the language-neutral conformance checker (one standard-library Python file, `test_hpcheck.py`, `targets/dashboard.json`, `targets/variants.json`); run by `make conformance` |
 | `spec/` | the language-neutral contract: `spec.md` (wire spec), `conformance/` (fixtures: inputs, reference output, assertions for servers in any language) and `hpcheck/` |
 | `plot/testdata/` | golden SVG files; `plot/testdata/preview/` holds standalone copies of some |
 | `plot/conformance_test.go`, `plot/speccheck_test.go`, `plot/specdom_test.go` | the fixtures' runner, the spec's universal MUSTs (`checkSpec`, also run by `FuzzRender` and on every golden), and the selector matcher |
@@ -67,7 +68,7 @@ make client   # cd client && node --test  (from the root, node --test finds noth
 make size     # cd client && npm run size  (byte budgets in DESIGN.md; needs npm ci in client/)
 make py       # python3 -m unittest discover examples/python, then spec/hpcheck  (on Windows: make py PYTHON=python)
 make nodeex   # cd examples/node && node --test
-make conformance  # hpcheck on the Python and Node fixture output, the gallery export, and the dashboard, Python and Node servers
+make conformance  # hpcheck on the Python and Node fixture output, the gallery and variants exports, and the dashboard, variants, Python and Node servers
 make race     # go test -race ./...
 make lint     # hygiene, then gofumpt -l, go vet, staticcheck, golangci-lint run
 make hygiene  # LF line endings, zero dependencies, go mod tidy -diff
