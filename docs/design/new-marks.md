@@ -1,0 +1,2997 @@
+# New chart types: design and build plan
+
+Status: **proposed** with [ADR 0007](../adr/0007-new-chart-types.md),
+2026-11-29. Base: `main` at f03dd04 (v0.2.0, spec 1). Revised the same
+day after three reviews (wire, accessibility, implementation); §13 records
+what each finding changed.
+
+This is the detailed design behind ADR 0007: one hover mode for every chart
+that x, band and xy cannot hit, one convention for readings with several
+numbers, and the chart types of §1, drawn by all three reference servers
+(Go, Python, Node) and pinned by conformance fixtures. It is a plan:
+nothing in it is built yet, and [spec.md](../../spec/spec.md) and
+[DESIGN.md](../DESIGN.md) stay the contract until each wave lands its part
+of the text below in the same pull request as the code.
+
+Byte figures are labelled **measured** (from code in this repository that
+ran under the client tests), **reported** (a draft's figure whose code is
+not in the repository and cannot be re-run) or **estimated** (no code).
+The only measured figures are today's sizes (18,318 / 7,797 core, 1,014 /
+1,024 tween), which the accessibility review reproduced with build.mjs
+and terser 5.36.
+
+Go blocks in this document are sketches: field comments trail the fields
+for density. The code follows CLAUDE.md (a doc comment above each exported
+field, starting with its name).
+
+## Contents
+
+1. [Scope and coverage](#1-scope-and-coverage)
+2. [Judging the drafts](#2-judging-the-drafts)
+3. [Reconciliation ledger](#3-reconciliation-ledger)
+4. [Shared infrastructure](#4-shared-infrastructure)
+5. [Cartesian charts](#5-cartesian-charts)
+6. [Element charts](#6-element-charts)
+7. [Comparison charts and small multiples](#7-comparison-charts-and-small-multiples)
+8. [Proposed spec.md text, by section](#8-proposed-specmd-text-by-section)
+9. [DESIGN.md changes owed](#9-designmd-changes-owed)
+10. [Wave plan](#10-wave-plan)
+11. [Open questions for the maintainer](#11-open-questions-for-the-maintainer)
+12. [Risks](#12-risks)
+13. [Review notes](#13-review-notes)
+
+## 1. Scope and coverage
+
+**Where the scope comes from.** The request relayed to this design work
+(2026-11-29) asked for pie and donut, candlestick, heatmap, treemap,
+radar, waterfall, bubble, box plot, scatterplot, gauge, "comparison",
+funnel and pictorial charts. The workflow brief that commissioned the
+design widened it with horizontal bars, histograms and bars on a time or
+numeric axis, a log scale, vertical rules and shaded ranges, bullet,
+dumbbell and slope, diverging bars and small multiples, and described the
+wider scope as approved by the maintainer on that date. Nothing in the
+repository records that approval, so §11 asks the maintainer to confirm it
+and the priority. The wave order (§10) builds the requested charts first;
+the widened items that nothing requested depends on (log scale,
+annotations, bins, small multiples) come last.
+
+Every item is drawn by the Go, Python and Node reference servers and
+pinned by a fixture that `HPREQUIRE` makes required of Python and Node in
+the wave that adds it (in the wave's second PR, §10).
+
+| # | Item | Go API | Hover mode | Wave | Fixture(s) |
+|---|---|---|---|---|---|
+| 1 | Waterfall | `Waterfall` | `band` | W2 | `waterfall-band` |
+| 2 | Box plot | `Box`, `BoxStats` | `band` (`el` horizontal) | W3 | `box-band` |
+| 3 | Candlestick (OHLC) | `Candle` | `x` (time, linear) or `band` | W3 | `candle-time` |
+| 4 | Bubble | `Dot.Size`, `Chart.Bubble` | `xy` | W4 | `bubble-xy` |
+| 5 | Pie and donut | `Pie`, `Fold` | `el` | W5 | `pie-el` |
+| 6 | Horizontal bars, boxes, dot plots | `Chart.Horizontal` | `el` (row bands) | W6 | `hbar-el` |
+| 7 | Funnel | `Funnel` | `el` (row bands) | W6 | `funnel-el` |
+| 8 | Bullet chart | `Bullet`, `Range` | `band`; `el` horizontal | W7 | `bullet-band`, `bullet-el` |
+| 9 | Gauge | `Gauge`, `Range` | `el` | W7 | `gauge-el` |
+| 10 | Radar / spider | `Radar` | `el` (spoke wedges) | W8 | `radar-el` |
+| 11 | Icon / unit (pictorial) | `Units`, `Icon` | `el` (row bands) | W8 | `units-el` |
+| 12 | Treemap | `Treemap` (one mark per group) | `el` + `ky` | W9 | `treemap-el` |
+| 13 | Heatmap | `Heatmap` | `el` + `cols` + `ky` | W10 | `heatmap-el` |
+| 14 | Dumbbell | `Dumbbell` (one mark per series) | `band`; `el` horizontal | W11 | `dumbbell-band` |
+| 15 | Slope | `Line.EndLabels` on `Line`s over two or more categories | `x` | W11 | `slope-band` |
+| 16 | Diverging bars | `Diverging` (one mark per level); signed `Bar` (docs only) | `band`; `el` horizontal | W11 | `diverging-band` |
+| 17 | Log scale | `Axis.Log`, `scale.Log` | unchanged | W12 | `log-y`, `log-x` |
+| 18 | Vertical rules, shaded ranges | `RuleX`, `SpanX`, `SpanY` | unchanged (not hover targets) | W13 | `annotations-time` |
+| 19 | Histogram, bars on time or numeric x | `Bins`, `BinEdges`, `BinCounts` | `x` | W14 | `bins-linear`, `bins-time` |
+| 20 | Small multiples | `Align`, `Share`, `Axis.Categories` | each panel's own | W15 | `multiples` |
+| – | Scatterplot | `Dot` over `Floats` (exists) | `xy` | unchanged | `scatter-xy` (required of Python and Node from W1) |
+
+Comparison charts ("comparison" in the request) are items 8 and 14 to
+16, with small multiples (20) for comparing whole charts. The horizontal
+forms of box plots, dot plots, dumbbells and diverging bars are pinned by
+goldens and the fuzzer: on the wire they are row bands (§4.1.6), which
+`hbar-el`, `funnel-el` and `bullet-el` pin.
+
+## 2. Judging the drafts
+
+### 2.1 Hover model: three drafts and a fourth
+
+Four designs proposed how a reader hovers, steps and selects a chart that
+the existing modes cannot hit (`x` snaps along x, `band` hits a vertical
+band, `xy` the nearest point within 12 px):
+
+| | minimal (`shape`) | a11y (`el`) | live (`item`) | family:shape (`el`) |
+|---|---|---|---|---|
+| Hit test | browser, `elementsFromPoint` through non-targets | browser, `elementsFromPoint`; nearest anchor on touch | `elementFromPoint`; geometric for grids; nearest anchor | arithmetic on rects and sectors sent in the JSON |
+| Geometry in the JSON | none | an anchor per row | an anchor per row | an anchor and a shape per row |
+| Grid | `cols`, row-major | `cols`, row-major | `ny`, column-major | `cols`, row-major |
+| Trees | no | `p` parent index, tree keys | no | no |
+| Second key | U+001F joined into `k` | escaped path key `a/b` | `ky` + `hp-y` | `ky` + `hp-y` |
+| Highlight | client `path.hp-focus` copies `d` or bbox | the same, over a surface halo | the same | client `path.hp-outline` built from the shape |
+| Arcs | no `hp-anim` | no `hp-anim` | dashed `circle` strokes, animate in CSS | no `hp-anim` on pies; gauge dash on a fixed path |
+| Placement | all core | core hooks + `hx-plot-shapes.js` | all core | core hooks + companion |
+| Core cost | +778 / +336 **reported** | +372 / +174 hooks (unexecuted) + companion 2,144 / 1,228 | +1,050 / +450 unexecuted | +250 / +120 hooks estimated + companion 900 / 500 estimated |
+| v1 degradation | reported tested against the unmodified 0.2.0 core | argued | argued | argued |
+
+No draft's code is in the repository: `git log --all -S elementsFromPoint`
+finds nothing, and no branch, stash or scratch directory holds the minimal
+prototype. Its figure and its v1 test are reported, not reproducible, and
+the choice below does not rest on them. Gate G1 (§10) rebuilds the
+prototype on a spike branch, commits it with its `npm run size` output,
+and replaces the estimates of §4.12 with a measurement before W5.
+
+**Correctness.** Browser hit testing is exact by construction: what the
+reader sees is what the pointer hits, for any shape the server draws, and
+no server can send a hit shape that disagrees with its drawing. The
+geometric design (family:shape) is exact only for the shapes the spec
+enumerates, and makes every server compute every shape twice, once as SVG
+and once as JSON, with nothing that checks they agree. Its strongest
+argument, node-testable hits, is met well enough by stubbing
+`elementsFromPoint` in `fakedom.mjs` plus real-browser tests, which every
+hit model needs anyway. Live's geometric grid hit buys exactness during a
+slide, which this plan does not offer for grids in the first cut (§6.6).
+
+**Spec-1 compatibility.** All four use a new mode name, which the reference
+0.2.0 client ignores (`parseTips` returns null for unknown modes,
+`client/hx-plot.js` line 127, pinned by the `'unknown mode'` case of
+`client/hx-plot.test.mjs` line 198; both checked in the repository).
+minimal and live found the two spec gaps the others missed: §2.2 makes
+clients ignore unknown attributes, fields and parameters but says nothing
+of an unknown *value* of `mode`, and a new mode is harmless only if its
+`data-hp-x` does not invite a v1 slide or brush. Both sentences go into
+spec 1 as clarifications (§8, §2.2 and §2.3).
+
+**Accessibility.** a11y is the best draft here: it designs each chart's
+table first (browse-mode screen readers and mobile screen readers never
+reach the chart's keys), makes the native `<title>` a MUST on every target
+(it is the v1 client's only reading), adds a halo so the outline keeps 3:1
+against both the surface and the slot colour it sits on, and writes the §8
+input rows. Its tree keys are good but serve only a treemap deeper than two
+levels, which this plan defers.
+
+**Client bytes.** minimal is the smallest complete design by every draft's
+own figures. The companion split (a11y, family:shape) saves at most 100 to
+150 gz bytes of core once its hooks are paid for, adds a third script
+tag, and gives a chart whose author forgot the tag a degraded half-mode
+that looks like a bug.
+
+**Three languages.** Browser hit testing asks the least of a server: put
+`data-hp-i` on one element per row and write an anchor. Path keys with
+escaping (a11y) or U+001F joins (minimal) ask every server, the `hx`
+package and every Level 3 handler to split keys; a second key field (`ky`,
+sent as `hp-y`) asks nothing of servers that do not draw grids.
+
+**Winner: minimal**, for correctness, the least server work and the
+smallest client, with these grafts:
+
+| Graft | From | Why |
+|---|---|---|
+| `pts`: one anchor per row, REQUIRED in mode `el` | a11y, live | the keyboard tooltip goes where the server says (a slice's centroid, not its bounding box's top, which can lie outside a large slice); a row with no drawn mark stays reachable; the same code path as mode `xy` |
+| no target under the pointer: nearest anchor within 12 CSS px (24 touch) | a11y, live, family:shape | rows without a target, and gaps at a chart's edge, stay reachable; reuses `nearestPoint` |
+| halo under the outline, always in the core, and a contrast test against all 8 slots | a11y | the ink alone is under 3:1 against most dark slots (§4.12); with the halo the outline keeps 3:1 against the surface and the mark (WCAG 1.4.11) |
+| table first; matrix table for grids; `<title>` MUST on every target, with exact text; §8 rows | a11y, wire review | browse-mode and mobile screen readers depend on the table; a v1 client depends on the title |
+| `ky` row field, `hp-y` parameter, `y` in the select detail | live, family:shape | a heatmap cell and a two-level treemap leaf are named by two keys; nothing to split |
+| grid keys: Left/Right stop at the row's edges, Home/End go to the row's ends, Ctrl+Home/End to the first and last cell | a11y, family:shape | data-grid practice |
+| the pointer tooltip follows a mouse or pen on both axes; touch and keyboard tooltips sit at the anchor | a11y, live, a11y review | it never covers the region being read, nor sits under a fingertip |
+| one re-hit after `duration` when a swap moved targets under a resting pointer | live | a re-hit right after the morph reads transition-start geometry |
+| §2.3 sentence on `data-hp-x` and new modes; v1-stylesheet table | live | the compatibility argument, stated in the spec |
+| tiles and cells as rectangle `path`s, not `rect` | live | the stylesheet transitions `d`, and the tween companion already handles paths; `width` and `height` are not transitioned |
+| slots pinned by category and a fixed order for live pies and treemaps | live | §3.3 assigns slots in series order, so a slice leaving recolours every later slice |
+
+**Rejected, with reasons:**
+
+* *Geometric hit shapes in the JSON* (family:shape): duplicate geometry,
+  limited to rects and sectors, and about 25 bytes per row. The size
+  argument is the weakest of the three: the chosen design already spends
+  more than that per heatmap cell on its `<title>`, `data-hp-i`, id and
+  row (§4.13).
+* *Companion split* (a11y, family:shape): see "client bytes". It stays the
+  documented fallback for the movable parts if the W5 measurement fails
+  the gate (§4.12); the halo never moves.
+* *Tree keys `p` and path keys* (a11y): the treemap is two levels in this
+  plan (§6.4); deeper trees and tree navigation are later work.
+* *Column-major `ny` grids* (live): row-major matches the matrix table
+  (one body row per grid row) and the reading order of every grid in the
+  prior art; live chose column-major for a sliding time heatmap, which is
+  deferred (§6.6).
+* *Dashed-circle arcs* (live): attractive (CSS interpolates arc lengths in
+  every engine) but untested in any browser. Pies and gauges snap in this
+  plan; an arc spike is later work (§10).
+
+### 2.2 Families: what was reconciled
+
+The three family drafts (cartesian, comparison, shape) were written before
+the hover model was chosen. The reconciliation, decided once:
+
+1. **One new mode, not three.** The cartesian draft added `yband` (with a
+   `value` x kind and a `band` y kind) for horizontal charts; the
+   comparison draft assumed a `band-y`. Both are replaced by mode `el` with
+   one transparent **row-band target** per category (§4.1.6): the whole row
+   is the hit target, as generous as `yband`, and its outline is the band
+   highlight. This saves the cartesian draft's estimated 350 / 150 bytes of
+   core for `yband` and leaves one hit model to test. The cartesian draft
+   named this swap itself.
+2. **Parts, not detail entries.** Two schemes carried multi-number
+   readings: cartesian "parts" (several labelled numbers inside one value
+   string, a column each in the table) and comparison "detail entries"
+   (extra slot-0 entries after the series entries). Tested against two box
+   series in one chart (five numbers each) and the validators'
+   `len(v) == nSeries` rule, only parts survive both: detail entries
+   belong to the row, not to a series, so two boxes' quartiles cannot be
+   told apart, and they change every row's length. Parts apply everywhere:
+   a pie's share, a bullet's target and range, a dumbbell's change (on its
+   second series), a funnel's conversion, a waterfall's total (§4.2).
+3. **One mark, one series.** Every new mark except `Pie` is one series
+   (`Name`, `X`, `Y`, `Slot`), as every existing mark is, and charts
+   compose marks: several `Dumbbell` marks make a dumbbell chart, one
+   `Diverging` mark per level a Likert chart, one `Treemap` mark per
+   group a grouped treemap. No exported `Series` type and no container
+   marks; existing error formatting and slot pinning apply unchanged. A
+   pie draws one `g.hp-series` per slice, each with its own `hp-sN`, as
+   three of the four hover drafts did. That is not "one per data mark",
+   so spec §1, §3.3 and §4.1 gain a definition of **series** (§8):
+   family:shape's alternative (one group, slices coloured individually)
+   would have relaxed a §3.3 MUST. The cost, that a pie's `hp-series` is
+   the slice's category, is an open question (§11).
+4. **One ordered mode rule** (§4.3) merging the cartesian and comparison
+   rewrites.
+5. **Names, ids, classes, Go types and errors** from one ledger (§3).
+6. **One plan for Python and Node** (§4.10): restructure both renderers
+   once (W1), in parallel with the first Go waves, and port each wave in
+   its own PR straight after the Go one (§10).
+
+## 3. Reconciliation ledger
+
+Every name below is wire or public API once it lands; renaming later is a
+wire change.
+
+### 3.1 Wire names
+
+| Thing | Chosen | Alternatives seen | Reason |
+|---|---|---|---|
+| new hover mode | `el` | `shape`, `item`, `yband`, `band-y` | it names the hit model (the element under the pointer), as `x`, `band` and `xy` name theirs; it covers row bands of horizontal bars, which are not shapes |
+| target attribute | `data-hp-i` (decimal row index) | (unanimous) | |
+| anchors | `pts` (reused field name) | | one `[x, y]` per row, as in mode `xy` |
+| grid | `cols`, row-major | `ny`, column-major | §2.1 |
+| second key | row field `ky`; parameter `hp-y`; detail field `y` | U+001F joins, `/` path keys | §2.1 |
+| bubble radius | none in this plan; later an `rs` field in mode `xy` | a third number in `pts` | deferred (§5.4); both validators reject three-number points, and a separate field is one a v1 client ignores |
+| y kind | `log` (and the rule for unknown y kinds) | `band`, `value` | horizontal charts use mode `el` and need no y kind |
+| x kind | `log` (already foreseen in §4.2) | `value` | as above |
+| parts separator | `"; "` | `", "`, parentheses | §3.5 already joins repeated observations with `", "`, and thousands separators contain commas |
+| part column marker | `th[data-hp-part]` | | lets a checker rebuild a value from its cells |
+
+### 3.2 Ids (§4.1)
+
+Every key is FNV-1a with the `#n` rule (spec Appendix A). Key input in mode
+`el` is `k`, or `k` + U+001F + `ky` when the row has `ky`; the control
+character exists only inside the hash input, never on the wire. Every id
+below is a MUST at Level 2, like bar ids today (spec §4.1 is the Level 2
+section), because each names an element the morph matches between frames.
+
+| Id | For | Key set |
+|---|---|---|
+| `{id}-e-{rowKey}` | every `el` target (`[data-hp-i]`) that is not itself a series group | the rows, in row order |
+| `{id}-r-{rowKey}` | `el` table rows (flat table) | the same keys as the targets |
+| `{id}-r-{kyKey}` | `el` matrix-table rows (grid) | the grid rows' `ky`, in order |
+| `{id}-b-{seriesKey}-{xKey}` | every bar, bin, box, candle, funnel stage, waterfall step, bullet bar, diverging segment | categories (band) or the bars' row keys (time, linear: a bin's centre), first appearance across series in mark order |
+| `{id}-m-{seriesKey}-{xKey}` | a box's median | as bars |
+| `{id}-t-{seriesKey}-{xKey}` | a bullet's target tick | as bars |
+| `{id}-d-{seriesKey}-{xKey}` | a dumbbell dot | as bars |
+| `{id}-l-{xKey}` | a connector: waterfall step to step (keyed by its left step), a dumbbell category's link | as bars (one connector per category per chart) |
+| `{id}-a-{annKey}`, label `{id}-a-{annKey}-l` | `RuleX`, `SpanX`, `SpanY` (not `RuleY`, which keeps today's id-less output) | those annotations in mark order; input `"{type}:{from}[/{to}]:{label}"`, `type` one of `rulex`, `spanx`, `spany`; `from` and `to` the x's key for `rulex` and `spanx`, numbers in the **number** form for `spany` |
+
+Bubbles, outliers, icons and labels have no ids (matched by position;
+never re-sorted between frames).
+
+### 3.3 Classes (spec Appendix C, `Theme.CSS`)
+
+| Class | Element | What |
+|---|---|---|
+| `hp-hit` | `path` in `g.hp-marks` | a target that is not visibly drawn (row band, radar wedge, gauge annulus): `fill="none" pointer-events="all"` |
+| `hp-focus` | `circle` (mode `xy`), `path` (mode `el`) | client only: the ring, or the outline of the active target (in mode `el` also the ring of a row without a target, drawn as a circular path) |
+| `hp-halo` | `path` | client only: the outline's surface-coloured underlay |
+| `hp-up`, `hp-down`, `hp-total` | bar-like `path` | direction without hue: hollow, filled, neutral ink |
+| `hp-ohlc` | `path` (with `hp-candle`) | a candle too narrow to read hollow from filled: open tick left, close tick right |
+| `hp-link` | `path` | connector (waterfall, dumbbell) |
+| `hp-box`, `hp-median`, `hp-outlier` | `path`, `path`, `circle` | box plot |
+| `hp-candle` | `path` | candlestick (with `hp-up`/`hp-down`) |
+| `hp-bubble` | `circle` (with `hp-dot`) | a sized dot |
+| `hp-bin` | `path` (with `hp-bar`) | histogram bin |
+| `hp-funnel` | `path` (with `hp-bar`) | funnel stage |
+| `hp-bullet`, `hp-target` | `path`, `path` | bullet bar, target tick (bullet and gauge) |
+| `hp-ranges`, `hp-range`, `hp-range1` … `hp-range5`, `hp-range-edge` | `g`, `path`, `path` | qualitative ranges in neutral ink, and the ticks at their boundaries (bullet, gauge) |
+| `hp-neutral` | `g.hp-series`, `.hp-key` | a series drawn in neutral ink (diverging middle level, a pie's Other) |
+| `hp-end-label` | `text` | a line's end label (`Line.EndLabels`, slope charts) |
+| `hp-annot`, `hp-span`, `hp-rule-x` | `g`, `path`, `line` (with `hp-rule`, `hp-xa`) | annotations |
+| `hp-slice`, `hp-leader` | `path`, `path` | pie or donut slice; a label's leader line |
+| `hp-gauge-track`, `hp-gauge-value` | `path` | gauge |
+| `hp-tile`, `hp-group`, `hp-group-label` | `path`, `path`, `text` | treemap leaf; a group's border; its header |
+| `hp-radar`, `hp-spoke` | `path`, `line` | radar polygon, spoke (in `g.hp-grid`) |
+| `hp-cell`, `hp-nodata`, `hp-cell-label` | `path`, `path`, `text` | heatmap cell, cell without a value (outline and slash), value text |
+| `hp-q1` … `hp-q7` | `path`, `.hp-key` | sequential ramp steps |
+| `hp-units` | `path` | one series' icons in one category, as subpaths |
+
+Rejected spellings: `hp-r1`, `hp-outline`, `hp-connector`, `hp-cell-none`,
+`hp-q0`, `hp-arc`, `hp-axis-r`, `hp-hits`, `hp-icon`, `hp-unit`,
+`hp-slope-label`. Deferred with their features: `hp-d1` … `hp-d7`
+(diverging ramp), `hp-multiples`, `hp-panels`, `hp-legend-list` (the small
+multiples figure is a recipe, §7.4).
+
+### 3.4 Go types
+
+| Type | Used by | Note |
+|---|---|---|
+| `Range{To float64; Label string}` | `Bullet.Ranges`, `Gauge.Ranges` | one type for both (the shape draft's `Bands`/`BandLabels` are dropped) |
+| `BubbleScale` | `Chart.Bubble` | bubbles; not `SizeAxis` (it has no ticks or line) and not `Chart.Size` (beside `Width`, `Height` and `hx.Size`, which read chart dimensions) |
+| `BoxStats` | `Box.Stats` | |
+| `Icon` (`IconDot`, `IconSquare`, `IconPerson`) | `Units.Icon` | the mark is `Units`, not `Icons` |
+| `Share` (`ShareXY`, `ShareX`, `ShareY`, `ShareNone`), `Align` | small multiples | `Align` returns aligned copies of charts; no figure type (§7.4) |
+| `Axis.Categories`, `Chart.MinMargins` | `Align`, filtered charts | the hooks `Align` needs, public (§11) |
+| `Palette.Sequential [7]string` | heatmap | breaks unkeyed `Palette{…}` literals (§11) |
+
+No exported `Series` type, and the internal `series` struct keeps its
+name: every new mark is one series (§2.2).
+
+### 3.5 Which marks share a chart
+
+`Render` checks this after per-mark validation. "Annotations" are `RuleY`,
+`RuleX`, `SpanX` and `SpanY`.
+
+| Mark | May share a chart with |
+|---|---|
+| `Line`, `Area`, `Dot`, `Bar` | each other and annotations (as today); `Bins` on the same x kind |
+| `Bins` | other `Bins` with the same edges, `Line`, `Area` and `Dot` on the same x kind, annotations |
+| `Candle` (at most one) | `Line`, annotations |
+| `Box` | other `Box`, annotations |
+| `Waterfall`, `Bullet` (at most one) | annotations |
+| `Dumbbell` | other `Dumbbell` over the same categories (2 to 8 in all), annotations |
+| `Diverging` | other `Diverging` over the same categories (the levels, 2 to 8), annotations |
+| `Funnel` | nothing |
+| `Pie`, `Gauge`, `Heatmap` (at most one) | nothing |
+| `Treemap` | other `Treemap` (one per group, at most 8) |
+| `Radar` | other `Radar` (at most 5 in all) |
+| `Units` | other `Units` with the same `Per` and `Icon` |
+
+One error template, naming both marks by index and name:
+
+```
+hyperplot: mark 1 (Line "p50") cannot share a chart with mark 0 (Pie "spend"): a Pie is drawn alone
+hyperplot: mark 2 (Candle "B"): a chart holds at most one Candle; use small multiples
+```
+
+## 4. Shared infrastructure
+
+### 4.1 Mode `el`
+
+#### 4.1.1 Payload
+
+```json
+{"mode":"el", "pts":[[160,69.6],[104,138]], "rows":[ROW, …]}
+{"mode":"el", "cols":24, "pts":[…], "rows":[ROW, …]}
+ROW = {"t":"Mon, 2 PM", "k":"14:00", "ky":"Mon", "v":[[0,"Latency","45 ms"]]}
+```
+
+* `pts`: one anchor per row, in viewBox units, inside `data-hp-plot`
+  (edges included): where the keyboard and touch tooltips point and where
+  a near-miss pointer lands. It SHOULD be the target's visual centre: a
+  slice's mid-angle at mid-radius, a tile's or cell's centre, a spoke's
+  rim point, the end of a row band's longest bar, the end of a gauge's
+  value arc.
+* `cols` (optional, integer ≥ 1): the rows form a row-major grid of `cols`
+  columns. The grid contract: the row count is a multiple of `cols`; every
+  row has `ky`; rows `r·cols` to `r·cols + cols − 1` share one `ky` (grid
+  row `r`), distinct between grid rows; the rows at one column position
+  share one `k` in every grid row; each row lists exactly one entry.
+* `ky` (optional): the row's second key, a category, never `""`. Either
+  every row of a chart has `ky` or none does. Rows MUST be unique by
+  (`k`, `ky`).
+* Rows are in reading order, which is keyboard and table order: clockwise
+  from 12 o'clock (pie, radar), top to bottom (row bands, units), depth
+  first (treemap: group order, then leaf order), row-major (heatmap).
+* Entries: a target **inside** a series group reads that series: exactly one
+  entry, with the group's slot or 0. A target **outside** every series
+  group (a row band, a radar wedge) reads every series: one entry per
+  series, in series order, as in mode `band`. A row **without a target**
+  lists exactly one entry whose slot names the series group it belongs to
+  (a pie slice of 0%, a treemap leaf too small to draw), or 0 when it
+  belongs to none.
+* In mode `el` an entry's name is what the value measures (a pie's `Name`,
+  a heatmap's `Name`, `Chart.Y.Label` for a treemap), and MAY be empty when
+  `t` names the reading on its own.
+
+#### 4.1.2 Targets
+
+* Every index 0 to `rows.length − 1` appears in `data-hp-i` (a decimal
+  integer, no sign, no leading zeros) on **at most one** element inside
+  `g.hp-marks`. A target MUST NOT contain another target. A row MAY have
+  no target (a treemap leaf too small to draw); its anchor still reaches
+  it.
+* A target MUST be hit-testable. A target whose presentation attributes do
+  not fill it (`fill="none"`), or whose class the reference stylesheet
+  draws unfilled (`hp-hit`, `hp-nodata`), MUST carry
+  `pointer-events="all"`, so a pointer over its interior hits it whatever
+  the stylesheet. This is the static rule both validators check. Hit-only
+  targets SHOULD come first in `g.hp-marks`, under the visible marks, so
+  the visible marks keep their native titles.
+* Every target MUST have a `<title>` first child whose text is exactly the
+  row's **reading** (§4.5): what a v1 client shows instead of a tooltip.
+* Neighbouring targets SHOULD be separated by a stroke in the surface
+  colour on the target itself, not by geometry gaps, so the pointer never
+  falls between them (the tooltip would flicker). This is a deliberate
+  difference from stacked bars, whose 2 px gaps are geometry.
+* In mode `el`, the server writes `pointer-events="none"` on
+  `g.hp-labels`, so a label over a slice does not hide the slice's native
+  title from a v1 client. Other modes keep today's behaviour (a click on
+  a direct label is not routed to the mark under it); the stylesheet gets
+  no global rule.
+
+#### 4.1.3 Hover (client)
+
+* The pointer activates the row of the topmost element at its position
+  that is a target or inside one, looking past everything that is not
+  (`document.elementsFromPoint`, filtered to this chart). Not
+  `event.target`: `render()` re-hits from stored coordinates after every
+  swap, a touch pointer stays captured by the element it pressed so a scrub
+  would never leave it, and labels lie over slices.
+* No target there: the nearest anchor within 12 CSS px (24 for touch),
+  converted to viewBox units through the screen matrix, as in mode `xy`.
+  Otherwise nothing is active.
+* Outline: two client-owned paths in `g.hp-hover`, `path.hp-halo` (4 px,
+  surface colour) under `path.hp-focus` (2 px, `currentColor`), both
+  `fill="none"`, `vector-effect: non-scaling-stroke`, copying the target's
+  `d`, or for a `rect` or `g` target its `getBBox()` rectangle grown by 2
+  viewBox units. They move at once, with no transition. A row without a
+  target gets a ring of radius 7 viewBox units at its anchor, drawn as the
+  same `path.hp-focus` (two arcs) over the same halo, so mode `el` owns
+  paths only: the client's `own()` finds its elements by class alone, and
+  a `circle.hp-focus` beside a `path.hp-focus` in one chart would collide.
+* Tooltip: for a mouse or pen, by the pointer on both axes; for touch, the
+  keyboard and under reduced motion, at the anchor (a touch tooltip by the
+  pointer would sit under the fingertip).
+* During a view transition a pointer keeps its row by key (`keepIndex`)
+  instead of re-hitting the snapshot. After a swap of an `hp-anim` chart,
+  the client re-hits once more after `duration`, when transitions have
+  ended.
+* Touch scrubbing is sideways only: the stylesheet's `.hp{touch-action:
+  pan-y pinch-zoom}` gives a vertical drag to the page (it pans, the
+  client gets `pointercancel` and hides), which is what keeps page
+  scrolling working over charts. Row-band charts, whose targets are
+  stacked vertically, are read by tapping each row; a heatmap is scrubbed
+  along a grid row. `touch-action` does not change.
+
+#### 4.1.4 Keyboard
+
+| Key | Flat rows | Grid (`cols`) |
+|---|---|---|
+| ArrowRight / ArrowLeft | next / previous row | next / previous cell in the grid row; stops at the edge |
+| ArrowDown / ArrowUp | next / previous row, as ArrowRight / ArrowLeft (rows of row bands and unit charts read top to bottom) | the cell below / above; stops at the edge |
+| Home / End | first / last row | first / last cell of the grid row |
+| Ctrl+Home / Ctrl+End | left to the page | first / last cell |
+| no active row | ArrowRight, ArrowDown and Home go to row 0, ArrowLeft, ArrowUp and End to the last | ArrowRight, ArrowDown, Home and Ctrl+Home go to cell 0; the others to the last |
+
+* On flat rows, a key that would move past the first or last row is **not
+  consumed** (no `preventDefault`), so the page scrolls; today's `onKey`
+  consumes every mapped key while the chart has rows, which mode `el`
+  changes for itself only.
+* In a grid, a key stopped at an edge is consumed and the cell is
+  announced again (the status region is cleared and rewritten on the next
+  frame), so a reader can tell an edge from a missed key.
+* Today's `onKey` returns early on `ctrlKey`; the grid keys need that
+  guard opened for Ctrl+Home and Ctrl+End (counted in the grid-keys row of
+  §4.12).
+* The client cannot tell a chart's visual orientation, so ArrowUp and
+  ArrowDown step on every flat `el` chart; on a pie they step like the
+  horizontal arrows.
+
+Announcements are unchanged: `"{t}: {name} {value}, …"`. Shift+Arrow
+keyboard brushing is not defined in mode `el`; the core routes `el` keys
+before the brush companion's `B('key')`.
+
+#### 4.1.5 Select
+
+* `x` is the row's `k`; `y` (new) is its `ky`, sent as `hp-y`, omitted when
+  absent.
+* `series`: for a pointer click, the `data-hp-series` of the `g.hp-series`
+  holding the click's target element (as in mode `band`: a click on a bar
+  in a row band names its series); else, and for Enter and `detail` 0
+  clicks, that of the group holding the row's target; for a row without a
+  target, mode `xy`'s rule: the group whose class is `hp-s{slot}` of the
+  row's single entry, or empty for slot 0; empty when the target is
+  outside every series group (a radar wedge, a row band's empty part).
+* The detail becomes `{chart, x, y, series, index}`; `y` is present only
+  when the row has `ky`, so existing charts' details are unchanged.
+* No brush in mode `el`.
+
+#### 4.1.6 Row bands: horizontal charts in mode `el`
+
+Horizontal bars, boxes, dot plots, bullets, dumbbells, diverging bars,
+funnels and unit charts draw one **row band** per category: a
+`path.hp-hit` covering the category's band across the whole plot width
+(`M l y H r V y+h H l Z`), first in `g.hp-marks`, outside the series
+groups, with `data-hp-i`, `pointer-events="all"`, an id `{id}-e-{catKey}`
+and a `<title>` holding the row's reading (every series). The bars are
+drawn over it and are not targets: the client looks past them to the band,
+and a click on a bar still names the bar's series (§4.1.5). The outline of
+the active band is the band highlight. Rows list every series, like band
+rows. No `rect.hp-band-hl`.
+
+#### 4.1.7 Live updates
+
+* An `el` chart carries no time or linear `data-hp-x`, so it never slides,
+  snaps on a moved window, or brushes.
+* Arcs: a server SHOULD NOT put `hp-anim` on a chart whose targets' or
+  marks' `d` holds arc commands that change between frames. CSS `d`
+  interpolation and `hx-plot-tween.js` move an arc's ends along chords, off
+  the circle, and engines disagree on interpolating its flags (Bostock,
+  "Arc Tween"). Pies and gauges snap. Dashed-circle arcs, which CSS
+  interpolates as arc lengths, are later work behind a browser spike
+  (§10); the spec text holds either way.
+* Rectangles (tiles, cells, row bands) are `path`s with a fixed command
+  sequence (`M x y h w v h h −w Z`), so CSS `d` and the tween companion
+  animate them; polygons (radar) keep their vertex count, and each vertex
+  moves along its own spoke, so linear interpolation is exact.
+* Live pies and treemaps SHOULD keep a fixed category order and pin slots
+  by category, or every later slice changes colour when one leaves.
+
+#### 4.1.8 What a version-1 client does
+
+| Party | With an `el` chart |
+|---|---|
+| reference client 0.2.0 | `parseTips` returns null: no tooltip, keys, announcement or select (`onKey` gets an empty `ord` and returns before `preventDefault`); no `data-hp-x` of kind time or linear, so `frameOf().ok` is false: no slide, no brush (`hx-plot-brush.js` acts only on an ok frame). Keeps focus with name and description, every target's native `<title>`, the table, slot colours |
+| 0.2.0 stylesheet | colours `.hp-sN` on any element; no arc animation (no `hp-anim`); tiles, row bands and radar polygons animate `d`; ramp classes are unknown, so cells fall back to their `fill-opacity` presentation ramp |
+| 0.2.0 tween companion | captures `g.hp-series path` with an unchanged command sequence; arc charts carry no `hp-anim`, so it never sees an arc |
+| a third-party v1 client that falls back to another mode | in `x` or `band` it finds no `xs` and stays inert; in `xy` it reads index-aligned `pts` and `rows`, so a hit gives the right row |
+| 0.2.0 `hpcheck` and `checkSpec` | reject every new chart (unknown mode, missing `data-hp-y`, row length): servers that draw them need the checker of the same wave |
+
+### 4.2 Parts: readings with several numbers
+
+A series whose reading has several numbers at one x (or one target) writes
+them all into its **one** entry value as **parts**:
+
+* a part is `{label} {value}`, or `{value}` alone for an unlabelled main
+  value, which comes first;
+* parts are joined by `"; "`, in a fixed order per mark;
+* a part with no value is **left out**, never written as `"–"`;
+* a value whose parts are all missing is `"–"`, the one missing form
+  clients translate ("no data");
+* the client shows and speaks the string unchanged, and nothing parses it.
+
+Part labels are presentation, like every formatted value: the reference
+writes the English words below, other servers may write others (the
+locale item on the roadmap), and fixtures assert label text only as
+`should` (§4.9).
+
+| Mark | Value |
+|---|---|
+| Waterfall step | `Change +12; Total 140`; a total step `Total 140`; a skipped step `–` |
+| Box | `Low 2; Q1 4; Median 5; Q3 7; High 9; Outliers 2 (21, 40); n 40` |
+| Candle | `Open 10.2; High 12; Low 9.8; Close 11.5; Change +1.3` |
+| Bubble | `41 ms; Requests 1.2K` |
+| Funnel stage | `1,200; Conversion 40%; Overall 12%` |
+| Bullet | `270 K; Target 250 K; Range Good` |
+| Dumbbell, second series | `58; Change +12`; `58` when either value is missing |
+| Pie slice | `$450K; Share 45%` |
+| Treemap leaf | `$450K; Share 36%; Of group 65%` |
+| Gauge | `72%; Target 80%; Range good; Scale 0% to 100%` |
+
+The table MAY give each part its own column; the reference does:
+
+* a part column is `<th scope="col" data-hp-part="{label}">{label, or the
+  value's name for the unlabelled part}</th>`;
+* when more than one series has parts, the header is two rows: row 1
+  holds the row heading (`rowspan="2"`), `<th scope="colgroup"
+  colspan="n">{series}</th>` per series with parts and `rowspan="2"`
+  headers for series without; row 2 the part headers;
+* each cell holds one part's value, or the missing-value form;
+* joining a series' part cells as above (labels from `data-hp-part`,
+  missing parts left out, all missing giving `"–"`) MUST give the entry
+  value. Both validators check it by joining, never by splitting; the
+  rule also rejects a `"–"` inside a value, since no cell can produce it.
+
+This keeps `len(v)` equal to the series count in modes `x` and `band`, so
+the row rule and `checkTableRow`'s order are unchanged apart from the
+column mapping.
+
+### 4.3 The mode rule (spec §3.5), merged
+
+1. **`el`** if the chart is horizontal (`Chart.Horizontal`, or a `Funnel`)
+   or its marks are `Pie`, `Gauge`, `Treemap`, `Radar`, `Heatmap` or
+   `Units`;
+2. otherwise **`band`** if it has a mark keyed by category bands: `Bar`,
+   `Box`, `Waterfall`, `Bullet`, `Dumbbell`, `Diverging`, or a `Candle` over
+   `Categories`;
+3. otherwise **`x`** if it has a `Line`, `Area`, `Bins` or a `Candle` over
+   `Times` or `Floats`, or no data marks;
+4. otherwise **`xy`** (only `Dot`s, sized or not).
+
+Every existing chart keeps its mode. A slope chart is `Line`s over
+`Categories`, which today's rule already puts in mode `x` over band
+centres. In Go, `tipMode` switches on a kinds bitset, and
+`rect.hp-band-hl` is written when the mode is `band`, not when the chart
+has a bar (equivalent today).
+
+### 4.4 Root geometry
+
+| Attribute | Modes `x`, `band`, `xy` | Mode `el` |
+|---|---|---|
+| `data-hp-plot` | the plot | a box containing every target and every anchor, edges included: the square around a radial chart's outer reach (a radar's wedges reach the rim plus 8), the grid, the row bands' plot |
+| `data-hp-x` | `time`, `linear`, `band` (as now), `log d0 d1` (new) | absent, or `band`; never `time`, `linear` or `log` |
+| `data-hp-y` | `linear y0 y1`, `log y0 y1` (new) | absent |
+
+`log`: `d0 > 0` (and `y0 > 0` for y), mapped by
+`px = l + (log10 v − log10 d0) / (log10 d1 − log10 d0) · (r − l)` (and the
+same for y). A v1 client treats `log` x like `band` (§4.2 already says so):
+hover over `xs` works, slide and brush do not.
+
+### 4.5 Native titles and the reading (spec §3.7)
+
+"Each bar and each dot SHOULD" becomes "each data element that reads one x
+(bar, bin, box, candle, funnel stage, waterfall step, bullet bar, dot,
+bubble, outlier) SHOULD, and every `el` target MUST". A data element's
+text is `"{series} · {x label}: {value}"` with the value's parts.
+
+An `el` target's text is exactly its row's **reading**, which mirrors the
+client's `announcement()`: the row's `t`; then, when any entry has text,
+`": "` and the entries joined by `", "`, each entry being `{name} {value}`
+or the value alone when the name is empty, with a value of `"–"` written
+as `no data`. Both validators build this string from the row and compare
+it with the title text exactly. On horizontal and element charts it is the
+v1 client's only reading by pointer, so it must be complete.
+
+With the client running, the browser's own tooltip for a `<title>` can
+appear beside the client's tooltip where the pointer rests, which bars do
+today and `el` targets now do over the whole plot. This is accepted (user
+agent tooltips are outside WCAG 1.4.13) and stated in §3.7 and DESIGN.md;
+moving a title aside while its target is active is an option G1 measures.
+
+### 4.6 Horizontal orientation
+
+`Chart.Horizontal bool` swaps the axes' places, not the data roles: `X`
+still configures the categories (now down the left, top to bottom in first
+appearance), `Y` the values (along the bottom), `RuleY` draws a vertical
+line at a value, `SpanY` shades a vertical band. `Bar`, `Box`, `Dot`,
+`Bullet`, `Dumbbell` and `Diverging` over `Categories` can be drawn
+horizontally; `Funnel` and `Units` always are.
+
+In Go it is a layout transposition (`keyPx`/`valPx` helpers through
+layout, axes, grid, labels, hover and desc), not a second renderer.
+Margins: left the widest category label (at most a third of the width,
+truncated like band labels), bottom the value ticks plus `Y.Label`.
+`Height == 0` on a horizontal chart means auto (header, plus categories ×
+`max(BarWidth·series + 8, f + 6)`, plus axis); see §11.
+
+Errors, one line for every mark that cannot transpose (`Line`, `Area`,
+`Bins`, `Waterfall`, `Candle`, `Pie`, `Gauge`, `Treemap`, `Radar`,
+`Heatmap`): `hyperplot: mark 0 (Line "p50"): a Horizontal chart cannot
+draw a Line; it draws Bar, Box, Dot, Bullet, Dumbbell, Diverging, Funnel
+and Units`; and `hyperplot: mark 0 (Bar "rev"): a Horizontal chart needs
+Categories x values`.
+
+### 4.7 Go internals (W0, no output change)
+
+* `seriesKind` gains the new kinds; `hasLine`/`hasArea`/`hasBar`/`hasDot`
+  become a bitset `p.kinds` with `p.has(k…)` (used by `tipMode`,
+  `chartType`, `baselineY`, band-highlight emission, `yDomain`'s zero rule
+  and the legend key).
+* The three type switches (`buildSeries`, `kindOf`, `nameOf`) fold into one
+  table-driven `markInfo(m) (kind, name, x Values)`, value and pointer
+  forms, so a new mark is added once. `kindOf` feeds `defaultIDKey`, so new
+  kinds' names change default ids only for new charts.
+* `plan.y` and `xScale.lin` become an internal `axisScale` interface
+  (`Map`, `Invert`, `Ticks`, `Domain`, `Kind`) implemented by `scale.Linear`
+  and, from W12, `scale.Log`.
+* The internal `series` gains optional channels that alias caller data:
+  `size`, `open`/`close` (a candle's `lo`/`hi` are low and high), `box`,
+  `x1` pixels (bin right edges), `total`.
+* `layoutLegend`/`writeLegend` take legend items (slot or class, label, key
+  shape) instead of series, so pies, treemap groups and ramp steps reuse
+  them.
+* Both unchecked casts to `Categories` become checked: `build.go:641`
+  (bar rounding) and `marks_render.go:104` (`writeBars`), which bar-like
+  marks on time or linear x (bins, candles) would otherwise reach.
+* **A colour-vision test helper** (`plot/cvd_test.go`): fixed simulation
+  matrices (Machado, Oliveira and Fernandes 2009, severity 1.0, for
+  protanopia, deuteranopia and tritanopia), CIEDE2000, and WCAG contrast.
+  W0 runs it on the existing palettes (default and Trace, light and dark)
+  and records the measured floor of the validated adjacent pairs
+  (`i`, `i+1`) as the threshold later tests use. No such code exists
+  today (the palettes were validated outside the test suite;
+  `plot/theme.go` line 90 only describes it), so every colour claim the
+  later waves make is measured by this helper, not assumed. The figures
+  the accessibility review computed by hand (for example deutan 3.6 for
+  slots 2 and 4 in dark mode) are approximate until it runs.
+* A second pipeline for element charts (`buildEl`, `elPlan`, the drawers,
+  `tipsEl`, `tableEl`, `descEl`) starts in W5 and leaves the cartesian
+  pipeline untouched, so the existing goldens never churn because of it.
+
+Test: every golden, conformance reference and fuzz corpus entry is byte
+identical before and after.
+
+### 4.8 Validators (`checkSpec` and `hpcheck.py`, always together)
+
+Each wave changes `plot/speccheck_test.go` and `spec/hpcheck/hpcheck.py`
+in the same commit, with matching cases in `spec/hpcheck/test_hpcheck.py`:
+
+| Wave | Rule change |
+|---|---|
+| W2 | table: part columns (`data-hp-part`, colgroups) rebuilt by joining, all-missing giving `"–"`; `path.hp-link` ids |
+| W3 | `path.hp-box`, `path.hp-candle` id prefixes; `-m-` ids |
+| W5 | mode `el`: `pts` length and bounds (inside `data-hp-plot`, inclusive); `data-hp-i` canonical, ≤ 1 per index, no nesting, inside `g.hp-marks`; `<title>` first child, its text equal to the row's reading (§4.5); `pointer-events="all"` on every target with `fill="none"` or class `hp-hit` or `hp-nodata`; `{id}-e-` ids; entry layout (one entry inside a group or without a target, every series outside); no `data-hp-x` time/linear/log; `data-hp-y` absent; no `hp-anim` with changing arcs is a `should`; flat `el` table; `pointer-events="none"` on `g.hp-labels` is a `should` |
+| W6 | row bands: `path.hp-hit` before the series groups |
+| W7 | `-t-` ids; `g.hp-ranges` position |
+| W9 | `ky`: present on every row or none, never empty; rows unique by (`k`, `ky`); a flat table row with `ky` may have two row headers whose texts joined by `", "` give `t`; `params.json` `hp-y` cases |
+| W10 | the `cols` grid contract of §4.1.1; matrix table (`cols + 1` head cells, the corner a `th` or `td`; `rows/cols` body rows; cells in row-major order) |
+| W11 | `-d-` ids; dumbbell `-l-` links |
+| W12 | `data-hp-x` accepts `log d0 d1` (0 < d0 < d1) and `keyX` maps it logarithmically; `data-hp-y` accepts `log y0 y1` (0 < y0 < y1) |
+| W13 | `g.hp-annot` position and clip; `-a-` ids unique; no `transform` on `g.hp-annot`, anything inside it, or any `hp-xa` element or its ancestors |
+| W14 | bar ids on time and linear axes; `xs` of bins at interval centres; `keyX` passes |
+
+`plot/conformance_test.go` (`confChart`, `confMark`, `confAssert`, the
+`chart()` switch; strict decoding) and `client/conformance.test.mjs`
+(`CHARTS`) gain each wave's fields and fixtures.
+
+### 4.9 Fixture and documentation checklist (every wave)
+
+1. `spec/conformance/{name}/`: `input.json`, the Go reference output
+   (`chart.svg`, `table.html`, or frames), `checks.json`; a README row.
+2. The README's `input.json` field table gains every field the fixture
+   uses, with type and default (§4.10 lists the proposed fields), and its
+   `checks.json` section every new assertion kind the wave introduces
+   (`same` in W15; the client kinds `hoverTarget` and `keys` in W5).
+   Assertions that quote formatted text (part labels, `"Median 5"`, range
+   labels) or a server's own choice (slot assignment) are `should`. The
+   structural part checks need no new kind: a `count` of
+   `th[data-hp-part]` with `in: "table"`, plus the validators' join rule.
+3. Where a check depends on an algorithm, the fixture either gives
+   precomputed input (box `stats`, explicit `edges`, pinned `slots`) or
+   the README states the algorithm as the meaning of the input (R-7
+   quantiles and 1.5 IQR Tukey fences for box `samples`).
+4. The Go reader and both validators (§4.8).
+5. `client/conformance.test.mjs` `CHARTS`, with client expectations.
+6. Required of Python and Node, in the wave's second PR (§10):
+   `Makefile` `HPREQUIRE`, `docs/wiring_test.go` `fixtureRequire`,
+   `examples/python/test_render.py` `SUPPORTED`,
+   `examples/node/render.test.mjs`, and the docstrings of
+   `examples/python/render_fixtures.py` and
+   `examples/node/render-fixtures.mjs`.
+7. Go: a golden, a `FuzzRender` generator branch (which runs `checkSpec`),
+   an `Example*`, a gallery entry in `examples/gallery/charts.go`, a
+   table-driven validation test per mark that also checks every error
+   starts `hyperplot: ` plus `markDesc`, and the benchmarks of §4.13.
+8. Documents and tests that already check the docs:
+   * a spec Appendix B helper and a `docs/wire_test.go` case for each new
+     wire form: the parts join (W2), `el` row keys including the
+     `k` + U+001F + `ky` hash (W5, W9), `hp-y` parsing (W9);
+   * a `docs/implementing-a-server.md` section for parts (W2) and for mode
+     `el` (W5), run against the extension in a browser as CLAUDE.md asks;
+   * rows in `README.md`'s chart list, `examples/README.md` (which
+     `docs/examples_test.go` enforces) and `client/README.md`, and
+     `docs/htmx.md` where a wave changes what a page does (W5 select on
+     `el`, W9 `hp-y`, W14 bin keys);
+   * recipes in `examples/recipes/`: select on a pie (W5), heatmap select
+     with `hp-y` (W10), small multiples (W15);
+   * a variants page per new mark once `feat/variants` (an existing
+     branch) has merged, which `examples.browser.mjs` then opens.
+
+### 4.10 Python and Node
+
+Both renderers (`examples/python/render.py`, 405 lines;
+`examples/node/render.mjs`, 282 lines) draw only lines on time and bars on
+band, branch on one `band` flag at every stage, refuse mixed kinds, and
+draw no dots, `Floats` x, areas, rules or stacking (so the checker skips
+`scatter-xy` for them today: `HPREQUIRE` is
+`line-time,empty,bars-band,escaping,collisions`).
+
+**W1 restructures each once**, in one PR for both, into a pipeline:
+
+1. x mappers: `time`, `linear`, `band` (and `log` from W12);
+2. y mappers: `linear` (and `log`);
+3. a mark list with one drawer per kind: line, bar, dot, area, rule;
+4. the mode chooser of §4.3 and one tips writer per mode;
+5. a table writer (flat, point, and from W2 part columns);
+6. the key-set helper of §4.1 (`fnv1a`, `#n`), shared by ids and rows;
+7. stacking (bars by category, positive and negative apart).
+
+W1 adds dots on linear x, so `scatter-xy` joins `HPREQUIRE` and closes the
+open item in DESIGN.md's roadmap. W1 runs in parallel with the first Go
+waves; it must land before the first port PR (W2's).
+
+**From W5**, element charts go in a separate module beside each renderer
+(a dispatch at the top of `render()`), because they share no axes with
+the cartesian code: the `el` tips writer, sector and rectangle path
+builders, row-band layout, legend items, and the `el` and matrix tables.
+
+**Shared algorithms are fixed in the conformance README or the spec**
+wherever a check depends on them, and in this design text otherwise: R-7
+quantiles and Tukey fences (box, README), the sqrt size scale (bubble),
+interval-centre keys (bins, spec), the 1-2-5 log nice rule,
+clockwise-from-12 angles, the squarify tie-break (treemap), the
+bin-to-step table (heatmap). Python and Node pass `checks.json`, not Go's
+bytes, so fixture assertions pin structure, keys and text, and fixture
+inputs avoid rounding boundaries (quarter-turn pies; Go may fuse
+multiply-adds on arm64).
+
+**Proposed `input.json` vocabulary** (each wave lands its rows in the
+README; names in the fixtures' camelCase):
+
+| Wave | `marks[].type` | New fields |
+|---|---|---|
+| W2 | `waterfall` | `totals` (booleans, one per step) |
+| W3 | `box`, `candle` | box `samples` (arrays of numbers) or `stats` (`[low, q1, median, q3, high]` per category), `minMax`; candle `open`, `high`, `low`, `close` |
+| W4 | (`dot`) | `size` (numbers); chart `bubble.max`, `bubble.radius` |
+| W5 | `pie` | `hole`, `other`, `slots`, `noLabels` |
+| W6 | `funnel` | chart `horizontal` |
+| W7 | `bullet`, `gauge` | bullet `target`, `ranges` (`[{to, label}]`); gauge `value`, `min`, `max`, `ranges`, `target` |
+| W8 | `radar`, `units` | radar `fill`; units `per`, `icon` (`dot`, `square`, `person`) |
+| W9 | `treemap` | (the mark's `name` is the group) |
+| W10 | `heatmap` | `rows` (categories), `bucketMs` (integer milliseconds), `thresholds`, `showValues` |
+| W11 | `dumbbell`, `diverging` | diverging `neutral`; line `endLabels` |
+| W12 | | `x.log`, `y.log` |
+| W13 | `rulex`, `spanx`, `spany` | `from`, `to` (x values or numbers), `labels` |
+| W14 | `bins` | `edges` (`{"floats": …}` or `{"times": …}`) |
+| W15 | | top-level `panels` (a list of charts, like `frames`) and `share` |
+
+Label fit needs text widths: Python and Node port the advance table of
+`internal/textwidth` (about 100 lines each) in W5, or fixtures do not pin
+label presence (§11).
+
+### 4.11 Stylesheet and tokens
+
+All rules go in `Theme.CSS`, then `go test ./plot -run StylesheetFile
+-update` regenerates `client/hx-plot.css`; spec Appendix C lists every new
+class.
+
+* Direction without hue (W2, W3): `.hp-up{fill:var(--hp-surface);stroke:currentColor;stroke-width:1.5px}`,
+  `.hp-down{fill:currentColor}`, `.hp-total{color:var(--hp-text-muted)}`.
+  Presentation fallback: up `fill="none" stroke="currentColor"`, down and
+  total `fill="currentColor"`. Never status colours, never red and green.
+* Box, candle, bubble, link (W2, W3, W4): `.hp-box{fill:currentColor;fill-opacity:.12;stroke:currentColor;stroke-width:1.5px}`,
+  `.hp-median{stroke:currentColor;stroke-width:2px}`,
+  `.hp-outlier{fill:var(--hp-surface);stroke:currentColor;stroke-width:1.5px}`,
+  `.hp-candle{stroke:currentColor;stroke-width:1px}`,
+  `.hp-ohlc{fill:none;stroke-width:1.5px}`,
+  `.hp-bubble{fill-opacity:.55;stroke:var(--hp-surface);stroke-width:1px}`,
+  `.hp-link{stroke:var(--hp-text-muted);stroke-width:1px}`.
+* Element charts (W5): `.hp .hp-slice,.hp .hp-tile,.hp .hp-cell{stroke:var(--hp-surface)}`;
+  `.hp .hp-halo{stroke:var(--hp-surface)}`; `.hp-leader{stroke:var(--hp-text-muted);fill:none}`;
+  `.hp-anim .hp-slice{transition:none}` (protects new stylesheets only).
+  No global `.hp-labels` rule: servers write `pointer-events="none"` on
+  `g.hp-labels` in mode `el` only (§4.1.2).
+* Ranges (W7): `.hp-ranges{color:var(--hp-text)}` with `fill-opacity` per
+  range count (bullet table in §7.1), darkest first; a 0.14 ceiling keeps
+  a slot-1 bar at about 3.2:1 (light) and 3.4:1 (dark) against the darkest
+  range (the comparison draft's figures; W7's test measures them).
+  `.hp-range-edge{stroke:var(--hp-text-muted)}` (1 px boundary ticks).
+  `.hp-target{color:var(--hp-text)}`.
+* Treemap groups (W9): `.hp .hp-group{fill:none;stroke:var(--hp-surface);stroke-width:3px}`,
+  `.hp-group-label` as `.hp-label`.
+* Neutral (W5, W11): `.hp-series.hp-neutral,.hp-key.hp-neutral{color:var(--hp-text-muted)}`.
+* Ramps (W10): tokens `--hp-seq-1` … `--hp-seq-7` on the same scopes as
+  the series tokens (light, dark, the `data-theme` overrides), classes
+  `.hp-qN{fill:var(--hp-seq-N);fill-opacity:1}`,
+  `.hp-cell-label.hp-qN{fill:…}` with ink chosen per step and mode, and
+  `.hp-nodata{fill:none;stroke:var(--hp-text-muted);stroke-width:1px}`
+  (the cell's outline and a diagonal slash in one path, so no data never
+  looks like the lowest step, also in monochrome and forced colours; the
+  legend's "No data" key is the same shape). `.hp-marks` already opts out
+  of forced colours, so ramps survive there; cell separators and outlines
+  stay.
+* Annotations (W13): `.hp-span{fill:var(--hp-text);fill-opacity:.06;pointer-events:none}`,
+  `.hp-rule-x` as `.hp-rule`.
+* **Transitions.** `transition` is a shorthand: a separate rule replaces
+  the whole list of `.hp-anim path`. Every new transition is written
+  inside the existing `@media (prefers-reduced-motion:no-preference)`
+  block with the full list, for example
+  `.hp-anim .hp-cell{transition:d .35s ease-out,fill .35s ease-out,opacity .35s ease-out}`
+  (W10). A stylesheet test checks that every `transition` declaration
+  sits inside that block.
+* **Forced colours**, wave by wave in the existing
+  `@media (forced-colors:active)` block, following its `.hp-dot{stroke:Canvas}`
+  and `.hp-band-hl` (Highlight) patterns:
+  W2 `.hp .hp-up{fill:Canvas}`; W3 `.hp .hp-outlier{fill:Canvas}`;
+  W4 `.hp .hp-bubble{stroke:Canvas}`;
+  W5 `.hp path.hp-focus{stroke:Highlight}`, `.hp .hp-halo{stroke:Canvas}`
+  and Canvas separators on `.hp-slice` (scoped to `path.hp-focus` so the
+  existing `circle.hp-focus` ring of mode `xy` is unchanged);
+  W7 ranges as `GrayText` steps with `CanvasText` edges;
+  W9 Canvas separators on `.hp-tile` and `.hp-group`;
+  W10 Canvas separators on `.hp-cell`, `.hp .hp-nodata{stroke:CanvasText}`
+  and `.hp .hp-cell-label{forced-color-adjust:none}` so a label keeps the
+  ink tested against its step (`.hp text{fill:CanvasText}` would otherwise
+  put CanvasText on a light ramp step);
+  W13 `.hp .hp-span{fill:Highlight;fill-opacity:.25}`.
+  `TestForcedColorsKeepSeriesAndTooltipText` (`plot/robustness_test.go`)
+  extends to the new classes, and the W5 browser tests add a forced-colours
+  case, because how far forcing reaches SVG fill and stroke varies by
+  engine.
+
+**Ramp values are not chosen here.** `Palette` gains `Sequential [7]string`;
+`vars(def)` falls back token by token to the default, so existing custom
+themes keep working, and `CSS()` sanitises them like the series tokens.
+W10 picks values (candidate: a ColorBrewer Blues sequential, reversed for
+dark) and lands `TestRampTokens`, using W0's helper, which must pass in
+both themes and both modes:
+
+* CIELAB L\* monotone over the 7 steps, ΔL\* ≥ 8 between neighbours, span
+  ≥ 55;
+* monotone lightness under the three simulations;
+* step 1 against the surface at least 1.2:1, and the no-data mark at
+  least 3:1 against the surface;
+* cell-label ink at least 4.5:1 on every step it sits on.
+
+`TraceTheme` gets its own ramp (in its slot-1 hue). A diverging ramp (and
+`hp-dN`) is later work.
+
+### 4.12 Client changes and byte ledger
+
+All in the core `client/hx-plot.js`. Neither companion changes in this
+plan (the tween has 10 bytes gzipped to spare; nothing here touches it).
+Every row is **estimated**; G1 measures the first three before W5.
+
+| Change | Wave | min / gz | Basis |
+|---|---|---|---|
+| mode `el` base: parse, element hit, outline (path `d` or bbox), select by target group, view-transition keep | W5 | +650 / +280 | estimated: the minimal draft **reported** +778 / +336 for this plus the grid keys, from a prototype that is not in the repository |
+| W5 grafts: `pts` anchors and the anchor fallback, the halo (one more `own()` and a copied `d`; no slide or unpin entries, since an `el` chart never slides), ring as a path, touch tooltip at the anchor, pointer-placed mouse tooltip, click-target series and the slot rule for rows without a target, ArrowUp/ArrowDown, no `preventDefault` at clamped ends | W5 | +330 / +160 | estimated |
+| re-hit after `duration` | W5 | +50 / +25 | estimated (movable) |
+| `ky`, `rowKey` folding, `y` in the detail, `hp-y` parameter | W9 | +90 / +45 | estimated (inside live's unexecuted +649 / +254) |
+| grid keys: `cols`, edge stops and re-announce, Home/End per grid row, Ctrl+Home/End with the `ctrlKey` guard opened | W10 | +170 / +80 | estimated (movable) |
+| **total** | | **+1,290 / +590** | |
+
+Against the core's 2,162 / 907 headroom (18,318 / 7,797 of 20,480 /
+8,704, measured), that leaves about 870 minified and 317 gzipped. Dropping
+`yband` (§2.2) and deferring `rs` (§5.4) is what makes it fit.
+
+**Expected after W5**: about 8,262 bytes gzipped (7,797 + 280 + 160 + 25).
+
+**Gate**, set from what must still fit: after W5 the core must leave room
+for W9 and W10 (45 + 80) and a fix reserve of 150 bytes gzipped, so W5
+passes when the core measures at most **8,429** gzipped (8,704 − 275). If
+it measures more (or G1's prototype already shows it will), the movable
+parts, grid keys, Ctrl+Home/End, the edge re-announce and the re-hit after
+`duration`, move behind a core hook into an opt-in `hx-plot-shapes.js`
+with its own budget (`S('hit' | 'mark' | 'step')`, beside `B` and `T`).
+The core always keeps mode `el` hover, anchors, the outline **with its
+halo**, select and index-order keys: the halo is what gives the outline
+3:1 against the slot fills (the ink alone, `--hp-text` #efefef, measures
+about 2.4 to 3.2:1 against the dark slots by the accessibility review's
+figures, which W5's contrast test re-measures), so it is never optional.
+This is DESIGN.md's overflow rule applied before the budget moves.
+
+Tests: `fakedom.mjs` gains a per-test `elementsFromPoint` hook and
+per-element rect stubs (not a global `getBoundingClientRect`, which the
+tooltip code would then mis-correct); `conformance.test.mjs` gains
+`hoverTarget` (stub the hit to `[data-hp-i=N]`, check tooltip, outline `d`
+and select) and `keys` expectations; a client test steps from a
+target-less row to a slice and back (the `own()` collision). `client/browser/`
+gains real hits: slice centroids, a label over a slice, the donut hole, a
+transparent wedge, the clip edge, a touch tap-tap-select, a sideways scrub
+under implicit capture, a vertical scrub on a row-band chart that pans the
+page and hides cleanly, a swap under a resting pointer, a view-transition
+swap, a forced-colours case, and the outline's contrast against every slot.
+
+### 4.13 Errors, ignored fields, caps and costs
+
+**Data values never cause an error.** Today `Render` fails only on
+structure (lengths, mixed kinds, repeated categories, slots, too many
+series, the id, the size); `checkSeries` never inspects a value, and NaN,
+±Inf and values beyond 1e300 are missing. The new marks keep that rule, so
+a live chart cannot turn into a 500 because of one bad tick:
+
+* values that cannot be drawn are **missing**, and the description gives
+  their count: a negative pie or treemap size, a candle whose high is below
+  its open or close (or low above), box `Stats` out of order, a radar value
+  below the centre, a negative diverging level or unit count, a log value
+  at or below zero, a heatmap time outside years 1 to 9999;
+* errors stay for structure: lengths, duplicates, bad configuration
+  (`Hole` out of range, `Min ≥ Max`, uneven bin edges), and counts of
+  input items (slices, leaves, cells, spokes, series);
+* where a count of *drawn things* depends on values (unit icons), the
+  chart adapts instead of failing (§6.5).
+
+**Ignored, not errors.** A `Chart` field that does not apply to a mark is
+ignored, as `Stack` is ignored for lines today, and each mark's godoc says
+which: `Stack` and `BarWidth` on waterfalls, boxes, candles and element
+charts; `Y.Zero` on element charts; `X.*` on element charts except the
+heatmap (labels, hiding, time formats) and the radar (`X.Hide` hides spoke
+labels); `Y.Domain` on element charts except the radar (the radius) and
+the heatmap (the bin extent); `Y.Ticks` except the radar (rings).
+`Y.Format`, `Y.Unit` and `Y.Label` format and name values everywhere.
+Errors remain only where the output would be wrong: a log axis under
+bar-like marks (bars, bins, waterfalls, funnels, bullets, diverging bars
+need a zero), and `Horizontal` on marks that cannot transpose (§4.6).
+
+**Caps** (input counts, errors naming the mark), provisional until each
+wave's benchmark confirms them: 8 coloured pie slices at most, lowered to
+what the W0 helper passes for the slice ring (§6.1); 500 treemap leaves;
+2,000 heatmap cells; 3 to 12 radar spokes and at most 5 radar series.
+
+**Costs.** No chart has a render budget today beyond CLAUDE.md's "well
+under 1 ms for typical charts". The implementation review measured the
+current code as a lower-bound proxy: 1,000 stacked bars in 3.1 ms and
+256 KB, 5,000 in 10.6 ms and 1.08 MB (about 216 bytes per element);
+element-chart cells add a `<title>`, `data-hp-i`, an id and a JSON row
+with an anchor, so they cost more. Each wave adds benchmarks and states
+the result in DESIGN.md: `BenchmarkRenderPie8`, `Heatmap168` (7 × 24, the
+typical case) and `Heatmap2000` (the cap), `Treemap500`, `Radar6x3`,
+`Box` over 10⁵ samples, `Units1000`. Target: under 1 ms for the typical
+sizes, and a documented time and size at each cap; a cap that misses a
+reasonable figure is lowered before its wave lands. G1 runs its frame-time
+test at the heatmap cap.
+
+## 5. Cartesian charts
+
+Each chart lists its Go API, validation, SVG, hover rows, table,
+description and native title, ids, live and gesture behaviour, edge cases,
+fixture, the Python and Node work, and effort (S, M, L per server). Errors
+all start `hyperplot: mark {i} ({Kind} "{name}"): `, written `…:` below,
+and use the existing templates (`X has %d values but Y has %d`,
+`category %q appears more than once`). Validation lists only errors;
+values that cannot be drawn are missing (§4.13).
+
+### 5.1 Waterfall (W2)
+
+```go
+// Waterfall draws a running total as floating bars: each step's bar spans
+// from the total before the step to the total after it. Increases are drawn
+// hollow and decreases filled, both in the series color, and every value
+// states its sign; totals are drawn from zero in neutral ink. A Waterfall is
+// the chart's only data mark (annotations may join it). Chart.Stack and
+// Chart.BarWidth's grouping do not apply and are ignored.
+type Waterfall struct {
+	Name   string     // the series, in tooltips, the table and the description
+	X      Categories // the steps, in order, each at most once
+	Y      []float64  // the change at each step; missing skips the step (the total carries over)
+	Totals []bool     // optional, one per step: drawn from zero to the running total; a valid Y there is added first (an opening balance), NaN is a pure subtotal
+	Slot   int
+}
+```
+
+* **Validation**: `…: category "Q2" appears more than once`; `…: Totals
+  has 5 values but X has 6`; `…: a Waterfall needs a linear Y axis` (with
+  `Y.Log`); sharing per §3.5.
+* **SVG**: one `g.hp-series`; per drawn step
+  `path#{id}-b-{sk}-{ck}.hp-bar.hp-up|hp-down|hp-total` with square ends
+  and grouped-bar width (at most `BarWidth`), hollow bars inset by half
+  the 1.5 px stroke so both kinds have one outer size; between drawn
+  neighbours a 1 px `path#{id}-l-{ck}.hp-link` at the running total. Zero
+  and every running total are in the y domain. `rect.hp-band-hl` as in
+  band charts.
+* **Rows**: mode `band`; `t` the step; one entry,
+  `[slot, name, "Change +12; Total 140"]`, a total step `"Total 140"`. A
+  skipped step has no data of its own: its value is `"–"` and both its
+  part cells are missing (the carried-over total is on the next drawn
+  step).
+* **Table**: Step | Change | Total (part columns); a total step's Change
+  cell is missing.
+* **Description**: "Waterfall chart of Cash flow over 6 steps, from Opening
+  to Closing. Running total from 0 to 140; changes from −30 to +50. Y axis
+  0 to 150." **Title**: `"Cash flow · Q2: Change −30; Total 110"`.
+* **Legend**: none under `LegendAuto`; `LegendShow` explains the encoding
+  with three keys (Increase, Decrease, Total).
+* **Live**: constant command sequences, so `d` transitions and the tween
+  apply; a direction change swaps the class. No slide (band). Select:
+  `hp-x` the step, `hp-series` the name. No brush.
+* **Labels**: optional value labels at each bar's outer end, only when
+  every one fits its band step less 4 px; otherwise none.
+* **Edge cases**: empty or all missing: "No data"; one step; a total that
+  crosses zero straddles the baseline; more than about 40 steps thins band
+  labels.
+* **Fixture `waterfall-band`**: Opening (total 100), +30, −20, a NaN step,
+  Closing (total). Checks: one series group, 4 `path.hp-bar` with `-b-`
+  ids, classes (`should`), `-l-` links, mode `band`, 2
+  `th[data-hp-part]` in the table, part labels "Change" and "Total"
+  (`should`), the `"–"` row with both part cells missing. Client: band hit
+  and select detail.
+* **Python and Node**: running totals, classes, links, parts table. S.
+* **Effort**: Go M (with the parts mechanism); validators M (both table
+  checkers' column mapping); Python and Node S each.
+
+### 5.2 Box plot (W3)
+
+```go
+// Box draws a box-and-whisker summary per category: a box from the first to
+// the third quartile, a line at the median, and whiskers. Several Box marks
+// over the same categories are drawn side by side; Chart.Stack is ignored.
+type Box struct {
+	Name    string
+	X       Categories
+	Samples [][]float64 // observations per category; missing values ignored; quartiles by R type 7 (NumPy's and d3's default); not modified
+	Stats   []BoxStats  // precomputed summaries instead; exactly one of Samples and Stats; no outliers or counts
+	MinMax  bool        // whiskers to the extremes, no outliers; default Tukey 1.5 IQR, beyond drawn as outliers
+	Slot    int
+}
+
+// BoxStats is a precomputed box summary. One with a missing field, or
+// whose fields are not in order, is not drawn and reads as missing.
+type BoxStats struct{ Low, Q1, Median, Q3, High float64 }
+```
+
+* **Validation**: `…: set one of Samples and Stats`; `…: Samples has 3
+  values but X has 4`; `…: category "eu" appears more than once`.
+* **SVG**: per category `path#{id}-b-{sk}-{ck}.hp-box` (box, whiskers and
+  caps in one path with a constant command sequence),
+  `path#{id}-m-{sk}-{ck}.hp-median`, and `circle.hp-outlier` per outlier
+  (sorted; titles stop after 50 per box). Grouped-bar width. The y domain
+  covers whiskers and outliers; zero is not forced.
+* **Rows**: mode `band` (vertical) or `el` row bands (horizontal); value
+  `"Low 2; Q1 4; Median 5; Q3 7; High 9; Outliers 2 (21, 40); n 40"` (up
+  to 10 outlier values, then `"…"`; from `Stats` only the five numbers).
+* **Table**: part columns per series (colgroups with two Box series).
+  **Description**: "Box plot of Latency over 4 categories, from eu to us.
+  Y axis 0 to 120 ms. Whiskers reach 1.5 interquartile ranges; 7
+  outliers." (plus "1 summary is out of order and not shown." when a
+  `Stats` entry is skipped). **Titles**: box `"Latency · eu: Low 2 ms; …;
+  n 40"`, outlier `"Latency · eu: outlier 40 ms"`.
+* **Live**: box and median tween; outliers matched by position, count
+  changes snap. Select (band); no brush.
+* **Edge cases**: an empty sample `"–"`; n = 1 is a flat box without
+  whiskers; all equal is flat; 10⁶ samples cost one sort per category
+  (benchmark); on a log axis (W12) values ≤ 0 are left out and counted.
+* **Fixture `box-band`**: two series × two categories; A from samples with
+  integer R-7 quartiles (`[1,2,3,4,5,6,7,8,9,40]`, one outlier), B from
+  stats. The README defines `samples` by R-7 and 1.5 IQR fences, so the
+  outlier count is a plain check. Checks: `-b-` and `-m-` ids, outlier
+  count, the part-column count and colgroups, part labels and `"Median 5"`
+  (`should`), mode `band`.
+* **Python and Node**: R-7, Tukey fences, the path, outliers, colgroups.
+  M each.
+* **Effort**: Go M.
+
+### 5.3 Candlestick (W3)
+
+```go
+// Candle draws one candlestick per x value: a wick from Low to High and a
+// body from Open to Close. A candle that closes at or above its open is
+// hollow and one that closes below is filled, in the series color, so
+// direction never depends on hue; a body too narrow to show that is drawn
+// as an OHLC bar instead (open tick left, close tick right). A chart holds
+// one Candle; lines (a moving average) and annotations may join it.
+// Chart.Stack is ignored.
+type Candle struct {
+	Name                   string
+	X                      Values // Times, Floats or Categories; each at most once
+	Open, High, Low, Close []float64
+	Slot                   int
+}
+```
+
+* **Validation**: `…: Close has 29 values but X has 30`; `…: x value
+  2026-03-03T14:05:00Z appears more than once`; one Candle per chart;
+  `Horizontal` is an error (§4.6). A candle whose high is below its open
+  or close, or whose low is above them, is missing (§4.13).
+* **SVG**: `path#{id}-b-{sk}-{xk}.hp-candle.hp-up|hp-down`, wick and body
+  in one path (the wick never crosses a hollow body; a doji is a
+  zero-height body). Width: band thickness on Categories; on time or
+  linear `0.6 ×` the smallest gap between plotted x, at most `BarWidth`.
+  **Below 5 px** a hollow body has no readable interior under a 1.5 px
+  stroke, so every candle of the chart is drawn as an OHLC bar,
+  `path.hp-candle.hp-ohlc.hp-up|hp-down` (the wick, a tick left at the
+  open and a tick right at the close, each 3 px), which carries direction
+  by position; the class still names the direction for styling. The y
+  domain is the lows' and highs' extent.
+* **Rows**: mode `x` on time or linear (a crosshair, consistent with a
+  moving-average line), `band` on Categories; value
+  `"Open 10.2; High 12; Low 9.8; Close 11.5; Change +1.3"`.
+* **Table**: part columns, plus plain columns for line series.
+  **Description**: "Candlestick chart of ACME. X axis time from … to ….
+  Y axis 180 to 200 USD. 12 candles closed up (hollow) and 8 down
+  (filled)." ("…closed up and 8 down, drawn as OHLC bars." when narrow.)
+* **Live and gestures**: slides on a time window; overscan candles are
+  drawn clipped without rows; select and brush on time or linear.
+* **Colour**: no regional red/green option (§11); a page may restyle
+  `.hp-up` and `.hp-down`.
+* **Edge cases**: irregular gaps (weekends) narrow the bodies (the godoc
+  suggests Categories for trading days); a missing value: no candle,
+  `"–"`; on a log axis (W12) values ≤ 0 are missing.
+* **Fixture `candle-time`**: four candles (up, down, doji, one NaN) on
+  time x. Checks: mode `x`, 3 `xs`, ids, classes `should`, the part-column
+  count, `keyX`. Client: hover snap, a brush value, slide eligible. A
+  golden at a narrow width pins the OHLC form.
+* **Python and Node**: width rule, both paths, parts. M each.
+* **Effort**: Go M.
+
+### 5.4 Bubble (W4)
+
+```go
+// Dot gains:
+	// Size makes the dots bubbles: one value per point, drawn as the dot's
+	// area (the radius grows with the square root of the size) on the scale
+	// Chart.Bubble sets for every Dot, so bubbles in different series
+	// compare. A point whose size is missing or negative is not plotted.
+	// Bubbles are drawn in data order: put large ones first. nil draws
+	// ordinary dots.
+	Size []float64
+
+// BubbleScale configures the bubble scale shared by every Dot with Size.
+type BubbleScale struct {
+	Label  string               // names the size; "Size" when empty
+	Unit   string
+	Format func(float64) string // nil: the compact value format
+	Max    float64              // the size drawn at Radius; 0 uses the data's largest (fix it for live charts)
+	Radius float64              // px of a bubble of size Max: 20 by default
+}
+
+// Chart gains:
+	Bubble BubbleScale
+```
+
+* **Validation**: `…: Size has 11 values but X has 12`; `hyperplot:
+  Bubble.Max -3 is not a positive finite number`; `hyperplot:
+  Bubble.Radius 900 is out of range (1 to 1000)`. Sized and plain dots may
+  mix.
+* **SVG**: `circle.hp-dot.hp-bubble` with `r = Radius·sqrt(size/Max)`
+  through `svg.Num`, clamped to a quarter of the plot's shorter side (a
+  size above a fixed `Max` can exceed `Radius`; the description says how
+  many were clamped), `fill-opacity="0.55"`, in data order. Automatic
+  linear (and, from W12, log) domains are padded so the largest radius
+  fits; fixed domains are not (the clip cuts).
+* **Rows**: mode `xy`, unchanged: `pts` hold the centres, and hits use
+  the existing 12 CSS px nearest-centre rule. Value `"41 ms; Requests
+  1.2K"`. **Known limit**: on a bubble larger than 12 CSS px, the pointer
+  over its outer part activates nothing, or a nearer centre; the circle's
+  native title still reads there. A radius field (`rs`, parallel to
+  `pts`, which a v1 client ignores) and a radius-aware hit are later,
+  additive work, estimated at +120 / +60 bytes of core.
+* **Table**: the point table with part columns (Y, then the size label).
+  **Description**: "Bubble chart with 2 series: eu-west, us-east. X axis
+  … Y axis … Size, Requests, 12 to 4,800 (shown as area)."
+* **Labels**: dot labels use per-point obstacles of `r + 0.5` and offsets
+  `r + 3` (replacing `dotRadius` in `labels.go`).
+* **Live**: `cx`, `cy`, `r` transition; time and linear x slide. A size
+  key (two reference circles in the legend row) is later work.
+* **Edge cases**: all sizes 0: no visible bubbles, a description note; one
+  point draws at `Radius`; NaN y or size: not plotted, no row.
+* **Fixture `bubble-xy`**: two series on floats, `bubble.max` fixed,
+  radius 16, one big bubble over a small one, one NaN size. Checks: mode
+  `xy`; circle `r` values (`should`, ±0.01); the part columns rebuilt.
+  Client: a pointer on the small bubble's centre hits the small one.
+* **Python and Node**: size channel, sqrt scale, padding, parts. M each.
+* **Effort**: Go M; no client change.
+
+### 5.5 Horizontal bars, boxes and dot plots (W6)
+
+`Chart.Horizontal` (§4.6) with `Bar`, `Box` and `Dot`; the marks are
+unchanged.
+
+* **SVG**: no `data-hp-x`, no `data-hp-y`; `data-hp-plot` the plot.
+  Vertical gridlines at value ticks, a vertical `line.hp-baseline` at 0 in
+  `g.hp-axis-x`, value ticks along the bottom (`text.hp-tick`), category
+  labels right-aligned in `g.hp-axis-y`. First in `g.hp-marks`, one
+  `path#{id}-e-{ck}.hp-hit` row band per category (§4.1.6), then the
+  series groups; bars `path#{id}-b-{sk}-{ck}.hp-bar`, rounded at their
+  data end, grouped series top to bottom within a band, `Chart.Stack`
+  stacks left and right.
+* **Rows**: mode `el`; `pts` at each band's centre y and its longest bar's
+  end x; `t` the category; every series (as band rows). Keys top to
+  bottom.
+* **Table**: as band (one row per category, top to bottom).
+  **Description**: "Horizontal bar chart with 2 series: 2025, 2026.
+  Categories: 5, from Q1 to Q5. Values 0 to 150 USD." **Titles**: each
+  bar as today; each row band its reading, `"Q1: 2025 120, 2026 140"`.
+* **Live**: bars and row bands tween `d`; no slide. Select: `hp-x` the
+  category, `hp-series` from the clicked bar (empty on the band's empty
+  part). No brush.
+* **Labels**: category labels thin to every k-th when the band step is
+  under `f + 2`, or truncate; never rotated.
+* **Edge cases**: one category; negative values extend left; an
+  all-missing category keeps its band and reads `"–"`; a fixed `Domain`.
+* **Fixture `hbar-el`**: 2 series × 3 categories, one missing value.
+  Checks: no `data-hp-x`/`data-hp-y`; mode `el`, 3 rows, 2 entries each,
+  `pts` inside the plot; 3 `path.hp-hit` first in `g.hp-marks` with `-e-`
+  ids, `pointer-events="all"` and titles equal to the readings; bar ids;
+  the missing cell. Client: `hoverTarget` on a band from any x inside the
+  plot; ArrowDown and ArrowRight step down; ArrowDown on the last row is
+  not consumed; slide `unsupported`; select from a bar names its series.
+* **Python and Node**: transposed band layout, row bands, the `el` writer.
+  M each.
+* **Effort**: Go L (layout, axes, grid, legend placement, labels, hover
+  and desc all transpose; both orientations go through the golden review
+  and the fuzzer).
+
+### 5.6 Funnel (W6)
+
+```go
+// Funnel draws the stages of a process as centred horizontal bars, top to
+// bottom, each as wide as its value, with each stage's conversion from the
+// one before and from the first. Bars, not trapezoids, so width alone
+// carries the value. A Funnel is drawn alone and always horizontal.
+type Funnel struct {
+	Name string
+	X    Categories // the stages, in order, each at most once
+	Y    []float64  // negative or missing values are not drawn
+	Slot int
+}
+```
+
+* **Validation**: `…: category "Paid" appears more than once`; sharing
+  per §3.5; `…: a Funnel needs a linear Y axis` (with `Y.Log`).
+* **SVG**: no value ticks or grid; `g.hp-axis-x` present and empty; row
+  bands as §4.1.6; per stage `path#{id}-b-{sk}-{ck}.hp-bar.hp-funnel`
+  centred, `value / max ×` the plot width, 2 px corners; value labels
+  (`"1,200 · 40%"`) in a reserved right margin, so they always fit.
+* **Rows**: mode `el`; one entry (a single series), value `"1,200;
+  Conversion 40%; Overall 12%"`; the first stage `"12,000"`. Conversion is
+  value ÷ the previous drawn value, overall value ÷ the first, at 3
+  significant digits (they may exceed 100%); a previous stage of 0 leaves
+  its part out.
+* **Table**: Stage | Signups | Conversion | Overall (part columns).
+  **Description**: "Funnel of Signups over 5 stages, from Visit (12,000)
+  to Paid (310): 2.6% of the first stage."
+* **Edge cases**: one stage is full width; non-monotone allowed; all zero:
+  "No data"; more than 12 stages: the godoc advises against it.
+* **Fixture `funnel-el`**: 4 stages, one zero. Checks: no geometry
+  kinds, mode `el`, 3 part columns, labels "Conversion" and "Overall"
+  (`should`), the first row's single part, missing cells.
+* **Python and Node**: reuse W6's row-band layout. S each.
+* **Effort**: Go S–M after horizontal bars.
+
+### 5.7 Log scale (W12)
+
+```go
+// Axis gains:
+	// Log draws the axis on a base-10 logarithmic scale, for heavy-tailed data
+	// such as latency percentiles. Values at or below zero cannot be placed:
+	// they are not drawn, and the description says how many were left out.
+	// On X it needs Floats. Bars, areas, bins, waterfalls, funnels, bullets
+	// and diverging bars need a linear Y axis, and Zero cannot be set.
+	Log bool
+```
+
+`scale.Log{Domain, Range [2]float64}` with `Map`, `Invert`, `Ticks(n)`,
+`Nice()`, `TickFormat`. Nice rounds outward on 1-2-5 (120–480 becomes
+100–500). Ticks: within a decade, the linear nice ticks; up to three
+decades, 1, 2 and 5 per decade; beyond, powers of 10, thinned to every
+k-th decade to fit `plotH/50`. Labels use the compact format (`1`, `10`,
+`1K`).
+
+* **Validation** (configuration only): `hyperplot: Y axis: a log scale
+  needs a positive Domain, got [0, 100]`; `hyperplot: Y axis: Log and Zero
+  cannot both be set`; `hyperplot: mark 0 (Bar "x"): bars need a linear Y
+  axis; a log axis has no zero`; `hyperplot: X axis: Log needs Floats x
+  values; mark 0 (Line "p50") has Times`.
+* **Wire**: `data-hp-y="log y0 y1"`, `data-hp-x="log d0 d1"` (§4.4).
+  Points at or below zero are missing (no `xs`/`pts` entry; `"–"` in x and
+  band rows).
+* **Description**: "Y axis Latency, 1 to 10,000 ms, log scale. 3 values at
+  or below zero are not shown."
+* **Live and gestures**: log y slides like linear; log x never slides (a
+  v1 client treats it like `band`), select works, brush does nothing (a
+  log brush in `hx-plot-brush.js` is later work, about 150 / 80 bytes
+  estimated, inside its 736 / 313 headroom).
+* **Edge cases**: all values ≤ 0: "No data", domain [1, 10]; one value: a
+  decade around it, niced; a fixed `Domain` with d0 ≤ 0 is an error.
+* **Fixtures**: `log-y` (a time line through 1, 30, 900 and 0; checks
+  `^log ` on `data-hp-y`, 3 `xs`, the missing row, the description
+  `should`); `log-x` (a scatter on log floats; `keyX` with the log map;
+  client: slide `unsupported`, no brush, hover works).
+* **Python and Node**: a log mapper, the 1-2-5 nice rule, ticks. M.
+* **Effort**: Go M+ (`scale.Log` S–M, the `axisScale` interface through
+  layout and axes M); Python and Node M each.
+
+### 5.8 Vertical rules and shaded ranges (W13)
+
+```go
+// RuleX draws a vertical line across the plot at each x value, such as
+// deploys or incidents. Like RuleY it is an annotation: no slot, no legend
+// entry, no tooltip. Rules move with a sliding window.
+type RuleX struct {
+	X      Values   // Times, Floats or Categories (drawn at the band centre), the chart's x kind
+	Labels []string // optional, one per value, drawn at the top where they fit
+}
+
+// SpanX shades the x ranges From[i] to To[i], such as a maintenance window.
+// On a band axis a span covers whole bands, From's through To's. A range
+// that ends before it starts is not drawn.
+type SpanX struct {
+	From, To Values   // the same kind and length
+	Labels   []string // optional, one per range
+}
+
+// SpanY shades the y range From to To across the plot, such as a target
+// zone. It joins the y domain, as RuleY does.
+type SpanY struct {
+	From, To float64
+	Label    string
+}
+```
+
+* **Validation**: `hyperplot: mark 3 (RuleX): X holds Times, but the
+  chart's x values are Categories`; `hyperplot: mark 4 (SpanX): Labels
+  has 2 values but From has 3`; `hyperplot: mark 4 (SpanX): To has 2
+  values but From has 3`. A non-finite or reversed range is not drawn.
+* **SVG**: a new group after `g.hp-grid`, before `rect.hp-band-hl`:
+  `<g class="hp-annot" clip-path="url(#{id}-clip)" aria-hidden="true">`
+  with `path#{id}-a-{k}.hp-span.hp-xa` (SpanX, unclamped up to the ±1e6 px
+  clamp and cut only by the clip, so it stays anchored while sliding),
+  `path#{id}-a-{k}.hp-span` (SpanY, full width, not `hp-xa`) and
+  `line#{id}-a-{k}.hp-rule.hp-rule-x.hp-xa` (RuleX, on a half pixel). The
+  group and everything in it carry no `transform`: the slide computes each
+  `hp-xa` element's move from its own x, which must be in root units.
+  Paths, not rects, so `d` transitions and the slide's `scaleX` apply.
+  Labels: `text#{id}-a-{k}-l.hp-label.hp-rule-label.hp-xa` in
+  `g.hp-labels`, greedy in mark order, flipped left on collision, dropped
+  if that fails (the description lists every mark). Keys per §3.2;
+  `RuleY` keeps today's id-less output.
+* **Hover, table**: none; annotations are not data. **Description**:
+  "Marked: Deploy v2.1 at 2:10 PM; 2 more marks. Shaded: Maintenance from
+  2:30 PM to 2:45 PM." (in-domain only, the first 5 of each kind).
+* **Extents**: RuleX and SpanX join the automatic x extent and SpanY the y
+  extent, as RuleY does today (§11 asks whether all four should stop).
+* **Live**: `hp-xa` elements slide in v1 and new clients alike (spec
+  §6.8.3 reserved the class for this). **Gestures**: none;
+  `.hp-span{pointer-events:none}` keeps the brush cursor.
+* **On a horizontal chart**: data roles hold (§4.6): RuleX at a category is
+  horizontal, SpanY vertical.
+* **Fixture `annotations-time`**: two frames of a sliding window, one line,
+  three RuleX (one outside, one leaving), a SpanX across the window start,
+  a SpanY. Checks: `g.hp-annot` before `g.hp-marks` with the clip; counts;
+  `-a-` ids `unique` and `stable`; `forbid.where`
+  `{sel: "g.hp-annot", attrs: ["transform"], deep: true}`; the description
+  (`should`). Client: `anchored` includes them; slide decision `slide`.
+* **Python and Node**: the annotation layer. S each.
+* **Effort**: Go S–M.
+
+### 5.9 Bins: histograms and bars on time or numeric x (W14)
+
+```go
+// Bins draws one bar per interval of a numeric or time x axis: a histogram,
+// or counts per time bucket. Bar i spans Edges[i] to Edges[i+1] and fills
+// its interval less a 1 px gap, with square ends. The edges are evenly
+// spaced; for calendar months or other uneven buckets, use Bar over
+// Categories. Several Bins in one chart share their Edges and are drawn
+// side by side, or stacked with Chart.Stack.
+type Bins struct {
+	Name  string
+	Edges Values    // Floats or Times, strictly increasing and evenly spaced, one more than Y
+	Y     []float64 // one value per interval
+	Slot  int
+}
+
+// BinEdges returns about n evenly spaced edges at round numbers covering
+// every valid value. BinCounts counts values per [edges[i], edges[i+1]),
+// the last interval closed. Neither modifies its input.
+func BinEdges(values []float64, n int) Floats
+func BinCounts(values []float64, edges Floats) []float64
+```
+
+* **Validation**: `…: Edges has 13 values; want 14 (one more than Y)`;
+  `…: Edges must increase (edge 4, 30, is not above edge 3, 30)`;
+  `…: Edges must be evenly spaced (interval 3 is 20 wide, interval 0 is
+  10)`, exact for Times (milliseconds), within 1e-9 of the interval for
+  Floats; `…: Edges must be Floats or Times`; `hyperplot: mark 1 (Bins
+  "b"): Edges differ from mark 0's; Bins in one chart share their edges`;
+  `…: Bins need a linear Y axis`.
+* **Why even edges**: mode `x` hovers the nearest `xs` (`hit()` in
+  `client/hx-plot.js` takes `nearestIndex`), not the containing interval.
+  With edges 0, 10, 100 the centres are 5 and 55, and a pointer at 25,
+  inside the second bin, would read the first, in the 0.2.0 client as in
+  a new one. Even edges make the nearest centre the containing interval.
+  Uneven bins would need an interval field that new clients use for
+  containment while v1 clients still misread, which is a version decision
+  under §2.3, left for later.
+* **SVG**: `path#{id}-b-{sk}-{binKey}.hp-bar.hp-bin`
+  (`M x0+0.5 base V top H x1−0.5 V base Z`; no gap under 3 px). The x
+  domain is first to last edge (Floats not niced, so bars meet the plot
+  edges). Baseline at 0. `line.hp-crosshair` as mode `x`. This is the
+  exception to DESIGN.md's 24 px bar cap (§9). Lines, areas and dots on
+  the same x kind may share the chart (a threshold or a moving average).
+* **Rows**: mode `x`; `xs` the interval centres (inside the domain only);
+  `t` the interval (`"10–20 ms"`, `"2:05–2:10 PM"`); `k` the **centre**
+  in the number or time value form, so `k` maps through `data-hp-x` to
+  `xs` exactly (spec §4.2) and `keyX` holds.
+* **Table**: one row per interval, the range as row header, one column
+  per series. **Title**: `"Latency · 10–20 ms: 42"`. **Description**:
+  "Histogram of Latency: 12 intervals from 0 to 120 ms. Y axis 0 to 340."
+  (on Times: "…24 intervals of 5 minutes from … to …").
+* **Live and gestures**: time bins slide (`scaleX` is exact for full-width
+  paths); select sends the centre key and a server matches "the interval
+  containing it"; brush works; a keyboard range sends two centre keys and
+  a server SHOULD widen the range to the edges of the intervals that
+  contain `hp-x0` and `hp-x1` (spec §5.3; `docs/htmx.md` and the `hx`
+  godoc show the pattern). §11 asks whether start keys would be better.
+* **Edge cases**: one interval; zero count `"0"`, drawn as nothing; NaN
+  `"–"`; thousands of intervals (no gap, unique ids); Times across DST
+  (exact instants, so a day bucket is 24 hours).
+* **Fixtures**: `bins-linear` (4 intervals, one NaN; mode `x`, centres,
+  `keyX`, ids, bars fill the interval `should`); `bins-time` (two frames of
+  a 5-minute window with one overscan bucket; client slide and
+  `anchored`).
+* **Python and Node**: edges, centre keys, range headings. S–M each.
+* **Effort**: Go M.
+
+## 6. Element charts
+
+These charts take the chart for themselves (§3.5) and go through the
+element pipeline (§4.7). They write no `data-hp-x` (the heatmap may write
+`band`) and no `data-hp-y`. Fields of `Chart` that do not apply are
+ignored (§4.13); caps on input counts are errors naming the mark.
+
+**Colour.** These marks put several slot colours side by side or in two
+dimensions, while the palette is validated for adjacent slots (`i`,
+`i+1`), and DESIGN.md records that more than 3 series fail the all-pairs
+colour-vision checks. So no element chart identifies more than 3 colours
+by colour alone: a pie labels every slice (labels are never dropped), a
+treemap labels its groups, and every adjacency a mark can produce is
+checked with W0's helper in the mark's wave.
+
+### 6.1 Pie and donut (W5, with mode `el`)
+
+```go
+// Pie draws the parts of a whole as slices of a circle, clockwise from
+// 12 o'clock in the order of X. Hole above 0 makes it a donut. A Pie is
+// drawn alone. Use it for about five parts at most; to compare totals or
+// many parts, use bars or small multiples. Every slice is labelled beside
+// the pie; labels that would collide move to columns at the sides with
+// leader lines, and are never dropped.
+type Pie struct {
+	Name     string     // the whole, e.g. "Spend": names the values in tooltips and the table
+	X        Categories // one category per slice, each at most once
+	Y        []float64  // sizes; NaN, and values below 0, are missing
+	Slots    []int      // optional pins, parallel to X; 0 picks the lowest free slot
+	Other    string     // optional: the category drawn in neutral ink, last (it still counts toward the slice cap)
+	Hole     float64    // inner radius as a fraction of the outer, in [0, 0.9]
+	NoLabels bool       // leave out the labels beside the slices; at most 3 coloured slices
+}
+
+// Fold keeps the keep largest parts and sums the rest into other, for Pie.
+func Fold(x Categories, y []float64, keep int, other string) (Categories, []float64)
+```
+
+* **Validation**: `…: X has 3 values but Y has 4`; `…: category "a"
+  appears more than once`; `…: Slots has 4 values but X has 5`; `…: Hole
+  0.95 is outside [0, 0.9]`; `…: 9 slices; at most 8, Other included
+  (fold the rest into Other)` (wraps `ErrTooManySeries`; the cap becomes
+  what W0's helper passes, see Slots); `…: Other "x" is not a category`;
+  `…: NoLabels needs at most 3 coloured slices; 5 would be told apart by
+  colour alone`; `…: Height 120 is too small for 8 slice labels; at least
+  180` (the side columns need `slices × (f + 2)`; the check uses the
+  number of slices in X and the chart's size alone, whether or not the
+  labels collide, so it never depends on the values); pin errors as for slots
+  today. A negative size is missing and counted in the description.
+* **Slots**: unpinned slices take slots 1, 2, … in X order, so
+  neighbouring slices are validated adjacent pairs; the ring adds the
+  wrap pair (last coloured slice, slot 1), unless Other (neutral, drawn
+  last) sits between them. W5 checks every pair the reference can put next
+  to each other (consecutive slots and the wrap pair, for 2 to 8 slices,
+  both themes, both modes) and sets the slice cap to the largest count
+  that passes (the accessibility review estimated the 7-slice wrap pair at
+  protan 1.4 in dark mode, so the cap is expected to fall). Pinned slots
+  (for live pies) can produce other adjacencies; the labels carry identity
+  there, and the godoc says to pin in consecutive order.
+* **SVG**: one `g#{id}-s-{key(category)}.hp-series.hp-sN` per slice,
+  `data-hp-series` the category, also for a slice of 0% (an empty group,
+  so its slot, legend key and select stay stable across frames). Other
+  holds a slot like any slice but adds `hp-neutral`, which draws it in
+  neutral ink, and its entry uses slot 0. Inside each group
+  `path#{id}-e-{rowKey}.hp-slice` with `data-hp-i`, `fill="currentColor"
+  stroke="#fff" stroke-width="2"` (the stylesheet sets the surface
+  colour) and a `<title>` holding the reading, `"Compute: Spend $450K;
+  Share 45%"`. Over 180° sets the large-arc flag; a 100% slice is two half
+  arcs (a donut adds the reversed inner circle); a 0% slice has no path
+  but keeps its row. `g.hp-labels` carries `pointer-events="none"`.
+* **Labels**: `"Compute 45%"`. First, each at mid-angle, radius R + 8,
+  anchored start on the right half and end on the left. If any two
+  collide, every label moves instead to a column at x = cx ± (R + 16),
+  right half and left half apart: each at its mid-angle's y, sorted, then
+  spread to `f + 2` spacing by one pass down and one pass up within the
+  plot, with a 1 px `path.hp-leader` from the rim (R + 2) to the label.
+  Never dropped.
+* **Rows**: `t` and `k` the category; one entry `[slot, Name, "$450K;
+  Share 45%"]`; anchors at mid-angle, mid-radius.
+* **Table**: Category | Spend | Share (part columns); the total in
+  `<tfoot>`, not a body row.
+* **Legend**: one item per coloured slice (`LegendAuto` shows it for two
+  or more), Other last; it stays when labels are drawn, so the layout
+  never jumps.
+* **Description**: "Pie chart of Spend with 4 slices: Compute 45%
+  ($450K), Storage 30% ($300K), People 15% ($150K), Other 10% ($100K).
+  Total $1M." ("Donut chart" when `Hole > 0`; "No data." when the total
+  is 0.)
+* **Live**: slices snap (no `hp-anim`, whatever `Chart.Animate` says,
+  §4.1.7); ids keep them matched; a fixed input order keeps frames stable
+  (the godoc says: sort once, descending, and keep that order). Select:
+  `hp-x` and `hp-series` the category, also for the 0% slice (by its
+  entry's slot). No brush.
+* **Edge cases**: one slice is a full disc or ring; all zero or missing:
+  an empty ring in `--hp-grid` and "No data"; more slices than the cap:
+  the error, with `Fold`.
+* **Fixture `pie-el`**: values 50, 25, 12.5, 12.5, 0 (quarter turns), an
+  Other, a category `<b>&"`, `Hole` 0.6, `animate: true` (to check it is
+  dropped). Checks: mode `el`, 5 rows and 5 anchors, 4 targets (the 0%
+  row has none), titles first and equal to the readings, `-e-` ids, no
+  `hp-anim`, `tfoot`, slots 1–3 and 0 (`should`), 5 series groups.
+  Client: `hoverTarget` on a slice, the 0% row by anchor (its ring as a
+  path), ArrowRight order, select `x` and `series` on a slice and on the
+  0% row.
+* **Python and Node**: the `el` module (§4.10), sector paths, slot pins,
+  labels and leader columns with the ported text widths, `tfoot`. M each.
+* **Effort**: Go M (plus the element pipeline, M); client M (mode `el`);
+  validators M.
+
+### 6.2 Gauge (W7, with Bullet)
+
+```go
+// Gauge draws one value on a 180° arc between Min and Max, with optional
+// qualitative ranges and a target tick. A Gauge is drawn alone and snaps
+// on live updates; prefer a Bullet where space is tight.
+type Gauge struct {
+	Name     string
+	Value    float64 // NaN is missing
+	Min, Max float64 // Min < Max, both finite
+	Ranges   []Range // optional, from Min outward, at most 5 (3 is usual)
+	Target   float64 // optional reference tick; NaN for none
+	Slot     int
+}
+```
+
+* **Validation**: `…: Min 100 is not less than Max 0`; `…: Min and Max
+  must be finite`; ranges as Bullet's (§7.1), inside (Min, Max]. A
+  non-finite target is no target.
+* **SVG**: one series group holding first a `path#{id}-e-{key}.hp-hit`
+  annulus target (`pointer-events="all"`) with the `<title>` reading
+  `"CPU: 72%; Target 80%; Range good; Scale 0% to 100%"`, then
+  `path.hp-gauge-track` (the track arc, neutral ink), one
+  `path.hp-range.hp-rangeN` per range (its own arc), `path.hp-range-edge`
+  ticks at each range's end, `path.hp-gauge-value` (its own arc from Min to
+  the value, half the track width) and `path.hp-target`. Min and Max as
+  `text.hp-label` at the arc ends, the value text centred at twice the
+  font size. No `hp-anim`: the value arc's `d` changes, so the gauge snaps
+  like a pie (§4.1.7).
+* **Rows**: one row, `t` and `k` the Name, one entry `[slot, "", "72%;
+  Target 80%; Range good; Scale 0% to 100%"]` (the name is empty because
+  `t` names the reading, so the reading and the title are `"CPU: 72%; …"`);
+  the anchor at the value arc's end.
+* **Table**: one row: Name | Value | Target | Range | Scale.
+  **Description**: "Gauge: CPU 72% on a scale of 0% to 100%. Target 80%.
+  Range: good (60% to 80%)." The root stays `role="img"` (not
+  `role="meter"`, which would claim a widget).
+* **Edge cases**: NaN: no value arc, `"–"`, "No data"; a value outside
+  the scale clamps the arc, the text stays exact ("above the scale"); a
+  target outside the scale is listed but not drawn.
+* **Fixture `gauge-el`**: 72 of 0–100, ranges to 50, 80, 100 with labels,
+  target 80. Checks: one row, one entry, 4 part columns, `k` the name, the
+  title equal to the reading, no `hp-anim`, no geometry kinds. Client: hit
+  in the annulus, Enter selects with `x` the name.
+* **Python and Node**: arcs. S each.
+* **Effort**: Go S.
+
+### 6.3 Radar / spider (W8)
+
+```go
+// Radar draws one series as a closed outline over spokes, one per
+// category, clockwise from 12 o'clock. Several Radar marks share the spokes
+// (categories in first appearance across marks) and one radial scale from 0
+// (or Chart.Y.Domain). Use 3 to about 8 spokes and at most 5 series; more
+// than 3 series fail the palette's all-pairs colour-vision checks, so
+// compare more in small multiples. Order related spokes next to each other.
+type Radar struct {
+	Name string
+	X    Categories // the spokes this series has values for
+	Y    []float64  // NaN, and values below the centre, are missing (the outline breaks)
+	Slot int
+	Fill bool // a 10% wash inside the outline; off by default: area exaggerates differences
+}
+```
+
+* **Validation**: lengths; a repeated category; `hyperplot: the chart has
+  2 spokes; a radar needs 3 to 12`; `…: 6 Radar series; at most 5`.
+  Values above a fixed domain clamp to the rim; the tooltip stays exact.
+  Per-spoke scales are rejected (no dual axes).
+* **SVG**: `g.hp-grid` holds ring polygons at the ticks and
+  `line.hp-spoke`s; first in `g.hp-marks`, one
+  `path#{id}-e-{key}.hp-hit` wedge per spoke (centre to rim + 8, ±half the
+  spoke angle, `pointer-events="all"`) with the `<title>` reading
+  `"Speed: 2025 80, 2026 65"`; then per series `g.hp-series.hp-sN` with
+  `path.hp-radar` and `circle.hp-dot`s (titled `"2026 · Speed: 82"`);
+  spoke labels as `text.hp-tick` in `g.hp-axis-x`, anchored by angle,
+  thinned on overlap; ring values in `g.hp-axis-y`. `data-hp-plot` covers
+  the wedges' reach.
+* **Rows**: `t` and `k` the spoke; every series, in series order (the
+  wedge is outside the groups); anchors at the rim.
+* **Table**: spokes × series, like band. **Description**: "Radar chart
+  with 2 series: 2025, 2026, over 6 spokes: Speed, Power, … Values 0 to
+  100 on one scale for every spoke."
+* **Live**: keeps `hp-anim`; vertices move along spokes, so `d`
+  interpolation is exact; a change in the spoke set snaps. Select: `hp-x`
+  the spoke; `hp-series` from a clicked polygon or dot, else empty.
+* **Fixture `radar-el`**: 2 series over 5 spokes, one missing value.
+  Checks: 5 wedge targets outside the groups, 2 entries per row, slot
+  classes, dot titles. Client: wedge hit; select from a dot names its
+  series, from an empty wedge none.
+* **Python and Node**: polar scale, ring grid, band-style rows and table.
+  M each.
+* **Effort**: Go M.
+
+### 6.4 Treemap (W9, with `ky`)
+
+```go
+// Treemap draws each leaf as a rectangle whose area is its share of the
+// total. Each Treemap mark is one group, coloured by its slot; several
+// marks make a grouped treemap, with each group's name as a header where
+// it fits and a heavier border between groups. Leaves are laid out in the
+// order given (squarified within each group), so a live chart that keeps
+// its order keeps its layout; pass leaves sorted largest first for the
+// squarest tiles. Treemaps are drawn alone. Chart.Y.Label names the values.
+type Treemap struct {
+	Name string     // the group; required when the chart has several Treemap marks
+	X    Categories // leaf names, each at most once in the group
+	Y    []float64  // leaf sizes; NaN, and values below 0, are missing
+	Slot int
+}
+```
+
+* **Validation**: lengths; `…: category "Compute" appears more than
+  once`; `hyperplot: mark 1 (Treemap): a chart with several Treemap marks
+  needs a Name on each`; two marks with one name; more than 8 marks (the
+  series cap); more than 500 leaves in all.
+* **Layout**: groups by their totals in mark order, then leaves inside
+  each, both squarified (Bruls et al.) without sorting; a row closes when
+  the next item does not improve the worst aspect ratio, ties keeping it
+  open. Gaps are surface strokes (§4.1.2): 1 px between leaves, a 3 px
+  `path.hp-group` border around each group.
+* **SVG**: one `g.hp-series.hp-sN` per mark (`data-hp-series` the group,
+  or `Name` without groups), leaves `path#{id}-e-{rowKey}.hp-tile`
+  (`M x y h w v h h −w Z`, a 30% wash in CSS and as `fill-opacity`)
+  titled with the reading `"Cloud, Compute: Spend $450K; Share 36%; Of
+  group 65%"`. A leaf under 16 px² or 4 px on a side has no path; its
+  anchor is its computed centre. With several groups, each group's name
+  is a `text.hp-group-label` at its top-left when it fits, so groups are
+  not told apart by colour alone; a group too small for its header is
+  named in its leaves' titles, the legend and the table. Leaf labels
+  top-left inside a tile (below the header) when they fit
+  (`internal/textwidth`), truncated with an ellipsis if at least 3
+  characters fit, otherwise dropped.
+* **Rows**: `t` `"Cloud, Compute"` (group, then leaf; just the leaf
+  without groups); `k` the leaf, `ky` the group (absent without groups);
+  one entry `[slot, Y.Label, …]` with parts (Of group only with groups).
+* **Table**: Group | Item | Spend | Share | Of group, each body row headed
+  by two `<th scope="row">` cells (group, leaf), whose texts joined by
+  `", "` give `t`; without groups one row header. The total in `<tfoot>`.
+  **Description**: "Treemap of Spend: 12 items in 3 groups: Cloud 55%,
+  People 30%, Other 15%. Total $1.2M. 2 items are too small to draw; the
+  table lists every item."
+* **Live**: keeps `hp-anim`: tiles glide through `d` (and the tween in
+  Safari); entering and leaving tiles appear and disappear. Select: `hp-x`
+  the leaf, `hp-y` the group, `hp-series` the group. No brush.
+* **Fixture `treemap-el`**: two groups, 5 leaves, a leaf "Other" in both
+  groups (so `ky` separates them), one leaf too small to draw. Checks:
+  `ky` on every row, uniqueness by (`k`, `ky`), one row without a target
+  whose entry's slot names its group, ids, the two row headers, `tfoot`.
+  Client: hit, select `y`, select on the target-less row names its
+  group; `params.json` gains `hp-y` cases and `hx.Selection.Y`.
+* **Python and Node**: squarify with the same tie-break, insets, group
+  headers, label fit, `hp-y` in their select handlers. M each.
+* **Effort**: Go M; `hx` S.
+
+### 6.5 Icon / unit chart (W8)
+
+```go
+// Units draws each value as a row of icons, one per Per units, rounded to
+// the nearest whole icon, in blocks of ten so counts read by tens. Several
+// Units marks are series: each category row shows them one after another.
+// When the values need more than 1,000 icons, or icons smaller than a
+// 6 px pitch, the chart raises Per to the next 1-2-5 step that fits and
+// says so in its legend and description. Use it for small counts across
+// few categories.
+type Units struct {
+	Name string
+	X    Categories // one row per category, each at most once
+	Y    []float64  // counts; NaN, and values below 0, are missing
+	Per  float64    // value per icon; 0 means 1
+	Icon Icon
+	Slot int
+}
+
+// Icon is the shape a Units mark repeats.
+type Icon int
+
+const (
+	IconDot    Icon = iota // a filled circle
+	IconSquare             // a rounded square
+	IconPerson             // a head and shoulders
+)
+```
+
+* **Validation**: lengths; a repeated category; `Per` not finite or below
+  0; an unknown `Icon`; marks disagreeing on `Per` or `Icon`.
+* **SVG**: row bands per category (§4.1.6) titled with the reading
+  `"Engineering: Women 37, Men 52"`; per series `g.hp-series.hp-sN` with
+  one `path.hp-units` per category holding all its icons as subpaths at
+  absolute positions (no `use` or `symbol`, spec §3.3), titled `"Women ·
+  Engineering: 37"`. Pitch `round(1.25f) + 3`, a line length that is a
+  multiple of 10, half a pitch more after every tenth icon.
+* **Rows**: `t` and `k` the category; every series; anchors past each
+  row's last icon.
+* **Table**: Category | one column per series. **Legend**: series keys
+  in the icon's shape, plus "● = 10 people" when the effective `Per` ≠ 1.
+  **Description**: "Unit chart with 2 series: Women, Men, over 3
+  categories. Each icon is 10 people; counts are rounded to the nearest
+  icon. Values 12 to 52." (plus "Per was raised from 1 to 20 to fit." when
+  adapted).
+* **Live**: keeps `hp-anim`; a count change changes the subpath count and
+  snaps; a change of the effective `Per` redraws every row. One keyboard
+  stop per category, never per icon.
+* **Edge cases**: a value under `Per/2` draws no icons and keeps its
+  value; NaN `"–"`; partial icons are later work.
+* **Fixture `units-el`**: 3 categories, 2 series, `Per` 10, `IconPerson`,
+  one value that rounds to 0. Checks: row bands, 2 entries per row, the
+  subpath count per path (`M` count in `d`), titles equal to the readings.
+* **Python and Node**: the three icon outlines as shared constants (fixed
+  in the design text), the layout arithmetic, the Per step. S–M each.
+* **Effort**: Go M.
+
+### 6.6 Heatmap (W10, with `cols` and a ramp)
+
+```go
+// Heatmap draws a grid of cells, one column per distinct X and one row per
+// distinct Rows value, coloured by Y in binned steps of a sequential ramp.
+// A Heatmap is drawn alone. Chart.Y formats the values; Chart.X labels the
+// columns.
+type Heatmap struct {
+	Name       string        // what the values measure, in tooltips and the description
+	X          Values        // Categories, or Times with Bucket set
+	Rows       Categories    // one per value
+	Y          []float64     // NaN is missing
+	Bucket     time.Duration // Times only: each cell spans [t, t+Bucket)
+	Thresholds []float64     // optional ascending bin edges between steps (1 to 6); default 5 equal nice bins over the values or Chart.Y.Domain
+	ShowValues bool          // print each value in its cell where it fits
+}
+```
+
+* **Validation**: `…: Rows has 11 values but Y has 12`; X as `Floats`
+  (`use Categories of bin labels`); Times without `Bucket > 0`; `…: cell
+  ("Mon", 2 PM) appears more than once`; thresholds finite and ascending,
+  at most 6; more than 2,000 cells. A time outside years 1 to 9999 is
+  missing.
+* **Bins**: v is in bin i when t(i−1) ≤ v < t(i), the top bin closed. The
+  ramp step for bin i of n is fixed by a table and a test: 2→{2,6},
+  3→{1,4,7}, 4→{1,3,5,7}, 5→{1,2,4,6,7}, 6→{1,2,3,5,6,7}, 7→{1…7}.
+* **SVG**: `data-hp-x="band"` (also over Times in this plan); one
+  `g.hp-series.hp-s1` holding row-major cells
+  `path#{id}-e-{rowKey}.hp-cell.hp-qN`, `fill-opacity` from 0.15 to 1 by
+  step as the monochrome fallback, titled with the reading `"Mon, 2 PM:
+  Latency 45 ms"`. A missing cell is `path.hp-cell.hp-nodata` with
+  `fill="none" pointer-events="all"`, its `d` the cell's outline plus a
+  diagonal slash, titled `"Mon, 3 PM: Latency no data"`: a target whose
+  interior is hit-testable, and a shape that never reads as the lowest
+  step. Column labels in `g.hp-axis-x`, row labels in `g.hp-axis-y`;
+  `text.hp-cell-label.hp-qN` in `g.hp-labels` when `ShowValues` and they
+  fit. The legend: `Y.Label`, then one ramp key per bin with its range
+  (`"0–25 ms"`), and a "No data" key in the slashed shape when needed.
+* **Rows**: mode `el`, `cols` the column count; row-major, missing cells
+  included, following the grid contract of §4.1.1; `t` `"Mon, 2 PM"`; `k`
+  the column key (a category, or the bucket start's time value); `ky` the
+  row; one entry `[0, Name, "45 ms"]` (slot 0: a slot-1 key would
+  mislead).
+* **Table**: the matrix: a corner cell (`<th scope="col">` with
+  `X.Label`, or an empty `<td></td>` when there is none, so no table
+  header is empty), a `<th scope="col">` per column, then one body row per
+  grid row headed `<th scope="row">` with its label and holding `cols`
+  cells; row ids `{id}-r-{kyKey}`.
+* **Description**: "Heatmap of Latency: 7 rows (Mon to Sun) by 24 columns
+  (12 AM to 11 PM). Values 3 ms to 120 ms in 5 bins of 25 ms. 4 cells
+  have no data."
+* **Live**: keeps `hp-anim`; a bin change swaps the class and the new
+  stylesheet transitions `fill` (§4.11). Over Times the window moves but
+  does not slide in this plan (`band`); a sliding time heatmap is later,
+  additive work (`data-hp-x="time …"` plus a rule tying `k` to columns),
+  §11.
+* **Gestures**: select `hp-x` the column, `hp-y` the row, `hp-series` the
+  name. No brush.
+* **Fixture `heatmap-el`**: 3 rows × 4 categories, one missing cell,
+  explicit thresholds, `showValues`. Checks: `cols` 4, 12 rows, `ky`, the
+  grid contract, the matrix table, ramp classes (`should`),
+  `fill-opacity`, the no-data cell's `pointer-events`. Client: ArrowDown
+  moves by 4, Home and End stay in the grid row, Ctrl+End goes to the last
+  cell, Left stops at the edge and re-announces, select `y`.
+* **Python and Node**: bins and the step table, ramp classes, the matrix
+  table. M each.
+* **Effort**: Go L (tokens and `TestRampTokens`, stylesheet, Times
+  buckets, matrix table); client S (grid keys).
+
+## 7. Comparison charts and small multiples
+
+Bullet, dumbbell and diverging bars ship vertical in mode `band` and
+horizontal (their usual form) in mode `el` row bands with
+`Chart.Horizontal`; nothing in them depends on the orientation beyond
+§4.6.
+
+### 7.1 Bullet (W7)
+
+```go
+// Bullet draws a bullet graph per category (Stephen Few's replacement for
+// gauges): a thin bar for the measured value, a short perpendicular tick
+// for its target, and up to five qualitative ranges behind them in shades
+// of neutral ink, darkest first, with a tick at each range's end. All
+// categories share one value axis and one set of ranges, so a chart holds
+// one Bullet (annotations may join it). Measures with different units go
+// in small multiples.
+type Bullet struct {
+	Name   string
+	X      Categories
+	Y      []float64 // missing draws no bar
+	Target []float64 // optional, one per category; NaN is no target there
+	Ranges []Range   // from the axis start outward, at most 5 (3 is usual)
+	Slot   int
+}
+
+// Range is one qualitative range of a Bullet or a Gauge, such as "Poor" up
+// to 150. Range i covers values above the previous To up to and including
+// its own; the first extends down to the start of the axis.
+type Range struct {
+	To    float64 // finite, above the previous To
+	Label string  // empty reads as the bounds ("150–225")
+}
+```
+
+* **Validation**: `…: Target has 2 values but X has 3`; `…: 6 ranges; at
+  most 5 can be told apart (3 is usual)`; `…: range 2 ends at 200, not
+  above range 1's 225`; `…: range 1's To is not finite`; sharing per §3.5.
+* **Domain**: 0, every Y, every Target and the last range's To; zero is
+  forced (the bar is a length).
+* **SVG**: `g.hp-ranges` (between `g.hp-grid` and `rect.hp-band-hl`,
+  `aria-hidden`) with one `path.hp-range.hp-rangeN` per range level, a
+  subpath per category, separated by 1 px surface gaps, `fill-opacity` by
+  range count, darkest at range 1, and one `path.hp-range-edge` holding a
+  1 px tick in `--hp-text-muted` at each range's end in every category, so
+  the boundaries read where the shades are too close to tell apart (about
+  1.05:1 between neighbours by the accessibility review's figures, which
+  W7's test re-measures):
+
+  | Ranges | Opacities |
+  |---|---|
+  | 1 | 0.10 |
+  | 2 | 0.14, 0.07 |
+  | 3 | 0.14, 0.09, 0.05 |
+  | 4 | 0.14, 0.11, 0.08, 0.05 |
+  | 5 | 0.14, 0.115, 0.09, 0.065, 0.04 |
+
+  In the series group, `path#{id}-b-{sk}-{ck}.hp-bar.hp-bullet` (a third
+  of the range width, at least 2 px, square ends) and
+  `path#{id}-t-{sk}-{ck}.hp-target` (a 3 px tick, a path so `d`
+  transitions). A target without a value carries the `<title>`.
+* **Rows**: mode `band` (vertical) or `el` row bands (horizontal); value
+  `"270 K; Target 250 K; Range Good"`, the range being the label of the
+  range holding the value, its bounds when unlabelled, `"above Good"`
+  past the last.
+* **Table**: Category | Revenue | Target | Range (part columns).
+  **Legend**: a Target key; range swatches only with at most 3 ranges
+  (beyond that the swatches cannot be matched by eye, and the range is in
+  every reading). **Description**: "Bullet chart of Revenue with targets
+  and 3 ranges (Poor up to 150 K, Satisfactory up to 225 K, Good up to
+  300 K). X axis 3 categories from North to West. Y axis 0 to 300 K."
+* **Live**: bar and target transition `d`; ranges are position-matched
+  paths and snap in Safari (outside `g.hp-series`, so the tween skips
+  them). Select: `hp-series` from a bar or target, empty on a range.
+* **Edge cases**: every value missing: ranges and targets still drawn, no
+  "No data"; negative values grow down from 0; no ranges and no targets
+  is a thin bar chart.
+* **Fixtures**: `bullet-band` (3 categories, one NaN value, one NaN
+  target, three labelled ranges, one value above the last; checks the
+  part columns, `g.hp-ranges` count, `-t-` ids, the header, `"above Good"`
+  (`should`), no transform); `bullet-el` (the same data horizontal; row
+  bands).
+* **Python and Node**: ranges group and edges, thin bars, targets, parts.
+  M each.
+* **Effort**: Go M; W7's contrast test covers bar against range and range
+  against surface.
+
+### 7.2 Dumbbell and slope (W11)
+
+```go
+// Dumbbell is one series of a dumbbell chart: a dot per category in the
+// series' color. Two or more Dumbbell marks over the same categories make
+// the chart, and each category's dots are joined by a line from the lowest
+// to the highest. Values are positions, so the axis need not include zero.
+// With exactly two marks the second's values carry the change from the
+// first.
+type Dumbbell struct {
+	Name string
+	X    Categories
+	Y    []float64
+	Slot int
+}
+
+// Line gains:
+	// EndLabels writes the series' name and value beside its first and last
+	// valid points, as in a slope chart (Lines over two or more categories
+	// with Points). Labels that would collide are moved apart vertically,
+	// never dropped.
+	EndLabels bool
+```
+
+**Dumbbell.**
+
+* **Validation**: `hyperplot: mark 0 (Dumbbell "2020"): a dumbbell chart
+  needs 2 or more Dumbbell marks`; `hyperplot: mark 1 (Dumbbell "2025"):
+  X differs from mark 0's; Dumbbell marks share their categories`; the
+  usual lengths and repeats; at most 8 marks (the series cap).
+* **SVG**: first in `g.hp-marks` an `aria-hidden` `g` of
+  `path#{id}-l-{ck}.hp-link` (zero-length links omitted), then a series
+  group per mark with `circle#{id}-d-{sk}-{ck}.hp-dot` at the band
+  centre, titled `"2025 · Ohio: 58; Change +12"`.
+* **Rows**: mode `band` (dots on band), every series; with two marks the
+  second's value is `"58; Change +12"`, and `"58"` when either value is
+  missing (the Change part is left out, §4.2; its table cell is missing).
+* **Table**: Category | 2020 | 2025 | Change (the second series' part
+  columns). **Description**: "Dumbbell chart comparing 2020 and 2025
+  across 12 categories from Ohio to Utah: 2025 is higher in 8, lower in 3,
+  equal in 1. Y axis 40 to 80."
+* **Fixture `dumbbell-band`**: 2 marks, 4 categories (one missing, one
+  tie, one fall). Checks: the part columns, `"+12"` (`should`), the
+  missing Change cell, 2 links, dot ids, band highlight once before the
+  marks.
+* **Effort**: Go M; Python and Node M each (neither draws dots on band
+  before W1).
+
+**Slope.** A slope chart is `Line`s over two or more `Categories` with
+`Points` and `EndLabels`: no new mark, sharing rule or mode.
+
+* **SVG**: lines and points as today; end labels
+  `text.hp-label.hp-end-label` (`"Ohio 46"` left, end-anchored at x − 8;
+  `"58 Ohio"` right). Per side, labels sit at their points' y, sorted,
+  then spread to `f + 2` spacing by one pass down and one pass up within
+  the plot, with a 1 px `path.hp-leader` when a label moved more than 2
+  px from its point; never dropped, so a series is never named by colour
+  alone. The legend stays under `LegendAuto`.
+* **Rows**: mode `x` over band centres (the existing line-on-band rule);
+  rows are columns, every series. **Description**: "Slope chart of 5
+  series from 2020 to 2025: 3 rose, 2 fell. Y axis 40 to 60." when every
+  line has two columns and `EndLabels`.
+* **Fixture `slope-band`**: 3 lines × 2 columns with `endLabels`, one
+  label collision. Checks: mode `x`, the line-on-band rows (an existing
+  rule that no fixture pins today), dot titles; label count and positions
+  `should` (the label rule is not wire).
+* **Effort**: Go S; Python and Node S each (lines on band and points on
+  W1's pipeline, end labels with the text widths ported in W5; the first
+  version's M assumed a new mark).
+
+### 7.3 Diverging bars (W11)
+
+**One signed series** needs nothing new: `Bar` already draws negative
+values down from the baseline. W11 adds a gallery entry and a godoc
+note; colouring by sign is not offered (one series has one slot, and the
+tooltip key must match the bar), so position and an explicit sign carry
+it.
+
+**Diverging stacked bars (Likert):**
+
+```go
+// Diverging is one level of a diverging stacked bar chart, such as one
+// answer of a Likert survey. Two to eight Diverging marks over the same
+// categories, from the most negative level to the most positive, make the
+// chart: the first half stacks below (left of) a centre line, the second
+// half above (right of) it. Values are magnitudes; the value axis is
+// labelled with magnitudes on both sides and is symmetric unless Y.Domain
+// is set. With an odd count, the middle mark must set Neutral: it is
+// centred on the line, in neutral ink.
+type Diverging struct {
+	Name    string
+	X       Categories
+	Y       []float64 // magnitudes; NaN, and values below 0, are missing
+	Slot    int
+	Neutral bool
+}
+```
+
+* **Validation**: `hyperplot: mark 2 (Diverging "Neutral"): Neutral is set
+  on a mark that is not the middle one`; `…: 3 Diverging marks without a
+  Neutral middle; an odd count needs one`; `…: X differs from mark 0's`;
+  fewer than 2 or more than 8 marks.
+* **Slots**: unpinned levels take slots in level order, **skipping the
+  neutral level, which takes the next slot after them**: SD, D, A, SA get
+  1, 2, 3, 4 and Neutral 5; without a neutral, 1 to 4. Every visible
+  adjacency in a stack is then a validated pair (`i`, `i+1`): SD|D, D|A
+  (where the neutral bar is zero, or there is none), A|SA, and the neutral
+  bar is grey. Pinned slots win; unpinned levels take the lowest free
+  slots in that order. This departs from §3.3's SHOULD (series order)
+  only for the neutral level, whose slot is never seen; W11's table test
+  checks the assignment and, with W0's helper, every adjacency it can
+  produce. Colouring levels from a diverging ramp instead is later work,
+  with the diverging heatmap ramp.
+* **Neutral**: `g.hp-series.hp-s5.hp-neutral` keeps its slot (§3.3 MUST)
+  but is drawn in `--hp-text-muted`; its entries use slot 0 (no
+  misleading key); one neutral bar per category spans [−n/2, +n/2].
+* **Geometry**: negative levels stack outward from −n/2 (innermost the last
+  negative level), positive from +n/2; stacked-bar gaps and rounding;
+  domain symmetric `[−m, m]` niced; ticks labelled `|t|`;
+  `data-hp-y="linear -60 60"` stays the signed domain drawn.
+* **Rows**: mode `band` or `el` row bands; every level in level order.
+* **Description**: "Diverging bar chart of 5 levels from Strongly disagree
+  to Strongly agree, Neutral centred, for 4 categories from Q1 to Q4.
+  Values up to 60% on either side of the centre line."
+* **Live**: segments transition `d`; a segment that becomes outermost
+  changes shape and snaps, as stacked bars do today. Select names the
+  clicked level.
+* **Fixture `diverging-band`**: 5 levels with Neutral, 2 categories, one
+  zero, one missing. Checks: the slots `[1,2,0,3,4]` in the entries
+  (`should`: slot order is a server's choice), the neutral group's
+  classes, a symmetric `data-hp-y`, tick text without "-", a 5-column
+  table.
+* **Effort**: Go M; Python and Node M each (stacking arrives in W1).
+
+### 7.4 Small multiples (W15)
+
+N independent spec-1 charts with shared scales and aligned plots. It
+cannot be one `svg`: the spec allows one `data-hp-plot`, one clip and one
+metadata per chart, and nested `svg` is banned in the moving groups. Each
+panel keeps its own name, description, metadata, status reading, table,
+ids and gestures. **No client or spec change**, and no new output kind:
+the library aligns the charts and the page lays them out.
+
+```go
+// Align returns copies of charts drawn to compare at a glance: the remedy
+// ErrTooManySeries recommends. It fixes the shared scales (the union of
+// every chart's automatic extent, after stacking and zero forcing, niced
+// once), pins each series name to one slot in every chart, gives band
+// charts one category list, and sets MinMargins so every plot has the same
+// size and position. It does not modify its input.
+func Align(charts []Chart, share Share) ([]Chart, error)
+
+// Share selects the scales Align shares.
+type Share int
+
+const (
+	ShareXY   Share = iota // both axes (the default)
+	ShareX                 // x only; each chart fits its own y
+	ShareY                 // y only
+	ShareNone              // none; plots are still aligned
+)
+
+// Axis gains:
+	// Categories fixes a band axis's categories and their order; values in
+	// the marks that are not listed are not drawn.
+	Categories Categories
+
+// Chart gains:
+	// MinMargins sets the smallest margins around the plot, in px; the
+	// layout uses larger ones where labels need them.
+	MinMargins Margins
+```
+
+* **Validation**: 1 to 64 charts; mixed x kinds when x is shared;
+  conflicting pins `hyperplot: chart 2: mark 0 (Line "p95"): slot 3, but
+  chart 0 pins "p95" to slot 1`; more than 8 distinct series names across
+  the charts wraps `ErrTooManySeries`; each chart's own errors wrapped as
+  `hyperplot: chart 2: …`.
+* **Inside**: each chart planned once for its extents and margins, then
+  the copies get the shared domains, the pinned slots, `Axis.Categories`
+  and the maximum margins as `MinMargins`.
+* **The figure**: a new small-multiples recipe in `examples/recipes/` writes a
+  `<figure>` with a caption, one shared legend (the charts' own legends
+  hidden through `Legend`), and the panels' `svg`s, with its own
+  stylesheet (no `style=""`). Each panel's `Title` and `Description` are
+  the author's; the recipe shows "Spend, EU" and "Panel 2 of 3; the same
+  Y axis in all 3 panels."
+* **Live**: poll the whole figure with `hx-ptag` (deterministic bytes), or
+  send per-panel partials and the whole figure when a shared domain moves.
+  Select sends `hp-chart` = the panel's id. A brush on a shared x
+  re-renders every panel with the x domain fixed, so they zoom together.
+  Tab moves between panels; Shift+Arrow between panels is later client
+  work.
+* **Element panels**: pies and gauges per panel use ShareNone.
+* **Fixture `multiples`**: `input.json` holds `panels` (three charts, like
+  `slide`'s `frames`) and `share`; the server aligns them and writes each
+  panel's `chart.svg`. Checks: a new `same` assertion on `data-hp-plot`,
+  `data-hp-x` and `data-hp-y` across the panels, the same `hp-sN` for a
+  name in every panel (`should` for the slot number), one table per panel.
+* **Python and Node**: an `align()` beside each renderer (union domains,
+  pinned slots, fixed categories and margins). S each.
+* **Effort**: Go M (`Align`, `Axis.Categories`, `MinMargins` through
+  layout); the recipe S.
+
+## 8. Proposed spec.md text, by section
+
+Each block is text to add or replace in [spec.md](../../spec/spec.md),
+tagged with the wave that lands it. A wave lands only its own blocks, with
+the fixtures that pin them; the version stays **1** throughout (ADR 0007,
+"Spec version").
+
+### §1 Conventions (W2, W5)
+
+Replace the **Data mark** definition (W2):
+
+> - **Data mark**: a mark that draws data and has hover rows: a line,
+>   area, bar or dot series, and the marks §3.5's mode rule names.
+>   Reference lines and shaded ranges (annotations) are not data marks.
+
+Add (W5):
+
+> - **Series**: one named, coloured set of values. A data mark is one
+>   series, except a mark that draws several parts of one whole, each in
+>   its own colour (a pie's slices), which draws one series per part.
+
+### §1.1 Value forms (W5)
+
+Replace the **key** row's first cell and text:
+
+> | **key** (of an x value, or of a row in mode `el`) | the time value, linear value or category of that x, by axis kind; in mode `el`, the row's category, or a column's time value (§3.5.1) | the same; clients treat keys as opaque strings |
+
+### §2.1 Server levels (W2)
+
+In the Level 1 row, "native `<title>` tooltips on bars and dots" becomes
+"native `<title>` tooltips on the elements §3.7 names".
+
+### §2.2 Client (W5, W12)
+
+Append:
+
+> A client MUST also ignore a hover-metadata `mode` it does not know: it
+> offers no hover, keyboard reading or select for that chart, whose native
+> titles (§3.7) and table remain (W5). A client that uses `data-hp-y`
+> MUST treat a y kind it does not know as no y geometry (W12). Both clarify
+> what "ignore" already meant for version 1; the reference client 0.2.0
+> behaves this way.
+
+### §2.3 Versions (W5)
+
+Append:
+
+> A new hover mode is an addition a version-1 client can ignore only
+> because §2.2 makes it ignore the metadata; slides, snaps and the brush
+> still follow `data-hp-x` (§4.2, §6.6, §6.8). A new mode therefore keeps
+> version 1 only when its charts carry no `data-hp-x` that would invite a
+> slide or brush that misplaces their marks.
+
+### §3.2 The root element (W5, W12)
+
+Replace two rows:
+
+> | `data-hp-x` | the x scale (§4.2) | MUST at Level 2 when the chart has x values in modes `x`, `band` and `xy`; in mode `el` absent or `band`, never `time`, `linear` or `log` |
+> | `data-hp-y` | the y scale (§4.2) | MUST at Level 2 in modes `x`, `band` and `xy`; absent in mode `el` |
+
+### §3.3 Required and conventional descendants
+
+Replace the `g.hp-series` row (W5):
+
+> | `g.hp-series` | one per series (§1), at most 8 per chart, inside `g.hp-marks`, with class `hp-s{N}` and `data-hp-series` holding the series' full display name |
+
+In the order listing (W7, W13):
+
+```xml
+  <g class="hp-grid" aria-hidden="true">…</g>
+  <g class="hp-annot" clip-path="url(#{id}-clip)" aria-hidden="true">…</g>  annotations
+  <g class="hp-ranges" aria-hidden="true">…</g>                             bullet ranges
+  <rect class="hp-band-hl" visibility="hidden" …/>                         mode band
+```
+
+In the **Positions are in root viewBox units** paragraph (W13), the list
+of groups that, with everything inside them, MUST NOT carry `transform`
+or contain `svg`, `symbol` or `use` gains `g.hp-annot`, and a sentence:
+
+> An element of class `hp-xa` MUST NOT have an ancestor that carries
+> `transform`: the client moves it by its own position, which must be in
+> root units.
+
+Add to "What the client relies on" (W5):
+
+> | `[data-hp-i]` | in mode `el`: at most one element per metadata row inside `g.hp-marks`, none containing another (§3.5.1) |
+
+Add after the slot paragraph (W5):
+
+> In mode `el`, `g.hp-labels` SHOULD carry `pointer-events="none"`, so
+> that a label over a target does not hide the target's native title.
+
+Replace the paragraph on client-owned elements (W5):
+
+> The client adds elements of its own to `g.hp-hover`: `circle.hp-focus`
+> (the active scatter point), `path.hp-focus` and `path.hp-halo` (the
+> outline of the active target in mode `el`, or a ring at the anchor of a
+> row without a target) and `rect.hp-brush` (§6.6). A server MUST NOT emit
+> them; a morph removes them and the client re-creates them.
+
+Add to "what the stylesheet relies on" (each wave): the new classes of
+Appendix C for the marks it draws.
+
+### §3.5 Hover metadata
+
+Add to the shape list (W5, W9, W10):
+
+```json
+{"mode":"el",  "pts":[[160,69.6],[104,138]],                          "rows":[ROW, …]}
+{"mode":"el",  "cols":24, "pts":[…],                                  "rows":[ROW, …]}
+ROW = {"t":"Mon, 2 PM", "k":"14:00", "ky":"Mon", "v":[[0,"Latency","45 ms"]]}
+```
+
+Replace the mode rule (each wave adds its marks; the final text):
+
+> The mode follows from the chart's data marks: **`el`** if the chart is
+> horizontal (its categories run down the vertical axis) or its marks are
+> not drawn on an x and a y axis (slices, a gauge, tiles, spokes, grid
+> cells, icon rows); otherwise **`band`** if it has any mark drawn per
+> category band (bars, boxes, waterfall steps, bullets, dumbbells,
+> diverging bars, candles over categories); otherwise **`x`** if it has
+> any line, area, bin or candle over a time or linear axis, any line over
+> a band axis, or no data marks at all; otherwise (only dots) **`xy`**.
+
+Field table, new and changed rows:
+
+> | `mode` | all | `"x"`, `"band"`, `"xy"`, `"el"` | …; `el`: the element under the pointer (§3.5.1) (W5) |
+> | `pts` | xy, el | array of `[x, y]` | …; in mode `el`, each row's **anchor**: where the keyboard and touch tooltips point and a near-miss pointer lands, inside `data-hp-plot`, SHOULD be the target's visual centre (W5) |
+> | `cols` | el, optional | integer ≥ 1 | the rows form a grid of `cols` columns in row-major order (W10) |
+> | `ky` | ROW, el, optional | a **key**, not empty | the row's second key: the grid row of a cell, the group of a treemap leaf (W9) |
+> | `v` | ROW | as now | …; in mode `el` the name is what the value measures, and MAY be empty when `t` names the reading (W5) |
+
+Rules, add (W2):
+
+> - **Values with parts.** A value that holds several numbers (a box's
+>   quartiles, a candle's prices, a total beside a change) writes them as
+>   **parts**: `{label} {value}`, or `{value}` alone for an unlabelled main
+>   value, which comes first, joined by `"; "` in a fixed order per mark.
+>   A part with no value is left out, never written as `"–"`; a value
+>   whose parts are all missing is `"–"`. The value stays one preformatted
+>   string: clients show and speak it unchanged and MUST NOT parse it.
+>   Labels are the server's words, like every formatted value.
+
+Rules, add (W5):
+
+> - In mode `el`, `pts` and `rows` have one entry per row, in reading
+>   order, which is also keyboard and table order. A row whose target lies
+>   inside a series group lists exactly one entry, with that group's slot
+>   or 0; a row without a target lists exactly one entry, whose slot is
+>   that of the series group it belongs to, or 0 when it belongs to none;
+>   a row whose target lies outside every series group lists every series,
+>   in series order, like a row in mode `band`. `xs`, `bw`, `top` and
+>   `bottom` are absent.
+> - A client MUST ignore a payload whose `mode` it does not know (§2.2).
+
+Rules, add (W9):
+
+> - When any row has `ky`, every row has it. `ky` is never empty.
+
+Rules, add (W10):
+
+> - With `cols`, the row count is a multiple of `cols`, and every row has
+>   `ky`. Rows `r·cols` to `r·cols + cols − 1` share one `ky`, distinct
+>   between grid rows (grid row `r`); the rows at one column position
+>   share one `k` in every grid row; each row lists exactly one entry.
+
+### §3.5.1 Targets (mode `el`), new (W5; row bands W6)
+
+> In mode `el` the elements a reader can point at are **targets**:
+>
+> - A target carries `data-hp-i`, the index of its row in `rows`, written
+>   as a decimal integer without sign or leading zeros. Each index appears
+>   on at most one element inside `g.hp-marks`, and a target MUST NOT
+>   contain another. A row MAY have no target (an item too small to
+>   draw); its anchor still reaches it.
+> - A target MUST be hit-testable over its whole area: a target with
+>   `fill="none"`, or one a stylesheet may draw unfilled, MUST carry
+>   `pointer-events="all"`. A target that is not visibly drawn (a row
+>   band, a wedge) SHOULD come before the visible marks, so they keep
+>   their native titles.
+> - Neighbouring targets SHOULD be separated by a stroke in the surface
+>   colour on the targets, not by gaps, so the pointer never falls between
+>   them.
+> - A **row band** is a target covering one category's band across the
+>   whole plot, outside the series groups, in a horizontal chart; the
+>   marks over it are not targets.
+> - The key `k` of a target's row is its category (a slice, a spoke, a
+>   row band's category, a treemap leaf) or its column's key (a heatmap
+>   column, a category or a time value); `ky`, when present, is its second
+>   category. Rows MUST be unique by (`k`, `ky`).
+> - A target's `d` SHOULD keep its command sequence from frame to frame.
+>   A server SHOULD NOT put `hp-anim` on a chart whose targets' or marks'
+>   `d` holds arc commands (`A`, `a`) that change between frames (§6.8.4).
+
+### §3.7 Native fallback (W2, W5)
+
+Replace:
+
+> Each data element that reads one x (a bar, bin, box, candle, funnel
+> stage, waterfall step, bullet bar, dot, bubble or outlier) SHOULD have a
+> `<title>` child, `"{series} · {x label}: {value}"`, with the value's
+> parts. In mode `el` every target MUST have a `<title>` first child whose
+> text is its row's **reading**: the row's `t`; then, when any entry has
+> text, `": "` and the entries joined by `", "`, each entry being
+> `{name} {value}`, or the value alone when the name is empty, with a
+> value of `"–"` written as `no data` (W5). For a client that does not
+> know the mode it is the only reading by pointer. A browser may show a
+> title's own tooltip beside the client's; that is expected. Lines and
+> areas have no native tooltip, so for a line chart without the client the
+> table (§3.8) is the only way to read values.
+
+### §3.8 The table equivalent
+
+Amend the first bullet (W2): the `<thead>` holds a row of
+`th scope="col"`, or, when a value has parts (below), two rows, the first
+holding `th scope="colgroup"` cells and the cells that span both rows.
+
+Add bullets:
+
+> - MAY give each part of a value its own column (W2). A part column is
+>   headed `<th scope="col" data-hp-part="{label}">` (an empty label for
+>   the unlabelled part), and each of its cells holds that part's value or
+>   the missing form. When more than one series has parts, the header is
+>   two rows: the row heading and the series without parts span both
+>   (`rowspan="2"`), each series with parts heads its part columns with
+>   `<th scope="colgroup" colspan="n">`. Joining a series' part cells by
+>   the rule of §3.5 (missing parts left out, all missing giving `"–"`)
+>   MUST give its value;
+> - in mode `el` without `cols`, MUST have one row per metadata row, in
+>   the same order, headed by `<th scope="row">` with the row's `t` (W5),
+>   or, for a row with `ky`, by two `<th scope="row">` cells whose texts
+>   joined by `", "` give `t` (W9);
+> - in mode `el` with `cols`, MUST be a matrix (W10): a head row of a
+>   corner cell (`th scope="col"`, or an empty `td`) and one
+>   `<th scope="col">` per column, then one body row per grid row
+>   (`rows.length / cols`), headed by `<th scope="row">` with the grid
+>   row's label and holding the values of its `cols` rows in column order;
+> - MAY put totals in a `<tfoot>`; they are not body rows (W5).
+
+### §4.1 Identity
+
+Replace "MUST give every bar an id" (W14 for the key text; each wave adds
+its elements):
+
+> - MUST give every bar, bin, box, candle, funnel stage, waterfall step,
+>   bullet bar and diverging segment an id, `{id}-b-{seriesKey}-{xKey}`;
+
+Add, each with its wave:
+
+> - MUST give every target in mode `el` that is not itself a series group
+>   an id, `{id}-e-{rowKey}` (W5);
+> - MUST give every connector (a waterfall's step links, a dumbbell's
+>   links) an id, `{id}-l-{xKey}` (W2, W11);
+> - MUST give every box median an id, `{id}-m-{seriesKey}-{xKey}` (W3);
+> - MUST give every bullet target tick an id, `{id}-t-{seriesKey}-{xKey}` (W7);
+> - MUST give every dumbbell dot an id, `{id}-d-{seriesKey}-{xKey}` (W11);
+> - MUST give every vertical rule and shaded range an id,
+>   `{id}-a-{annKey}`, and its label `{id}-a-{annKey}-l` (W13).
+
+Replace the series row of the key-set table (W5):
+
+> | series `{key}` | the chart's series, in mark order and, within a mark that draws several (§1), in that mark's order | the series name; for an unnamed series `#` followed by its index among the chart's series, from 0 |
+
+(Every existing data mark is one series, so the index among series equals
+today's index among data marks, and no existing id changes.)
+
+Add to the key-set table (each wave):
+
+> | bar `{xKey}` on a time or linear axis | the bars' row keys, in order of first appearance across series in mark order | the bar's row key, a bin's centre (W14) |
+> | median `{id}-m-`, target `{id}-t-`, dot `{id}-d-` + `{seriesKey}-{xKey}` | as bars | as bars (W3, W7, W11) |
+> | connector `{id}-l-{xKey}` | as bars | the category of the connector's left end, or its category (W2, W11) |
+> | annotation `{id}-a-{annKey}` | the vertical rules and shaded ranges, in mark order | `"{type}:{from}[/{to}]:{label}"`, `type` one of `rulex`, `spanx`, `spany`; `from` and `to` the x's key, or for `spany` numbers in the **number** form (W13) |
+> | target and table row `{rowKey}`, mode `el` | the rows, in row order | `k`, or `k`, U+001F, `ky` when the row has `ky` (W5, W9) |
+> | table row `{rowKey}`, mode `el` with `cols` | the grid rows, in order | the grid row's `ky` (W10) |
+
+### §4.2 Geometry attributes
+
+Grammar (W12):
+
+```
+data-hp-x    = "time" SP d0 SP d1 / "linear" SP d0 SP d1 / "log" SP d0 SP d1 / "band"
+data-hp-y    = "linear" SP y0 SP y1 / "log" SP y0 SP y1
+```
+
+> On a `log` scale `d0 > 0` (and `y0 > 0`) and values map linearly in
+> their base-10 logarithm. A client treats `log` x like `band` (no slide,
+> no brush).
+
+Replace the last paragraph's two sentences on bars (W14):
+
+> Bars on a time or linear axis (a histogram, time-bucketed counts) use
+> mode `x` and span evenly spaced intervals: `xs` are the bars' centres,
+> and a bar's row key is its centre's key, so that it maps to where its
+> row is drawn.
+
+Add (W5):
+
+> A chart in mode `el` has no numeric scales; `data-hp-plot` is a box
+> that contains every target and every anchor, edges included.
+
+### §4.3 Row keys (W5, W9)
+
+> Keys MUST be unique among the rows of a chart in modes `x` and `band`,
+> and the pairs (`k`, `ky`) among the rows in mode `el`.
+
+### §5.1 Parameters (W9)
+
+> | `hp-y` | select | the `ky` of the selected row (omitted when it has none) |
+
+### §5.2 Select (W9, W14)
+
+> - MUST parse `hp-x` by the chart's x kind (a time value, a linear value
+>   or a category; a category or a column's time value in mode `el`) and
+>   `hp-y` as a category …
+> - on a bin chart, `hp-x` is an interval's centre; a server matches the
+>   interval that contains it.
+
+### §5.3 Brush (W14)
+
+> - on a bin chart, a server SHOULD widen the range to the edges of the
+>   intervals that contain `hp-x0` and `hp-x1`.
+
+### §6.5 Pointer and keyboard
+
+Add to **Hover** (W5):
+
+> In mode `el` the pointer activates the row of the topmost element at
+> its position that is a target or lies inside one, looking past elements
+> that are neither (`document.elementsFromPoint`), and otherwise the row
+> whose anchor is nearest within 12 CSS px (24 for touch), converted to
+> viewBox units. The client outlines the active target with
+> `path.hp-focus` over `path.hp-halo`, copying the target's `d`, or its
+> bounding box for an element without `d`; a row without a target gets a
+> ring at its anchor. During a view transition the pointer keeps its row
+> by key; after a swap of an `hp-anim` chart the client hits again once
+> `duration` has passed.
+
+Add to **Tooltip** (W5):
+
+> In mode `el` a mouse or pen tooltip sits by the pointer; a touch or
+> keyboard one, and any under reduced motion, by the anchor.
+
+Add to **Keyboard** (W5, W10):
+
+> Mode `el` steps in index order, and without `cols` ArrowDown and ArrowUp
+> step like ArrowRight and ArrowLeft; a key that would step past the first
+> or last row is not consumed. With `cols`, ArrowLeft and ArrowRight stop
+> at the grid row's edges, Home and End go to its ends, ArrowUp and
+> ArrowDown move by `cols` and stop at the top and bottom, and Ctrl+Home
+> and Ctrl+End go to the first and last cell; a key stopped at an edge
+> announces the cell again.
+
+### §6.6 Select and brush (W5, W9)
+
+Replace the end of the detail sentence:
+
+> … and in mode `el` the `data-hp-series` of the series group holding the
+> click target, else (and for Enter and `detail` 0 clicks) of the one
+> holding the row's target; for a row without a target, that of the series
+> group whose class is `hp-s{slot}` of the row's entry, as in mode `xy`;
+> empty when none applies. The detail also carries `y`, the row's `ky`,
+> when the row has one. A chart in mode `el` is never brushed.
+
+### §6.7 Request parameters (W9)
+
+"its detail becomes `hp-chart`, `hp-x`, `hp-series`" becomes "`hp-chart`,
+`hp-x`, `hp-y`, `hp-series`".
+
+### §6.8.2 Outcomes (W10)
+
+The **none** outcome's transition list adds "and, on the classes of
+Appendix C that use it, `fill`".
+
+### §6.8.4 Path tweening where CSS cannot (W5)
+
+Append:
+
+> **Arcs.** Neither the stylesheet's `d` transition nor this companion
+> can interpolate an arc correctly: they move its ends along chords, off
+> its circle, and engines disagree on interpolating its flags. A server
+> SHOULD NOT put `hp-anim` on a chart whose arcs change between frames
+> (§3.5.1); such charts snap.
+
+### §6.8.6 Hover and keyboard carry-over (W9)
+
+"A keyboard point stays on the row with the same key `k`" becomes "…the
+same key `k` (and the same `ky`, when rows have one)".
+
+### §6.8.8 Elements the client owns (W5)
+
+"`circle.hp-focus`, `rect.hp-brush`" becomes "`circle.hp-focus`,
+`path.hp-focus`, `path.hp-halo`, `rect.hp-brush`", in both paragraphs.
+
+### §6.9 Events (W9)
+
+The select detail becomes `{chart, x, y, series, index}` (`y` only when the
+row has `ky`).
+
+### §8 Accessibility considerations (W5)
+
+Add rows for mode `el` to the input table:
+
+> | keyboard, mode `el` | the four arrows, Home, End; with a grid also Ctrl+Home, Ctrl+End | Enter | no |
+> | touch, mode `el` | tap; sideways scrub (row-band charts: tap each row) | second tap | no |
+> | screen reader in browse mode, mode `el` | the table (a grid's matrix table gives two-dimensional table navigation); the chart's keys in focus mode | `detail` 0 click | no |
+
+Add bullets:
+
+> - In mode `el` the outline is the focus state: a 2 px ink line over a
+>   4 px surface halo, which keeps 3:1 against the surface and against the
+>   fill of the target it outlines.
+> - Small targets (a thin slice, a small cell) meet WCAG 2.5.8 through the
+>   page's plain-HTML equivalents of §5.5, which pages SHOULD offer; tiled
+>   targets touch, so the nearest-anchor fallback does not enlarge them.
+
+### §9.1 Names (W9)
+
+The request parameters row gains `hp-y`.
+
+### Appendix B (W2, W5, W9)
+
+Helpers, each run by `docs/wire_test.go`: joining part cells into a value
+(W2), the `el` row key with `k` + U+001F + `ky` (W5, W9), parsing `hp-y`
+(W9).
+
+### Appendix C (each wave)
+
+The rows of §3.3 of this plan, each landing with the wave that first draws
+the class.
+
+## 9. DESIGN.md changes owed
+
+Each wave amends [DESIGN.md](../DESIGN.md) with its code, as CLAUDE.md
+requires. Known places:
+
+| Section | Change | Wave |
+|---|---|---|
+| Goals, "Non-goals for v0" | drop "pie charts", citing ADR 0007 and the maintainer's confirmation (§11); dual y-axes stay a non-goal (radar per-spoke scales are rejected for that reason) | W5 |
+| Public API | every new type, field and helper; the `Render` godoc's rule that data values never cause an error (§4.13) | each |
+| Output structure (the DOM contract) | targets and row bands, the element pipeline's order, new ids, `g.hp-ranges`, `g.hp-annot` | W5, W6, W7, W13 |
+| Layout | element layouts (radial box, pie label columns, squarify and group headers, grid, icon pitch), horizontal margins, bubble padding, log ticks | W4–W10, W12 |
+| Visual spec | hollow up, filled down, OHLC below 5 px; target separators as strokes; ranges with boundary ticks; the diverging slot rule; the ramp; neutral annotations; the bins exception to the 24 px bar cap ("bars are at most `BarWidth` … never filling the band") | W2, W3, W5, W7, W10, W11, W13, W14 |
+| Palette | the colour-vision helper and its measured floor; the pie slice cap it sets | W0, W5 |
+| Default theme tokens, Trace theme | ramp tokens and `TestRampTokens` | W10 |
+| CSS (Theme.CSS) | the rules of §4.11, including forced colours and transitions inside the reduced-motion block | each |
+| Accessibility | parts, mode `el` keys and outline, touch scrubbing, native titles beside the client tooltip (accepted), matrix tables | W2, W5, W10 |
+| Client extension, Size budget | each measured core size; the gate's outcome | W5, W9, W10 |
+| Testing standards | new fixtures, `fakedom` hooks, browser tests, the benchmarks of §4.13 | each |
+| Roadmap, "Charts" | close each item as it lands ("Horizontal bars", "Bars on a time or numeric x axis", "A log scale", "Small multiples", the vertical-rule and shaded-range half of "Annotations"); add the later items of §10 | each |
+| Roadmap, "Rev 2: open", item 2 | `scatter-xy` required of Python and Node | W1 |
+
+## 10. Wave plan
+
+Infrastructure lands with the smallest chart that uses it, so every spec
+sentence is pinned by a fixture in the same PR; a spec change without one
+would be unpinned. **Each wave is two PRs**, the second straight after the
+first:
+
+* **PR A**: the spec.md, DESIGN.md and Appendix C text, the fixture
+  (input, checks, the Go reference output), both validators, the client
+  change if any, and Go. Go's byte-for-byte reference is what pins a spec
+  sentence.
+* **PR B**: Python and Node, and the `HPREQUIRE`, `fixtureRequire` and
+  `SUPPORTED` additions (§4.9 item 6). No release is tagged while a PR B
+  is outstanding, so every released fixture is required of all three
+  servers.
+
+W5 has three PRs: W5a (spec text, `pie-el`, both validators, the Go
+element pipeline and `Pie`), W5b (client mode `el`, the `fakedom` hooks,
+the client expectations, the browser hit tests and the size gate), W5c
+(PR B: the Python and Node `el` modules and the text-width ports).
+
+The order builds the requested charts first (§1): W2 to W11. The widened
+items nothing requested depends on, W12 to W15, come after, unless the
+maintainer sets another priority (§11).
+
+**Effort** in engineer-weeks: S ≈ 0.4 (two days), S–M ≈ 0.7, M ≈ 1 (a
+week), L ≈ 2, summed from the per-chart lines of §5 to §7. "Val+docs" is
+both validators, the conformance README and the documents of §4.9 item 8.
+
+| Wave | Contents | Spec | Fixtures | Go | Client | Val+docs | Python | Node | Total |
+|---|---|---|---|---|---|---|---|---|---|
+| **W0** Go internals | kinds bitset, `markInfo`, `axisScale`, legend items, band highlight by mode, both checked casts, the colour-vision test helper (§4.7) | none | none; every golden, conformance reference and fuzz corpus byte-identical | 1.4 | | | | | 1.4 |
+| **W1** Python and Node pipelines | both renderers restructured (§4.10); dots on linear x, areas, rules, stacking; runs beside W2 to W4 | none | `scatter-xy` joins `HPREQUIRE` | | | | 2 | 2 | 4 |
+| **G1** element hit spike | rebuild minimal's prototype on a spike branch and commit it with its `npm run size` output; `client/browser/` tests of real `elementsFromPoint`: labels over targets, `fill="none" pointer-events="all"`, the clip, a sideways scrub under implicit touch capture and a vertical one that pans, a swap under a resting pointer, a view-transition swap, frame time at the heatmap cap, the cost of moving a title aside | none (not merged as spec) | none | | 1 | | | | 1 |
+| **W2** parts + waterfall | §4.2 parts; part columns; `hp-up`/`hp-down`/`hp-total`; `-l-` ids | §1, §2.1, §3.5 parts, §3.7, §3.8 parts, §4.1 links, Appendix B join | `waterfall-band` | 1 | | 1 | 0.4 | 0.4 | 2.8 |
+| **W3** box + candle | `Box`, `BoxStats`, `Candle` (with OHLC below 5 px) | §3.5 mode rule (boxes, candles), §4.1 `-m-` | `box-band`, `candle-time` | 2 | | 0.4 | 2 | 2 | 6.4 |
+| **W4** bubble | `Dot.Size`, `BubbleScale`; no client change | §3.7 bubbles | `bubble-xy` | 1 | | 0.4 | 1 | 1 | 3.4 |
+| **W5** mode `el` + pie and donut | the element pipeline, `Pie`, `Fold`; mode `el` in the core (without `cols` and `ky`); text-width ports; the slice-ring colour check | §1, §1.1, §2.2 mode, §2.3, §3.2, §3.3, §3.5 `el`, §3.5.1, §3.7, §3.8 flat and `tfoot`, §4.1 `-e-` and series, §4.2, §4.3, §6.5, §6.6, §6.8.4, §6.8.8, §8, Appendix B row keys | `pie-el` | 2 | 1.4 | 1.4 | 1.4 | 1.4 | 7.6 |
+| **W6** horizontal + funnel | `Chart.Horizontal` (Bar, Box, Dot), row bands, `Funnel` | §3.5.1 row bands | `hbar-el`, `funnel-el` | 2.7 | | 0.4 | 1.4 | 1.4 | 5.9 |
+| **W7** bullet + gauge | `Bullet`, `Range`, `Gauge`; `g.hp-ranges` | §3.3 order, §4.1 `-t-` | `bullet-band`, `bullet-el`, `gauge-el` | 1.4 | | 0.4 | 1.4 | 1.4 | 4.6 |
+| **W8** radar + units | `Radar`, `Units`, `Icon` | none beyond W5 and W6 | `radar-el`, `units-el` | 2 | | 0.4 | 1.7 | 1.7 | 5.8 |
+| **W9** treemap + `ky` | `Treemap`; `ky`, `hp-y`, `y`; `hx.Selection.Y`, `hx.ParamY` | §3.5 `ky`, §3.8 two row headers, §4.3, §5.1, §5.2, §6.6, §6.7, §6.8.6, §6.9, §9.1, Appendix B `hp-y` | `treemap-el`, `params.json` `hp-y` cases | 1.4 | 0.4 | 0.8 | 1 | 1 | 4.6 |
+| **W10** heatmap + `cols` | `Heatmap`, ramp tokens, `TestRampTokens`, matrix table, grid keys | §3.5 `cols`, §3.8 matrix, §4.1 matrix rows, §6.5 grid keys, §6.8.2 `fill` | `heatmap-el` | 2 | 0.4 | 0.8 | 1 | 1 | 5.2 |
+| **W11** dumbbell, slope, diverging | `Dumbbell`, `Line.EndLabels`, `Diverging` | §3.5 mode rule (dumbbells, diverging, lines on band), §4.1 `-d-` | `dumbbell-band`, `slope-band`, `diverging-band` | 2.4 | | 0.4 | 2.4 | 2.4 | 7.6 |
+| **W12** log scale | `scale.Log`, `Axis.Log`, `log` kinds | §2.2 y kinds, §3.2, §4.2 grammar | `log-y`, `log-x` | 1.5 | | 0.4 | 1 | 1 | 3.9 |
+| **W13** annotations | `RuleX`, `SpanX`, `SpanY`, `g.hp-annot` | §3.3 order and transforms, §4.1 `-a-` | `annotations-time` | 0.7 | | 0.8 | 0.4 | 0.4 | 2.3 |
+| **W14** bins | `Bins`, `BinEdges`, `BinCounts`; bar ids by row key | §4.1 bars, §4.2 bars on time and linear, §5.2, §5.3 | `bins-linear`, `bins-time` | 1 | | 0.4 | 0.7 | 0.7 | 2.8 |
+| **W15** small multiples | `Align`, `Share`, `Axis.Categories`, `Chart.MinMargins`; the recipe | none | `multiples` (`panels` input, `same` assertion) | 1 | | 0.4 | 0.4 | 0.4 | 2.2 |
+| **total** | | | | **23.5** | **3.2** | **8.4** | **18.2** | **18.2** | **71.5** |
+
+About 72 engineer-weeks in all: 35 on the PR A side (Go, client,
+validators and documents) and 36 for the ports, which run in parallel
+once W1 lands. The requested charts (W0 to W11 and G1) are about 60 of
+them. Tests beyond the checklist: W2 cross-checks both table checkers on
+one corpus; W3 R-7 and Tukey table tests in all three languages and the
+box benchmark; W5 the `fakedom` hooks, the browser hit tests from G1, the
+outline contrast test against all 8 slots in both palettes, a v1 test
+against the 0.2.0 core (rebuilt, since the draft's is not in the
+repository) and the size gate; W6 both orientations through goldens and
+the fuzzer; W7 the range contrast test; W8 wedge hits in the browser; W9
+squarify tie-break tests in all three languages and the `docs/htmx.md`
+sample; W10 ramp CVD and contrast tests and `npm run size`; W11 the
+diverging slot table test; W12 `scale` table tests and fuzzing of `Nice`
+and `Ticks`; W13 slide anchoring in `client/browser/slide.browser.mjs`;
+W14 `keyX` on centres and slide frames; W15 alignment across `Share`
+modes.
+
+Why this order:
+
+* W0 first: every Go wave builds on it, it changes no output, and its
+  colour-vision helper is what W5, W10 and W11 measure with. W1 runs in
+  parallel and must land before the first PR B.
+* Cartesian marks next (W2 to W4): they use existing modes, need no
+  client change, and prove the parts convention and the validators'
+  column mapping on the simplest charts.
+* Mode `el` (W5) waits for gate G1; it carries the largest client and
+  spec change, so it lands with one chart only. Horizontal charts (W6)
+  follow, because the funnel, bullet, dumbbell and diverging bars want
+  them.
+* `ky` (W9) and `cols` (W10) land with their first consumers, after the
+  flat `el` model has settled, so the size gate after W5 can still move
+  the grid keys to a companion.
+* The widened items last (W12 to W15), small multiples at the end because
+  they compose every other chart.
+
+Later work, kept out of these waves: an arc spike (dashed `circle`
+slices and dashes on fixed paths in Chrome, WebKit and Firefox) and, if it
+passes, animated pies and gauges; a bubble radius field `rs` with a
+radius-aware hit; a diverging ramp (for heatmaps and Likert levels); a
+sliding time heatmap (`data-hp-x="time …"` on a grid); uneven bins; tree
+navigation and treemaps deeper than two levels; a log brush in
+`hx-plot-brush.js`; a bubble size key; partial icons; nested donuts;
+Shift+Arrow between small-multiple panels; an angle-tween companion.
+
+## 11. Open questions for the maintainer
+
+1. **Scope and priority.** The relayed request did not list log scale,
+   annotations, bins, horizontal bars or small multiples; the brief
+   described them as approved, which nothing in the repository records.
+   Confirm the widened scope, and the order that builds the requested
+   charts first (W2 to W11)?
+2. **The mode name `el`.** It is permanent wire vocabulary. Alternatives:
+   `item` (reads better in prose), `shape` (wrong for row bands).
+3. **Core placement and the gate.** Every figure is estimated: about
+   8,262 bytes gzipped after W5 and 8,387 after W10, leaving about 317 of
+   8,704. Keep everything in the core with the W5 gate (8,429, with the
+   halo never movable), or decide now to ship `hx-plot-shapes.js` with the
+   grid keys and the re-hit?
+4. **Pies and gauges snap** on live updates in this plan; arc animation is
+   later work. Acceptable for the first release?
+5. **Pie series model.** One series group per slice keeps §3.3's MUSTs,
+   with a new definition of series, but a pie's select sends `hp-series`
+   = the slice's category, not the pie's name. The alternative (one
+   group, slices coloured individually) relaxes a MUST. Keep the standard
+   model?
+6. **Pie slice cap.** It is set by measuring every adjacency the ring can
+   produce (§6.1), and is expected to fall below 8. Acceptable, with
+   `Fold` as the remedy?
+7. **Direction without hue.** Candles and waterfall steps are hollow when
+   up and filled when down, in one slot, with OHLC bars when narrow and no
+   red and green option (pages may restyle `.hp-up` and `.hp-down`).
+   Acceptable?
+8. **Data values never cause an error** (§4.13): impossible values are
+   missing and counted in the description, including log values at or
+   below zero, so live data cannot turn into 500s. Agree?
+9. **Bin keys at interval centres.** They keep spec §4.2's "a key lands
+   where its row is drawn", but select sends 14:07:30 for a 5-minute
+   bucket. Start keys would need an exception to §4.2.
+10. **Even bin edges only.** Uneven bins would be hovered by the nearest
+    centre (a wrong reading, also in v1 clients), so `Bins` rejects them,
+    and calendar months go in `Bar` over `Categories`. Agree?
+11. **Annotations and automatic extents.** RuleX, SpanX and SpanY join the
+    automatic domains, as RuleY does, so a far-off marker can squash the
+    data. Keep one rule for all four, or stop all four from extending?
+12. **Diverging slot order.** Levels take slots in level order with the
+    neutral level last, which departs from §3.3's SHOULD only for a slot
+    that is never seen. Accept, or require pins?
+13. **Treemap depth.** Two levels (group and leaf) in this plan. Deeper
+    trees need tree keys and navigation (the a11y draft's `p`).
+14. **Python and Node label fit.** Port `internal/textwidth` to both (about
+    100 lines each), or let their fixtures not pin label presence?
+15. **`Palette` gains a field**, which breaks unkeyed `Palette{…}` literals
+    in users' code. Acceptable at 0.x with a changelog note?
+16. **Simplified slope and small multiples.** A slope chart is `Line`s with
+    `EndLabels`, and small multiples are `Align` plus a recipe, not a
+    figure type; both keep a fixture and the Python and Node work. Does
+    that meet the scope?
+17. **Public `Axis.Categories` and `Chart.MinMargins`**, which `Align` needs
+    and filtered charts would like. Names and W15 timing?
+18. **Bubbles without a radius-aware hit** in the first cut (§5.4): the
+    outer part of a large bubble does not activate the tooltip until `rs`
+    lands. Acceptable?
+19. **Horizontal auto height** (`Height == 0` sizes the chart from its
+    categories) changes a default for the new flag only. Keep or drop?
+
+## 12. Risks
+
+1. **Real hit testing is untested, and the prototype is gone.** No draft's
+   code is in the repository. G1 rebuilds and measures it, and its browser
+   tests must pass in Chrome before W5; Firefox and WebKit stay
+   unverified, as they are for the slide today.
+2. **Budget.** Every new client figure is estimated. The W5 gate and the
+   companion fallback for the movable parts bound the risk; the halo stays
+   in the core whatever happens; the tween companion is not touched.
+3. **Spec 1 rests on two clarifying sentences** (§2.2: unknown modes and y
+   kinds are ignored). They describe the reference client. A third-party
+   version-1 client that fell back to another mode would be inert (`x`,
+   `band`: no `xs`) or read the right rows (`xy`: index-aligned `pts`), so
+   the remaining risk is a client that does something else again; none is
+   known.
+4. **Validators drift.** `checkSpec` and `hpcheck.py` change in every
+   wave, the part-column mapping and the reading string are easy to get
+   subtly different between Go and Python, and v0.2.0 `hpcheck` rejects
+   every new chart. Each wave cross-checks both on one corpus.
+5. **Effort.** About 72 engineer-weeks (§10). Python and Node are half of
+   it; the PR A/B split keeps them off Go's critical path, but every wave
+   still ends with its port before a release. Shared algorithms (R-7,
+   Tukey, squarify, bin steps, log nice, angles, pie label columns) must
+   be fixed in text so the three agree; float last-bit differences make
+   fixture inputs avoid rounding boundaries.
+6. **Horizontal layout** is the largest Go change after the element
+   pipeline and risks regressions in the vertical path; both go through
+   the golden review and the fuzzer.
+7. **Colour measurements may tighten the design.** W0's helper can show
+   that the pie cap, the diverging adjacencies or the ramp candidates fail;
+   each wave then lowers a cap or changes an assignment before it lands.
+8. **Accessibility limits that remain.** Browse-mode and mobile screen
+   readers depend on the table; a large heatmap's matrix table is long;
+   row-band charts cannot be scrubbed by touch, only tapped; small tiled
+   targets rely on the page's §5.5 equivalents for WCAG 2.5.8; the
+   outline's contrast is argued until W5's test measures it.
+9. **Arcs.** A third-party server that sets `hp-anim` on a pie anyway gets
+   string-interpolated arcs in Chromium. The SHOULD NOT and the
+   stylesheet's `.hp-anim .hp-slice{transition:none}` (new stylesheets
+   only) are the mitigation.
+10. **Slot stability** in live pies and treemaps depends on authors pinning
+    slots and keeping order; the godoc says so, nothing enforces it.
+11. **Built-in English words** grow ("Share", "Target", "Range", "Change",
+    "Total", "Conversion", "Overall", "Of group", "no data"), adding to the
+    locale item on the roadmap; fixtures assert them only as `should`.
+12. **Render cost.** Element charts cost more per element than bars; the
+    benchmarks of §4.13 can lower the caps.
+
+## 13. Review notes
+
+Three reviews read the first version of this plan: **wire** (spec and
+fixtures), **a11y** (accessibility and colour) and **impl** (Go API,
+effort and process). Each finding was checked against the repository;
+this is what it changed. "Applied" means as the reviewer proposed;
+"applied differently" and "rejected" give the reason.
+
+**Wire**
+
+* wire-1, §3.3 "one per data mark": applied (§1 defines series, §3.3 and
+  §4.1 say "one per series"; the ADR's "keeps §3.3 as it is" is gone).
+  With impl-7 only the pie draws several series per mark; ids of existing
+  charts do not change.
+* wire-2, parts not testable across languages: applied. No `tips.parts`
+  kind: structure is a `count` of `th[data-hp-part]` plus the validators'
+  join rule; label and formatted-value assertions are `should`; new
+  assertion kinds land in the README with their wave (§4.9).
+* wire-3, the join rule's gaps: applied (all missing is `"–"`; a missing
+  part is left out, never `"–"`; the dumbbell reads `"58"`; a skipped
+  waterfall step reads `"–"` with both cells missing).
+* wire-4, the `el` title is not testable: applied (§4.5 defines the
+  reading exactly; both validators compare it; the heatmap title now
+  includes the name).
+* wire-5, the `cols` grid contract: applied (§4.1.1, §3.5 W10 rule,
+  validators).
+* wire-6, a no-data cell is not hit-testable: applied (`pointer-events="all"`
+  on `fill="none"`, `hp-hit` and `hp-nodata` targets, as a static rule).
+* wire-7, a transform on `g.hp-annot`: applied (§3.3 list, the `hp-xa`
+  ancestor sentence, the fixture's `forbid.where`).
+* wire-8, select for a row without a target: applied (mode `xy`'s slot
+  rule; the row's single entry names its group; the pie's 0% slice keeps
+  an empty group).
+* wire-9, the fixture input vocabulary and algorithms: applied (§4.9
+  items 2 and 3, the vocabulary table in §4.10; `bucketMs` in
+  milliseconds; R-7 and Tukey fences stated in the README; slot checks
+  `should`).
+* wire-10, the case against spec 2 was overstated: applied (ADR option 9
+  and risk 3 rewritten; a fallback client is inert or reads correct rows).
+* wire-11, `rs` units: moot, `rs` is deferred (impl-14); the later design
+  keeps the rule in viewBox units.
+* wire-12, ids: applied (every new id a MUST at Level 2; annotation type
+  tokens and SpanY's number form; RuleY excluded; `ky` non-empty, on every
+  row or none).
+* wire-13, precision gaps: applied, all six (§5.3 bin widening, bin row
+  keys, `y0 > 0`, `data-hp-plot` in mode `el`, keys that are a column's
+  time value, the two-row header in §3.8).
+
+**A11y**
+
+* a11y-1, the diverging slot reorder: applied differently. Not the ramp
+  (deferred with the diverging heatmap ramp, impl-14): levels take slots
+  in level order with the neutral level last, so every visible adjacency
+  is a validated pair; W11 checks it with W0's helper.
+* a11y-2, more than 3 colours side by side: applied differently. Pie
+  labels are never dropped (side columns with leaders), `NoLabels` is
+  limited to 3 coloured slices, the slice cap is measured including the
+  wrap pair; treemap groups get headers and heavier borders; radars are
+  capped at 5 series with the godoc's all-pairs note; slope end labels
+  move instead of dropping. No leader lines for treemaps (headers suffice).
+* a11y-3, no colour-vision code in the repository: applied (confirmed by
+  grep; W0 adds the helper and measures the existing palette's floor
+  before any later test relies on it).
+* a11y-4, uneven bins read the wrong bin: applied (confirmed in `hit()`);
+  even edges are required, months go in `Bar` over `Categories` (§11 Q10).
+* a11y-5, touch scrubbing is sideways only: applied (§4.1.3, the §8 row,
+  touch tooltips at the anchor, a G1 test of a vertical scrub).
+* a11y-6, `own()` finds elements by class alone: applied (confirmed at
+  `client/hx-plot.js` line 422; the ring is a path in mode `el`; a client
+  test steps between the two).
+* a11y-7, the byte figures: applied. The prototype is not in the
+  repository (confirmed), so its figure is "reported"; the ledger is split
+  by wave, the gate is computed from what must still fit, and the halo has
+  no slide or unpin entries (an `el` chart never slides). G1 rebuilds and
+  commits the prototype.
+* a11y-8, the halo in the fallback: applied (the halo never moves to a
+  companion).
+* a11y-9, no data looks like the lowest step: applied (outline and slash
+  in `--hp-text-muted`, the same legend key, a 3:1 test).
+* a11y-10, narrow candles: applied with the non-error branch (OHLC bars
+  below 5 px), per impl-5.
+* a11y-11, forced colours: applied (rules per wave in §4.11, the test
+  extended, a browser case; the `xy` ring is unchanged because the new
+  rule is scoped to `path.hp-focus`).
+* a11y-12, a dash inside the dumbbell's value: applied (with wire-3; the
+  join rule rejects it).
+* a11y-13, WCAG 2.5.8: applied (the §8 bullet names the §5.5
+  equivalents).
+* a11y-14, range shades too close: applied (boundary ticks; swatches only
+  with up to 3 ranges; W7 measures).
+* a11y-15, the transition shorthand: applied (rules spelled out in the
+  reduced-motion block, a stylesheet test).
+* a11y-16, the global `.hp-labels` rule: applied (servers write
+  `pointer-events="none"` in mode `el` only).
+* a11y-17, ArrowUp and ArrowDown swallow scrolling: applied in part. A
+  clamped key is no longer consumed on flat rows. Mapping the vertical
+  arrows only on visually vertical charts is rejected: the client cannot
+  tell orientation without a new payload field, and a focused chart's
+  arrows are its reading keys.
+* a11y-18, the treemap group lives only in the row header: applied (two
+  row headers; `t` is "group, leaf" with a comma, not "›").
+* a11y-19, an empty corner header: applied (`<td></td>`; checkers accept
+  either).
+* a11y-20, a silent edge: applied as a re-announcement, with no new
+  string to localise.
+* a11y-21, native titles beside the tooltip: applied as a documented
+  acceptance; moving a title aside is measured in G1, not planned.
+
+**Impl**
+
+* impl-1, wave efforts: applied (§10's table sums the per-chart lines per
+  server: about 72 engineer-weeks; the ADR states it).
+* impl-2, W8 (now W5) too large: applied (W5a, W5b, W5c).
+* impl-3, ports block Go: applied (PR A and PR B per wave, W1 in
+  parallel, no release while a PR B is outstanding).
+* impl-4, requested charts scheduled late, and the approval: applied (the
+  requested charts are W2 to W11; the approval is attributed to the brief,
+  not asserted, and is §11 Q1). The waves are renumbered in delivery order.
+* impl-5, data-dependent errors: applied (§4.13; the unit-icon cap now
+  raises `Per` instead of failing).
+* impl-6, ignore versus error: applied (§4.13: ignore where output is only
+  unstyled; errors for log under bar-likes and non-transposable marks).
+* impl-7, one mark, one series: applied (`Dumbbell`, `Diverging` and
+  `Treemap` are one series each; no `Series` type and no `seriesData`
+  rename).
+* impl-8, the §3.3 claim: applied (with wire-1).
+* impl-9, the gate and the prototype: applied in part. Prototype relabelled
+  and rebuilt in G1; the ledger split; the gate recomputed. Shipping the
+  companion from the start is rejected: the halo cannot leave the core
+  (a11y-8), the rest fits by estimate with `rs` deferred, and a page that
+  forgets a third script would get a half-working chart. It stays §11 Q3.
+* impl-10, no performance budget: applied (benchmarks and targets in
+  §4.13; caps lowered to 500 leaves and 2,000 cells, provisional; G1 runs
+  at the cap). The 10.6 ms and 1.08 MB proxy is the reviewer's figure.
+* impl-11, name collisions: applied (`ShowValues`, `Thresholds`, the
+  diverging heatmap options dropped with their ramp; `Chart.Bubble` and
+  `BubbleScale`; `Gauge.Target float64`).
+* impl-12, Slope over-designed: applied in part. The mark is cut for
+  `Line.EndLabels`; the `slope-band` fixture stays, slimmer, because the
+  scope pins every chart type and no fixture pins lines on a band axis
+  today. §11 Q16.
+* impl-13, Multiples over-designed: applied in part. `Align` plus a recipe
+  replaces the figure type and its methods; the `multiples` fixture and a
+  small Python and Node `align()` stay, because the scope has every chart
+  type drawn by all three servers. §11 Q16.
+* impl-14, optional extras on the critical path: applied (gauges snap with
+  no dash animation and no G2 gate; the diverging ramp and `rs` are later
+  work). The cost for bubbles is stated (§5.4, §11 Q18).
+* impl-15, documents the checklist missed: applied (§4.9 item 8).
+* impl-16, missing validation rules: applied (`Slots` length, a bubble
+  above a fixed `Max` clamped, treemap names required with several groups,
+  the order of pinned diverging levels, one line for `Horizontal`, a
+  table-driven validation test per mark); the heatmap `Mid` question is
+  moot with the diverging ramp deferred.
+* impl-17, error wording: applied (existing templates; a test of the
+  `hyperplot: ` plus `markDesc` prefix).
+* impl-18, field doc comments: rejected as a rewrite of every sketch; the
+  note at the top says the Go blocks are sketches and the code follows
+  CLAUDE.md's godoc rule, which each wave's review enforces.
+* impl-19, English labels asserted: applied (with wire-2).
+* impl-20, the second cast and Bins sharing: applied (both cast sites in
+  W0; `Bins` may share with `Line`, `Area` and `Dot`).
+* impl-21, the commit note in §11: applied (removed; it belongs in the PR
+  description).

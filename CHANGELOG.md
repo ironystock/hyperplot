@@ -11,6 +11,32 @@ under **Changed** and marked **Breaking**.
 
 ### Added
 
+- `examples/recipes/trace-theme`: the first example of `plot.TraceTheme()`,
+  the opt-in branded palette, served with `TraceTheme().CSS()` in place of
+  `Stylesheet()`. It has three charts using all eight slots, light (paper)
+  and dark (glass), switched with plain links; `-out DIR` export; and
+  preview SVGs drawn with `Chart.Theme`.
+- `examples/recipes/sse-events`: one SSE stream that sends chart frames and
+  a named `alert` event (`hx.Stream.Event`) when the queue crosses its
+  limit; an alerts panel reacts with `hx-trigger="alert from:body"` and a
+  GET, with no script and no `hx-on`; a reconnect with `Last-Event-ID`
+  replays a missed alert, and the panel also re-reads the list whenever a
+  stream opens (`htmx:sse:after:connection from:body`), which covers the
+  gap a new stream cannot replay. Its real-browser test is
+  `client/browser/recipe-sse-events.browser.mjs`.
+- `examples/recipes/errors-noswap`: what a live chart does when its server
+  fails. `noSwap` keeps the last good frame through 503 (with
+  `Retry-After`), 500 (a real render error), 429, a timeout and 204. A
+  status line written by a same-origin script from `htmx:after:request`
+  and `htmx:error` says why, and skips polls during a `Retry-After` wait.
+  The handler renders before it writes, answers failures in plain text
+  with `no-store`, logs them, and writes nothing to a client that has gone
+  away. Real-browser test: `client/browser/recipe-errors-noswap.browser.mjs`.
+- The server guide's Python server serves its SSE variant at `/live`: a
+  page whose chart connects to `/stream` with `hx-sse:connect`,
+  `innerMorph` and `hx-plot:autosize`.
+  `client/browser/tutorial-stream.browser.mjs` builds the guide's server
+  from its Markdown and runs both its pages in Chrome.
 - The Python and Node example renderers (`examples/python/render.py`,
   `examples/node/render.mjs`) draw areas (to zero or to a base), dots on
   a time, linear or band x axis, horizontal rules, and stacked bars (by
@@ -39,6 +65,11 @@ under **Changed** and marked **Breaking**.
   an automatic linear x domain to whole tick steps (as Node and, with its
   own tick count, Go do), and a series named `""`
   is unnamed, shown as "Series N" (Node showed an empty name).
+
+### Fixed
+
+- The server guide's `/stream` sent `retry:` in a message of its own,
+  which hx-sse 4.0.2 ignores. It now rides on the first frame.
 
 ## [0.2.0] - 2026-11-29
 

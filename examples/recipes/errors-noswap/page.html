@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<!-- noSwap: htmx swaps none of these answers. A 204 or 304 has nothing
+     to swap, and a 4xx or 5xx (from this server, a proxy or middleware)
+     must never replace the chart: it keeps its last good frame. The array
+     replaces htmx's default of [204, 304]. -->
+<meta name="htmx-config" content='{"noSwap":[204,304,"4xx","5xx"]}'>
+<title>Errors and noSwap · hyperplot recipe</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/hx-plot.css">
+<link rel="stylesheet" href="/static/app.css">
+<!-- htmx loads without defer (a deferred htmx 4.0.2 can start before a
+     deferred extension has loaded). This page needs no htmx extension of
+     its own. hx-plot.js and status.js may defer: htmx waits for
+     DOMContentLoaded, which runs after deferred scripts, so status.js
+     listens before the first poll. -->
+<script src="https://cdn.jsdelivr.net/npm/htmx.org@4.0.2/dist/htmx.min.js" integrity="sha384-6NzMyCdh08UZ4b4M17SJJKQLdDijx4z2IqqKLKD0Q/PzCFQLpFuk3konY0WgqbTy" crossorigin="anonymous"></script>
+<script defer src="/static/hx-plot.js"></script>
+<script defer src="/static/status.js"></script>
+</head>
+<body>
+<main>
+  <h1>Errors and noSwap</h1>
+  <p class="lede">The chart polls the server every two seconds. Pick a failure: the server answers the next polls with it, the chart keeps its last good frame, and the status line says what happened. Pick Healthy to recover.</p>
+  {{- /*
+    Not an htmx form: nothing here sends a request. The chart's poll
+    reads the checked radio with hx-include and sends it as ?fail=, so
+    the failure is a parameter of each request, not state on the server
+    (two tabs can fail differently). autocomplete="off": a reload starts
+    healthy instead of restoring the last pick.
+  */}}
+  <form id="fail" class="modes" autocomplete="off">
+    <fieldset>
+      <legend>The server answers the next polls with</legend>
+      {{- range $i, $m := .Modes}}
+      <label><input type="radio" name="fail" value="{{$m.Value}}"{{if eq $i 0}} checked{{end}}> {{$m.Label}}</label>
+      {{- end}}
+    </fieldset>
+  </form>
+  <section aria-labelledby="requests-heading">
+    <h2 id="requests-heading">Requests per second</h2>
+    {{- /*
+      status.js writes here with textContent. role="status" announces
+      each new text; status.js writes only when the text changes, so a
+      run of identical answers is announced once.
+    */}}
+    <p id="status" class="status" role="status" data-state="ok">Live: polling every 2 s.</p>
+    {{- /*
+      hx-get + hx-trigger="every 2s": poll the chart's own URL.
+      hx-include="#fail": send the checked radio as the fail parameter.
+      hx-config timeout: give up on a poll after 3 s (htmx's default is
+      60 s); htmx then fires htmx:error, and nothing is swapped.
+      hx-swap="innerMorph": the new <svg> keeps id="requests", so htmx
+      morphs it in place and hx-plot.js slides the line.
+    */}}
+    <div id="requests-poll" class="chart" hx-get="/charts/requests" hx-trigger="every 2s"
+         hx-include="#fail" hx-config='{"timeout":3000}' hx-swap="innerMorph">{{.Chart}}</div>
+  </section>
+</main>
+</body>
+</html>

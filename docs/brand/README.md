@@ -32,6 +32,8 @@ chart.Theme = &theme                     // standalone SVG in the brand colors
 ```
 
 The tokens and the validation are in [DESIGN.md, "Trace theme"](../DESIGN.md#trace-theme-tracetheme).
+[examples/recipes/trace-theme](../../examples/recipes/trace-theme/) shows it on
+a page, light and dark.
 
 ## Files
 

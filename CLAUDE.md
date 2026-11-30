@@ -47,7 +47,7 @@ servers read and write `hp` (classes, `data-hp*`, ids, parameters).
 | `examples/basic/` | the README quick start; identical apart from its package comment (`docs/quickstart_test.go` checks) |
 | `examples/sensors/`, `examples/builds/` | two more live Go demos, shaped like the dashboard (`-addr`, `-speed`, `-now`, `-utc`, `main_test.go`) |
 | `examples/gallery/` | every mark and variant beside the Go code that drew it (`charts.go`, embedded and parsed at startup); `-out DIR` writes static files |
-| `examples/recipes/` | ten one-file Go recipes: live (polling-ptag, sse-stream, filters-form, select-drilldown, brush-zoom) and static (static-page, sizing, theming, sparkline-table, standalone-svg); the static ones' `preview/` SVGs are rewritten by `make golden`; the nine servers take the dashboard's clock flags (`-addr`, `-speed`, `-now`, `-utc`), and static-page, theming and sparkline-table also `-out DIR`; `README.md` indexes them |
+| `examples/recipes/` | thirteen one-file Go recipes: live (polling-ptag, sse-stream, sse-events, filters-form, select-drilldown, brush-zoom, errors-noswap) and static (static-page, sizing, theming, trace-theme, sparkline-table, standalone-svg); the static ones' `preview/` SVGs are rewritten by `make golden`; the twelve servers take the dashboard's clock flags (`-addr`, `-speed`, `-now`, `-utc`), and static-page, theming, trace-theme and sparkline-table also `-out DIR`; sse-events and errors-noswap have their own browser tests (`client/browser/recipe-*.browser.mjs`); `README.md` indexes them |
 | `examples/python/`, `examples/node/` | Level 3 servers on Python's and Node's standard libraries (no dependencies, no `package.json`); not Go packages, so `make py` / `make nodeex` test them |
 | `examples/README.md` | the index of every example (`docs/examples_test.go` fails when one is missing) |
 | `spec/hpcheck/` | the language-neutral conformance checker (one standard-library Python file, `test_hpcheck.py`, `targets/dashboard.json`); run by `make conformance` |
@@ -174,9 +174,12 @@ calls a new reader-supplied helper needs it added to the test's `prelude`
 (and a new package name to `knownImports`). `docs/wire_test.go` runs the
 Python of the spec's Appendix B and of `docs/implementing-a-server.md` on
 edge cases and the `params.json` brush cases when Python 3.8+ is on PATH
-(skipped otherwise, and under `-short`); nothing renders the guide's
-charts automatically, so after changing that Python, also run the guide's
-server against the extension in a browser. `docs/links_test.go` checks
+(skipped otherwise, and under `-short`), and
+`client/browser/tutorial-stream.browser.mjs` assembles the guide's server
+the way a reader would and runs its polling page and its SSE page
+(`/live`) in Chrome; after changing that Python, run that file too (`cd
+client && node --test --test-concurrency=1 --test-timeout=180000
+browser/tutorial-stream.browser.mjs`). `docs/links_test.go` checks
 every relative link and anchor in the Markdown files.
 
 ## Known gaps
