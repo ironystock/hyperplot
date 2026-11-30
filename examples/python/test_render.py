@@ -423,9 +423,9 @@ class Stages(unittest.TestCase):
             x_linear((3, 1))
 
     def test_x_linear_nices_the_data_extent(self):
-        """The data's extent widens to whole tick steps once bound, as in Go
-        and Node (the review's line-linear case: 0.5 to 7 gives 0 to 8); a
-        given domain is used exactly."""
+        """The data's extent widens to whole tick steps once bound, as in
+        Node (the review's line-linear case at width 400: 0.5 to 7 gives 0
+        to 8, as in Go and Node); a given domain is used exactly."""
         c = Chart('a2', 't', [Mark('line', 'L', [0.5, 1, 2.25, 7], [1, 2, 3, 4]), Mark('line', None, [1, 3], [2, 2])],
                   width=400, height=200)
         self.assertEqual(ET.fromstring(render(c)[0]).get('data-hp-x'), 'linear 0 8')
@@ -439,6 +439,29 @@ class Stages(unittest.TestCase):
         self.assertEqual(rows[0]['v'], [[1, 'up', '3 ms'], [2, 'down', '4 ms'], [3, 'goal', '5 ms']])
         self.assertEqual(rows[2]['v'][1], [2, 'down', chr(0x2013)])
         self.assertIn('<td>4 ms</td>', table)
+
+    def test_fixture_reader_extras(self):
+        """chart_from_input takes what no fixture uses yet but the Node
+        reader passes through (area with base, rule, stack) and x.domain,
+        which Go's runner reads; a domain of the wrong length, or both x
+        domains, is an error."""
+        c = {'id': 'fx', 'title': 'Extras', 'stack': True, 'x': {'domain': [-1, 9]},
+             'marks': [{'type': 'area', 'name': 'a', 'x': {'floats': [0, 1]}, 'y': [1, 2], 'base': [0, None]},
+                       {'type': 'area', 'name': 'b', 'x': {'floats': [0, 1]}, 'y': [1, 1]},
+                       {'type': 'rule', 'y': 2.5, 'label': 'goal'}]}
+        chart = chart_from_input(c)
+        self.assertTrue(chart.stack)
+        svg, _ = render(chart)
+        root = ET.fromstring(svg)
+        self.assertEqual(root.get('data-hp-x'), 'linear -1 9')
+        self.assertEqual(len([el for el in root.iter() if el.get('class') == 'hp-rule']), 1)
+        self.assertIn('>goal</text>', svg)
+        self.assertEqual(tips(root)['rows'][1]['v'], [[1, 'a', '2'], [2, 'b', '1']])  # stacked: base ignored
+        for bad in ({'x': {'domain': [1]}}, {'y': {'domain': [0, 1, 2]}},
+                    {'x': {'domain': [0, 1], 'timeDomain': ['2026-03-03T14:00:00Z', '2026-03-03T14:01:00Z']}}):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    chart_from_input({'id': 'fx', 'marks': [], **bad})
 
 
 class Drawers(unittest.TestCase):

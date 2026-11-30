@@ -2252,7 +2252,10 @@ open" below.
   value of a series at one x is listed (joined by ", "), an area's base
   is ignored when stacking, an automatic linear x domain is widened to
   whole tick steps, and an unnamed series (no name, or `""`) is "Series
-  N". They still differ from Go where no fixture looks: a bar series with
+  N". They still differ from Go where no fixture looks: the linear x
+  widening uses one tick per 70 px (Go: its own count, about one per 90
+  px), so at some widths the domains differ (0.5 to 7 at width 500: `0 8`
+  in the examples, `0 7` in Go); a bar series with
   no categories is an error in Go and draws nothing in the examples (an
   empty poll is data); the table's x column defaults to "Time" or
   "Category" rather than Go's "X"; negative values use "-" rather than

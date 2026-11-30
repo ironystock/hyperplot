@@ -35,8 +35,9 @@ under **Changed** and marked **Breaking**.
   a category given twice in one bar series is an error (Python used to
   drop the later value), several values of one series at one x are all
   listed in the tip and the table cell, joined by ", " (Python listed the
-  first), an area's base is ignored when the chart stacks, an automatic
-  linear x domain is widened to whole tick steps, and a series named `""`
+  first), an area's base is ignored when the chart stacks, Python widens
+  an automatic linear x domain to whole tick steps (as Node and, with its
+  own tick count, Go do), and a series named `""`
   is unnamed, shown as "Series N" (Node showed an empty name).
 
 ## [0.2.0] - 2026-11-29

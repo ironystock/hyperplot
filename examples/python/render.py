@@ -267,7 +267,9 @@ class x_time:
 class x_linear:
     """A linear axis over numbers. A given domain is used exactly; the
     data's extent is widened to the tick step once the plot's width is
-    known (bind), as in the Go and Node renderers. data-hp-x writes the
+    known (bind), with the Node renderer's rule. (Go widens it too, but
+    counts ticks its own way, so at some widths its domain differs.)
+    data-hp-x writes the
     domain exactly and every point is drawn through it, so a key mapped
     through data-hp-x lands on its point (§4.2)."""
     kind = 'linear'
