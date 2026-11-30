@@ -77,16 +77,32 @@ func TestAreaStatic(t *testing.T) {
 		t.Errorf("area-single: y starts at %v, want 0", lo)
 	}
 
-	// Stacked: the tooltip's values are each series' own, not the totals.
+	// Stacked: the tooltip's and the table's values are each series'
+	// own, not the running totals.
 	stacked := render(areaStacked)
 	if !strings.Contains(stacked, "Stacked area chart") {
 		t.Error("area-stacked: the description does not say stacked")
 	}
 	row := areaTips(t, stacked)[0]
+	tb, err := areaStacked(sample).Table()
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstRow := regexp.MustCompile(`(?s)<tbody>\s*<tr[^>]*>(.*?)</tr>`).FindStringSubmatch(string(tb))
+	if firstRow == nil {
+		t.Fatal("area-stacked: the table has no rows")
+	}
+	cells := regexp.MustCompile(`<td>([^<]*)</td>`).FindAllStringSubmatch(firstRow[1], -1)
+	if len(cells) != 3 {
+		t.Fatalf("area-stacked: %d value cells in the table's first row, want 3", len(cells))
+	}
 	for i, name := range []string{"hot", "warm", "cold"} {
 		want := strconv.FormatFloat(wave(name, 30, []float64{40, 90, 160}[i], []float64{16, 24, 30}[i])[0], 'f', -1, 64) + " TB"
 		if got := row.V[i][2]; got != want {
-			t.Errorf("area-stacked: %s reads %v, want its own value %s", name, got, want)
+			t.Errorf("area-stacked: the tooltip's %s reads %v, want its own value %s", name, got, want)
+		}
+		if got := cells[i][1]; got != want {
+			t.Errorf("area-stacked: the table's %s reads %v, want its own value %s", name, got, want)
 		}
 	}
 	if _, hi := yDomain(stacked); hi < 200 {

@@ -69,8 +69,16 @@ func TestAnnotationsStatic(t *testing.T) {
 	if n := len(annotationsRules(th)); n != 2 {
 		t.Errorf("thresholds: %d rules drawn, want 2", n)
 	}
-	if n := strings.Count(th, ` data-hp-series="`); n != 1 || strings.Contains(th, "hp-legend") {
-		t.Errorf("thresholds: %d series and a legend? rules are not series", n)
+	if n := strings.Count(th, ` data-hp-series="`); n != 1 {
+		t.Errorf("thresholds: %d series; rules are not series", n)
+	}
+	// Three lines and two rules: three legend entries, slots 1 to 3.
+	themes := annotationsRender(t, annotationsThemes)
+	if n := strings.Count(themes, `class="hp-legend-item"`); n != 3 || len(annotationsRules(themes)) != 2 {
+		t.Errorf("themes: %d legend entries and %d rules, want 3 and 2", n, len(annotationsRules(themes)))
+	}
+	if strings.Contains(themes, "hp-s4") {
+		t.Error("themes: a rule took a color slot")
 	}
 	if !strings.Contains(th, `data-hp-y="linear 0 400"`) {
 		t.Error("thresholds: the fitted y domain does not stretch to the 400 ms rule")

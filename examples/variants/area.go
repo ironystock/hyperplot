@@ -275,18 +275,18 @@ func areaSelectDetail(_ Frame, sel hx.Selection) *plot.Chart {
 	if slices.Contains(areaSources, sel.Series) {
 		shown = []string{sel.Series} // Enter sends no series
 	}
-	pages := plot.Categories{"/", "/pricing", "/docs", "/blog"}
+	landing := plot.Categories{"/", "/pricing", "/docs", "/blog"}
 	var marks []plot.Mark
 	for slot, source := range areaSources {
 		if !slices.Contains(shown, source) {
 			continue
 		}
-		ys := make([]float64, len(pages))
-		for i, p := range pages {
+		ys := make([]float64, len(landing))
+		for i, p := range landing {
 			ys[i] = math.Round(40 + 400*noise(source+p, int64(hour)))
 		}
 		// Slot keeps each source's color from the area chart.
-		bar := plot.Bar{Name: source, Slot: slot + 1, X: pages, Y: ys}
+		bar := plot.Bar{Name: source, Slot: slot + 1, X: landing, Y: ys}
 		marks = append(marks, bar)
 	}
 	return &plot.Chart{
