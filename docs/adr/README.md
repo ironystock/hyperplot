@@ -13,7 +13,7 @@ contributors can see *why* the code is the way it is.
 | [0004](0004-css-theming-and-graceful-degradation.md) | CSS theming with graceful degradation | Accepted |
 | [0005](0005-htmx-community-first.md) | The htmx extension is the product; Go is its reference server | Accepted |
 | [0006](0006-monorepo-layout.md) | Lay the repository out as a monorepo; the Go library moves to plot/ | Accepted |
-| [0007](0007-new-chart-types.md) | New chart types: one element hover mode, values with parts, spec 1 | Proposed |
+| [0007](0007-new-chart-types.md) | New chart types: one element hover mode, values with parts, spec 1 | Accepted |
 
 ## Adding a record
 

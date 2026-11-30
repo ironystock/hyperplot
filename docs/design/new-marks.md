@@ -1,24 +1,28 @@
 # New chart types: design and build plan
 
-Status: **proposed** with [ADR 0007](../adr/0007-new-chart-types.md),
+Status: **accepted** with [ADR 0007](../adr/0007-new-chart-types.md),
 2026-11-29. Base: `main` at f03dd04 (v0.2.0, spec 1). Revised the same
 day after three reviews (wire, accessibility, implementation); §13 records
-what each finding changed.
+what each finding changed. Revised on 2026-11-30 with the maintainer's
+decisions (§11), the measurements of gate G1 and what W0 and W1 left for
+later waves; §14 records what that changed.
 
 This is the detailed design behind ADR 0007: one hover mode for every chart
 that x, band and xy cannot hit, one convention for readings with several
 numbers, and the chart types of §1, drawn by all three reference servers
-(Go, Python, Node) and pinned by conformance fixtures. It is a plan:
-nothing in it is built yet, and [spec.md](../../spec/spec.md) and
+(Go, Python, Node) and pinned by conformance fixtures. It is a plan: W0
+and W1 (internals with no output change) and gate G1 (a spike) are done,
+no chart type in it is built yet, and [spec.md](../../spec/spec.md) and
 [DESIGN.md](../DESIGN.md) stay the contract until each wave lands its part
 of the text below in the same pull request as the code.
 
 Byte figures are labelled **measured** (from code in this repository that
 ran under the client tests), **reported** (a draft's figure whose code is
 not in the repository and cannot be re-run) or **estimated** (no code).
-The only measured figures are today's sizes (18,318 / 7,797 core, 1,014 /
+The measured figures are today's sizes (18,318 / 7,797 core, 1,014 /
 1,024 tween), which the accessibility review reproduced with build.mjs
-and terser 5.36.
+and terser 5.36, and those of gate G1 (§4.12, §4.13), from the prototype
+on the `spike/g1-el-hit` branch ([g1-findings.md](g1-findings.md)).
 
 Go blocks in this document are sketches: field comments trail the fields
 for density. The code follows CLAUDE.md (a doc comment above each exported
@@ -39,6 +43,7 @@ field, starting with its name).
 11. [Open questions for the maintainer](#11-open-questions-for-the-maintainer)
 12. [Risks](#12-risks)
 13. [Review notes](#13-review-notes)
+14. [After W0, W1 and G1](#14-after-w0-w1-and-g1)
 
 ## 1. Scope and coverage
 
@@ -49,9 +54,11 @@ funnel and pictorial charts. The workflow brief that commissioned the
 design widened it with horizontal bars, histograms and bars on a time or
 numeric axis, a log scale, vertical rules and shaded ranges, bullet,
 dumbbell and slope, diverging bars and small multiples, and described the
-wider scope as approved by the maintainer on that date. Nothing in the
-repository records that approval, so §11 asks the maintainer to confirm it
-and the priority. The wave order (§10) builds the requested charts first;
+wider scope as approved by the maintainer on that date. The maintainer
+approved the plan's direction on 2026-11-29 (§11); the scope and the
+priority (item 1) are recorded as confirmed by the revision that marked
+this plan accepted, whose merge is the confirmation. The wave order (§10)
+builds the requested charts first;
 the widened items that nothing requested depends on (log scale,
 annotations, bins, small multiples) come last.
 
@@ -113,9 +120,10 @@ band, `xy` the nearest point within 12 px):
 No draft's code is in the repository: `git log --all -S elementsFromPoint`
 finds nothing, and no branch, stash or scratch directory holds the minimal
 prototype. Its figure and its v1 test are reported, not reproducible, and
-the choice below does not rest on them. Gate G1 (§10) rebuilds the
-prototype on a spike branch, commits it with its `npm run size` output,
-and replaces the estimates of §4.12 with a measurement before W5.
+the choice below does not rest on them. Gate G1 (§10) rebuilt the
+prototype on a spike branch and committed it with its `npm run size`
+output; its measurements replace the W5 estimates of §4.12, and its 20
+Chrome tests pass ([g1-findings.md](g1-findings.md)).
 
 **Correctness.** Browser hit testing is exact by construction: what the
 reader sees is what the pointer hits, for any shape the server draws, and
@@ -373,7 +381,18 @@ ROW = {"t":"Mon, 2 PM", "k":"14:00", "ky":"Mon", "v":[[0,"Latency","45 ms"]]}
   a near-miss pointer lands. It SHOULD be the target's visual centre: a
   slice's mid-angle at mid-radius, a tile's or cell's centre, a spoke's
   rim point, the end of a row band's longest bar, the end of a gauge's
-  value arc.
+  value arc. Anchors SHOULD also lie inside the plot's clip, where the
+  row is drawn: the anchor fallback ignores `clip-path` (G1 §2.3 and its
+  verifier notes).
+* A row **without a target** SHOULD be anchored where no target lies. The
+  anchor fallback runs only when no target is under the pointer (G1
+  §2.4), so an anchor on another target is unreachable by pointer: a 0%
+  slice at mid-angle sits on its neighbours' boundary. A 0% slice is
+  anchored at its angle on the outer radius plus 8, still inside
+  `data-hp-plot`. Where no point off every target exists (a treemap leaf
+  too small to draw lies inside its group's tiles, which cover the
+  plot), the row is reached by the keyboard and the table only, and the
+  mark's godoc says so.
 * `cols` (optional, integer ≥ 1): the rows form a row-major grid of `cols`
   columns. The grid contract: the row count is a multiple of `cols`; every
   row has `ky`; rows `r·cols` to `r·cols + cols − 1` share one `ky` (grid
@@ -401,15 +420,19 @@ ROW = {"t":"Mon, 2 PM", "k":"14:00", "ky":"Mon", "v":[[0,"Latency","45 ms"]]}
 * Every index 0 to `rows.length − 1` appears in `data-hp-i` (a decimal
   integer, no sign, no leading zeros) on **at most one** element inside
   `g.hp-marks`. A target MUST NOT contain another target. A row MAY have
-  no target (a treemap leaf too small to draw); its anchor still reaches
-  it.
+  no target (a treemap leaf too small to draw); its anchor reaches it
+  where it lies off every target, and the keyboard and table always do
+  (§4.1.1).
 * A target MUST be hit-testable. A target whose presentation attributes do
   not fill it (`fill="none"`), or whose class the reference stylesheet
   draws unfilled (`hp-hit`, `hp-nodata`), MUST carry
   `pointer-events="all"`, so a pointer over its interior hits it whatever
   the stylesheet. This is the static rule both validators check. Hit-only
   targets SHOULD come first in `g.hp-marks`, under the visible marks, so
-  the visible marks keep their native titles.
+  the visible marks keep their native titles. G1 confirmed the rule as
+  necessary and sufficient in Chrome: `fill="none"` without
+  `pointer-events="all"` is not hit, a `fill-opacity="0"` fill is, and
+  the plot clip removes clipped parts from hit testing (G1 §2.2, §2.3).
 * Every target MUST have a `<title>` first child whose text is exactly the
   row's **reading** (§4.5): what a v1 client shows instead of a tooltip.
 * Neighbouring targets SHOULD be separated by a stroke in the surface
@@ -442,19 +465,52 @@ ROW = {"t":"Mon, 2 PM", "k":"14:00", "ky":"Mon", "v":[[0,"Latency","45 ms"]]}
   same `path.hp-focus` (two arcs) over the same halo, so mode `el` owns
   paths only: the client's `own()` finds its elements by class alone, and
   a `circle.hp-focus` beside a `path.hp-focus` in one chart would collide.
+  During a CSS transition of an `hp-anim` chart the outline shows the
+  target's **final** shape, since it copies the `d` attribute: for up to
+  `duration` the outline and the animating target disagree (G1 §2.6).
+  The client hands the element the hit found, and its own two paths, to
+  the outline, instead of searching for them again (G1 §2.8).
 * Tooltip: for a mouse or pen, by the pointer on both axes; for touch, the
   keyboard and under reduced motion, at the anchor (a touch tooltip by the
   pointer would sit under the fingertip).
-* During a view transition a pointer keeps its row by key (`keepIndex`)
-  instead of re-hitting the snapshot. After a swap of an `hp-anim` chart,
-  the client re-hits once more after `duration`, when transitions have
-  ended.
+* **The pointer-placed tooltip must not trap the pointer.** The tooltip
+  starts 12 px right of and above the pointer, so a diagonal move of more
+  than 12 px a frame (an ordinary 1,000 px/s mouse moves about 16) can
+  land on it, and a click there selects nothing (G1 §2.11, measured).
+  That today's hoverable rule (`tip.contains(e.target)`, WCAG 1.4.13)
+  then holds the row while the pointer crosses the tooltip follows from
+  the code path; G1 did not measure it. In mode `el` the client honours "pointer on the tooltip" only
+  after the pointer has rested on its row for 400 ms, as `toward()`
+  already requires. (The alternative, keeping the mouse tooltip at the
+  anchor horizontally as modes `x` and `band` do, gives up the pointer
+  placement.) W5's browser tests assert the 16 and 24 px diagonal cases
+  and a click after each. Modes `x` and `band` have the same mechanism
+  along y only; W5 measures whether they need the same rule.
+* View transitions: no key keep. The re-hit at the swap runs inside the
+  transition's update callback, where `elementsFromPoint` sees the live
+  new DOM and finds the right row; only frames sampled during the
+  transition see `html` alone, and pointer events then target the
+  snapshot, which `point()` already ignores while `vt` is set. Keeping
+  the row by key (`keepIndex`), as first planned, held the old row until
+  the transition ended (G1 §2.7). The re-hit timer is skipped while `vt`
+  is set, or runs after the transition; that rule is inferred, not
+  measured, so W5 adds a test that combines `transition:true` with an
+  `hp-anim` chart before adopting it, and asserts the no-keep behaviour.
+* After a swap of an `hp-anim` chart, the client re-hits once more at
+  `duration` plus one frame, since a transition starts at the next style
+  recalculation. Until then its row is stale while hit testing already
+  follows the animated geometry; the re-hit finds the right row (G1
+  §2.6).
 * Touch scrubbing is sideways only: the stylesheet's `.hp{touch-action:
   pan-y pinch-zoom}` gives a vertical drag to the page (it pans, the
   client gets `pointercancel` and hides), which is what keeps page
   scrolling working over charts. Row-band charts, whose targets are
   stacked vertically, are read by tapping each row; a heatmap is scrubbed
-  along a grid row. `touch-action` does not change.
+  along a grid row. `touch-action` does not change. G1 confirmed both in
+  Chrome: a sideways scrub over a heatmap row follows the finger through
+  every cell under implicit capture, with no `pointercancel` and no
+  scroll, and a vertical drag over row bands pans the page and hides the
+  tooltip (G1 §2.5).
 
 #### 4.1.4 Keyboard
 
@@ -638,8 +694,20 @@ v1 client's only reading by pointer, so it must be complete.
 With the client running, the browser's own tooltip for a `<title>` can
 appear beside the client's tooltip where the pointer rests, which bars do
 today and `el` targets now do over the whole plot. This is accepted (user
-agent tooltips are outside WCAG 1.4.13) and stated in §3.7 and DESIGN.md;
-moving a title aside while its target is active is an option G1 measures.
+agent tooltips are outside WCAG 1.4.13) and stated in §3.7 and DESIGN.md.
+
+**Titles stay in place.** G1 measured moving the active target's title
+aside (G1 §2.9). It works, a morph's restored title is removed again
+before paint, and its run-time cost is below run-to-run noise, but it
+costs 96 bytes gzipped (more than half of what W5 has left under the
+gate, §4.12), and it renames an accessibility node while active: Chrome
+exposes every titled target as a `graphics-symbol` node named by its
+title, even under the root's `role="img"`. Whether it hides a native
+tooltip cannot be tested by automation (the native tooltip is browser
+UI), so its benefit is unverified. It is not adopted. W5's browser
+checklist adds a manual check of native tooltips beside the client's in
+headed browsers, and W5's accessibility work looks at the
+`graphics-symbol` exposure of titled targets, bars included.
 
 ### 4.6 Horizontal orientation
 
@@ -703,6 +771,25 @@ Categories x values`.
 
 Test: every golden, conformance reference and fuzz corpus entry is byte
 identical before and after.
+
+**W0 status: done** (PR #13, 2026-11-30), with no change to any golden,
+conformance reference or fuzz corpus output. The colour-vision helper
+records the palettes' floors in DESIGN.md ("Measured floors"), and later
+colour tests compare with `cvdFloorDeltaE` and `seriesContrastFloor`.
+Left for later waves:
+
+* the series' channel fields (`size`, `open`/`close`, `box`, `x1`,
+  `total`) land with the waves that read them, and `scale.Log` behind
+  `axisScale` with W12;
+* **measured for W5**: the pair a pie's ring adds, slots 8 and 1, falls
+  to ΔE00 6.2 in Trace light under protanopia, below `cvdFloorDeltaE`, so
+  W5's slice-ring check (§6.1) starts from a known failure;
+* the two casts are checked, but instead of failing, the bar rounding
+  (`computeEdges`) and `writeBars` skip a series whose x is not
+  `Categories`, without an error (`TestBarOnNonCategoryX`). W3 (candles
+  on time or linear x) and W14 (bins) each give their mark its own
+  rounding and writer, or a validation error, so the silent skip never
+  ships (§10).
 
 ### 4.8 Validators (`checkSpec` and `hpcheck.py`, always together)
 
@@ -772,11 +859,11 @@ in the same commit, with matching cases in `spec/hpcheck/test_hpcheck.py`:
 
 ### 4.10 Python and Node
 
-Both renderers (`examples/python/render.py`, 405 lines;
-`examples/node/render.mjs`, 282 lines) draw only lines on time and bars on
-band, branch on one `band` flag at every stage, refuse mixed kinds, and
-draw no dots, `Floats` x, areas, rules or stacking (so the checker skips
-`scatter-xy` for them today: `HPREQUIRE` is
+Before W1, both renderers (`examples/python/render.py`, 405 lines;
+`examples/node/render.mjs`, 282 lines) drew only lines on time and bars on
+band, branched on one `band` flag at every stage, refused mixed kinds, and
+drew no dots, `Floats` x, areas, rules or stacking (so the checker skipped
+`scatter-xy` for them: `HPREQUIRE` was
 `line-time,empty,bars-band,escaping,collisions`).
 
 **W1 restructures each once**, in one PR for both, into a pipeline:
@@ -792,6 +879,29 @@ draw no dots, `Floats` x, areas, rules or stacking (so the checker skips
 W1 adds dots on linear x, so `scatter-xy` joins `HPREQUIRE` and closes the
 open item in DESIGN.md's roadmap. W1 runs in parallel with the first Go
 waves; it must land before the first port PR (W2's).
+
+**W1 status: done** (PR #14, 2026-11-30). Both renderers are the pipeline
+above, with the same stages and names, and their output for every
+fixture they drew before and every chart the example servers draw is
+unchanged, byte for byte. `scatter-xy` is in `HPREQUIRE`. They agree with
+Go on data (values beyond ±1e300 missing, a repeated category an error,
+every value at one x listed, an area's base ignored when stacking, the
+automatic linear x domain widened to whole ticks, `""` unnamed); the
+differences that remain where no fixture looks are listed in DESIGN.md's
+roadmap, and each later fixture that looks there removes one. Left for
+later waves:
+
+* Both fixture readers take four inputs that no fixture uses yet:
+  `type: "area"` with `base`, `type: "rule"` with `y` and `label`, a
+  chart's `stack`, and `x.domain`. Go's conformance runner reads
+  `x.domain` but not the other three, and the conformance README's
+  `input.json` table names none of them. The first fixture that uses one
+  adds its row to the README table and its field to Go's runner (the row
+  marked W1 below).
+* The tick count of the linear x widening differs (one tick per 70 px;
+  Go's own count is about one per 90 px), so the domains can differ at
+  some widths. A fixture with a linear x and an automatic domain must
+  either pin the domain or port Go's count.
 
 **From W5**, element charts go in a separate module beside each renderer
 (a dispatch at the top of `render()`), because they share no axes with
@@ -813,6 +923,7 @@ README; names in the fixtures' camelCase):
 
 | Wave | `marks[].type` | New fields |
 |---|---|---|
+| W1 (read, not yet in the README) | `area`, `rule` | area `base`; rule `y`, `label`; chart `stack`; `x.domain` (Go reads only `x.domain`); each lands in the README and Go's runner with the first fixture that uses it |
 | W2 | `waterfall` | `totals` (booleans, one per step) |
 | W3 | `box`, `candle` | box `samples` (arrays of numbers) or `stats` (`[low, q1, median, q3, high]` per category), `minMax`; candle `open`, `high`, `low`, `close` |
 | W4 | (`dot`) | `size` (numbers); chart `bubble.max`, `bubble.radius` |
@@ -854,6 +965,17 @@ class.
   `.hp-anim .hp-slice{transition:none}` (protects new stylesheets only).
   No global `.hp-labels` rule: servers write `pointer-events="none"` on
   `g.hp-labels` in mode `el` only (§4.1.2).
+* **The halo on an older stylesheet.** The client draws the halo with a
+  presentation fallback, and only the stylesheet's `.hp .hp-halo` rule
+  gives it the surface colour, so a W5 client on a 0.2.0 stylesheet
+  draws a white halo, wrong on a dark surface (G1 §2.10). Chrome resolves
+  `var()` in a presentation attribute (`stroke="var(--hp-surface)"`
+  computes to the surface colour), so W5 writes
+  `stroke="var(--hp-surface,#fff)"` if Firefox and WebKit do too, and
+  otherwise lists the white halo beside the "0.2.0 stylesheet" row of
+  §4.1.8 and in DESIGN.md. W5's halo test runs on the dark theme (or a
+  non-white surface): on the light theme it cannot tell the rule from the
+  `#fff` fallback.
 * Ranges (W7): `.hp-ranges{color:var(--hp-text)}` with `fill-opacity` per
   range count (bullet table in §7.1), darkest first; a 0.14 ceiling keeps
   a slot-1 bar at about 3.2:1 (light) and 3.4:1 (dark) against the darkest
@@ -923,30 +1045,47 @@ both themes and both modes:
 
 All in the core `client/hx-plot.js`. Neither companion changes in this
 plan (the tween has 10 bytes gzipped to spare; nothing here touches it).
-Every row is **estimated**; G1 measures the first three before W5.
+The W5 rows are **measured** by gate G1 (G1 §3): the prototype on the
+`spike/g1-el-hit` branch fences each item, and `client/g1-size.mjs` there
+minifies and gzips the core with each one removed, with `build.mjs`'s
+terser and gzip settings. The W9 and W10 rows stay **estimated**.
 
 | Change | Wave | min / gz | Basis |
 |---|---|---|---|
-| mode `el` base: parse, element hit, outline (path `d` or bbox), select by target group, view-transition keep | W5 | +650 / +280 | estimated: the minimal draft **reported** +778 / +336 for this plus the grid keys, from a prototype that is not in the repository |
-| W5 grafts: `pts` anchors and the anchor fallback, the halo (one more `own()` and a copied `d`; no slide or unpin entries, since an `el` chart never slides), ring as a path, touch tooltip at the anchor, pointer-placed mouse tooltip, click-target series and the slot rule for rows without a target, ArrowUp/ArrowDown, no `preventDefault` at clamped ends | W5 | +330 / +160 | estimated |
-| re-hit after `duration` | W5 | +50 / +25 | estimated (movable) |
+| mode `el` base: parse, element hit, outline (path `d` or grown bbox), select by target group, index keys, the `el` checks in `render` | W5 | +760 / +307 | measured (G1, every fenced item removed) |
+| W5 grafts: the anchor fallback, ring path and slot rule for rows without a target (+104 / +52); the halo (+119 / +31); ArrowUp/ArrowDown with ends not consumed (+89 / +36); the mouse tooltip by the pointer on both axes, touch at the anchor (+23 / +10); the view-transition keep (+7 / −1), which §4.1.3 drops | W5 | +342 / +128 | measured (G1); the sum of each item's marginal cost, and gzip deltas depend on the rest of the file, so they do not add exactly |
+| re-hit after `duration` | W5 | +72 / +23 | measured (G1; movable) |
+| **W5 as built in G1** | W5 | **+1,174 / +463** | measured: 19,492 / 8,260 |
 | `ky`, `rowKey` folding, `y` in the detail, `hp-y` parameter | W9 | +90 / +45 | estimated (inside live's unexecuted +649 / +254) |
 | grid keys: `cols`, edge stops and re-announce, Home/End per grid row, Ctrl+Home/End with the `ctrlKey` guard opened | W10 | +170 / +80 | estimated (movable) |
-| **total** | | **+1,290 / +590** | |
+| **total** | | **about +1,434 / +588** | |
 
 Against the core's 2,162 / 907 headroom (18,318 / 7,797 of 20,480 /
-8,704, measured), that leaves about 870 minified and 317 gzipped. Dropping
-`yband` (§2.2) and deferring `rs` (§5.4) is what makes it fit.
+8,704, measured), that leaves about 728 minified and 319 gzipped. Dropping
+`yband` (§2.2) and deferring `rs` (§5.4) is what makes it fit. The plan
+had estimated W5 at +1,030 / +465 and 8,262 gzipped; the measurement
+agrees within 2 bytes gzipped.
 
-**Expected after W5**: about 8,262 bytes gzipped (7,797 + 280 + 160 + 25).
+**Measured for W5** (G1): 8,260 bytes gzipped and 19,492 minified. The
+experimental title move-aside, +233 / +96, is not in that figure and not
+adopted (§4.5).
 
 **Gate**, set from what must still fit: after W5 the core must leave room
 for W9 and W10 (45 + 80) and a fix reserve of 150 bytes gzipped, so W5
-passes when the core measures at most **8,429** gzipped (8,704 − 275). If
-it measures more (or G1's prototype already shows it will), the movable
-parts, grid keys, Ctrl+Home/End, the edge re-announce and the re-hit after
-`duration`, move behind a core hook into an opt-in `hx-plot-shapes.js`
-with its own budget (`S('hit' | 'mark' | 'step')`, beside `B` and `T`).
+passes when the core measures at most **8,429** gzipped (8,704 − 275).
+**The gate stays at 8,429.** G1's prototype measures 8,260, which leaves
+169 bytes gzipped (and about 990 minified under 20,480) for what the
+production W5 adds beyond the prototype: the tooltip-trap rule and the
+transition re-hit of §4.1.3 (a few bytes each); robustness the spike
+skipped (a target inside a transformed group, since `getBBox` is local,
+and an anchor without finite coordinates). Handing the hit element to the
+outline (§4.1.3) saves bytes. If W5 still measures more than 8,429, the
+movable parts, grid keys, Ctrl+Home/End, the edge re-announce and the
+re-hit after `duration`, move behind a core hook into an opt-in
+`hx-plot-shapes.js` with its own budget (`S('hit' | 'mark' | 'step')`,
+beside `B` and `T`). The re-hit is only 23 bytes gzipped, so in practice
+the grid keys (W10) are the only part worth moving, and only if W10
+measures over.
 The core always keeps mode `el` hover, anchors, the outline **with its
 halo**, select and index-order keys: the halo is what gives the outline
 3:1 against the slot fills (the ink alone, `--hp-text` #efefef, measures
@@ -965,6 +1104,25 @@ transparent wedge, the clip edge, a touch tap-tap-select, a sideways scrub
 under implicit capture, a vertical scrub on a row-band chart that pans the
 page and hides cleanly, a swap under a resting pointer, a view-transition
 swap, a forced-colours case, and the outline's contrast against every slot.
+G1's `client/browser/g1-el-hit.browser.mjs` (on the spike branch) is the
+starting point, with what G1 learned (G1 §2.5 and the verifier's notes):
+
+* drive touch with CDP `Input.dispatchTouchEvent` under
+  `Emulation.setTouchEmulationEnabled`, which reaches the compositor (a
+  vertical drag scrolls the page); `Input.synthesizeScrollGesture` with
+  touch did not scroll in headless Chrome. Read `scrollY` about 400 ms
+  after the gesture ends;
+* trace the whole frame (CDP Tracing, `devtools.timeline`), not only the
+  script: paint, prepaint, layerize and commit about double it (§4.13);
+* read each chart's own focus outline and tooltip, not the document's
+  first;
+* test the halo on the dark theme (§4.11), the tooltip trap at 16 and
+  24 px a frame with a click after each, and a view transition over an
+  `hp-anim` chart (§4.1.3);
+* not covered by G1, still owed by W5: Firefox and WebKit, forced
+  colours, the outline's contrast against all 8 slots, the history-cache
+  save with the halo, targets inside transformed groups, and native
+  tooltips (manual, §4.5).
 
 ### 4.13 Errors, ignored fields, caps and costs
 
@@ -1012,8 +1170,23 @@ the result in DESIGN.md: `BenchmarkRenderPie8`, `Heatmap168` (7 × 24, the
 typical case) and `Heatmap2000` (the cap), `Treemap500`, `Radar6x3`,
 `Box` over 10⁵ samples, `Units1000`. Target: under 1 ms for the typical
 sizes, and a documented time and size at each cap; a cap that misses a
-reasonable figure is lowered before its wave lands. G1 runs its frame-time
-test at the heatmap cap.
+reasonable figure is lowered before its wave lands.
+
+**Hover at the caps (measured, G1 §2.8 with the verifier's
+corrections).** In Chrome 158, headless on Windows, a whole hover frame
+(script plus paint, prepaint, layerize and commit) costs about 1.4 to
+2.0 ms at the heatmap cap (2,000 cells in one group), about 0.7 ms at
+the treemap cap (500 leaves in 25 groups), and about 1.3 to 1.5 ms for
+today's mode `band` over 2,000 bars; about 6 to 8 ms under 4× CPU
+throttling. Mode `el` costs 1.1 to 1.4 times a band chart of the same
+count for the whole frame (the script alone is about 3.5 times, which
+the paint hides). Hit testing is linear in the targets under one parent.
+Script-only figures are bimodal across runs (render median 0.29 to
+0.6 ms at the heatmap cap, worst frame up to about 5 ms), so W5's frame
+test traces the whole frame. **The caps hold for hover**; the server's
+render time and output size at each cap remain W9's and W10's to
+measure. At the heatmap cap the cells' `<title>`s are 9% of the chart's
+bytes (60,900 of 679,424).
 
 ## 5. Cartesian charts
 
@@ -1552,7 +1725,9 @@ func Fold(x Categories, y []float64, keep int, other string) (Categories, []floa
   to each other (consecutive slots and the wrap pair, for 2 to 8 slices,
   both themes, both modes) and sets the slice cap to the largest count
   that passes (the accessibility review estimated the 7-slice wrap pair at
-  protan 1.4 in dark mode, so the cap is expected to fall). Pinned slots
+  protan 1.4 in dark mode, so the cap is expected to fall; W0's helper
+  measured the 8-slice wrap pair, slots 8 and 1, at ΔE00 6.2 in Trace
+  light under protanopia, below `cvdFloorDeltaE`, §4.7). Pinned slots
   (for live pies) can produce other adjacencies; the labels carry identity
   there, and the godoc says to pin in consecutive order.
 * **SVG**: one `g#{id}-s-{key(category)}.hp-series.hp-sN` per slice,
@@ -1574,7 +1749,9 @@ func Fold(x Categories, y []float64, keep int, other string) (Categories, []floa
   plot, with a 1 px `path.hp-leader` from the rim (R + 2) to the label.
   Never dropped.
 * **Rows**: `t` and `k` the category; one entry `[slot, Name, "$450K;
-  Share 45%"]`; anchors at mid-angle, mid-radius.
+  Share 45%"]`; anchors at mid-angle, mid-radius, except a 0% slice's,
+  which lies at its angle on the outer radius plus 8, off every target
+  (§4.1.1).
 * **Table**: Category | Spend | Share (part columns); the total in
   `<tfoot>`, not a body row.
 * **Legend**: one item per coloured slice (`LegendAuto` shows it for two
@@ -2304,7 +2481,7 @@ Replace the mode rule (each wave adds its marks; the final text):
 Field table, new and changed rows:
 
 > | `mode` | all | `"x"`, `"band"`, `"xy"`, `"el"` | …; `el`: the element under the pointer (§3.5.1) (W5) |
-> | `pts` | xy, el | array of `[x, y]` | …; in mode `el`, each row's **anchor**: where the keyboard and touch tooltips point and a near-miss pointer lands, inside `data-hp-plot`, SHOULD be the target's visual centre (W5) |
+> | `pts` | xy, el | array of `[x, y]` | …; in mode `el`, each row's **anchor**: where the keyboard and touch tooltips point and a near-miss pointer lands, inside `data-hp-plot` and the plot's clip, SHOULD be the target's visual centre, and for a row without a target SHOULD lie off every target (W5) |
 > | `cols` | el, optional | integer ≥ 1 | the rows form a grid of `cols` columns in row-major order (W10) |
 > | `ky` | ROW, el, optional | a **key**, not empty | the row's second key: the grid row of a cell, the group of a treemap leaf (W9) |
 > | `v` | ROW | as now | …; in mode `el` the name is what the value measures, and MAY be empty when `t` names the reading (W5) |
@@ -2351,7 +2528,8 @@ Rules, add (W10):
 >   as a decimal integer without sign or leading zeros. Each index appears
 >   on at most one element inside `g.hp-marks`, and a target MUST NOT
 >   contain another. A row MAY have no target (an item too small to
->   draw); its anchor still reaches it.
+>   draw); its anchor reaches it by pointer where the anchor lies off
+>   every target, and the keyboard and the table always reach it.
 > - A target MUST be hit-testable over its whole area: a target with
 >   `fill="none"`, or one a stylesheet may draw unfilled, MUST carry
 >   `pointer-events="all"`. A target that is not visibly drawn (a row
@@ -2510,14 +2688,18 @@ Add to **Hover** (W5):
 > viewBox units. The client outlines the active target with
 > `path.hp-focus` over `path.hp-halo`, copying the target's `d`, or its
 > bounding box for an element without `d`; a row without a target gets a
-> ring at its anchor. During a view transition the pointer keeps its row
-> by key; after a swap of an `hp-anim` chart the client hits again once
-> `duration` has passed.
+> ring at its anchor. During a CSS transition the outline shows the
+> target's final shape. After a swap the client hits again at the stored
+> pointer position, and after a swap of an `hp-anim` chart once more when
+> `duration` and one frame have passed.
 
 Add to **Tooltip** (W5):
 
 > In mode `el` a mouse or pen tooltip sits by the pointer; a touch or
-> keyboard one, and any under reduced motion, by the anchor.
+> keyboard one, and any under reduced motion, by the anchor. A pointer
+> that lands on the tooltip keeps its row only after it has rested on
+> that row for 400 ms, so a fast move across the tooltip does not hold a
+> row the pointer has left.
 
 Add to **Keyboard** (W5, W10):
 
@@ -2659,11 +2841,11 @@ both validators, the conformance README and the documents of §4.9 item 8.
 
 | Wave | Contents | Spec | Fixtures | Go | Client | Val+docs | Python | Node | Total |
 |---|---|---|---|---|---|---|---|---|---|
-| **W0** Go internals | kinds bitset, `markInfo`, `axisScale`, legend items, band highlight by mode, both checked casts, the colour-vision test helper (§4.7) | none | none; every golden, conformance reference and fuzz corpus byte-identical | 1.4 | | | | | 1.4 |
-| **W1** Python and Node pipelines | both renderers restructured (§4.10); dots on linear x, areas, rules, stacking; runs beside W2 to W4 | none | `scatter-xy` joins `HPREQUIRE` | | | | 2 | 2 | 4 |
-| **G1** element hit spike | rebuild minimal's prototype on a spike branch and commit it with its `npm run size` output; `client/browser/` tests of real `elementsFromPoint`: labels over targets, `fill="none" pointer-events="all"`, the clip, a sideways scrub under implicit touch capture and a vertical one that pans, a swap under a resting pointer, a view-transition swap, frame time at the heatmap cap, the cost of moving a title aside | none (not merged as spec) | none | | 1 | | | | 1 |
+| **W0** Go internals | **done** (PR #13): kinds bitset, `markInfo`, `axisScale`, legend items, band highlight by mode, both checked casts, the colour-vision test helper (§4.7) | none | none; every golden, conformance reference and fuzz corpus byte-identical | 1.4 | | | | | 1.4 |
+| **W1** Python and Node pipelines | **done** (PR #14, §4.10): both renderers restructured; dots on linear x, areas, rules, stacking | none | `scatter-xy` joins `HPREQUIRE` | | | | 2 | 2 | 4 |
+| **G1** element hit spike | **done** (PR #15, closed unmerged; [g1-findings.md](g1-findings.md)): minimal's prototype rebuilt on a spike branch and committed with its `npm run size` output; `client/browser/` tests of real `elementsFromPoint`: labels over targets, `fill="none" pointer-events="all"`, the clip, a sideways scrub under implicit touch capture and a vertical one that pans, a swap under a resting pointer, a view-transition swap, frame time at the heatmap cap, the cost of moving a title aside; all pass in Chrome, W5 measures 8,260 gz under the 8,429 gate | none (not merged as spec) | none | | 1 | | | | 1 |
 | **W2** parts + waterfall | §4.2 parts; part columns; `hp-up`/`hp-down`/`hp-total`; `-l-` ids | §1, §2.1, §3.5 parts, §3.7, §3.8 parts, §4.1 links, Appendix B join | `waterfall-band` | 1 | | 1 | 0.4 | 0.4 | 2.8 |
-| **W3** box + candle | `Box`, `BoxStats`, `Candle` (with OHLC below 5 px) | §3.5 mode rule (boxes, candles), §4.1 `-m-` | `box-band`, `candle-time` | 2 | | 0.4 | 2 | 2 | 6.4 |
+| **W3** box + candle | `Box`, `BoxStats`, `Candle` (with OHLC below 5 px); the bar rounding skips non-Categories x without an error (`TestBarOnNonCategoryX`), so this wave gives the candle its own rounding and writer, or a validation error | §3.5 mode rule (boxes, candles), §4.1 `-m-` | `box-band`, `candle-time` | 2 | | 0.4 | 2 | 2 | 6.4 |
 | **W4** bubble | `Dot.Size`, `BubbleScale`; no client change | §3.7 bubbles | `bubble-xy` | 1 | | 0.4 | 1 | 1 | 3.4 |
 | **W5** mode `el` + pie and donut | the element pipeline, `Pie`, `Fold`; mode `el` in the core (without `cols` and `ky`); text-width ports; the slice-ring colour check | §1, §1.1, §2.2 mode, §2.3, §3.2, §3.3, §3.5 `el`, §3.5.1, §3.7, §3.8 flat and `tfoot`, §4.1 `-e-` and series, §4.2, §4.3, §6.5, §6.6, §6.8.4, §6.8.8, §8, Appendix B row keys | `pie-el` | 2 | 1.4 | 1.4 | 1.4 | 1.4 | 7.6 |
 | **W6** horizontal + funnel | `Chart.Horizontal` (Bar, Box, Dot), row bands, `Funnel` | §3.5.1 row bands | `hbar-el`, `funnel-el` | 2.7 | | 0.4 | 1.4 | 1.4 | 5.9 |
@@ -2674,7 +2856,7 @@ both validators, the conformance README and the documents of §4.9 item 8.
 | **W11** dumbbell, slope, diverging | `Dumbbell`, `Line.EndLabels`, `Diverging` | §3.5 mode rule (dumbbells, diverging, lines on band), §4.1 `-d-` | `dumbbell-band`, `slope-band`, `diverging-band` | 2.4 | | 0.4 | 2.4 | 2.4 | 7.6 |
 | **W12** log scale | `scale.Log`, `Axis.Log`, `log` kinds | §2.2 y kinds, §3.2, §4.2 grammar | `log-y`, `log-x` | 1.5 | | 0.4 | 1 | 1 | 3.9 |
 | **W13** annotations | `RuleX`, `SpanX`, `SpanY`, `g.hp-annot` | §3.3 order and transforms, §4.1 `-a-` | `annotations-time` | 0.7 | | 0.8 | 0.4 | 0.4 | 2.3 |
-| **W14** bins | `Bins`, `BinEdges`, `BinCounts`; bar ids by row key | §4.1 bars, §4.2 bars on time and linear, §5.2, §5.3 | `bins-linear`, `bins-time` | 1 | | 0.4 | 0.7 | 0.7 | 2.8 |
+| **W14** bins | `Bins`, `BinEdges`, `BinCounts`; bar ids by row key; the bar rounding skips non-Categories x without an error (`TestBarOnNonCategoryX`), so this wave gives bins their own rounding and writer, or a validation error | §4.1 bars, §4.2 bars on time and linear, §5.2, §5.3 | `bins-linear`, `bins-time` | 1 | | 0.4 | 0.7 | 0.7 | 2.8 |
 | **W15** small multiples | `Align`, `Share`, `Axis.Categories`, `Chart.MinMargins`; the recipe | none | `multiples` (`panels` input, `same` assertion) | 1 | | 0.4 | 0.4 | 0.4 | 2.2 |
 | **total** | | | | **23.5** | **3.2** | **8.4** | **18.2** | **18.2** | **71.5** |
 
@@ -2703,7 +2885,7 @@ Why this order:
 * Cartesian marks next (W2 to W4): they use existing modes, need no
   client change, and prove the parts convention and the validators'
   column mapping on the simplest charts.
-* Mode `el` (W5) waits for gate G1; it carries the largest client and
+* Mode `el` (W5) waited for gate G1, which passed; it carries the largest client and
   spec change, so it lands with one chart only. Horizontal charts (W6)
   follow, because the funnel, bullet, dumbbell and diverging bars want
   them.
@@ -2724,21 +2906,32 @@ Shift+Arrow between small-multiple panels; an angle-tween companion.
 
 ## 11. Open questions for the maintainer
 
-1. **Scope and priority.** The relayed request did not list log scale,
+**Decided on 2026-11-29** (a maintainer comment on PR #9): the direction
+is approved, with W0, W1 and G1 first and then wave by wave. Items 2, 3,
+4, 5, 7 and 8 below are answered there, each as the plan proposed, and
+each carries its answer. Item 1 is recorded as confirmed by the
+2026-11-30 revision (§14), whose merge confirms it. The others stay open
+until the wave that needs them.
+
+1. **Confirmed with the 2026-11-30 revision**: the widened scope and the
+   order. **Scope and priority.** The relayed request did not list log scale,
    annotations, bins, horizontal bars or small multiples; the brief
    described them as approved, which nothing in the repository records.
    Confirm the widened scope, and the order that builds the requested
    charts first (W2 to W11)?
-2. **The mode name `el`.** It is permanent wire vocabulary. Alternatives:
+2. **Decided: `el`.** **The mode name `el`.** It is permanent wire vocabulary. Alternatives:
    `item` (reads better in prose), `shape` (wrong for row bands).
-3. **Core placement and the gate.** Every figure is estimated: about
-   8,262 bytes gzipped after W5 and 8,387 after W10, leaving about 317 of
-   8,704. Keep everything in the core with the W5 gate (8,429, with the
-   halo never movable), or decide now to ship `hx-plot-shapes.js` with the
-   grid keys and the re-hit?
-4. **Pies and gauges snap** on live updates in this plan; arc animation is
+3. **Decided: the core, with the measured gate at W5** (over 8,429 bytes
+   gzipped, the grid features move to an opt-in `hx-plot-shapes.js`).
+   G1 has since measured W5 at 8,260 (§4.12). **Core placement and the
+   gate.** Every figure was estimated: about 8,262 bytes gzipped after W5
+   and 8,387 after W10, leaving about 317 of 8,704. Keep everything in the
+   core with the W5 gate (8,429, with the halo never movable), or decide
+   now to ship `hx-plot-shapes.js` with the grid keys and the re-hit?
+4. **Decided: they snap.** **Pies and gauges snap** on live updates in this plan; arc animation is
    later work. Acceptable for the first release?
-5. **Pie series model.** One series group per slice keeps §3.3's MUSTs,
+5. **Decided: the standard model; pie select = the slice** (`hp-series`
+   is the slice's category). **Pie series model.** One series group per slice keeps §3.3's MUSTs,
    with a new definition of series, but a pie's select sends `hp-series`
    = the slice's category, not the pie's name. The alternative (one
    group, slices coloured individually) relaxes a MUST. Keep the standard
@@ -2746,11 +2939,14 @@ Shift+Arrow between small-multiple panels; an angle-tween companion.
 6. **Pie slice cap.** It is set by measuring every adjacency the ring can
    produce (§6.1), and is expected to fall below 8. Acceptable, with
    `Fold` as the remedy?
-7. **Direction without hue.** Candles and waterfall steps are hollow when
+7. **Decided: no red and green candles** (hollow up, filled down, OHLC
+   ticks when narrow). **Direction without hue.** Candles and waterfall steps are hollow when
    up and filled when down, in one slot, with OHLC bars when narrow and no
    red and green option (pages may restyle `.hp-up` and `.hp-down`).
    Acceptable?
-8. **Data values never cause an error** (§4.13): impossible values are
+8. **Decided: agreed**, data never errors (undrawable values become
+   missing values and are counted in the description). **Data values
+   never cause an error** (§4.13): impossible values are
    missing and counted in the description, including log values at or
    below zero, so live data cannot turn into 500s. Agree?
 9. **Bin keys at interval centres.** They keep spec §4.2's "a key lands
@@ -2785,11 +2981,14 @@ Shift+Arrow between small-multiple panels; an angle-tween companion.
 
 ## 12. Risks
 
-1. **Real hit testing is untested, and the prototype is gone.** No draft's
-   code is in the repository. G1 rebuilds and measures it, and its browser
-   tests must pass in Chrome before W5; Firefox and WebKit stay
-   unverified, as they are for the slide today.
-2. **Budget.** Every new client figure is estimated. The W5 gate and the
+1. **Real hit testing is verified in Chrome only.** G1 rebuilt the
+   prototype and its 20 browser tests pass in Chrome 158, headless, on
+   Windows (§4.1, [g1-findings.md](g1-findings.md)). Firefox and WebKit
+   stay unverified, as they are for the slide today, and so do forced
+   colours, targets inside transformed groups and the native tooltip's
+   appearance (§4.12).
+2. **Budget.** W5's client figure is measured (8,260 bytes gzipped, 169
+   under the gate); W9's and W10's are estimated. The W5 gate and the
    companion fallback for the movable parts bound the risk; the halo stays
    in the core whatever happens; the tween companion is not touched.
 3. **Spec 1 rests on two clarifying sentences** (§2.2: unknown modes and y
@@ -2995,3 +3194,49 @@ this is what it changed. "Applied" means as the reviewer proposed;
   W0; `Bins` may share with `Line`, `Area` and `Dot`).
 * impl-21, the commit note in §11: applied (removed; it belongs in the PR
   description).
+
+## 14. After W0, W1 and G1
+
+The revision of 2026-11-30 folds in the maintainer's decisions, gate G1's
+measurements and what W0 and W1 left for later waves. G1's record is
+[g1-findings.md](g1-findings.md); where its verifier's notes correct its
+text (frame times were script only, the ranges were wider, some claims
+were inferred), the plan uses the corrected figures. What changed:
+
+* **Status**: accepted with ADR 0007; §11 marks items 2 to 5, 7 and 8 as
+  decided in the maintainer's PR #9 comment, and item 1 (the widened
+  scope) as confirmed by this revision; §10 marks W0, W1 and G1 done.
+* **Picks for the maintainer to confirm.** G1 offered options; this
+  revision picks one in each case: the 400 ms rule against the tooltip
+  trap (§4.1.3, and the proposed §6.5 text) rather than a tooltip at the
+  anchor horizontally; anchoring target-less rows off every target (a 0%
+  slice at the outer radius plus 8) rather than leaving them to the
+  keyboard and table; and `stroke="var(--hp-surface,#fff)"` for the halo
+  if Firefox and WebKit resolve it (§4.11).
+* **§4.1.1**: anchors lie inside the plot's clip, and a row without a
+  target is anchored off every target where it can be (a 0% slice at its
+  angle on the outer radius plus 8, also in §6.1), else reached by the
+  keyboard and the table only (G1 §2.4).
+* **§4.1.2**: the target rule confirmed as written (G1 §2.2, §2.3).
+* **§4.1.3** and the proposed §6.5 text: the outline shows a target's
+  final shape during a transition; the re-hit runs at `duration` plus one
+  frame; the view-transition key keep is dropped, pending W5's combined
+  test; the pointer-placed tooltip honours "pointer on the tooltip" only
+  after 400 ms on the row, which fixes the trap G1 found (G1 §2.11); the
+  hit element is handed to the outline. The scrub and the pan are
+  confirmed (G1 §2.5–§2.8).
+* **§4.5**: titles are not moved aside (G1 §2.9); a manual native-tooltip
+  check and the `graphics-symbol` question join W5.
+* **§4.7 and §6.1**: W0's status, including the measured pie wrap pair
+  (slots 8 and 1, ΔE00 6.2 in Trace light under protanopia) and the bar
+  rounding's silent skip that W3 and W14 must replace (also in §10).
+* **§4.10**: W1's status; the fixture inputs the examples read that the
+  conformance README does not name yet (area `base`, rule `y` and
+  `label`, `stack`, `x.domain`), as a W1 row of the vocabulary table.
+* **§4.11**: the halo on a 0.2.0 stylesheet, and a dark-theme halo test.
+* **§4.12**: the W5 rows measured (+1,174 / +463, 8,260 gzipped, 169
+  under the gate, which stays at 8,429); the total about +1,434 / +588,
+  leaving about 319 gzipped of 8,704; G1's lessons for W5's browser tests.
+* **§4.13**: hover cost at the caps, as whole frames (about 1.4 to
+  2.0 ms at the heatmap cap): the caps hold for hover.
+* **§12**: risks 1 and 2 restated from measurements.
