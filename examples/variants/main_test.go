@@ -504,8 +504,16 @@ func TestMatrix(t *testing.T) {
 					t.Errorf("%s %v: %s has no card %s", p.Slug, m, p.Slug, c.ID)
 				}
 			case p.gap(m) != "":
-				if state != "gap" || !strings.Contains(cell, html.EscapeString(p.gap(m))) {
-					t.Errorf("%s %v: cell %s %q, want the gap's reason", p.Slug, m, state, cell)
+				// The cell gives the first sentence and links to the
+				// page, which gives the whole reason.
+				short := lead(p.gap(m))
+				if state != "gap" || !strings.Contains(cell, `href="`+p.Slug+`#gaps"`) ||
+					!strings.Contains(cell, ">"+html.EscapeString(short)+"<") || len(short) > 80 {
+					t.Errorf("%s %v: cell %s %q, want a link to #gaps with %q, at most 80 bytes", p.Slug, m, state, cell, short)
+				}
+				page := get(t, h, "/"+p.Slug, nil).Body.String()
+				if !strings.Contains(page, `id="gaps"`) || !strings.Contains(page, html.EscapeString(p.gap(m))) {
+					t.Errorf("%s %v: the page does not give the whole reason under #gaps", p.Slug, m)
 				}
 			default:
 				t.Errorf("%s %v: neither a card nor a gap; build should have refused it", p.Slug, m)

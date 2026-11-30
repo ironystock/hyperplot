@@ -124,7 +124,8 @@ type matrixRow struct {
 }
 
 // matrixCell is a check mark linking to the first card that shows the
-// mode, or a gap with its reason (build refuses a page with neither).
+// mode, or a gap with its reason's first sentence, linking to the page's
+// list of gaps (build refuses a page with neither).
 type matrixCell struct {
 	Column, State string // State: "yes" or "gap"
 	Href, Card    string
@@ -186,7 +187,10 @@ func (v view) index() pageView {
 	for _, p := range v.site.pages {
 		row := matrixRow{Title: p.Title, Href: v.href(p.Slug, v.theme)}
 		for _, m := range modes {
-			cell := matrixCell{Column: modeNames[m].column, State: "gap", Reason: p.gap(m)}
+			cell := matrixCell{
+				Column: modeNames[m].column, State: "gap",
+				Reason: lead(p.gap(m)), Href: row.Href + "#gaps",
+			}
 			if c := p.first(m); c != nil {
 				cell.State, cell.Card, cell.Href = "yes", c.Title, row.Href+"#ex-"+c.ID
 			}
@@ -444,6 +448,15 @@ func zoomStatus(z Zoom, chart *plot.Chart, body template.HTML) string {
 		return "Zoomed to " + shown + "."
 	}
 	return "The whole range, " + shown + ". Drag across the chart to zoom in."
+}
+
+// lead is a gap reason's first sentence, which the matrix shows; the
+// page's "Not on this page" section shows all of it.
+func lead(reason string) string {
+	if i := strings.Index(reason, ". "); i >= 0 {
+		return reason[:i+1]
+	}
+	return reason
 }
 
 // last formats the last finite value, or "–" when there is none.

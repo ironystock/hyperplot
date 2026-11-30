@@ -110,11 +110,13 @@ type Section struct {
 }
 
 // Gap is a mode that no card of a page shows, and why: the matrix shows
-// the reason in that cell.
+// the reason's first sentence in that cell, linked to the page, which
+// shows all of it.
 type Gap struct {
 	// Mode is the mode the page lacks.
 	Mode Mode
-	// Reason says why, citing spec/spec.md where the spec decides it.
+	// Reason says why, citing spec/spec.md where the spec decides it. Its
+	// first sentence ("No brush: bars sit on a band axis.") stands alone.
 	Reason string
 }
 

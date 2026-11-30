@@ -80,7 +80,7 @@
         <tr><th scope="row"><a href="{{.Href}}">{{.Title}}</a></th>
           {{- range .Cells}}
           {{- if eq .State "yes"}}<td class="yes"><a href="{{.Href}}"><span aria-hidden="true">✓</span><span class="sr-only">{{$type}}, {{.Column}}: {{.Card}}</span></a></td>
-          {{- else}}<td class="gap"><span aria-hidden="true">–</span> <span class="reason">{{.Reason}}</span></td>
+          {{- else}}<td class="gap"><span aria-hidden="true">–</span> <a class="reason" href="{{.Href}}">{{.Reason}}</a></td>
           {{- end}}
           {{- end}}
         </tr>
