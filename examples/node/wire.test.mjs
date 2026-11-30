@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { html, raw } from './page.mjs'
 import { fixture } from './testing.mjs'
 import {
-  bareTag, brushNumbers, brushTimes, fnv1a, keys, number, parseNumber, parseTimeValue, readBrush, readSelect,
+  bareTag, brushNumbers, brushTimes, fnv1a, joinParts, keys, number, parseNumber, parseTimeValue, readBrush, readSelect,
   readSize, sseMessage, timeValue, tipsJson, xmlAttr, xmlText,
 } from './wire.mjs'
 
@@ -43,6 +43,15 @@ test('escaping: text, attributes and the hover JSON (spec §3.5, §3.6)', () => 
   const json = tipsJson({ t: '</metadata><b>&', u: String.fromCharCode(0xd800) })
   assert.ok(!/[<>&]/.test(json))
   assert.deepEqual(JSON.parse(json), { t: '</metadata><b>&', u: String.fromCharCode(0xfffd) })
+})
+
+test('joinParts writes a value with parts, as Appendix B join_parts does (spec §3.5)', () => {
+  assert.equal(joinParts([['Change', '+12'], ['Total', '140']]), 'Change +12; Total 140')
+  assert.equal(joinParts([['', '58'], ['Change', null]]), '58')
+  assert.equal(joinParts([['Change', null], ['Total', null]]), '–')
+  assert.equal(joinParts([['Change', null], ['Total', '110']]), 'Total 110')
+  assert.equal(joinParts([['Change', ''], ['Total', '1']]), 'Change ; Total 1') // an empty part is a part
+  assert.equal(joinParts([]), '–')
 })
 
 test('sseMessage splits at every line break (spec §4.5)', () => {

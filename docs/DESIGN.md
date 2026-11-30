@@ -1946,7 +1946,7 @@ Python.
   `make conformance` (in `make test`, `make check` and a CI job) runs the
   checker on what those tests never read: the files the Python and Node
   fixture renderers write (`hpcheck fixtures --out DIR --require
-  line-time,empty,bars-band,escaping,collisions,scatter-xy`), the
+  line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band`), the
   gallery's and the variants' `-out` exports (`hpcheck file`, every chart
   kind against the universal rules), and the dashboard, variants, Python
   and Node servers through their configs (`spec/hpcheck/targets/` and
@@ -2314,8 +2314,9 @@ open" below.
    `checks.json` and the universal checks of `checkSpec` on any renderer's
    output, and checks a running server over HTTP. Both examples' fixture
    output passes every fixture: `line-time`, `empty`, `bars-band`,
-   `escaping`, `collisions` and `scatter-xy` (required since the
-   pipelines, wave W1 of ADR 0007's plan, drew dots on a linear axis), and
+   `escaping`, `collisions`, `scatter-xy` (required since the
+   pipelines, wave W1 of ADR 0007's plan, drew dots on a linear axis) and
+   `waterfall-band` (W2), and
    both servers, like the dashboard, pass the server checks (`make
    conformance`, also a CI job that has not run on GitHub yet). ADR 0005's
    confirmation names this item.
@@ -2401,7 +2402,8 @@ open" below.
   Appendix B's `join_parts`); the classes `hp-up`, `hp-down`, `hp-total`
   and `hp-link`; connector ids `{id}-l-{xKey}` (spec.md §4.1); and the
   `waterfall-band` fixture. All additive, so the spec stays version 1.
-  Python and Node draw it in the wave's second pull request.
+  The Python and Node examples draw it too (`waterfall-band` is in
+  `HPREQUIRE`), without value labels.
   Decided with the maintainer (2026-11-30): a part written as `"–"` is
   rejected, but an en dash inside a real value (`"Change –5"`, a minus
   written as a dash) passes, in both checkers (`TestCheckersAgree`); a
@@ -2574,7 +2576,13 @@ open" below.
   area with no run of two points, where Go and Python write one with no
   outline;
   and Node places dot labels so they do not overlap, where Python puts
-  each to the right of its point.
+  each to the right of its point. Waterfalls (W2): the examples write
+  U+2212 only in waterfall values, titles and descriptions ("-" elsewhere,
+  so a waterfall below zero mixes the two), draw no value labels (Go's
+  need text widths, which W5 ports), and size the bars by their own bar
+  rules (Python at most 28 px where Go caps at 24; Node uncapped); Python
+  formats with 2 decimals and Node with 1, so they disagree on values
+  such as −0.25.
 - The Node example's zoom URL (`HX-Push-Url: /?from=…&to=…`) drops the
   `theme` parameter, so reloading a zoomed page returns to the system
   theme.

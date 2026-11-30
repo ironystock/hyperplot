@@ -97,8 +97,8 @@ from npm or loads it from a CDN.
 | [server.mjs](server.mjs) | the `node:http` server: routes, polling tags, the stream, gesture parameters, flags |
 | [page.mjs](page.mjs) | the page and its fragments, written with an `html` tagged template that escapes everything it interpolates |
 | [charts.mjs](charts.mjs) | the four charts as data for a time window, and the bounds on zooms and selects |
-| [render.mjs](render.mjs) | one frame of a chart as SVG, and its table: lines, areas, bars, dots and rules on a time, linear or band x axis, grouped or stacked. It is a pipeline of seven stages, numbered and named as in the [Python example's](../python/render.py) (in camel case): (1) x mappers (time, linear, band), (2) y mappers (linear), (3) the mark list with one drawer per kind of mark, (4) the mode chooser and one tips writer per mode, (5) the table writers (flat and point), (6) the key-set helper and (7) stacking |
-| [wire.mjs](wire.mjs) | a port of the spec's [Appendix B](../../spec/spec.md#appendix-b-an-exchange-and-helpers-in-python) helpers (`number`, `timeValue`, `parseTimeValue`, `xmlText`, `tipsJson`, `sseMessage`, …), the [FNV-1a keys](../../spec/spec.md#appendix-a-fnv-1a-keys), and readers for the `hp-*` parameters |
+| [render.mjs](render.mjs) | one frame of a chart as SVG, and its table: lines, areas, bars, dots and rules on a time, linear or band x axis, grouped or stacked, and waterfalls (a running total as floating bars, whose values have parts: `Change +30; Total 130`). It is a pipeline of seven stages, numbered and named as in the [Python example's](../python/render.py) (in camel case): (1) x mappers (time, linear, band), (2) y mappers (linear), (3) the mark list with one drawer per kind of mark, (4) the mode chooser and one tips writer per mode, (5) the table writers (flat, with a column per part for a waterfall, and point), (6) the key-set helper and (7) stacking |
+| [wire.mjs](wire.mjs) | a port of the spec's [Appendix B](../../spec/spec.md#appendix-b-an-exchange-and-helpers-in-python) helpers (`number`, `timeValue`, `parseTimeValue`, `xmlText`, `tipsJson`, `joinParts`, `sseMessage`, …), the [FNV-1a keys](../../spec/spec.md#appendix-a-fnv-1a-keys), and readers for the `hp-*` parameters |
 | [data.mjs](data.mjs) | stand-in data: each value a pure function of its series and time bucket |
 
 There is no JSON API: every response is HTML, and htmx swaps it in. The
@@ -146,12 +146,15 @@ cd examples/node && node --test
 `wire.test.mjs` checks the helpers against the spec's examples and every
 server case of [`params.json`](../../spec/conformance/params.json).
 `render.test.mjs` renders every fixture (`line-time`, `empty`,
-`bars-band`, `escaping`, `collisions`, `scatter-xy` and `slide`) and runs
+`bars-band`, `escaping`, `collisions`, `scatter-xy`, `slide` and
+`waterfall-band`) and runs
 their `checks.json` assertions, `should` ones included, with a small XML
 parser and selector matcher in `testing.mjs` (Node has no XML parser built
 in). It also tests each stage of the pipeline: every drawer, the mode
 chooser, and stacking (bars by category with positive and negative stacks
-apart, areas on earlier areas by x).
+apart, areas on earlier areas by x), and a waterfall's edge cases: a
+skipped step, an opening balance, a pure subtotal, part cells that join
+back to each value, and "No data" when every value is missing.
 `server.test.mjs` starts the server on a free port with a clock the tests
 control, and checks the page's CSP, that every chart in every response
 parses, the `304`s, zoom, drill-down, the stream, `hp-w`, and that no
@@ -165,7 +168,7 @@ the server (`--spawn` starts it on a free port and stops it afterwards):
 ```sh
 out=$(mktemp -d)
 node examples/node/render-fixtures.mjs "$out"
-python3 spec/hpcheck/hpcheck.py fixtures --out "$out" --require line-time,empty,bars-band,escaping,collisions,scatter-xy
+python3 spec/hpcheck/hpcheck.py fixtures --out "$out" --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band
 python3 spec/hpcheck/hpcheck.py server http://127.0.0.1:8080 --config examples/node/hpcheck.json \
     --spawn "node examples/node/server.mjs --addr 127.0.0.1:{port}"
 ```

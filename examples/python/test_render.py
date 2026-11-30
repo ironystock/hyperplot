@@ -1,6 +1,7 @@
 """Tests of render.py against the conformance fixtures in
 spec/conformance/, and of its pipeline stages on charts no fixture has
-(areas, rules, stacking, mixed marks, every x kind). This is not the
+(areas, rules, stacking, mixed marks, every x kind, waterfall edge cases).
+This is not the
 checker (spec/hpcheck runs every assertion of every checks.json); it
 checks the spec rules this renderer could get wrong, reading the expected
 values from each fixture's checks.json where it can, and runs the
@@ -18,8 +19,8 @@ import xml.etree.ElementTree as ET
 from datetime import timedelta
 
 from hp_wire import parse_time_value
-from render import (Chart, Mark, Rule, choose_mode, keys, mark_list, render, stack, x_band, x_linear,
-                    x_time)
+from render import (MINUS, Chart, Mark, Rule, choose_mode, keys, mark_list, render, stack, x_band,
+                    x_linear, x_time)
 from render_fixtures import FIXTURES, HERE, chart_from_input
 
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'spec', 'hpcheck'))
@@ -27,7 +28,7 @@ import hpcheck  # noqa: E402  (the language-neutral checker, standard library on
 
 SVG = '{http://www.w3.org/2000/svg}'
 NUMBER = r'-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?'  # spec §1.1
-SUPPORTED = ['line-time', 'bars-band', 'empty', 'escaping', 'collisions', 'scatter-xy']
+SUPPORTED = ['line-time', 'bars-band', 'empty', 'escaping', 'collisions', 'scatter-xy', 'waterfall-band']
 T0 = parse_time_value('2026-03-03T14:00:00Z')
 
 
@@ -127,7 +128,7 @@ class Fixtures(unittest.TestCase):
     def test_table_matches_the_payload(self):
         """One row per payload row, in order, with the row's key as its id
         (spec §3.8, §4.1), and the en dash written for screen readers."""
-        for name in ('line-time', 'bars-band', 'escaping', 'collisions'):
+        for name in ('line-time', 'bars-band', 'escaping', 'collisions', 'waterfall-band'):
             with self.subTest(fixture=name):
                 _, _, root, table = self.render(name)
                 rows = tips(root)['rows']
@@ -226,13 +227,26 @@ class Renderer(unittest.TestCase):
                Chart('t', 'x', [Mark('dot', 'a', [1], [1])], x_domain=(t[0], t[0] + timedelta(1))),
                Chart('u', 'x', [Mark('line', 'a', t, [1]), 'not a mark']),
                Chart('v', 'x', [Mark('bar', 'a', ['A', 'A', 'B'], [1, 2, 3])]),  # as Go and Node
-               Chart('w', 'x', [Mark('bar', 'a', ['A', None, 'B', 'A'], [1, None, 2, None])], stack=True)]
+               Chart('w', 'x', [Mark('bar', 'a', ['A', None, 'B', 'A'], [1, None, 2, None])], stack=True),
+               Chart('wa', 'x', [Mark('waterfall', 'a', ['A', 'B'], [1, 2], totals=[True])]),
+               Chart('wb', 'x', [Mark('waterfall', 'a', ['A'], [1]), Mark('waterfall', 'b', ['B'], [1])]),
+               Chart('wc', 'x', [Mark('line', 'l', ['A'], [1]), Mark('waterfall', 'a', ['A'], [1])]),
+               Chart('wd', 'x', [Mark('waterfall', 'a', t, [1])]),
+               Chart('we', 'x', [Mark('waterfall', 'a', ['A', 'B', 'A'], [1, 2, 3])])]
         for c in bad:
             with self.subTest(chart=c.id):
                 with self.assertRaises(ValueError):
                     render(c)
         with self.assertRaisesRegex(ValueError, r"mark 0 \(bar 'a'\): category 'A' appears more than once"):
-            render(bad[-2])
+            render(bad[-7])
+        with self.assertRaisesRegex(ValueError, r"mark 0 \(waterfall 'a'\): 1 totals but 2 y values"):
+            render(bad[-5])
+        with self.assertRaisesRegex(ValueError, r"mark 1 \(waterfall 'b'\): a chart holds at most one waterfall"):
+            render(bad[-4])
+        with self.assertRaisesRegex(ValueError, r"mark 1 \(waterfall 'a'\) cannot share a chart with mark 0 \(line 'l'\)"):
+            render(bad[-3])
+        with self.assertRaisesRegex(ValueError, r"mark 0 \(waterfall 'a'\): category 'A' appears more than once"):
+            render(bad[-1])
 
     def test_data_never_raises(self):
         """Values beyond ±1e300 are missing, as in Go and Node, so spans and
@@ -297,6 +311,19 @@ def corpus() -> dict[str, Chart]:
         'no-points': Chart('np', 'Nothing yet', [Mark('line', 'a', [], []), Mark('dot', 'b', [], [])]),
         'dots-band': Chart('db', 'Dots on bands', [Mark('dot', 'a', ['x', 'y', 'x'], [1, 2, 3], labels=['', 'l', '']),
                                                    Mark('dot', 'b', ['z', 'y'], [None, 4])]),
+        # Waterfalls: a skipped step between two drawn ones, an opening
+        # balance and a total with a value mid-run, a pure subtotal, a
+        # running total below zero with a unit and a rule, a total past
+        # 1e300, and every step missing.
+        'wf-skip': Chart('ws', 'Skip', [Mark('waterfall', 'flow', ['a', 'b', 'c', 'd'], [10, None, float('nan'), -4])]),
+        'wf-totals': Chart('wt', 'Totals', [Mark('waterfall', 'cash', ['open', 'in', 'adj', 'sub', 'out'],
+                                                 [100, 30, 5, None, 0], totals=[True, False, True, True, False])]),
+        'wf-negative': Chart('wn', 'Below zero', [Mark('waterfall', 'p&l', ['q1', 'q2', 'q3', 'end'], [-20, 5.5, -10, None],
+                                                       totals=[False, False, False, True]), Rule(-10, 'floor')],
+                             unit=' k'),
+        'wf-huge': Chart('wh', 'Huge', [Mark('waterfall', 'h', ['a', 'b', 'c'], [1e300, 1e300, -1])]),
+        'wf-missing': Chart('wm', 'Missing', [Mark('waterfall', 'none', ['a', 'b'], [None, None], totals=[True, True])]),
+        'wf-empty': Chart('we', 'No steps', [Mark('waterfall', None, [], [])]),
     }
 
 
@@ -326,7 +353,7 @@ class Stages(unittest.TestCase):
         """The mode rule of spec §3.5."""
         for kinds, want in [(set(), 'x'), ({'line'}, 'x'), ({'area'}, 'x'), ({'dot'}, 'xy'),
                             ({'line', 'dot'}, 'x'), ({'area', 'dot'}, 'x'), ({'bar'}, 'band'),
-                            ({'bar', 'line', 'dot', 'area'}, 'band')]:
+                            ({'bar', 'line', 'dot', 'area'}, 'band'), ({'waterfall'}, 'band')]:
             with self.subTest(kinds=sorted(kinds)):
                 self.assertEqual(choose_mode(kinds), want)
 
@@ -605,6 +632,130 @@ class Drawers(unittest.TestCase):
         flat = ET.fromstring(render(corpus()['scatter-flat'])[0])
         _, d0, d1 = flat.get('data-hp-x').split()
         self.assertTrue(float(d0) < 7 < float(d1))  # a degenerate domain is widened (§4.2)
+
+
+def cells(table: str) -> list[list[str]]:
+    """Each body row's cells after its heading, the missing form as None."""
+    out = []
+    for tr in ET.fromstring(table).iter('tr'):
+        if tr.get('id'):
+            out.append([None if td.find('span') is not None else td.text for td in tr.iter('td')])
+    return out
+
+
+class Waterfall(unittest.TestCase):
+    """The waterfall's running total, step classes, links, parts and edge
+    cases (the corpus' wf-* charts, which test_spec_checks also runs through
+    the checker's join rule)."""
+
+    def test_running_totals(self):
+        """An opening balance, a total with a value mid-run (added first),
+        a pure subtotal (no value) and a zero change; a total step spans
+        from zero."""
+        marks = corpus()['wf-totals'].marks
+        series = mark_list(marks, x_band(list(marks[0].xs)))
+        stack(series, False)
+        self.assertEqual([(p.lo, p.hi, p.total) for p in series[0].points],
+                         [(0, 100, 100), (100, 130, 130), (0, 135, 135), (0, 135, 135), (135, 135, 135)])
+
+    def test_classes_values_and_titles(self):
+        """Totals are hp-total, a zero change is hp-up (hollow); a total
+        step has no change part, so its Change cell is missing."""
+        svg, table = render(corpus()['wf-totals'])
+        root = ET.fromstring(svg)
+        bars = [el for el in root.iter() if 'hp-bar' in (el.get('class') or '').split()]
+        self.assertEqual([b.get('class') for b in bars],
+                         ['hp-bar hp-total', 'hp-bar hp-up', 'hp-bar hp-total', 'hp-bar hp-total', 'hp-bar hp-up'])
+        self.assertEqual([b.find(SVG + 'title').text for b in bars],
+                         ['cash · open: Total 100', 'cash · in: Change +30; Total 130', 'cash · adj: Total 135',
+                          'cash · sub: Total 135', 'cash · out: Change 0; Total 135'])
+        self.assertEqual([e[2] for r in tips(root)['rows'] for e in r['v']],
+                         ['Total 100', 'Change +30; Total 130', 'Total 135', 'Total 135', 'Change 0; Total 135'])
+        self.assertIn('<th scope="col">Step</th><th scope="col" data-hp-part="Change">Change</th>'
+                      '<th scope="col" data-hp-part="Total">Total</th>', table)
+        self.assertEqual(cells(table), [[None, '100'], ['+30', '130'], [None, '135'], [None, '135'], ['0', '135']])
+        self.assertIn('Running total from 100 to 135; changes from 0 to +30.', svg)
+
+    def test_hollow_inset(self):
+        """An increase is inset by half its 1.5 px stroke, so its outer box
+        is a filled bar's; a zero change is inset only horizontally."""
+        root = ET.fromstring(render(corpus()['wf-totals'])[0])
+        k = dict(zip(['open', 'in', 'adj', 'sub', 'out'], keys(['open', 'in', 'adj', 'sub', 'out'])))
+        sk = keys(['cash'])[0]
+        fx, _, _, fr = bar_box(by_id(root, f'wt-b-{sk}-{k["open"]}'))
+        ux, ub, ut, ur = bar_box(by_id(root, f'wt-b-{sk}-{k["in"]}'))
+        self.assertAlmostEqual(ur - ux, fr - fx - 1.5, places=1)
+        self.assertAlmostEqual(ub, py(root, 100) - 0.75, places=1)
+        self.assertAlmostEqual(ut, py(root, 130) + 0.75, places=1)
+        zx, zb, zt, zr = bar_box(by_id(root, f'wt-b-{sk}-{k["out"]}'))
+        self.assertEqual((zr - zx, zb), (ur - ux, zt))
+        self.assertEqual(by_id(root, f'wt-b-{sk}-{k["in"]}').get('fill'), 'none')
+
+    def test_skipped_steps(self):
+        """Missing and NaN steps draw nothing and carry the total over: the
+        one link is keyed by the left drawn step and spans them; their rows
+        stay, with the missing value and both part cells missing."""
+        svg, table = render(corpus()['wf-skip'])
+        root = ET.fromstring(svg)
+        ka, kd = x_band(['a', 'b', 'c', 'd']).cat_keys['a'], x_band(['d']).cat_keys['d']
+        sk = keys(['flow'])[0]
+        links = [el for el in root.iter() if el.get('class') == 'hp-link']
+        self.assertEqual([el.get('id') for el in links], [f'ws-l-{ka}'])
+        a, d = bar_box(by_id(root, f'ws-b-{sk}-{ka}')), bar_box(by_id(root, f'ws-b-{sk}-{kd}'))
+        m = re.fullmatch(r'M([^,]+),([^H]+)H(.+)', links[0].get('d'))
+        x0, y, x1 = map(float, m.groups())
+        self.assertEqual((x0, x1), (a[3] + 0.75, d[0]))  # a is hollow: its outer edge
+        self.assertAlmostEqual(y, py(root, 10), places=1)
+        self.assertEqual(by_id(root, f'ws-b-{sk}-{kd}').get('class'), 'hp-bar hp-down')
+        self.assertEqual([r['v'][0][2] for r in tips(root)['rows']],
+                         ['Change +10; Total 10', chr(0x2013), chr(0x2013), f'Change {MINUS}4; Total 6'])
+        self.assertEqual(cells(table), [['+10', '10'], [None, None], [None, None], [f'{MINUS}4', '6']])
+        self.assertEqual(len([el for el in root.iter() if 'hp-bar' in (el.get('class') or '')]), 2)
+
+    def test_below_zero(self):
+        """A running total below zero, with a unit: the minus sign is
+        U+2212, zero stays in the y domain, and a rule joins the chart."""
+        svg, table = render(corpus()['wf-negative'])
+        root = ET.fromstring(svg)
+        _, y0, y1 = root.get('data-hp-y').split()
+        self.assertTrue(float(y0) <= -24.5 and float(y1) >= 0)
+        self.assertEqual([r['v'][0][2] for r in tips(root)['rows']],
+                         [f'Change {MINUS}20 k; Total {MINUS}20 k', f'Change +5.5 k; Total {MINUS}14.5 k',
+                          f'Change {MINUS}10 k; Total {MINUS}24.5 k', f'Total {MINUS}24.5 k'])
+        self.assertEqual(root.find(SVG + 'desc').text,
+                         f'Waterfall chart of p&l over 4 steps, from q1 to end. Running total from {MINUS}24.5 to '
+                         f'{MINUS}14.5 k; changes from {MINUS}20 to +5.5 k. Y axis {y0} to {y1} k.')
+        self.assertEqual(len([el for el in root.iter() if el.get('class') == 'hp-rule']), 1)
+        self.assertEqual(len([el for el in root.iter() if el.get('class') == 'hp-link']), 3)
+
+    def test_total_past_the_limit(self):
+        """A step whose total would pass 1e300 is skipped, and the total
+        before it carries over."""
+        root = ET.fromstring(render(corpus()['wf-huge'])[0])
+        self.assertEqual([r['v'][0][2] for r in tips(root)['rows']],
+                         ['Change +1e+300; Total 1e+300', chr(0x2013), f'Change {MINUS}1; Total 1e+300'])
+
+    def test_all_missing_says_no_data(self):
+        """Every step missing (totals included: a subtotal of no data is
+        not data), or no steps: no bars or links, "No data" in the plot and
+        the description, and every row and cell missing."""
+        for name, desc, rows in [('wf-missing', 'Waterfall chart of none over 2 steps, from a to b. No data.', 2),
+                                 ('wf-empty', 'Waterfall chart of Series 1. No data.', 0)]:
+            with self.subTest(chart=name):
+                svg, table = render(corpus()[name])
+                root = ET.fromstring(svg)
+                self.assertEqual(root.find(SVG + 'desc').text, desc)
+                self.assertIn('>No data</text>', svg)
+                self.assertNotIn('hp-bar', svg)
+                self.assertNotIn('hp-link', svg)
+                t = tips(root)
+                self.assertEqual((t['mode'], len(t['rows'])), ('band', rows))
+                self.assertEqual(cells(table), [[None, None]] * rows)
+
+    def test_one_step(self):
+        svg, _ = render(Chart('w1', 'One', [Mark('waterfall', 'only', ['x'], [3])]))
+        self.assertIn('Waterfall chart of only over 1 step, x. Running total 3; change +3. ', svg)
+        self.assertNotIn('hp-link', svg)
 
 
 if __name__ == '__main__':

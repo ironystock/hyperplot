@@ -5,13 +5,13 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { chartFromInput, supported } from './render-fixtures.mjs'
-import { chooseMode, render, stack } from './render.mjs'
+import { chooseMode, render, stack, waterfallEdges } from './render.mjs'
 import { elements, fixture, fixtureProblems, parseXml, select, text } from './testing.mjs'
 
 const NUMBER = /^-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$/
 
-// Every fixture of spec 1: the six this example must pass, and slide.
-for (const name of ['line-time', 'empty', 'bars-band', 'escaping', 'collisions', 'scatter-xy', 'slide']) {
+// Every fixture of spec 1: the seven this example must pass, and slide.
+for (const name of ['line-time', 'empty', 'bars-band', 'escaping', 'collisions', 'scatter-xy', 'slide', 'waterfall-band']) {
   test(`fixture ${name}: every server assertion passes, should included`, () => {
     const input = JSON.parse(fixture(`${name}/input.json`))
     const docs = {}
@@ -444,4 +444,142 @@ test('values never cause an error; structure does', () => {
   assert.throws(bad([{ type: 'dot', x: { floats: [1, 2] }, y: [1] }]), /2 x values but 1/)
   assert.throws(bad([{ type: 'pie', x: { floats: [1] }, y: [1] }]), /unknown type/)
   assert.throws(bad(Array.from({ length: 9 }, (_, j) => ({ type: 'dot', name: `${j}`, x: { floats: [1] }, y: [1] }))), /at most 8/)
+})
+
+// ---- Waterfalls: running totals, step classes, links and parts ----------------
+
+// joinedCells joins each table row's part cells under their data-hp-part
+// labels, as spec/hpcheck does (§3.8): missing parts left out, all missing
+// giving "–". It never splits a value.
+function joinedCells(table) {
+  const labels = select(table, 'thead th[data-hp-part]').map((th) => th.attrs['data-hp-part'])
+  return select(table, 'tbody > tr').map((tr) => {
+    const cells = select(tr, 'td')
+    assert.equal(cells.length, labels.length)
+    const parts = cells.map((td, j) => (select(td, 'span.hp-sr').length ? null : `${labels[j]} ${text(td)}`)).filter(Boolean)
+    return parts.length ? parts.join('; ') : '–'
+  })
+}
+
+test('waterfallEdges: running totals, an opening balance, a pure subtotal and skipped steps', () => {
+  const s = { ys: [100, 30, null, -20, null, 1e301, 5], totals: [true, false, false, false, true, false, false] }
+  waterfallEdges(s)
+  const show = (a) => a.map((v) => (Number.isNaN(v) ? null : v))
+  // Opening: a total with a valid y is an opening balance, from zero.
+  // The null change (step 2) and the change beyond 1e300 (step 5) are
+  // skipped, and the total carries over; step 4 is a pure subtotal.
+  assert.deepEqual(show(s.total), [100, 130, null, 110, 110, null, 115])
+  assert.deepEqual(show(s.lo), [0, 100, null, 130, 0, null, 110])
+  assert.deepEqual(show(s.hi), [100, 130, null, 110, 110, null, 115])
+  // An opening balance after earlier steps adds to the running total.
+  const t = { ys: [10, 5], totals: [false, true] }
+  waterfallEdges(t)
+  assert.deepEqual([t.lo, t.hi, t.total], [[0, 0], [10, 15], [10, 15]])
+  // Without totals every step is a change; stack() runs the same edges.
+  const u = { type: 'waterfall', xs: ['a', 'b'], ys: [3, -4] }
+  stack([u], true)
+  assert.deepEqual([u.lo, u.hi, u.total], [[0, 3], [3, -1], [3, -1]])
+})
+
+test('waterfall drawer: classes, links across a skipped step, parts in tips, titles and table', () => {
+  const chart = {
+    id: 'cash', title: 'Cash flow', width: 480, height: 240, y: { unit: ' k' },
+    marks: [
+      { type: 'waterfall', name: 'Cash', x: { categories: ['Open', 'Sales', 'Fees', 'Costs', 'Flat', 'Sub', 'Refund', 'Close'] },
+        y: [100, 30, null, -150, 0, null, 5.5, null], totals: [true, false, false, false, false, true, false, true] },
+      { type: 'rule', y: 50, label: 'floor' },
+    ],
+  }
+  const f = frame(chart)
+  assert.deepEqual(specProblems(f), [])
+  assert.equal(chooseMode([{ type: 'waterfall' }]), 'band')
+  assert.equal(f.tips.mode, 'band')
+  assert.equal(f.root.attrs['data-hp-x'], 'band')
+  assert.equal(select(f.root, 'g.hp-series').length, 1)
+  assert.equal(select(f.root, 'g.hp-legend').length, 0) // one series: no legend
+  const k = fnv('Cash')
+  const bar = (c) => select(f.root, `path.hp-bar#cash-b-${k}-${fnv(c)}`)[0]
+  assert.equal(select(f.root, 'path.hp-bar').length, 7) // Fees is skipped
+  assert.equal(bar('Fees'), undefined)
+  const cls = (c) => bar(c).attrs.class
+  assert.deepEqual(['Open', 'Sales', 'Costs', 'Flat', 'Sub', 'Refund', 'Close'].map(cls),
+    ['hp-bar hp-total', 'hp-bar hp-up', 'hp-bar hp-down', 'hp-bar hp-up', 'hp-bar hp-total', 'hp-bar hp-up', 'hp-bar hp-total'])
+  // An increase is hollow and inset by half its stroke; the others are filled.
+  assert.deepEqual([bar('Sales').attrs.fill, bar('Sales').attrs.stroke, bar('Sales').attrs['stroke-width']], ['none', 'currentColor', '1.5'])
+  assert.equal(bar('Costs').attrs.fill, 'currentColor')
+  const box = (c) => /^M([-\d.]+),([-\d.]+)V([-\d.]+)H([-\d.]+)V([-\d.]+)Z$/.exec(bar(c).attrs.d).slice(1).map(Number)
+  const [ox0, , , ox1] = box('Open')
+  const [ux0, , , ux1] = box('Sales')
+  assert.ok(Math.abs(ox1 - ox0 - (ux1 - ux0) - 1.5) < 0.021, 'hollow inset')
+  // A total spans zero to the running total; a change the totals around it.
+  assert.deepEqual([box('Sub')[1], box('Sub')[2]], [-20, 0].map((v) => Math.round(f.yOf(v) * 100) / 100)) // below zero
+  assert.deepEqual([box('Costs')[2], box('Costs')[1]], [130, -20].map((v) => Math.round(f.yOf(v) * 100) / 100))
+  // One link between each two drawn neighbours, keyed by the left one, at
+  // its running total; Sales' link spans the skipped Fees to Costs.
+  const links = select(f.root, 'g.hp-series > path.hp-link')
+  assert.deepEqual(links.map((l) => l.attrs.id), ['Open', 'Sales', 'Costs', 'Flat', 'Sub', 'Refund'].map((c) => `cash-l-${fnv(c)}`))
+  const sales = /^M([-\d.]+),([-\d.]+)H([-\d.]+)$/.exec(links[1].attrs.d).slice(1).map(Number)
+  assert.ok(Math.abs(sales[0] - (ux1 + 0.75)) < 0.011)
+  assert.equal(sales[1], Math.round(f.yOf(130) * 100) / 100)
+  assert.equal(sales[2], box('Costs')[0])
+  // Values with parts: the change signed, U+2212 for the minus, the unit
+  // on each part; a total step has no change, a skipped step is "–".
+  const values = f.tips.rows.map((r) => r.v[0][2])
+  assert.deepEqual(values, ['Total 100 k', 'Change +30 k; Total 130 k', '–', 'Change −150 k; Total −20 k',
+    'Change 0 k; Total −20 k', 'Total −20 k', 'Change +5.5 k; Total −14.5 k', 'Total −14.5 k'])
+  assert.equal(text(select(bar('Costs'), 'title')[0]), 'Cash · Costs: Change −150 k; Total −20 k')
+  // The table: Step | Change | Total, whose cells join back to each value.
+  assert.deepEqual(select(f.table, 'thead th').map((th) => [text(th), th.attrs['data-hp-part'] ?? null]),
+    [['Step', null], ['Change', 'Change'], ['Total', 'Total']])
+  assert.deepEqual(joinedCells(f.table), values)
+  assert.equal(select(f.table, `tr#cash-r-${fnv('Fees')} > td > span.hp-sr`).length, 2)
+  assert.equal(text(select(f.root, 'desc')[0]),
+    'Waterfall chart of Cash over 8 steps, from Open to Close. Running total from −20 to 130 k; changes from −150 to +30 k. ' +
+    `Y axis ${f.y0} to ${f.y1} k.`)
+  assert.equal(select(f.root, 'line.hp-rule').length, 1) // a rule may join a waterfall
+})
+
+test('waterfall: one step, only totals, a custom format and x.label', () => {
+  const one = frame({ id: 'w1', title: 'One', width: 240, height: 160, marks: [{ type: 'waterfall', name: 'A', x: { categories: ['Q1'] }, y: [-5] }] })
+  assert.deepEqual(specProblems(one), [])
+  assert.equal(select(one.root, 'path.hp-link').length, 0)
+  assert.equal(select(one.root, 'path.hp-bar.hp-down').length, 1)
+  assert.equal(text(select(one.root, 'desc')[0]), `Waterfall chart of A over 1 step, Q1. Running total −5; change −5. Y axis ${one.y0} to ${one.y1}.`)
+  const totals = frame({
+    id: 'w2', title: 'Totals', width: 240, height: 160, x: { label: 'Quarter' }, y: { format: (v) => `${v}!` },
+    marks: [{ type: 'waterfall', name: 'B', x: { categories: ['a', 'b'] }, y: [-3, 7], totals: [true, true] }],
+  })
+  assert.deepEqual(specProblems(totals), [])
+  assert.deepEqual(totals.tips.rows.map((r) => r.v[0][2]), ['Total -3!', 'Total 4!']) // a custom format is used as is
+  assert.deepEqual(joinedCells(totals.table), ['Total -3!', 'Total 4!'])
+  assert.equal(text(select(totals.table, 'thead th')[0]), 'Quarter')
+  assert.match(text(select(totals.root, 'desc')[0]), /^Waterfall chart of B over 2 steps, from a to b\. Running total from −3 to 4\. Y axis/)
+})
+
+test('waterfall: all missing gives "No data"', () => {
+  const f = frame({ id: 'w0', title: 'None', width: 240, height: 160,
+    marks: [{ type: 'waterfall', name: 'C', x: { categories: ['a', 'b', 'c'] }, y: [null, NaN, 1e301], totals: [true, false, true] }] }) // a subtotal of no data is not data
+  assert.deepEqual(specProblems(f), [])
+  assert.equal(select(f.root, 'path.hp-bar').length + select(f.root, 'path.hp-link').length, 0)
+  assert.equal(select(f.root, 'text.hp-empty').length, 1)
+  assert.deepEqual(f.tips.rows.map((r) => [r.k, r.v[0][2]]), [['a', '–'], ['b', '–'], ['c', '–']])
+  assert.deepEqual(joinedCells(f.table), ['–', '–', '–'])
+  assert.equal(select(f.table, 'td > span.hp-sr').length, 6)
+  assert.equal(text(select(f.root, 'desc')[0]), 'Waterfall chart of C over 3 steps, from a to c. No data.')
+  // No steps at all is a band chart with no rows.
+  const empty = frame({ id: 'w-', title: 'Empty', width: 240, height: 160, marks: [{ type: 'waterfall', name: 'D', x: { categories: [] }, y: [] }] })
+  assert.deepEqual([empty.tips.mode, empty.tips.rows.length, empty.root.attrs['data-hp-x']], ['band', 0, 'band'])
+  assert.equal(text(select(empty.root, 'desc')[0]), 'Waterfall chart of D. No data.')
+})
+
+test('waterfall: structure errors, as in Go', () => {
+  const bad = (marks) => () => render({ id: 'x', title: '', marks })
+  const wf = (over) => ({ type: 'waterfall', name: 'W', x: { categories: ['a', 'b'] }, y: [1, 2], ...over })
+  assert.throws(bad([wf({ x: { times: [1, 2] } })]), /\(waterfall\) needs x categories/)
+  assert.throws(bad([wf({ x: { categories: ['a', 'a'] } })]), /\(waterfall\) lists a category twice/)
+  assert.throws(bad([wf({ totals: [true] })]), /has 1 totals but 2 y values/)
+  assert.throws(bad([wf(), wf({ name: 'V' })]), /mark 1 \(waterfall\): a chart holds at most one waterfall/)
+  assert.throws(bad([{ type: 'bar', name: 'b', x: { categories: ['a'] }, y: [1] }, wf()]), /mark 1 \(waterfall\) cannot share a chart with mark 0 \(bar\)/)
+  assert.throws(bad([wf(), { type: 'line', name: 'l', x: { categories: ['a'] }, y: [1] }]), /mark 1 \(line\) cannot share a chart with mark 0 \(waterfall\)/)
+  assert.doesNotThrow(bad([{ type: 'rule', y: 1 }, wf(), { type: 'rule', y: 2 }]))
 })
