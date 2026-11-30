@@ -101,7 +101,12 @@ func (p *plan) barGeometry(gi, n int) (offset, thick float64) {
 
 func (p *plan) writeBars(w *svg.Writer, s *series, gi, n int) {
 	offset, thick := p.barGeometry(gi, n)
-	cats := s.x.(Categories)
+	// Checked: bars are placed by category band. A bar-like mark on time
+	// or numeric x draws nothing here until it has a writer of its own.
+	cats, ok := s.x.(Categories)
+	if !ok {
+		return
+	}
 	for i, cat := range cats {
 		if math.IsNaN(s.pyHi[i]) {
 			continue

@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ironystock/hyperplot/internal/svg"
 )
 
 func TestFormatValue(t *testing.T) {
@@ -303,6 +305,33 @@ func TestBaseline(t *testing.T) {
 	p, _ = newPlan(c)
 	if got := p.baselineY(); got != crisp(p.b) {
 		t.Errorf("line chart baseline %v, want plot bottom %v", got, crisp(p.b))
+	}
+}
+
+// TestBarOnNonCategoryX makes a bar series on Floats x, which the API
+// cannot (Bar.X is Categories, and an empty one is an error), and checks
+// that the checked casts in computeEdges and writeBars skip it instead of
+// panicking: no rounded ends, no bars. A bar-like mark on time or numeric
+// x (W3 candles, W14 bins) needs its own rounding and writer, or a
+// validation error, so that this silent skip never ships.
+func TestBarOnNonCategoryX(t *testing.T) {
+	for _, stack := range []bool{false, true} {
+		c := &Chart{Stack: stack, Marks: []Mark{Dot{X: Floats{1, 2}, Y: []float64{3, -4}}}}
+		p, err := newPlan(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := p.series[0]
+		s.kind = kindBar
+		p.computeEdges()
+		if len(s.round) != 2 || s.round[0] || s.round[1] {
+			t.Errorf("stack %v: round %v, want two square ends", stack, s.round)
+		}
+		var w svg.Writer
+		p.writeBars(&w, s, 0, 1)
+		if w.Len() != 0 {
+			t.Errorf("stack %v: writeBars wrote %q", stack, w.String())
+		}
 	}
 }
 

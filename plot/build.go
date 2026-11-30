@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -41,8 +42,7 @@ type plan struct {
 	series []*series
 	rules  []RuleY
 	xk     xKind
-
-	hasLine, hasArea, hasBar, hasDot bool
+	kinds  kindSet // the kinds of the series; see has
 
 	// Categories of a band x axis, in order of first appearance.
 	cats   []string
@@ -63,9 +63,14 @@ type plan struct {
 
 	// Scales and ticks.
 	x      xScale
-	y      scale.Linear
+	y      axisScale
 	yTicks []tickLabel
 	xTicks []tickLabel
+
+	// yLin and xLin hold the linear scales p.y and p.x.lin point at, so
+	// that storing them in the interface allocates nothing beyond the
+	// plan itself.
+	yLin, xLin linearAxis
 
 	// Layout: content box (inside the standalone margin) and plot box.
 	cl, cr, ct, cb float64
@@ -87,7 +92,7 @@ type plan struct {
 // xScale is the chart's x scale, of whichever kind the data needs.
 type xScale struct {
 	kind xKind
-	lin  scale.Linear
+	lin  axisScale // linear x, and a chart without x values; nil otherwise
 	tim  scale.Time
 	band scale.Band
 	// ms is the drawn time domain in epoch milliseconds, as data-hp-x
@@ -258,46 +263,107 @@ func markDesc(i int, kind string, name string) string {
 	return fmt.Sprintf("mark %d (%s %q)", i, kind, name)
 }
 
+// markView is a mark as the renderer sees it: a data mark's series, or
+// (when s is nil) an annotation's rule.
+type markView struct {
+	kind string  // the mark's type name, as errors and defaultIDKey write it
+	s    *series // a data mark's series, with its name and x as the mark has them
+	rule RuleY
+}
+
+// name returns the mark's Name as the caller set it, or "" for a rule.
+func (v markView) name() string {
+	if v.s == nil {
+		return ""
+	}
+	return v.s.name
+}
+
+// markTypes lists every kind of mark once, with how to view it. A pointer
+// to a mark is viewed as the mark it points to (see viewAs), so the
+// pointer forms need no entries of their own. A new mark is added here,
+// and nowhere else in the dispatch from Mark to series.
+var markTypes = []func(Mark) (markView, bool){
+	viewAs(func(m Line) markView {
+		return markView{s: &series{kind: kindLine, name: m.Name, x: m.X, y: m.Y, curve: m.Curve, slot: m.Slot, points: m.Points}}
+	}),
+	viewAs(func(m Area) markView {
+		return markView{s: &series{kind: kindArea, name: m.Name, x: m.X, y: m.Y, curve: m.Curve, slot: m.Slot, base: m.Base}}
+	}),
+	viewAs(func(m Bar) markView {
+		return markView{s: &series{kind: kindBar, name: m.Name, x: m.X, y: m.Y, slot: m.Slot}}
+	}),
+	viewAs(func(m Dot) markView {
+		return markView{s: &series{kind: kindDot, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, labels: m.Labels}}
+	}),
+	viewAs(func(m RuleY) markView { return markView{kind: "RuleY", rule: m} }),
+}
+
+// viewAs returns the markTypes entry of mark type T: it views a T, or a
+// non-nil *T, with view, and reports false for anything else.
+func viewAs[T Mark, P interface {
+	*T
+	Mark
+}](view func(T) markView,
+) func(Mark) (markView, bool) {
+	return func(m Mark) (markView, bool) {
+		var v T
+		switch m := m.(type) {
+		case P:
+			if m == nil {
+				return markView{}, false
+			}
+			v = *m
+		case T:
+			v = m
+		default:
+			return markView{}, false
+		}
+		mv := view(v)
+		if mv.s != nil {
+			mv.kind = mv.s.kind.String()
+		}
+		return mv, true
+	}
+}
+
+// markInfo returns the view of m: its kind, and its series (whose name and
+// x are the mark's own, not yet validated) or rule. It reports false for
+// a nil mark or a nil pointer to one, and for a type with no markTypes
+// entry (a caller's struct embedding a mark, or a new mark type nobody
+// added there).
+func markInfo(m Mark) (markView, bool) {
+	for _, view := range markTypes {
+		if v, ok := view(m); ok {
+			return v, true
+		}
+	}
+	return markView{}, false
+}
+
+// isNilMark reports whether m is nil or a nil pointer.
+func isNilMark(m Mark) bool {
+	if m == nil {
+		return true
+	}
+	v := reflect.ValueOf(m)
+	return v.Kind() == reflect.Pointer && v.IsNil()
+}
+
 func (p *plan) buildSeries() error {
 	var firstX int // mark index that set p.xk
 	for i, m := range p.c.Marks {
-		var s *series
-		switch m := m.(type) {
-		case Line:
-			s = &series{kind: kindLine, name: m.Name, x: m.X, y: m.Y, curve: m.Curve, slot: m.Slot, points: m.Points}
-		case *Line:
-			if m != nil {
-				s = &series{kind: kindLine, name: m.Name, x: m.X, y: m.Y, curve: m.Curve, slot: m.Slot, points: m.Points}
+		v, ok := markInfo(m)
+		if !ok {
+			if isNilMark(m) {
+				return fmt.Errorf("hyperplot: mark %d is nil", i)
 			}
-		case Area:
-			s = &series{kind: kindArea, name: m.Name, x: m.X, y: m.Y, curve: m.Curve, slot: m.Slot, base: m.Base}
-		case *Area:
-			if m != nil {
-				s = &series{kind: kindArea, name: m.Name, x: m.X, y: m.Y, curve: m.Curve, slot: m.Slot, base: m.Base}
-			}
-		case Bar:
-			s = &series{kind: kindBar, name: m.Name, x: m.X, y: m.Y, slot: m.Slot}
-		case *Bar:
-			if m != nil {
-				s = &series{kind: kindBar, name: m.Name, x: m.X, y: m.Y, slot: m.Slot}
-			}
-		case Dot:
-			s = &series{kind: kindDot, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, labels: m.Labels}
-		case *Dot:
-			if m != nil {
-				s = &series{kind: kindDot, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, labels: m.Labels}
-			}
-		case RuleY:
-			p.rules = append(p.rules, m)
-			continue
-		case *RuleY:
-			if m != nil {
-				p.rules = append(p.rules, *m)
-				continue
-			}
+			return fmt.Errorf("hyperplot: mark %d has unknown mark type %T", i, m)
 		}
+		s := v.s
 		if s == nil {
-			return fmt.Errorf("hyperplot: mark %d is nil", i)
+			p.rules = append(p.rules, v.rule)
+			continue
 		}
 		s.mark, s.index = i, len(p.series)
 		// Like categories, a name is keyed by the text the client sees
@@ -314,22 +380,13 @@ func (p *plan) buildSeries() error {
 			if p.xk == xNone {
 				p.xk, firstX = s.x.kind(), i
 			} else if k := s.x.kind(); k != p.xk {
-				first := p.c.Marks[firstX]
+				first, _ := markInfo(p.c.Marks[firstX])
 				return fmt.Errorf("hyperplot: %s has %s x values but %s has %s; all marks in a chart must use one kind",
-					markDesc(i, s.kind.String(), s.name), k, markDesc(firstX, kindOf(first), nameOf(first)), p.xk)
+					markDesc(i, s.kind.String(), s.name), k, markDesc(firstX, first.kind, first.name()), p.xk)
 			}
 		}
 		p.series = append(p.series, s)
-		switch s.kind {
-		case kindLine:
-			p.hasLine = true
-		case kindArea:
-			p.hasArea = true
-		case kindBar:
-			p.hasBar = true
-		case kindDot:
-			p.hasDot = true
-		}
+		p.kinds = p.kinds.with(s.kind)
 	}
 	if n := len(p.series); n > maxSeries {
 		return fmt.Errorf("%w (the chart has %d)", ErrTooManySeries, n)
@@ -362,42 +419,6 @@ func (p *plan) buildSeries() error {
 		}
 	}
 	return nil
-}
-
-func kindOf(m Mark) string {
-	switch m.(type) {
-	case Line, *Line:
-		return "Line"
-	case Area, *Area:
-		return "Area"
-	case Bar, *Bar:
-		return "Bar"
-	case Dot, *Dot:
-		return "Dot"
-	}
-	return "RuleY"
-}
-
-func nameOf(m Mark) string {
-	switch m := m.(type) {
-	case Line:
-		return m.Name
-	case *Line:
-		return m.Name
-	case Area:
-		return m.Name
-	case *Area:
-		return m.Name
-	case Bar:
-		return m.Name
-	case *Bar:
-		return m.Name
-	case Dot:
-		return m.Name
-	case *Dot:
-		return m.Name
-	}
-	return ""
 }
 
 func (p *plan) checkSeries(s *series) error {
@@ -638,8 +659,14 @@ func (p *plan) computeEdges() {
 		if s.kind != kindBar {
 			continue
 		}
-		cats := s.x.(Categories)
 		s.round = make([]bool, len(s.y))
+		// Checked: only bars over categories stack and round by category.
+		// A bar-like mark on time or numeric x would not, and keeps square
+		// ends until it has a rule of its own.
+		cats, ok := s.x.(Categories)
+		if !ok {
+			continue
+		}
 		for i, c := range cats {
 			if math.IsNaN(s.hi[i]) {
 				continue
@@ -704,7 +731,7 @@ func (p *plan) yDomain() (lo, hi float64, fixed bool) {
 	if lo > hi { // no data
 		lo, hi = 0, 1
 	}
-	if p.hasBar || p.hasArea || p.c.Y.Zero {
+	if p.has(kindBar, kindArea) || p.c.Y.Zero {
 		lo, hi = math.Min(lo, 0), math.Max(hi, 0)
 		if lo == 0 && hi == 0 {
 			return 0, 1, false // all zeros: keep the baseline at the bottom

@@ -129,11 +129,44 @@ budget").
 
 - Package `plot` (the reference server, `plot/`): complete. `chart.go` (API), `build.go`
   (validation, slots, keys, stacking, extents), `layout.go`, `legend.go`,
-  `axes.go`, `curve.go`, `marks_render.go`, `labels.go`, `hover.go` +
+  `axes.go`, `axisscale.go`, `curve.go`, `marks_render.go`, `labels.go`, `hover.go` +
   `tipsjson.go`, `desc.go`, `format.go`, `theme.go`, `table.go`,
   `sparkline.go`, `render.go`. Covered by 15 golden files (plus 6 standalone
   previews), unit and robustness tests, the well-formedness fuzz test,
   `Example*` functions and benchmarks (see "Testing standards").
+  - **Internals that new marks build on** (wave W0 of ADR 0007's plan,
+    `docs/design/new-marks.md` §4.7 in PR #9; no output changed). A mark
+    is viewed through one table, `markTypes` in `build.go`, with one entry
+    per mark type: `markInfo(m)` returns its kind name (which the default
+    id is hashed from, see `defaultIDKey`) and its series (with the name
+    and x the caller set) or its rule, and `viewAs` handles the pointer
+    forms, so a new mark is added in one place. A nil mark or nil pointer
+    is "mark N is nil", and a type with no entry (a caller's struct that
+    embeds a mark, or a new mark nobody listed) is "mark N has unknown
+    mark type T". The kinds of a chart's series are a bitset,
+    `p.kinds`, read through `p.has(kind…)` by the hover mode (`tipMode`),
+    the chart type in the description, the baseline (`baselineY`) and
+    `yDomain`'s zero rule. `rect.hp-band-hl` is written in hover mode
+    `band` (spec.md §3.5), not "when the chart has bars"; today these are
+    the same charts.
+  - The y scale and a linear x scale are an `axisScale` (`axisscale.go`:
+    `Map`, `Invert`, `Ticks`, `Domain`, `Kind`), so another scale kind (a
+    log scale) can take an axis without changing what draws it; `Kind`
+    is the word `data-hp-x` and `data-hp-y` write. `linearAxis` wraps
+    `scale.Linear`, which cannot implement the interface itself because
+    its `Domain` is a field. Time and band x axes keep `scale.Time` and
+    `scale.Band` in `xScale`.
+  - The legend lays out and writes `legendEntry` values (a color slot or
+    a key class, the full label, and a key shape: swatch, line or dot)
+    rather than series, so legends of other things (pie slices, ramp
+    steps) can reuse it; `seriesLegend` makes the entries of a chart's
+    series. The two casts of a bar's x to `Categories` (rounding in
+    `computeEdges`, and `writeBars`) are checked, so a bar-like mark on a
+    time or numeric axis is skipped there instead of panicking. The
+    internal `series` has no fields yet for the channels later marks
+    need (size, open and close, box statistics, bin edges, totals):
+    fields nothing reads fail `unused` in `make lint`, so each wave adds
+    the ones it reads.
 - `scale/`: done and tested. `Linear` (Map/Invert/Ticks/TickStep/Nice), `Ticks`,
   `TickStep`, `Time` (Map/Invert/Ticks/TickFormat/TickFormatFor/Format/Formatter/FormatterFor,
   US calendar: Sunday weeks, 12-hour clock), `Band` (Map/MapIndex/Index/Bandwidth/Step), `FormatNumber`,
@@ -409,7 +442,7 @@ the Go renderer's exact output, which meets Level 3.
   <g class="hp-legend" aria-hidden="true">…</g>               (when shown)
   <text class="hp-axis-label hp-ylabel" …>…</text>           (Y.Label)
   <g class="hp-grid" aria-hidden="true"><line …/>…</g>
-  <rect class="hp-band-hl" visibility="hidden" …/>            (charts with bars: hover band highlight)
+  <rect class="hp-band-hl" visibility="hidden" …/>            (hover mode band, i.e. charts with bars: hover band highlight)
   <g class="hp-marks" clip-path="url(#{ID}-clip)">
     <g id="{ID}-s-{key}" class="hp-series hp-s{slot}" data-hp-series="{name}">
       <path class="hp-area" …/> <path class="hp-line" …/> <path class="hp-bar" id="{ID}-b-{key}-{catkey}" …><title>…</title></path>
@@ -711,6 +744,43 @@ good; slots 2 and 8 sit near serious and critical). A page's own dark-mode
 status colors must not reuse a series token either. `TestStatusColorsDifferFromSeries`
 fails if any other series token equals a status color.
 
+**Measured floors** (`plot/cvd_test.go`, 2026-11-29). The palettes were
+validated outside the test suite; the color-vision helper measures them,
+and every later color claim (pie slices, ramps, diverging levels) is
+checked with it. It simulates protanopia, deuteranopia and tritanopia
+with the severity-1.0 matrices of Machado, Oliveira and Fernandes (2009),
+applied to linear sRGB and clamped, takes CIEDE2000 differences in CIELAB
+(D65; checked against all 34 pairs of Sharma, Wu and Dalal's test data),
+and WCAG contrast. The floors below are the smallest ΔE00 of the
+validated adjacent pairs (slots 1–2 to 7–8) and the smallest contrast of
+a slot against its surface, exactly as `paletteFloors` records them:
+each measured minimum rounded down, ΔE00 to 0.1 and contrast to 0.01
+(the test's `-v` log has the measurements to four decimals):
+
+| palette | normal | protanopia | deuteranopia | tritanopia | contrast |
+|---|---|---|---|---|---|
+| default light | 41.3 | 19.3 | 23.4 | 8.1 (slots 4–5) | 2.05:1 (slot 4) |
+| default dark | 35.3 | 19.5 | 20.4 | 11.9 (slots 4–5) | 4.74:1 (slot 5) |
+| Trace light | 46.8 | 33.7 | 20.4 | 24.0 | 3.06:1 |
+| Trace dark | 48.6 | 30.0 | 18.1 | 20.3 | 3.09:1 |
+
+`TestPaletteFloors` fails when a palette drops below its row, and
+`cvdFloorDeltaE` (8.1) and `seriesContrastFloor` (2.05) are the lowest
+of them, the bar new adjacencies and new colors must clear. The ΔE00
+floors hold for these exact constants (the sRGB-to-XYZ matrix, the D65
+white and the clamp to [0, 1]), not only for the palettes: default
+light under normal vision measures 41.3011, 0.001 above its floor, and
+the tritanopia floor's pair (`#f2a600`, `#ee7fac`) measures 8.17
+clamped but 8.56 unclamped, because the simulation pushes `#f2a600`'s
+red past 1. A change to those constants re-measures every floor in the
+same change; it is not a palette regression.
+Two findings: default light slots 2 to 5 are below WCAG 1.4.11's 3:1
+against white (2.88, 2.54, 2.05, 2.54), so "3:1 against the surface"
+holds for the dark default and both Trace palettes only; and pairs the
+palette does not validate can be far closer (default dark slots 2 and 4
+under deuteranopia: 3.6), which is why marks that put more than three
+colors side by side label them.
+
 ### Trace theme (TraceTheme)
 
 `TraceTheme()` is hyperplot's own branded palette: a phosphor trace on an
@@ -742,9 +812,10 @@ Rules:
   `#fae431`. On paper it is `#a88d00`, because the phosphor is 1.2:1 on paper.
 - **No series is red.** Red (`#db0018`, the vibehyper Signal red) belongs only
   to the spot in the mark.
-- It was validated with the same method as the default: 3:1 against the
-  surface, and adjacent slots distinguishable under the three color-vision
-  simulations. Dark slot 1 is lighter than the usual lightness band, on
+- It was validated with the same method as the default: a target of 3:1
+  against the surface, which Trace meets in every slot of both modes (the
+  light default does not; see "Measured floors"), and adjacent slots
+  distinguishable under the three color-vision simulations. Dark slot 1 is lighter than the usual lightness band, on
   purpose, so the trace leads.
 - `TestTraceTheme` checks contrast, that no series is red or a status color,
   that every value survives `CSS()`, and slot 1.
@@ -1732,6 +1803,17 @@ Python.
 - CI runs every benchmark once (`-benchtime 1x`), so a broken benchmark fails CI.
 - `Example*` functions for godoc (`ExampleChart_Render`, `ExampleSparkline`, the
   `hx` examples).
+- **Color vision** (`plot/cvd_test.go`): `cvdSims` (normal vision and the
+  Machado 2009 dichromacy matrices), `deltaE2000`, `cvdDeltaE` and, from
+  `robustness_test.go`, `contrastRatio`. `TestCVDMatrices` is a coarse
+  guard on the matrices' transcription (each row sums to 1, which a swap
+  within a row passes; the values were checked by hand against the
+  source), `TestDeltaE2000` checks the
+  formula against Sharma, Wu and Dalal's 34 pairs, and `TestPaletteFloors`
+  measures every palette against `paletteFloors` and logs the full table
+  (`go test ./plot -run PaletteFloors -v`); see "Measured floors" under
+  the default theme tokens. Tests of new colors compare with
+  `cvdFloorDeltaE` and `seriesContrastFloor`.
 - Benchmarks: render 1 line × 1,000 points, 8 series × 200 points, and 50 bars.
   Target well under 1 ms for typical charts (up to a few hundred points),
   which they meet. Measured on a Ryzen 5 5600X, across runs and machine load:
@@ -2171,12 +2253,23 @@ open" below.
 
 **Charts**
 
-- **Proposed plan for new chart types**: [ADR 0007](adr/0007-new-chart-types.md)
+- **New chart types**: [ADR 0007](adr/0007-new-chart-types.md)
   and [design/new-marks.md](design/new-marks.md) design the chart types
   requested on 2026-11-29 and the wider scope the design brief added
   (several in the list below among them; the maintainer is asked to
-  confirm the scope), and the waves that build them. Nothing there is
-  built yet; each wave amends this document with its code.
+  confirm the scope), and the waves W0 to W15 that build them; each wave
+  amends this document with its code. **W0 is done**: the Go internals of the plan's §4.7 (see "Status
+  of existing code", under package `plot`), with no change to any
+  golden, conformance reference or fuzz corpus output, and the
+  color-vision helper with the palettes' measured floors (see "Measured
+  floors"). Left to the waves that read them: the series' channel
+  fields, and `scale.Log` behind `axisScale` (W12). Measured for W5: the
+  pair a pie adds, slots 8 and 1, falls to ΔE00 6.2 in Trace light under
+  protanopia, below `cvdFloorDeltaE`. Left for W3 (candles on time or
+  linear x) and W14 (bins): the bar rounding in `computeEdges` and
+  `writeBars` skip a series whose x is not `Categories` without a sound
+  (`TestBarOnNonCategoryX`), so those waves give their marks their own
+  rounding and writer, or a validation error, and the skip never ships.
 - The focus ring under `TraceTheme()` on paper is gold: `Theme.CSS()`
   writes `.hp:focus-visible { outline: 2px solid var(--hp-series-1) }`,
   and slot 1 is `#a88d00` in light, while [docs/brand](brand/README.md)
@@ -2185,7 +2278,7 @@ open" below.
   in the brand doc.
 - Horizontal bars. `Bar` draws vertical columns only.
 - Bars on a time or numeric x axis (histograms, time-bucketed counts).
-  `Bar.X` is `Categories` only today.
+  `Bar.X` is `Categories` only today (W14).
 - A log scale in `scale` and an `Axis` option to use it (for latency
   percentiles and other heavy-tailed data).
 - Small multiples: a helper that lays out one chart per group with shared

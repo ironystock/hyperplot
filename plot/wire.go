@@ -120,10 +120,11 @@ func (p *plan) geometryAttrs() []svg.Attr {
 	case xBand:
 		attrs = append(attrs, svg.A("data-hp-x", "band"))
 	case xLinear:
-		d := p.x.lin.Domain
-		attrs = append(attrs, svg.A("data-hp-x", "linear "+wireDomain(d[0], d[1], 1)))
+		d := p.x.lin.Domain()
+		attrs = append(attrs, svg.A("data-hp-x", p.x.lin.Kind()+" "+wireDomain(d[0], d[1], 1)))
 	}
-	return append(attrs, svg.A("data-hp-y", "linear "+wireDomain(p.y.Domain[0], p.y.Domain[1], 1)))
+	d := p.y.Domain()
+	return append(attrs, svg.A("data-hp-y", p.y.Kind()+" "+wireDomain(d[0], d[1], 1)))
 }
 
 // wireDomain writes a domain as "d0 d1" with d0 < d1. The scales draw a
