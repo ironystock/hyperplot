@@ -187,6 +187,18 @@ export function tipsJson(payload) {
 }
 
 /**
+ * joinParts writes a value with parts (spec §3.5) from [label, value] pairs
+ * in the mark's order: "{label} {value}", or the value alone for the
+ * unlabelled main part (label ''), joined by "; ". A part whose value is
+ * null (or undefined) is left out; when every part is, the value is the
+ * missing form, an en dash. Appendix B's join_parts.
+ */
+export function joinParts(parts) {
+  const out = parts.filter(([, v]) => v != null).map(([label, v]) => (label ? `${label} ${v}` : v))
+  return out.length ? out.join('; ') : String.fromCharCode(0x2013)
+}
+
+/**
  * sseMessage frames one unnamed server-sent event: a data: line per line of
  * the fragment, split at CRLF, CR and LF as hx-sse splits them (spec §4.5).
  */

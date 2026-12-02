@@ -10,19 +10,28 @@
 //             { type: 'bar', name: '2026', x: { categories: ['Q1', ...] }, y: [...], slot: 2 },
 //             { type: 'dot', name: 'GET', x: { floats: [1, 2] }, y: [10, 30], labels: ['a', ''] },
 //             { type: 'area', name: 'cpu', x: { times: [...] }, y: [...], base: [...] },
-//             { type: 'rule', y: 50, label: 'target' }] }
+//             { type: 'rule', y: 50, label: 'target' },
+//             { type: 'waterfall', name: 'Cash', x: { categories: ['Opening', 'Sales', ...] },
+//               y: [100, 30, ...], totals: [true, false, ...] }] }
 //
 // slot optionally pins a series' colour (hp-s1 to hp-s8). An area fills
 // down to zero, or to base when given; stack: true stacks bars (by
 // category, positive and negative values apart) and areas (in mark order,
 // matched by x) instead of grouping or overlapping them. A rule is a
 // horizontal reference line, not a series. All marks of a chart share one
-// kind of x (times, floats or categories); bars need categories.
+// kind of x (times, floats or categories); bars and waterfalls need
+// categories. A waterfall draws a running total as floating bars, one
+// step per category: y is each step's change, and totals optionally marks
+// total steps, drawn from zero to the running total after adding a valid
+// y there (an opening balance; a missing y is a pure subtotal). A missing
+// change skips its step, and the total carries over. A waterfall is the
+// chart's only data mark (rules may join it), and stack does not apply.
 //
 // Values never cause an error: null, NaN, the infinities and magnitudes
 // beyond 1e300 are missing.
 // Structure does (mixed x kinds, lengths that disagree, a category twice
-// in one bar series, more than 8 series), as in the Go renderer.
+// in one bar or waterfall series, a waterfall beside another data mark,
+// more than 8 series), as in the Go renderer.
 //
 // The renderer is a pipeline with the stages of the Python example
 // (examples/python/render.py), numbered and named as there, in camel case:
@@ -30,14 +39,17 @@
 //   1. x mappers (xMappers): time, linear, band;
 //   2. y mappers (yMappers): linear;
 //   3. the mark list (3a, markList) with one drawer per kind (3b,
-//      drawers): line, area, bar, dot, rule;
+//      drawers): line, area, bar, dot, waterfall, rule;
 //   4. the mode chooser (chooseMode, spec §3.5) and one tips writer per
-//      mode (tipsWriters): x, band, xy;
-//   5. table writers (tableWriters): flat (modes x and band) and point
-//      (charts of only dots), spec §3.8;
+//      mode (tipsWriters): x, band, xy; a waterfall step's value has parts
+//      (pointValue, joined by joinParts in wire.mjs);
+//   5. table writers (tableWriters): flat (modes x and band, with a
+//      column per part for a series with parts) and point (charts of only
+//      dots), spec §3.8;
 //   6. the key-set helper of spec §4.1 (keys, in wire.mjs), which every id
 //      and row id goes through;
-//   7. stacking (stack).
+//   7. stacking (stack), which also runs a waterfall's totals
+//      (waterfallEdges).
 //
 // render() runs markList, stack, chooseMode, the y mapper, the x mapper
 // (whose plot width depends on the y tick labels), the drawers, the tips
@@ -47,7 +59,7 @@
 // (spec §3.2, §4.2), stable ids (§4.1), the hover JSON (§3.5) and the table
 // equivalent (§3.8). The visual layout is this file's own choice; the spec
 // only fixes what the client reads.
-import { keys, number, timeValue, tipsJson, xmlAttr, xmlText } from './wire.mjs'
+import { joinParts, keys, number, timeValue, tipsJson, xmlAttr, xmlText } from './wire.mjs'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const DASH = '–' // U+2013: a missing value (spec §3.5)
@@ -55,6 +67,8 @@ const FONT = "system-ui, -apple-system, 'Segoe UI', sans-serif"
 const MAX_SERIES = 8 // the stylesheet has eight colour slots (spec §3.3)
 const DOT_R = 4
 const STACK_GAP = 2 // the surface-coloured gap between stacked bar segments
+const UP_STROKE = 1.5 // a hollow (increase) waterfall bar's stroke; the bar is inset by half of it
+const MINUS = '−' // U+2212: a waterfall writes negative values with the minus sign, as Go does
 
 const pad = (n) => String(n).padStart(2, '0')
 
@@ -177,7 +191,9 @@ export function render(chart) {
 
 // ---- Stage 3a: the mark list ---------------------------------------------------
 
-const DATA_KINDS = new Set(['line', 'area', 'bar', 'dot'])
+const DATA_KINDS = new Set(['line', 'area', 'bar', 'dot', 'waterfall'])
+// BAND_KINDS are the marks keyed by category bands (spec §3.5 mode band).
+const BAND_KINDS = new Set(['bar', 'waterfall'])
 
 // markList splits the chart's marks into data series and rules, and
 // returns the x kind they share. A series is the renderer's view of a
@@ -200,20 +216,31 @@ function markList(chart) {
     if (!DATA_KINDS.has(m.type)) throw new RangeError(`render: mark ${mi} has unknown type ${JSON.stringify(m.type)}`)
     const kind = m.x?.times ? 'time' : m.x?.floats ? 'linear' : m.x?.categories ? 'band' : null
     if (kind === null) throw new RangeError(`render: mark ${mi} (${m.type}) needs x times, floats or categories`)
-    if (m.type === 'bar' && kind !== 'band') throw new RangeError(`render: mark ${mi} (bar) needs x categories`)
+    if (BAND_KINDS.has(m.type) && kind !== 'band') throw new RangeError(`render: mark ${mi} (${m.type}) needs x categories`)
     const raw = m.x.times ?? m.x.floats ?? m.x.categories
     const ys = m.y ?? []
     if (raw.length !== ys.length) throw new RangeError(`render: mark ${mi} (${m.type}) has ${raw.length} x values but ${ys.length} y values`)
     if (m.base && m.base.length !== ys.length) throw new RangeError(`render: mark ${mi} (area) has ${m.base.length} base values but ${ys.length} y values`)
+    const totals = m.type === 'waterfall' ? m.totals : undefined
+    if (totals && totals.length !== ys.length) throw new RangeError(`render: mark ${mi} (waterfall) has ${totals.length} totals but ${ys.length} y values`)
     firstKind ??= kind
-    // A bar sets the kind even with no categories: mode band needs a band axis.
-    if (raw.length || m.type === 'bar') {
+    // A bar or a waterfall sets the kind even with no categories: mode
+    // band needs a band axis.
+    if (raw.length || BAND_KINDS.has(m.type)) {
       if (xKind === null) [xKind, firstAt] = [kind, mi]
       else if (kind !== xKind) throw new RangeError(`render: mark ${mi} has ${kind} x values but mark ${firstAt} has ${xKind}; a chart uses one kind`)
     }
     const xs = kind === 'band' ? raw.map((c) => (c == null ? '' : String(c))) : raw.map((v) => (finite(v) ? v : null))
-    if (m.type === 'bar' && new Set(xs).size !== xs.length) throw new RangeError(`render: mark ${mi} (bar) lists a category twice`)
-    series.push({ type: m.type, index: series.length, name: m.name || `Series ${series.length + 1}`, keyInput: m.name || `#${series.length}`, pin: m.slot, xs, ys, base: m.base, labels: m.labels })
+    if (BAND_KINDS.has(m.type) && new Set(xs).size !== xs.length) throw new RangeError(`render: mark ${mi} (${m.type}) lists a category twice`)
+    series.push({ type: m.type, mark: mi, index: series.length, name: m.name || `Series ${series.length + 1}`, keyInput: m.name || `#${series.length}`, pin: m.slot, xs, ys, base: m.base, labels: m.labels, totals })
+  }
+  // A waterfall is its chart's only data mark (rules may join it), as in Go.
+  const wf = series.find((s) => s.type === 'waterfall')
+  const other = wf && series.find((s) => s !== wf)
+  if (other?.type === 'waterfall') throw new RangeError(`render: mark ${other.mark} (waterfall): a chart holds at most one waterfall`)
+  if (other) {
+    const [a, b] = other.mark > wf.mark ? [other, wf] : [wf, other]
+    throw new RangeError(`render: mark ${a.mark} (${a.type}) cannot share a chart with mark ${b.mark} (${b.type}): a waterfall shares a chart only with rules`)
   }
   if (series.length > MAX_SERIES) throw new RangeError('render: at most 8 series per chart')
   const slots = assignSlots(series)
@@ -250,11 +277,17 @@ function assignSlots(series) {
  * at the same x, in mark order, ignoring base; within one series a
  * repeated x does not stack on itself (the last value wins). Lines and
  * dots never stack. Values shown (tips, table, titles) stay the raw ones.
+ * A waterfall's edges are its running total (waterfallEdges), stacked or
+ * not.
  */
 export function stack(series, stacked) {
   const areaTotal = new Map()
   const piles = { pos: new Map(), neg: new Map() }
   for (const s of series) {
+    if (s.type === 'waterfall') {
+      waterfallEdges(s)
+      continue
+    }
     const n = s.ys.length
     s.lo = new Array(n).fill(NaN)
     s.hi = new Array(n).fill(NaN)
@@ -286,6 +319,38 @@ export function stack(series, stacked) {
       s.hi[i] = hi
     }
     for (const [k, v] of own) areaTotal.set(k, v)
+  }
+}
+
+/**
+ * waterfallEdges fills a waterfall's lo and hi edges and its running
+ * total after each step (total), NaN where a step is skipped, as Go's
+ * waterfallEdges does. A change step spans from the total before it to
+ * the total after it; a total step spans from zero to the running total,
+ * after adding a valid y there (an opening balance; a missing y is a pure
+ * subtotal). A step with a missing change, or whose total would pass
+ * ±1e300, is skipped, and the running total carries over. When every y is
+ * missing nothing is drawn, totals included: a subtotal of no data is not
+ * data, so the chart says "No data".
+ */
+export function waterfallEdges(s) {
+  const n = s.ys.length
+  s.lo = new Array(n).fill(NaN)
+  s.hi = new Array(n).fill(NaN)
+  s.total = new Array(n).fill(NaN)
+  if (!s.ys.some(finite)) return
+  let run = 0
+  for (let i = 0; i < n; i++) {
+    const isTotal = Boolean(s.totals?.[i])
+    let next = run
+    if (finite(s.ys[i])) next = run + s.ys[i]
+    else if (!isTotal) continue
+    if (!finite(next)) continue
+    const prev = run
+    run = next
+    s.total[i] = run
+    s.lo[i] = isTotal ? 0 : prev
+    s.hi[i] = run
   }
 }
 
@@ -414,8 +479,9 @@ function tickLabel(t, ticks) {
 
 const yMappers = {
   // linear is the y scale: the given domain, or the extent of every
-  // drawn edge and rule on nice ticks, with zero in it for bars, areas
-  // and y.zero.
+  // drawn edge and rule on nice ticks, with zero in it for bars, areas,
+  // waterfalls and y.zero. A waterfall's edges are its running totals, so
+  // every one is in the domain.
   linear(series, rules, axis, T, B) {
     let lo = Infinity
     let hi = -Infinity
@@ -430,7 +496,7 @@ const yMappers = {
     }
     rules.forEach((r) => take(r.y))
     if (lo > hi) [lo, hi] = [0, 1]
-    if (axis.zero || series.some((s) => s.type === 'bar' || s.type === 'area')) [lo, hi] = [Math.min(lo, 0), Math.max(hi, 0)]
+    if (axis.zero || series.some((s) => s.type === 'bar' || s.type === 'area' || s.type === 'waterfall')) [lo, hi] = [Math.min(lo, 0), Math.max(hi, 0)]
     if (lo === hi) [lo, hi] = [lo - 1, hi + 1] // a degenerate domain is widened (spec §4.2)
     const count = Math.max(2, Math.floor((B - T) / 32))
     let y0, y1, step
@@ -494,6 +560,55 @@ function linePath(xs, ys) {
 
 const LINE_ATTRS = 'fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"'
 
+// ---- Values with parts (spec §3.5) ----------------------------------------------
+//
+// A waterfall step's value holds two numbers, its change and its running
+// total, written as parts: "Change +30; Total 130", "Total 110" for a
+// total step, "–" for a skipped one. Tips, native titles and the table
+// all read a point through parts and pointValue, so the table's part
+// columns always join back to the value in the metadata.
+
+// PART_LABELS are the labels of a mark's parts, in order ('' would be an
+// unlabelled main value). Part labels are presentation; these are the
+// reference's English words.
+const PART_LABELS = { waterfall: ['Change', 'Total'] }
+
+// partLabels returns the labels of s's parts, or undefined when its values
+// are plain numbers.
+const partLabels = (s) => PART_LABELS[s.type]
+
+// waterfallValue formats a waterfall value as ctx.fmt does, with U+2212
+// for the minus sign (a custom y.format is used as is, as in Go).
+function waterfallValue(ctx, v) {
+  const t = ctx.fmt(v)
+  return !ctx.chart.y?.format && t.startsWith('-') ? MINUS + t.slice(1) : t
+}
+
+// signed writes a change with its sign: "+30" for an increase, as
+// waterfallValue for a decrease ("−20") or no change ("0").
+function signed(ctx, v) {
+  const t = waterfallValue(ctx, v)
+  return v > 0 && !t.startsWith('+') ? '+' + t : t
+}
+
+// parts returns point i of s as one value per part label, null for a part
+// with no value; i undefined is a point with no data, and every part is
+// missing. A total step has no change, and a skipped step neither.
+function parts(ctx, s, i) {
+  if (i === undefined || !finite(s.total?.[i])) return [null, null]
+  const out = [s.totals?.[i] ? null : signed(ctx, s.ys[i]), waterfallValue(ctx, s.total[i])]
+  return out.map((t) => (t === DASH ? null : t)) // a formatter's dash is no value
+}
+
+// pointValue is the value of point i of s as tips, native titles and the
+// table read it: its parts joined (joinParts, Appendix B), or its y value.
+function pointValue(ctx, s, i) {
+  const labels = partLabels(s)
+  if (!labels) return ctx.fmt(s.ys[i])
+  const values = parts(ctx, s, i)
+  return joinParts(labels.map((l, j) => [l, values[j]]))
+}
+
 // pointTitle is a dot's native tooltip, "{series} · {x}: {value}" (spec
 // §3.7), with its label before the x value.
 function pointTitle(ctx, s, i) {
@@ -548,8 +663,52 @@ const drawers = {
       const [top, base] = [Math.min(from, to), Math.max(from, to)]
       return `<path id="${xmlAttr(ctx.id)}-b-${s.key}-${x.catKeys[ci]}" class="hp-bar" ` +
         `d="M${num(x0)},${num(base)}V${num(top)}H${num(x0 + Math.max(barW - 2, 1))}V${num(base)}Z" fill="currentColor">` +
-        `<title>${xmlText(`${s.name} · ${c}: ${ctx.fmt(s.ys[i])}`)}</title></path>`
+        `<title>${xmlText(`${s.name} · ${c}: ${pointValue(ctx, s, i)}`)}</title></path>`
     }).join('')
+  },
+
+  // waterfall draws one floating bar per drawn step, at the width of a
+  // single bar, after a 1 px link between each two drawn neighbours at the
+  // running total. A link leaves the left step's bar and reaches the right
+  // one across any skipped steps, which carry the total over; its id is
+  // {id}-l-{catKey} of the left step (spec §4.1). A bar's id is
+  // {id}-b-{seriesKey}-{catKey} and its class says the direction without
+  // hue: hp-total (from zero), hp-down (filled) or hp-up (hollow, also no
+  // change), the hollow one inset by half its stroke so both kinds have one
+  // outer size. Every bar is the same M V H V Z commands, so CSS can
+  // interpolate d when a step changes direction.
+  waterfall(ctx, s) {
+    const { x } = ctx
+    const i0 = xmlAttr(ctx.id)
+    const group = x.bw * 0.72
+    const thick = Math.max(group - 2, 1)
+    const ci = (i) => x.index.get(s.xs[i])
+    const left = (i) => x.centre(ci(i)) - group / 2 + 1
+    const drawn = s.xs.map((c, i) => i).filter((i) => plotted(s, i))
+    const links = drawn.slice(1).map((i, j) => {
+      const p = drawn[j]
+      return `<path id="${i0}-l-${x.catKeys[ci(p)]}" class="hp-link" d="M${num(left(p) + thick)},${num(s.pyHi[p])}H${num(left(i))}" ` +
+        'fill="none" stroke="currentColor" stroke-width="1"/>'
+    })
+    const bars = drawn.map((i) => {
+      const cls = s.totals?.[i] ? 'hp-total' : s.ys[i] < 0 ? 'hp-down' : 'hp-up'
+      let [x0, x1] = [left(i), left(i) + thick]
+      let [top, base] = [Math.min(s.pyLo[i], s.pyHi[i]), Math.max(s.pyLo[i], s.pyHi[i])]
+      let paint = 'fill="currentColor"'
+      if (cls === 'hp-up') {
+        const dx = Math.min(UP_STROKE / 2, (x1 - x0) / 2)
+        const dy = Math.min(UP_STROKE / 2, (base - top) / 2)
+        x0 += dx
+        x1 -= dx
+        top += dy
+        base -= dy
+        paint = `fill="none" stroke="currentColor" stroke-width="${UP_STROKE}"`
+      }
+      return `<path id="${i0}-b-${s.key}-${x.catKeys[ci(i)]}" class="hp-bar ${cls}" ` +
+        `d="M${num(x0)},${num(base)}V${num(top)}H${num(x1)}V${num(base)}Z" ${paint}>` +
+        `<title>${xmlText(`${s.name} · ${s.xs[i]}: ${pointValue(ctx, s, i)}`)}</title></path>`
+    })
+    return links.join('') + bars.join('')
   },
 
   dot(ctx, s) {
@@ -648,11 +807,12 @@ function legendSvg(series) {
 
 /**
  * chooseMode returns the hover mode of spec §3.5: "band" if any series is
- * a bar; otherwise "x" if any is a line or an area, or there are none;
- * otherwise (only dots) "xy". Rules are not series and do not count.
+ * a bar or a waterfall; otherwise "x" if any is a line or an area, or
+ * there are none; otherwise (only dots) "xy". Rules are not series and do
+ * not count.
  */
 export function chooseMode(series) {
-  if (series.some((s) => s.type === 'bar')) return 'band'
+  if (series.some((s) => BAND_KINDS.has(s.type))) return 'band'
   if (!series.length || series.some((s) => s.type === 'line' || s.type === 'area')) return 'x'
   return 'xy'
 }
@@ -671,13 +831,14 @@ function xColumns(ctx) {
 
 // entries is one [slot, name, value] per series at x value xv, "–" where
 // a series has none. Several points of a series at one x list every
-// value, joined by ", "; a dot's labels there follow the series name.
+// value, joined by ", "; a dot's labels there follow the series name. A
+// value with parts (a waterfall step) is its parts joined (pointValue).
 function entries(ctx, xv) {
   return ctx.series.map((s) => {
     const at = s.at.get(xv)
     if (!at) return [s.slot, s.name, DASH]
     const labels = at.map((i) => s.labels?.[i]).filter(Boolean)
-    return [s.slot, labels.length ? `${s.name} · ${labels.join(', ')}` : s.name, at.map((i) => ctx.fmt(s.ys[i])).join(', ')]
+    return [s.slot, labels.length ? `${s.name} · ${labels.join(', ')}` : s.name, at.map((i) => pointValue(ctx, s, i)).join(', ')]
   })
 }
 
@@ -724,11 +885,41 @@ function pointList(ctx) {
 function describe(ctx, rows, unit) {
   const { series, mode, x, y } = ctx
   if (!series.length) return 'Empty chart.'
+  if (series[0].type === 'waterfall') return describeWaterfall(ctx, series[0], unit) // drawn alone
   const list = series.map((s) => s.name).join(', ')
   const types = new Set(series.map((s) => s.type))
   const kind = types.size > 1 ? 'Chart' : { line: 'Line chart', area: 'Area chart', bar: 'Bar chart', dot: 'Scatter plot' }[series[0].type]
   const axis = mode === 'xy' ? `${x.describe([])} ${rows.length} points.` : x.describe(rows)
   return `${kind} of ${list}. ${axis} Y axis ${number(y.y0)} to ${number(y.y1)}${unit}.`
+}
+
+// describeWaterfall describes a waterfall chart as Go does: the series,
+// its steps, and, with data, the range of its running total and of its
+// changes, then the y axis. Numbers have one decimal and the minus sign.
+function describeWaterfall(ctx, s, unit) {
+  const { x, y } = ctx
+  const n = x.cats.length
+  const fig = (v) => {
+    const t = number(Math.round(v * 10) / 10)
+    return t.startsWith('-') ? MINUS + t.slice(1) : t
+  }
+  const sign = (v) => (v > 0 ? '+' : '') + fig(v)
+  const low = (vs) => vs.reduce((a, v) => Math.min(a, v))
+  const high = (vs) => vs.reduce((a, v) => Math.max(a, v))
+  let out = `Waterfall chart of ${s.name}`
+  if (n === 1) out += ` over 1 step, ${x.cats[0]}`
+  else if (n > 1) out += ` over ${n} steps, from ${x.cats[0]} to ${x.cats[n - 1]}`
+  out += '.'
+  if (!s.at.size) return out + ' No data.'
+  const totals = s.total.filter(finite)
+  const changes = s.ys.filter((v, i) => finite(s.total[i]) && !s.totals?.[i])
+  const [tLo, tHi] = [low(totals), high(totals)]
+  out += ` Running total ${tLo === tHi ? fig(tLo) + unit : `from ${fig(tLo)} to ${fig(tHi)}${unit}`}`
+  if (changes.length) {
+    const [cLo, cHi] = [low(changes), high(changes)]
+    out += cLo === cHi ? `; change ${sign(cLo)}${unit}` : `; changes from ${sign(cLo)} to ${sign(cHi)}${unit}`
+  }
+  return `${out}. Y axis ${number(y.y0)} to ${number(y.y1)}${unit}.`
 }
 
 // ---- Stage 5: table writers -----------------------------------------------------
@@ -738,23 +929,35 @@ const cell = (v) => (v === DASH
   : `<td>${xmlText(v)}</td>`)
 
 const th = (s) => `<th scope="col">${xmlText(s)}</th>`
-const xHead = (ctx) => ctx.chart.x?.label ?? { time: 'Time', band: 'Category', linear: 'X' }[ctx.x.kind]
+const xHead = (ctx) => ctx.chart.x?.label ??
+  (ctx.series.some((s) => s.type === 'waterfall') ? 'Step' : { time: 'Time', band: 'Category', linear: 'X' }[ctx.x.kind])
 const tableStart = (ctx) => `<table class="hp-table" id="${xmlAttr(ctx.id)}-table"><caption>${xmlText(ctx.chart.title ?? '')}</caption>`
 
 const tableWriters = {
   // flat is the table of modes x and band (spec §3.8): one row per hover
   // row, in the same order with the same values, and one column per
   // series. Row ids are {id}-r-{rowKey}, the rows' keys as one key set
-  // (spec §4.1), so in mode band a row and its bars share {catKey}.
+  // (spec §4.1), so in mode band a row and its bars share {catKey}. A
+  // series with parts (a waterfall) has one column per part instead,
+  // th[data-hp-part] headed by its label, each cell one part's value or
+  // the missing form, so the cells join back to the row's value (spec
+  // §3.8). A waterfall is its chart's only series, so the header is
+  // always one row (two rows, with a colgroup per series, are for charts
+  // with several series with parts).
   flat(ctx, rows) {
     const i = xmlAttr(ctx.id)
     const labelled = ctx.series.some((s) => s.labels)
     const rowKeys = keys(rows.map((r) => r.k))
     const labels = (xv) => ctx.series.flatMap((s) => (s.at.get(xv) ?? []).map((n) => s.labels?.[n]).filter(Boolean)).join(', ')
+    const heads = ctx.series.map((s) => partLabels(s)
+      ?.map((l) => `<th scope="col" data-hp-part="${xmlAttr(l)}">${xmlText(l || s.name)}</th>`).join('') ?? th(s.name))
+    const cells = (r, xv) => ctx.series.map((s, si) => (partLabels(s)
+      ? parts(ctx, s, s.at.get(xv)?.[0]).map((v) => cell(v ?? DASH)).join('')
+      : cell(r.v[si][2]))).join('')
     return tableStart(ctx) +
-      `<thead><tr>${labelled ? th('Label') : ''}${th(xHead(ctx))}${ctx.series.map((s) => th(s.name)).join('')}</tr></thead><tbody>` +
+      `<thead><tr>${labelled ? th('Label') : ''}${th(xHead(ctx))}${heads.join('')}</tr></thead><tbody>` +
       rows.map((r, j) => `<tr id="${i}-r-${rowKeys[j]}">${labelled ? `<td>${xmlText(labels(ctx.columns[j]))}</td>` : ''}` +
-        `<th scope="row">${xmlText(r.t)}</th>${r.v.map(([, , v]) => cell(v)).join('')}</tr>`).join('') +
+        `<th scope="row">${xmlText(r.t)}</th>${cells(r, ctx.columns[j])}</tr>`).join('') +
       '</tbody></table>'
   },
 

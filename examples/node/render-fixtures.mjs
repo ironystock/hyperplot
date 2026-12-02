@@ -6,8 +6,9 @@
 //
 // writes OUT/<fixture>/chart.svg and table.html (or frame-*.svg for the
 // slide fixture). Every fixture of spec 1 is supported: line-time, empty,
-// bars-band, escaping, collisions, scatter-xy and slide. A fixture with a
-// mark this renderer does not draw is skipped.
+// bars-band, escaping, collisions, scatter-xy, slide and waterfall-band
+// (a waterfall's type "waterfall" and its "totals"). A fixture with a mark
+// this renderer does not draw is skipped.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -28,13 +29,13 @@ export function chartFromInput(c) {
 
 /**
  * supported reports whether render() can draw a fixture's chart: lines,
- * areas and dots on times, floats or categories, bars on categories, and
- * rules.
+ * areas and dots on times, floats or categories, bars and waterfalls on
+ * categories, and rules.
  */
 export function supported(c) {
   return (c.marks ?? []).every((m) => m.type === 'rule' ||
     (['line', 'area', 'dot'].includes(m.type) && Boolean(m.x?.times ?? m.x?.floats ?? m.x?.categories)) ||
-    (m.type === 'bar' && Boolean(m.x?.categories)))
+    (['bar', 'waterfall'].includes(m.type) && Boolean(m.x?.categories)))
 }
 
 /** renderFixtures writes every supported fixture under out and returns their names. */

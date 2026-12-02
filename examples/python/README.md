@@ -100,8 +100,9 @@ attributes, ids and geometry that the extension reads
 [§4.2](../../spec/spec.md#42-geometry-attributes)), and the table equivalent
 ([§3.8](../../spec/spec.md#38-the-table-equivalent)). The page draws
 lines on a time axis and grouped bars, but `render.py` also draws areas,
-dots, horizontal rules and stacked bars and areas, on a time, linear or band
-x axis, so it can render every conformance fixture. It is a pipeline with
+dots, waterfalls (a running total, its values in parts, with a table column
+per part), horizontal rules and stacked bars and areas, on a time, linear
+or band x axis, so it can render every conformance fixture. It is a pipeline with
 the seven stages of the [Node example](../node/README.md)'s renderer,
 numbered and named as there (in snake case): (1) x mappers (time, linear,
 band), (2) y mappers (linear), (3) the mark list with one drawer per kind
@@ -153,8 +154,9 @@ python3 -m unittest discover examples/python
 - `test_render.py`: the renderer against the
   [conformance fixtures](../../spec/conformance/README.md), its stages on
   their own (the mode rule, stacking, the linear x mapper), and each
-  drawer on charts no fixture covers (areas, rules, stacking, mixed marks),
-  which also pass the checker's universal spec checks.
+  drawer on charts no fixture covers (areas, rules, stacking, mixed marks,
+  waterfall edge cases), which also pass the checker's universal spec
+  checks.
 - `test_server.py`: a server on a free port with a fixed clock: CSP, XML
   well-formedness, 304s, `hp-w`, brush, select, the stream, and that no
   parameter gets a 5xx.
@@ -168,12 +170,13 @@ outside the repository:
 out=$(mktemp -d)
 python3 examples/python/render_fixtures.py "$out"
 python3 spec/hpcheck/hpcheck.py fixtures --out "$out" \
-    --require line-time,empty,bars-band,escaping,collisions,scatter-xy
+    --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band
 python3 spec/hpcheck/hpcheck.py server http://127.0.0.1:8080 \
     --config examples/python/hpcheck.json \
     --spawn "python3 examples/python/server.py --addr 127.0.0.1:{port}"
 ```
 
 `render_fixtures.py` draws every fixture: `line-time`, `empty`,
-`bars-band`, `scatter-xy`, `escaping`, `collisions` and `slide`.
+`bars-band`, `scatter-xy`, `escaping`, `collisions`, `slide` and
+`waterfall-band`.
 [`hpcheck.json`](hpcheck.json) tells the checker which URLs to exercise.

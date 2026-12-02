@@ -1,12 +1,15 @@
 """render.py: draw hx-plot charts as SVG, and their data tables, in Python.
 
 This is the part of a server that the wire spec (spec/spec.md) is about. It
-draws lines, areas, bars and dots, and horizontal rules, on a time, linear
-or band (category) x axis:
+draws lines, areas, bars, dots and waterfalls, and horizontal rules, on a
+time, linear or band (category) x axis:
 
 - lines and areas are hovered by x (mode "x", spec §3.5), and on a time
   axis they can slide as their window moves (spec §4.4);
 - bars take a band axis, grouped or stacked (mode "band");
+- a waterfall takes a band axis too (mode "band"), alone but for rules:
+  floating bars of a running total, whose values are in parts (spec §3.5:
+  "Change +30; Total 130"), with one table column per part (§3.8);
 - a chart of only dots is a scatter plot (mode "xy").
 
 A chart with no data marks is drawn as an empty mode "x" chart. render()
@@ -22,15 +25,18 @@ render() is a pipeline with the stages of the Node example
    the rules;
 3. the mark list (3a, mark_list: one series per data mark, with keys and
    slots; rules are kept apart, since they are not series) with one
-   drawer per kind (3b, DRAWERS): line, area, bar, dot, rule;
+   drawer per kind (3b, DRAWERS): line, area, bar, dot, waterfall, rule;
 4. the mode chooser (4a, choose_mode, spec §3.5, with what each mode
    hovers: rows_x, rows_band, points_xy) and one tips writer per mode (4b,
-   TIPS_WRITERS): x, band, xy;
-5. table writers (TABLE_WRITERS): flat (modes x and band) and point
-   (charts of only dots), spec §3.8;
+   TIPS_WRITERS): x, band, xy; a value with parts goes through parts() and
+   hp_wire's join_parts;
+5. table writers (TABLE_WRITERS): flat (modes x and band, with part
+   columns for a series whose values have parts) and point (charts of only
+   dots), spec §3.8;
 6. the key-set helper of spec §4.1 (keys), which every id and row id goes
    through;
-7. stacking (stack): each point's lower and upper edge in data units.
+7. stacking (stack): each point's lower and upper edge in data units, and
+   a waterfall's running total.
 
 plan() chooses the mode, then runs the x mapper, the mark list, stacking
 and the y mapper, in that order; _svg() runs the drawers and the tips
@@ -43,9 +49,10 @@ that comes from data goes through hp_wire's xml_text, xml_attr or tips_json
 epoch_ms or time_value (§1.1). The same Chart always gives the same bytes
 (§4.4), which is what lets polls be answered with 304. Data never raises:
 a missing or non-finite value, or one beyond ±1e300 (as in the Go and Node
-renderers), is a gap. Only a chart that cannot be drawn (a bad id,
-mismatched lengths, mixed x kinds, a category twice in one bar series, too
-small) raises ValueError.
+renderers), is a gap (in a waterfall, a skipped step). Only a chart that
+cannot be drawn (a bad id, mismatched lengths, mixed x kinds, a category
+twice in one bar or waterfall series, a waterfall beside another data
+mark, too small) raises ValueError.
 """
 
 from __future__ import annotations
@@ -56,30 +63,40 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone, tzinfo
 from typing import Callable, Iterable, Optional, Sequence, Union
 
-from hp_wire import epoch_ms, number, time_value, tips_json, wire_text, xml_attr, xml_text
+from hp_wire import epoch_ms, join_parts, number, time_value, tips_json, wire_text, xml_attr, xml_text
 
 FONT = "system-ui, -apple-system, 'Segoe UI', sans-serif"
 DASH = chr(0x2013)  # the en dash that stands for a missing value (spec §3.5)
+MINUS = chr(0x2212)  # the minus sign of a waterfall's values, as in the Go renderer
 MISSING_CELL = f'<td><span aria-hidden="true">{DASH}</span><span class="hp-sr"> no data</span></td>'  # spec §3.8
 MAX_SERIES = 8  # the stylesheet has eight colour slots (spec §3.3)
-KINDS = ('line', 'area', 'bar', 'dot')
+KINDS = ('line', 'area', 'bar', 'dot', 'waterfall')
 MAX_VALUE = 1e300  # as in the Go renderer: beyond it a value is missing, so spans and piles stay finite
+WATERFALL_PARTS = ('Change', 'Total')  # the part labels of a waterfall step (presentation, as in Go)
+UP_STROKE = 1.5  # a hollow (increase) step's stroke; it is inset by half of it
 
 
 @dataclass
 class Mark:
-    """One data series. kind is 'line', 'area', 'bar' or 'dot'. xs are aware
-    datetimes (a time axis), numbers (a linear axis) or category strings (a
-    band axis); every mark in a chart uses one kind, and bars take
-    categories, each once per series. ys holds one value per x. A missing
-    or non-finite value or one beyond ±1e300, or a None x, is a point that
-    is not plotted: lines and areas break there."""
+    """One data series. kind is 'line', 'area', 'bar', 'dot' or 'waterfall'.
+    xs are aware datetimes (a time axis), numbers (a linear axis) or
+    category strings (a band axis); every mark in a chart uses one kind, and
+    bars and waterfalls take categories, each once per series. ys holds one
+    value per x. A missing or non-finite value or one beyond ±1e300, or a
+    None x, is a point that is not plotted: lines and areas break there.
+
+    A waterfall's ys are the change at each step (a missing one skips the
+    step: the running total carries over), and it is the chart's only data
+    mark (rules may join it). totals marks the steps drawn from zero to the
+    running total: a value there is added first (an opening balance), and a
+    missing one makes a pure subtotal."""
     kind: str
     name: Optional[str]  # None: an unnamed series
     xs: Sequence
     ys: Sequence[Optional[float]]
     labels: Optional[Sequence[str]] = None  # dots: one label per point, '' for none
     base: Optional[Sequence[Optional[float]]] = None  # areas: the lower edge per point; None fills to zero; ignored when stacked
+    totals: Optional[Sequence[bool]] = None  # waterfalls: one per step, True for a total step; None: none
 
 
 @dataclass
@@ -107,7 +124,7 @@ class Chart:
     decimals: int = 2  # values are rounded to this many decimals for display
     tz: tzinfo = timezone.utc  # the zone of tick labels and row headings
     heading: str = '%H:%M:%S'  # strftime format of a row heading on a time axis
-    x_label: str = ''  # the table's x column; default "Time", "X" or "Category"
+    x_label: str = ''  # the table's x column; default "Time", "X", "Category" or, for a waterfall, "Step"
     stack: bool = False  # stack bars (by category) and areas (by x) instead of grouping or overlapping them
 
 
@@ -403,17 +420,18 @@ X_MAPPERS = {'time': x_time, 'linear': x_linear, 'band': x_band}
 
 def x_mapper(c: Chart, marks: list[Mark]):
     """The x mapper the marks need (None when the chart has no x values):
-    band for categories, and always when the chart has a bar; time for
-    datetimes; linear for numbers. c.x_domain fixes a time or linear
-    domain."""
+    band for categories, and always when the chart has a bar or a
+    waterfall; time for datetimes; linear for numbers. c.x_domain fixes a
+    time or linear domain."""
     found = {}
     for i, m in enumerate(marks):
         if (k := _x_kind(i, m)) is not None:
             found.setdefault(k, i)
-    if any(m.kind == 'bar' for m in marks):
+    if any(m.kind in ('bar', 'waterfall') for m in marks):
         found.setdefault('band', None)
     if len(found) > 1:
-        raise ValueError(f'x kinds {sorted(found)}: all marks in a chart use one kind of x (bars take categories)')
+        raise ValueError(f'x kinds {sorted(found)}: all marks in a chart use one kind of x '
+                         '(bars and waterfalls take categories)')
     kind = next(iter(found), None)
     if kind == 'band':
         return X_MAPPERS['band'](list(dict.fromkeys(v for m in marks for v in m.xs if v is not None)))
@@ -441,7 +459,9 @@ class Point:
     """One data point of a series. v is its own value (None: missing), k the
     row key of its x (None: a missing x), base an area's lower edge (None:
     missing, or no base), and lo and hi its lower and upper edges in data
-    units after stacking (hi None: not plotted)."""
+    units after stacking (hi None: not plotted). A waterfall step also has
+    is_total (a total step) and total, the running total after it (None:
+    a skipped step)."""
     x: object
     v: Optional[float]
     k: Optional[str]
@@ -450,6 +470,8 @@ class Point:
     lo: Optional[float] = None
     hi: Optional[float] = None
     px: float = 0.0
+    is_total: bool = False
+    total: Optional[float] = None
 
 
 @dataclass
@@ -488,6 +510,8 @@ def mark_list(marks: list[Mark], x) -> list[Series]:
                 pt.label = m.labels[j] or ''
             if m.kind == 'area' and m.base is not None:
                 pt.base = finite(m.base[j])  # used only when the chart does not stack
+            if m.kind == 'waterfall' and m.totals is not None:
+                pt.is_total = bool(m.totals[j])
             pts.append(pt)
         out.append(Series(m, m.kind, n, sk, i + 1, pts, bars))
         bars += m.kind == 'bar'
@@ -508,13 +532,17 @@ def stack(series: list[Series], on: bool) -> None:
     series never stacks on itself: an area's totals join the pile after its
     last point (a repeated x keeps the last). A missing value adds nothing
     to its pile, and a total beyond ±MAX_VALUE is not plotted and not
-    added. Lines and dots never stack.
+    added. Lines and dots never stack. A waterfall is its running total
+    (running_total), stacked or not.
 
     Then each series' at lists its plotted points by row key."""
     pile: dict = {}  # area totals by x key
     pos: dict = {}  # bar totals by category, upward
     neg: dict = {}  # and downward
     for s in series:
+        if s.kind == 'waterfall':
+            running_total(s)
+            continue
         own: dict = {}
         for pt in s.points:
             pt.lo = pt.hi = None
@@ -547,6 +575,31 @@ def stack(series: list[Series], on: bool) -> None:
         s.at = {}
         for pt in s.plotted():
             s.at.setdefault(pt.k, []).append(pt)
+
+
+def running_total(s: Series) -> None:
+    """A waterfall's edges and running totals, in step order, as in the Go
+    renderer: a change step spans from the total before it to the total
+    after it; a total step spans from zero to the running total, after
+    adding its value when it has one (an opening balance). A step with a
+    missing change (and no total), with no category, or whose total would
+    pass ±MAX_VALUE is skipped: no edges and no total, and the running
+    total carries over to the next step. When every value is missing,
+    nothing is drawn, totals included: a subtotal of no data is not data,
+    so the chart says "No data"."""
+    run = 0.0
+    has_value = any(pt.v is not None for pt in s.points)
+    for pt in s.points:
+        pt.lo = pt.hi = pt.total = None
+        if not has_value:
+            continue
+        if pt.k is None or (pt.v is None and not pt.is_total):
+            continue
+        nxt = run if pt.v is None else finite(run + pt.v)
+        if nxt is None:
+            continue
+        pt.lo, pt.hi = (0.0 if pt.is_total else run), nxt
+        pt.total = run = nxt
 
 
 # ---- Stage 2: y mappers ------------------------------------------------------
@@ -601,10 +654,10 @@ Y_MAPPERS = {'linear': y_linear}
 # ---- Stage 4a: the mode chooser and what each mode hovers --------------------
 
 def choose_mode(kinds: set[str]) -> str:
-    """The hover mode of spec §3.5: band if the chart has a bar; otherwise x
-    if it has a line or an area, or no data marks; otherwise (only dots)
-    xy."""
-    if 'bar' in kinds:
+    """The hover mode of spec §3.5: band if the chart has a bar or a
+    waterfall; otherwise x if it has a line or an area, or no data marks;
+    otherwise (only dots) xy."""
+    if 'bar' in kinds or 'waterfall' in kinds:
         return 'band'
     if 'line' in kinds or 'area' in kinds or not kinds:
         return 'x'
@@ -680,17 +733,28 @@ def plan(c: Chart) -> Plan:
             raise ValueError(f'{_desc(i, m)}: the kind is one of {", ".join(KINDS)}')
         if len(m.xs) != len(m.ys):
             raise ValueError(f'{_desc(i, m)}: {len(m.xs)} x values but {len(m.ys)} y values')
-        for extra in ('labels', 'base'):
+        for extra in ('labels', 'base', 'totals'):
             if getattr(m, extra) is not None and len(getattr(m, extra)) != len(m.ys):
                 raise ValueError(f'{_desc(i, m)}: {len(getattr(m, extra))} {extra} but {len(m.ys)} y values')
+    # As in the Go renderer: a waterfall is its chart's only data mark (rules
+    # may join it). The later of two marks that cannot share is named first.
+    if (wf := next((i for i, m in enumerate(marks) if m.kind == 'waterfall'), None)) is not None:
+        for i, m in enumerate(marks):
+            if i == wf:
+                continue
+            if m.kind == 'waterfall':
+                raise ValueError(f'{_desc(i, m)}: a chart holds at most one waterfall; use small multiples')
+            a, b = max(i, wf), min(i, wf)
+            raise ValueError(f'{_desc(a, marks[a])} cannot share a chart with {_desc(b, marks[b])}: '
+                             'a waterfall shares a chart only with rules')
     mode = choose_mode({m.kind for m in marks})
 
     def fmt(v: Optional[float]) -> str:
         return DASH if v is None else number(round(v, c.decimals)) + c.unit
 
     x = x_mapper(c, marks)
-    for i, m in enumerate(marks):  # as in the Go renderer: one bar per category and series
-        if m.kind == 'bar':
+    for i, m in enumerate(marks):  # as in the Go renderer: one bar (or step) per category and series
+        if m.kind in ('bar', 'waterfall'):
             seen: set = set()
             for cat in m.xs:
                 if cat in seen:
@@ -700,10 +764,11 @@ def plan(c: Chart) -> Plan:
     series = mark_list(marks, x)
     stack(series, c.stack)
 
-    # The y mapper, over every edge and rule. Bars and areas include zero.
+    # The y mapper, over every edge and rule. Bars, areas and waterfalls
+    # include zero.
     values = [v for s in series for p in s.points for v in (p.lo, p.hi) if v is not None]
     values += [y for r in rules if (y := finite(r.y)) is not None]
-    y = Y_MAPPERS['linear'](c.y_domain, values, zero=any(s.kind in ('bar', 'area') for s in series))
+    y = Y_MAPPERS['linear'](c.y_domain, values, zero=any(s.kind in ('bar', 'area', 'waterfall') for s in series))
 
     # The plot rectangle (§4.2): room for the y tick labels on the left, the
     # x tick labels below and, with several series, a legend above. A time
@@ -731,6 +796,44 @@ def plan(c: Chart) -> Plan:
         else:
             points = points_xy(series, x)
     return Plan(c, series, rules, mode, x, y, L, T, R, B, rows, points, fmt)
+
+
+# ---- Values and their parts (spec §3.5) ---------------------------------------
+#
+# A waterfall step's value holds two numbers, its change and its running
+# total, written as parts: "Change +30; Total 130", "Total 100" for a total
+# step and the missing form for a skipped one. The tips writer, the native
+# titles and the table's part columns all read a point through parts(), so
+# the table's cells always join back to the value in the metadata.
+
+def wf_number(p: Plan, v: float, unit: bool = True) -> str:
+    """A waterfall value, as p.fmt writes it but with a minus sign (U+2212)
+    for a negative one, as in the Go renderer."""
+    s = number(round(v, p.c.decimals))
+    return (MINUS + s[1:] if s.startswith('-') else s) + (p.c.unit if unit else '')
+
+
+def signed(p: Plan, v: float, unit: bool = True) -> str:
+    """A change with its sign: '+30' for an increase, '−20' for a decrease,
+    '0' for none (as in Go, a rounded increase keeps its '+': '+0')."""
+    return ('+' if v > 0 else '') + wf_number(p, v, unit)
+
+
+def parts(p: Plan, s: Series, pt: Optional[Point]) -> list[tuple[str, Optional[str]]]:
+    """The (label, value) parts of point pt of s, in the mark's order, None
+    for a part with no value; pt None is a point with no data. Only a
+    waterfall's values have parts: its change (none for a total step) and
+    its running total (none for a skipped step, which has no change
+    either)."""
+    if pt is None or pt.total is None:
+        return [(label, None) for label in WATERFALL_PARTS]
+    return [('Change', None if pt.is_total else signed(p, pt.v)), ('Total', wf_number(p, pt.total))]
+
+
+def value(p: Plan, s: Series, pt: Point) -> str:
+    """The value of point pt as the tooltip, its native title and the table
+    read it: its parts joined, or its own value."""
+    return join_parts(parts(p, s, pt)) if s.kind == 'waterfall' else p.fmt(pt.v)
 
 
 # ---- Stage 3b: drawers, one per kind -----------------------------------------
@@ -812,6 +915,46 @@ def draw_dot(p: Plan, s: Series) -> list[str]:
     return out
 
 
+def step_class(pt: Point) -> str:
+    """The class of a waterfall step's bar, direction without hue: a total
+    is neutral, a decrease filled, an increase (or no change) hollow."""
+    return 'hp-total' if pt.is_total else 'hp-down' if pt.v < 0 else 'hp-up'
+
+
+def draw_waterfall(p: Plan, s: Series) -> list[str]:
+    """A waterfall: first a 1 px link between each pair of drawn
+    neighbouring steps at the running total, with the id
+    {chart}-l-{catKey} of the left one (§4.1), spanning any skipped steps
+    between them; then one bar per drawn step, as wide as a lone bar
+    series' bar, with the id {chart}-b-{seriesKey}-{catKey}, the class of
+    step_class and a native <title> (§3.7). An increase is hollow, inset by
+    half its stroke so that every bar has one outer size. Every bar has the
+    same commands, so CSS can interpolate d when a step changes
+    direction."""
+    w = max(1.0, min(28.0, p.x.bw * 0.8))
+    drawn = [pt for pt in s.points if pt.hi is not None]
+    left = {pt.k: p.x.px(pt.k) - w / 2 for pt in drawn}
+    out = []
+    for a, b in zip(drawn, drawn[1:]):
+        out.append(f'<path id="{p.c.id}-l-{p.x.cat_keys[a.k]}" class="hp-link" '
+                   f'd="M{num(left[a.k] + w)},{num(p.y.py(a.hi))}H{num(left[b.k])}" fill="none" '
+                   'stroke="currentColor" stroke-width="1"/>')
+    for pt in drawn:
+        x0, x1 = left[pt.k], left[pt.k] + w
+        ends = (p.y.py(p.y.clamp(pt.lo)), p.y.py(p.y.clamp(pt.hi)))
+        y0, y1 = min(ends), max(ends)
+        cls = step_class(pt)
+        paint = 'fill="currentColor"'
+        if cls == 'hp-up':
+            dx, dy = min(UP_STROKE / 2, (x1 - x0) / 2), min(UP_STROKE / 2, (y1 - y0) / 2)
+            x0, x1, y0, y1 = x0 + dx, x1 - dx, y0 + dy, y1 - dy
+            paint = f'fill="none" stroke="currentColor" stroke-width="{number(UP_STROKE)}"'
+        out.append(f'<path id="{p.c.id}-b-{s.key}-{p.x.cat_keys[pt.k]}" class="hp-bar {cls}" '
+                   f'd="M{num(x0)},{num(y1)}V{num(y0)}H{num(x1)}V{num(y1)}Z" {paint}>'
+                   f'<title>{xml_text(f"{s.name} · {pt.k}: {value(p, s, pt)}")}</title></path>')
+    return out
+
+
 def draw_rule(p: Plan, r: Rule) -> list[str]:
     """A rule across the plot, in g.hp-rules rather than a series group,
     with its label above the right end (or below it, when there is no room
@@ -826,7 +969,8 @@ def draw_rule(p: Plan, r: Rule) -> list[str]:
     return out
 
 
-DRAWERS = {'line': draw_line, 'area': draw_area, 'bar': draw_bar, 'dot': draw_dot, 'rule': draw_rule}
+DRAWERS = {'line': draw_line, 'area': draw_area, 'bar': draw_bar, 'dot': draw_dot, 'waterfall': draw_waterfall,
+           'rule': draw_rule}
 
 
 def end_dot(p: Plan, s: Series) -> Optional[tuple[float, float]]:
@@ -850,12 +994,13 @@ def _entries(p: Plan, r: Row) -> list:
     """[slot, name, value] for every series, in series order, the value
     DASH where a series has none. Several points of a series at one x list
     every value, joined by ", " (as in the Go and Node renderers); the
-    labels of dots there follow the series name, joined the same way."""
+    labels of dots there follow the series name, joined the same way. A
+    value with parts (a waterfall step) is its parts joined (value)."""
     out = []
     for s, pts in zip(p.series, r.points):
         labels = ', '.join(pt.label for pt in pts if pt.label)
         out.append([s.slot, f'{s.name} · {labels}' if labels else s.name,
-                    ', '.join(p.fmt(pt.v) for pt in pts) if pts else DASH])
+                    ', '.join(value(p, s, pt) for pt in pts) if pts else DASH])
     return out
 
 
@@ -883,8 +1028,12 @@ TIPS_WRITERS = {'x': tips_x, 'band': tips_band, 'xy': tips_xy}
 # ---- Stage 5: table writers (spec §3.8) --------------------------------------
 
 def _x_head(p: Plan) -> str:
+    if p.c.x_label:
+        return p.c.x_label
+    if any(s.kind == 'waterfall' for s in p.series):
+        return 'Step'
     kind = p.x.kind if p.x else 'time'
-    return p.c.x_label or {'band': 'Category', 'linear': 'X'}.get(kind, 'Time')
+    return {'band': 'Category', 'linear': 'X'}.get(kind, 'Time')
 
 
 def _labelled(p: Plan) -> bool:
@@ -895,17 +1044,33 @@ def table_flat(p: Plan) -> str:
     """Modes x and band: one row per hover row, in the same order and with
     the same formatted values, one column per series, and the ids of §4.1.
     A band row shares its key with the category's bars. Dot labels, when
-    there are any, fill a first column."""
+    there are any, fill a first column.
+
+    A series whose values have parts (a waterfall) has one column per part
+    instead, headed <th scope="col" data-hp-part="{label}">, each cell one
+    part's value or the missing form; joined with join_parts they give the
+    row's value (§3.8). The header is one row: a waterfall is its chart's
+    only data mark, so no two series with parts share a table."""
     c, labelled = p.c, _labelled(p)
-    names = ['Label'] * labelled + [_x_head(p), *(s.name for s in p.series)]
+    names = ['Label'] * labelled + [_x_head(p)]
     head = ''.join(f'<th scope="col">{xml_text(n)}</th>' for n in names)
+    for s in p.series:
+        if s.kind == 'waterfall':
+            head += ''.join(f'<th scope="col" data-hp-part="{xml_attr(l)}">{xml_text(l)}</th>' for l in WATERFALL_PARTS)
+        else:
+            head += f'<th scope="col">{xml_text(s.name)}</th>'
     body = []
     for rk, r in zip(keys(r.k for r in p.rows), p.rows):
         lead = ''
         if labelled:
             lead = f'<td>{xml_text(", ".join(pt.label for pts in r.points for pt in pts if pt.label))}</td>'
-        cells = ''.join(f'<td>{xml_text(v)}</td>' if pts else MISSING_CELL
-                        for pts, (_, _, v) in zip(r.points, _entries(p, r)))
+        cells = ''
+        for s, pts, (_, _, v) in zip(p.series, r.points, _entries(p, r)):
+            if s.kind == 'waterfall':  # categories are unique: at most one point
+                cells += ''.join(MISSING_CELL if pv is None else f'<td>{xml_text(pv)}</td>'
+                                 for _, pv in parts(p, s, pts[0] if pts else None))
+            else:
+                cells += f'<td>{xml_text(v)}</td>' if pts else MISSING_CELL
         body.append(f'<tr id="{c.id}-r-{rk}">{lead}<th scope="row">{xml_text(r.t)}</th>{cells}</tr>')
     return _table(c, head, body)
 
@@ -1023,7 +1188,7 @@ def _svg(p: Plan) -> str:
         if pt.label and _in_plot(p, pt.px, py := p.y.py(pt.hi)):
             out.append(f'<text class="hp-label hp-dot-label" x="{num(pt.px + 7)}" y="{num(py)}" dy="0.32em" '
                        f'text-anchor="start" fill="currentColor" fill-opacity="0.7">{xml_text(pt.label)}</text>')
-    if not p.series:
+    if not p.series or _empty_waterfall(p):
         out.append(f'<text class="hp-label hp-empty" x="{num((L + R) / 2)}" y="{num((T + B) / 2)}" dy="0.32em" '
                    'text-anchor="middle" fill="currentColor" fill-opacity="0.7">No data</text>')
     out.append('</g>')
@@ -1039,10 +1204,46 @@ def _svg(p: Plan) -> str:
     return ''.join(out)
 
 
+def _empty_waterfall(p: Plan) -> bool:
+    """Whether the chart is a waterfall with no step drawn (no steps, or
+    every one skipped), which says "No data" as an empty chart does."""
+    return bool(p.series) and p.series[0].kind == 'waterfall' and not p.series[0].plotted()
+
+
+def _describe_waterfall(p: Plan, s: Series) -> str:
+    """A waterfall's <desc>, as the Go renderer writes it: the series, its
+    steps and, with data, the range of its running total and of its
+    changes (total steps have none), then the y axis."""
+    cats = p.x.cats if p.x else []
+    out = f'Waterfall chart of {s.name}'
+    if len(cats) == 1:
+        out += f' over 1 step, {cats[0]}'
+    elif cats:
+        out += f' over {len(cats)} steps, from {cats[0]} to {cats[-1]}'
+    out += '.'
+    drawn = s.plotted()
+    if not drawn:
+        return out + ' No data.'
+    unit = p.c.unit
+    t = [pt.total for pt in drawn]
+    ch = [pt.v for pt in drawn if not pt.is_total]
+    if min(t) == max(t):
+        out += f' Running total {wf_number(p, t[0])}'
+    else:
+        out += f' Running total from {wf_number(p, min(t), False)} to {wf_number(p, max(t))}'
+    if ch and min(ch) == max(ch):
+        out += f'; change {signed(p, ch[0])}'
+    elif ch:
+        out += f'; changes from {signed(p, min(ch), False)} to {signed(p, max(ch))}'
+    return f'{out}. {p.y.describe(unit)}'
+
+
 def _describe(p: Plan) -> str:
     """The chart's <desc>: its type, series and the range of each axis (§3.3)."""
     if not p.series:
         return 'Empty chart.'
+    if p.series[0].kind == 'waterfall':  # the only data mark (plan)
+        return _describe_waterfall(p, p.series[0])
     kinds = {s.kind for s in p.series}
     kind = {'band': 'Bar chart', 'xy': 'Scatter plot'}.get(p.mode)
     kind = kind or ('Area chart' if 'line' not in kinds and 'area' in kinds else 'Line chart')
