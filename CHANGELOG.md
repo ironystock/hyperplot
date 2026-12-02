@@ -9,6 +9,15 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-02
+
+The first new chart type of [ADR 0007](docs/adr/0007-new-chart-types.md)
+(wave W2): `plot.Waterfall` and values with parts, drawn by the Go, Python
+and Node servers. The spec stays at version 1: the additions are additive
+(spec.md §2.3). The extension moves to 0.3.0 with the
+module: its scripts are unchanged apart from the version, and
+`hx-plot.css` gains the waterfall rules.
+
 ### Added
 
 - `plot.Waterfall`, a running total drawn as floating bars: increases
@@ -19,7 +28,8 @@ under **Changed** and marked **Breaking**.
   `{id}-l-` link ids and Appendix B's `join_parts`; both validators check
   part columns by joining them (`TestCheckersAgree` keeps them in step);
   new fixture `waterfall-band`; a gallery entry and a waterfall page in
-  `examples/variants`. (ADR 0007, wave W2.)
+  `examples/variants`. The Python and Node example renderers draw it too
+  (without value labels) and pass `waterfall-band`. (ADR 0007, wave W2.)
 - `examples/variants`, a live gallery: one page per chart type (line,
   area, bar, waterfall, scatter, annotations, compact), each card a chart beside the
   Go function that drew it and the modes it supports: static, a sliding
@@ -69,8 +79,9 @@ under **Changed** and marked **Breaking**.
 
 ### Changed
 
-- `make conformance` now requires the `scatter-xy` fixture of the Python
-  and Node fixture output too, so both examples pass every fixture.
+- `make conformance` now requires the `scatter-xy` and `waterfall-band`
+  fixtures of the Python and Node fixture output too, so both examples pass
+  every fixture.
 - The Python and Node example renderers let lines and bars share a chart
   (it is mode `band`), and their errors name the mark by its index.
   Node now rejects an unknown mark type, which it used to draw as a line.
@@ -400,5 +411,6 @@ published.
 - The client README's jsDelivr URLs for `htmx-ext-plot` are marked as not
   working until the package is published.
 
-[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/ironystock/hyperplot/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/ironystock/hyperplot/releases/tag/v0.2.0
