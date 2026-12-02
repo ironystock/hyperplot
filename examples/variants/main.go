@@ -12,9 +12,9 @@
 //
 // The index (/) is a chart type × mode matrix: each cell links to the
 // card that shows the mode, or says why the type has none. Each page
-// (/line, /area, /bar, /scatter, /annotations, /compact) lives in its own
-// file, which declares its cards in one Page value; variants.go lists the
-// pages. A card's code is the source of the func it calls, cut out of the
+// (/line, /area, /bar, /waterfall, /scatter, /annotations, /compact)
+// lives in its own file, which declares its cards in one Page value;
+// variants.go lists the pages. A card's code is the source of the func it calls, cut out of the
 // embedded file at startup (source.go), so code and chart cannot drift.
 //
 // With -out, every page is written as static HTML, once per scheme and

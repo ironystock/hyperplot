@@ -9,6 +9,9 @@ import (
 // chartType names the chart's form, such as "Line chart" or "Stacked bar
 // chart".
 func (p *plan) chartType() string {
+	if p.has(kindWaterfall) {
+		return "Waterfall chart" // drawn alone (checkSharing)
+	}
 	var kinds []string
 	if p.has(kindBar) {
 		if p.c.Stack {
@@ -48,6 +51,11 @@ func (p *plan) description() string {
 	}
 	var b strings.Builder
 	b.WriteString(p.chartType())
+	if len(p.series) == 1 && p.series[0].kind == kindWaterfall {
+		b.WriteString(p.describeWaterfall(p.series[0]))
+		p.describeRules(&b)
+		return b.String()
+	}
 	switch n := len(p.series); n {
 	case 0:
 		b.WriteString(".")
@@ -77,6 +85,12 @@ func (p *plan) description() string {
 			b.WriteString(" " + p.describeX())
 		}
 	}
+	p.describeRules(&b)
+	return b.String()
+}
+
+// describeRules appends a sentence for each visible reference line.
+func (p *plan) describeRules(b *strings.Builder) {
 	rules, _ := p.visibleRules()
 	for _, r := range rules {
 		b.WriteString(" Reference line")
@@ -85,7 +99,6 @@ func (p *plan) description() string {
 		}
 		b.WriteString(" at " + p.yValue(r.Y) + ".")
 	}
-	return b.String()
 }
 
 func axisName(prefix, label string) string {

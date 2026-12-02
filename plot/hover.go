@@ -51,10 +51,10 @@ func r2(v float64) float64 {
 	return v
 }
 
-// tipMode returns the hover mode: "band" for charts with bars, "xy" for
-// charts with only dots, and "x" otherwise.
+// tipMode returns the hover mode: "band" for charts with bars or a
+// waterfall, "xy" for charts with only dots, and "x" otherwise.
 func (p *plan) tipMode() string {
-	if p.has(kindBar) {
+	if p.has(kindBar, kindWaterfall) {
 		return "band"
 	}
 	if len(p.series) > 0 && !p.has(kindLine, kindArea) {
@@ -99,12 +99,12 @@ func (p *plan) entries(idx []pointIdx, k xkey) []tipEntry {
 	for si, s := range p.series {
 		val, name := missing, tipName(s.label)
 		if i := idx[s.index].at(k); i >= 0 {
-			val = p.yValue(s.y[i])
+			val = p.pointValue(s, i)
 			labels := s.pointLabels(i, nil)
 			if j := idx[s.index].after(i); j >= 0 {
 				vals := []string{val}
 				for ; j >= 0; j = idx[s.index].after(j) {
-					vals = append(vals, p.yValue(s.y[j]))
+					vals = append(vals, p.pointValue(s, j))
 					labels = s.pointLabels(j, labels)
 				}
 				val = strings.Join(vals, ", ")

@@ -274,6 +274,33 @@ func barsStackedNegative() *plot.Chart {
 	}
 }
 
+// ---- Waterfall --------------------------------------------------------------
+
+// waterfall draws a running total as floating bars: each step spans from
+// the total before it to the total after it. Rises are hollow and falls
+// filled, so the direction reads without color, and totals stand on zero
+// in neutral ink. A NaN change skips its step: nothing is drawn, the
+// table shows no data, and the running total carries over.
+func waterfall() *plot.Chart {
+	steps := plot.Categories{
+		"Opening", "Sales", "Services", "Payroll",
+		"Hosting", "Grants", "Taxes", "Closing",
+	}
+	// Opening is a total step with a number: the balance it opens with.
+	// Closing is one without (NaN): a subtotal of everything before it.
+	// No grant came in this quarter, so Grants is NaN too, and skipped.
+	change := []float64{120, 85, 30, -70, -25, math.NaN(), -18, math.NaN()}
+	totals := []bool{true, false, false, false, false, false, false, true}
+	return &plot.Chart{
+		ID:    "waterfall",
+		Title: "Cash flow this quarter",
+		Y:     plot.Axis{Label: "$k", Unit: "k"},
+		Marks: []plot.Mark{
+			plot.Waterfall{Name: "cash", X: steps, Y: change, Totals: totals},
+		},
+	}
+}
+
 // ---- Scatter ----------------------------------------------------------------
 
 // scatter draws Dot marks over Floats. Color alone separates about three

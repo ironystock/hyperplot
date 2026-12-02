@@ -133,7 +133,7 @@ budget").
   (validation, slots, keys, stacking, extents), `layout.go`, `legend.go`,
   `axes.go`, `axisscale.go`, `curve.go`, `marks_render.go`, `labels.go`, `hover.go` +
   `tipsjson.go`, `desc.go`, `format.go`, `theme.go`, `table.go`,
-  `sparkline.go`, `render.go`. Covered by 15 golden files (plus 6 standalone
+  `sparkline.go`, `render.go`. Covered by 17 golden files (plus 7 standalone
   previews), unit and robustness tests, the well-formedness fuzz test,
   `Example*` functions and benchmarks (see "Testing standards").
   - **Internals that new marks build on** (wave W0 of ADR 0007's plan,
@@ -149,8 +149,8 @@ budget").
     `p.kinds`, read through `p.has(kind…)` by the hover mode (`tipMode`),
     the chart type in the description, the baseline (`baselineY`) and
     `yDomain`'s zero rule. `rect.hp-band-hl` is written in hover mode
-    `band` (spec.md §3.5), not "when the chart has bars"; today these are
-    the same charts.
+    `band` (spec.md §3.5), not "when the chart has bars"; since W2 that is
+    charts with bars or a waterfall.
   - The y scale and a linear x scale are an `axisScale` (`axisscale.go`:
     `Map`, `Invert`, `Ticks`, `Domain`, `Kind`), so another scale kind (a
     log scale) can take an axis without changing what draws it; `Kind`
@@ -215,8 +215,8 @@ budget").
   `valid()`. A value is missing when it is NaN, ±Inf, or beyond ±1e300 (scale
   arithmetic on spans near ±MaxFloat64 overflows).
 - `marks.go`: `Mark` (sealed; pointers such as `*Line` are accepted too), `Curve`
-  (Linear/Monotone/Step), `Line`, `Area`, `Bar`, `Dot`, `RuleY`, and the internal
-  `series` view.
+  (Linear/Monotone/Step), `Line`, `Area`, `Bar`, `Dot`, `Waterfall` (wave W2
+  of ADR 0007's plan), `RuleY`, and the internal `series` view.
 - `hx/`: done and tested (see "htmx 4 integration"). The SSE framing tests
   parse `Stream` output with `sseparse_test.go`, a Go port of `parseSSE` from
   hx-sse 4.0.2 made by hand; it has not been checked mechanically against the
@@ -248,12 +248,12 @@ budget").
   alerts table) and `examples/builds/` (polling with `hx-ptag`, a scatter
   with brush, stacked bars with select, a filter form): done, each with a
   `main_test.go` in the dashboard's style. `examples/gallery/` shows every
-  mark and variant (23 cards) beside the source of the function that drew
+  mark and variant (25 cards) beside the source of the function that drew
   it, parsed from the embedded `charts.go` with `go/parser` at startup and
   looked up by the function actually called, so code and chart cannot
   drift; `-out DIR` writes it as static files with a `<meta>` CSP.
   `examples/variants/` is the live counterpart: one page per chart type
-  (line, area, bar, scatter, annotations, compact), each a file declaring
+  (line, area, bar, waterfall, scatter, annotations, compact), each a file declaring
   its cards in a `Page` value listed in `variants.go`, with the gallery's
   source technique. A card names its chart func and its modes; the
   framework wires each mode (SSE slide, polling with tags, select, brush,
@@ -371,11 +371,19 @@ func (s Sparkline) HTML() (template.HTML, error)        // for html/template, so
 func (s Sparkline) Component() Component
 var ErrTooManySeries error  // >8 series: fold into "Other" or use small multiples
 
-type Mark interface{ /* sealed */ }    // Line, Area, Bar, Dot, RuleY, or pointers to them
+type Mark interface{ /* sealed */ }    // Line, Area, Bar, Dot, Waterfall, RuleY, or pointers to them
 type Line struct { Name string; X Values; Y []float64; Curve Curve; Slot int; Points bool }
 type Area struct { Name string; X Values; Y []float64; Curve Curve; Slot int; Base []float64 }
 type Bar struct { Name string; X Categories; Y []float64; Slot int }
 type Dot struct { Name string; X Values; Y []float64; Slot int; Labels []string }
+type Waterfall struct {      // a running total as floating bars (W2); the chart's only data mark
+    Name   string
+    X      Categories        // the steps, in order, each at most once
+    Y      []float64         // the change at each step; missing skips the step (the total carries over)
+    Totals []bool            // optional, one per step: drawn from zero to the running total; a valid Y
+                             // there is added first (an opening balance), a missing one is a pure subtotal
+    Slot   int
+}
 type RuleY struct { Y float64; Label string }
 type Curve int        // CurveLinear (default), CurveMonotone, CurveStep
 type LegendMode int   // LegendAuto (default), LegendShow, LegendHide
@@ -386,8 +394,12 @@ type Component interface{ Render(ctx context.Context, w io.Writer) error }
 ```
 
 `Render` returns errors, never panics, for: mismatched X/Y lengths (also `Area.Base`
-and `Dot.Labels` against `Y`, and a nil `X` with values), X kinds mixed across marks,
-a `Bar` with an empty `X` or a repeated category (it would need two ids), a slot
+and `Dot.Labels` against `Y`, `Waterfall.Totals` against `X`, and a nil `X` with
+values), X kinds mixed across marks,
+a `Bar` with an empty `X`, a `Bar` or `Waterfall` with a repeated category (it would
+need two ids), a `Waterfall` beside another data mark or a second `Waterfall` (only `RuleY`
+may join it; an empty `Waterfall`, or one whose every `Y` is missing, totals
+included, draws "No data": a subtotal of no data is not data), a slot
 outside 0–8 or two series pinned to the same slot, an unknown `Curve`, a nil mark,
 more than 8 series (wrapping `ErrTooManySeries`), a non-finite fixed `Domain`, a
 time in `Times` or a used `TimeDomain` outside years 1 to 9999 in UTC (its row key
@@ -397,6 +409,13 @@ sizes out of range: `Width`/`Height` in [50, 32768], `FontSize` in [4, 96],
 `BarWidth` in (0, 32768] (0 means the default everywhere). An explicit `ID` may
 contain only ASCII letters, digits, `-`, `_`, `:` and `.`, because it is used in
 `url(#…)` references. Validation messages name the mark by index and name.
+Data values never cause an error: NaN, ±Inf and values beyond ±1e300 are
+missing (a missing waterfall change skips its step), so one bad value in a
+live feed cannot turn a chart into an error; errors are for structure
+(lengths, repeats, configuration, counts), as ADR 0007's plan (§4.13)
+keeps for every new mark. A `Chart` field that does not apply to a mark is
+ignored, not an error: `Stack` and the grouping of `BarWidth` on a
+`Waterfall`, whose steps take a single bar's width (at most `BarWidth`).
 A category's bytes that are not valid UTF-8 each become U+FFFD before
 anything else sees them (copying, never modifying, the caller's slice), so
 categories are told apart, keyed and checked for repeats by the text the
@@ -458,11 +477,13 @@ the Go renderer's exact output, which meets Level 3.
   <g class="hp-legend" aria-hidden="true">…</g>               (when shown)
   <text class="hp-axis-label hp-ylabel" …>…</text>           (Y.Label)
   <g class="hp-grid" aria-hidden="true"><line …/>…</g>
-  <rect class="hp-band-hl" visibility="hidden" …/>            (hover mode band, i.e. charts with bars: hover band highlight)
+  <rect class="hp-band-hl" visibility="hidden" …/>            (hover mode band, i.e. charts with bars or a waterfall: hover band highlight)
   <g class="hp-marks" clip-path="url(#{ID}-clip)">
     <g id="{ID}-s-{key}" class="hp-series hp-s{slot}" data-hp-series="{name}">
       <path class="hp-area" …/> <path class="hp-line" …/> <path class="hp-bar" id="{ID}-b-{key}-{catkey}" …><title>…</title></path>
       <circle class="hp-dot" …><title>…</title></circle>
+      <path class="hp-link" id="{ID}-l-{catkey}" …/>                                                   (Waterfall links, first)
+      <path class="hp-bar hp-up|hp-down|hp-total" id="{ID}-b-{key}-{catkey}" …><title>…</title></path>   (Waterfall steps)
     </g>
   </g>
   <g class="hp-axis hp-axis-x" aria-hidden="true">baseline + tick labels</g>
@@ -545,8 +566,8 @@ the Go renderer's exact output, which meets Level 3.
   The client keeps a keyboard reader on the same row by `k` and sends it
   back with `htmx:plot:select`, so a server can match it exactly.
   Mode `x` covers line/area charts (crosshair snaps to the nearest x). Mode `band`
-  covers charts with bars (the band under the pointer is highlighted and every
-  series is listed). Mode `xy` covers dot-only charts (nearest point in 2-D,
+  covers charts with bars or a waterfall (the band under the pointer is
+  highlighted and every series is listed). Mode `xy` covers dot-only charts (nearest point in 2-D,
   hit radius ≥ 12 px). Row `v` lists **every** series at that x, in series order,
   with `"–"` for missing values. A series with several points at one x (repeated
   observations in a scatter beside a line) lists every value in data order, joined
@@ -579,9 +600,27 @@ the Go renderer's exact output, which meets Level 3.
   mode `xy`, `t` is the point's label followed by its x value (`"GET /users ·
   512 KB"`), or the x value alone when unlabeled, so the x half of a scatter
   point is never lost; `v` holds only that point's series.
-- **No-JS fallback.** Each bar and dot has a `<title>` child (native browser
-  tooltip): `"{series} · {x label}: {value}"`, where a labeled Dot reads
-  `"{series} · {label} · {x label}: {value}"`.
+- **No-JS fallback.** Each bar, waterfall step and dot has a `<title>` child
+  (native browser tooltip): `"{series} · {x label}: {value}"`, where a labeled
+  Dot reads `"{series} · {label} · {x label}: {value}"` and a waterfall step's
+  value has its parts (`"Cash flow · Q2: Change −30; Total 110"`).
+- **Waterfall (W2).** One `g.hp-series`; each drawn step is a
+  `path.hp-bar` with `hp-up` (an increase or no change), `hp-down` (a
+  decrease) or `hp-total` (a `Totals` step), id `{ID}-b-{key}-{catkey}`
+  like a bar, after the links. Between drawn neighbours (across skipped
+  steps) a `path.hp-link` sits at the running total, id
+  `{ID}-l-{catkey}` keyed by the category of its left step (spec.md §4.1),
+  so the morph matches it across frames like a step. A skipped step (a missing change) draws nothing and has no
+  link; the next drawn step carries the total over. Each step's command
+  sequence is the same from frame to frame, so a live waterfall's steps
+  transition `d` (and the tween companion applies); a step whose
+  direction changes swaps its class. Mode `band`, one entry per row: a
+  step reads `"Change +12; Total 140"`, a total step `"Total 140"` and a
+  skipped step `"–"` (spec.md §3.5, values with parts). The table gives
+  the series two part columns, `th[data-hp-part="Change"]` and
+  `th[data-hp-part="Total"]`; a total step's Change cell, and both cells
+  of a skipped step, are missing. Select sends `hp-x` (the step) and
+  `hp-series` (the name); a band chart has no brush.
 - **Text in `hp-labels`.** Direct labels are `<text class="hp-label hp-direct">`,
   Dot labels `<text class="hp-label hp-dot-label">`, and end dots
   `<circle class="hp-end hp-s{slot}">`. Tick labels are `text.hp-tick`, legend
@@ -608,7 +647,8 @@ All in viewBox pixels. FontSize f = 12 by default.
 - **Right:** if direct end labels are drawn, the widest label + 14; otherwise enough
   room for the last X tick label's half-width overflow, at least 12.
 - **Y ticks:** `Ticks` or `max(2, round(plotH/50))`. The linear Y domain is the
-  extent of every y, base, stacked total and RuleY value. Include 0 if any bar or
+  extent of every y, base, stacked total and RuleY value, and for a
+  `Waterfall` every running total. Include 0 if any bar, waterfall or
   area is present or if `Y.Zero` is set; then `Nice()`. A fixed `Domain` overrides
   this. With no finite data the domain is [0, 1].
 - **X:** linear → extent then `Nice`; time → exact extent (or `TimeDomain`),
@@ -623,8 +663,8 @@ All in viewBox pixels. FontSize f = 12 by default.
   out to every k-th label when they would collide, and lines and dots on a band
   axis are placed at band centers.
 - **Crisp lines:** 1 px gridlines and baselines sit on half-pixels (`round(y)+0.5`).
-- **Baseline:** draw a 1 px axis-color line at y=0 if 0 is in the domain and any bar
-  or area exists, otherwise at the plot bottom. The gridline it covers is skipped.
+- **Baseline:** draw a 1 px axis-color line at y=0 if 0 is in the domain and any bar,
+  waterfall or area exists, otherwise at the plot bottom. The gridline it covers is skipped.
 - No tick marks; the gridlines and labels are enough.
 
 Details settled during implementation:
@@ -721,6 +761,26 @@ Details settled during implementation:
   surface color painted under the fill (`paint-order: stroke`, CSS only), so a
   line passing behind a label (a spike through a rule label) does not make it
   illegible.
+- **Waterfall (W2): direction without hue.** Each step's bar spans from the
+  running total before it to the total after it, with square ends and a
+  single bar's width (at most `BarWidth`). An increase (or no change) is
+  **hollow** (a 1.5 px outline in the series color, inset by half the
+  stroke so hollow and filled bars have one outer size) and a decrease
+  **filled**, both in the series slot; a total (`Totals`) is drawn from
+  zero to the running total in neutral ink (`--hp-text-muted`). Every
+  value states its sign ("Change +12", "Change −30"), so direction never
+  rests on the fill alone. Never status colors, never red and green (the
+  maintainer's decision on ADR 0007's plan, §11 item 7); pages may
+  restyle `.hp-up` and `.hp-down`. Every step is a rectangle with the
+  same path commands, so `d` transitions even when a step changes
+  direction. Between drawn neighbouring steps a 1 px link in
+  `--hp-text-muted` runs at the running total. A total that crosses zero straddles the baseline.
+  Value labels (the signed change, or a total's total, without the unit)
+  sit at each bar's outer end, only when every one fits its band step
+  less 4 px and inside the plot vertically; otherwise there are none. The legend is
+  hidden under `LegendAuto` (one series); `LegendShow` explains the
+  encoding with three keys, Increase, Decrease and Total. More than about
+  40 steps thin the band labels as for bars.
 - **RuleY:** 1 px solid line in primary ink at 50% opacity, with its label above the
   right end in secondary ink.
 - **Typography:** system-ui stack, with no display or serif faces. Axis ticks use
@@ -895,6 +955,14 @@ Rules:
   theme. The band highlight becomes a 2 px `Highlight` outline over a 25%
   `Highlight` wash: the normal 6% wash is about 1:1 against `Canvas`, and in
   band mode it is the only on-plot mark of the active category.
+- Waterfall (W2): `.hp-up { fill: var(--hp-surface); stroke: currentColor;
+  stroke-width: 1.5px }`, `.hp-down { fill: currentColor }`, `.hp-total
+  { color: var(--hp-text-muted) }` and `.hp-link { stroke:
+  var(--hp-text-muted); stroke-width: 1px }`. Without the stylesheet the
+  presentation attributes keep the encoding in monochrome: an increase
+  `fill="none" stroke="currentColor"`, a decrease and a total
+  `fill="currentColor"`. In the forced-colours block `.hp .hp-up { fill:
+  Canvas }` keeps an increase hollow against the system background.
 - `.hp-table`: a visually tidy table that is also screen-reader friendly, with
   tabular numerals. `.hp-sr` is visually hidden text for screen readers (1 px,
   `clip-path: inset(50%)`).
@@ -920,10 +988,14 @@ Rules:
   Latency, 0 to 120 ms." It names the chart type(s), the series, and the range of
   each axis. A chart whose series hold no valid value says "No data." in place of
   the ranges (keeping the X range only when x values exist), matching the visible
-  "No data".
+  "No data". A waterfall's description names its steps and both ranges
+  (the running total from the lowest to the highest drawn total):
+  "Waterfall chart of Cash over 5 steps, from Opening to Closing. Running
+  total from 100 to 130; changes from −20 to +30. Y axis 0 to 200."
 - `Chart.Table()` returns a `<table class="hp-table">` whose `<caption>` is the
   title (or "Chart data"), with one row per x value and one column per series. The x
-  column is headed by `X.Label`, or "Time" (time axes) or "X" when that is empty. Values
+  column is headed by `X.Label`, or "Time" (time axes), "Step" (a waterfall) or "X"
+  when that is empty. Values
   use the same formatter plus unit. Dot labels become the first column when present.
   A chart of only dots lists one row per point instead (Label, Series when there
   are several, X, Y). Put it in `<details>` or a toggle so it stays reachable
@@ -939,6 +1011,20 @@ Rules:
   slides cost one removal and one insertion. `Table` stays an ascending
   table: the extension keeps a reader who scrolled to the end at the end
   (spec.md §6.8.7), and keeps an expanded `<details>` open across morphs.
+- **Values with parts (W2).** A reading with several numbers (a waterfall
+  step's change and running total) is one string of labelled parts,
+  `"Change +12; Total 140"` (spec.md §3.5): the tooltip, the keyboard
+  announcement and the native `<title>` say the whole reading in one
+  string, which the client speaks unchanged, and every change states its
+  sign, so direction never depends on the hollow or filled bar. A part
+  with no value is left out rather than read as "no data" (a total step
+  reads `"Total 140"`); only a step with nothing to read is `"–"`, which
+  the client speaks as "no data". The table gives each part its own
+  column (`th[data-hp-part]`, spec.md §3.8), so a screen reader's table
+  navigation reads Change and Total as columns with headers; a missing
+  part's cell is written in the missing form below. The part labels are
+  English words the server writes, like every formatted value, and join
+  the locale item on the roadmap.
 - **Missing values** show an en dash, which NVDA and JAWS skip at their default
   punctuation level, so the dash alone would read as a blank cell or a name
   with no value. A table cell holds `<span aria-hidden="true">–</span><span
@@ -1830,10 +1916,11 @@ Python.
   (`go test ./plot -run PaletteFloors -v`); see "Measured floors" under
   the default theme tokens. Tests of new colors compare with
   `cvdFloorDeltaE` and `seriesContrastFloor`.
-- Benchmarks: render 1 line × 1,000 points, 8 series × 200 points, and 50 bars.
+- Benchmarks: render 1 line × 1,000 points, 8 series × 200 points, 50 bars
+  and a 50-step waterfall.
   Target well under 1 ms for typical charts (up to a few hundred points),
   which they meet. Measured on a Ryzen 5 5600X, across runs and machine load:
-  50 bars ≈ 0.10–0.14 ms, 1 × 1,000 points ≈ 0.85–1.1 ms, 8 × 200 points
+  50 bars ≈ 0.10–0.14 ms, a 50-step waterfall ≈ 0.18 ms, 1 × 1,000 points ≈ 0.85–1.1 ms, 8 × 200 points
   ≈ 1.1–1.5 ms, and 50,000 labeled dots on a 4096 × 4096 chart ≈ 0.16 s. The
   two 1,000+ point benchmarks sit at or above 1 ms; most of their time goes
   to formatting one tooltip value per point and building the row lookup maps
@@ -2040,10 +2127,22 @@ Python.
   `spec/hpcheck/`, the same checks in standard-library Python, run by
   `make conformance` on the Python and Node examples' fixture output and
   servers (see "Example servers in other languages" above and Roadmap,
-  "Rev 2: open", item 2). The server guide's Python
+  "Rev 2: open", item 2). `TestCheckersAgree` (`crosscheck_test.go`,
+  W2) keeps the two checkers from drifting: it runs both on one corpus
+  (every golden, every conformance reference, and mutations of a
+  waterfall's chart and table and of a two-series part-column table) and
+  requires the same verdict, and the expected one, on each; with
+  `HP_CROSSCHECK_DIR` it adds charts taken from pages (the gallery and
+  variants exports). It needs Python and is skipped under `-short`. The
+  part-column rules both apply: part columns are read only when a head
+  cell has `data-hp-part`; under one head row they are one adjacent run;
+  only a cell in the missing form is a missing part (an empty cell is an
+  empty part); and a part written as `"–"` never joins. The server guide's Python
   (`docs/implementing-a-server.md`) was run through the assertions of
   `line-time` and `empty`; `docs/wire_test.go` runs its helpers on edge
-  cases and checks `/live` and the first `/stream` message (`retry:`
+  cases (Appendix B's `join_parts` too: the unlabelled main value first,
+  missing parts left out, all missing giving `"–"`) and checks `/live`
+  and the first `/stream` message (`retry:`
   riding on data, a frame at `hp-w`), and
   `client/browser/tutorial-stream.browser.mjs` runs its pages against the
   extension in Chrome.
@@ -2295,7 +2394,23 @@ open" below.
   floors"). Left to the waves that read them: the series' channel
   fields, and `scale.Log` behind `axisScale` (W12). Measured for W5: the
   pair a pie adds, slots 8 and 1, falls to ΔE00 6.2 in Trace light under
-  protanopia, below `cvdFloorDeltaE`. Left for W3 (candles on time or
+  protanopia, below `cvdFloorDeltaE`. **W2 (parts and the waterfall)**:
+  `Waterfall` (see "Public API", "Visual spec" and the Waterfall entry
+  under "Output structure"); values with parts in the payload, the native
+  titles and the table's part columns (spec.md §3.5, §3.7, §3.8, with
+  Appendix B's `join_parts`); the classes `hp-up`, `hp-down`, `hp-total`
+  and `hp-link`; connector ids `{id}-l-{xKey}` (spec.md §4.1); and the
+  `waterfall-band` fixture. All additive, so the spec stays version 1.
+  Python and Node draw it in the wave's second pull request.
+  Decided with the maintainer (2026-11-30): a part written as `"–"` is
+  rejected, but an en dash inside a real value (`"Change –5"`, a minus
+  written as a dash) passes, in both checkers (`TestCheckersAgree`); a
+  zero change is `hp-up` and reads `"Change 0"`, the reference's choice
+  and not a spec rule. Value labels are all or nothing and must fit
+  inside the plot, so they rarely appear: never on the variants' 14-step
+  autosize card at 640 to 2000 px. Headroom in the y domain for them is
+  open. Left for
+  W3 (candles on time or
   linear x) and W14 (bins): the bar rounding in `computeEdges` and
   `writeBars` skip a series whose x is not `Categories` without a sound
   (`TestBarOnNonCategoryX`), so those waves give their marks their own

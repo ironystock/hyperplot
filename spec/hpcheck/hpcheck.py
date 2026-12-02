@@ -462,6 +462,12 @@ def check_spec(chart: bytes, table: bytes | None = None) -> list[str]:
         for bar in query(g, 'path.hp-bar'):
             if not bar.get('id').startswith(f'{cid}-b-{key}-'):
                 r.append(f'§4.1: bar id {bar.get("id")!r} is not {cid}-b-{key}-{{catKey}}')
+    # Connectors (a waterfall's step links): {id}-l-{xKey} (§4.1). Only the
+    # form: the key's derivation is RECOMMENDED, not required.
+    for link in query(root, 'path.hp-link'):
+        lid = link.get('id')
+        if not lid.startswith(cid + '-l-') or len(lid) == len(cid) + 3:
+            r.append(f'§4.1: link id {lid!r} is not {cid}-l-{{xKey}}')
     for s in ('circle.hp-focus', 'rect.hp-brush'):
         if query(root, s):
             r.append(f'§3.3: the server emitted {s}, which only the client writes')
@@ -888,6 +894,7 @@ def _check_table(r: list[str], b: bytes, cid: str, tips: dict):
         r.append('§3.8: the table has no leading <caption>')
     if not query(root, 'table > thead > tr > th[scope="col"]'):
         r.append('§3.8: no thead row of th[scope=col]')
+    cols = _table_columns(r, root) if tips.get('mode') != 'xy' else None
     rows = query(root, 'table > tbody > tr')
     meta = tips.get('rows', [])
     if len(rows) != len(meta):
@@ -901,7 +908,7 @@ def _check_table(r: list[str], b: bytes, cid: str, tips: dict):
         if tips.get('mode') != 'xy' and len(query(tr, 'tr > th[scope="row"]')) != 1:
             r.append(f'§3.8: row {rid} is not headed by one th[scope=row]')
         if i < len(meta):
-            _check_table_row(r, tr, rid, tips.get('mode'), meta[i])
+            _check_table_row(r, tr, rid, tips.get('mode'), meta[i], cols)
         for td in query(tr, 'td'):
             if td.text().strip() == MISSING:
                 r.append(f'§3.8: row {rid} writes a missing value as a bare dash')
@@ -910,7 +917,109 @@ def _check_table(r: list[str], b: bytes, cid: str, tips: dict):
             r.append(f'§3.8: missing-value text {sr.text()!r}')
 
 
-def _check_table_row(r: list[str], tr: Node, rid: str, mode: str, row: dict):
+def _table_columns(r: list[str], root: Node) -> list[tuple[int, str | None]] | None:
+    """The thead's columns, left to right, when any is a part column
+    (th[data-hp-part], §3.8): each a (group, label) pair, where group
+    numbers the column's series (a series' part columns share one) and label
+    is its part label, or None for a column without parts. None when the
+    table has no part columns, whose rows are then compared cell for cell.
+
+    With one header row, the part columns are one series' and must be
+    adjacent. With two, row 1 holds the cells that span both rows
+    (rowspan="2": the row heading and the series without parts) and a
+    th[scope=colgroup] with colspan n per series with parts, whose n part
+    columns are the next n cells of row 2."""
+    heads = query(root, 'table > thead > tr')
+    if not any(query(tr, 'th[data-hp-part]') for tr in heads):
+        return None
+    cols: list[tuple[int, str | None]] = []
+    group = 0
+
+    def part(th: Node) -> str:
+        if th.name != 'th' or th.get('scope') != 'col':
+            r.append(f'§3.8: part column header {th.path()} is not th[scope=col]')
+        label = th.attr('data-hp-part')
+        if label is None:
+            r.append(f'§3.8: {th.path()} under a colgroup has no data-hp-part')
+            return ''
+        return label
+
+    if len(heads) == 1:
+        runs, prev = 0, False
+        for th in heads[0].elements():
+            is_part = th.attr('data-hp-part') is not None
+            if not (is_part and prev):
+                group += 1
+                runs += is_part
+            cols.append((group, part(th) if is_part else None))
+            prev = is_part
+        if runs > 1:
+            r.append(f'§3.8: {runs} runs of part columns under a one-row header; when more than one series '
+                     'has parts the header is two rows, with a th[scope=colgroup] per series')
+        return cols
+    if len(heads) != 2:
+        r.append(f'§3.8: a table with part columns has {len(heads)} header rows, want 1 or 2')
+        return None
+    parts, at = heads[1].elements(), 0
+    for th in heads[0].elements():
+        group += 1
+        if th.get('scope') == 'colgroup':
+            span = th.get('colspan')
+            n = int(span) if re.fullmatch(r'[1-9][0-9]{0,3}', span) else 0
+            if th.name != 'th' or n < 1:
+                r.append(f'§3.8: {th.path()} is not a th[scope=colgroup] with a colspan of at least 1')
+            if at + n > len(parts):
+                r.append(f'§3.8: {th.path()} spans {n} part columns, but the second header row has '
+                         f'{len(parts) - at} left')
+            cols += [(group, part(p)) for p in parts[at:at + n]]
+            at += n
+            continue
+        if th.get('rowspan') != '2':
+            r.append(f'§3.8: {th.path()} in a two-row header neither spans both rows (rowspan="2") '
+                     'nor heads a colgroup')
+        if th.attr('data-hp-part') is not None:
+            r.append(f'§3.8: part column header {th.path()} is in the first of two header rows')
+        cols.append((group, None))
+    if at != len(parts):
+        r.append(f'§3.8: the second header row has {len(parts)} cells, but the colgroups span {at}')
+    return cols
+
+
+def _joined_values(r: list[str], rid: str, cells: list[Node], cols: list[tuple[int, str | None]]) -> list[str]:
+    """A row's values, one per series, from the cells after its heading and
+    the header's columns for them (_table_columns): a series' part cells are
+    joined as §3.5 builds a value, never the value split. Each part is
+    "{label} {value}", or the value alone for an empty label; missing parts
+    are left out, and all missing gives "–"."""
+    if len(cells) != len(cols):
+        r.append(f'§3.8: row {rid} has {len(cells)} cells after its heading, but the header has '
+                 f'{len(cols)} columns there')
+    out: list[str] = []
+    joins: list[list[str] | None] = []  # per value: its parts, or None for a column without parts
+    last = None
+    for i, c in enumerate(cells):
+        group, label = cols[i] if i < len(cols) else (-1 - i, None)  # an extra cell is a value of its own
+        if c.name != 'td':
+            continue
+        text = MISSING if query(c, 'td > span.hp-sr') else c.text()
+        if label is None:
+            out.append(text)
+            joins.append(None)
+            last = None
+            continue
+        if group != last:
+            out.append('')
+            joins.append([])
+            last = group
+        if text != MISSING:
+            joins[-1].append(f'{label} {text}' if label else text)
+    # Only cells in the missing form are missing: an empty cell is an empty
+    # part, so it never joins to "–".
+    return [v if j is None else ('; '.join(j) if j else MISSING) for v, j in zip(out, joins)]
+
+
+def _check_table_row(r: list[str], tr: Node, rid: str, mode: str, row: dict,
+                     cols: list[tuple[int, str | None]] | None = None):
     heading = xml_chars(row['t']) if row.get('t') is not None else ''
     values = [xml_chars(e[2]) for e in (row.get('v') or []) if _entry(e)]
     heads = query(tr, 'tr > th[scope="row"]')
@@ -925,7 +1034,27 @@ def _check_table_row(r: list[str], tr: Node, rid: str, mode: str, row: dict):
     if heads[0].text() != heading:
         r.append(f'§3.8: row {rid} is headed {heads[0].text()!r}, but its metadata row reads {heading!r}')
     cells = tr.elements()
-    got = _cell_values(cells[cells.index(heads[0]) + 1:])
+    at = cells.index(heads[0])
+    if cols is None:
+        got = _cell_values(cells[at + 1:])
+    else:
+        got = _joined_values(r, rid, cells[at + 1:], cols[at + 1:])
+        # A missing part is left out, never written as "–" (§3.5): a part
+        # "{label} –" (or "–" for the unlabelled part) of a series' labels
+        # is reported, beside the mismatch it always causes. A dash inside
+        # a part's value ("–5", "Jan–Mar") is the server's formatting.
+        groups = list(dict.fromkeys(g for g, _ in cols[at + 1:]))  # one per value, in order
+        labels: dict[int, set[str]] = {}
+        for g, label in cols:
+            if label is not None:
+                labels.setdefault(g, set()).add(label)
+        for g, v in zip(groups, values):
+            if g not in labels or v == MISSING:
+                continue
+            dashed = {(label + ' ' if label else '') + MISSING for label in labels[g]}
+            if dashed & set(v.split('; ')):
+                r.append(f'§3.5: row {rid} value {v!r} writes a missing part as {MISSING!r}; '
+                         'it is left out, and only a value with every part missing is ' + repr(MISSING))
     if got != values:
         r.append(f'§3.8: row {rid} holds {got!r}, but its metadata row {values!r}')
 

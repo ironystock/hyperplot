@@ -54,8 +54,8 @@ clock that starts at a fixed instant and draws in UTC
 
 | Example | Shows | Run |
 |---|---|---|
-| [gallery](gallery/) | every mark and variant the Go renderer draws (lines, areas, bars, scatter, rules, fixed domains, formats, edge cases, sparklines, a data table), each card beside the Go function that drew it, in light and dark | `go run ./examples/gallery` |
-| [variants](variants/) | a live gallery: one page per chart type (line, area, bar, scatter, annotations, compact), each card beside the Go function that drew it and the modes it supports (static, a sliding window over SSE, polling with content tags, select, brush, autosize, themes), with an index matrix of chart type × mode | `go run ./examples/variants` |
+| [gallery](gallery/) | every mark and variant the Go renderer draws (lines, areas, bars, a waterfall, scatter, rules, fixed domains, formats, edge cases, sparklines, a data table), each card beside the Go function that drew it, in light and dark | `go run ./examples/gallery` |
+| [variants](variants/) | a live gallery: one page per chart type (line, area, bar, waterfall, scatter, annotations, compact), each card beside the Go function that drew it and the modes it supports (static, a sliding window over SSE, polling with content tags, select, brush, autosize, themes), with an index matrix of chart type × mode | `go run ./examples/variants` |
 
 `go run ./examples/gallery -out out/gallery` writes the same pages as
 static files instead (`out/` is ignored by git). The variants take the

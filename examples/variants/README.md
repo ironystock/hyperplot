@@ -38,7 +38,7 @@ with the assets under `static/`:
 out/variants/
   index.html  index-light.html  index-dark.html  index-trace.html  …
   line.html   line-light.html   line-dark.html   line-trace.html   line-trace-light.html  line-trace-dark.html
-  area.html … bar.html … scatter.html … annotations.html … compact.html …
+  area.html … bar.html … waterfall.html … scatter.html … annotations.html … compact.html …
   static/hx-plot.js  static/hx-plot.css  static/trace.css  static/app.css
 ```
 
@@ -52,10 +52,11 @@ writes the same bytes. URLs are relative and the policy is a `<meta>` tag.
 
 | Route | Contents |
 |---|---|
-| `/` | the chart-type × mode matrix: a check mark links to the first card that shows the mode, a dash gives the first sentence of the reason a type has none and links to the page's "Not on this page" list, which gives all of it (bars: no slide or brush on a band axis; compact: no slide, select or brush) |
+| `/` | the chart-type × mode matrix: a check mark links to the first card that shows the mode, a dash gives the first sentence of the reason a type has none and links to the page's "Not on this page" list, which gives all of it (bars and waterfalls: no slide or brush on a band axis; compact: no slide, select or brush) |
 | `/line` | the model page: direct labels, legend only, gaps, curves, categorical x, linear x, fixed domains, custom formats; a sliding window over SSE; polling with content tags; select to a detail panel; brush to zoom; autosize width and both; themes |
 | `/area` | one area, overlapping areas, stacked (`Chart.Stack`), a band across zero (`Area.Base`, with a `Line` along its base so the low has a row), steps; stacked areas sliding over SSE; a polled area with content tags; select by stacked layer (a click inside a layer sends it as `hp-series`); brush to zoom; autosize width and both; themes |
 | `/bar` | single, grouped, negative, stacked with negatives, long category names; a card on the band axis (no brush, no slide); polling with content tags (stacked bars whose heights morph in place); select to a detail panel (the clicked service and class, by hour); autosize width and both; themes |
+| `/waterfall` | cash flow (an opening balance, hollow rises, filled falls, a closing subtotal), a skipped step whose total carries over, subtotals, a running total below zero, the legend's three keys with a `RuleY` target, all changes missing ("No data"); a polled ledger whose steps move in place; select a step to its quarters, which add up to it; autosize width and both; themes. No slide or brush: a waterfall sits on a band axis |
 | `/scatter` | two series over a linear x, labeled points, dots with a fitted line (mode x); slow requests sliding over SSE; polled queries that move every 10 s; select a service to its panel (mode xy); brush to zoom a linear x; autosize width and both; themes |
 | `/annotations` | `RuleY` thresholds over a line (a fitted y stretches to a rule), a target over bars, a mean computed from the data over an area, fixed domains (a rule outside one is not drawn), `Axis.Format` shared with a rule's label; a threshold under a sliding window (the rule stays still, §6.8.3); polled bars under a fixed capacity rule; select and brush with the rules kept; autosize width and both; themes |
 | `/compact` | sparklines with Label and Unit, gaps and no data; an empty chart; untrusted text in a chart and its table; a live table the client keeps open and at its end as rows arrive; live sparklines with content tags; sparklines sized to their box (width, and both); themes. No slide, select or brush: sparklines are not charts, and the page's charts are there for their tables |
@@ -140,7 +141,7 @@ page's name (`lineRegions`, `TestLineBrush`); shared helpers live in
 
 ```sh
 go test ./examples/variants
-cd out/variants && python3 ../../spec/hpcheck/hpcheck.py file line.html area.html bar.html scatter.html annotations.html compact.html   # after -out out/variants
+cd out/variants && python3 ../../spec/hpcheck/hpcheck.py file line.html area.html bar.html waterfall.html scatter.html annotations.html compact.html   # after -out out/variants
 ```
 
 `main_test.go` is driven by `pages`: every card draws at many frames
@@ -151,7 +152,7 @@ renders in every theme with its cards, every fragment endpoint answers,
 the matrix's links resolve, and `TestClock`, `TestUTCFlag` and
 `TestExport` (twice with the same `-now`, the same bytes; a second later,
 other bytes). Each page's own test file (`line_test.go`, `area_test.go`,
-`bar_test.go`, `scatter_test.go`, `annotations_test.go`,
+`bar_test.go`, `waterfall_test.go`, `scatter_test.go`, `annotations_test.go`,
 `compact_test.go`) drives its stream, polls (`304` on an unchanged tag),
 select, brush and autosize endpoints, and checks what its static cards
 claim. `make conformance` runs hpcheck on the export and on the server

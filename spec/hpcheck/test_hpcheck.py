@@ -242,6 +242,178 @@ class SpecTest(unittest.TestCase):
                         self.assertEqual(hpcheck.check_spec(read(name, f), table), [])
 
 
+def band_chart(series: list[tuple[str, str]], rows: list[tuple[str, list[str]]], links: list[str] = ()) -> bytes:
+    """A minimal band chart, built by hand: series are (key, name), in slot
+    order; rows are (category, values), one value per series; links are the
+    ids of the path.hp-link connectors. Row and bar keys are the category."""
+    n = len(rows)
+    tips = {'mode': 'band', 'xs': [40 + 160 * i / max(n - 1, 1) for i in range(n)], 'bw': 30, 'top': 10,
+            'bottom': 90, 'rows': [{'t': c, 'k': c, 'v': [[s + 1, series[s][1], v] for s, v in enumerate(vals)]}
+                                   for c, vals in rows]}
+    groups = ''.join(
+        f'<g id="wf-s-{key}" class="hp-series hp-s{s + 1}" data-hp-series="{name}">'
+        + ''.join(f'<path id="wf-b-{key}-{c}" class="hp-bar" d="M0,0Z"/>' for c, _ in rows)
+        + (''.join(f'<path id="{lid}" class="hp-link" d="M0,0H1"/>' for lid in links) if s == 0 else '')
+        + '</g>' for s, (key, name) in enumerate(series))
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" id="wf" class="hp" viewBox="0 0 240 120" role="img" '
+        'aria-labelledby="wf-title" aria-describedby="wf-desc" tabindex="0" data-hp="1" '
+        'data-hp-plot="20 10 220 90" data-hp-x="band" data-hp-y="linear 0 150">'
+        '<title id="wf-title">Cash flow</title><desc id="wf-desc">Waterfall chart.</desc>'
+        '<rect class="hp-band-hl" visibility="hidden" x="20" y="10" width="30" height="80"/>'
+        f'<g class="hp-marks">{groups}</g><g class="hp-hover" aria-hidden="true"><metadata class="hp-tips">'
+        + json.dumps(tips, ensure_ascii=False, separators=(',', ':')) + '</metadata></g></svg>').encode()
+
+
+def cell(v: str | None) -> str:
+    """A table cell: the value, or the missing-value form for None."""
+    if v is None:
+        return '<td><span aria-hidden="true">' + hpcheck.MISSING + '</span><span class="hp-sr"> no data</span></td>'
+    return f'<td>{v}</td>'
+
+
+def band_table(head: str, rows: list[tuple[str, list[str | None]]]) -> bytes:
+    """A table for band_chart: head is the <thead>'s rows, rows are
+    (category, cells)."""
+    body = ''.join(f'<tr id="wf-r-{c}"><th scope="row">{c}</th>' + ''.join(cell(v) for v in cells) + '</tr>'
+                   for c, cells in rows)
+    return (f'<table class="hp-table" id="wf-table"><caption>Cash flow</caption><thead>{head}</thead>'
+            f'<tbody>{body}</tbody></table>').encode()
+
+
+ONE_ROW_HEAD = ('<tr><th scope="col">Step</th><th scope="col" data-hp-part="Change">Change</th>'
+                '<th scope="col" data-hp-part="Total">Total</th></tr>')
+# A waterfall: an opening total, a rise, a fall, a skipped step (all its
+# parts missing) and a closing total, which has no Change.
+WF_ROWS = [('Opening', ['Total 100']), ('Q1', ['Change +30; Total 130']), ('Q2', ['Change −20; Total 110']),
+           ('Q3', [hpcheck.MISSING]), ('Closing', ['Total 110'])]
+WF_CELLS = [('Opening', [None, '100']), ('Q1', ['+30', '130']), ('Q2', ['−20', '110']), ('Q3', [None, None]),
+            ('Closing', [None, '110'])]
+WF_LINKS = ['wf-l-Opening', 'wf-l-Q1', 'wf-l-Q2']
+# Three series, two with parts (A: Change and Total; B: an unlabelled main
+# value, then Change) and one without (C), so a two-row header.
+TWO_HEAD = ('<tr><th scope="col" rowspan="2">Step</th><th scope="colgroup" colspan="2">A</th>'
+            '<th scope="col" rowspan="2">C</th><th scope="colgroup" colspan="2">B</th></tr>'
+            '<tr><th scope="col" data-hp-part="Change">Change</th><th scope="col" data-hp-part="Total">Total</th>'
+            '<th scope="col" data-hp-part="">Value</th><th scope="col" data-hp-part="Change">Change</th></tr>')
+TWO_SERIES = [('a1', 'A'), ('c3', 'C'), ('b2', 'B')]
+TWO_ROWS = [('Q1', ['Change +30; Total 130', '7', '58; Change +12']),
+            ('Q2', [hpcheck.MISSING, hpcheck.MISSING, '61']),
+            ('Q3', ['Total 90', '9', 'Change −3'])]
+TWO_CELLS = [('Q1', ['+30', '130', '7', '58', '+12']), ('Q2', [None, None, None, '61', None]),
+             ('Q3', [None, '90', '9', None, '−3'])]
+
+
+class PartsTest(unittest.TestCase):
+    """W2: part columns (th[data-hp-part], colgroups) are rebuilt into the
+    metadata's value by joining, never by splitting (spec §3.5, §3.8), and
+    connectors carry {id}-l-{xKey} ids (§4.1). The charts are built by hand,
+    so this does not wait for the waterfall fixture."""
+
+    def check(self, rows=WF_ROWS, cells=WF_CELLS, head=ONE_ROW_HEAD, series=(('5e1f', 'Cash'),), links=WF_LINKS):
+        return hpcheck.check_spec(band_chart(list(series), rows, links), band_table(head, cells))
+
+    def assertReports(self, v: list[str], want: str):
+        self.assertTrue(any(want in m for m in v), f'want {want!r} in {v}')
+
+    def test_valid(self):
+        for name, kw in [
+            ('single series, one header row', {}),
+            ('two series with parts and one without, two header rows',
+             {'rows': TWO_ROWS, 'cells': TWO_CELLS, 'head': TWO_HEAD, 'series': TWO_SERIES, 'links': []}),
+            ('one series with parts under a two-row header',
+             {'head': '<tr><th scope="col" rowspan="2">Step</th><th scope="colgroup" colspan="2">Cash</th></tr>'
+                      '<tr><th scope="col" data-hp-part="Change">Change</th>'
+                      '<th scope="col" data-hp-part="Total">Total</th></tr>'}),
+            ('parts in one column: no part columns is the server\'s choice',
+             {'head': '<tr><th scope="col">Step</th><th scope="col">Cash</th></tr>',
+              'cells': [(c, [None if v == hpcheck.MISSING else v]) for c, (v,) in WF_ROWS]}),
+            ('a row whose parts are all missing',
+             {'rows': [('Q3', [hpcheck.MISSING])], 'cells': [('Q3', [None, None])], 'links': []}),
+        ]:
+            with self.subTest(name=name):
+                self.assertEqual(self.check(**kw), [])
+
+    def test_join_differs(self):
+        for name, cells, want in [
+            ('a part cell holds another value', [('Q1', ['+30', '131'])], "holds ['Change +30; Total 131']"),
+            ('a missing part cell where the value has the part', [('Q1', [None, '130'])], "holds ['Total 130']"),
+            ('a part cell where the value has no such part', [('Opening', ['+0', '100'])],
+             "holds ['Change +0; Total 100']"),
+            ('a cell short', [('Q1', ['+30'])], 'has 1 cells after its heading, but the header has 2'),
+        ]:
+            with self.subTest(name=name):
+                row = [r for r in WF_ROWS if r[0] == cells[0][0]]
+                self.assertReports(self.check(rows=row, cells=cells, links=[]), want)
+        cells = [(c, ['+30' if v == '7' else v for v in vals]) for c, vals in TWO_CELLS]  # C's 7 becomes +30
+        self.assertReports(self.check(rows=TWO_ROWS, cells=cells, head=TWO_HEAD, series=TWO_SERIES, links=[]),
+                           "holds ['Change +30; Total 130', '+30', '58; Change +12']")
+        # An empty cell is not the missing form: B's empty main value and
+        # missing Change do not join to "–".
+        rows = [('Q2', [hpcheck.MISSING, hpcheck.MISSING, hpcheck.MISSING])]
+        self.assertReports(self.check(rows=rows, cells=[('Q2', [None, None, None, '', None])], head=TWO_HEAD,
+                                      series=TWO_SERIES, links=[]),
+                           "holds ['–', '–', '']")
+        self.assertEqual(self.check(rows=rows, cells=[('Q2', [None] * 5)], head=TWO_HEAD, series=TWO_SERIES,
+                                    links=[]), [])
+
+    def test_dash_inside_a_value(self):
+        """A missing part is left out, never written as "–": no cells join
+        to such a value, and the checker says why."""
+        v = self.check(rows=[('Q2', ['Change ' + hpcheck.MISSING + '; Total 110'])], cells=[('Q2', [None, '110'])],
+                       links=[])
+        self.assertReports(v, "§3.5: row wf-r-Q2 value 'Change –; Total 110' writes a missing part as '–'")
+        self.assertReports(v, "§3.8: row wf-r-Q2 holds ['Total 110']")
+        # Nor can a cell hold the dash: that is the bare-dash rule.
+        v = self.check(rows=[('Q2', ['Change ' + hpcheck.MISSING + '; Total 110'])],
+                       cells=[('Q2', [hpcheck.MISSING, '110'])], links=[])
+        self.assertReports(v, '§3.8: row wf-r-Q2 writes a missing value as a bare dash')
+        # A dash inside a part's value is the server's formatting (an en
+        # dash as a minus sign), not a missing part: cells that join to it
+        # exactly pass, as they do in Go's checkSpec.
+        dashed = 'Change ' + hpcheck.MISSING + '5; Total 110'
+        self.assertEqual(self.check(rows=[('Q2', [dashed])], cells=[('Q2', [hpcheck.MISSING + '5', '110'])],
+                                    links=[]), [])
+        # A value without part columns may hold a dash (a series named
+        # "min–max" is fine, and so is such a value in a plain table).
+        self.assertEqual(self.check(rows=[('Q2', ['1' + hpcheck.MISSING + '5'])], cells=[('Q2', ['1–5'])],
+                                    head='<tr><th scope="col">Step</th><th scope="col">Cash</th></tr>', links=[]), [])
+
+    def test_bad_headers(self):
+        part = '<th scope="col" data-hp-part="{0}">{0}</th>'
+        for name, head, want in [
+            ('two series\' parts under one header row',
+             '<tr><th scope="col">Step</th>' + part.format('Change') + '<th scope="col">C</th>'
+             + part.format('Total') + '</tr>', 'runs of part columns under a one-row header'),
+            ('a part header that is not scope=col',
+             '<tr><th scope="col">Step</th><th data-hp-part="Change">Change</th>' + part.format('Total') + '</tr>',
+             'is not th[scope=col]'),
+            ('three header rows', '<tr><th scope="col">Step</th></tr>' * 2 + '<tr><th scope="col">Step</th>'
+             + part.format('Change') + part.format('Total') + '</tr>', 'has 3 header rows, want 1 or 2'),
+            ('a colgroup wider than the part row',
+             '<tr><th scope="col" rowspan="2">Step</th><th scope="colgroup" colspan="3">Cash</th></tr><tr>'
+             + part.format('Change') + part.format('Total') + '</tr>', 'spans 3 part columns'),
+            ('a colgroup without colspan',
+             '<tr><th scope="col" rowspan="2">Step</th><th scope="colgroup">Cash</th></tr><tr>'
+             + part.format('Change') + part.format('Total') + '</tr>', 'with a colspan of at least 1'),
+            ('a first-row cell that spans one row',
+             '<tr><th scope="col">Step</th><th scope="colgroup" colspan="2">Cash</th></tr><tr>'
+             + part.format('Change') + part.format('Total') + '</tr>', 'neither spans both rows'),
+            ('a part column without data-hp-part under a colgroup',
+             '<tr><th scope="col" rowspan="2">Step</th><th scope="colgroup" colspan="2">Cash</th></tr><tr>'
+             '<th scope="col">Change</th>' + part.format('Total') + '</tr>', 'under a colgroup has no data-hp-part'),
+        ]:
+            with self.subTest(name=name):
+                self.assertReports(self.check(head=head), want)
+
+    def test_link_ids(self):
+        for lid in ('wf-l-', 'wf-x-Q1', 'wf-lQ1', 'wf-b-5e1f-Q1-l'):
+            with self.subTest(id=lid):
+                v = self.check(links=[lid])
+                self.assertReports(v, f"§4.1: link id {lid!r} is not wf-l-{{xKey}}")
+                self.assertEqual([m for m in v if not m.startswith('§4.1: link id')], [], v)
+
+
 class FixturesTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix='hpcheck-')

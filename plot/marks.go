@@ -1,6 +1,7 @@
 package plot
 
-// Mark is one layer of a chart: a [Line], [Area], [Bar], [Dot] or [RuleY].
+// Mark is one layer of a chart: a [Line], [Area], [Bar], [Dot], [Waterfall]
+// or [RuleY].
 // Marks share the chart's scales, so several marks can be combined in a
 // single plot. Pointers to marks (*Line and so on) are accepted too.
 //
@@ -108,6 +109,42 @@ type Dot struct {
 	Labels []string
 }
 
+// Waterfall draws a running total as floating bars: each step's bar spans
+// from the total before the step to the total after it. Increases are
+// drawn hollow and decreases filled, both in the series color, and every
+// change states its sign; totals are drawn from zero in neutral ink. Thin
+// links join each drawn step to the next one at the running total.
+//
+// A Waterfall is the chart's only data mark: it shares a chart only with
+// annotations ([RuleY]), and a chart holds at most one. Chart.Stack and
+// the grouping that Chart.BarWidth caps do not apply and are ignored;
+// BarWidth still caps the thickness of the bars.
+//
+// Each step reads as parts in tooltips, native titles and the data table:
+// "Change +12; Total 140", or "Total 140" for a total step (the table
+// gives each part its own column). A step whose change is missing (NaN,
+// ±Inf or beyond ±1e300) is skipped: it draws nothing, reads as no data,
+// and the running total carries over to the next step. Value labels are
+// drawn at each bar's outer end when every one of them fits its band and
+// the plot; otherwise none are drawn.
+type Waterfall struct {
+	// Name identifies the series in tooltips, the data table and the
+	// description.
+	Name string
+	// X holds the steps, in order. Each category may appear at most once.
+	// An empty X draws "No data".
+	X Categories
+	// Y holds the change at each step.
+	Y []float64
+	// Totals optionally marks total steps, one entry per step. A total
+	// step is drawn from zero to the running total. A valid Y at a total
+	// step is added to the running total first (an opening balance); a
+	// missing Y makes it a pure subtotal.
+	Totals []bool
+	// Slot pins the series to a categorical color; see [Line].
+	Slot int
+}
+
 // RuleY draws a horizontal reference line across the plot, such as a
 // target, threshold or average. It is an annotation, not a series: it
 // takes no color slot and does not appear in the legend. A rule outside a
@@ -123,11 +160,12 @@ type RuleY struct {
 // isMark method, and a case in TestMarkInfo: without the entry, Render
 // fails with "unknown mark type".
 
-func (Line) isMark()  {}
-func (Area) isMark()  {}
-func (Bar) isMark()   {}
-func (Dot) isMark()   {}
-func (RuleY) isMark() {}
+func (Line) isMark()      {}
+func (Area) isMark()      {}
+func (Bar) isMark()       {}
+func (Dot) isMark()       {}
+func (Waterfall) isMark() {}
+func (RuleY) isMark()     {}
 
 // series is the renderer's uniform view of a data-carrying mark. Slices
 // alias the caller's data and are never written to.
@@ -143,6 +181,7 @@ type series struct {
 	base   []float64 // area lower edge, or nil
 	curve  Curve
 	labels []string
+	totals []bool // kindWaterfall: Waterfall.Totals, or nil
 	kind   seriesKind
 	points bool
 	key    string // stable id fragment
@@ -153,6 +192,9 @@ type series struct {
 	// px, pyLo and pyHi are pixel positions, NaN when missing.
 	px, pyLo, pyHi []float64
 	round          []bool // kindBar: whether a bar's data end is rounded
+	// total is kindWaterfall's running total after each step, owned by
+	// the renderer; NaN where a step is skipped.
+	total []float64
 }
 
 type seriesKind int
@@ -162,6 +204,7 @@ const (
 	kindArea
 	kindBar
 	kindDot
+	kindWaterfall
 )
 
 // kindSet is a set of series kinds, one bit per kind.
@@ -188,6 +231,8 @@ func (k seriesKind) String() string {
 		return "Area"
 	case kindBar:
 		return "Bar"
+	case kindWaterfall:
+		return "Waterfall"
 	default:
 		return "Dot"
 	}

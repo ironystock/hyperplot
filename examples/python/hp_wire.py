@@ -139,3 +139,12 @@ def sse_message(fragment: str) -> str:
     """One unnamed SSE message: a data: line per line of the fragment, split
     on CRLF, CR and LF as hx-sse splits them."""
     return ''.join('data: ' + line + '\n' for line in re.split(r'\r\n|\r|\n', fragment)) + '\n'
+
+
+def join_parts(parts) -> str:
+    """A value with parts (§3.5) from (label, value) pairs in the mark's
+    order: '{label} {value}', or the value alone for the unlabelled main
+    part (label ''), joined by '; '. A part whose value is None is left
+    out; when every part is, the value is the missing form, an en dash."""
+    out = [v if not label else label + ' ' + v for label, v in parts if v is not None]
+    return '; '.join(out) if out else chr(0x2013)

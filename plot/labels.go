@@ -39,6 +39,7 @@ func (p *plan) writeLabels(w *svg.Writer) {
 		w.Elem("text", d.text, mutedText("hp-label hp-direct", s.px[d.i]+directOffset, s.pyHi[d.i], svg.A("dy", "0.32em"))...)
 	}
 	p.writeDotLabels(w)
+	p.writeWaterfallLabels(w)
 	if !p.hasData() {
 		// An empty frame looks broken; say why it is empty.
 		w.Elem("text", "No data", mutedText("hp-label hp-empty", (p.l+p.r)/2, (p.t+p.b)/2,

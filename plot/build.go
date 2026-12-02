@@ -8,6 +8,7 @@ import (
 	"maps"
 	"math"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -296,6 +297,9 @@ var markTypes = []func(Mark) (markView, bool){
 	viewAs(func(m Dot) markView {
 		return markView{s: &series{kind: kindDot, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, labels: m.Labels}}
 	}),
+	viewAs(func(m Waterfall) markView {
+		return markView{s: &series{kind: kindWaterfall, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, totals: m.Totals}}
+	}),
 	viewAs(func(m RuleY) markView { return markView{kind: "RuleY", rule: m} }),
 }
 
@@ -388,6 +392,9 @@ func (p *plan) buildSeries() error {
 		p.series = append(p.series, s)
 		p.kinds = p.kinds.with(s.kind)
 	}
+	if err := p.checkSharing(); err != nil {
+		return err
+	}
 	if n := len(p.series); n > maxSeries {
 		return fmt.Errorf("%w (the chart has %d)", ErrTooManySeries, n)
 	}
@@ -452,9 +459,12 @@ func (p *plan) checkSeries(s *series) error {
 			}
 		}
 	}
-	if s.kind == kindBar {
+	if s.totals != nil && len(s.totals) != n {
+		return fmt.Errorf("hyperplot: %s: Totals has %d values but X has %d", desc(), len(s.totals), n)
+	}
+	if s.kind == kindBar || s.kind == kindWaterfall {
 		cats, _ := s.x.(Categories)
-		if len(cats) == 0 {
+		if len(cats) == 0 && s.kind == kindBar {
 			return fmt.Errorf("hyperplot: %s: X must list at least one category", desc())
 		}
 		seen := make(map[string]bool, len(cats))
@@ -464,6 +474,39 @@ func (p *plan) checkSeries(s *series) error {
 			}
 			seen[c] = true
 		}
+	}
+	return nil
+}
+
+// checkSharing checks which marks share a chart (docs/design/new-marks.md
+// §3.5): a Waterfall is the only data mark of its chart, so at most one,
+// with annotations only. The later of two marks that cannot share is
+// named first.
+func (p *plan) checkSharing() error {
+	var wf *series
+	for _, s := range p.series {
+		if s.kind == kindWaterfall {
+			wf = s
+			break
+		}
+	}
+	if wf == nil {
+		return nil
+	}
+	for _, s := range p.series {
+		if s == wf {
+			continue
+		}
+		if s.kind == kindWaterfall {
+			return fmt.Errorf("hyperplot: %s: a chart holds at most one Waterfall; use small multiples",
+				markDesc(s.mark, s.kind.String(), s.name))
+		}
+		a, b := s, wf
+		if a.mark < b.mark {
+			a, b = b, a
+		}
+		return fmt.Errorf("hyperplot: %s cannot share a chart with %s: a Waterfall shares a chart only with annotations",
+			markDesc(a.mark, a.kind.String(), a.name), markDesc(b.mark, b.kind.String(), b.name))
 	}
 	return nil
 }
@@ -591,6 +634,10 @@ func (p *plan) computeEdges() {
 	}
 	nan := math.NaN()
 	for _, s := range p.series {
+		if s.kind == kindWaterfall {
+			waterfallEdges(s)
+			continue
+		}
 		n := len(s.y)
 		s.lo = make([]float64, n)
 		s.hi = make([]float64, n)
@@ -685,6 +732,47 @@ func (p *plan) computeEdges() {
 	}
 }
 
+// waterfallEdges fills a Waterfall's edges and running totals. A change
+// step spans from the total before it to the total after it; a total
+// step spans from zero to the running total, after adding a valid Y (an
+// opening balance). A step with a missing change, or whose total would
+// pass ±1e300, is skipped: its edges and total are NaN and the running
+// total carries over. Chart.Stack does not apply. When every Y is
+// missing, nothing is drawn, totals included: a subtotal of no data is
+// not data, so the chart says "No data" (plan §5.1).
+func waterfallEdges(s *series) {
+	n := len(s.y)
+	s.lo, s.hi, s.total = make([]float64, n), make([]float64, n), make([]float64, n)
+	nan := math.NaN()
+	hasY := slices.ContainsFunc(s.y, valid)
+	run := 0.0
+	for i, y := range s.y {
+		if !hasY {
+			s.lo[i], s.hi[i], s.total[i] = nan, nan, nan
+			continue
+		}
+		s.lo[i], s.hi[i], s.total[i] = nan, nan, nan
+		isTotal := i < len(s.totals) && s.totals[i]
+		next := run
+		if valid(y) {
+			next = run + y
+		} else if !isTotal {
+			continue
+		}
+		if !valid(next) {
+			continue
+		}
+		prev := run
+		run = next
+		s.total[i] = run
+		if isTotal {
+			s.lo[i], s.hi[i] = 0, run
+		} else {
+			s.lo[i], s.hi[i] = prev, run
+		}
+	}
+}
+
 // extents computes the raw x and y data extents.
 func (p *plan) extents() {
 	p.xMin, p.xMax = math.Inf(1), math.Inf(-1)
@@ -731,7 +819,7 @@ func (p *plan) yDomain() (lo, hi float64, fixed bool) {
 	if lo > hi { // no data
 		lo, hi = 0, 1
 	}
-	if p.has(kindBar, kindArea) || p.c.Y.Zero {
+	if p.has(kindBar, kindArea, kindWaterfall) || p.c.Y.Zero {
 		lo, hi = math.Min(lo, 0), math.Max(hi, 0)
 		if lo == 0 && hi == 0 {
 			return 0, 1, false // all zeros: keep the baseline at the bottom

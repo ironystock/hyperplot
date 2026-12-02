@@ -122,6 +122,12 @@ func checkSpec(chart, table []byte) specReport {
 			}
 		}
 	}
+	// Connectors (a waterfall's links) have ids {id}-l-{xKey}.
+	for _, l := range query(root, "path.hp-link") {
+		if key, ok := strings.CutPrefix(l.get("id"), id+"-l-"); !ok || key == "" {
+			r.addf("§4.1: link id %q is not %s-l-{xKey}", l.get("id"), id)
+		}
+	}
 	for _, s := range []string{"circle.hp-focus", "rect.hp-brush"} {
 		if len(query(root, s)) > 0 {
 			r.addf("§3.3: the server emitted %s, which only the client writes", s)
@@ -569,6 +575,12 @@ func checkTable(r *specReport, b []byte, id string, tips wireTipsPayload) {
 	if len(query(root, `table > thead > tr > th[scope="col"]`)) == 0 {
 		r.addf("§3.8: no thead row of th[scope=col]")
 	}
+	// Part columns are read in modes x and band only, as hpcheck does:
+	// mode xy tables have no parts in this wave.
+	var cols []tableColumn
+	if tips.Mode != "xy" {
+		cols = tableColumns(r, root)
+	}
 	rows := query(root, "table > tbody > tr")
 	if len(rows) != len(tips.Rows) {
 		r.addf("§3.8: %d table rows for %d metadata rows", len(rows), len(tips.Rows))
@@ -588,7 +600,7 @@ func checkTable(r *specReport, b []byte, id string, tips wireTipsPayload) {
 			}
 		}
 		if i < len(tips.Rows) {
-			checkTableRow(r, tr, rid, tips.Mode, tips.Rows[i])
+			checkTableRow(r, tr, rid, tips.Mode, tips.Rows[i], cols)
 		}
 		for _, td := range query(tr, "td") {
 			if strings.TrimSpace(td.text()) == "–" {
@@ -613,7 +625,7 @@ func checkTable(r *specReport, b []byte, id string, tips wireTipsPayload) {
 // rows are compared in order, this also checks the order §3.8 requires.
 // Text is compared as XML carries it: the controls §3.6 drops are dropped
 // from the metadata's strings too.
-func checkTableRow(r *specReport, tr *xnode, rid, mode string, row wireTipsRow) {
+func checkTableRow(r *specReport, tr *xnode, rid, mode string, row wireTipsRow, cols []tableColumn) {
 	heading := ""
 	if row.T != nil {
 		heading = xmlChars(*row.T)
@@ -643,9 +655,158 @@ func checkTableRow(r *specReport, tr *xnode, rid, mode string, row wireTipsRow) 
 	}
 	cells := tr.elements()
 	at := slices.Index(cells, heads[0])
-	if got := cellValues(cells[at+1:]); !slices.Equal(got, values) {
+	got := cellValues(cells[at+1:])
+	if hasParts(cols) {
+		if len(cols) != len(cells) {
+			r.addf("§3.8: row %s has %d cells, but the head %d columns", rid, len(cells), len(cols))
+			return
+		}
+		got = joinedValues(cells[at+1:], cols[at+1:])
+	}
+	if !slices.Equal(got, values) {
 		r.addf("§3.8: row %s holds %q, but its metadata row %q", rid, got, values)
 	}
+}
+
+// tableColumn is one column of a table's head: a plain column, or a part
+// column (§3.8) with its label and the group of part columns, one per
+// series, it belongs to.
+type tableColumn struct {
+	part  bool
+	label string
+	group int
+}
+
+// hasParts reports whether any column is a part column.
+func hasParts(cols []tableColumn) bool {
+	return slices.ContainsFunc(cols, func(c tableColumn) bool { return c.part })
+}
+
+// tableColumns reads the columns of a table's head (§3.8), or returns nil
+// when no head cell is a part column (th[data-hp-part]), whose rows are
+// then compared cell for cell. With one head row, the part columns are one
+// series' and are adjacent: more than one run of them needs the two-row
+// head. With two, each th[scope=colgroup] of the first row heads the next
+// colspan part columns of the second, and every other cell of the first
+// row is a column of its own. hpcheck's _table_columns reads the head the
+// same way (TestCheckersAgree).
+func tableColumns(r *specReport, root *xnode) []tableColumn {
+	heads := query(root, "table > thead > tr")
+	if len(query(root, "table > thead > tr > th[data-hp-part]")) == 0 {
+		return nil
+	}
+	partHead := func(th *xnode) {
+		if th.name != "th" || th.get("scope") != "col" {
+			r.addf("§3.8: part column %s is not th[scope=col]", th.path())
+		}
+	}
+	var cols []tableColumn
+	switch len(heads) {
+	case 1:
+		group, runs := 0, 0
+		for _, c := range heads[0].elements() {
+			label, part := c.attr("data-hp-part")
+			if !part || len(cols) == 0 || !cols[len(cols)-1].part {
+				group++
+				if part {
+					runs++
+				}
+			}
+			if part {
+				partHead(c)
+			}
+			cols = append(cols, tableColumn{part, label, group})
+		}
+		if runs > 1 {
+			r.addf("§3.8: %d runs of part columns under a one-row head; more than one series with parts needs two rows", runs)
+		}
+		return cols
+	case 2:
+	default:
+		r.addf("§3.8: the head has %d rows, at most 2", len(heads))
+		return nil
+	}
+	second := heads[1].elements()
+	next := 0
+	for g, c := range heads[0].elements() {
+		if c.get("scope") != "colgroup" {
+			if _, part := c.attr("data-hp-part"); part {
+				r.addf("§3.8: part column %s is in the first of two head rows", c.path())
+			}
+			if c.get("rowspan") != "2" {
+				r.addf("§3.8: %s does not span both head rows", c.path())
+			}
+			cols = append(cols, tableColumn{group: g})
+			continue
+		}
+		n, err := strconv.Atoi(c.get("colspan"))
+		if err != nil || n < 1 || strconv.Itoa(n) != c.get("colspan") || next+n > len(second) {
+			r.addf("§3.8: colgroup %s spans %q columns, but the second head row has %d left", c.path(), c.get("colspan"), len(second)-next)
+			return nil
+		}
+		for _, p := range second[next : next+n] {
+			label, part := p.attr("data-hp-part")
+			if !part {
+				r.addf("§3.8: %s under a colgroup is not a part column", p.path())
+			}
+			partHead(p)
+			cols = append(cols, tableColumn{true, label, g})
+		}
+		next += n
+	}
+	if next != len(second) {
+		r.addf("§3.8: the second head row has %d cells, but its colgroups span %d", len(second), next)
+	}
+	return cols
+}
+
+// joinedValues returns the value of each series in a body row's cells,
+// mapped through cols: a plain cell's text, or a group of part cells
+// joined as §3.5 joins parts (a missing part left out, all missing giving
+// "–"). It never splits a value, so a value whose parts no cells can
+// produce (one holding a part written as "–") does not match. Only a cell
+// in the missing form is a missing part: an empty cell is an empty part.
+func joinedValues(cells []*xnode, cols []tableColumn) []string {
+	var out []string
+	for i := 0; i < len(cells); {
+		if !cols[i].part {
+			out = append(out, cellValues(cells[i:i+1])...)
+			i++
+			continue
+		}
+		var labels, vals []string
+		var has []bool
+		for g := cols[i].group; i < len(cells) && cols[i].part && cols[i].group == g; i++ {
+			got := cellValues(cells[i : i+1])
+			if len(got) != 1 {
+				continue // not a td
+			}
+			labels, vals, has = append(labels, cols[i].label), append(vals, got[0]), append(has, got[0] != missing)
+		}
+		out = append(out, specJoin(labels, vals, has))
+	}
+	return out
+}
+
+// specJoin joins parts by the rule of §3.5, written out apart from the
+// renderer's joinParts so that the check does not share its bugs: each
+// part with a value (has[i]) as "{label} {value}" (the value alone for an
+// empty label), joined by "; ", and "–" when none has a value.
+func specJoin(labels, vals []string, has []bool) string {
+	var parts []string
+	for i, v := range vals {
+		switch {
+		case !has[i]:
+		case labels[i] == "":
+			parts = append(parts, v)
+		default:
+			parts = append(parts, labels[i]+" "+v)
+		}
+	}
+	if len(parts) == 0 {
+		return "–"
+	}
+	return strings.Join(parts, "; ")
 }
 
 // cellValues returns the text of each td in cells, with the missing-value

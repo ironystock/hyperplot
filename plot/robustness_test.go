@@ -549,6 +549,8 @@ func TestForcedColorsKeepSeriesAndTooltipText(t *testing.T) {
 	for _, want := range []string{
 		".hp .hp-marks,.hp .hp-key,.hp .hp-end,.hp-spark .hp-end{forced-color-adjust:none}",
 		".hp-tip-t,.hp-tip-v,.hp-tip-n{color:CanvasText}",
+		// A hollow increase stays hollow against Canvas.
+		".hp .hp-up{fill:Canvas}",
 	} {
 		if !strings.Contains(forced, want) {
 			t.Errorf("forced-colors block lacks %s", want)
