@@ -185,10 +185,12 @@ test('a click on a bar opens its window for that region; Enter opens it for all;
   const bar = page.locator('#requests g.hp-series[data-hp-series="eu-west"] > path.hp-bar').nth(2)
   await bar.scrollIntoViewIfNeeded()
   const b = await bar.boundingBox()
+  // Read the label before the click: a poll that lands after it may slide
+  // the windows along, and rows[2] would then name the next window.
+  const label = await page.evaluate(() => JSON.parse(document.querySelector('#requests metadata.hp-tips').textContent).rows[2].k)
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
   await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2)
   await waitFor(page, () => document.querySelector('#requests-detail .detail-card'), null, { what: 'the window detail' })
-  const label = await page.evaluate(() => JSON.parse(document.querySelector('#requests metadata.hp-tips').textContent).rows[2].k)
   assert.equal(await text(page, '#requests-detail-heading'), `Window from ${label}`)
   assert.match(await text(page, '#requests-detail .card-sub'), /^eu-west · /)
   assert.match(await text(page, '#requests-detail-status'), new RegExp(`^Showing requests for eu-west from ${label} to `))
@@ -210,9 +212,9 @@ test('a click on a bar opens its window for that region; Enter opens it for all;
   // Keyboard: focus the chart, step to the last window, Enter.
   await page.focus('#requests')
   await page.keyboard.press('End')
+  const last = await page.evaluate(() => JSON.parse(document.querySelector('#requests metadata.hp-tips').textContent).rows.at(-1).k)
   await page.keyboard.press('Enter')
   await waitFor(page, () => document.querySelector('#requests-detail .detail-card'), null, { what: 'the keyboard detail' })
-  const last = await page.evaluate(() => JSON.parse(document.querySelector('#requests metadata.hp-tips').textContent).rows.at(-1).k)
   assert.equal(await text(page, '#requests-detail-heading'), `Window from ${last}`)
   assert.match(await text(page, '#requests-detail .card-sub'), /^us-east, eu-west and ap-south · /)
   // Close from the keyboard: the link removes itself, and focus goes back
@@ -265,10 +267,15 @@ test('every chart is drawn at its container’s width, also at phone width; one 
 
 test('the window links open the same detail', async () => {
   const { page, errors } = browser
-  const link = page.locator('#requests-body .drill-links a').first()
+  // The newest window's link, not the oldest: at -speed 5 the oldest window
+  // slides out every 2 minutes, and a click between the slide and the next
+  // poll (up to 5 s) asks for a window the server no longer has, which
+  // answers with a notice instead of a detail. The newest stays listed.
+  const link = page.locator('#requests-body .drill-links a').last()
   const label = (await link.textContent()).trim()
   await link.click()
-  await waitFor(page, () => document.querySelector('#requests-detail .detail-card'), null, { what: 'the linked detail' })
+  await waitFor(page, () => document.querySelector('#requests-detail :is(.detail-card, .detail-note)'), null, { what: 'the linked detail' })
+  assert.equal(await text(page, '#requests-detail .detail-note'), null, 'the server still has the window')
   assert.equal(await text(page, '#requests-detail-heading'), `Window from ${label}`)
   assert.ok(!page.url().includes('hp-x'), 'htmx handled the link; the page did not navigate')
   await page.click('#requests-detail a:text("Close")')
