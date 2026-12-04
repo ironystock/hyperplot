@@ -1680,7 +1680,7 @@ def check_gestures(rep: Report, c: Client, chart: dict, where: str, chart_body: 
             kind, d0, d1 = m.group(1), float(m.group(2)), float(m.group(3))
             a, b = d0 + (d1 - d0) / 4, d0 + 3 * (d1 - d0) / 4
             if kind == b'time':
-                a, b = (time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(v / 1000)) for v in (a, b))
+                a, b = ('%04d-%02d-%02dT%02d:%02d:%02dZ' % time.gmtime(v / 1000)[:6] for v in (a, b))
             else:
                 a, b = number(a), number(b)
             q = f'hp-chart={quote(charts[0][0])}&hp-x0={quote(str(a))}&hp-x1={quote(str(b))}'

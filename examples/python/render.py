@@ -1,8 +1,8 @@
 """render.py: draw hx-plot charts as SVG, and their data tables, in Python.
 
 This is the part of a server that the wire spec (spec/spec.md) is about. It
-draws lines, areas, bars, dots and waterfalls, and horizontal rules, on a
-time, linear or band (category) x axis:
+draws lines, areas, bars, dots, waterfalls and box plots, and horizontal
+rules, on a time, linear or band (category) x axis:
 
 - lines and areas are hovered by x (mode "x", spec §3.5), and on a time
   axis they can slide as their window moves (spec §4.4);
@@ -10,6 +10,22 @@ time, linear or band (category) x axis:
 - a waterfall takes a band axis too (mode "band"), alone but for rules:
   floating bars of a running total, whose values are in parts (spec §3.5:
   "Change +30; Total 130"), with one table column per part (§3.8);
+- box plots take a band axis (mode "band"), side by side and only with
+  other boxes and rules: R-7 quartiles and Tukey's fences from samples
+  (summarize), or precomputed summaries, their values in parts
+  ("Low 1; Q1 3.25; Median 5.5; Q3 7.75; High 9; Outliers 1 (40); n 10"),
+  with a colgroup of part columns per series in the table;
+- a candlestick series takes a time, linear or band axis, one per chart,
+  alone but for lines (a moving average) and rules: a wick from low to
+  high and a body from open to close, hollow when it closes at or above
+  its open and filled below it (direction never depends on hue), or OHLC
+  bars when the bodies would be under 5 px; it is hovered by x (mode
+  "x") on a time or linear axis, by band on categories, and its values
+  are in parts ("Open 10; High 12; Low 9.5; Close 11.5; Change +1.5").
+  As in Go, an automatic time or linear x domain is widened by half the
+  smallest gap between drawn candles (candle_pad), so that the first and
+  last bodies are whole, and its legend entry is its encoding, a hollow
+  "Up" key and a filled "Down" key, rather than its name;
 - a chart of only dots is a scatter plot (mode "xy").
 
 A chart with no data marks is drawn as an empty mode "x" chart. render()
@@ -25,18 +41,21 @@ render() is a pipeline with the stages of the Node example
    the rules;
 3. the mark list (3a, mark_list: one series per data mark, with keys and
    slots; rules are kept apart, since they are not series) with one
-   drawer per kind (3b, DRAWERS): line, area, bar, dot, waterfall, rule;
+   drawer per kind (3b, DRAWERS): line, area, bar, dot, waterfall, box,
+   candle, rule;
 4. the mode chooser (4a, choose_mode, spec §3.5, with what each mode
    hovers: rows_x, rows_band, points_xy) and one tips writer per mode (4b,
    TIPS_WRITERS): x, band, xy; a value with parts goes through parts() and
    hp_wire's join_parts;
 5. table writers (TABLE_WRITERS): flat (modes x and band, with part
-   columns for a series whose values have parts) and point (charts of only
-   dots), spec §3.8;
+   columns for a series whose values have parts, under a colgroup per
+   series when several have them) and point (charts of only dots), spec
+   §3.8;
 6. the key-set helper of spec §4.1 (keys), which every id and row id goes
    through;
-7. stacking (stack): each point's lower and upper edge in data units, and
-   a waterfall's running total.
+7. stacking (stack): each point's lower and upper edge in data units, a
+   waterfall's running total, a box's summary (box_edges) and a candle's
+   prices (candle_edges).
 
 plan() chooses the mode, then runs the x mapper, the mark list, stacking
 and the y mapper, in that order; _svg() runs the drawers and the tips
@@ -49,14 +68,17 @@ that comes from data goes through hp_wire's xml_text, xml_attr or tips_json
 epoch_ms or time_value (§1.1). The same Chart always gives the same bytes
 (§4.4), which is what lets polls be answered with 304. Data never raises:
 a missing or non-finite value, or one beyond ±1e300 (as in the Go and Node
-renderers), is a gap (in a waterfall, a skipped step). Only a chart that
-cannot be drawn (a bad id, mismatched lengths, mixed x kinds, a category
-twice in one bar or waterfall series, a waterfall beside another data
-mark, too small) raises ValueError.
+renderers), is a gap (in a waterfall, a skipped step; in a box's samples,
+ignored), and a box summary or a candle out of order is not drawn. Only a
+chart that cannot be drawn (a bad id, mismatched lengths, mixed x kinds, a
+category twice in one bar, waterfall, box or candle series, an x value
+twice in a candle series, a waterfall, a box or a candle beside a data
+mark it cannot share with, two candles, too small) raises ValueError.
 """
 
 from __future__ import annotations
 
+import bisect
 import math
 import re
 from dataclasses import dataclass, field
@@ -70,33 +92,77 @@ DASH = chr(0x2013)  # the en dash that stands for a missing value (spec §3.5)
 MINUS = chr(0x2212)  # the minus sign of a waterfall's values, as in the Go renderer
 MISSING_CELL = f'<td><span aria-hidden="true">{DASH}</span><span class="hp-sr"> no data</span></td>'  # spec §3.8
 MAX_SERIES = 8  # the stylesheet has eight colour slots (spec §3.3)
-KINDS = ('line', 'area', 'bar', 'dot', 'waterfall')
+KINDS = ('line', 'area', 'bar', 'dot', 'waterfall', 'box', 'candle')
 MAX_VALUE = 1e300  # as in the Go renderer: beyond it a value is missing, so spans and piles stay finite
 WATERFALL_PARTS = ('Change', 'Total')  # the part labels of a waterfall step (presentation, as in Go)
 UP_STROKE = 1.5  # a hollow (increase) step's stroke; it is inset by half of it
+# A box's part labels (presentation, as in Go), by what its series computes:
+# summaries give the five numbers, samples add the count, and Tukey's rule
+# the outliers.
+BOX_STATS_PARTS = ('Low', 'Q1', 'Median', 'Q3', 'High')
+BOX_MINMAX_PARTS = (*BOX_STATS_PARTS, 'n')
+BOX_TUKEY_PARTS = (*BOX_STATS_PARTS, 'Outliers', 'n')
+BOX_STROKE = 1.5  # a box's outline and whiskers; the box is inset by half of it
+TUKEY_K = 1.5  # the reach of Tukey's fences, in interquartile ranges
+MAX_OUTLIER_TITLES = 50  # outliers per box with a native <title>; the rest have none
+MAX_OUTLIER_VALUES = 10  # outlier values a box's reading lists before "…"
+CANDLE_PARTS = ('Open', 'High', 'Low', 'Close', 'Change')  # a candle's part labels (presentation, as in Go)
+BAR_MAX = 28.0  # the widest bar this renderer draws (draw_bar's cap), and so the widest candle body
+CANDLE_SHARE = 0.6  # on a time or linear axis, a body's share of the smallest gap between candles
+MIN_CANDLE_BODY = 5  # narrower bodies have no readable hollow: the chart's candles become OHLC bars
+OHLC_TICK = 3  # an OHLC bar's open and close ticks
+MAX_PX = 1e6  # a candle's pixel coordinates are clamped to ±MAX_PX, as in Go
 
 
 @dataclass
 class Mark:
-    """One data series. kind is 'line', 'area', 'bar', 'dot' or 'waterfall'.
-    xs are aware datetimes (a time axis), numbers (a linear axis) or
+    """One data series. kind is 'line', 'area', 'bar', 'dot', 'waterfall',
+    'box' or 'candle'. xs are aware datetimes (a time axis), numbers (a linear axis) or
     category strings (a band axis); every mark in a chart uses one kind, and
-    bars and waterfalls take categories, each once per series. ys holds one
-    value per x. A missing or non-finite value or one beyond ±1e300, or a
-    None x, is a point that is not plotted: lines and areas break there.
+    bars, waterfalls and boxes take categories, each once per series. ys
+    holds one value per x. A missing or non-finite value or one beyond
+    ±1e300, or a None x, is a point that is not plotted: lines and areas
+    break there.
 
     A waterfall's ys are the change at each step (a missing one skips the
     step: the running total carries over), and it is the chart's only data
     mark (rules may join it). totals marks the steps drawn from zero to the
     running total: a value there is added first (an opening balance), and a
-    missing one makes a pure subtotal."""
+    missing one makes a pure subtotal.
+
+    A box has no ys (they are not read): it draws one box-and-whisker
+    summary per category, from exactly one of samples and stats. samples
+    holds the observations of each category (a missing value among them is
+    ignored); its quartiles are R's type 7 and, unless min_max, its
+    whiskers follow Tukey's rule, with the samples beyond 1.5 interquartile
+    ranges drawn as outliers. stats holds a precomputed (low, q1, median,
+    q3, high) per category, or None: one with a missing field is no data,
+    and one out of order is not drawn (the description counts it). Box
+    marks share a chart only with each other, side by side, and with rules;
+    the chart's stack does not apply.
+
+    A candle has no ys either: open, high, low and close hold one price per
+    x value, and each x value (a time, a number or a category) appears at
+    most once. A candle is drawn only when its x and all four prices are
+    valid and in order (low <= min(open, close), high >= max(open, close));
+    otherwise it is missing, and one out of order is counted by the
+    description. A chart holds one candle series, which shares it only
+    with lines (a moving average) and rules; the chart's stack does not
+    apply."""
     kind: str
     name: Optional[str]  # None: an unnamed series
     xs: Sequence
-    ys: Sequence[Optional[float]]
+    ys: Sequence[Optional[float]] = ()
     labels: Optional[Sequence[str]] = None  # dots: one label per point, '' for none
     base: Optional[Sequence[Optional[float]]] = None  # areas: the lower edge per point; None fills to zero; ignored when stacked
     totals: Optional[Sequence[bool]] = None  # waterfalls: one per step, True for a total step; None: none
+    samples: Optional[Sequence[Optional[Sequence]]] = None  # boxes: the observations per category; not modified
+    stats: Optional[Sequence[Optional[Sequence]]] = None  # boxes: (low, q1, median, q3, high) per category instead
+    min_max: bool = False  # boxes from samples: whiskers to the extremes, no outliers
+    open: Optional[Sequence[Optional[float]]] = None  # candles: the opening price per x value
+    high: Optional[Sequence[Optional[float]]] = None  # candles: the highest price
+    low: Optional[Sequence[Optional[float]]] = None  # candles: the lowest price
+    close: Optional[Sequence[Optional[float]]] = None  # candles: the closing price
 
 
 @dataclass
@@ -272,8 +338,11 @@ class x_time:
         step = next((s for s in _TIME_STEPS if (s1 - s0) / s <= max(1.0, (self.right - self.left) / 70)), 86400)
         label = '%b %d' if step >= 86400 else '%H:%M' if step >= 60 else '%H:%M:%S'
         out = []
+        end = self.domain[1] - _UNIX  # exact: s1 is a float, and the end of year 9999 rounds up to year 10000
         for s in range(math.ceil(s0 / step) * step, math.floor(s1) + 1, step):
-            t = datetime.fromtimestamp(s, timezone.utc)
+            if timedelta(seconds=s) > end:
+                break
+            t = _UNIX + timedelta(seconds=s)  # not fromtimestamp, which on Windows rejects times before 1970
             out.append((self.px(t), t.astimezone(self.tz).strftime(label)))
         return out
 
@@ -292,16 +361,16 @@ class x_linear:
     kind = 'linear'
     room = 24
 
-    def __init__(self, domain: tuple[float, float], fixed: bool = True):
+    def __init__(self, domain: tuple[float, float], fixed: bool = True, pad: float = 0.0):
         d0, d1 = finite(domain[0]), finite(domain[1])
         if d0 is None or d1 is None:
             raise ValueError(f'x domain {domain!r}: both ends must be finite numbers')
         if d0 == d1:  # a degenerate domain is widened (§4.2)
-            pad = abs(d0) * 0.1 or 1.0
-            d0, d1 = d0 - pad, d1 + pad
+            pad0 = abs(d0) * 0.1 or 1.0
+            d0, d1 = d0 - pad0, d1 + pad0
         if not d0 < d1:
             raise ValueError('x domain: x0 must be below x1')
-        self.domain, self.fixed = (d0, d1), fixed
+        self.domain, self.fixed, self.pad = (d0, d1), fixed, pad
 
     @staticmethod
     def valid(v) -> bool:
@@ -309,7 +378,11 @@ class x_linear:
 
     def bind(self, left: float, right: float) -> None:
         """Bind to the plot's edges, choose the tick step (about one per
-        70 px) and, for the data's extent, widen it to whole steps."""
+        70 px) and, for the data's extent, widen it to whole steps. A
+        candle's pad (candle_pad) then moves each end out only where the
+        whole steps do not already reach pad past the extent, as in Go:
+        rounding the padded extent instead would often add a whole step
+        on each side."""
         self.left, self.right = left, right
         d0, d1 = self.domain
         self.step = nice(d1 - d0, max(2, math.floor((right - left) / 70)))
@@ -317,6 +390,8 @@ class x_linear:
             n0, n1 = clean(math.floor(d0 / self.step) * self.step), clean(math.ceil(d1 / self.step) * self.step)
             if finite(n0) is not None and finite(n1) is not None:
                 self.domain = (min(n0, d0), max(n1, d1))
+            if self.pad > 0:
+                self.domain = (min(self.domain[0], d0 - self.pad), max(self.domain[1], d1 + self.pad))
 
     def px(self, v: float) -> float:
         d0, d1 = self.domain
@@ -420,18 +495,19 @@ X_MAPPERS = {'time': x_time, 'linear': x_linear, 'band': x_band}
 
 def x_mapper(c: Chart, marks: list[Mark]):
     """The x mapper the marks need (None when the chart has no x values):
-    band for categories, and always when the chart has a bar or a
-    waterfall; time for datetimes; linear for numbers. c.x_domain fixes a
-    time or linear domain."""
+    band for categories, and always when the chart has a bar, a waterfall
+    or a box; time for datetimes; linear for numbers. c.x_domain fixes a
+    time or linear domain; without it a candle's pad (candle_pad) widens
+    the data's extent."""
     found = {}
     for i, m in enumerate(marks):
         if (k := _x_kind(i, m)) is not None:
             found.setdefault(k, i)
-    if any(m.kind in ('bar', 'waterfall') for m in marks):
+    if any(m.kind in ('bar', 'waterfall', 'box') for m in marks):
         found.setdefault('band', None)
     if len(found) > 1:
         raise ValueError(f'x kinds {sorted(found)}: all marks in a chart use one kind of x '
-                         '(bars and waterfalls take categories)')
+                         '(bars, waterfalls and boxes take categories)')
     kind = next(iter(found), None)
     if kind == 'band':
         return X_MAPPERS['band'](list(dict.fromkeys(v for m in marks for v in m.xs if v is not None)))
@@ -442,14 +518,55 @@ def x_mapper(c: Chart, marks: list[Mark]):
             raise ValueError(f'x domain {d!r} does not fit {kind} x values')
         kind = dk
     if kind == 'time':
+        if d is not None:
+            return X_MAPPERS['time'](d, c.tz, c.heading)
         times = [t for m in marks for t in m.xs if t is not None]
-        return X_MAPPERS['time'](d or (min(times), max(times)), c.tz, c.heading)
+        pad = candle_pad(marks, kind)
+        return X_MAPPERS['time']((_shift(min(times), -pad), _shift(max(times), pad)), c.tz, c.heading)
     if kind == 'linear':
         if d is not None:
             return X_MAPPERS['linear'](d)
         v = [f for m in marks for x in m.xs if (f := finite(x)) is not None]
-        return X_MAPPERS['linear']((min(v), max(v)), fixed=False) if v else None
+        return X_MAPPERS['linear']((min(v), max(v)), fixed=False, pad=candle_pad(marks, kind)) if v else None
     return None
+
+
+_FIRST, _LAST = datetime.min.replace(tzinfo=timezone.utc), datetime.max.replace(tzinfo=timezone.utc)
+_UNIX = datetime(1970, 1, 1, tzinfo=timezone.utc)
+
+
+def _shift(t: datetime, by: timedelta) -> datetime:
+    """t moved by by, within years 1 to 9999 UTC, as in Go."""
+    try:
+        return t + by
+    except OverflowError:
+        return _LAST if by > timedelta(0) else _FIRST
+
+
+def candle_pad(marks: list[Mark], kind: str):
+    """How far an automatic time or linear x domain is widened on each side
+    so that a candle series' first and last bodies are whole, as in Go:
+    half the smallest gap between the x values of its drawn candles (an x
+    and four prices in order; candle_prices), a timedelta on a time axis
+    (rounded down to the microsecond) and a number on a linear one. It is
+    zero with fewer than two drawn candles or no candle. A time domain is
+    the extent of every x value of every series (drawn or not) widened by
+    it on each side (x_mapper); a linear one is widened only where its
+    whole steps fall short (x_linear.bind). A fixed x_domain is used as
+    given, so a sliding window keeps exactly the span it asks for."""
+    zero = timedelta(0) if kind == 'time' else 0.0
+    m = next((m for m in marks if m.kind == 'candle'), None)  # a chart holds one candle
+    if m is None:
+        return zero
+    if kind == 'time':
+        xs = sorted(x for j, x in enumerate(m.xs) if x is not None and candle_prices(m, j)[0] is not None)
+    else:
+        xs = sorted(f for j, x in enumerate(m.xs)
+                    if (f := finite(x)) is not None and candle_prices(m, j)[0] is not None)
+    if len(xs) < 2:
+        return zero
+    gap = min(b - a for a, b in zip(xs, xs[1:]))
+    return gap // 2 if kind == 'time' else gap / 2
 
 
 # ---- Stage 3a: the mark list -------------------------------------------------
@@ -461,7 +578,11 @@ class Point:
     missing, or no base), and lo and hi its lower and upper edges in data
     units after stacking (hi None: not plotted). A waterfall step also has
     is_total (a total step) and total, the running total after it (None:
-    a skipped step)."""
+    a skipped step). A box's point has its summary in box (None: no box
+    drawn), its median in v, and the extent of its whiskers and outliers in
+    lo and hi. A candle's point has its (open, high, low, close) in ohlc
+    (None: no candle drawn), its close in v, and its low and high in lo
+    and hi."""
     x: object
     v: Optional[float]
     k: Optional[str]
@@ -472,6 +593,8 @@ class Point:
     px: float = 0.0
     is_total: bool = False
     total: Optional[float] = None
+    box: Optional[BoxSummary] = None
+    ohlc: Optional[tuple[float, float, float, float]] = None
 
 
 @dataclass
@@ -484,8 +607,9 @@ class Series:
     key: str
     slot: int
     points: list[Point]
-    bar: int = 0  # position among the bar series
+    bar: int = 0  # position among the series of its kind: bars, or boxes, stand side by side by it
     at: dict = field(default_factory=dict)  # row key -> the plotted Points there, in data order
+    disorder: int = 0  # boxes: the summaries not drawn for being out of order
 
     def plotted(self) -> list[Point]:
         """The plotted points, in data order."""
@@ -497,13 +621,16 @@ def mark_list(marks: list[Mark], x) -> list[Series]:
     key set, and slots 1, 2, ... An unnamed series (no name, or ''), as in
     the Go renderer, is shown as 'Series N' (N from 1) and keyed '#index'
     (from 0) among data marks. Every point stays in the list, so lines can
-    break at missing values."""
+    break at missing values. A box has one point per category, whose value
+    box_edges fills in; a candle's points take its closes as values, and
+    candle_edges checks its prices."""
     names = [m.name or f'Series {i + 1}' for i, m in enumerate(marks)]
     skeys = keys(m.name or f'#{i}' for i, m in enumerate(marks))
-    out, bars = [], 0
+    out, before = [], {}  # before: the series of each kind so far
     for i, (m, n, sk) in enumerate(zip(marks, names, skeys)):
         pts = []
-        for j, (xv, yv) in enumerate(zip(m.xs, m.ys)):
+        ys = [None] * len(m.xs) if m.kind == 'box' else (m.close or ()) if m.kind == 'candle' else m.ys
+        for j, (xv, yv) in enumerate(zip(m.xs, ys)):
             ok = x is not None and x.valid(xv)
             pt = Point(xv, finite(yv), x.key(xv) if ok else None)
             if m.kind == 'dot' and m.labels is not None:
@@ -513,8 +640,8 @@ def mark_list(marks: list[Mark], x) -> list[Series]:
             if m.kind == 'waterfall' and m.totals is not None:
                 pt.is_total = bool(m.totals[j])
             pts.append(pt)
-        out.append(Series(m, m.kind, n, sk, i + 1, pts, bars))
-        bars += m.kind == 'bar'
+        out.append(Series(m, m.kind, n, sk, i + 1, pts, before.get(m.kind, 0)))
+        before[m.kind] = before.get(m.kind, 0) + 1
     return out
 
 
@@ -533,7 +660,8 @@ def stack(series: list[Series], on: bool) -> None:
     last point (a repeated x keeps the last). A missing value adds nothing
     to its pile, and a total beyond ±MAX_VALUE is not plotted and not
     added. Lines and dots never stack. A waterfall is its running total
-    (running_total), stacked or not.
+    (running_total), stacked or not, a box its summary (box_edges) and a
+    candle its low and high (candle_edges), never stacked.
 
     Then each series' at lists its plotted points by row key."""
     pile: dict = {}  # area totals by x key
@@ -542,6 +670,12 @@ def stack(series: list[Series], on: bool) -> None:
     for s in series:
         if s.kind == 'waterfall':
             running_total(s)
+            continue
+        if s.kind == 'box':
+            box_edges(s)
+            continue
+        if s.kind == 'candle':
+            candle_edges(s)
             continue
         own: dict = {}
         for pt in s.points:
@@ -602,6 +736,131 @@ def running_total(s: Series) -> None:
         pt.total = run = nxt
 
 
+# ---- Box summaries (part of stage 7) -------------------------------------------
+#
+# The algorithm is the conformance README's (marks[].samples), so that every
+# server draws the same boxes and finds the same outliers: R-7 quartiles,
+# Tukey's fences, and a whisker that never ends inside the box.
+
+@dataclass
+class BoxSummary:
+    """One category's box: whisker ends, quartiles and median, the outliers
+    in ascending order (samples with Tukey's rule only), and the count of
+    valid samples (0 for a precomputed summary)."""
+    low: float
+    q1: float
+    med: float
+    q3: float
+    high: float
+    out: list[float] = field(default_factory=list)
+    n: int = 0
+
+
+def quantile7(v: Sequence[float], p: float) -> float:
+    """The p-quantile of v (sorted ascending, not empty) by R's type 7, the
+    default of NumPy and d3: at h = (n - 1)·p, interpolated between the
+    values at ⌊h⌋ and ⌊h⌋ + 1 as v0 + (v1 - v0)·(h - ⌊h⌋), d3.quantile's
+    arithmetic (and Go's)."""
+    n = len(v)
+    h = (n - 1) * p
+    i = math.floor(h)
+    if i >= n - 1:
+        return v[n - 1]
+    return v[i] + (v[i + 1] - v[i]) * (h - i)
+
+
+def summarize(samples: Optional[Iterable], min_max: bool) -> Optional[BoxSummary]:
+    """The box of samples (None: no valid sample, no box). Missing values
+    (finite() is None) are ignored, and samples is not modified: one sorted
+    copy is made. The quartiles are R-7; the whiskers reach the extremes
+    (min_max) or, by Tukey's rule, the most extreme samples on or inside
+    the fences Q1 - 1.5·IQR and Q3 + 1.5·IQR, and the samples strictly
+    beyond them are outliers. A whisker never ends inside the box: with no
+    sample between a fence and its quartile it ends at the quartile
+    (matplotlib's rule, and Go's)."""
+    v = sorted(f for s in (samples or ()) if (f := finite(s)) is not None)
+    n = len(v)
+    if not n:
+        return None
+    b = BoxSummary(v[0], quantile7(v, 0.25), quantile7(v, 0.5), quantile7(v, 0.75), v[-1], [], n)
+    if min_max:
+        return b
+    iqr = b.q3 - b.q1
+    lo_fence, hi_fence = b.q1 - TUKEY_K * iqr, b.q3 + TUKEY_K * iqr
+    lo = bisect.bisect_left(v, lo_fence)  # the first sample on or above the lower fence
+    hi = n
+    while hi > lo and v[hi - 1] > hi_fence:
+        hi -= 1
+    if lo < n:
+        b.low = min(v[lo], b.q1)
+    if hi > 0:
+        b.high = max(v[hi - 1], b.q3)
+    b.out = v[:lo] + v[hi:]
+    return b
+
+
+def stats_summary(st: Optional[Sequence]) -> tuple[Optional[BoxSummary], bool]:
+    """The box of a precomputed (low, q1, median, q3, high), and whether it
+    was left out for being out of order. None, or a missing field, is no
+    data (not counted as out of order)."""
+    if st is None:
+        return None, False
+    v = [finite(f) for f in st]
+    if any(f is None for f in v):
+        return None, False
+    if any(b < a for a, b in zip(v, v[1:])):
+        return None, True
+    return BoxSummary(*v), False
+
+
+def box_edges(s: Series) -> None:
+    """A box series' summaries, one per point (category), from its samples
+    or its stats, and each drawn point's value (the median) and edges: from
+    the lowest to the highest whisker end or outlier, so that the y domain
+    covers both. Counts the summaries out of order in s.disorder."""
+    m, s.disorder = s.mark, 0
+    for j, pt in enumerate(s.points):
+        pt.lo = pt.hi = pt.v = pt.box = None
+        if m.stats is not None:
+            b, bad = stats_summary(m.stats[j])
+            s.disorder += bad
+        else:
+            b = summarize(m.samples[j], m.min_max)
+        if b is None or pt.k is None:
+            continue
+        pt.box, pt.v = b, b.med
+        pt.lo, pt.hi = min([b.low, *b.out[:1]]), max([b.high, *b.out[-1:]])
+
+
+# ---- Candle prices (part of stage 7) ------------------------------------------
+
+def candle_prices(m: Mark, j: int) -> tuple[Optional[tuple[float, float, float, float]], bool]:
+    """Candle j's (open, high, low, close), and whether it was left out for
+    being out of order: a high below its open or close, or a low above
+    them, cannot be drawn and is missing (as in Go). A missing price
+    (finite() is None) is no data, not counted as out of order."""
+    o, h, lo, c = (finite(v[j]) for v in (m.open, m.high, m.low, m.close))
+    if o is None or h is None or lo is None or c is None:
+        return None, False
+    if h < max(o, c) or lo > min(o, c):
+        return None, True
+    return (o, h, lo, c), False
+
+
+def candle_edges(s: Series) -> None:
+    """A candle series' prices, one set per point, and each drawn point's
+    value (its close) and edges (its low and high), so that the y domain is
+    the extent of the lows and highs. A candle with no x, a missing price or
+    prices out of order is not drawn."""
+    for j, pt in enumerate(s.points):
+        pt.lo = pt.hi = pt.v = pt.ohlc = None
+        prices, _ = candle_prices(s.mark, j)
+        if prices is None or pt.k is None:
+            continue
+        pt.ohlc, pt.v = prices, prices[3]
+        pt.lo, pt.hi = prices[2], prices[1]
+
+
 # ---- Stage 2: y mappers ------------------------------------------------------
 
 class y_linear:
@@ -653,13 +912,14 @@ Y_MAPPERS = {'linear': y_linear}
 
 # ---- Stage 4a: the mode chooser and what each mode hovers --------------------
 
-def choose_mode(kinds: set[str]) -> str:
-    """The hover mode of spec §3.5: band if the chart has a bar or a
-    waterfall; otherwise x if it has a line or an area, or no data marks;
-    otherwise (only dots) xy."""
-    if 'bar' in kinds or 'waterfall' in kinds:
+def choose_mode(kinds: set[str], band: bool = False) -> str:
+    """The hover mode of spec §3.5: band if the chart has a bar, a
+    waterfall or a box, or a candle on a band axis (band: the x axis is a
+    band axis); otherwise x if it has a line, an area or a candle, or no
+    data marks; otherwise (only dots) xy."""
+    if 'bar' in kinds or 'waterfall' in kinds or 'box' in kinds or ('candle' in kinds and band):
         return 'band'
-    if 'line' in kinds or 'area' in kinds or not kinds:
+    if 'line' in kinds or 'area' in kinds or 'candle' in kinds or not kinds:
         return 'x'
     return 'xy'
 
@@ -718,6 +978,36 @@ class Plan:
     fmt: Callable[[Optional[float]], str]
 
 
+def _check_box(i: int, m: Mark) -> None:
+    """A box's input, as Go checks it: exactly one of samples and stats (an
+    empty box, with no categories, may give neither), one entry per
+    category, each entry of samples a list of values (or None) and each of
+    stats five values (or None). Its ys are not read."""
+    n = len(m.xs)
+    if (m.samples is not None and m.stats is not None) or (m.samples is None and m.stats is None and n):
+        raise ValueError(f'{_desc(i, m)}: set one of samples and stats')
+    for what, entries in (('samples', m.samples), ('stats', m.stats)):
+        if entries is not None and len(entries) != n:
+            raise ValueError(f'{_desc(i, m)}: {what} has {len(entries)} values but xs has {n}')
+    for j, e in enumerate(m.samples or ()):
+        if e is not None and (isinstance(e, (str, bytes)) or not hasattr(e, '__iter__')):
+            raise ValueError(f'{_desc(i, m)}: samples entry {j} is not a list of values')
+    for j, e in enumerate(m.stats or ()):
+        if e is not None and (isinstance(e, (str, bytes)) or not hasattr(e, '__len__') or len(e) != 5):
+            raise ValueError(f'{_desc(i, m)}: stats entry {j} is not five values (low, q1, median, q3, high)')
+
+
+def _check_candle(i: int, m: Mark) -> None:
+    """A candle's input, as Go checks it: one open, high, low and close per
+    x value. Its ys are not read; plan() checks that each x value appears
+    once, which needs the x mapper."""
+    n = len(m.xs)
+    for what in ('open', 'high', 'low', 'close'):
+        got = len(getattr(m, what) or ())
+        if got != n:
+            raise ValueError(f'{_desc(i, m)}: {what} has {got} values but xs has {n}')
+
+
 def plan(c: Chart) -> Plan:
     """Validate c and lay it out: scales, series, plot rectangle and rows."""
     if not _ID.fullmatch(c.id):
@@ -731,6 +1021,12 @@ def plan(c: Chart) -> Plan:
     for i, m in enumerate(marks):
         if m.kind not in KINDS:
             raise ValueError(f'{_desc(i, m)}: the kind is one of {", ".join(KINDS)}')
+        if m.kind == 'box':
+            _check_box(i, m)
+            continue
+        if m.kind == 'candle':
+            _check_candle(i, m)
+            continue
         if len(m.xs) != len(m.ys):
             raise ValueError(f'{_desc(i, m)}: {len(m.xs)} x values but {len(m.ys)} y values')
         for extra in ('labels', 'base', 'totals'):
@@ -747,25 +1043,51 @@ def plan(c: Chart) -> Plan:
             a, b = max(i, wf), min(i, wf)
             raise ValueError(f'{_desc(a, marks[a])} cannot share a chart with {_desc(b, marks[b])}: '
                              'a waterfall shares a chart only with rules')
-    mode = choose_mode({m.kind for m in marks})
+    # And a box shares a chart only with other boxes and rules.
+    if (bx := next((i for i, m in enumerate(marks) if m.kind == 'box'), None)) is not None:
+        for i, m in enumerate(marks):
+            if m.kind != 'box':
+                a, b = max(i, bx), min(i, bx)
+                raise ValueError(f'{_desc(a, marks[a])} cannot share a chart with {_desc(b, marks[b])}: '
+                                 'a box shares a chart only with other boxes and rules')
+    # And a chart holds one candle, which shares it only with lines and rules.
+    if (cd := next((i for i, m in enumerate(marks) if m.kind == 'candle'), None)) is not None:
+        for i, m in enumerate(marks):
+            if i == cd or m.kind == 'line':
+                continue
+            if m.kind == 'candle':
+                raise ValueError(f'{_desc(i, m)}: a chart holds at most one candle; use small multiples')
+            a, b = max(i, cd), min(i, cd)
+            raise ValueError(f'{_desc(a, marks[a])} cannot share a chart with {_desc(b, marks[b])}: '
+                             'a candle shares a chart only with lines and rules')
 
     def fmt(v: Optional[float]) -> str:
         return DASH if v is None else number(round(v, c.decimals)) + c.unit
 
     x = x_mapper(c, marks)
-    for i, m in enumerate(marks):  # as in the Go renderer: one bar (or step) per category and series
-        if m.kind in ('bar', 'waterfall'):
+    band = x is not None and x.kind == 'band'
+    mode = choose_mode({m.kind for m in marks}, band)
+    for i, m in enumerate(marks):  # as in the Go renderer: one bar (or step, box, candle) per category and series
+        if m.kind in ('bar', 'waterfall', 'box') or (m.kind == 'candle' and band):
             seen: set = set()
             for cat in m.xs:
                 if cat in seen:
                     raise ValueError(f'{_desc(i, m)}: category {cat!r} appears more than once')
                 if cat is not None:
                     seen.add(cat)
+        elif m.kind == 'candle' and x is not None:  # and one candle per x value, compared by row key (-0 is 0)
+            seen = set()
+            for v in m.xs:
+                if not x.valid(v):
+                    continue
+                if (k := x.key(v)) in seen:
+                    raise ValueError(f'{_desc(i, m)}: x value {k} appears more than once')
+                seen.add(k)
     series = mark_list(marks, x)
     stack(series, c.stack)
 
     # The y mapper, over every edge and rule. Bars, areas and waterfalls
-    # include zero.
+    # include zero; boxes and candles do not.
     values = [v for s in series for p in s.points for v in (p.lo, p.hi) if v is not None]
     values += [y for r in rules if (y := finite(r.y)) is not None]
     y = Y_MAPPERS['linear'](c.y_domain, values, zero=any(s.kind in ('bar', 'area', 'waterfall') for s in series))
@@ -802,13 +1124,17 @@ def plan(c: Chart) -> Plan:
 #
 # A waterfall step's value holds two numbers, its change and its running
 # total, written as parts: "Change +30; Total 130", "Total 100" for a total
-# step and the missing form for a skipped one. The tips writer, the native
-# titles and the table's part columns all read a point through parts(), so
-# the table's cells always join back to the value in the metadata.
+# step and the missing form for a skipped one. A box's holds its five
+# numbers and, from samples, its outliers and count (box_parts), and a
+# candle's its prices and change ("Open 10; High 12; Low 9.5; Close 11.5;
+# Change +1.5"). The tips
+# writer, the native titles and the table's part columns all read a point
+# through parts(), so the table's cells always join back to the value in the
+# metadata.
 
 def wf_number(p: Plan, v: float, unit: bool = True) -> str:
-    """A waterfall value, as p.fmt writes it but with a minus sign (U+2212)
-    for a negative one, as in the Go renderer."""
+    """A waterfall or box value, as p.fmt writes it but with a minus sign
+    (U+2212) for a negative one, as in the Go renderer."""
     s = number(round(v, p.c.decimals))
     return (MINUS + s[1:] if s.startswith('-') else s) + (p.c.unit if unit else '')
 
@@ -819,12 +1145,57 @@ def signed(p: Plan, v: float, unit: bool = True) -> str:
     return ('+' if v > 0 else '') + wf_number(p, v, unit)
 
 
+def part_labels(s: Series) -> Optional[tuple[str, ...]]:
+    """The part labels of s's values, in order, or None when its values
+    have no parts. A box's depend on what it computes: stats give the five
+    numbers, samples add the count n, and Tukey's rule the outliers."""
+    if s.kind == 'waterfall':
+        return WATERFALL_PARTS
+    if s.kind == 'box':
+        return BOX_STATS_PARTS if s.mark.stats is not None else BOX_MINMAX_PARTS if s.mark.min_max else BOX_TUKEY_PARTS
+    if s.kind == 'candle':
+        return CANDLE_PARTS
+    return None
+
+
+def box_parts(p: Plan, s: Series, pt: Optional[Point]) -> list[Optional[str]]:
+    """The part values of a box, one per part_labels(s), all None when no
+    box is drawn: the five numbers as formatted values (a negative one
+    with U+2212, as in Go and a waterfall's values); the outliers as
+    their count and, in parentheses, up to MAX_OUTLIER_VALUES of them with
+    the unit, then ", …" when there are more ("2 (21 ms, 40 ms)", "0" for
+    none); and the count of samples as a plain integer."""
+    labels = part_labels(s)
+    if pt is None or pt.box is None:
+        return [None] * len(labels)
+    b = pt.box
+    out: list[Optional[str]] = [wf_number(p, v) for v in (b.low, b.q1, b.med, b.q3, b.high)]
+    if 'Outliers' in labels:
+        shown = [wf_number(p, v) for v in b.out[:MAX_OUTLIER_VALUES]] + ['…'] * (len(b.out) > MAX_OUTLIER_VALUES)
+        out.append(f'{len(b.out)} ({", ".join(shown)})' if b.out else '0')
+    if 'n' in labels:
+        out.append(str(b.n))
+    return out
+
+
 def parts(p: Plan, s: Series, pt: Optional[Point]) -> list[tuple[str, Optional[str]]]:
     """The (label, value) parts of point pt of s, in the mark's order, None
-    for a part with no value; pt None is a point with no data. Only a
-    waterfall's values have parts: its change (none for a total step) and
-    its running total (none for a skipped step, which has no change
-    either)."""
+    for a part with no value; pt None is a point with no data. Waterfalls
+    and boxes have values with parts: a waterfall step its change (none for
+    a total step) and its running total (none for a skipped step, which has
+    no change either); a box those of box_parts; a candle its four prices
+    and its change from open to close, with a sign ("0" for none), all
+    none when no candle is drawn. A change beyond ±1e300 (prices near the
+    limit) is missing, and so left out, as in Go."""
+    if s.kind == 'box':
+        return list(zip(part_labels(s), box_parts(p, s, pt)))
+    if s.kind == 'candle':
+        if pt is None or pt.ohlc is None:
+            return [(label, None) for label in CANDLE_PARTS]
+        o, h, lo, c = pt.ohlc
+        change = finite(c - o)
+        return [('Open', wf_number(p, o)), ('High', wf_number(p, h)), ('Low', wf_number(p, lo)),
+                ('Close', wf_number(p, c)), ('Change', None if change is None else signed(p, change))]
     if pt is None or pt.total is None:
         return [(label, None) for label in WATERFALL_PARTS]
     return [('Change', None if pt.is_total else signed(p, pt.v)), ('Total', wf_number(p, pt.total))]
@@ -833,7 +1204,7 @@ def parts(p: Plan, s: Series, pt: Optional[Point]) -> list[tuple[str, Optional[s
 def value(p: Plan, s: Series, pt: Point) -> str:
     """The value of point pt as the tooltip, its native title and the table
     read it: its parts joined, or its own value."""
-    return join_parts(parts(p, s, pt)) if s.kind == 'waterfall' else p.fmt(pt.v)
+    return join_parts(parts(p, s, pt)) if part_labels(s) else p.fmt(pt.v)
 
 
 # ---- Stage 3b: drawers, one per kind -----------------------------------------
@@ -955,6 +1326,119 @@ def draw_waterfall(p: Plan, s: Series) -> list[str]:
     return out
 
 
+def draw_box(p: Plan, s: Series) -> list[str]:
+    """Series s in a box plot, beside the other box series as grouped bars
+    are: per drawn box, one path for the box, its whiskers and their caps,
+    with the id {chart}-b-{seriesKey}-{catKey} (§4.1), always the same
+    commands (so CSS can interpolate d), and a native <title> (§3.7); the
+    median's path, {chart}-m-{seriesKey}-{catKey}; and a circle per
+    outlier, ascending, the first MAX_OUTLIER_TITLES with a <title>. The
+    box is inset by half its stroke, so its outer width is a bar's. A box
+    of one sample, or of equal ones, is flat, with zero-length whiskers."""
+    gap = 2
+    k, j = sum(t.kind == 'box' for t in p.series), s.bar
+    w = max(1.0, min(28.0, (p.x.bw * 0.8 - gap * (k - 1)) / k))
+    dx, cap = min(BOX_STROKE / 2, w / 2), w / 4
+    stroke = f'stroke="currentColor" stroke-width="{number(BOX_STROKE)}"'
+    out = []
+    for cat in p.x.cats:
+        if not (pts := s.at.get(cat)):
+            continue  # no box
+        pt = pts[0]  # plan() allows each category once in a box series
+        b = pt.box
+        x0 = p.x.px(cat) - (k * w + (k - 1) * gap) / 2 + j * (w + gap)
+        x1, cx = x0 + w, x0 + w / 2
+        lo, q1, med, q3, hi = (num(p.y.py(v)) for v in (b.low, b.q1, b.med, b.q3, b.high))
+        d = (f'M{num(x0 + dx)},{q3}V{q1}H{num(x1 - dx)}V{q3}Z'
+             f'M{num(cx)},{q1}V{lo}M{num(cx - cap)},{lo}H{num(cx + cap)}'
+             f'M{num(cx)},{q3}V{hi}M{num(cx - cap)},{hi}H{num(cx + cap)}')
+        key = f'{s.key}-{p.x.cat_keys[cat]}'
+        out.append(f'<path id="{p.c.id}-b-{key}" class="hp-box" d="{d}" fill="currentColor" fill-opacity="0.12" '
+                   f'{stroke}><title>{xml_text(f"{s.name} · {cat}: {value(p, s, pt)}")}</title></path>')
+        out.append(f'<path id="{p.c.id}-m-{key}" class="hp-median" d="M{num(x0 + dx)},{med}H{num(x1 - dx)}" '
+                   'fill="none" stroke="currentColor" stroke-width="2"/>')
+        for n, v in enumerate(b.out):
+            circle = f'<circle class="hp-outlier" cx="{num(cx)}" cy="{num(p.y.py(v))}" r="3" fill="none" {stroke}'
+            if n >= MAX_OUTLIER_TITLES:
+                out.append(circle + '/>')
+            else:
+                out.append(f'{circle}><title>{xml_text(f"{s.name} · {cat}: outlier {wf_number(p, v)}")}</title></circle>')
+    return out
+
+
+def candle_width(p: Plan, s: Series) -> tuple[float, bool]:
+    """The width of candle series s's bodies, and whether the chart draws
+    its candles as OHLC bars instead. On a band axis it is a lone bar
+    series' bar width; on a time or linear axis CANDLE_SHARE of the
+    smallest gap between drawn candles (overscan ones included, so the
+    width holds as a window slides), at most BAR_MAX; a single candle
+    takes BAR_MAX or CANDLE_SHARE of the plot, whichever is less. Below
+    MIN_CANDLE_BODY px every candle is an OHLC bar.
+
+    The gaps are measured in data units and then scaled, as in Go, so two
+    candles far outside a fixed domain cannot make every body zero wide."""
+    if p.x.kind == 'band':
+        w = max(1.0, min(BAR_MAX, p.x.bw * 0.8))
+        return w, w < MIN_CANDLE_BODY
+    plot = p.right - p.left
+    w = min(BAR_MAX, CANDLE_SHARE * plot)
+    if p.x.kind == 'time':
+        at, span = sorted(pt.x.timestamp() for pt in s.plotted()), p.x.s1 - p.x.s0
+    else:
+        at, span = sorted(float(pt.x) for pt in s.plotted()), p.x.domain[1] - p.x.domain[0]
+    if len(at) > 1 and span > 0:
+        gap = min(b - a for a, b in zip(at, at[1:]))
+        w = min(w, CANDLE_SHARE * (gap / span) * plot)  # gap / span first: each may pass ±1e300, the ratio not
+    return w, w < MIN_CANDLE_BODY
+
+
+def candle_class(pt: Point) -> str:
+    """A candle's direction class: one that closes below its open is
+    filled (hp-down), one that closes at or above it hollow (hp-up), so
+    direction never depends on hue."""
+    o, _, _, c = pt.ohlc
+    return 'hp-down' if c < o else 'hp-up'
+
+
+def draw_candle(p: Plan, s: Series) -> list[str]:
+    """A candlestick series: per drawn candle one path, with the id
+    {chart}-b-{seriesKey}-{xKey} (§4.1) and a native <title> (§3.7). xKey
+    is the category's key on a band axis; on a time or linear axis it comes
+    from one key set over the series' plottable x values' row keys, in data
+    order, drawn or not, so an id does not depend on which candles are
+    drawn. A candlestick is its upper wick, its body and its lower wick, so
+    the wick never crosses a hollow body (a doji's body has zero height);
+    an OHLC bar (candle_width) is its wick, an open tick to the left and a
+    close tick to the right. Each form always has the same commands, so CSS
+    can interpolate d. Presentation fallbacks, as in Go: a rising candle
+    hollow, a falling one filled, an OHLC bar stroked."""
+    if p.x is None or not s.plotted():
+        return []
+    w, ohlc = candle_width(p, s)
+    xkeys = iter(keys(pt.k for pt in s.points if pt.k is not None)) if p.x.kind != 'band' else None
+    out = []
+    for pt in s.points:
+        if pt.k is None:
+            continue
+        xk = p.x.cat_keys[pt.k] if xkeys is None else next(xkeys)
+        if pt.ohlc is None:
+            continue
+        o, h, lo, c = (min(max(p.y.py(v), -MAX_PX), MAX_PX) for v in pt.ohlc)
+        cx, cls = pt.px, candle_class(pt)
+        if ohlc:
+            d = (f'M{num(cx)},{num(h)}V{num(lo)}M{num(cx - OHLC_TICK)},{num(o)}H{num(cx)}'
+                 f'M{num(cx)},{num(c)}H{num(cx + OHLC_TICK)}')
+            cls, paint = f'hp-ohlc {cls}', 'fill="none" stroke="currentColor" stroke-width="1.5"'
+        else:
+            top, bot, x0, x1 = min(o, c), max(o, c), cx - w / 2, cx + w / 2
+            d = (f'M{num(cx)},{num(h)}V{num(top)}M{num(x0)},{num(top)}H{num(x1)}V{num(bot)}H{num(x0)}Z'
+                 f'M{num(cx)},{num(bot)}V{num(lo)}')
+            paint = ('fill="none"' if cls == 'hp-up' else 'fill="currentColor"') + ' stroke="currentColor" stroke-width="1"'
+        out.append(f'<path id="{p.c.id}-b-{s.key}-{xk}" class="hp-candle {cls}" d="{d}" {paint}>'
+                   f'<title>{xml_text(f"{s.name} · {p.x.heading(pt.x)}: {value(p, s, pt)}")}</title></path>')
+    return out
+
+
 def draw_rule(p: Plan, r: Rule) -> list[str]:
     """A rule across the plot, in g.hp-rules rather than a series group,
     with its label above the right end (or below it, when there is no room
@@ -970,7 +1454,7 @@ def draw_rule(p: Plan, r: Rule) -> list[str]:
 
 
 DRAWERS = {'line': draw_line, 'area': draw_area, 'bar': draw_bar, 'dot': draw_dot, 'waterfall': draw_waterfall,
-           'rule': draw_rule}
+           'box': draw_box, 'candle': draw_candle, 'rule': draw_rule}
 
 
 def end_dot(p: Plan, s: Series) -> Optional[tuple[float, float]]:
@@ -1046,19 +1530,30 @@ def table_flat(p: Plan) -> str:
     A band row shares its key with the category's bars. Dot labels, when
     there are any, fill a first column.
 
-    A series whose values have parts (a waterfall) has one column per part
-    instead, headed <th scope="col" data-hp-part="{label}">, each cell one
-    part's value or the missing form; joined with join_parts they give the
-    row's value (§3.8). The header is one row: a waterfall is its chart's
-    only data mark, so no two series with parts share a table."""
+    A series whose values have parts (a waterfall, a box, a candle) has one column
+    per part instead, headed <th scope="col" data-hp-part="{label}">, each
+    cell one part's value or the missing form; joined with join_parts they
+    give the row's value (§3.8). With one such series the header is one
+    row. With several (box series side by side) it is two: the first holds
+    the other columns' headers (rowspan="2") and a
+    <th scope="colgroup" colspan="n"> per series with parts, the second
+    their part headers."""
     c, labelled = p.c, _labelled(p)
+    two = sum(part_labels(s) is not None for s in p.series) > 1
+    span = ' rowspan="2"' if two else ''
     names = ['Label'] * labelled + [_x_head(p)]
-    head = ''.join(f'<th scope="col">{xml_text(n)}</th>' for n in names)
+    head = ''.join(f'<th scope="col"{span}>{xml_text(n)}</th>' for n in names)
+    sub = ''  # the second header row
     for s in p.series:
-        if s.kind == 'waterfall':
-            head += ''.join(f'<th scope="col" data-hp-part="{xml_attr(l)}">{xml_text(l)}</th>' for l in WATERFALL_PARTS)
+        if (labels := part_labels(s)) is None:
+            head += f'<th scope="col"{span}>{xml_text(s.name)}</th>'
+            continue
+        cols = ''.join(f'<th scope="col" data-hp-part="{xml_attr(l)}">{xml_text(l or s.name)}</th>' for l in labels)
+        if two:
+            head += f'<th scope="colgroup" colspan="{len(labels)}">{xml_text(s.name)}</th>'
+            sub += cols
         else:
-            head += f'<th scope="col">{xml_text(s.name)}</th>'
+            head += cols
     body = []
     for rk, r in zip(keys(r.k for r in p.rows), p.rows):
         lead = ''
@@ -1066,13 +1561,13 @@ def table_flat(p: Plan) -> str:
             lead = f'<td>{xml_text(", ".join(pt.label for pts in r.points for pt in pts if pt.label))}</td>'
         cells = ''
         for s, pts, (_, _, v) in zip(p.series, r.points, _entries(p, r)):
-            if s.kind == 'waterfall':  # categories are unique: at most one point
+            if part_labels(s):  # categories (and a candle's x values) are unique: at most one point
                 cells += ''.join(MISSING_CELL if pv is None else f'<td>{xml_text(pv)}</td>'
                                  for _, pv in parts(p, s, pts[0] if pts else None))
             else:
                 cells += f'<td>{xml_text(v)}</td>' if pts else MISSING_CELL
         body.append(f'<tr id="{c.id}-r-{rk}">{lead}<th scope="row">{xml_text(r.t)}</th>{cells}</tr>')
-    return _table(c, head, body)
+    return _table(c, [head, sub] if two else [head], body)
 
 
 def table_point(p: Plan) -> str:
@@ -1088,12 +1583,14 @@ def table_point(p: Plan) -> str:
             cells = f'<td>{xml_text(pt.label)}</td>' * labelled + f'<td>{xml_text(s.name)}</td>' * multi
             body.append(f'<tr id="{c.id}-r-{s.key}-{rk}">{cells}<th scope="row">{xml_text(p.x.heading(pt.x))}</th>'
                         f'<td>{xml_text(p.fmt(pt.v))}</td></tr>')
-    return _table(c, head, body)
+    return _table(c, [head], body)
 
 
-def _table(c: Chart, head: str, body: list[str]) -> str:
+def _table(c: Chart, head: list[str], body: list[str]) -> str:
+    """The table, its head one <tr> per entry of head."""
+    rows = ''.join(f'<tr>{h}</tr>' for h in head)
     return (f'<table class="hp-table" id="{c.id}-table"><caption>{xml_text(c.title)}</caption>'
-            f'<thead><tr>{head}</tr></thead><tbody>{"".join(body)}</tbody></table>')
+            f'<thead>{rows}</thead><tbody>{"".join(body)}</tbody></table>')
 
 
 TABLE_WRITERS = {'flat': table_flat, 'point': table_point}
@@ -1105,6 +1602,24 @@ def render(c: Chart) -> tuple[str, str]:
     """One frame of chart c: (svg, table)."""
     p = plan(c)
     return _svg(p), TABLE_WRITERS['point' if p.mode == 'xy' else 'flat'](p)
+
+
+def _legend(p: Plan) -> list[tuple[str, str, str]]:
+    """The legend's entries, in series order, as (key class, key shape,
+    label): a dot series a dot, any other a swatch, and a candle series,
+    as in Go, its encoding rather than its name (which the title and
+    tooltips carry): a hollow "Up" key and a filled "Down" key in its
+    colour, the classes of its candles. A chart draws a legend only with
+    several series, so a lone candle has none and a candle with a moving
+    average shows Up, Down and the average."""
+    out = []
+    for s in p.series:
+        cls = f'hp-key hp-s{s.slot}'
+        if s.kind == 'candle':
+            out += [(f'{cls} hp-up', 'hollow', 'Up'), (f'{cls} hp-down', 'swatch', 'Down')]
+        else:
+            out.append((cls, 'dot' if s.kind == 'dot' else 'swatch', s.name))
+    return out
 
 
 def _svg(p: Plan) -> str:
@@ -1132,14 +1647,18 @@ def _svg(p: Plan) -> str:
     if len(p.series) > 1:
         out.append('<g class="hp-legend" aria-hidden="true">')
         lx = 0.0
-        for s in p.series:
-            key = (f'<circle class="hp-key hp-s{s.slot}" cx="{num(lx + 5)}" cy="9" r="4" fill="currentColor"/>'
-                   if s.kind == 'dot' else
-                   f'<rect class="hp-key hp-s{s.slot}" x="{num(lx)}" y="4" width="10" height="10" rx="2" '
-                   'fill="currentColor"/>')
+        for cls, shape, label in _legend(p):
+            if shape == 'dot':
+                key = f'<circle class="{cls}" cx="{num(lx + 5)}" cy="9" r="4" fill="currentColor"/>'
+            elif shape == 'hollow':  # inset by half its stroke, so its outer size is the swatch's
+                key = (f'<rect class="{cls}" x="{num(lx + UP_STROKE / 2)}" y="{num(4 + UP_STROKE / 2)}" '
+                       f'width="{num(10 - UP_STROKE)}" height="{num(10 - UP_STROKE)}" rx="1.5" fill="none" '
+                       f'stroke="currentColor" stroke-width="{number(UP_STROKE)}"/>')
+            else:
+                key = f'<rect class="{cls}" x="{num(lx)}" y="4" width="10" height="10" rx="2" fill="currentColor"/>'
             out.append(f'<g class="hp-legend-item">{key}<text class="hp-legend-label" x="{num(lx + 16)}" '
-                       f'y="9" dy="0.32em" fill="currentColor" fill-opacity="0.7">{xml_text(s.name)}</text></g>')
-            lx += 16 + len(s.name) * 6.5 + 14
+                       f'y="9" dy="0.32em" fill="currentColor" fill-opacity="0.7">{xml_text(label)}</text></g>')
+            lx += 16 + len(label) * 6.5 + 14
         out.append('</g>')
 
     out.append('<g class="hp-grid" aria-hidden="true" stroke="currentColor" stroke-opacity="0.12">')
@@ -1188,7 +1707,7 @@ def _svg(p: Plan) -> str:
         if pt.label and _in_plot(p, pt.px, py := p.y.py(pt.hi)):
             out.append(f'<text class="hp-label hp-dot-label" x="{num(pt.px + 7)}" y="{num(py)}" dy="0.32em" '
                        f'text-anchor="start" fill="currentColor" fill-opacity="0.7">{xml_text(pt.label)}</text>')
-    if not p.series or _empty_waterfall(p):
+    if not p.series or _nothing_drawn(p):
         out.append(f'<text class="hp-label hp-empty" x="{num((L + R) / 2)}" y="{num((T + B) / 2)}" dy="0.32em" '
                    'text-anchor="middle" fill="currentColor" fill-opacity="0.7">No data</text>')
     out.append('</g>')
@@ -1204,10 +1723,86 @@ def _svg(p: Plan) -> str:
     return ''.join(out)
 
 
-def _empty_waterfall(p: Plan) -> bool:
+def _nothing_drawn(p: Plan) -> bool:
     """Whether the chart is a waterfall with no step drawn (no steps, or
-    every one skipped), which says "No data" as an empty chart does."""
-    return bool(p.series) and p.series[0].kind == 'waterfall' and not p.series[0].plotted()
+    every one skipped), a box plot with no box drawn or a candlestick
+    chart with no candle and no line point drawn, which says "No data" as
+    an empty chart does. (A waterfall or a box shares its chart only with
+    its own kind, a candle only with lines, so one such series decides.)"""
+    return (any(s.kind in ('waterfall', 'box', 'candle') for s in p.series)
+            and not any(s.plotted() for s in p.series))
+
+
+def _describe_candles(p: Plan) -> str:
+    """A candlestick chart's <desc>, as the Go renderer writes it: the
+    series, then, with data, the axes, then how many candles inside the x
+    domain closed up and down and how they are drawn, and how many are out
+    of order and not shown."""
+    out = f'Candlestick chart of {", ".join(s.name for s in p.series)}.'
+    if _nothing_drawn(p):
+        out += ' No data.' + (f' {p.x.describe()}' if p.x else '')
+    else:
+        out += f' {p.x.describe()} {p.y.describe(p.c.unit)}'
+    for s in p.series:
+        if s.kind != 'candle':
+            continue
+        up = down = disorder = 0
+        for j, pt in enumerate(s.points):
+            if pt.k is None or not p.x.inside(pt.x):
+                continue
+            prices, bad = candle_prices(s.mark, j)
+            disorder += bad
+            if prices is not None:
+                up, down = (up, down + 1) if prices[3] < prices[0] else (up + 1, down)
+        if up + down:
+            out += f' {up} candle{"" if up == 1 else "s"}'
+            if candle_width(p, s)[1]:
+                out += f' closed up and {down} down, drawn as OHLC bars.'
+            else:
+                out += f' closed up (hollow) and {down} down (filled).'
+        if disorder == 1:
+            out += ' 1 candle is out of order and not shown.'
+        elif disorder:
+            out += f' {disorder} candles are out of order and not shown.'
+    return out
+
+
+def _describe_boxes(p: Plan) -> str:
+    """A box plot's <desc>, as the Go renderer writes it: the series and
+    categories, then, with data, the y axis and how far the whiskers reach
+    (_describe_whiskers), and how many summaries are out of order."""
+    cats = p.x.cats if p.x else []
+    if len(p.series) == 1:
+        out = f'Box plot of {p.series[0].name}'
+    else:
+        out = f'Box plot with {len(p.series)} series: {", ".join(s.name for s in p.series)}{"," if cats else ""}'
+    if len(cats) == 1:
+        out += f' over 1 category, {cats[0]}'
+    elif cats:
+        out += f' over {len(cats)} categories, from {cats[0]} to {cats[-1]}'
+    out += '.'
+    out += ' No data.' if _nothing_drawn(p) else f' {p.y.describe(p.c.unit)}{_describe_whiskers(p)}'
+    disorder = sum(s.disorder for s in p.series)
+    if disorder == 1:
+        out += ' 1 summary is out of order and not shown.'
+    elif disorder:
+        out += f' {disorder} summaries are out of order and not shown.'
+    return out
+
+
+def _describe_whiskers(p: Plan) -> str:
+    """How far the whiskers of the boxes from samples reach, and how many
+    outliers Tukey's rule found; '' when every series gives stats, whose
+    whiskers are the caller's."""
+    tukey = [s for s in p.series if s.mark.stats is None and not s.mark.min_max]
+    extremes = [s.name for s in p.series if s.mark.stats is None and s.mark.min_max]
+    if not tukey:
+        return ' Whiskers reach the extremes.' if extremes else ''
+    out = ' Whiskers reach 1.5 interquartile ranges'
+    if extremes:
+        out += f' (the extremes for {", ".join(extremes)})'
+    n = sum(len(pt.box.out) for s in tukey for pt in s.points if pt.box is not None)
+    return out + ('; no outliers.' if n == 0 else '; 1 outlier.' if n == 1 else f'; {n} outliers.')
 
 
 def _describe_waterfall(p: Plan, s: Series) -> str:
@@ -1244,6 +1839,10 @@ def _describe(p: Plan) -> str:
         return 'Empty chart.'
     if p.series[0].kind == 'waterfall':  # the only data mark (plan)
         return _describe_waterfall(p, p.series[0])
+    if p.series[0].kind == 'box':  # with other boxes only (plan)
+        return _describe_boxes(p)
+    if any(s.kind == 'candle' for s in p.series):  # with lines only (plan)
+        return _describe_candles(p)
     kinds = {s.kind for s in p.series}
     kind = {'band': 'Bar chart', 'xy': 'Scatter plot'}.get(p.mode)
     kind = kind or ('Area chart' if 'line' not in kinds and 'area' in kinds else 'Line chart')

@@ -1,6 +1,8 @@
 """Tests of render.py against the conformance fixtures in
 spec/conformance/, and of its pipeline stages on charts no fixture has
-(areas, rules, stacking, mixed marks, every x kind, waterfall edge cases).
+(areas, rules, stacking, mixed marks, every x kind, waterfall, box and
+candle edge cases), and the box summary (R-7 quartiles, Tukey's fences) on
+a hand-checked table.
 This is not the
 checker (spec/hpcheck runs every assertion of every checks.json); it
 checks the spec rules this renderer could get wrong, reading the expected
@@ -11,16 +13,20 @@ checker's universal spec checks on the charts no fixture covers.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
+import statistics
 import sys
 import unittest
 import xml.etree.ElementTree as ET
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
+from typing import Optional
 
 from hp_wire import parse_time_value
-from render import (MINUS, Chart, Mark, Rule, choose_mode, keys, mark_list, render, stack, x_band,
-                    x_linear, x_time)
+from hp_wire import epoch_ms, number, time_value
+from render import (MINUS, Chart, Mark, Rule, candle_prices, choose_mode, fnv1a, keys, mark_list, quantile7, render,
+                    stack, stats_summary, summarize, x_band, x_linear, x_time)
 from render_fixtures import FIXTURES, HERE, chart_from_input
 
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'spec', 'hpcheck'))
@@ -28,7 +34,8 @@ import hpcheck  # noqa: E402  (the language-neutral checker, standard library on
 
 SVG = '{http://www.w3.org/2000/svg}'
 NUMBER = r'-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?'  # spec §1.1
-SUPPORTED = ['line-time', 'bars-band', 'empty', 'escaping', 'collisions', 'scatter-xy', 'waterfall-band']
+SUPPORTED = ['line-time', 'bars-band', 'empty', 'escaping', 'collisions', 'scatter-xy', 'waterfall-band', 'box-band',
+             'candle-time']
 T0 = parse_time_value('2026-03-03T14:00:00Z')
 
 
@@ -128,7 +135,7 @@ class Fixtures(unittest.TestCase):
     def test_table_matches_the_payload(self):
         """One row per payload row, in order, with the row's key as its id
         (spec §3.8, §4.1), and the en dash written for screen readers."""
-        for name in ('line-time', 'bars-band', 'escaping', 'collisions', 'waterfall-band'):
+        for name in ('line-time', 'bars-band', 'escaping', 'collisions', 'waterfall-band', 'box-band', 'candle-time'):
             with self.subTest(fixture=name):
                 _, _, root, table = self.render(name)
                 rows = tips(root)['rows']
@@ -324,7 +331,59 @@ def corpus() -> dict[str, Chart]:
         'wf-huge': Chart('wh', 'Huge', [Mark('waterfall', 'h', ['a', 'b', 'c'], [1e300, 1e300, -1])]),
         'wf-missing': Chart('wm', 'Missing', [Mark('waterfall', 'none', ['a', 'b'], [None, None], totals=[True, True])]),
         'wf-empty': Chart('we', 'No steps', [Mark('waterfall', None, [], [])]),
+        # Boxes: Tukey's rule with a unit, outliers on both sides and a rule;
+        # whiskers to the extremes beside Tukey's; summaries with a missing
+        # one, one out of order and one flat; one sample, an empty sample
+        # and every value missing; more outliers than get titles; and no
+        # categories at all.
+        'box-tukey': Chart('bt', 'Latency', [Mark('box', 'p', ['eu', 'us', 'ap'],
+                                                  samples=[[-50, 1, 2, 3, 4, 5, 6, 7, 8, 100], [1, 2, 3, 4, 7.5],
+                                                           [12, 2]]), Rule(50, 'slo')], unit=' ms'),
+        'box-minmax': Chart('bm', 'Spread', [Mark('box', 'tukey', cats, samples=[[1, 2, 3, 4, 5, 6, 7, 8, 9, 40]] * 3),
+                                             Mark('box', 'range', cats, samples=[[1, 2, 3, 4, 5, 6, 7, 8, 9, 40]] * 3,
+                                                  min_max=True)]),
+        'box-stats': Chart('bs', 'Summaries', [Mark('box', 's', ['a', 'b', 'c', 'd', 'e'],
+                                                    stats=[[2, 4, 5, 7, 9], None, [1, 2, None, 4, 5], [9, 7, 5, 4, 2],
+                                                           [3, 3, 3, 3, 3]])]),
+        'box-sparse': Chart('bp', 'Sparse', [Mark('box', 'x', cats, samples=[[7], [], [float('nan'), None, 1e301]])]),
+        'box-many': Chart('bn', 'Many', [Mark('box', 'm', ['k'], samples=[[*range(1, 401), *range(10000, 10060)]])]),
+        'box-none': Chart('b0', 'Nothing', [Mark('box', None, [])]),
+        # Candles: with a moving average, a unit, an overscan candle, a
+        # missing price, a doji and one out of order; prices below zero on a
+        # linear axis with a missing x; trading days on a band axis; too
+        # many to read as candlesticks (OHLC bars); one alone; history far
+        # outside a fixed window; every price missing; and none at all.
+        'candle-ma': Chart('cm', 'ACME', [candle('ACME', t, [10, 11, 12, 11, 10], [12, 13, 12.5, 11, 9],
+                                                 [9, 10, 11, 10, 8], [11, 10.5, None, 11, 9.5]),
+                                          Mark('line', 'MA', t, [10.5, 10.8, 11, 11.2, 11])],
+                           width=200, unit=' $', x_domain=(t[1] - timedelta(seconds=30), t[4] + timedelta(seconds=30))),
+        'candle-linear': Chart('cl', 'Below zero', [candle('p', [1, 2, 4, None, 8], [-3, -2, -1, 5, 0],
+                                                           [-1, -1, 0, 6, 1], [-4, -3, -1, 4, -1],
+                                                           [-2, -2.5, -1, 5, 0.5])]),
+        'candle-band': Chart('cb', 'Week', [candle('w', ['Mon', 'Tue', 'Wed', 'Thu'], [5, 6, None, 6], [7, 7, 8, 9],
+                                                   [4, 5, 5, 5], [6, 5, 7, 8]),
+                                            Mark('line', 'avg', ['Mon', 'Tue', 'Wed', 'Thu'], [5.5, 5.5, 6, 6.5])]),
+        'candle-ohlc': Chart('co', 'Narrow', [candle('n', [T0 + timedelta(minutes=n) for n in range(60)],
+                                                     [10 + n % 3 for n in range(60)],
+                                                     [11.5 + n % 3 for n in range(60)],
+                                                     [8.5 + n % 3 for n in range(60)],
+                                                     [10 + n % 3 + (1 if n % 2 else -1) for n in range(60)])],
+                             width=240, height=120),
+        'candle-one': Chart('c1', 'One', [candle('o', [T0], [1], [3], [0.5], [2])],
+                            x_domain=(T0 - timedelta(minutes=5), T0 + timedelta(minutes=5))),
+        'candle-far': Chart('cf', 'Far', [candle('f', [T0 - timedelta(days=10), T0 - timedelta(days=9), T0,
+                                                       T0 + timedelta(minutes=1), T0 + timedelta(minutes=2)],
+                                                 [1] * 5, [2] * 5, [0] * 5, [1.5] * 5)],
+                            x_domain=(T0 - timedelta(minutes=1), T0 + timedelta(minutes=3))),
+        'candle-huge': Chart('ch', 'Huge', [candle('h', [T0], [-1e300], [1e300], [-1e300], [1e300])]),
+        'candle-missing': Chart('cn', 'Missing', [candle('m', t[:2], [None, 1], [2, None], [0, 0], [1, 1])]),
+        'candle-none': Chart('c0', 'Nothing', [candle(None, [], [], [], [], [])]),
     }
+
+
+def candle(name, xs, o, h, lo, c) -> Mark:
+    """A candle series from its four price lists."""
+    return Mark('candle', name, xs, open=o, high=h, low=lo, close=c)
 
 
 def py(root: ET.Element, v: float) -> float:
@@ -756,6 +815,655 @@ class Waterfall(unittest.TestCase):
         svg, _ = render(Chart('w1', 'One', [Mark('waterfall', 'only', ['x'], [3])]))
         self.assertIn('Waterfall chart of only over 1 step, x. Running total 3; change +3. ', svg)
         self.assertNotIn('hp-link', svg)
+
+
+NAN, INF = float('nan'), float('inf')
+
+# The box summary, hand-checked: the rows of Go's TestBoxSummary
+# (plot/box_test.go), so all three languages pin the same table. Each row is
+# (name, samples, min_max, (low, q1, median, q3, high), outliers, n).
+BOX_SUMMARIES = [
+    # n = 10: h = 2.25, 4.5, 6.75, so Q1 = 3 + 0.25, the median 5.5 and
+    # Q3 = 7 + 0.75; IQR 4.5, fences -3.5 and 14.5: 40 is beyond.
+    ('fixture', [1, 2, 3, 4, 5, 6, 7, 8, 9, 40], False, (1, 3.25, 5.5, 7.75, 9), [40], 10),
+    ('fixture, min-max', [1, 2, 3, 4, 5, 6, 7, 8, 9, 40], True, (1, 3.25, 5.5, 7.75, 40), [], 10),
+    # Unsorted, with missing values (NaN, ±Inf, beyond ±1e300, None), ignored.
+    ('unsorted and missing', [40, NAN, 9, 1, 8, 2, 7, INF, 3, 6, -INF, 4, None, 5, 2e300], False,
+     (1, 3.25, 5.5, 7.75, 9), [40], 10),
+    # n = 9: h = 2, 4, 6 fall on samples.
+    ('odd count', [9, 8, 7, 6, 5, 4, 3, 2, 1], False, (1, 3, 5, 7, 9), [], 9),
+    # n = 10: Q1 = 2 + 0.25, the median 4.5, Q3 = 6 + 0.75; IQR 4.5, fences
+    # -4.5 and 13.5: an outlier on each side.
+    ('outliers both sides', [-50, 1, 2, 3, 4, 5, 6, 7, 8, 100], False, (1, 2.25, 4.5, 6.75, 8), [-50, 100], 10),
+    # n = 5: quartiles 2, 3, 4; IQR 2, fences -1 and 7. A sample on a fence
+    # is inside it; past it, an outlier.
+    ('on the fence', [1, 2, 3, 4, 7], False, (1, 2, 3, 4, 7), [], 5),
+    ('past the fence', [1, 2, 3, 4, 7.5], False, (1, 2, 3, 4, 4), [7.5], 5),
+    # n = 4: Q1 = 0 + 0.75·100 = 75, the median and Q3 100; IQR 25, fences
+    # 37.5 and 137.5. No sample lies between the lower fence and Q1, so the
+    # whisker ends at Q1 rather than inside the box.
+    ('whisker never inside the box', [0, 100, 100, 100], False, (75, 75, 100, 100, 100), [0], 4),
+    # n = 2: h = 0.25, 0.5, 0.75; IQR 5, fences -5.5 and 14.5.
+    ('two samples', [12, 2], False, (2, 4.5, 7, 9.5, 12), [], 2),
+    ('one sample', [7], False, (7, 7, 7, 7, 7), [], 1),
+    ('all equal', [5, 5, 5, 5], False, (5, 5, 5, 5, 5), [], 4),
+    ('negative', [-4, -3, -2, -1], False, (-4, -3.25, -2.5, -1.75, -1), [], 4),
+]
+
+
+def box_ids(root: ET.Element, cls: str) -> list[str]:
+    return [el.get('id') for el in root.iter() if el.get('class') == cls]
+
+
+class Box(unittest.TestCase):
+    """The box summary on its own, then box plots through render(): parts,
+    titles, the table's colgroups, the description and the edge cases (the
+    corpus' box-* charts, which test_spec_checks also runs through the
+    checker's join and id rules)."""
+
+    def test_summary(self):
+        for name, samples, min_max, five, out, n in BOX_SUMMARIES:
+            with self.subTest(name):
+                given = list(samples)
+                b = summarize(given, min_max)
+                self.assertEqual((b.low, b.q1, b.med, b.q3, b.high), five)
+                self.assertEqual((b.out, b.n), (out, n))
+                self.assertEqual(repr(given), repr(samples))  # not modified (repr: NaN != NaN)
+        for samples in (None, [], [NAN, -INF, 1e301, None]):
+            with self.subTest(samples=samples):
+                self.assertIsNone(summarize(samples, False))
+
+    def test_quartiles_agree_with_the_standard_library(self):
+        """statistics.quantiles' 'inclusive' method is R-7 too, computed
+        another way: an independent check of quantile7 for n >= 2."""
+        for _, samples, _, _, _, _ in BOX_SUMMARIES:
+            v = sorted(x for x in samples if x is not None and math.isfinite(x) and abs(x) <= 1e300)
+            if len(v) < 2:
+                continue
+            want = statistics.quantiles(v, n=4, method='inclusive')
+            for p, w in zip((0.25, 0.5, 0.75), want):
+                self.assertAlmostEqual(quantile7(v, p), w, places=9)
+
+    def test_quantile7_ends(self):
+        v = [10, 20, 30, 40, 50]
+        self.assertEqual([quantile7(v, p) for p in (0, 0.1, 0.25, 0.5, 1)], [10, 14, 20, 30, 50])
+
+    def test_stats_summary(self):
+        """In order (ties allowed) it is drawn; out of order it is not, and
+        counts; None or a missing field is no data, and does not count."""
+        b, bad = stats_summary([2, 4, 5, 7, 9])
+        self.assertEqual(((b.low, b.q1, b.med, b.q3, b.high), b.out, b.n, bad), ((2, 4, 5, 7, 9), [], 0, False))
+        self.assertFalse(stats_summary([3, 3, 3, 3, 3])[1])
+        self.assertEqual(stats_summary([9, 7, 5, 4, 2]), (None, True))
+        self.assertEqual(stats_summary([1, 2, 3, 5, 4]), (None, True))
+        for missing in (None, [1, 2, None, 4, 5], [1, 2, NAN, 4, 5], [1, 2, 3, 4, 1e301]):
+            with self.subTest(stats=missing):
+                self.assertEqual(stats_summary(missing), (None, False))
+
+    def test_tukey_parts_and_titles(self):
+        """Values with the unit (a negative one with U+2212, as in Go),
+        outliers listed ascending with the unit,
+        an outlier circle per outlier with its own title, a rule beside the
+        boxes, and the y domain over whiskers and outliers without zero."""
+        svg, table = render(corpus()['box-tukey'])
+        root = ET.fromstring(svg)
+        self.assertEqual([e[2] for r in tips(root)['rows'] for e in r['v']],
+                         [f'Low 1 ms; Q1 2.25 ms; Median 4.5 ms; Q3 6.75 ms; High 8 ms; Outliers 2 ({MINUS}50 ms, 100 ms); '
+                          'n 10',
+                          'Low 1 ms; Q1 2 ms; Median 3 ms; Q3 4 ms; High 4 ms; Outliers 1 (7.5 ms); n 5',
+                          'Low 2 ms; Q1 4.5 ms; Median 7 ms; Q3 9.5 ms; High 12 ms; Outliers 0; n 2'])
+        outliers = [el for el in root.iter() if el.get('class') == 'hp-outlier']
+        self.assertEqual([el.find(SVG + 'title').text for el in outliers],
+                         [f'p · eu: outlier {MINUS}50 ms', 'p · eu: outlier 100 ms', 'p · us: outlier 7.5 ms'])
+        self.assertEqual(float(outliers[0].get('cy')), round(py(root, -50), 2))
+        boxes = [el for el in root.iter() if el.get('class') == 'hp-box']
+        self.assertEqual(boxes[2].find(SVG + 'title').text,
+                         'p · ap: Low 2 ms; Q1 4.5 ms; Median 7 ms; Q3 9.5 ms; High 12 ms; Outliers 0; n 2')
+        self.assertEqual(len([el for el in root.iter() if el.get('class') == 'hp-rule']), 1)
+        _, y0, y1 = root.get('data-hp-y').split()
+        self.assertTrue(float(y0) <= -50 and float(y1) >= 100)
+        self.assertIn('<thead><tr><th scope="col">Category</th><th scope="col" data-hp-part="Low">Low</th>', table)
+        self.assertEqual(cells(table)[1], ['1 ms', '2 ms', '3 ms', '4 ms', '4 ms', '1 (7.5 ms)', '5'])
+        self.assertEqual(root.find(SVG + 'desc').text,
+                         f'Box plot of p over 3 categories, from eu to ap. Y axis {y0} to {y1} ms. '
+                         'Whiskers reach 1.5 interquartile ranges; 3 outliers.')
+
+    def test_path_and_median(self):
+        """One path per box with the same commands for every box, the
+        whiskers and caps on the centre line; the median across the box,
+        inside its outline; a flat box of one sample keeps the commands."""
+        root = ET.fromstring(render(corpus()['box-tukey'])[0])
+        cmds = r'M([^,]+),([^V]+)V([^H]+)H([^V]+)V([^Z]+)ZM([^,]+),([^V]+)V([^M]+)M([^,]+),([^H]+)H([^M]+)' \
+               r'M([^,]+),([^V]+)V([^M]+)M([^,]+),([^H]+)H(.+)'
+        k = x_band(['eu', 'us', 'ap']).cat_keys
+        sk = keys(['p'])[0]
+        box = by_id(root, f'bt-b-{sk}-{k["eu"]}')
+        x0, q3, q1, x1, _, cx, _, lo, _, _, _, _, _, hi, _, _, _ = map(float, re.fullmatch(cmds, box.get('d')).groups())
+        self.assertAlmostEqual(q1, py(root, 2.25), places=1)
+        self.assertAlmostEqual(q3, py(root, 6.75), places=1)
+        self.assertAlmostEqual(lo, py(root, 1), places=1)
+        self.assertAlmostEqual(hi, py(root, 8), places=1)
+        self.assertAlmostEqual(cx, (x0 + x1) / 2, places=1)
+        med = by_id(root, f'bt-m-{sk}-{k["eu"]}')
+        m = re.fullmatch(r'M([^,]+),([^H]+)H(.+)', med.get('d'))
+        self.assertEqual((float(m.group(1)), float(m.group(3))), (x0, x1))
+        self.assertAlmostEqual(float(m.group(2)), py(root, 4.5), places=1)
+        flat = by_id(ET.fromstring(render(corpus()['box-sparse'])[0]), f'bp-b-{keys(["x"])[0]}-{keys(["a"])[0]}')
+        self.assertRegex(flat.get('d'), cmds)
+
+    def test_side_by_side_and_min_max(self):
+        """Two box series stand side by side in each band, as grouped bars
+        do; whiskers to the extremes have no outliers and no Outliers part;
+        the table head is two rows with a colgroup per series."""
+        svg, table = render(corpus()['box-minmax'])
+        root = ET.fromstring(svg)
+        ka, kt, kr = x_band(['a']).cat_keys['a'], keys(['tukey'])[0], keys(['range'])[0]
+        a = re.match(r'M([^,]+),', by_id(root, f'bm-b-{kt}-{ka}').get('d'))
+        b = re.match(r'M([^,]+),', by_id(root, f'bm-b-{kr}-{ka}').get('d'))
+        self.assertLess(float(a.group(1)), float(b.group(1)))
+        self.assertEqual(len([el for el in root.iter() if el.get('class') == 'hp-outlier']), 3)  # the Tukey series'
+        self.assertEqual(tips(root)['rows'][0]['v'][1],
+                         [2, 'range', 'Low 1; Q1 3.25; Median 5.5; Q3 7.75; High 40; n 10'])
+        self.assertIn('<thead><tr><th scope="col" rowspan="2">Category</th><th scope="colgroup" colspan="7">tukey</th>'
+                      '<th scope="colgroup" colspan="6">range</th></tr><tr><th scope="col" data-hp-part="Low">', table)
+        self.assertEqual(root.find(SVG + 'desc').text,
+                         'Box plot with 2 series: tukey, range, over 3 categories, from a to c. Y axis 0 to 40. '
+                         'Whiskers reach 1.5 interquartile ranges (the extremes for range); 3 outliers.')
+
+    def test_stats(self):
+        """Summaries: five parts; a missing one and one out of order are not
+        drawn and read as missing (every part cell missing); a flat one is
+        drawn; the description counts the one out of order and says nothing
+        about whiskers."""
+        svg, table = render(corpus()['box-stats'])
+        root = ET.fromstring(svg)
+        self.assertEqual([r['v'][0][2] for r in tips(root)['rows']],
+                         ['Low 2; Q1 4; Median 5; Q3 7; High 9', chr(0x2013), chr(0x2013), chr(0x2013),
+                          'Low 3; Q1 3; Median 3; Q3 3; High 3'])
+        self.assertEqual(len(box_ids(root, 'hp-box')), 2)
+        self.assertEqual(len(box_ids(root, 'hp-median')), 2)
+        self.assertEqual(cells(table)[1:4], [[None] * 5] * 3)
+        self.assertEqual(root.find(SVG + 'desc').text,
+                         'Box plot of s over 5 categories, from a to e. Y axis 2 to 10. '
+                         '1 summary is out of order and not shown.')
+        self.assertNotIn('hp-outlier', svg)
+
+    def test_sparse_and_empty(self):
+        """One sample is a flat box (n 1); no valid sample is no box, and
+        reads as missing; no box at all says "No data", as no categories do."""
+        svg, table = render(corpus()['box-sparse'])
+        root = ET.fromstring(svg)
+        self.assertEqual([r['v'][0][2] for r in tips(root)['rows']],
+                         ['Low 7; Q1 7; Median 7; Q3 7; High 7; Outliers 0; n 1', chr(0x2013), chr(0x2013)])
+        self.assertEqual(cells(table)[2], [None] * 7)
+        self.assertNotIn('No data', svg)
+        for name, desc in [('box-none', 'Box plot of Series 1. No data.')]:
+            svg, table = render(corpus()[name])
+            root = ET.fromstring(svg)
+            self.assertEqual(root.find(SVG + 'desc').text, desc)
+            self.assertIn('>No data</text>', svg)
+            self.assertEqual(tips(root)['mode'], 'band')
+        svg, _ = render(Chart('ba', 'All missing', [Mark('box', 'z', ['a', 'b'], samples=[[], [None]]),
+                                                    Mark('box', 'y', ['a', 'b'], stats=[None, [5, 4, 3, 2, 1]])]))
+        root = ET.fromstring(svg)
+        self.assertIn('>No data</text>', svg)
+        self.assertEqual(root.find(SVG + 'desc').text,
+                         'Box plot with 2 series: z, y, over 2 categories, from a to b. No data. '
+                         '1 summary is out of order and not shown.')
+
+    def test_many_outliers(self):
+        """Every outlier is drawn, the first 50 of a box with a title; the
+        reading lists 10 of them, then "…"."""
+        svg, table = render(corpus()['box-many'])
+        root = ET.fromstring(svg)
+        outliers = [el for el in root.iter() if el.get('class') == 'hp-outlier']
+        self.assertEqual(len(outliers), 60)
+        self.assertEqual(sum(el.find(SVG + 'title') is not None for el in outliers), 50)
+        self.assertEqual(cells(table)[0][5], '60 (' + ', '.join(str(v) for v in range(10000, 10010)) + ', …)')
+
+    def test_rejects(self):
+        """Structure errors name the mark: neither or both of samples and
+        stats, lengths, a stats entry not five values, a repeated category,
+        a mark it cannot share with, and x values that are not categories."""
+        cases = [
+            (Chart('e1', 'x', [Mark('box', 'b', ['a'])]), r"mark 0 \(box 'b'\): set one of samples and stats"),
+            (Chart('e2', 'x', [Mark('box', 'b', ['a'], samples=[[1]], stats=[[1, 2, 3, 4, 5]])]),
+             r"mark 0 \(box 'b'\): set one of samples and stats"),
+            (Chart('e3', 'x', [Mark('box', 'b', ['a', 'c'], samples=[[1]])]),
+             r"mark 0 \(box 'b'\): samples has 1 values but xs has 2"),
+            (Chart('e4', 'x', [Mark('box', 'b', ['a'], stats=[[1, 2, 3, 4, 5], None])]),
+             r"mark 0 \(box 'b'\): stats has 2 values but xs has 1"),
+            (Chart('e5', 'x', [Mark('box', 'b', ['a'], stats=[[1, 2, 3]])]),
+             r"mark 0 \(box 'b'\): stats entry 0 is not five values"),
+            (Chart('e6', 'x', [Mark('box', 'b', ['a'], samples=[5])]), r"mark 0 \(box 'b'\): samples entry 0"),
+            (Chart('e7', 'x', [Mark('box', 'b', ['a', 'a'], samples=[[1], [2]])]),
+             r"mark 0 \(box 'b'\): category 'a' appears more than once"),
+            (Chart('e8', 'x', [Mark('box', 'b', ['a'], samples=[[1]]), Mark('line', 'l', ['a'], [1])]),
+             r"mark 1 \(line 'l'\) cannot share a chart with mark 0 \(box 'b'\): a box shares a chart only with "
+             r"other boxes and rules"),
+            (Chart('e9', 'x', [Mark('bar', 'r', ['a'], [1]), Mark('box', 'b', ['a'], samples=[[1]])]),
+             r"mark 1 \(box 'b'\) cannot share a chart with mark 0 \(bar 'r'\)"),
+            (Chart('ea', 'x', [Mark('waterfall', 'w', ['a'], [1]), Mark('box', 'b', ['a'], samples=[[1]])]),
+             r"a waterfall shares a chart only with rules"),
+            (Chart('eb', 'x', [Mark('box', 'b', [T0], samples=[[1]])]), r'x kinds'),
+            (Chart('ec', 'x', [Mark('box', str(n), ['a'], samples=[[1]]) for n in range(9)]), r'9 series'),
+        ]
+        for c, want in cases:
+            with self.subTest(chart=c.id):
+                with self.assertRaisesRegex(ValueError, want):
+                    render(c)
+
+    def test_fixture_reader(self):
+        """type "box" with samples (a null sample ignored), stats (a null
+        summary missing) and minMax."""
+        c = chart_from_input({'id': 'fb', 'title': 'Boxes', 'marks': [
+            {'type': 'box', 'name': 'a', 'x': {'categories': ['p', 'q']}, 'samples': [[1, None, 3], [2]],
+             'minMax': True},
+            {'type': 'box', 'name': 'b', 'x': {'categories': ['p', 'q']}, 'stats': [None, [1, 2, 3, 4, 5]]}]})
+        self.assertEqual([(m.kind, m.min_max) for m in c.marks], [('box', True), ('box', False)])
+        rows = tips(ET.fromstring(render(c)[0]))['rows']
+        self.assertEqual([[e[2] for e in r['v']] for r in rows],
+                         [['Low 1; Q1 1.5; Median 2; Q3 2.5; High 3; n 2', chr(0x2013)],
+                          ['Low 2; Q1 2; Median 2; Q3 2; High 2; n 1', 'Low 1; Q1 2; Median 3; Q3 4; High 5']])
+
+
+CANDLE = re.compile(r'M([^,]+),([^V]+)V([^M]+)M([^,]+),([^H]+)H([^V]+)V([^H]+)H([^Z]+)ZM([^,]+),([^V]+)V(.+)')
+OHLC = re.compile(r'M([^,]+),([^V]+)V([^M]+)M([^,]+),([^H]+)H([^M]+)M([^,]+),([^H]+)H(.+)')
+
+
+def candles(root: ET.Element) -> list[ET.Element]:
+    return [el for el in root.iter() if 'hp-candle' in el.get('class', '').split()]
+
+
+def plot_width(root: ET.Element) -> float:
+    left, _, right, _ = map(float, root.get('data-hp-plot').split())
+    return right - left
+
+
+class Candle(unittest.TestCase):
+    """Candlesticks through render(): prices, parts and titles, both path
+    forms, the width rule, ids, modes, the table and the description, and
+    the edge cases (the corpus' candle-* charts, which test_spec_checks
+    also runs through the checker's join and id rules)."""
+
+    def test_prices(self):
+        """Drawn when every price is valid and in order (ties allowed); a
+        missing one is no data, one out of order is counted."""
+        m = candle('c', [T0] * 8, [10, 10, 1, None, 10, 10, 1e301, NAN], [12, 10, 1, 2, 9, 12, 2, 2],
+                   [9, 10, 1, 0, 8, 10.5, 0, 0], [11, 10, 1, 1, 9.5, 11, 1, 1])
+        self.assertEqual([candle_prices(m, j) for j in range(8)],
+                         [((10, 12, 9, 11), False), ((10, 10, 10, 10), False), ((1, 1, 1, 1), False), (None, False),
+                          (None, True), (None, True), (None, False), (None, False)])
+
+    def test_choose_mode(self):
+        """Mode x on a time or linear axis (a crosshair, as for a moving
+        average), band on categories."""
+        self.assertEqual(choose_mode({'candle'}), 'x')
+        self.assertEqual(choose_mode({'candle', 'line'}), 'x')
+        self.assertEqual(choose_mode({'candle'}, band=True), 'band')
+        self.assertEqual(choose_mode({'candle', 'line'}, band=True), 'band')
+        self.assertEqual(choose_mode({'line'}, band=True), 'x')  # unchanged for lines on categories
+
+    def test_parts_titles_and_table(self):
+        """Values in parts with the unit, a fall with U+2212 and a doji's
+        change unsigned; the overscan candle drawn, with no row; a missing
+        price and one out of order drawn as nothing, read as missing, their
+        part cells missing; the line's plain column after the parts; the
+        description counting only the candles in the domain."""
+        svg, table = render(corpus()['candle-ma'])
+        root = ET.fromstring(svg)
+        t = tips(root)
+        self.assertEqual(t['mode'], 'x')
+        self.assertEqual([r['k'] for r in t['rows']], [time_value(T0 + timedelta(minutes=n)) for n in (1, 2, 3, 4)])
+        self.assertEqual([[e[2] for e in r['v']] for r in t['rows']],
+                         [[f'Open 11 $; High 13 $; Low 10 $; Close 10.5 $; Change {MINUS}0.5 $', '10.8 $'],
+                          [chr(0x2013), '11 $'],
+                          ['Open 11 $; High 11 $; Low 10 $; Close 11 $; Change 0 $', '11.2 $'],
+                          [chr(0x2013), '11 $']])
+        drawn = candles(root)
+        self.assertEqual([el.get('class') for el in drawn],
+                         ['hp-candle hp-up', 'hp-candle hp-down', 'hp-candle hp-up'])  # t0 (overscan), t1, t3
+        self.assertEqual(drawn[1].find(SVG + 'title').text,
+                         f'ACME · 14:01:00: Open 11 $; High 13 $; Low 10 $; Close 10.5 $; Change {MINUS}0.5 $')
+        self.assertIn('<thead><tr><th scope="col">Time</th><th scope="col" data-hp-part="Open">Open</th>', table)
+        self.assertIn('<th scope="col" data-hp-part="Change">Change</th><th scope="col">MA</th></tr></thead>', table)
+        self.assertEqual(cells(table), [['11 $', '13 $', '10 $', '10.5 $', f'{MINUS}0.5 $', '10.8 $'],
+                                        [None] * 5 + ['11 $'],
+                                        ['11 $', '11 $', '10 $', '11 $', '0 $', '11.2 $'],
+                                        [None] * 5 + ['11 $']])
+        self.assertTrue(root.find(SVG + 'desc').text.endswith(
+            ' $. 1 candle closed up (hollow) and 1 down (filled). 1 candle is out of order and not shown.'))
+        self.assertTrue(root.find(SVG + 'desc').text.startswith('Candlestick chart of ACME, MA. Time from '))
+        self.assertEqual(len([el for el in root.iter() if el.get('class') == 'hp-legend-item']), 3)  # Up, Down, MA
+
+    def test_legend(self):
+        """As in Go, a candle series' legend entry is its encoding, not its
+        name: a hollow "Up" key and a filled "Down" key in its colour, then
+        the lines' keys in series order. A lone candle has no legend, on
+        any axis, and the keys stay hollow and filled for OHLC bars."""
+        def legend(c: Chart) -> list[tuple[str, str, Optional[str], str]]:
+            root = ET.fromstring(render(c)[0])
+            out = []
+            for g in root.iter(SVG + 'g'):
+                if g.get('class') == 'hp-legend-item':
+                    key, label = list(g)
+                    out.append((key.get('class'), key.tag[len(SVG):], key.get('fill'), label.text))
+            return out
+
+        self.assertEqual(legend(corpus()['candle-ma']), [('hp-key hp-s1 hp-up', 'rect', 'none', 'Up'),
+                                                         ('hp-key hp-s1 hp-down', 'rect', 'currentColor', 'Down'),
+                                                         ('hp-key hp-s2', 'rect', 'currentColor', 'MA')])
+        self.assertEqual([e[3] for e in legend(corpus()['candle-band'])], ['Up', 'Down', 'avg'])
+        t = [T0 + timedelta(minutes=n) for n in range(3)]
+        first = Chart('lf', 'x', [Mark('line', 'avg', t, [1, 2, 3]), candle('c', t, [1, 2, 3], [2, 3, 4], [0, 1, 2],
+                                                                          [1.5, 1.5, 3.5])])
+        self.assertEqual(legend(first), [('hp-key hp-s1', 'rect', 'currentColor', 'avg'),
+                                         ('hp-key hp-s2 hp-up', 'rect', 'none', 'Up'),
+                                         ('hp-key hp-s2 hp-down', 'rect', 'currentColor', 'Down')])
+        for c in (corpus()['candle-linear'], corpus()['candle-one'], chart_from_input(fixture('candle-time')[0]['chart'])):
+            self.assertEqual(legend(c), [], c.id)
+        svg, _ = render(corpus()['candle-ma'])
+        # The hollow key inset by half its 1.5 stroke; "Up" is 2 letters wide.
+        self.assertIn('<g class="hp-legend-item"><rect class="hp-key hp-s1 hp-up" x="0.75" y="4.75" width="8.5" '
+                      'height="8.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><text '
+                      'class="hp-legend-label" x="16" y="9" dy="0.32em" fill="currentColor" fill-opacity="0.7">Up'
+                      '</text></g><g class="hp-legend-item"><rect class="hp-key hp-s1 hp-down" x="43" y="4" '
+                      'width="10" height="10" rx="2" fill="currentColor"/>', svg)
+        ohlc = corpus()['candle-ohlc']
+        ohlc.marks = [*ohlc.marks, Mark('line', 'MA', ohlc.marks[0].xs, [10] * 60)]
+        svg, table = render(ohlc)
+        self.assertTrue(all('hp-ohlc' in el.get('class').split() for el in candles(ET.fromstring(svg))))
+        self.assertEqual([e[2] for e in legend(ohlc)], ['none', 'currentColor', 'currentColor'])
+        self.assertEqual(hpcheck.check_spec(svg.encode(), table.encode()), [])
+
+    def test_padding(self):
+        """With an automatic time or linear x domain, the domain is widened
+        so that the first and last bodies are whole, by half the smallest
+        gap between drawn candles, as in Go. Time: the extent of every x
+        value (drawn or not, of every series) ± the pad, exactly. Linear:
+        whole tick steps first, then each end moved out only where it
+        falls short. A fixed domain, fewer than two drawn candles and
+        categories are left alone."""
+        def x_attr(c: Chart) -> str:
+            return ET.fromstring(render(c)[0]).get('data-hp-x')
+
+        def ms(t: datetime) -> str:
+            return epoch_ms(t)
+
+        m = [T0 + timedelta(minutes=n) for n in (0, 10, 13, 30)]
+        o, h, lo, c = [1] * 4, [2] * 4, [0] * 4, [1.5] * 4
+        cases = {
+            # Even, irregular and unsorted gaps: the smallest is 3 minutes.
+            'irregular': (candle('c', m, o, h, lo, c), T0 - timedelta(seconds=90), m[3] + timedelta(seconds=90)),
+            'unsorted': (candle('c', [m[2], m[0], m[3], m[1]], o, h, lo, c), T0 - timedelta(seconds=90),
+                         m[3] + timedelta(seconds=90)),
+            # The 13-minute candle is not drawn (out of order): the smallest
+            # gap between drawn ones is 10 minutes, and its x still counts.
+            'undrawn': (candle('c', m, o, h, [0, 0, 5, 0], c), T0 - timedelta(minutes=5),
+                        m[3] + timedelta(minutes=5)),
+            'missing price': (candle('c', m, [1, 1, None, 1], h, lo, c), T0 - timedelta(minutes=5),
+                              m[3] + timedelta(minutes=5)),
+            # An odd number of microseconds: the half is rounded down.
+            'odd': (candle('c', [T0, T0 + timedelta(microseconds=3)], [1] * 2, [2] * 2, [0] * 2, [1] * 2),
+                    T0 - timedelta(microseconds=1), T0 + timedelta(microseconds=4)),
+        }
+        for name, (mk, d0, d1) in cases.items():
+            with self.subTest(case=name):
+                self.assertEqual(x_attr(Chart('p', 'x', [mk])), f'time {ms(d0)} {ms(d1)}')
+        # A line past the candles is padded too: the whole extent is.
+        both = Chart('p', 'x', [candle('c', m[1:3], [1] * 2, [2] * 2, [0] * 2, [1] * 2),
+                                Mark('line', 'l', [T0, m[3]], [1, 1])])
+        self.assertEqual(x_attr(both), f'time {ms(T0 - timedelta(seconds=90))} {ms(m[3] + timedelta(seconds=90))}')
+        # Fewer than two drawn candles: no pad, and a single value is
+        # widened as any is; with a line, the line's extent.
+        self.assertEqual(x_attr(Chart('p', 'x', [candle('c', m[:2], [1, None], [2] * 2, [0] * 2, [1] * 2)])),
+                         f'time {ms(T0)} {ms(m[1])}')
+        self.assertEqual(x_attr(Chart('p', 'x', [candle('c', [T0], [1], [2], [0], [1])])),
+                         f'time {ms(T0 - timedelta(seconds=30))} {ms(T0 + timedelta(seconds=30))}')
+        # A fixed domain is used exactly, however the candles fall.
+        self.assertEqual(x_attr(Chart('p', 'x', [candle('c', m, o, h, lo, c)], x_domain=(m[0], m[3]))),
+                         f'time {ms(m[0])} {ms(m[3])}')
+        self.assertEqual(x_attr(Chart('p', 'x', [candle('c', [0, 1, 10], [1] * 3, [2] * 3, [0] * 3, [1] * 3)],
+                                      x_domain=(0, 10))), 'linear 0 10')
+        # Within years 1 to 9999 UTC: a day's pad past either end is clamped.
+        first, last = datetime.min.replace(tzinfo=timezone.utc), datetime(9999, 12, 31, tzinfo=timezone.utc)
+        for xs, want in (([first, first + timedelta(days=2), first + timedelta(days=4)],
+                          f'time {ms(first)} {ms(first + timedelta(days=5))}'),
+                         ([last - timedelta(days=4), last - timedelta(days=2), last],
+                          f'time {ms(last - timedelta(days=5))} {ms(datetime.max.replace(tzinfo=timezone.utc))}')):
+            with self.subTest(clamp=xs[0].year):
+                edge = Chart('p', 'x', [candle('c', xs, [1] * 3, [2] * 3, [0] * 3, [1] * 3)])
+                svg, table = render(edge)
+                self.assertEqual(ET.fromstring(svg).get('data-hp-x'), want)
+                self.assertEqual(hpcheck.check_spec(svg.encode(), table.encode()), [])
+        # Linear, 640 px wide (8 tick steps): whole steps first, then each
+        # end moved out only where it does not reach pad past the extent.
+        lin = {
+            (1, 2, 4, 8): 'linear 0.5 8.5',  # the corpus' candle-linear: steps of 1 give 1 to 8; pad 0.5 on both
+            (0.9, 1, 7.1): 'linear 0 8',  # pad 0.05: the whole steps 0 and 8 already reach past it
+            (0.5, 1, 7.75): 'linear 0 8',  # pad 0.25: 7.75 + 0.25 is exactly the step 8
+            (0.8, 1, 8): 'linear 0 8.1',  # pad 0.1: short at the top only
+            (2.25, 4, 5.5): 'linear 1.5 6.25',  # steps of 0.5 give 2 to 5.5; pad 0.75 is past both
+        }
+        for xs, want in lin.items():
+            with self.subTest(xs=xs):
+                n = len(xs)
+                self.assertEqual(x_attr(Chart('p', 'x', [candle('c', list(xs), [1] * n, [2] * n, [0] * n, [1] * n)])),
+                                 want)
+        # ±1e300: the pad is 1e300, and the domain stays finite.
+        svg, table = render(Chart('p', 'x', [candle('c', [-1e300, 1e300], [1] * 2, [2] * 2, [0] * 2, [1] * 2)]))
+        self.assertEqual(ET.fromstring(svg).get('data-hp-x'), 'linear -2e+300 2e+300')
+        self.assertEqual(hpcheck.check_spec(svg.encode(), table.encode()), [])
+        # Every body whole, inside the plot, on each padded chart. (OHLC
+        # bars keep their 3 px ticks, which can pass a pad under 3 px:
+        # only their wicks are inside, as in Go.)
+        for c in (corpus()['candle-linear'], corpus()['candle-ohlc'], *(Chart('p', 'x', [mk]) for mk, _, _ in
+                                                                         cases.values())):
+            root = ET.fromstring(render(c)[0])
+            left, _, right, _ = map(float, root.get('data-hp-plot').split())
+            for el in candles(root):
+                pat = r'^M(-?[0-9.]+),' if 'hp-ohlc' in el.get('class') else r'[MH](-?[0-9.]+)'
+                xs = [float(v) for v in re.findall(pat, el.get('d'))]
+                self.assertTrue(left <= min(xs) and max(xs) <= right, (c.id, el.get('d')))
+        # Categories: no domain to pad, and the bodies are the band's.
+        self.assertEqual(ET.fromstring(render(corpus()['candle-band'])[0]).get('data-hp-x'), 'band')
+
+    def test_paths_and_width(self):
+        """A candlestick is its upper wick, its body and its lower wick on
+        the centre line: hollow and stroked when it rises, filled when it
+        falls; a doji's body has zero height. Its width is 0.6 of the
+        smallest gap between drawn candles (overscan included): 1 minute in
+        a 4-minute domain."""
+        root = ET.fromstring(render(corpus()['candle-ma'])[0])
+        w = 0.6 * (60 / 240) * plot_width(root)
+        self.assertLess(w, 28)  # the gap decides, not the cap
+        up, down, doji = candles(root)
+        for el, (o, h, lo, c) in ((up, (10, 12, 9, 11)), (down, (11, 13, 10, 10.5)), (doji, (11, 11, 10, 11))):
+            cx, yh, top, x0, top2, x1, bot, x0b, cx2, bot2, yl = map(float, CANDLE.fullmatch(el.get('d')).groups())
+            self.assertEqual((cx2, top2, x0b, bot2), (cx, top, x0, bot))
+            self.assertAlmostEqual(x1 - x0, w, places=1)
+            self.assertAlmostEqual((x0 + x1) / 2, cx, places=1)
+            self.assertAlmostEqual(yh, py(root, h), places=1)
+            self.assertAlmostEqual(yl, py(root, lo), places=1)
+            self.assertAlmostEqual(top, py(root, max(o, c)), places=1)
+            self.assertAlmostEqual(bot, py(root, min(o, c)), places=1)
+        self.assertEqual((up.get('fill'), up.get('stroke-width')), ('none', '1'))
+        self.assertEqual((down.get('fill'), down.get('stroke'), down.get('stroke-width')),
+                         ('currentColor', 'currentColor', '1'))
+        g = CANDLE.fullmatch(doji.get('d'))
+        self.assertEqual(g.group(7), g.group(3))  # the body's bottom is its top: zero height
+        _, y0, y1 = root.get('data-hp-y').split()
+        self.assertTrue(0 < float(y0) <= 9 and float(y1) >= 13)  # the drawn lows and highs, not zero
+
+    def test_ids(self):
+        """On a time or linear axis the x key comes from one key set over
+        the series' plottable x values, drawn or not; on categories it is
+        the category's key."""
+        root = ET.fromstring(render(corpus()['candle-ma'])[0])
+        sk = keys(['ACME'])[0]
+        xk = keys(time_value(T0 + timedelta(minutes=n)) for n in range(5))
+        self.assertEqual([el.get('id') for el in candles(root)], [f'cm-b-{sk}-{xk[n]}' for n in (0, 1, 3)])
+        root = ET.fromstring(render(corpus()['candle-linear'])[0])
+        sk = keys(['p'])[0]
+        self.assertEqual([el.get('id') for el in candles(root)],
+                         [f'cl-b-{sk}-{fnv1a(number(float(v)))}' for v in (1, 2, 4, 8)])
+        root = ET.fromstring(render(corpus()['candle-band'])[0])
+        k = x_band(['Mon', 'Tue', 'Wed', 'Thu']).cat_keys
+        self.assertEqual([el.get('id') for el in candles(root)],
+                         [f'cb-b-{keys(["w"])[0]}-{k[c]}' for c in ('Mon', 'Tue', 'Thu')])
+
+    def test_band(self):
+        """On categories: mode band with its highlight, every category a row
+        (a missing candle reads as missing), a lone bar series' width, and
+        the line on the band centres."""
+        svg, table = render(corpus()['candle-band'])
+        root = ET.fromstring(svg)
+        t = tips(root)
+        self.assertEqual(t['mode'], 'band')
+        self.assertIn('class="hp-band-hl"', svg)
+        self.assertNotIn('hp-crosshair', svg)
+        self.assertEqual([r['v'][0][2] for r in t['rows']],
+                         ['Open 5; High 7; Low 4; Close 6; Change +1', f'Open 6; High 7; Low 5; Close 5; Change {MINUS}1',
+                          chr(0x2013), 'Open 6; High 9; Low 5; Close 8; Change +2'])
+        bw = t['bw']
+        for el, cx in zip(candles(root), (t['xs'][0], t['xs'][1], t['xs'][3])):
+            g = list(map(float, CANDLE.fullmatch(el.get('d')).groups()))
+            self.assertAlmostEqual(g[5] - g[3], min(28, bw * 0.8), places=1)
+            self.assertAlmostEqual(g[0], cx, places=1)
+        self.assertEqual(cells(table)[2], [None] * 5 + ['6'])
+        self.assertTrue(root.find(SVG + 'desc').text.endswith('2 candles closed up (hollow) and 1 down (filled).'))
+
+    def test_linear_and_negative_prices(self):
+        """On a linear axis, mode x; negative prices with U+2212; a missing
+        x draws nothing and has no row."""
+        root = ET.fromstring(render(corpus()['candle-linear'])[0])
+        t = tips(root)
+        self.assertEqual((t['mode'], [r['k'] for r in t['rows']]), ('x', ['1', '2', '4', '8']))
+        self.assertEqual(t['rows'][0]['v'][0][2], f'Open {MINUS}3; High {MINUS}1; Low {MINUS}4; Close {MINUS}2; Change +1')
+        self.assertEqual(t['rows'][1]['v'][0][2],
+                         f'Open {MINUS}2; High {MINUS}1; Low {MINUS}3; Close {MINUS}2.5; Change {MINUS}0.5')
+        self.assertEqual(t['rows'][2]['v'][0][2], f'Open {MINUS}1; High 0; Low {MINUS}1; Close {MINUS}1; Change 0')
+        self.assertEqual(len(candles(root)), 4)
+        self.assertEqual([el.get('class').split()[1] for el in candles(root)], ['hp-up', 'hp-down', 'hp-up', 'hp-up'])
+
+    def test_ohlc(self):
+        """Bodies under 5 px: every candle an OHLC bar, the wick with an open
+        tick 3 px left and a close tick 3 px right, stroked 1.5 and not
+        filled; the description says so."""
+        root = ET.fromstring(render(corpus()['candle-ohlc'])[0])
+        drawn = candles(root)
+        self.assertEqual(len(drawn), 60)
+        self.assertTrue(all('hp-ohlc' in el.get('class').split() for el in drawn))
+        self.assertLess(0.6 * plot_width(root) / 59, 5)
+        el = drawn[0]  # n = 0: open 10, close 9, a fall
+        self.assertEqual(el.get('class'), 'hp-candle hp-ohlc hp-down')
+        self.assertEqual(drawn[1].get('class'), 'hp-candle hp-ohlc hp-up')
+        self.assertEqual((el.get('fill'), el.get('stroke'), el.get('stroke-width')), ('none', 'currentColor', '1.5'))
+        cx, yh, yl, ox, yo, oh, cx2, yc, ch = map(float, OHLC.fullmatch(el.get('d')).groups())
+        self.assertEqual((oh, cx2), (cx, cx))
+        self.assertAlmostEqual(cx - ox, 3, places=1)
+        self.assertAlmostEqual(ch - cx, 3, places=1)
+        for got, v in ((yh, 11.5), (yl, 8.5), (yo, 10), (yc, 9)):
+            self.assertAlmostEqual(got, py(root, v), places=1)
+        self.assertTrue(root.find(SVG + 'desc').text.endswith('30 candles closed up and 30 down, drawn as OHLC bars.'))
+
+    def test_single_and_far_history(self):
+        """A single candle takes 28 px or 0.6 of the plot; history far
+        outside a fixed window does not narrow the bodies, since the gaps
+        are measured in data units (the smallest is a minute here)."""
+        root = ET.fromstring(render(corpus()['candle-one'])[0])
+        (el,) = candles(root)
+        g = list(map(float, CANDLE.fullmatch(el.get('d')).groups()))
+        self.assertAlmostEqual(g[5] - g[3], min(28, 0.6 * plot_width(root)), places=1)
+        root = ET.fromstring(render(corpus()['candle-far'])[0])
+        drawn = candles(root)
+        self.assertEqual(len(drawn), 5)
+        self.assertFalse(any('hp-ohlc' in el.get('class') for el in drawn))
+        g = list(map(float, CANDLE.fullmatch(drawn[2].get('d')).groups()))
+        self.assertAlmostEqual(g[5] - g[3], min(28, 0.6 * (60 / 240) * plot_width(root)), places=1)
+        self.assertEqual(len(tips(root)['rows']), 3)
+
+    def test_no_data(self):
+        """Every price missing, or no candles at all: "No data", in the plot
+        and the description."""
+        svg, table = render(corpus()['candle-missing'])
+        root = ET.fromstring(svg)
+        self.assertIn('>No data</text>', svg)
+        self.assertEqual(candles(root), [])
+        self.assertTrue(root.find(SVG + 'desc').text.startswith('Candlestick chart of m. No data. Time from '))
+        self.assertEqual(tips(root)['rows'], [])
+        svg, _ = render(corpus()['candle-none'])
+        root = ET.fromstring(svg)
+        self.assertEqual(root.find(SVG + 'desc').text, 'Candlestick chart of Series 1. No data.')
+        self.assertEqual(tips(root)['mode'], 'x')
+        svg, _ = render(Chart('cy', 'Line only', [candle('c', [T0, T0 + timedelta(minutes=1)], [None] * 2, [1, 2],
+                                                         [0, 0], [1, 1]),
+                                                  Mark('line', 'l', [T0, T0 + timedelta(minutes=1)], [1, 2])]))
+        self.assertNotIn('>No data</text>', svg)  # the line is drawn
+
+    def test_change_beyond_the_limit(self):
+        """Prices at ±1e300 are drawn, but their change (2e300) is beyond
+        the limit: the Change part is left out of the value, and its cell
+        is the missing form (as in Go)."""
+        svg, table = render(corpus()['candle-huge'])
+        root = ET.fromstring(svg)
+        self.assertEqual(len(candles(root)), 1)
+        self.assertEqual(tips(root)['rows'][0]['v'][0][2],
+                         f'Open {MINUS}1e+300; High 1e+300; Low {MINUS}1e+300; Close 1e+300')
+        self.assertEqual(cells(table), [[f'{MINUS}1e+300', '1e+300', f'{MINUS}1e+300', '1e+300', None]])
+
+    def test_ys_ignored(self):
+        """A candle does not read ys: they neither draw nor widen y."""
+        root = ET.fromstring(render(Chart('ci', 'x', [Mark('candle', 'c', [T0], [999], open=[1], high=[2], low=[0],
+                                                           close=[1.5])]))[0])
+        _, _, y1 = root.get('data-hp-y').split()
+        self.assertLess(float(y1), 10)
+
+    def test_rejects(self):
+        """Structure errors name the mark: a price list of the wrong length
+        or missing, an x value or a category twice (-0 and 0 are one value),
+        two candles, a mark a candle cannot share with (the later named
+        first), and x values of two kinds."""
+        t1 = T0 + timedelta(minutes=1)
+        ok = dict(open=[1], high=[2], low=[0], close=[1])
+        cases = [
+            (Chart('r1', 'x', [candle('c', [T0, t1], [1], [2, 2], [0, 0], [1, 1])]),
+             r"mark 0 \(candle 'c'\): open has 1 values but xs has 2"),
+            (Chart('r2', 'x', [Mark('candle', 'c', [T0], open=[1], high=[2], low=[0])]),
+             r"mark 0 \(candle 'c'\): close has 0 values but xs has 1"),
+            (Chart('r3', 'x', [candle('c', [T0, T0], [1, 1], [2, 2], [0, 0], [1, 1])]),
+             r"mark 0 \(candle 'c'\): x value 2026-03-03T14:00:00Z appears more than once"),
+            (Chart('r4', 'x', [candle('c', [0.0, -0.0], [1, 1], [2, 2], [0, 0], [1, 1])]),
+             r"mark 0 \(candle 'c'\): x value 0 appears more than once"),
+            (Chart('r5', 'x', [candle('c', ['a', 'a'], [1, 1], [2, 2], [0, 0], [1, 1])]),
+             r"mark 0 \(candle 'c'\): category 'a' appears more than once"),
+            (Chart('r6', 'x', [Mark('candle', 'a', [T0], **ok), Mark('candle', 'b', [T0], **ok)]),
+             r"mark 1 \(candle 'b'\): a chart holds at most one candle; use small multiples"),
+            (Chart('r7', 'x', [Mark('candle', 'c', [T0], **ok), Mark('area', 'a', [T0], [1])]),
+             r"mark 1 \(area 'a'\) cannot share a chart with mark 0 \(candle 'c'\): a candle shares a chart only "
+             r"with lines and rules"),
+            (Chart('r8', 'x', [Mark('dot', 'd', [T0], [1]), Mark('candle', 'c', [T0], **ok)]),
+             r"mark 1 \(candle 'c'\) cannot share a chart with mark 0 \(dot 'd'\)"),
+            (Chart('r9', 'x', [Mark('box', 'b', ['a'], samples=[[1]]), Mark('candle', 'c', ['a'], **ok)]),
+             r"a box shares a chart only with other boxes and rules"),
+            (Chart('ra', 'x', [Mark('candle', 'c', [T0], **ok), Mark('line', 'l', ['a'], [1])]), r'x kinds'),
+        ]
+        for c, want in cases:
+            with self.subTest(chart=c.id):
+                with self.assertRaisesRegex(ValueError, want):
+                    render(c)
+        # A missing x value may repeat: it draws nothing.
+        render(Chart('rb', 'x', [candle('c', [None, None, T0], [1] * 3, [2] * 3, [0] * 3, [1] * 3)]))
+
+    def test_fixture_reader(self):
+        """type "candle" with open, high, low and close, null a missing
+        price."""
+        c = chart_from_input({'id': 'fc', 'title': 'Candles', 'marks': [
+            {'type': 'candle', 'name': 'k', 'x': {'categories': ['p', 'q']}, 'open': [1, None], 'high': [3, 3],
+             'low': [0, 0], 'close': [2, 2]}]})
+        self.assertEqual([(m.kind, m.open, m.close) for m in c.marks], [('candle', [1, None], [2, 2])])
+        rows = tips(ET.fromstring(render(c)[0]))['rows']
+        self.assertEqual([r['v'][0][2] for r in rows], ['Open 1; High 3; Low 0; Close 2; Change +1', chr(0x2013)])
 
 
 if __name__ == '__main__':

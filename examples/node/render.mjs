@@ -12,7 +12,12 @@
 //             { type: 'area', name: 'cpu', x: { times: [...] }, y: [...], base: [...] },
 //             { type: 'rule', y: 50, label: 'target' },
 //             { type: 'waterfall', name: 'Cash', x: { categories: ['Opening', 'Sales', ...] },
-//               y: [100, 30, ...], totals: [true, false, ...] }] }
+//               y: [100, 30, ...], totals: [true, false, ...] },
+//             { type: 'box', name: 'A', x: { categories: ['eu', 'us'] },
+//               samples: [[1, 2, ...], [...]] },   // or stats: [[low, q1, median, q3, high], ...]
+//             { type: 'box', name: 'B', x: { categories: ['eu', 'us'] }, samples: [...], minMax: true },
+//             { type: 'candle', name: 'ACME', x: { times: [...] },   // or floats, or categories
+//               open: [...], high: [...], low: [...], close: [...] }] }
 //
 // slot optionally pins a series' colour (hp-s1 to hp-s8). An area fills
 // down to zero, or to base when given; stack: true stacks bars (by
@@ -26,12 +31,40 @@
 // y there (an opening balance; a missing y is a pure subtotal). A missing
 // change skips its step, and the total carries over. A waterfall is the
 // chart's only data mark (rules may join it), and stack does not apply.
+// A box summarizes each category: from samples (one array per category)
+// by R-7 quartiles and Tukey's 1.5 IQR fences, with the samples beyond
+// them drawn as outliers (minMax: whiskers to the extremes instead, no
+// outliers), or from stats, precomputed [low, q1, median, q3, high]. Boxes
+// stand side by side at grouped-bar width, share a chart only with other
+// boxes and rules, need categories, and ignore stack; the y domain covers
+// whiskers and outliers and does not force zero. A stats entry with a
+// missing number is no data; one out of order is not drawn, and the
+// description counts it.
+// A candle draws one candlestick per x value (times, floats or
+// categories, each at most once): a wick from low to high and a body from
+// open to close, hollow when it closes at or above its open (hp-up) and
+// filled when below (hp-down), so direction never depends on hue. On times
+// or floats a body is 0.6 of the smallest gap between drawn candles, at
+// most the 24 px bar width; on categories a single bar's width, also at
+// most 24 px. Bodies under 5 px make every candle an OHLC bar. A candle is
+// drawn only when its x and all four prices are present and in order (low
+// ≤ min(open, close), high ≥ max(open, close)); the description counts
+// those out of order. A chart holds one candle, which lines and rules may
+// join; the y domain is the lows' and highs' extent, without zero, and
+// stack does not apply. On times or floats an automatic x domain is
+// widened by half the smallest gap between drawn candles on each side, so
+// the first and last bodies are whole (candlePad); a fixed x.timeDomain or
+// x.domain is used as given. In a legend a candle shows its encoding, a
+// hollow "Up" key and a filled "Down" key, in place of its name. It hovers
+// in mode x on times or floats and band on categories.
 //
 // Values never cause an error: null, NaN, the infinities and magnitudes
 // beyond 1e300 are missing.
 // Structure does (mixed x kinds, lengths that disagree, a category twice
 // in one bar or waterfall series, a waterfall beside another data mark,
-// more than 8 series), as in the Go renderer.
+// more than 8 series, a box without exactly one of samples and stats or
+// with one entry too many or too few, a candle's x value twice, a second
+// candle or a mark other than a line beside one), as in the Go renderer.
 //
 // The renderer is a pipeline with the stages of the Python example
 // (examples/python/render.py), numbered and named as there, in camel case:
@@ -39,17 +72,20 @@
 //   1. x mappers (xMappers): time, linear, band;
 //   2. y mappers (yMappers): linear;
 //   3. the mark list (3a, markList) with one drawer per kind (3b,
-//      drawers): line, area, bar, dot, waterfall, rule;
+//      drawers): line, area, bar, dot, waterfall, box, candle, rule;
 //   4. the mode chooser (chooseMode, spec §3.5) and one tips writer per
-//      mode (tipsWriters): x, band, xy; a waterfall step's value has parts
-//      (pointValue, joined by joinParts in wire.mjs);
+//      mode (tipsWriters): x, band, xy; a waterfall step's, a box's and a
+//      candle's value has parts (pointValue, joined by joinParts in
+//      wire.mjs);
 //   5. table writers (tableWriters): flat (modes x and band, with a
-//      column per part for a series with parts) and point (charts of only
-//      dots), spec §3.8;
+//      column per part for a series with parts, under a colgroup per
+//      series when several have parts) and point (charts of only dots),
+//      spec §3.8;
 //   6. the key-set helper of spec §4.1 (keys, in wire.mjs), which every id
 //      and row id goes through;
 //   7. stacking (stack), which also runs a waterfall's totals
-//      (waterfallEdges).
+//      (waterfallEdges), a box's summaries (boxEdges) and a candle's
+//      extents (candleEdges).
 //
 // render() runs markList, stack, chooseMode, the y mapper, the x mapper
 // (whose plot width depends on the y tick labels), the drawers, the tips
@@ -69,6 +105,16 @@ const DOT_R = 4
 const STACK_GAP = 2 // the surface-coloured gap between stacked bar segments
 const UP_STROKE = 1.5 // a hollow (increase) waterfall bar's stroke; the bar is inset by half of it
 const MINUS = '−' // U+2212: a waterfall writes negative values with the minus sign, as Go does
+const BOX_STROKE = 1.5 // a box's outline and whiskers; the box is inset by half of it
+const OUTLIER_R = 3
+const MAX_OUTLIER_TITLES = 50 // outliers per box with a native title, so a huge sample cannot write a title each
+const MAX_OUTLIER_VALUES = 10 // outlier values a box's reading lists before "…"
+const TUKEY_K = 1.5 // the reach of Tukey's fences, in interquartile ranges
+const BAR_WIDTH = 24 // the widest candle body, as Go's default Chart.BarWidth
+const CANDLE_SHARE = 0.6 // a candle body's share of the smallest gap between candles on time or linear x
+const MIN_CANDLE_BODY = 5 // narrower bodies have no readable hollow, so every candle becomes an OHLC bar
+const OHLC_TICK = 3 // an OHLC bar's open and close ticks
+const OHLC_STROKE = 1.5
 
 const pad = (n) => String(n).padStart(2, '0')
 
@@ -146,6 +192,7 @@ export function render(chart) {
 
   const ctx = { id, chart, series, rules, mode, x, y, T, B, L, R, fmt, stacked: Boolean(chart.stack) }
   ctx.bars = series.filter((s) => s.type === 'bar')
+  ctx.boxes = series.filter((s) => s.type === 'box')
   ctx.columns = mode === 'band' ? x.cats : mode === 'x' ? xColumns(ctx) : []
   const tips = tipsWriters[mode](ctx)
 
@@ -191,9 +238,10 @@ export function render(chart) {
 
 // ---- Stage 3a: the mark list ---------------------------------------------------
 
-const DATA_KINDS = new Set(['line', 'area', 'bar', 'dot', 'waterfall'])
+const DATA_KINDS = new Set(['line', 'area', 'bar', 'dot', 'waterfall', 'box', 'candle'])
 // BAND_KINDS are the marks keyed by category bands (spec §3.5 mode band).
-const BAND_KINDS = new Set(['bar', 'waterfall'])
+// A candle is too on categories, but it may use times or floats instead.
+const BAND_KINDS = new Set(['bar', 'waterfall', 'box'])
 
 // markList splits the chart's marks into data series and rules, and
 // returns the x kind they share. A series is the renderer's view of a
@@ -218,21 +266,30 @@ function markList(chart) {
     if (kind === null) throw new RangeError(`render: mark ${mi} (${m.type}) needs x times, floats or categories`)
     if (BAND_KINDS.has(m.type) && kind !== 'band') throw new RangeError(`render: mark ${mi} (${m.type}) needs x categories`)
     const raw = m.x.times ?? m.x.floats ?? m.x.categories
-    const ys = m.y ?? []
+    // A box has no y: its values are its summaries (boxEdges sets ys to
+    // the medians). A candle's ys are its closes, beside open, high and low.
+    const ys = m.type === 'box' ? checkBox(m, mi, raw.length) : m.type === 'candle' ? checkCandle(m, mi, raw.length) : m.y ?? []
     if (raw.length !== ys.length) throw new RangeError(`render: mark ${mi} (${m.type}) has ${raw.length} x values but ${ys.length} y values`)
     if (m.base && m.base.length !== ys.length) throw new RangeError(`render: mark ${mi} (area) has ${m.base.length} base values but ${ys.length} y values`)
     const totals = m.type === 'waterfall' ? m.totals : undefined
     if (totals && totals.length !== ys.length) throw new RangeError(`render: mark ${mi} (waterfall) has ${totals.length} totals but ${ys.length} y values`)
     firstKind ??= kind
-    // A bar or a waterfall sets the kind even with no categories: mode
-    // band needs a band axis.
-    if (raw.length || BAND_KINDS.has(m.type)) {
+    // A bar, a waterfall, a box or a candle on categories sets the kind
+    // even with no categories: mode band needs a band axis.
+    const banded = BAND_KINDS.has(m.type) || (m.type === 'candle' && kind === 'band')
+    if (raw.length || banded) {
       if (xKind === null) [xKind, firstAt] = [kind, mi]
       else if (kind !== xKind) throw new RangeError(`render: mark ${mi} has ${kind} x values but mark ${firstAt} has ${xKind}; a chart uses one kind`)
     }
     const xs = kind === 'band' ? raw.map((c) => (c == null ? '' : String(c))) : raw.map((v) => (finite(v) ? v : null))
-    if (BAND_KINDS.has(m.type) && new Set(xs).size !== xs.length) throw new RangeError(`render: mark ${mi} (${m.type}) lists a category twice`)
-    series.push({ type: m.type, mark: mi, index: series.length, name: m.name || `Series ${series.length + 1}`, keyInput: m.name || `#${series.length}`, pin: m.slot, xs, ys, base: m.base, labels: m.labels, totals })
+    if (banded && new Set(xs).size !== xs.length) throw new RangeError(`render: mark ${mi} (${m.type}) lists a category twice`)
+    const s = { type: m.type, mark: mi, index: series.length, name: m.name || `Series ${series.length + 1}`, keyInput: m.name || `#${series.length}`, pin: m.slot, xs, ys, base: m.base, labels: m.labels, totals }
+    if (m.type === 'box') Object.assign(s, { samples: m.samples ?? undefined, stats: m.stats ?? undefined, minMax: Boolean(m.minMax) })
+    if (m.type === 'candle') {
+      Object.assign(s, { xKind: kind, open: m.open ?? [], high: m.high ?? [], low: m.low ?? [] })
+      if (kind !== 'band') candleRowKeys(s, kind, mi)
+    }
+    series.push(s)
   }
   // A waterfall is its chart's only data mark (rules may join it), as in Go.
   const wf = series.find((s) => s.type === 'waterfall')
@@ -242,11 +299,82 @@ function markList(chart) {
     const [a, b] = other.mark > wf.mark ? [other, wf] : [wf, other]
     throw new RangeError(`render: mark ${a.mark} (${a.type}) cannot share a chart with mark ${b.mark} (${b.type}): a waterfall shares a chart only with rules`)
   }
+  // Boxes share a chart only with other boxes and rules, as in Go; the
+  // later of the two marks is named first.
+  const bx = series.find((s) => s.type === 'box')
+  const notBox = bx && series.find((s) => s.type !== 'box')
+  if (notBox) {
+    const [a, b] = notBox.mark > bx.mark ? [notBox, bx] : [bx, notBox]
+    throw new RangeError(`render: mark ${a.mark} (${a.type}) cannot share a chart with mark ${b.mark} (${b.type}): a box shares a chart only with other boxes and rules`)
+  }
+  // A chart holds at most one candle, which shares it only with lines and
+  // rules, as in Go.
+  const cd = series.find((s) => s.type === 'candle')
+  for (const s of cd ? series : []) {
+    if (s === cd || s.type === 'line') continue
+    if (s.type === 'candle') throw new RangeError(`render: mark ${s.mark} (candle): a chart holds at most one candle`)
+    const [a, b] = s.mark > cd.mark ? [s, cd] : [cd, s]
+    throw new RangeError(`render: mark ${a.mark} (${a.type}) cannot share a chart with mark ${b.mark} (${b.type}): a candle shares a chart only with lines and rules`)
+  }
   if (series.length > MAX_SERIES) throw new RangeError('render: at most 8 series per chart')
   const slots = assignSlots(series)
   const seriesKeys = keys(series.map((s) => s.keyInput))
   series.forEach((s, j) => Object.assign(s, { slot: slots[j], key: seriesKeys[j] }))
   return { series, rules, xKind: xKind ?? firstKind ?? 'time' }
+}
+
+// checkBox checks a box's structure, as Go's checkBox does: exactly one of
+// samples and stats (an empty box, with no categories, may set neither),
+// one entry per category. It returns the box's y placeholders, one per
+// category, which boxEdges replaces with the medians.
+function checkBox(m, mi, n) {
+  const hasSamples = m.samples != null
+  const hasStats = m.stats != null
+  if (hasSamples === hasStats && (hasSamples || n > 0)) throw new RangeError(`render: mark ${mi} (box): set one of samples and stats`)
+  for (const [field, list] of [['samples', m.samples], ['stats', m.stats]]) {
+    if (list != null && list.length !== n) throw new RangeError(`render: mark ${mi} (box): ${field} has ${list.length} values but x has ${n}`)
+  }
+  return new Array(n).fill(null)
+}
+
+// checkCandle checks a candle's structure, as Go's checkCandle does: one
+// open, high, low and close per x value. It returns the closes, the
+// candle's ys (the caller's array, never written to).
+function checkCandle(m, mi, n) {
+  for (const field of ['open', 'high', 'low', 'close']) {
+    const list = m[field] ?? []
+    if (list.length !== n) throw new RangeError(`render: mark ${mi} (candle): ${field} has ${list.length} values but x has ${n}`)
+  }
+  return m.close ?? []
+}
+
+// candleRowKeys sets a candle's row keys on time or linear x (s.rowKeys,
+// null where the x value is missing) and its id keys (s.idKeys): the key
+// set of spec §4.1 over the row keys of every present x value, in data
+// order, drawn or not, so a candle's id does not depend on which others
+// are drawn. A time no row key can write (outside years 1 to 9999) is a
+// missing x value. An x value twice is an error, compared by row key, so
+// -0 and 0 are one value.
+function candleRowKeys(s, kind, mi) {
+  const key = kind === 'time' ? timeValue : number
+  s.rowKeys = s.xs.map((v, i) => {
+    if (v === null) return null
+    try {
+      return key(v)
+    } catch {
+      s.xs[i] = null
+      return null
+    }
+  })
+  const present = s.rowKeys.filter((k) => k !== null)
+  const seen = new Set()
+  for (const k of present) {
+    if (seen.has(k)) throw new RangeError(`render: mark ${mi} (candle): x value ${k} appears more than once`)
+    seen.add(k)
+  }
+  const ids = keys(present)
+  let j = 0
+  s.idKeys = s.rowKeys.map((k) => (k === null ? null : ids[j++]))
 }
 
 // assignSlots gives each series its colour slot, 1 to 8: the one a mark
@@ -278,7 +406,8 @@ function assignSlots(series) {
  * repeated x does not stack on itself (the last value wins). Lines and
  * dots never stack. Values shown (tips, table, titles) stay the raw ones.
  * A waterfall's edges are its running total (waterfallEdges), stacked or
- * not.
+ * not, a box's its whiskers and outliers (boxEdges) and a candle's its low
+ * and high (candleEdges), never stacked.
  */
 export function stack(series, stacked) {
   const areaTotal = new Map()
@@ -286,6 +415,14 @@ export function stack(series, stacked) {
   for (const s of series) {
     if (s.type === 'waterfall') {
       waterfallEdges(s)
+      continue
+    }
+    if (s.type === 'box') {
+      boxEdges(s)
+      continue
+    }
+    if (s.type === 'candle') {
+      candleEdges(s)
       continue
     }
     const n = s.ys.length
@@ -354,15 +491,157 @@ export function waterfallEdges(s) {
   }
 }
 
+/**
+ * quantile7 returns the p-quantile of sorted (ascending, not empty) by R's
+ * type 7, the default of NumPy and d3: at index h = (n − 1)·p,
+ * interpolated between the values at ⌊h⌋ and ⌊h⌋ + 1 as
+ * v0 + (v1 − v0)·(h − ⌊h⌋), d3.quantile's arithmetic (and Go's).
+ */
+export function quantile7(sorted, p) {
+  const n = sorted.length
+  const h = (n - 1) * p
+  const i = Math.floor(h)
+  if (i >= n - 1) return sorted[n - 1]
+  const [v0, v1] = [sorted[i], sorted[i + 1]]
+  return v0 + (v1 - v0) * (h - i)
+}
+
+/**
+ * boxSummary returns the box of one category's samples, as Go's summarize
+ * does: { ok, low, q1, med, q3, high, out, n }, ok false when no sample is
+ * valid. Quartiles are R-7 (quantile7). Unless minMax, the whiskers follow
+ * Tukey's rule: the fences Q1 − 1.5·IQR and Q3 + 1.5·IQR are inclusive,
+ * each whisker ends at the most extreme sample on or inside its fence but
+ * never inside the box (at Q1 or Q3 when no sample lies between), and the
+ * samples strictly beyond a fence are the outliers, ascending. minMax
+ * draws the whiskers to the extremes, with no outliers. Missing values
+ * (null, NaN, the infinities, beyond ±1e300) are ignored; samples is not
+ * modified.
+ */
+export function boxSummary(samples, minMax = false) {
+  const v = Float64Array.from((Array.isArray(samples) ? samples : []).filter(finite)).sort() // one numeric sort
+  const n = v.length
+  if (!n) return { ok: false, out: [], n: 0 }
+  const b = { ok: true, low: v[0], q1: quantile7(v, 0.25), med: quantile7(v, 0.5), q3: quantile7(v, 0.75), high: v[n - 1], out: [], n }
+  if (minMax) return b
+  const iqr = b.q3 - b.q1
+  const [loFence, hiFence] = [b.q1 - TUKEY_K * iqr, b.q3 + TUKEY_K * iqr]
+  let lo = 0
+  while (lo < n && v[lo] < loFence) lo++
+  let hi = n
+  while (hi > lo && v[hi - 1] > hiFence) hi--
+  if (lo < n) b.low = Math.min(v[lo], b.q1)
+  if (hi > 0) b.high = Math.max(v[hi - 1], b.q3)
+  b.out = [...v.subarray(0, lo), ...v.subarray(hi)]
+  return b
+}
+
+/**
+ * statsSummary returns the box of a precomputed [low, q1, median, q3, high]
+ * and whether it is out of order. One that is null, or has a missing
+ * number, is no data (not out of order); one not in order
+ * (low ≤ q1 ≤ median ≤ q3 ≤ high) is not drawn.
+ */
+export function statsSummary(st) {
+  const v = Array.isArray(st) ? st.slice(0, 5) : []
+  if (v.length < 5 || !v.every(finite)) return { box: { ok: false, out: [], n: 0 }, disorder: false }
+  if (v.some((x, k) => k > 0 && x < v[k - 1])) return { box: { ok: false, out: [], n: 0 }, disorder: true }
+  const [low, q1, med, q3, high] = v
+  return { box: { ok: true, low, q1, med, q3, high, out: [], n: 0 }, disorder: false }
+}
+
+/**
+ * boxEdges fills a box series' summaries (box), its ys (the medians, null
+ * where no box is drawn), the count of stats entries out of order
+ * (disorder) and its edges: from the lowest to the highest whisker end or
+ * outlier, NaN where no box is drawn, so the y domain covers both.
+ */
+export function boxEdges(s) {
+  const n = s.xs.length
+  s.box = []
+  s.disorder = 0
+  s.ys = new Array(n).fill(null)
+  s.lo = new Array(n).fill(NaN)
+  s.hi = new Array(n).fill(NaN)
+  for (let i = 0; i < n; i++) {
+    let b
+    if (s.stats) {
+      const r = statsSummary(s.stats[i])
+      if (r.disorder) s.disorder++
+      b = r.box
+    } else {
+      b = boxSummary(s.samples?.[i], s.minMax)
+    }
+    s.box.push(b)
+    if (!b.ok) continue
+    s.ys[i] = b.med
+    s.lo[i] = b.out.length ? Math.min(b.low, b.out[0]) : b.low
+    s.hi[i] = b.out.length ? Math.max(b.high, b.out.at(-1)) : b.high
+  }
+}
+
+/**
+ * candleState says whether candle i of s can be drawn, as Go's candleState
+ * does: 'drawn' when its x value and all four prices are present and in
+ * order (low ≤ min(open, close), high ≥ max(open, close)); 'disorder' when
+ * they are present but not in order, which the description counts;
+ * 'none' when one is missing (no data).
+ */
+export function candleState(s, i) {
+  const [o, h, l, c] = [s.open[i], s.high[i], s.low[i], s.ys[i]]
+  if (s.xs[i] === null || ![o, h, l, c].every(finite)) return 'none'
+  return h < Math.max(o, c) || l > Math.min(o, c) ? 'disorder' : 'drawn'
+}
+
+/**
+ * candleEdges fills a candle's edges, from its low to its high where the
+ * candle is drawn and NaN elsewhere, so the y domain is the extent of the
+ * lows and highs (zero is not forced).
+ */
+export function candleEdges(s) {
+  const n = s.ys.length
+  s.lo = new Array(n).fill(NaN)
+  s.hi = new Array(n).fill(NaN)
+  for (let i = 0; i < n; i++) {
+    if (candleState(s, i) === 'drawn') [s.lo[i], s.hi[i]] = [s.low[i], s.high[i]]
+  }
+}
+
 // ---- Stage 1: x mappers ---------------------------------------------------------
 //
 // Each returns the chart's x scale: attr (data-hp-x, or null with no x
 // values), map (data value to viewBox x), inDomain, key (the row key of
 // spec §1.1), text (a row heading), order (axis order) and ticks.
 
+// candlePad returns how far an automatic x domain is widened on each side
+// so that a candle's first and last bodies are whole, as Go's candlePad
+// does: half the smallest gap between the x values of its drawn candles
+// (bodies are 0.6 of that gap, so half of it holds half a body and some
+// air). It is 0 without a candle, on categories, or with fewer than two
+// drawn candles (a single value is widened as any is). A candle that is
+// not drawn does not count toward the gap, but its x still counts toward
+// the extent. A fixed x.timeDomain or x.domain is used as given, so a
+// live window that slides keeps exactly the span it asks for.
+function candlePad(series) {
+  const s = series.find((m) => m.type === 'candle') // a chart holds one candle
+  if (!s || s.xKind === 'band') return 0
+  const xs = s.xs.filter((v, i) => candleState(s, i) === 'drawn').sort((a, b) => a - b)
+  let gap = Infinity
+  for (let k = 1; k < xs.length; k++) gap = Math.min(gap, xs[k] - xs[k - 1]) // > 0: an x value appears once
+  return xs.length > 1 ? gap / 2 : 0
+}
+
+// The time domain stays within years 1 to 9999 UTC, as Go's does.
+const MIN_DOMAIN_MS = -62_135_596_800_000 // 0001-01-01T00:00:00Z
+const MAX_DOMAIN_MS = 253_402_300_800_000 // 9999-12-31T23:59:59.999999999Z as a float64 of ms
+
 const xMappers = {
   time(series, chart, L, R) {
     let [d0, d1] = chart.x?.timeDomain ?? extent(series.flatMap((s) => s.xs))
+    // An automatic domain with a candle is the extent of every x value,
+    // widened by candlePad on each side (exactly: never rounded).
+    const tPad = chart.x?.timeDomain || d0 === null ? 0 : candlePad(series)
+    if (tPad > 0) [d0, d1] = [Math.max(d0 - tPad, MIN_DOMAIN_MS), Math.min(d1 + tPad, MAX_DOMAIN_MS)]
     if (d0 !== null && d0 === d1) [d0, d1] = [d0 - 30_000, d1 + 30_000]
     const map = (t) => L + ((t - d0) / (d1 - d0)) * (R - L)
     const ticks = timeTicks(d0, d1, R - L)
@@ -395,6 +674,11 @@ const xMappers = {
         step = nice(b - a, count)
         d0 = Math.min(clean(Math.floor(a / step) * step), a)
         d1 = Math.max(clean(Math.ceil(b / step) * step), b)
+        // A candle's padding widens the nice domain only where it falls
+        // short of candlePad past the extent, and is not rounded again:
+        // rounding the padded extent would often add a whole step a side.
+        const xPad = candlePad(series)
+        if (xPad > 0) [d0, d1] = [Math.min(d0, lo - xPad), Math.max(d1, hi + xPad)]
       }
     }
     const map = (v) => L + ((v - d0) / (d1 - d0)) * (R - L)
@@ -570,12 +854,37 @@ const LINE_ATTRS = 'fill="none" stroke="currentColor" stroke-width="2" stroke-li
 
 // PART_LABELS are the labels of a mark's parts, in order ('' would be an
 // unlabelled main value). Part labels are presentation; these are the
-// reference's English words.
-const PART_LABELS = { waterfall: ['Change', 'Total'] }
+// reference's English words. A box's depend on what the series computes:
+// stats give the five numbers, samples add the count, and Tukey's rule the
+// outliers.
+const PART_LABELS = {
+  waterfall: ['Change', 'Total'],
+  boxStats: ['Low', 'Q1', 'Median', 'Q3', 'High'],
+  boxMinMax: ['Low', 'Q1', 'Median', 'Q3', 'High', 'n'],
+  boxTukey: ['Low', 'Q1', 'Median', 'Q3', 'High', 'Outliers', 'n'],
+  candle: ['Open', 'High', 'Low', 'Close', 'Change'],
+}
 
 // partLabels returns the labels of s's parts, or undefined when its values
 // are plain numbers.
-const partLabels = (s) => PART_LABELS[s.type]
+function partLabels(s) {
+  if (s.type !== 'box') return PART_LABELS[s.type] // undefined for a line, area, bar or dot
+  return PART_LABELS[s.stats ? 'boxStats' : s.minMax ? 'boxMinMax' : 'boxTukey']
+}
+
+// fineValue formats a box's or a candle's number. A custom y.format is
+// used as is; otherwise, because quartiles fall between samples and prices
+// often have cents, it keeps about four significant digits as Go's
+// formatValue does (3 − ⌊log10 |v|⌋ decimals, from 0 to 8; whole numbers
+// from 1000), where ctx.fmt keeps one decimal, and writes the minus sign
+// (U+2212) as Go does.
+function fineValue(ctx, v) {
+  if (ctx.chart.y?.format) return ctx.fmt(v)
+  const a = Math.abs(v)
+  const d = a === 0 ? 0 : Math.max(0, Math.min(3 - Math.floor(Math.log10(a)), 8))
+  const t = number(Math.round(a * 10 ** d) / 10 ** d)
+  return (v < 0 && t !== '0' ? MINUS : '') + t + (ctx.chart.y?.unit ?? '')
+}
 
 // waterfallValue formats a waterfall value as ctx.fmt does, with U+2212
 // for the minus sign (a custom y.format is used as is, as in Go).
@@ -595,8 +904,45 @@ function signed(ctx, v) {
 // with no value; i undefined is a point with no data, and every part is
 // missing. A total step has no change, and a skipped step neither.
 function parts(ctx, s, i) {
+  if (s.type === 'box') return boxParts(ctx, s, i)
+  if (s.type === 'candle') return candleParts(ctx, s, i)
   if (i === undefined || !finite(s.total?.[i])) return [null, null]
   const out = [s.totals?.[i] ? null : signed(ctx, s.ys[i]), waterfallValue(ctx, s.total[i])]
+  return out.map((t) => (t === DASH ? null : t)) // a formatter's dash is no value
+}
+
+// candleParts returns candle i of s as its parts (partLabels): open, high,
+// low and close (fineValue), then the change from open to close with its
+// sign ("+1.5", "−1"; "0" for a doji, unsigned; missing when it passes
+// ±1e300). A candle not drawn has every part missing.
+function candleParts(ctx, s, i) {
+  if (i === undefined || candleState(s, i) !== 'drawn') return PART_LABELS.candle.map(() => null)
+  const out = [s.open[i], s.high[i], s.low[i], s.ys[i]].map((v) => fineValue(ctx, v))
+  const change = s.ys[i] - s.open[i]
+  let t = finite(change) ? fineValue(ctx, change) : null
+  if (t !== null && change > 0 && !/^0(?![.\d])/.test(t) && !t.startsWith('+')) t = '+' + t // a change too small to show stays "0"
+  out.push(t)
+  return out.map((v) => (v === DASH ? null : v)) // a formatter's dash is no value
+}
+
+// boxParts returns box i of s as its parts (partLabels): the five numbers
+// (fineValue), then from samples the outliers as their count and up to ten
+// values in parentheses ("2 (21, 40)", "0" for none) unless minMax, and
+// the count of samples as a plain integer. A box not drawn has every part
+// missing.
+function boxParts(ctx, s, i) {
+  const labels = partLabels(s)
+  const b = i === undefined ? undefined : s.box[i]
+  if (!b?.ok) return labels.map(() => null)
+  const out = [b.low, b.q1, b.med, b.q3, b.high].map((v) => fineValue(ctx, v))
+  if (!s.stats) {
+    if (!s.minMax) {
+      const list = b.out.slice(0, MAX_OUTLIER_VALUES).map((v) => fineValue(ctx, v))
+      if (b.out.length > MAX_OUTLIER_VALUES) list.push('…')
+      out.push(list.length ? `${b.out.length} (${list.join(', ')})` : '0')
+    }
+    out.push(String(b.n))
+  }
   return out.map((t) => (t === DASH ? null : t)) // a formatter's dash is no value
 }
 
@@ -614,6 +960,29 @@ function pointValue(ctx, s, i) {
 function pointTitle(ctx, s, i) {
   const label = s.labels?.[i]
   return `${s.name} · ${label ? `${label} · ` : ''}${ctx.x.text(s.xs[i])}: ${ctx.fmt(s.ys[i])}`
+}
+
+/**
+ * candleWidth returns the width of a candle's bodies and whether the chart
+ * draws its candles as OHLC bars instead ({ w, ohlc }), as Go's
+ * candleWidth does: on categories a single bar's width (0.72 of the band,
+ * less 2 px), at most BAR_WIDTH; on time or linear x 0.6 of the smallest
+ * gap between drawn candles (overscan included, so the width holds as a
+ * window slides), at most BAR_WIDTH, and a single candle min(BAR_WIDTH,
+ * 0.6 × the plot width). Bodies under 5 px make every candle an OHLC bar.
+ * The x mappers never clamp, so the gap is taken from the mapped x.
+ */
+function candleWidth(ctx, s) {
+  const { x, L, R } = ctx
+  let w
+  if (x.kind === 'band') {
+    w = Math.min(BAR_WIDTH, Math.max(x.bw * 0.72 - 2, 1))
+  } else {
+    w = Math.min(BAR_WIDTH, CANDLE_SHARE * (R - L))
+    const px = s.xs.map((v, i) => i).filter((i) => plotted(s, i)).map((i) => s.px[i]).sort((a, b) => a - b)
+    for (let k = 1; k < px.length; k++) w = Math.min(w, CANDLE_SHARE * (px[k] - px[k - 1]))
+  }
+  return { w, ohlc: w < MIN_CANDLE_BODY }
 }
 
 const drawers = {
@@ -711,6 +1080,82 @@ const drawers = {
     return links.join('') + bars.join('')
   },
 
+  // box draws, per drawn category at grouped-bar width (as the bar drawer
+  // groups, whatever stack says), the box with its whiskers and caps as
+  // one path, {id}-b-{seriesKey}-{catKey}.hp-box, always the same
+  // M V H V Z M V M H M V M H commands (a flat box keeps them, at zero
+  // length), so CSS can interpolate d; the median,
+  // {id}-m-{seriesKey}-{catKey}.hp-median; and a circle.hp-outlier per
+  // outlier, ascending, the first fifty with a native title. The box is
+  // inset by half its stroke, so its outer width is a grouped bar's.
+  box(ctx, s) {
+    const { x } = ctx
+    const i0 = xmlAttr(ctx.id)
+    const group = x.bw * 0.72
+    const barW = group / ctx.boxes.length
+    const thick = Math.max(barW - 2, 1)
+    const dx = Math.min(BOX_STROKE / 2, thick / 2)
+    const cap = thick / 4
+    const y = (v) => ctx.y.map(v)
+    return s.xs.map((c, i) => {
+      const b = s.box[i]
+      if (!b.ok || !plotted(s, i)) return ''
+      const ci = x.index.get(c)
+      const x0 = x.centre(ci) - group / 2 + ctx.boxes.indexOf(s) * barW + 1
+      const [x1, cx] = [x0 + thick, x0 + thick / 2]
+      const [yLow, yQ1, yMed, yQ3, yHigh] = [b.low, b.q1, b.med, b.q3, b.high].map(y)
+      const key = `${s.key}-${x.catKeys[ci]}`
+      const d = `M${num(x0 + dx)},${num(yQ3)}V${num(yQ1)}H${num(x1 - dx)}V${num(yQ3)}Z` +
+        `M${num(cx)},${num(yQ1)}V${num(yLow)}M${num(cx - cap)},${num(yLow)}H${num(cx + cap)}` +
+        `M${num(cx)},${num(yQ3)}V${num(yHigh)}M${num(cx - cap)},${num(yHigh)}H${num(cx + cap)}`
+      const outliers = b.out.map((v, k) => {
+        const circle = `<circle class="hp-outlier" cx="${num(cx)}" cy="${num(y(v))}" r="${OUTLIER_R}" fill="none" stroke="currentColor" stroke-width="${BOX_STROKE}"`
+        return k < MAX_OUTLIER_TITLES ? `${circle}><title>${xmlText(`${s.name} · ${c}: outlier ${fineValue(ctx, v)}`)}</title></circle>` : `${circle}/>`
+      })
+      return `<path id="${i0}-b-${key}" class="hp-box" d="${d}" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="${BOX_STROKE}">` +
+        `<title>${xmlText(`${s.name} · ${c}: ${pointValue(ctx, s, i)}`)}</title></path>` +
+        `<path id="${i0}-m-${key}" class="hp-median" d="M${num(x0 + dx)},${num(yMed)}H${num(x1 - dx)}" fill="none" stroke="currentColor" stroke-width="2"/>` +
+        outliers.join('')
+    }).join('')
+  },
+
+  // candle draws one path per drawn candle, {id}-b-{seriesKey}-{xKey}
+  // (the category's key on categories, else the id key of the x value's
+  // row key, candleRowKeys), with a native title. A candlestick is the
+  // upper wick, the closed body, then the lower wick, so the wick never
+  // crosses a hollow body: always M V M H V H Z M V (a doji keeps them,
+  // with a body of zero height), so CSS can interpolate d. It is hollow
+  // (hp-up, fill none) when it closes at or above its open, filled
+  // (hp-down) when below. When the bodies would be under 5 px every candle
+  // is an OHLC bar, hp-candle hp-ohlc hp-up|hp-down: the wick, a 3 px tick
+  // left at the open and one right at the close (M V M H M H), stroked.
+  candle(ctx, s) {
+    const { x } = ctx
+    const i0 = xmlAttr(ctx.id)
+    const { w, ohlc } = candleWidth(ctx, s)
+    return s.xs.map((xv, i) => {
+      if (!plotted(s, i)) return ''
+      const xk = x.kind === 'band' ? x.catKeys[x.index.get(xv)] : s.idKeys[i]
+      const cx = s.px[i]
+      const [yHigh, yLow, yOpen, yClose] = [s.pyHi[i], s.pyLo[i], ctx.y.map(s.open[i]), ctx.y.map(s.ys[i])]
+      const dir = s.ys[i] < s.open[i] ? 'hp-down' : 'hp-up'
+      let cls, d, paint
+      if (ohlc) {
+        cls = `hp-candle hp-ohlc ${dir}`
+        d = `M${num(cx)},${num(yHigh)}V${num(yLow)}M${num(cx - OHLC_TICK)},${num(yOpen)}H${num(cx)}M${num(cx)},${num(yClose)}H${num(cx + OHLC_TICK)}`
+        paint = `fill="none" stroke="currentColor" stroke-width="${OHLC_STROKE}"`
+      } else {
+        const [top, bot] = [Math.min(yOpen, yClose), Math.max(yOpen, yClose)]
+        const [x0, x1] = [cx - w / 2, cx + w / 2]
+        cls = `hp-candle ${dir}`
+        d = `M${num(cx)},${num(yHigh)}V${num(top)}M${num(x0)},${num(top)}H${num(x1)}V${num(bot)}H${num(x0)}ZM${num(cx)},${num(bot)}V${num(yLow)}`
+        paint = `fill="${dir === 'hp-up' ? 'none' : 'currentColor'}" stroke="currentColor" stroke-width="1"`
+      }
+      return `<path id="${i0}-b-${s.key}-${xk}" class="${cls}" d="${d}" ${paint}>` +
+        `<title>${xmlText(`${s.name} · ${x.text(xv)}: ${pointValue(ctx, s, i)}`)}</title></path>`
+    }).join('')
+  },
+
   dot(ctx, s) {
     return s.xs.map((xv, i) => (plotted(s, i)
       ? `<circle class="hp-dot" cx="${num(s.px[i])}" cy="${num(s.pyHi[i])}" r="${DOT_R}" fill="currentColor" stroke="#fff" stroke-width="2">` +
@@ -792,14 +1237,30 @@ function placeDotLabels(ctx) {
   return out
 }
 
+// legendSvg writes one key and label per series, in series order. A
+// candle's entry is its encoding, as Go's is, not its name (the title and
+// tooltips carry that): a hollow "Up" key and a filled "Down" key in the
+// series' colour, classed hp-up and hp-down as its candles are.
 function legendSvg(series) {
   let x = 0
-  const items = series.map((s) => {
-    const item = `<g class="hp-legend-item"><rect class="hp-key hp-s${s.slot}" x="${num(x)}" y="4" width="10" height="10" rx="2" fill="currentColor"/>` +
-      `<text class="hp-legend-label" x="${num(x + 16)}" y="9" dy="0.32em" fill="currentColor" fill-opacity="0.7">${xmlText(s.name)}</text></g>`
-    x += 16 + textWidth(s.name) + 14
-    return item
-  })
+  const items = []
+  const add = (cls, label, hollow) => {
+    // A hollow key is inset by half its stroke, so its outer size is the swatch's.
+    const key = hollow
+      ? `<rect class="hp-key ${cls}" x="${num(x + UP_STROKE / 2)}" y="${num(4 + UP_STROKE / 2)}" width="${num(10 - UP_STROKE)}" height="${num(10 - UP_STROKE)}" rx="1.5" fill="none" stroke="currentColor" stroke-width="${num(UP_STROKE)}"/>`
+      : `<rect class="hp-key ${cls}" x="${num(x)}" y="4" width="10" height="10" rx="2" fill="currentColor"/>`
+    items.push(`<g class="hp-legend-item">${key}` +
+      `<text class="hp-legend-label" x="${num(x + 16)}" y="9" dy="0.32em" fill="currentColor" fill-opacity="0.7">${xmlText(label)}</text></g>`)
+    x += 16 + textWidth(label) + 14
+  }
+  for (const s of series) {
+    if (s.type === 'candle') {
+      add(`hp-s${s.slot} hp-up`, 'Up', true)
+      add(`hp-s${s.slot} hp-down`, 'Down', false)
+    } else {
+      add(`hp-s${s.slot}`, s.name, false)
+    }
+  }
   return `<g class="hp-legend" aria-hidden="true">${items.join('')}</g>`
 }
 
@@ -807,13 +1268,13 @@ function legendSvg(series) {
 
 /**
  * chooseMode returns the hover mode of spec §3.5: "band" if any series is
- * a bar or a waterfall; otherwise "x" if any is a line or an area, or
- * there are none; otherwise (only dots) "xy". Rules are not series and do
- * not count.
+ * a bar, a waterfall, a box or a candle on categories; otherwise "x" if any
+ * is a line, an area or a candle (on times or floats), or there are none;
+ * otherwise (only dots) "xy". Rules are not series and do not count.
  */
 export function chooseMode(series) {
-  if (series.some((s) => BAND_KINDS.has(s.type))) return 'band'
-  if (!series.length || series.some((s) => s.type === 'line' || s.type === 'area')) return 'x'
+  if (series.some((s) => BAND_KINDS.has(s.type) || (s.type === 'candle' && s.xKind === 'band'))) return 'band'
+  if (!series.length || series.some((s) => s.type === 'line' || s.type === 'area' || s.type === 'candle')) return 'x'
   return 'xy'
 }
 
@@ -886,7 +1347,10 @@ function describe(ctx, rows, unit) {
   const { series, mode, x, y } = ctx
   if (!series.length) return 'Empty chart.'
   if (series[0].type === 'waterfall') return describeWaterfall(ctx, series[0], unit) // drawn alone
+  if (series[0].type === 'box') return describeBoxes(ctx, unit) // drawn only with boxes
   const list = series.map((s) => s.name).join(', ')
+  const candle = series.find((s) => s.type === 'candle') // drawn only with lines, which may come first
+  if (candle) return `Candlestick chart of ${list}. ${x.describe(rows)} Y axis ${number(y.y0)} to ${number(y.y1)}${unit}.${describeCandles(ctx, candle)}`
   const types = new Set(series.map((s) => s.type))
   const kind = types.size > 1 ? 'Chart' : { line: 'Line chart', area: 'Area chart', bar: 'Bar chart', dot: 'Scatter plot' }[series[0].type]
   const axis = mode === 'xy' ? `${x.describe([])} ${rows.length} points.` : x.describe(rows)
@@ -922,6 +1386,59 @@ function describeWaterfall(ctx, s, unit) {
   return `${out}. Y axis ${number(y.y0)} to ${number(y.y1)}${unit}.`
 }
 
+// describeBoxes describes a box plot as Go does: the series, the
+// categories, then with data the y axis, how far the whiskers reach and
+// how many outliers Tukey's rule found (nothing when every series gives
+// stats), and how many stats entries are out of order and not shown.
+function describeBoxes(ctx, unit) {
+  const { series, x, y } = ctx
+  const n = x.cats.length
+  let out = 'Box plot'
+  out += series.length === 1 ? ` of ${series[0].name}` : ` with ${series.length} series: ${series.map((s) => s.name).join(', ')}${n ? ',' : ''}`
+  if (n === 1) out += ` over 1 category, ${x.cats[0]}`
+  else if (n > 1) out += ` over ${n} categories, from ${x.cats[0]} to ${x.cats[n - 1]}`
+  out += '.'
+  if (!series.some((s) => s.at.size)) out += ' No data.'
+  else out += ` Y axis ${number(y.y0)} to ${number(y.y1)}${unit}.${describeWhiskers(series)}`
+  const disorder = series.reduce((a, s) => a + s.disorder, 0)
+  if (disorder === 1) out += ' 1 summary is out of order and not shown.'
+  else if (disorder > 1) out += ` ${disorder} summaries are out of order and not shown.`
+  return out
+}
+
+// describeWhiskers says how far the whiskers of the series drawn from
+// samples reach, and how many outliers there are.
+function describeWhiskers(series) {
+  const tukey = series.filter((s) => !s.stats && !s.minMax)
+  const extremes = series.filter((s) => !s.stats && s.minMax).map((s) => s.name)
+  if (!tukey.length) return extremes.length ? ' Whiskers reach the extremes.' : ''
+  const outliers = tukey.reduce((a, s) => a + s.box.reduce((k, b) => k + b.out.length, 0), 0)
+  return ' Whiskers reach 1.5 interquartile ranges' + (extremes.length ? ` (the extremes for ${extremes.join(', ')})` : '') +
+    (outliers === 0 ? '; no outliers.' : outliers === 1 ? '; 1 outlier.' : `; ${outliers} outliers.`)
+}
+
+// describeCandles says, as Go's describeCandles does, how many candles in
+// the x domain closed up and down, and how they are drawn, then how many
+// are out of order and not shown.
+function describeCandles(ctx, s) {
+  let [up, down, disorder] = [0, 0, 0]
+  s.xs.forEach((xv, i) => {
+    if (xv === null || !ctx.x.inDomain(xv)) return
+    const state = candleState(s, i)
+    if (state === 'disorder') disorder++
+    else if (state === 'drawn' && s.ys[i] < s.open[i]) down++
+    else if (state === 'drawn') up++
+  })
+  let out = ''
+  if (up + down > 0) {
+    out += ` ${up} ${up === 1 ? 'candle' : 'candles'}`
+    out += candleWidth(ctx, s).ohlc ? ` closed up and ${down} down, drawn as OHLC bars.` : ` closed up (hollow) and ${down} down (filled).`
+  }
+  if (disorder === 1) out += ' 1 candle is out of order and not shown.'
+  else if (disorder > 1) out += ` ${disorder} candles are out of order and not shown.`
+  return out
+}
+
 // ---- Stage 5: table writers -----------------------------------------------------
 
 const cell = (v) => (v === DASH
@@ -938,24 +1455,35 @@ const tableWriters = {
   // row, in the same order with the same values, and one column per
   // series. Row ids are {id}-r-{rowKey}, the rows' keys as one key set
   // (spec §4.1), so in mode band a row and its bars share {catKey}. A
-  // series with parts (a waterfall) has one column per part instead,
+  // series with parts (a waterfall, a box, a candle) has one column per
+  // part instead (a line beside a candle keeps its one plain column),
   // th[data-hp-part] headed by its label, each cell one part's value or
   // the missing form, so the cells join back to the row's value (spec
-  // §3.8). A waterfall is its chart's only series, so the header is
-  // always one row (two rows, with a colgroup per series, are for charts
-  // with several series with parts).
+  // §3.8). With one series with parts (a waterfall, one box series) the
+  // header is one row. With several (box series side by side) it is two:
+  // row 1 holds the row heading and each series without parts
+  // (rowspan="2") and a th[scope="colgroup"] per series with parts, row 2
+  // the part headers.
   flat(ctx, rows) {
     const i = xmlAttr(ctx.id)
     const labelled = ctx.series.some((s) => s.labels)
     const rowKeys = keys(rows.map((r) => r.k))
     const labels = (xv) => ctx.series.flatMap((s) => (s.at.get(xv) ?? []).map((n) => s.labels?.[n]).filter(Boolean)).join(', ')
-    const heads = ctx.series.map((s) => partLabels(s)
-      ?.map((l) => `<th scope="col" data-hp-part="${xmlAttr(l)}">${xmlText(l || s.name)}</th>`).join('') ?? th(s.name))
+    const partHeads = (s) => partLabels(s).map((l) => `<th scope="col" data-hp-part="${xmlAttr(l)}">${xmlText(l || s.name)}</th>`).join('')
     const cells = (r, xv) => ctx.series.map((s, si) => (partLabels(s)
       ? parts(ctx, s, s.at.get(xv)?.[0]).map((v) => cell(v ?? DASH)).join('')
       : cell(r.v[si][2]))).join('')
+    let head
+    if (ctx.series.filter(partLabels).length > 1) {
+      const th2 = (t) => `<th scope="col" rowspan="2">${xmlText(t)}</th>`
+      head = `<tr>${labelled ? th2('Label') : ''}${th2(xHead(ctx))}` +
+        ctx.series.map((s) => (partLabels(s) ? `<th scope="colgroup" colspan="${partLabels(s).length}">${xmlText(s.name)}</th>` : th2(s.name))).join('') +
+        `</tr><tr>${ctx.series.filter(partLabels).map(partHeads).join('')}</tr>`
+    } else {
+      head = `<tr>${labelled ? th('Label') : ''}${th(xHead(ctx))}${ctx.series.map((s) => (partLabels(s) ? partHeads(s) : th(s.name))).join('')}</tr>`
+    }
     return tableStart(ctx) +
-      `<thead><tr>${labelled ? th('Label') : ''}${th(xHead(ctx))}${heads.join('')}</tr></thead><tbody>` +
+      `<thead>${head}</thead><tbody>` +
       rows.map((r, j) => `<tr id="${i}-r-${rowKeys[j]}">${labelled ? `<td>${xmlText(labels(ctx.columns[j]))}</td>` : ''}` +
         `<th scope="row">${xmlText(r.t)}</th>${cells(r, ctx.columns[j])}</tr>`).join('') +
       '</tbody></table>'

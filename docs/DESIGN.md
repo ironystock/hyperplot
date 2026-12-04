@@ -2138,7 +2138,7 @@ Python.
   `make conformance` (in `make test`, `make check` and a CI job) runs the
   checker on what those tests never read: the files the Python and Node
   fixture renderers write (`hpcheck fixtures --out DIR --require
-  line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band`), the
+  line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time`), the
   gallery's and the variants' `-out` exports (`hpcheck file`, every chart
   kind against the universal rules), and the dashboard, variants, Python
   and Node servers through their configs (`spec/hpcheck/targets/` and
@@ -2495,20 +2495,21 @@ open" below.
    `render.mjs`) are one pipeline in two languages, with the same seven
    stages under the same names: x mappers (time, linear, band), y mappers
    (linear), the mark list with one drawer per kind (line, area, bar, dot,
-   rule), the mode chooser of spec §3.5 with one tips writer per mode,
+   waterfall, box, candle, rule), the mode chooser of spec §3.5 with one tips writer per mode,
    table writers (flat and point), the key-set helper of spec §4.1, and
    stacking (bars by category, positive and negative apart; areas on
    earlier areas by x). They draw lines, areas, bars, dots and horizontal
    rules on a time, linear or band x axis, grouped or stacked, and mixed
-   marks on one kind of x. The checker is its own tool,
+   marks on one kind of x, and (W2, W3) waterfalls, box plots and
+   candlesticks. The checker is its own tool,
    `spec/hpcheck/` (one standard-library Python file), rather than a
    script in the example's directory: it runs every fixture's
    `checks.json` and the universal checks of `checkSpec` on any renderer's
    output, and checks a running server over HTTP. Both examples' fixture
    output passes every fixture: `line-time`, `empty`, `bars-band`,
    `escaping`, `collisions`, `scatter-xy` (required since the
-   pipelines, wave W1 of ADR 0007's plan, drew dots on a linear axis) and
-   `waterfall-band` (W2), and
+   pipelines, wave W1 of ADR 0007's plan, drew dots on a linear axis),
+   `waterfall-band` (W2), and `box-band` and `candle-time` (W3), and
    both servers, like the dashboard, pass the server checks (`make
    conformance`, also a CI job that has not run on GitHub yet). ADR 0005's
    confirmation names this item.
@@ -2617,9 +2618,12 @@ open" below.
   median ids `{id}-m-{seriesKey}-{xKey}` (spec.md §4.1); the classes
   `hp-box`, `hp-median`, `hp-outlier`, `hp-candle` and `hp-ohlc`; and the
   `box-band` and `candle-time` fixtures. All additive, so the spec stays
-  version 1. The Python and Node examples do not draw them yet; they
-  follow in a second change, which adds `box-band` and `candle-time` to
-  `HPREQUIRE`.
+  version 1. The Python and Node examples draw them too (`box-band` and
+  `candle-time` are in `HPREQUIRE`): R-7 quartiles, Tukey's fences,
+  outliers (all drawn, titles stopping after 50 per box) and colgroups for
+  boxes; both candle paths, the OHLC form, the parts and the x-edge
+  padding for candles; and the Up and Down legend keys. Where they still
+  differ from Go is listed under "Other examples" below.
   Decided with the maintainer (ADR 0007's plan, §11 items 7 and 8):
   candles are hollow when up and filled when down, in one slot, never red
   and green and with no regional option, and drawn as OHLC bars below
@@ -2811,12 +2815,46 @@ open" below.
   outline;
   and Node places dot labels so they do not overlap, where Python puts
   each to the right of its point. Waterfalls (W2): the examples write
-  U+2212 only in waterfall values, titles and descriptions ("-" elsewhere,
-  so a waterfall below zero mixes the two), draw no value labels (Go's
+  U+2212 only in waterfall, box and candle values and titles and in a
+  waterfall's description ("-" elsewhere, so a waterfall below zero mixes
+  the two, and a moving-average line beside a candle writes "-"), draw no value labels (Go's
   need text widths, which W5 ports), and size the bars by their own bar
   rules (Python at most 28 px where Go caps at 24; Node uncapped); Python
   formats with 2 decimals and Node with 1, so they disagree on values
-  such as −0.25.
+  such as −0.25. Boxes and candles (W3): both examples pad a candle's
+  automatic x domain as Go does (half the smallest gap between drawn
+  candles; a fixed `x.timeDomain` or `x.domain` as given), but Python
+  rounds the time pad down to the microsecond (its datetimes have no
+  nanoseconds) and Node keeps times as epoch milliseconds (the pad and
+  the year 1 to 9999 clamp are exact to the millisecond; half an odd
+  number of ms is a .5 ms float), where Go is exact to the nanosecond;
+  on a linear axis each pads after its own whole-step widening (a tick
+  per 70 px), so at some widths the padded ends differ from Go's. Both
+  draw a legend only when a chart has two or more series (no
+  `LegendShow` or `LegendHide`), in one row without wrapping and with
+  square swatches for lines where Go draws a short stroke, so a candle's
+  hollow Up and filled Down keys (Go's shapes and classes) appear only
+  beside a line, at other positions than Go's, and a waterfall never
+  shows its keys. Widths: Python caps candle bodies, like its bars, at
+  28 px (on categories 0.8 of the band) and sizes boxes by its bar
+  formula (0.8 of the band, 28 px cap, 2 px gap); Node caps bodies at a
+  fixed 24 px with no bar-width option (on categories min(24 px, 0.72 of
+  the band less 2 px)) and gives boxes 0.72 of the band split between
+  series, uncapped, where Go caps both at `BarWidth` (24 px). So
+  `candle-time`'s plot is 26 8 216 98 with 28 px bodies in Python and
+  starts at x 27.2 in Node (its own left margin), against Go's 24 8 228
+  98 with 24 px bodies; of that geometry the fixture asserts only the
+  `data-hp-x` ends (13:55 to 14:35 in all three), as a `should`. Python clamps only a candle's pixel coordinates to
+  ±1e6 (Go clamps all) and describes a candle chart as "Candlestick
+  chart of ACME, MA. Time from … to …." where Go writes "with 2 series:
+  ACME, MA." and "X axis time from …". Node formats prices and the
+  change with about four significant digits (no thousands separators,
+  K/M compaction or exponent form; a change too small to show is "0")
+  while a moving-average line keeps one decimal, its description names
+  the first and last rows rather than the domain, and a time no row key
+  can write (outside years 1 to 9999) is a missing x value rather than
+  Go's error. Box outliers match Go in both: every one is drawn, with at
+  most 50 native titles and 10 listed values per box.
 - The Node example's zoom URL (`HX-Push-Url: /?from=…&to=…`) drops the
   `theme` parameter, so reloading a zoomed page returns to the system
   theme.

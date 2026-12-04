@@ -58,6 +58,17 @@ under **Changed** and marked **Breaking**.
   including one candle a second sliding over SSE and a brush that zooms
   half a year of OHLC bars back into candles. Both pages are checked by
   hpcheck and by the examples browser test.
+- The Python and Node example renderers draw box plots and candlesticks
+  and pass `box-band` and `candle-time`; `make conformance` now requires
+  both from each.
+
+### Fixed
+
+- `time_value` in the spec's Appendix B (and its copy,
+  `examples/python/hp_wire.py`) wrote years before 1000 without leading
+  zeros (`1-01-01T00:00:00Z`) on Linux with Python 3.10, because
+  `strftime('%Y')` follows the C library there; it now formats the year
+  as four digits itself. hpcheck's brush request had the same pattern.
 
 ## [0.3.0] - 2026-12-02
 
