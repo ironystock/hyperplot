@@ -101,8 +101,17 @@ attributes, ids and geometry that the extension reads
 ([§3.8](../../spec/spec.md#38-the-table-equivalent)). The page draws
 lines on a time axis and grouped bars, but `render.py` also draws areas,
 dots, waterfalls (a running total, its values in parts, with a table column
-per part), horizontal rules and stacked bars and areas, on a time, linear
-or band x axis, so it can render every conformance fixture. It is a pipeline with
+per part), box plots (R-7 quartiles and Tukey's fences, as the
+[conformance README](../../spec/conformance/README.md) defines them, side
+by side, with a colgroup of part columns per series), candlesticks (hollow
+when a candle closes at or above its open and filled below it, OHLC bars
+when the bodies would be under 5 px, one per chart beside lines such as
+a moving average, its prices and change in parts; as in Go, an automatic
+x domain is widened by half the smallest gap between candles so that the
+first and last bodies are whole, and its legend entry is a hollow "Up" and
+a filled "Down" key), horizontal rules and
+stacked bars and areas, on a time, linear or band x axis, so it can render
+the conformance fixtures. It is a pipeline with
 the seven stages of the [Node example](../node/README.md)'s renderer,
 numbered and named as there (in snake case): (1) x mappers (time, linear,
 band), (2) y mappers (linear), (3) the mark list with one drawer per kind
@@ -153,10 +162,11 @@ python3 -m unittest discover examples/python
   without the `tzdata` package).
 - `test_render.py`: the renderer against the
   [conformance fixtures](../../spec/conformance/README.md), its stages on
-  their own (the mode rule, stacking, the linear x mapper), and each
-  drawer on charts no fixture covers (areas, rules, stacking, mixed marks,
-  waterfall edge cases), which also pass the checker's universal spec
-  checks.
+  their own (the mode rule, stacking, the linear x mapper), the box
+  summary on a hand-checked table (the same rows as Go's), and each drawer
+  on charts no fixture covers (areas, rules, stacking, mixed marks,
+  waterfall, box and candle edge cases), which also pass the checker's universal
+  spec checks.
 - `test_server.py`: a server on a free port with a fixed clock: CSP, XML
   well-formedness, 304s, `hp-w`, brush, select, the stream, and that no
   parameter gets a 5xx.
@@ -170,13 +180,14 @@ outside the repository:
 out=$(mktemp -d)
 python3 examples/python/render_fixtures.py "$out"
 python3 spec/hpcheck/hpcheck.py fixtures --out "$out" \
-    --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band
+    --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time
 python3 spec/hpcheck/hpcheck.py server http://127.0.0.1:8080 \
     --config examples/python/hpcheck.json \
     --spawn "python3 examples/python/server.py --addr 127.0.0.1:{port}"
 ```
 
-`render_fixtures.py` draws every fixture: `line-time`, `empty`,
-`bars-band`, `scatter-xy`, `escaping`, `collisions`, `slide` and
-`waterfall-band`.
+`render_fixtures.py` draws the fixtures `line-time`, `empty`,
+`bars-band`, `scatter-xy`, `escaping`, `collisions`, `slide`,
+`waterfall-band`, `box-band` and `candle-time`, and skips, with a note, one whose marks
+it does not draw.
 [`hpcheck.json`](hpcheck.json) tells the checker which URLs to exercise.

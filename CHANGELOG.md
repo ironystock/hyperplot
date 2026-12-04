@@ -58,6 +58,9 @@ under **Changed** and marked **Breaking**.
   including one candle a second sliding over SSE and a brush that zooms
   half a year of OHLC bars back into candles. Both pages are checked by
   hpcheck and by the examples browser test.
+- The Python and Node example renderers draw box plots and candlesticks
+  and pass `box-band` and `candle-time`; `make conformance` now requires
+  both from each.
 
 ## [0.3.0] - 2026-12-02
 

@@ -5,13 +5,14 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { chartFromInput, supported } from './render-fixtures.mjs'
-import { chooseMode, render, stack, waterfallEdges } from './render.mjs'
+import { boxEdges, boxSummary, candleEdges, candleState, chooseMode, quantile7, render, stack, statsSummary, waterfallEdges } from './render.mjs'
 import { elements, fixture, fixtureProblems, parseXml, select, text } from './testing.mjs'
 
 const NUMBER = /^-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$/
 
-// Every fixture of spec 1: the seven this example must pass, and slide.
-for (const name of ['line-time', 'empty', 'bars-band', 'escaping', 'collisions', 'scatter-xy', 'slide', 'waterfall-band']) {
+// Every fixture of spec 1: the nine this example must pass (the
+// Makefile's HPREQUIRE), and slide.
+for (const name of ['line-time', 'empty', 'bars-band', 'escaping', 'collisions', 'scatter-xy', 'slide', 'waterfall-band', 'box-band', 'candle-time']) {
   test(`fixture ${name}: every server assertion passes, should included`, () => {
     const input = JSON.parse(fixture(`${name}/input.json`))
     const docs = {}
@@ -582,4 +583,498 @@ test('waterfall: structure errors, as in Go', () => {
   assert.throws(bad([{ type: 'bar', name: 'b', x: { categories: ['a'] }, y: [1] }, wf()]), /mark 1 \(waterfall\) cannot share a chart with mark 0 \(bar\)/)
   assert.throws(bad([wf(), { type: 'line', name: 'l', x: { categories: ['a'] }, y: [1] }]), /mark 1 \(line\) cannot share a chart with mark 0 \(waterfall\)/)
   assert.doesNotThrow(bad([{ type: 'rule', y: 1 }, wf(), { type: 'rule', y: 2 }]))
+})
+
+// ---- Boxes: R-7 quartiles, Tukey's fences, the path, outliers and colgroups ----
+
+test('quantile7: R type 7, interpolated between the order statistics', () => {
+  const v = [1, 2, 3, 4, 5, 6, 7, 8, 9, 40]
+  assert.deepEqual([0, 0.25, 0.5, 0.75, 1].map((p) => quantile7(v, p)), [1, 3.25, 5.5, 7.75, 40])
+  assert.deepEqual([0.25, 0.5, 0.75].map((p) => quantile7([7], p)), [7, 7, 7])
+  assert.deepEqual([0.25, 0.5, 0.75].map((p) => quantile7([1, 3], p)), [1.5, 2, 2.5])
+})
+
+test('boxSummary: R-7 quartiles and Tukey fences, hand-checked', () => {
+  // Each case was worked by hand: h = (n − 1)·p, fences Q1 − 1.5·IQR and
+  // Q3 + 1.5·IQR (inclusive), a whisker never inside the box.
+  const cases = [
+    // The box-band fixture: IQR 4.5, the upper fence 14.5 leaves 40 out.
+    { name: 'fixture', in: [1, 2, 3, 4, 5, 6, 7, 8, 9, 40], want: [1, 3.25, 5.5, 7.75, 9, [40], 10] },
+    { name: 'fixture, minMax', in: [1, 2, 3, 4, 5, 6, 7, 8, 9, 40], minMax: true, want: [1, 3.25, 5.5, 7.75, 40, [], 10] },
+    { name: 'unsorted, with missing values', in: [5, NaN, 1, Infinity, 3, -Infinity, 2e300, 2, 4, null], want: [1, 2, 3, 4, 5, [], 5] },
+    { name: 'n = 9: quartiles on samples', in: [9, 8, 7, 6, 5, 4, 3, 2, 1], want: [1, 3, 5, 7, 9, [], 9] },
+    { name: 'outliers on both sides', in: [60, 1, 2, 3, 4, 5, 6, 7, -50], want: [1, 2, 4, 6, 7, [-50, 60], 9] },
+    // Q1 2, Q3 6, fences −4 and 12: 12 is on the fence (a whisker end),
+    // 12.5 and −5 are beyond.
+    { name: 'on the fence and past it', in: [-5, 0, 2, 3, 4, 5, 6, 12, 12.5], want: [0, 2, 4, 6, 12, [-5, 12.5], 9] },
+    // Q1 75 and no sample between the lower fence (37.5) and Q1: the
+    // whisker ends at Q1, not inside the box.
+    { name: 'whisker clamped to Q1', in: [0, 100, 100, 100], want: [75, 75, 100, 100, 100, [0], 4] },
+    { name: 'n = 2', in: [3, 1], want: [1, 1.5, 2, 2.5, 3, [], 2] },
+    { name: 'n = 1: flat', in: [7], want: [7, 7, 7, 7, 7, [], 1] },
+    { name: 'all equal', in: [4, 4, 4, 4], want: [4, 4, 4, 4, 4, [], 4] },
+    { name: 'negative', in: [-1, -3, -5, -7, -9], want: [-9, -7, -5, -3, -1, [], 5] },
+  ]
+  for (const c of cases) {
+    const before = c.in.slice()
+    const b = boxSummary(c.in, c.minMax)
+    assert.ok(b.ok, c.name)
+    assert.deepEqual([b.low, b.q1, b.med, b.q3, b.high, b.out, b.n], c.want, c.name)
+    assert.deepEqual(c.in, before, `${c.name}: samples not modified`)
+  }
+  for (const none of [[], [null, NaN, Infinity, 1e301], null, undefined]) assert.equal(boxSummary(none).ok, false)
+})
+
+test('statsSummary: in order is drawn, out of order is counted, a missing number is no data', () => {
+  assert.deepEqual(statsSummary([2, 4, 5, 7, 9]), { box: { ok: true, low: 2, q1: 4, med: 5, q3: 7, high: 9, out: [], n: 0 }, disorder: false })
+  assert.deepEqual(statsSummary([3, 3, 3, 3, 3]).box.ok, true) // equal fields are in order
+  assert.deepEqual(statsSummary([2, 5, 4, 7, 9]), { box: { ok: false, out: [], n: 0 }, disorder: true })
+  for (const missing of [null, [2, null, 5, 7, 9], [2, 4, 5, 7], [2, 4, NaN, 7, 9], [2, 4, 5, 7, 1e301]]) {
+    assert.deepEqual(statsSummary(missing), { box: { ok: false, out: [], n: 0 }, disorder: false })
+  }
+  const s = { type: 'box', xs: ['a', 'b', 'c'], stats: [[1, 2, 3, 4, 5], [5, 4, 3, 2, 1], null] }
+  stack([s], true) // stack does not apply to boxes
+  assert.deepEqual([s.ys, s.lo, s.hi, s.disorder], [[3, null, null], [1, NaN, NaN], [5, NaN, NaN], 1])
+  // The edges cover the outliers, so the y domain does.
+  const t = { type: 'box', xs: ['a'], samples: [[1, 2, 3, 4, 5, 6, 7, 8, 9, 40]] }
+  boxEdges(t)
+  assert.deepEqual([t.lo, t.hi, t.ys], [[1], [40], [5.5]])
+})
+
+// partColumns joins each table row's part cells series by series, under
+// the colgroups of a two-row head (spec §3.8), as joinedCells does for one.
+function partColumns(table) {
+  const spans = select(table, 'thead th[scope="colgroup"]').map((th) => Number(th.attrs.colspan))
+  const labels = select(table, 'thead th[data-hp-part]').map((th) => th.attrs['data-hp-part'])
+  assert.equal(labels.length, spans.reduce((a, n) => a + n, 0))
+  return select(table, 'tbody > tr').map((tr) => {
+    const cells = select(tr, 'td')
+    let at = 0
+    return spans.map((n) => {
+      const parts = cells.slice(at, at + n).map((td, j) => (select(td, 'span.hp-sr').length ? null : `${labels[at + j]} ${text(td)}`)).filter(Boolean)
+      at += n
+      return parts.length ? parts.join('; ') : '–'
+    })
+  })
+}
+
+// boxPath reads a box's path: the commands, always M V H V Z M V M H M V M
+// H, and their numbers.
+function boxPath(el) {
+  const d = el.attrs.d
+  assert.equal(d.replace(/[-\d.,]+/g, ''), 'MVHVZMVMHMVMH')
+  return d.match(/-?[\d.]+/g).map(Number)
+}
+
+test('box drawer: ids, the path, outliers, parts in tips, titles, a two-row table and the description', () => {
+  const big = [...Array(200).fill(10), ...Array.from({ length: 60 }, (_, k) => 500 + k)] // IQR 0: 60 outliers
+  const chart = {
+    id: 'lat', title: 'Latency', width: 480, height: 240, y: { unit: ' ms' },
+    marks: [
+      { type: 'box', name: 'A', x: { categories: ['eu', 'us', 'ap'] }, samples: [[1, 2, 3, 4, 5, 6, 7, 8, 9, 40], big, [null, NaN]] },
+      { type: 'box', name: 'B', x: { categories: ['eu', 'us', 'ap'] }, samples: [[1, 2, 3, 4, 5, 6, 7, 8, 9, 40], [5], []], minMax: true },
+      { type: 'box', name: 'C', x: { categories: ['eu', 'us', 'ap'] }, stats: [[2, 4, 5, 7, 9], [2, 5, 4, 7, 9], [1, null, 3, 4, 5]] },
+      { type: 'rule', y: 100, label: 'budget' },
+    ],
+  }
+  const f = frame(chart)
+  assert.deepEqual(specProblems(f), [])
+  assert.equal(chooseMode([{ type: 'box' }]), 'band')
+  assert.deepEqual([f.tips.mode, f.root.attrs['data-hp-x']], ['band', 'band'])
+  assert.equal(render({ ...chart, stack: true }).svg, f.svg) // stack is ignored
+  const box = (s, c) => select(f.root, `g.hp-series > path.hp-box#lat-b-${fnv(s)}-${fnv(c)}`)[0]
+  const median = (s, c) => select(f.root, `g.hp-series > path.hp-median#lat-m-${fnv(s)}-${fnv(c)}`)[0]
+  assert.equal(select(f.root, 'path.hp-box').length, 5) // A ap, B ap, C us and C ap are not drawn
+  assert.equal(select(f.root, 'path.hp-median').length, 5)
+  for (const [s, c] of [['A', 'ap'], ['B', 'ap'], ['C', 'us'], ['C', 'ap']]) assert.equal(box(s, c), undefined)
+  // The path: the box from Q3 to Q1, then each whisker and its cap.
+  const px = (v) => Math.round(f.yOf(v) * 100) / 100
+  const [bx0, q3, q1, bx1, , cx, , low, capL, , capR, , , high] = boxPath(box('A', 'eu'))
+  assert.deepEqual([q3, q1, low, high], [7.75, 3.25, 1, 9].map(px))
+  assert.ok(Math.abs(cx - (bx0 + bx1) / 2) < 0.011 && capL < cx && capR > cx)
+  assert.equal(median('A', 'eu').attrs.d, `M${bx0},${px(5.5)}H${bx1}`)
+  // n = 1 is a flat box with zero-length whiskers, the same commands.
+  const flat = boxPath(box('B', 'us'))
+  for (const j of [1, 2, 4, 6, 7, 9, 12, 13, 15]) assert.equal(flat[j], px(5))
+  // Side by side within a band, one box width each.
+  const span = (s) => { const p = boxPath(box(s, 'eu')); return [p[0], p[3]] }
+  const [a, b, c] = ['A', 'B', 'C'].map(span)
+  assert.ok(a[1] < b[0] && b[1] < c[0])
+  assert.ok(Math.abs((a[1] - a[0]) - (c[1] - c[0])) < 0.011)
+  // Outliers: ascending, the first 50 per box with a native title.
+  const outA = select(f.root, `g.hp-series[data-hp-series="A"] > circle.hp-outlier`)
+  assert.equal(outA.length, 61)
+  assert.equal(select(f.root, 'circle.hp-outlier').length, 61) // minMax and stats have none
+  assert.equal(select(f.root, 'circle.hp-outlier > title').length, 51)
+  assert.equal(text(select(outA[0], 'title')[0]), 'A · eu: outlier 40 ms')
+  const us = outA.slice(1).map((o) => Number(o.attrs.cy))
+  assert.ok(us.every((y, j) => !j || y < us[j - 1]))
+  // Values with parts, the unit on every number, 10 outlier values then "…".
+  const values = f.tips.rows.map((r) => r.v.map((e) => e[2]))
+  assert.deepEqual(f.tips.rows.map((r) => r.k), ['eu', 'us', 'ap'])
+  assert.deepEqual(values, [
+    ['Low 1 ms; Q1 3.25 ms; Median 5.5 ms; Q3 7.75 ms; High 9 ms; Outliers 1 (40 ms); n 10',
+      'Low 1 ms; Q1 3.25 ms; Median 5.5 ms; Q3 7.75 ms; High 40 ms; n 10',
+      'Low 2 ms; Q1 4 ms; Median 5 ms; Q3 7 ms; High 9 ms'],
+    [`Low 10 ms; Q1 10 ms; Median 10 ms; Q3 10 ms; High 10 ms; Outliers 60 (${Array.from({ length: 10 }, (_, k) => `${500 + k} ms`).join(', ')}, …); n 260`,
+      'Low 5 ms; Q1 5 ms; Median 5 ms; Q3 5 ms; High 5 ms; n 1', '–'],
+    ['–', '–', '–'],
+  ])
+  assert.equal(text(select(box('A', 'eu'), 'title')[0]), `A · eu: ${values[0][0]}`)
+  assert.equal(select(median('A', 'eu'), 'title').length, 0)
+  // The table: a colgroup per series (7, 6 and 5 parts), whose cells join
+  // back to each value.
+  assert.equal(select(f.table, 'thead > tr').length, 2)
+  assert.deepEqual(select(f.table, 'thead > tr > th[rowspan="2"]').map(text), ['Category'])
+  assert.deepEqual(select(f.table, 'thead th[scope="colgroup"]').map((th) => [text(th), th.attrs.colspan]), [['A', '7'], ['B', '6'], ['C', '5']])
+  assert.deepEqual(partColumns(f.table), values)
+  assert.equal(select(f.table, `tr#lat-r-${fnv('ap')} > td > span.hp-sr`).length, 18)
+  assert.equal(text(select(f.root, 'desc')[0]),
+    `Box plot with 3 series: A, B, C, over 3 categories, from eu to ap. Y axis ${f.y0} to ${f.y1} ms. ` +
+    'Whiskers reach 1.5 interquartile ranges (the extremes for B); 61 outliers. 1 summary is out of order and not shown.')
+  assert.equal(select(f.root, 'line.hp-rule').length, 1) // a rule may join boxes
+})
+
+test('box: one series, no zero forced, stats only, a custom format, the extremes', () => {
+  const one = frame({ id: 'b1', title: 'One', width: 240, height: 160, marks: [{ type: 'box', name: 'A', x: { categories: ['q'] }, samples: [[100, 104, 101, 103, 102]] }] })
+  assert.deepEqual(specProblems(one), [])
+  assert.ok(one.y0 > 0, `y domain ${one.y0} to ${one.y1}: zero is not forced`)
+  assert.equal(select(one.table, 'thead > tr').length, 1) // one series with parts: one head row
+  assert.deepEqual(select(one.table, 'thead th').map(text), ['Category', 'Low', 'Q1', 'Median', 'Q3', 'High', 'Outliers', 'n'])
+  assert.equal(text(select(one.root, 'desc')[0]), `Box plot of A over 1 category, q. Y axis ${one.y0} to ${one.y1}. Whiskers reach 1.5 interquartile ranges; no outliers.`)
+  const st = frame({ id: 'b2', title: 'Stats', width: 240, height: 160, y: { format: (v) => `${v}!` },
+    marks: [{ type: 'box', name: 'S', x: { categories: ['a', 'b'] }, stats: [[-2.5, -1, 0, 1, 2.5], [5, 4, 3, 2, 1]] }] })
+  assert.deepEqual(st.tips.rows.map((r) => r.v[0][2]), ['Low -2.5!; Q1 -1!; Median 0!; Q3 1!; High 2.5!', '–']) // a custom format is used as is
+  assert.equal(text(select(st.root, 'desc')[0]), `Box plot of S over 2 categories, from a to b. Y axis ${st.y0} to ${st.y1}. 1 summary is out of order and not shown.`)
+  // Without a custom format, negatives take the minus sign, as in Go.
+  const neg = frame({ id: 'b3', title: 'Neg', width: 240, height: 160, marks: [{ type: 'box', name: 'N', x: { categories: ['a'] }, samples: [[-1, -3, -5, -7, -9]], minMax: true }] })
+  assert.equal(neg.tips.rows[0].v[0][2], 'Low −9; Q1 −7; Median −5; Q3 −3; High −1; n 5')
+  assert.match(text(select(neg.root, 'desc')[0]), /Whiskers reach the extremes\.$/)
+})
+
+test('box: no data, and no categories', () => {
+  const f = frame({ id: 'b0', title: 'None', width: 240, height: 160,
+    marks: [{ type: 'box', name: 'C', x: { categories: ['a', 'b'] }, samples: [[NaN, null], []] }, { type: 'box', name: 'D', x: { categories: ['a', 'b'] }, stats: [null, [1, null, 2, 3, 4]] }] })
+  assert.deepEqual(specProblems(f), [])
+  assert.equal(select(f.root, 'path.hp-box').length + select(f.root, 'circle.hp-outlier').length, 0)
+  assert.equal(select(f.root, 'text.hp-empty').length, 1)
+  assert.deepEqual(f.tips.rows.map((r) => r.v.map((e) => e[2])), [['–', '–'], ['–', '–']])
+  assert.deepEqual(partColumns(f.table), [['–', '–'], ['–', '–']])
+  assert.equal(text(select(f.root, 'desc')[0]), 'Box plot with 2 series: C, D, over 2 categories, from a to b. No data.') // a missing field is not out of order
+  const empty = frame({ id: 'b-', title: 'Empty', width: 240, height: 160, marks: [{ type: 'box', name: 'E', x: { categories: [] } }] })
+  assert.deepEqual([empty.tips.mode, empty.tips.rows.length, empty.root.attrs['data-hp-x']], ['band', 0, 'band'])
+  assert.equal(text(select(empty.root, 'desc')[0]), 'Box plot of E. No data.')
+})
+
+test('box: structure errors, as in Go', () => {
+  const bad = (marks) => () => render({ id: 'x', title: '', marks })
+  const bx = (over) => ({ type: 'box', name: 'B', x: { categories: ['a', 'b'] }, samples: [[1], [2]], ...over })
+  assert.throws(bad([bx({ samples: undefined })]), /mark 0 \(box\): set one of samples and stats/)
+  assert.throws(bad([bx({ stats: [[1, 2, 3, 4, 5], null] })]), /mark 0 \(box\): set one of samples and stats/)
+  assert.throws(bad([bx({ samples: [[1]] })]), /mark 0 \(box\): samples has 1 values but x has 2/)
+  assert.throws(bad([bx({ samples: undefined, stats: [null, null, null] })]), /mark 0 \(box\): stats has 3 values but x has 2/)
+  assert.throws(bad([bx({ x: { categories: ['a', 'a'] } })]), /\(box\) lists a category twice/)
+  assert.throws(bad([bx({ x: { times: [1, 2] } })]), /\(box\) needs x categories/)
+  assert.throws(bad([bx(), { type: 'line', name: 'l', x: { categories: ['a'] }, y: [1] }]), /mark 1 \(line\) cannot share a chart with mark 0 \(box\): a box shares a chart only with other boxes and rules/)
+  assert.throws(bad([{ type: 'bar', name: 'r', x: { categories: ['a'] }, y: [1] }, bx()]), /mark 1 \(box\) cannot share a chart with mark 0 \(bar\)/)
+  assert.throws(bad([bx(), { type: 'dot', name: 'd', x: { categories: ['a'] }, y: [1] }, bx({ name: 'C' })]), /mark 1 \(dot\) cannot share a chart with mark 0 \(box\)/)
+  assert.throws(bad([{ type: 'waterfall', name: 'w', x: { categories: ['a'] }, y: [1] }, bx()]), /mark 1 \(box\) cannot share a chart with mark 0 \(waterfall\): a waterfall shares a chart only with rules/)
+  assert.throws(bad(Array.from({ length: 9 }, (_, j) => bx({ name: `${j}` }))), /at most 8/)
+  assert.doesNotThrow(bad([{ type: 'rule', y: 1 }, bx(), bx({ name: 'C', stats: [null, null], samples: undefined })]))
+  assert.doesNotThrow(bad([{ type: 'box', name: 'E', x: { categories: [] } }])) // no categories: neither is needed
+})
+
+// ---- Candles -------------------------------------------------------------------
+
+const MIN = 60_000
+const T0 = Date.UTC(2026, 2, 3, 14, 0)
+
+// candle builds a candle mark from [open, high, low, close] rows, one per x value.
+function candle(x, rows, over = {}) {
+  const col = (k) => rows.map((r) => (r ? r[k] : null))
+  return { type: 'candle', name: 'ACME', x, open: col(0), high: col(1), low: col(2), close: col(3), ...over }
+}
+
+// candleGeom reads a candlestick path back: its x centre, body edges and
+// wick ends, checking the fixed commands M V M H V H Z M V on the way.
+function candleGeom(el) {
+  const m = /^M([^,]+),([^V]+)V([^M]+)M([^,]+),([^H]+)H([^V]+)V([^H]+)H([^Z]+)ZM([^,]+),([^V]+)V(.+)$/.exec(el.attrs.d)
+  assert.ok(m, `candle path ${el.attrs.d}`)
+  const [cx, yHigh, top, x0, top2, x1, bot, x0b, cx2, bot2, yLow] = m.slice(1).map(Number)
+  assert.deepEqual([cx2, top2, x0b, bot2], [cx, top, x0, bot])
+  return { cx, yHigh, top, x0, x1, bot, yLow, w: x1 - x0 }
+}
+
+test('candleState and candleEdges: drawn, missing, out of order; low to high, never stacked', () => {
+  const s = {
+    xs: [1, 2, 3, 4, 5, 6, null, 8, 9, 10],
+    open: [10, 11.5, 10.5, null, 10, 10, 10, NaN, 1e301, 5],
+    high: [12, 12.5, 11, 11, 9, 12, 12, 12, 12, 5],
+    low: [9.5, 10, 10, 10, 8, 10.5, 9, 9, 9, 5],
+    ys: [11.5, 10.5, 10.5, 10.5, 9.5, 11, 11, 11, 11, 5],
+  }
+  assert.deepEqual(s.xs.map((x, i) => candleState(s, i)), ['drawn', 'drawn', 'drawn', 'none', 'disorder', 'disorder', 'none', 'none', 'none', 'drawn'])
+  candleEdges(s)
+  assert.deepEqual(s.lo, [9.5, 10, 10, NaN, NaN, NaN, NaN, NaN, NaN, 5])
+  assert.deepEqual(s.hi, [12, 12.5, 11, NaN, NaN, NaN, NaN, NaN, NaN, 5])
+  const t = { type: 'candle', ...structuredClone(s) }
+  stack([t], true) // stack does not apply
+  assert.deepEqual([t.lo, t.hi], [s.lo, s.hi])
+  assert.equal(chooseMode([{ type: 'candle', xKind: 'time' }]), 'x')
+  assert.equal(chooseMode([{ type: 'candle', xKind: 'linear' }, { type: 'line' }]), 'x')
+  assert.equal(chooseMode([{ type: 'line' }, { type: 'candle', xKind: 'band' }]), 'band')
+})
+
+test('candle drawer on time x: ids, the path, hollow and filled, the width, titles, parts and table', () => {
+  // 14:00 up, 14:01 down, 14:02 a doji, 14:03 a missing open, 14:05 out
+  // of order: the smallest gap is one minute.
+  const times = [0, 1, 2, 3, 5].map((m) => T0 + m * MIN)
+  const rows = [[10, 12, 9.5, 11.5], [11.5, 12.5, 10, 10.5], [10.5, 11, 10, 10.5], [null, 11, 10, 10.5], [10, 9, 8, 9.5]]
+  const marks = [candle({ times }, rows)]
+  const before = structuredClone(marks)
+  const f = frame({ id: 'c', title: 'ACME', width: 400, height: 200, marks })
+  assert.deepEqual(marks, before) // nothing is written to the input
+  assert.deepEqual(specProblems(f), [])
+  // The automatic domain: every x value's extent (the out-of-order 14:05
+  // counts), widened by half the smallest gap between drawn candles.
+  assert.equal(f.root.attrs['data-hp-x'], `time ${times[0] - MIN / 2} ${times[4] + MIN / 2}`)
+  assert.ok(f.y0 > 0, `y domain ${f.y0} to ${f.y1}: zero is not forced`)
+  const paths = select(f.root, 'g.hp-series > path.hp-candle')
+  const key = fnv('ACME')
+  // Ids: the key set over every present x value in data order, drawn or not.
+  assert.deepEqual(paths.map((p) => p.attrs.id), ['2026-03-03T14:00:00Z', '2026-03-03T14:01:00Z', '2026-03-03T14:02:00Z'].map((k) => `c-b-${key}-${fnv(k)}`))
+  assert.deepEqual(paths.map((p) => p.attrs.class), ['hp-candle hp-up', 'hp-candle hp-down', 'hp-candle hp-up'])
+  assert.deepEqual(paths.map((p) => p.attrs.fill), ['none', 'currentColor', 'none'])
+  assert.ok(paths.every((p) => p.attrs.stroke === 'currentColor' && p.attrs['stroke-width'] === '1'))
+  const g = paths.map(candleGeom)
+  const gap = f.tips.xs[1] - f.tips.xs[0]
+  for (const [j, c] of g.entries()) {
+    assert.ok(Math.abs(c.cx - f.tips.xs[j]) < 0.01)
+    assert.ok(Math.abs(c.w - Math.min(24, 0.6 * gap)) < 0.02, `body ${c.w} for a ${gap} px gap`)
+    const [o, h, l, cl] = rows[j]
+    assert.deepEqual([c.yHigh, c.yLow, c.top, c.bot].map((v) => Math.round(v * 10) / 10),
+      [h, l, Math.max(o, cl), Math.min(o, cl)].map((v) => Math.round(f.yOf(v) * 10) / 10))
+  }
+  assert.equal(g[2].top, g[2].bot) // a doji: a body of zero height
+  assert.equal(select(f.root, 'path.hp-ohlc').length, 0)
+  const values = ['Open 10; High 12; Low 9.5; Close 11.5; Change +1.5', 'Open 11.5; High 12.5; Low 10; Close 10.5; Change −1', 'Open 10.5; High 11; Low 10; Close 10.5; Change 0']
+  assert.deepEqual(paths.map((p) => text(select(p, 'title')[0])), values.map((v, j) => `ACME · ${f.tips.rows[j].t}: ${v}`))
+  assert.deepEqual([f.tips.mode, f.tips.bw], ['x', 0])
+  assert.deepEqual(f.tips.rows.map((r) => [r.k, r.v]), values.map((v, j) => [`2026-03-03T14:0${j}:00Z`, [[1, 'ACME', v]]]))
+  assert.deepEqual(select(f.table, 'thead th').map(text), ['Time', 'Open', 'High', 'Low', 'Close', 'Change'])
+  assert.deepEqual(joinedCells(f.table), values)
+  assert.equal(text(select(f.root, 'desc')[0]),
+    `Candlestick chart of ACME. X axis time (UTC) from ${f.tips.rows[0].t} to ${f.tips.rows[2].t}. Y axis ${f.y0} to ${f.y1}. 2 candles closed up (hollow) and 1 down (filled). 1 candle is out of order and not shown.`)
+})
+
+test('candle width: at most 24 px, a single candle, OHLC bars below 5 px, overscan included', () => {
+  const up = [10, 12, 9, 11]
+  const down = [11, 12, 9, 10]
+  // Two candles far apart: the 24 px cap.
+  const wide = frame({ id: 'w', title: '', width: 400, height: 160, marks: [candle({ times: [T0, T0 + MIN] }, [up, down])] })
+  assert.deepEqual(select(wide.root, 'path.hp-candle').map((p) => Math.round(candleGeom(p).w * 100) / 100), [24, 24])
+  // One candle: min(24, 0.6 × the plot width).
+  for (const width of [400, 60]) {
+    const one = frame({ id: 'o', title: '', width, height: 160, marks: [candle({ times: [T0] }, [up])] })
+    assert.ok(Math.abs(candleGeom(select(one.root, 'path.hp-candle')[0]).w - Math.min(24, 0.6 * (one.plot.R - one.plot.L))) < 0.02)
+  }
+  // Sixty one-minute candles in 320 px: under 5 px, so every candle is an
+  // OHLC bar, which keeps its direction class.
+  const times = Array.from({ length: 60 }, (_, k) => T0 + k * MIN)
+  const narrow = frame({ id: 'n', title: '', width: 320, height: 160, marks: [candle({ times }, times.map((t, k) => (k % 3 ? up : down)))] })
+  assert.deepEqual(specProblems(narrow), [])
+  const bars = select(narrow.root, 'path.hp-candle')
+  assert.equal(bars.length, 60)
+  assert.ok(bars.every((p) => /^hp-candle hp-ohlc hp-(up|down)$/.test(p.attrs.class) && p.attrs.fill === 'none' && p.attrs['stroke-width'] === '1.5'))
+  assert.equal(select(narrow.root, 'path.hp-ohlc.hp-down').length, 20)
+  const m = /^M([^,]+),([^V]+)V([^M]+)M([^,]+),([^H]+)H([^M]+)M([^,]+),([^H]+)H(.+)$/.exec(bars[0].attrs.d) // M V M H M H
+  assert.ok(m, bars[0].attrs.d)
+  const [cx, yHigh, yLow, xo, yOpen, xo2, cx3, yClose, xc] = m.slice(1).map(Number)
+  assert.deepEqual([xo, xo2, cx3, xc].map((v) => Math.round((v - cx) * 100) / 100), [-3, 0, 0, 3]) // ticks 3 px left at the open, right at the close
+  assert.deepEqual([yHigh, yLow, yOpen, yClose].map((v) => Math.round(v * 10) / 10), down.slice(1, 3).concat([down[0], down[3]]).map((v) => Math.round(narrow.yOf(v) * 10) / 10))
+  assert.match(text(select(narrow.root, 'desc')[0]), / 40 candles closed up and 20 down, drawn as OHLC bars\.$/)
+  // Overscan: a candle before the window is drawn (clipped) with no row,
+  // and its gap still sets the width; the description counts the window.
+  const over = frame({ id: 'v', title: '', width: 400, height: 160, x: { timeDomain: [T0 + 10 * MIN, T0 + 20 * MIN] },
+    marks: [candle({ times: [T0 + 9 * MIN, T0 + 10 * MIN, T0 + 20 * MIN] }, [down, up, up])] })
+  assert.deepEqual(specProblems(over), [])
+  assert.equal(select(over.root, 'path.hp-candle').length, 3)
+  assert.deepEqual(over.tips.rows.map((r) => r.k), ['2026-03-03T14:10:00Z', '2026-03-03T14:20:00Z'])
+  const ow = select(over.root, 'path.hp-candle').map((p) => candleGeom(p).w)
+  assert.ok(Math.abs(ow[0] - 0.6 * (over.plot.R - over.plot.L) / 10) < 0.02, `${ow[0]}`)
+  assert.match(text(select(over.root, 'desc')[0]), / 2 candles closed up \(hollow\) and 0 down \(filled\)\.$/)
+})
+
+test('candles on linear x and on categories: number keys in mode x, mode band', () => {
+  const lin = frame({ id: 'l', title: '', width: 320, height: 160, marks: [candle({ floats: [1, 2, 4] }, [[1, 2, 0.5, 1.5], [2, 3, 1, 1], null])] })
+  assert.deepEqual(specProblems(lin), []) // includes the linear keys mapping through data-hp-x
+  assert.deepEqual([lin.tips.mode, lin.tips.rows.map((r) => r.k)], ['x', ['1', '2']])
+  assert.deepEqual(select(lin.root, 'path.hp-candle').map((p) => p.attrs.id), ['1', '2'].map((k) => `l-b-${fnv('ACME')}-${fnv(k)}`))
+  assert.deepEqual(lin.tips.rows.map((r) => r.v[0][2]), ['Open 1; High 2; Low 0.5; Close 1.5; Change +0.5', 'Open 2; High 3; Low 1; Close 1; Change −1'])
+  const cats = ['Mon', 'Tue', 'Wed']
+  for (const width of [400, 100]) {
+    const band = frame({ id: 'b', title: '', width, height: 160, marks: [candle({ categories: cats }, [[1, 2, 0.5, 1.5], null, [2, 3, 1, 1]])] })
+    assert.deepEqual(specProblems(band), [])
+    assert.deepEqual([band.tips.mode, band.root.attrs['data-hp-x'], select(band.root, 'rect.hp-band-hl').length], ['band', 'band', 1])
+    assert.deepEqual(band.tips.rows.map((r) => [r.k, r.v[0][2]]), [['Mon', 'Open 1; High 2; Low 0.5; Close 1.5; Change +0.5'], ['Tue', '–'], ['Wed', 'Open 2; High 3; Low 1; Close 1; Change −1']])
+    const paths = select(band.root, 'path.hp-candle')
+    assert.deepEqual(paths.map((p) => p.attrs.id), ['Mon', 'Wed'].map((c) => `b-b-${fnv('ACME')}-${fnv(c)}`))
+    assert.deepEqual(paths.map((p) => Math.round(candleGeom(p).cx * 100) / 100), [band.tips.xs[0], band.tips.xs[2]])
+    for (const p of paths) assert.ok(Math.abs(candleGeom(p).w - Math.min(24, band.tips.bw * 0.72 - 2)) < 0.02) // one bar's width, at most 24 px
+    assert.deepEqual(joinedCells(band.table), ['Open 1; High 2; Low 0.5; Close 1.5; Change +0.5', '–', 'Open 2; High 3; Low 1; Close 1; Change −1'])
+    assert.equal(select(band.table, 'td > span.hp-sr').length, 5) // the missing candle's five part cells
+  }
+})
+
+test('a candle with a moving average: a legend, part columns beside a plain column', () => {
+  const times = [0, 1, 2].map((m) => T0 + m * MIN)
+  const f = frame({ id: 'm', title: 'ACME', width: 400, height: 200, marks: [
+    { type: 'line', name: 'MA', x: { times }, y: [10.5, 11, 11.25] },
+    candle({ times }, [[10, 12, 9.5, 11.5], null, [10.5, 11, 10, 10.5]]),
+    { type: 'rule', y: 12.25, label: 'target' },
+  ] })
+  assert.deepEqual(specProblems(f), [])
+  // The legend: the line's swatch, then the candle's encoding in place of
+  // its name, a hollow Up key and a filled Down key in its colour.
+  const items = select(f.root, 'g.hp-legend > g.hp-legend-item')
+  assert.deepEqual(items.map((g) => text(select(g, 'text.hp-legend-label')[0])), ['MA', 'Up', 'Down'])
+  const legendKeys = items.map((g) => select(g, 'rect.hp-key')[0].attrs)
+  assert.deepEqual(legendKeys.map((a) => a.class), ['hp-key hp-s1', 'hp-key hp-s2 hp-up', 'hp-key hp-s2 hp-down'])
+  assert.deepEqual(legendKeys.map((a) => [a.width, a.height, a.rx, a.fill, a.stroke, a['stroke-width']]), [
+    ['10', '10', '2', 'currentColor', undefined, undefined],
+    ['8.5', '8.5', '1.5', 'none', 'currentColor', '1.5'],
+    ['10', '10', '2', 'currentColor', undefined, undefined],
+  ])
+  assert.deepEqual([Number(legendKeys[1].x) - Number(legendKeys[2].x) < 0, legendKeys[1].y], [true, '4.75']) // inset by half the stroke
+  // A lone candle has no legend, as one series never has.
+  const lone = frame({ id: 'n', title: 'ACME', width: 400, height: 200, marks: [candle({ times }, [[10, 12, 9.5, 11.5], null, [10.5, 11, 10, 10.5]])] })
+  assert.equal(select(lone.root, 'g.hp-legend').length, 0)
+  assert.equal(f.tips.mode, 'x')
+  assert.deepEqual(f.tips.rows.map((r) => r.v.map((e) => e[2])), [
+    ['10.5', 'Open 10; High 12; Low 9.5; Close 11.5; Change +1.5'], ['11', '–'], ['11.3', 'Open 10.5; High 11; Low 10; Close 10.5; Change 0'],
+  ])
+  assert.equal(select(f.table, 'thead > tr').length, 1)
+  assert.deepEqual(select(f.table, 'thead th').map(text), ['Time', 'MA', 'Open', 'High', 'Low', 'Close', 'Change'])
+  const labels = select(f.table, 'thead th[data-hp-part]').map((th) => th.attrs['data-hp-part'])
+  select(f.table, 'tbody > tr').forEach((tr, j) => {
+    const [plain, ...partCells] = select(tr, 'td')
+    assert.equal(text(plain), f.tips.rows[j].v[0][2])
+    const parts = partCells.map((td, k) => (select(td, 'span.hp-sr').length ? null : `${labels[k]} ${text(td)}`)).filter(Boolean)
+    assert.equal(parts.length ? parts.join('; ') : '–', f.tips.rows[j].v[1][2])
+  })
+  assert.match(text(select(f.root, 'desc')[0]), /^Candlestick chart of MA, ACME\. X axis time \(UTC\) from .* 2 candles closed up \(hollow\) and 0 down \(filled\)\.$/)
+  assert.equal(select(f.root, 'line.hp-rule').length, 1)
+})
+
+test('candle x edges: an automatic domain widened by half the smallest gap between drawn candles, a fixed one as given', () => {
+  const up = [10, 12, 9, 11]
+  const H = 60 * MIN
+  const DAY = 24 * H
+  const chart = (x, marks, axis) => frame({ id: 'p', title: '', width: 320, height: 160, ...(axis ? { x: axis } : {}), marks })
+  const domain = (f) => f.root.attrs['data-hp-x'].split(' ').slice(1).map(Number)
+  // whole says every body lies inside the plot.
+  const whole = (f) => select(f.root, 'path.hp-candle').every((p) => {
+    const g = candleGeom(p)
+    return g.x0 >= f.plot.L - 0.01 && g.x1 <= f.plot.R + 0.01
+  })
+  const at = (mins, rows = mins.map(() => up)) => candle({ times: mins.map((m) => T0 + m * MIN) }, rows)
+  const cases = [
+    // [name, marks, x axis, want domain in minutes from T0 (or ms when abs), whole bodies]
+    ['even gaps', [at([0, 10, 20])], null, [-5, 25], true],
+    ['irregular, unsorted', [at([20, 0, 5])], null, [-2.5, 22.5], true],
+    ['a gap beside a candle not drawn: its x counts toward the extent, not the gap', [at([0, 10, 20, 21], [up, up, up, null])], null, [-5, 26], true],
+    ['out of order counts as not drawn', [at([0, 1, 10], [up, [10, 9, 9, 11], up])], null, [-5, 15], true],
+    ['a line past the candles: the whole extent is widened', [{ type: 'line', name: 'MA', x: { times: [0, 40].map((m) => T0 + m * MIN) }, y: [10, 11] }, at([10, 20])], null, [-5, 45], true],
+    ['one candle: widened as any single value', [at([0])], null, [-0.5, 0.5], true],
+    ['one drawn candle: no gap, no padding', [at([0, 10], [up, null])], null, [0, 10], false],
+    ['a fixed time domain is used as given', [at([0, 10, 20])], { timeDomain: [T0, T0 + 20 * MIN] }, [0, 20], false],
+  ]
+  for (const [name, marks, axis, want, bodies] of cases) {
+    const f = chart(null, marks, axis)
+    assert.deepEqual(specProblems(f), [], name)
+    assert.deepEqual(domain(f).map((t) => (t - T0) / MIN), want, name)
+    assert.equal(whole(f), bodies, name)
+  }
+  // Exact, never rounded: a 3 ms gap pads by 1.5 ms.
+  assert.deepEqual(domain(chart(null, [candle({ times: [T0, T0 + 3] }, [up, up])])), [T0 - 1.5, T0 + 4.5])
+  // Within years 1 to 9999 UTC.
+  const Y1 = -62_135_596_800_000
+  const END = 253_402_300_800_000 // 10000-01-01T00:00:00Z, the float64 ms of 9999-12-31T23:59:59.999999999Z
+  assert.deepEqual(domain(chart(null, [candle({ times: [Y1 + DAY, Y1 + 5 * DAY] }, [up, up])])), [Y1, Y1 + 7 * DAY])
+  assert.deepEqual(domain(chart(null, [candle({ times: [END - 5 * DAY, END - DAY] }, [up, up])])), [END - 7 * DAY, END])
+
+  // Linear: the nice domain (a line's, at the same x and over the same y
+  // range, so the plot is as wide), extended only where it falls short of
+  // half the smallest gap past the extent.
+  const lineAt = (xs) => ({ type: 'line', name: 'l', x: { floats: [...xs, xs[0]] }, y: [...xs.map(() => 9), 12] })
+  for (const xs of [[0, 1, 10], [1, 2, 3], [0, 10, 20], [-0.4, 0.4, 7], [-1e300, 0, 1e300], [2.5, 7.5]]) {
+    const rows = xs.map(() => up)
+    const nice = domain(chart(null, [lineAt(xs)]))
+    const sorted = [...xs].sort((a, b) => a - b)
+    const pad = Math.min(...sorted.slice(1).map((v, k) => v - sorted[k])) / 2
+    const f = chart(null, [candle({ floats: xs }, rows)])
+    assert.deepEqual(specProblems(f), [], `${xs}`)
+    assert.deepEqual(domain(f), [Math.min(nice[0], sorted[0] - pad), Math.max(nice[1], sorted.at(-1) + pad)], `${xs}`)
+    assert.ok(whole(f), `${xs}`)
+  }
+  // A fixed linear domain is used as given; one candle is widened as any value.
+  assert.deepEqual(domain(chart(null, [candle({ floats: [0, 1, 2] }, [up, up, up])], { domain: [0, 2] })), [0, 2])
+  assert.deepEqual(domain(chart(null, [candle({ floats: [5] }, [up])])), domain(chart(null, [lineAt([5])])))
+  // Categories are unaffected.
+  const band = chart(null, [candle({ categories: ['a', 'b'] }, [up, up])])
+  assert.equal(band.root.attrs['data-hp-x'], 'band')
+  assert.ok(whole(band))
+})
+
+test('candle values: cents, negatives, a unit, a custom format, a change beyond 1e300 or too small to show', () => {
+  const value = (row, y = {}) => frame({ id: 'v', title: '', width: 320, height: 160, y, marks: [candle({ times: [T0] }, [row])] }).tips.rows[0].v[0][2]
+  assert.equal(value([10.1, 10.5, 10, 10.25]), 'Open 10.1; High 10.5; Low 10; Close 10.25; Change +0.15')
+  assert.equal(value([-2, -1, -3, -1.5]), 'Open −2; High −1; Low −3; Close −1.5; Change +0.5')
+  assert.equal(value([10, 12, 9, 11], { unit: ' USD' }), 'Open 10 USD; High 12 USD; Low 9 USD; Close 11 USD; Change +1 USD')
+  assert.equal(value([10, 12, 9, 9.5], { format: (v) => `$${v}` }), 'Open $10; High $12; Low $9; Close $9.5; Change $-0.5') // a custom format is used as is
+  assert.equal(value([10, 12, 9, 11], { format: (v) => `$${v}` }).split('; ').at(-1), 'Change +$1')
+  assert.equal(value([-1e300, 1e300, -1e300, 1e300]), 'Open −1e+300; High 1e+300; Low −1e+300; Close 1e+300') // the change is missing
+  assert.equal(value([1, 2, 0, 1 + 1e-10], { unit: ' USD' }).split('; ').at(-1), 'Change 0 USD')
+  assert.equal(value([5, 5, 5, 5]), 'Open 5; High 5; Low 5; Close 5; Change 0') // flat: drawn
+})
+
+test('candle: no data, and no x values', () => {
+  const f = frame({ id: 'e', title: '', width: 320, height: 160, marks: [candle({ times: [T0, T0 + MIN] }, [null, [10, 9, 8, 9.5]])] })
+  assert.deepEqual(specProblems(f), [])
+  assert.equal(select(f.root, 'path.hp-candle').length, 0)
+  assert.equal(select(f.root, 'text.hp-empty').length, 1)
+  assert.equal(f.tips.rows.length, 0)
+  assert.match(text(select(f.root, 'desc')[0]), /^Candlestick chart of ACME\. .* 1 candle is out of order and not shown\.$/)
+  const empty = frame({ id: 'e0', title: '', width: 320, height: 160, marks: [{ type: 'candle', name: 'E', x: { times: [] } }] })
+  assert.deepEqual([empty.tips.mode, empty.tips.rows.length, select(empty.root, 'text.hp-empty').length], ['x', 0, 1])
+  // A time no row key can write is a missing x value, not an error.
+  const far = frame({ id: 'e1', title: '', width: 320, height: 160, marks: [candle({ times: [T0, 1e300] }, [[1, 2, 0, 1], [1, 2, 0, 1]])] })
+  assert.equal(select(far.root, 'path.hp-candle').length, 1)
+})
+
+test('candle: structure errors, as in Go', () => {
+  const bad = (marks) => () => render({ id: 'x', title: '', marks })
+  const times = [T0, T0 + MIN]
+  const cd = (over) => candle({ times }, [[1, 2, 0, 1], [1, 2, 0, 1]], over)
+  assert.throws(bad([cd({ open: [1] })]), /mark 0 \(candle\): open has 1 values but x has 2/)
+  assert.throws(bad([cd({ low: [1, 2, 3] })]), /mark 0 \(candle\): low has 3 values but x has 2/)
+  assert.throws(bad([cd({ close: undefined })]), /mark 0 \(candle\): close has 0 values but x has 2/)
+  assert.throws(bad([cd({ x: { times: [T0, T0] } })]), /mark 0 \(candle\): x value 2026-03-03T14:00:00Z appears more than once/)
+  assert.throws(bad([cd({ x: { floats: [0, -0] } })]), /mark 0 \(candle\): x value 0 appears more than once/)
+  assert.throws(bad([cd({ x: { categories: ['a', 'a'] } })]), /mark 0 \(candle\) lists a category twice/)
+  assert.doesNotThrow(bad([cd({ x: { times: [null, NaN] } })])) // missing x values do not repeat
+  assert.throws(bad([cd(), cd({ name: 'B' })]), /mark 1 \(candle\): a chart holds at most one candle/)
+  assert.throws(bad([cd(), { type: 'dot', name: 'd', x: { times }, y: [1, 2] }]), /mark 1 \(dot\) cannot share a chart with mark 0 \(candle\): a candle shares a chart only with lines and rules/)
+  assert.throws(bad([{ type: 'area', name: 'a', x: { times }, y: [1, 2] }, cd()]), /mark 1 \(candle\) cannot share a chart with mark 0 \(area\)/)
+  assert.throws(bad([{ type: 'bar', name: 'b', x: { categories: ['a', 'b'] }, y: [1, 2] }, cd({ x: { categories: ['a', 'b'] } })]), /mark 1 \(candle\) cannot share a chart with mark 0 \(bar\)/)
+  assert.throws(bad([cd(), { type: 'line', name: 'l', x: { floats: [1] }, y: [1] }]), /mark 1 has linear x values but mark 0 has time/)
+  // A candle on categories sets the chart's x kind even with none, as a bar does.
+  assert.throws(bad([{ type: 'candle', name: 'c', x: { categories: [] } }, { type: 'line', name: 'l', x: { times }, y: [1, 2] }]), /mark 1 has time x values but mark 0 has band/)
+  assert.throws(bad([{ type: 'candle', x: { times: [] }, open: [1] }]), /mark 0 \(candle\): open has 1 values but x has 0/)
+  assert.doesNotThrow(bad([{ type: 'rule', y: 1 }, { type: 'line', name: 'l', x: { times }, y: [1, 2] }, cd()]))
+  // Frozen input renders: nothing is written to it.
+  const frozen = cd()
+  for (const k of ['open', 'high', 'low', 'close']) Object.freeze(frozen[k])
+  Object.freeze(frozen.x.times)
+  assert.doesNotThrow(bad([Object.freeze(frozen)]))
 })
