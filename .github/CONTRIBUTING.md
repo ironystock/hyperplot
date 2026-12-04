@@ -42,13 +42,26 @@ You need:
   and the conformance checker (`make py`, `make conformance`). Make calls
   `python3`; where the interpreter is `python` (often on Windows), run
   `make test PYTHON=python`.
-- **Tools** used by `make lint` and the git hooks:
+- **Python 3.10 on Linux** for `make check`, which also runs the Python
+  tests on the oldest Python CI tests (`make py-oldest`), because Python
+  versions and C libraries differ (before this target, `strftime('%Y')`
+  wrote year 1 as `1` only on CI's Linux 3.10). Make calls `python3.10`;
+  on Windows, WSL's Ubuntu 22.04 has it. Put per-machine settings in a
+  `local.mk` at the root (ignored by git), which the Makefile includes:
+
+  ```make
+  PYTHON = python
+  PYTHON_OLDEST = env wsl -d Ubuntu env PYTHONDONTWRITEBYTECODE=1 python3.10
+  ```
+
+  (The leading `env` lets a 32-bit `make` find `wsl.exe`.)
+- **Linters:** none to install. `make lint` builds gofumpt, staticcheck
+  and golangci-lint with `go run` at the versions CI pins (cached after
+  the first run; `go test ./docs` checks the Makefile and the workflow
+  agree). Optional git hooks:
 
   ```sh
-  go install mvdan.cc/gofumpt@latest
-  go install honnef.co/go/tools/cmd/staticcheck@2026.2.2   # the version CI pins
-  # golangci-lint v2: see https://golangci-lint.run/docs/welcome/install/
-  go install github.com/evilmartians/lefthook@latest   # optional git hooks
+  go install github.com/evilmartians/lefthook@latest
   ```
 
 Then clone and check that everything passes:
@@ -76,19 +89,20 @@ directly; each target is a one-line wrapper).
 | `make test` | `go test ./...`, then `client`, `py`, `nodeex` and `conformance` |
 | `make client` | The client tests: `node --test`, run inside `client/` |
 | `make py` | The Python example's and the checker's tests (`unittest`) |
+| `make py-oldest` | The same tests on `PYTHON_OLDEST` (Python 3.10, which it checks), the oldest version CI tests |
 | `make nodeex` | The Node example's tests: `node --test`, run inside `examples/node/` |
 | `make conformance` | `spec/hpcheck` on the Python and Node fixture output, on the gallery's and variants' static exports, and on the dashboard, variants, Python and Node servers (each started on a free port and stopped) |
 | `make browser` | The real-browser tests in `client/browser/`, including one that opens every example (needs Chrome, Python and `npm ci` in `client/`) |
 | `make race` | `go test -race ./...` |
 | `make hygiene` | LF line endings only, zero dependencies, `go mod tidy -diff` |
-| `make lint` | `hygiene`, gofumpt check, `go vet`, `staticcheck`, `golangci-lint run` |
+| `make lint` | `hygiene`, gofumpt check, `go vet`, `staticcheck`, `golangci-lint run`, the linters at CI's versions |
 | `make fmt` | `gofumpt -w .` |
 | `make fuzz` | Runs every `Fuzz*` target for `FUZZTIME` (default 30s each) |
 | `make golden` | Regenerates golden SVG files in `plot/testdata/` and the examples' `preview/` SVGs |
 | `make bench` | Benchmarks with `-benchmem` |
 | `make cover` | Coverage profile plus `cover.html` |
 | `make demo` | Runs the live dashboard example on http://localhost:8080 |
-| `make check` | `lint`, `race` (failing if tests touch `plot/testdata/`), one run of every benchmark, `client`, `py`, `nodeex`, `conformance` and the browser tests (needs Chrome and `npm ci` in `client/`): the CI checks on one OS and one Go version, minus fuzzing |
+| `make check` | `lint`, `race` (failing if tests touch `plot/testdata/`), one run of every benchmark, `client`, `py`, `py-oldest`, `nodeex`, `conformance` and the browser tests (needs Chrome and `npm ci` in `client/`): the CI checks on one OS and one Go version, minus fuzzing |
 
 `make check` can't reproduce CI's matrix (Linux, Windows and macOS, with Go
 1.24.x and stable). If you use language or library features, build with Go

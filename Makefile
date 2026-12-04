@@ -2,16 +2,34 @@
 # go/node command, so you can always run the command directly instead.
 # Requires a POSIX shell (Git Bash works on Windows).
 
+# Per-machine settings, such as PYTHON and PYTHON_OLDEST below, go in an
+# optional local.mk (ignored by git), so plain `make check` works.
+-include local.mk
+
 GO        ?= go
 # The Python example needs only the standard library (Python 3.10+). On
 # Windows, where the interpreter is often just `python`: make PYTHON=python
 PYTHON    ?= python3
+# The oldest Python CI tests, on Linux. `make check` runs the Python
+# suites with it as well, because what differs between Python versions,
+# and between glibc and other C libraries (strftime, for one), only shows
+# there. On Windows, WSL's Python works (the leading env lets a 32-bit
+# make find wsl.exe):
+#   PYTHON_OLDEST = env wsl -d Ubuntu env PYTHONDONTWRITEBYTECODE=1 python3.10
+PYTHON_OLDEST ?= python3.10
 PKGS      ?= ./...
 FUZZTIME  ?= 30s
 BENCHTIME ?= 1s
 COVERFILE ?= coverage.out
-# Keep in step with STATICCHECK_VERSION in .github/workflows/ci.yml.
-STATICCHECK_VERSION := 2026.2.2
+# The linters at the versions CI runs, built by go run (cached after the
+# first run). Keep in step with the env block of
+# .github/workflows/ci.yml; docs/wiring_test.go checks they agree.
+STATICCHECK_VERSION   := 2026.2.2
+GOLANGCI_LINT_VERSION := v2.15.0
+GOFUMPT_VERSION       := v0.12.0
+GOFUMPT       ?= $(GO) run mvdan.cc/gofumpt@$(GOFUMPT_VERSION)
+STATICCHECK   ?= $(GO) run honnef.co/go/tools/cmd/staticcheck@$(STATICCHECK_VERSION)
+GOLANGCI_LINT ?= $(GO) run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 
 .DEFAULT_GOAL := help
 
@@ -36,6 +54,12 @@ test: ## Run Go, client, Python, Node and checker tests, then the conformance ch
 py: ## Run the Python tests (unittest in examples/python and spec/hpcheck).
 	$(PYTHON) -m unittest discover examples/python
 	$(PYTHON) -m unittest discover spec/hpcheck
+
+.PHONY: py-oldest
+py-oldest: ## Run the Python tests on the oldest Python CI tests (PYTHON_OLDEST, 3.10).
+	$(PYTHON_OLDEST) -c "import sys; v = sys.version_info[:2]; assert v == (3, 10), 'PYTHON_OLDEST is %d.%d, not 3.10' % v"
+	$(PYTHON_OLDEST) -m unittest discover examples/python
+	$(PYTHON_OLDEST) -m unittest discover spec/hpcheck
 
 # Like the client, node --test must run inside the directory.
 .PHONY: nodeex
@@ -129,20 +153,18 @@ hygiene: ## Check LF line endings, zero dependencies and a tidy go.mod.
 
 .PHONY: lint
 lint: hygiene ## Run hygiene, check formatting, then go vet, staticcheck and golangci-lint.
-	@unformatted="$$(gofumpt -l .)"; \
+	@unformatted="$$($(GOFUMPT) -l .)"; \
 	if [ -n "$$unformatted" ]; then \
 		echo "gofumpt: these files need formatting (run 'make fmt'):"; \
 		echo "$$unformatted"; exit 1; \
 	fi
 	$(GO) vet $(PKGS)
-	@staticcheck -version | grep -qF "$(STATICCHECK_VERSION)" || \
-		echo "warning: CI runs staticcheck $(STATICCHECK_VERSION); install it with: go install honnef.co/go/tools/cmd/staticcheck@$(STATICCHECK_VERSION)"
-	staticcheck $(PKGS)
-	golangci-lint run
+	$(STATICCHECK) $(PKGS)
+	$(GOLANGCI_LINT) run
 
 .PHONY: fmt
 fmt: ## Format all Go files with gofumpt.
-	gofumpt -w .
+	$(GOFUMPT) -w .
 
 .PHONY: fuzz
 fuzz: ## Run every fuzz target for FUZZTIME each (default 30s).
@@ -181,11 +203,13 @@ demo: ## Run the live dashboard example on http://localhost:8080.
 	$(GO) run ./examples/dashboard
 
 # check mirrors the CI jobs on one machine and one Go version, including
-# the real-browser tests (so it needs Chrome and `npm ci` in client/). CI
-# also runs the tests on Linux, Windows and macOS with Go 1.24.x and
-# stable, the client and Node example tests on two Node versions, the
-# Python example and checker tests on two Python versions, and a fuzz
-# smoke test (make fuzz).
+# the real-browser tests (so it needs Chrome and `npm ci` in client/), the
+# linters at CI's versions, and the Python suites on both the local Python
+# and the oldest one CI tests (PYTHON_OLDEST). CI also runs the tests on
+# Linux, Windows and macOS with Go 1.24.x and stable, the client and Node
+# example tests on two Node versions, and a fuzz smoke test (make fuzz).
+# go vet's stdversion check flags standard library use newer than go.mod's
+# Go 1.24.
 .PHONY: check
 check: lint ## Run the CI checks locally, except the fuzz smoke test and the OS/Go matrix.
 	@before="$$(git status --porcelain --untracked-files=all -- plot/testdata)"; \
@@ -199,6 +223,7 @@ check: lint ## Run the CI checks locally, except the fuzz smoke test and the OS/
 	$(MAKE) --no-print-directory client
 	$(MAKE) --no-print-directory size
 	$(MAKE) --no-print-directory py
+	$(MAKE) --no-print-directory py-oldest
 	$(MAKE) --no-print-directory nodeex
 	$(MAKE) --no-print-directory conformance
 	$(MAKE) --no-print-directory browser
