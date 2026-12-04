@@ -38,7 +38,8 @@ def time_value(t: datetime) -> str:
     if t.utcoffset() is None:
         raise ValueError('naive datetime: attach its time zone first')
     t = t.astimezone(timezone.utc)
-    s = t.strftime('%Y-%m-%dT%H:%M:%S')
+    # Not strftime('%Y'), which writes year 1 as '1' on some platforms.
+    s = '%04d-%02d-%02dT%02d:%02d:%02d' % (t.year, t.month, t.day, t.hour, t.minute, t.second)
     if t.microsecond:
         s += ('.%06d' % t.microsecond).rstrip('0')
     return s + 'Z'

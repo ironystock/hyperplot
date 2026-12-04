@@ -48,6 +48,9 @@ class AppendixB(unittest.TestCase):
     def test_time_value(self):
         self.assertEqual(time_value(parse_time_value('2026-03-03T15:05:00+01:00')), '2026-03-03T14:05:00Z')
         self.assertEqual(time_value(parse_time_value('2026-03-03T14:05:00.250Z')), '2026-03-03T14:05:00.25Z')
+        # Four-digit years on every platform (glibc's %Y writes year 1 as '1').
+        self.assertEqual(time_value(parse_time_value('0001-01-01T00:00:00Z')), '0001-01-01T00:00:00Z')
+        self.assertEqual(time_value(parse_time_value('0999-12-31T23:59:59.5Z')), '0999-12-31T23:59:59.5Z')
 
     def test_escaping_drops_what_xml_cannot_carry(self):
         s = 'a<b>&"' + chr(1) + chr(0xD800) + '\t\n\r'
