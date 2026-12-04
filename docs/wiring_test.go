@@ -572,3 +572,40 @@ func readRepoFile(t *testing.T, path string) string {
 	}
 	return string(src)
 }
+
+// TestLocalToolsMatchCI checks that `make lint` and `make check` run what
+// CI runs: the linters at the versions of ci.yml's env block, and the
+// Python suites on the oldest Python of the python job's matrix
+// (PYTHON_OLDEST). Linter versions disagree on findings, and Python
+// versions on library behavior (strftime's years before 1000 on glibc),
+// so a mismatch passes locally and fails a full CI run.
+func TestLocalToolsMatchCI(t *testing.T) {
+	mk := parseMakefile(readRepoFile(t, makefilePath))
+	ci := readRepoFile(t, ciPath)
+	for _, name := range []string{"STATICCHECK_VERSION", "GOLANGCI_LINT_VERSION", "GOFUMPT_VERSION"} {
+		m := regexp.MustCompile(`(?m)^\s+` + name + `:\s*"?([^"\s]+)"?\s*$`).FindStringSubmatch(ci)
+		if m == nil {
+			t.Errorf("%s: no %s in the env block", ciPath, name)
+			continue
+		}
+		if got := mk.vars[name]; got != m[1] {
+			t.Errorf("%s: %s is %q, %s has %q", makefilePath, name, got, ciPath, m[1])
+		}
+	}
+	m := regexp.MustCompile(`(?m)^\s+python:\s*\["([0-9.]+)"`).FindStringSubmatch(ci)
+	if m == nil {
+		t.Fatalf("%s: no python matrix", ciPath)
+	}
+	if want := "python" + m[1]; mk.vars["PYTHON_OLDEST"] != want {
+		t.Errorf("%s: PYTHON_OLDEST is %q; the oldest Python in %s is %s, so want %q",
+			makefilePath, mk.vars["PYTHON_OLDEST"], ciPath, m[1], want)
+	}
+	if !slices.ContainsFunc(mk.commands("check"), func(c string) bool {
+		return strings.Contains(c, mk.vars["PYTHON_OLDEST"]+" -m unittest discover examples/python")
+	}) {
+		t.Errorf("%s: make check does not run the Python suites on PYTHON_OLDEST", makefilePath)
+	}
+	if !strings.Contains(readRepoFile(t, makefilePath), `assert v == (`+strings.ReplaceAll(m[1], ".", ", ")+`)`) {
+		t.Errorf("%s: py-oldest does not check that PYTHON_OLDEST is %s", makefilePath, m[1])
+	}
+}

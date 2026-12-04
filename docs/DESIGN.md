@@ -2135,6 +2135,11 @@ Python.
   (spec Appendix B, `spec/conformance/`, `client/`), so `make test`,
   `make check` and CI run both, and the checker's own tests
   (`python3 -m unittest discover spec/hpcheck`, also in `make py`).
+  `make check` also runs both Python suites on Python 3.10 on Linux
+  (`make py-oldest`, `PYTHON_OLDEST`), the oldest version of CI's
+  matrix, and `make lint` runs the linters at CI's pinned versions;
+  `TestLocalToolsMatchCI` (`docs/wiring_test.go`) keeps the Makefile and
+  the workflow in step.
   `make conformance` (in `make test`, `make check` and a CI job) runs the
   checker on what those tests never read: the files the Python and Node
   fixture renderers write (`hpcheck fixtures --out DIR --require

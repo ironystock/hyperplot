@@ -67,12 +67,13 @@ make test     # go test ./..., then make client, make py, make nodeex and make c
 make client   # cd client && node --test  (from the root, node --test finds nothing)
 make size     # cd client && npm run size  (byte budgets in DESIGN.md; needs npm ci in client/)
 make py       # python3 -m unittest discover examples/python, then spec/hpcheck  (on Windows: make py PYTHON=python)
+make py-oldest  # the same on PYTHON_OLDEST, Python 3.10 on Linux as in CI (here: WSL, set in local.mk)
 make nodeex   # cd examples/node && node --test
 make conformance  # hpcheck on the Python and Node fixture output, the gallery and variants exports, and the dashboard, variants, Python and Node servers
 make race     # go test -race ./...
-make lint     # hygiene, then gofumpt -l, go vet, staticcheck, golangci-lint run
+make lint     # hygiene, then gofumpt -l, go vet, staticcheck, golangci-lint run (CI's pinned versions, via go run)
 make hygiene  # LF line endings, zero dependencies, go mod tidy -diff
-make check    # what CI runs, on one machine: lint, race tests, goldens unchanged, benchmarks once, client, size, py, nodeex, conformance, browser (needs Chrome and npm ci in client/)
+make check    # what CI runs, on one machine: lint, race tests, goldens unchanged, benchmarks once, client, size, py, py-oldest, nodeex, conformance, browser (needs Chrome and npm ci in client/)
 make fmt      # gofumpt -w .
 make golden   # go test ./plot -run Golden -update, then -run Preview -update on the examples with preview/  (then review the diff)
 make fuzz     # every Fuzz* target, FUZZTIME=30s each
