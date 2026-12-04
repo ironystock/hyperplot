@@ -201,6 +201,15 @@ class SpecTest(unittest.TestCase):
                           '<linearGradient id="lt-g" gradientUnits="userSpaceOnUse"/><g class="hp-hover"')
         self.assertEqual(hpcheck.check_spec(ok, TABLE), [])
 
+    def test_author_classes(self):
+        """§3.3: a series group may carry author classes after hp-series and
+        hp-s{N}; a second hp-sN among them is a second slot."""
+        ok = self.mutated(CHART, 'class="hp-series hp-s1"', 'class="hp-series hp-s1 team-tor rival"')
+        self.assertEqual(hpcheck.check_spec(ok, TABLE), [])
+        bad = self.mutated(CHART, 'class="hp-series hp-s1"', 'class="hp-series hp-s1 team-tor hp-s3"')
+        v = hpcheck.check_spec(bad, TABLE)
+        self.assertTrue(any(m.startswith('§3.3') and 'has 2 hp-sN classes' in m for m in v), v)
+
     def test_raw_metadata_text(self):
         """§3.5: the metadata's raw text needs no XML escaping."""
         bad = self.mutated(CHART, '"k":"2026-03-03T14:10:00Z"', '"k":"2026-03-03T14:10:00Z","x":"&amp;"')

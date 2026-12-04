@@ -1,7 +1,7 @@
 """Tests of render.py against the conformance fixtures in
 spec/conformance/, and of its pipeline stages on charts no fixture has
 (areas, rules, stacking, mixed marks, every x kind, waterfall, box and
-candle edge cases), and the box summary (R-7 quartiles, Tukey's fences) on
+candle edge cases, author classes), and the box summary (R-7 quartiles, Tukey's fences) on
 a hand-checked table.
 This is not the
 checker (spec/hpcheck runs every assertion of every checks.json); it
@@ -35,7 +35,7 @@ import hpcheck  # noqa: E402  (the language-neutral checker, standard library on
 SVG = '{http://www.w3.org/2000/svg}'
 NUMBER = r'-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?'  # spec §1.1
 SUPPORTED = ['line-time', 'bars-band', 'empty', 'escaping', 'collisions', 'scatter-xy', 'waterfall-band', 'box-band',
-             'candle-time']
+             'candle-time', 'series-class']
 T0 = parse_time_value('2026-03-03T14:00:00Z')
 
 
@@ -107,6 +107,8 @@ class Fixtures(unittest.TestCase):
                         self.assertLessEqual(set(a.get('classes', [])), set(tree.get('class').split()))
                     if 'tips' in a:
                         self.check_tips(tips(tree), a['tips'])
+                    if a['sel'] != 'svg' and 'classes' in a and a.get('in', 'chart') == 'chart':
+                        self.assertEqual(hpcheck.check_assert(a, hpcheck.parse_xml(svg.encode())), [])
                     if '#' in a['sel'] and a.get('count', 1):
                         want = re.search(r'#([\w:.-]+)', a['sel']).group(1)
                         self.assertIn(want, [el.get('id') for el in tree.iter()])
@@ -135,7 +137,8 @@ class Fixtures(unittest.TestCase):
     def test_table_matches_the_payload(self):
         """One row per payload row, in order, with the row's key as its id
         (spec §3.8, §4.1), and the en dash written for screen readers."""
-        for name in ('line-time', 'bars-band', 'escaping', 'collisions', 'waterfall-band', 'box-band', 'candle-time'):
+        for name in ('line-time', 'bars-band', 'escaping', 'collisions', 'waterfall-band', 'box-band', 'candle-time',
+                     'series-class'):
             with self.subTest(fixture=name):
                 _, _, root, table = self.render(name)
                 rows = tips(root)['rows']
@@ -331,6 +334,10 @@ def corpus() -> dict[str, Chart]:
         'wf-huge': Chart('wh', 'Huge', [Mark('waterfall', 'h', ['a', 'b', 'c'], [1e300, 1e300, -1])]),
         'wf-missing': Chart('wm', 'Missing', [Mark('waterfall', 'none', ['a', 'b'], [None, None], totals=[True, True])]),
         'wf-empty': Chart('we', 'No steps', [Mark('waterfall', None, [], [])]),
+        # Author classes on lines, areas and labelled dots, one normalised.
+        'classed': Chart('cl', 'Classed', [Mark('line', 'a', t, [1, 2, 3, 4, 5], css='team-a'),
+                                           Mark('area', 'b', t, [2, 1, None, 3, 2], css=' x  Y_2 '),
+                                           Mark('dot', 'c', t[:2], [3, 4], labels=['p', ''], css='dot-c')]),
         # Boxes: Tukey's rule with a unit, outliers on both sides and a rule;
         # whiskers to the extremes beside Tukey's; summaries with a missing
         # one, one out of order and one flat; one sample, an empty sample
@@ -1464,6 +1471,119 @@ class Candle(unittest.TestCase):
         self.assertEqual([(m.kind, m.open, m.close) for m in c.marks], [('candle', [1, None], [2, 2])])
         rows = tips(ET.fromstring(render(c)[0]))['rows']
         self.assertEqual([r['v'][0][2] for r in rows], ['Open 1; High 3; Low 0; Close 2; Change +1', chr(0x2013)])
+
+
+class SeriesClass(unittest.TestCase):
+    """A mark's author classes (css, Go's Class; spec §3.3): after the
+    hp-* classes on its series group, legend keys and end dot, nowhere
+    else, normalised, and checked as Go checks them."""
+
+    @staticmethod
+    def classes(root: ET.Element, hp: str) -> list[str]:
+        """The class attributes of the elements whose classes include hp,
+        in document order."""
+        return [el.get('class') for el in root.iter() if hp in el.get('class', '').split()]
+
+    def test_sites(self):
+        c = corpus()['classed']
+        root = ET.fromstring(render(c)[0])
+        self.assertEqual(self.classes(root, 'hp-series'), ['hp-series hp-s1 team-a', 'hp-series hp-s2 x Y_2',
+                                                           'hp-series hp-s3 dot-c'])
+        self.assertEqual(self.classes(root, 'hp-key'), ['hp-key hp-s1 team-a', 'hp-key hp-s2 x Y_2',
+                                                        'hp-key hp-s3 dot-c'])
+        self.assertEqual(self.classes(root, 'hp-end'), ['hp-end hp-s1 team-a', 'hp-end hp-s2 x Y_2'])
+        self.assertEqual(self.classes(root, 'hp-label'), ['hp-label hp-dot-label'])  # labels stay muted
+        for hp in ('hp-line', 'hp-area', 'hp-dot'):  # the marks inside the group inherit
+            self.assertTrue(all(cls == hp for cls in self.classes(root, hp)), hp)
+
+    def test_only_the_classes_change(self):
+        """The same bytes once the classes are taken out: ids (the series
+        key ignores the class), tips and table do not change."""
+        c = corpus()['classed']
+        plain = Chart(c.id, c.title, [Mark(m.kind, m.name, m.xs, m.ys, labels=m.labels) for m in c.marks])
+        svg, table = render(c)
+        want, want_table = render(plain)
+        self.assertEqual(table, want_table)
+        for cls in (' team-a', ' x Y_2', ' dot-c'):
+            svg = svg.replace(cls + '"', '"')
+        self.assertEqual(svg, want)
+
+    def test_empty_and_normalised(self):
+        t = [T0 + timedelta(minutes=n) for n in range(3)]
+
+        def chart(*css: str) -> Chart:
+            return Chart('e', 'x', [Mark('line', 'a', t, [1, 2, 3], css=css[0]), Mark('line', 'b', t, [3, 2, 1], css=css[1])])
+
+        plain = render(Chart('e', 'x', [Mark('line', 'a', t, [1, 2, 3]), Mark('line', 'b', t, [3, 2, 1])]))
+        for blank in ('', ' ', '   '):
+            with self.subTest(css=blank):
+                self.assertEqual(render(chart(blank, blank)), plain)
+        self.assertEqual(render(chart('  a   b ', 'c ')), render(chart('a b', 'c')))
+        self.assertIn('class="hp-series hp-s1 a b"', render(chart('  a   b ', ''))[0])
+
+    def test_bars_boxes_candles_waterfalls(self):
+        """Every kind: a candle's Up and Down keys both, after hp-up and
+        hp-down. A waterfall is its chart's only series, so it has no
+        legend (and no Total key to leave unclassed) here."""
+        cats = ['a', 'b']
+        bars = ET.fromstring(render(Chart('b', 'x', [Mark('bar', 'p', cats, [1, 2], css='q'),
+                                                     Mark('bar', 'r', cats, [2, 1])]))[0])
+        self.assertEqual(self.classes(bars, 'hp-key'), ['hp-key hp-s1 q', 'hp-key hp-s2'])
+        self.assertEqual(self.classes(bars, 'hp-series'), ['hp-series hp-s1 q', 'hp-series hp-s2'])
+        self.assertTrue(all(cls == 'hp-bar' for cls in self.classes(bars, 'hp-bar')))
+        boxes = ET.fromstring(render(Chart('x', 'x', [Mark('box', 'p', cats, samples=[[1, 2, 3], [2, 3]], css='bx'),
+                                                      Mark('box', 'r', cats, stats=[(1, 2, 3, 4, 5), None],
+                                                           css='by bz')]))[0])
+        self.assertEqual(self.classes(boxes, 'hp-key'), ['hp-key hp-s1 bx', 'hp-key hp-s2 by bz'])
+        t = [T0 + timedelta(minutes=n) for n in range(3)]
+        k = candle('k', t, [1, 2, 3], [2, 3, 4], [0, 1, 2], [1.5, 1.5, 3.5])
+        k.css = 'stock'
+        root = ET.fromstring(render(Chart('k', 'x', [k, Mark('line', 'MA', t, [1, 2, 3], css='avg')]))[0])
+        self.assertEqual(self.classes(root, 'hp-key'), ['hp-key hp-s1 hp-up stock', 'hp-key hp-s1 hp-down stock',
+                                                        'hp-key hp-s2 avg'])
+        self.assertEqual(self.classes(root, 'hp-series'), ['hp-series hp-s1 stock', 'hp-series hp-s2 avg'])
+        self.assertEqual(self.classes(root, 'hp-end'), ['hp-end hp-s2 avg'])
+        self.assertTrue(all(c.get('class').split()[-1] in ('hp-up', 'hp-down', 'hp-ohlc') for c in candles(root)))
+        wf = ET.fromstring(render(Chart('w', 'x', [Mark('waterfall', 'w', ['a', 'b', 'c'], [3, -1, None],
+                                                        totals=[False, False, True], css='flow')]))[0])
+        self.assertEqual(self.classes(wf, 'hp-series'), ['hp-series hp-s1 flow'])
+        self.assertEqual(self.classes(wf, 'hp-key'), [])
+
+    def test_rejects(self):
+        """As Go: names of ASCII letters, digits, '-' and '_', starting with
+        a letter, not hp or hp-* in any case, at most 64 bytes; checked on
+        every kind, boxes and candles included."""
+        t = [T0]
+        long = 'a' * 65
+        for css, want in (('pd-team tor!', r"'pd-team tor!' has an invalid name 'tor!': use ASCII letters, "
+                                           r"digits, '-' and '_', starting with a letter$"),
+                          ('a\tb', r".* invalid name 'a\\tb'"), ('1st', ".* invalid name '1st'"),
+                          ('-x', ".* invalid name '-x'"), ('café', '.* invalid name'),
+                          ('hp-s3', r"name 'hp-s3' is reserved \(hp and hp-\* are hyperplot's\)$"),
+                          ('ok HP-x', "name 'HP-x' is reserved"), ('hp', "name 'hp' is reserved"),
+                          ('Hp', "name 'Hp' is reserved"),
+                          (long, f"name '{long}' is longer than 64 bytes$"), (None, 'None is not a string'),
+                          ('hp-' + long, "name 'hp-a+' is longer than 64 bytes$")):  # Go's order: length first
+            with self.subTest(css=css):
+                with self.assertRaisesRegex(ValueError, r"^mark 1 \(line 'Toronto'\): css " + want):
+                    render(Chart('r', 'x', [Mark('line', 'a', t, [1]), Mark('line', 'Toronto', t, [1], css=css)]))
+        for m in (Mark('box', 'b', ['a'], samples=[[1]], css='hp-x'), candle('k', t, [1], [2], [0], [1])):
+            m.css = 'hp-x'
+            with self.subTest(kind=m.kind):
+                with self.assertRaisesRegex(ValueError, rf"^mark 0 \({m.kind} '[bk]'\): css name 'hp-x' is reserved"):
+                    render(Chart('r', 'x', [m]))
+        for ok in ('a' * 64, 'hpx', 'hp_x', 'xhp-', 'A-_9'):  # reserved only as hp or a prefix hp-
+            with self.subTest(css=ok):
+                self.assertIn(f' {ok}"', render(Chart('r', 'x', [Mark('line', 'a', t, [1], css=ok)]))[0])
+
+    def test_fixture_reader(self):
+        """A mark's "class" becomes its css; none is ''."""
+        c = chart_from_input({'id': 'fc', 'title': 'Classes', 'marks': [
+            {'type': 'line', 'name': 'a', 'class': 'team-a b', 'x': {'floats': [0, 1]}, 'y': [1, 2]},
+            {'type': 'line', 'name': 'b', 'x': {'floats': [0, 1]}, 'y': [2, 1]}]})
+        self.assertEqual([m.css for m in c.marks], ['team-a b', ''])
+        root = ET.fromstring(render(c)[0])
+        self.assertEqual(self.classes(root, 'hp-series'), ['hp-series hp-s1 team-a b', 'hp-series hp-s2'])
 
 
 if __name__ == '__main__':

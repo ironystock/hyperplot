@@ -137,12 +137,13 @@ func (p *plan) writeWaterfallLabels(w *svg.Writer) {
 }
 
 // waterfallLegend returns the legend of a waterfall chart: its encoding,
-// not its series, which the title names.
+// not its series, which the title names. The Total key is neutral, so it
+// carries neither the slot nor the series' author classes.
 func (s *series) waterfallLegend() []legendEntry {
 	slot := "hp-s" + strconv.Itoa(s.slot)
 	return []legendEntry{
-		{class: slot + " hp-up", label: "Increase", key: keyHollow},
-		{class: slot + " hp-down", label: "Decrease", key: keySwatch},
+		{class: slot + " hp-up", extra: s.css, label: "Increase", key: keyHollow},
+		{class: slot + " hp-down", extra: s.css, label: "Decrease", key: keySwatch},
 		{class: "hp-total", label: "Total", key: keySwatch},
 	}
 }

@@ -8,9 +8,10 @@
 // slide fixture). Every fixture of spec 1 is supported: line-time, empty,
 // bars-band, escaping, collisions, scatter-xy, slide, waterfall-band (a
 // waterfall's type "waterfall" and its "totals"), box-band (a box's
-// type "box" with "samples" or "stats", and "minMax") and candle-time (a
-// candle's type "candle" with "open", "high", "low" and "close"). A
-// fixture with a mark this renderer does not draw is skipped.
+// type "box" with "samples" or "stats", and "minMax"), candle-time (a
+// candle's type "candle" with "open", "high", "low" and "close") and
+// series-class (a mark's author "class"). A fixture with a mark this
+// renderer does not draw is skipped.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -32,7 +33,8 @@ export function chartFromInput(c) {
 /**
  * supported reports whether render() can draw a fixture's chart: lines,
  * areas, dots and candles on times, floats or categories, bars,
- * waterfalls and boxes on categories, and rules.
+ * waterfalls and boxes on categories, and rules. Any data mark may carry
+ * a class (series-class); render() validates it.
  */
 export function supported(c) {
   return (c.marks ?? []).every((m) => m.type === 'rule' ||

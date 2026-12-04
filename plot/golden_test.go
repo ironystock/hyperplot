@@ -316,6 +316,19 @@ var goldenCases = []goldenCase{
 			},
 		}
 	}},
+	{"series_class", false, func() *Chart {
+		// Author classes, normalised, on the groups, legend keys and end
+		// dots of two lines; a third line has none.
+		x := days(6)
+		return &Chart{
+			ID: "standings", Title: "Points", Legend: LegendShow,
+			Marks: []Mark{
+				Line{Name: "Toronto", X: x, Y: []float64{2, 5, 9, 12, 14, 17}, Class: "team-tor"},
+				Line{Name: "Boston", X: x, Y: []float64{3, 4, 7, 10, 13, 15}, Class: "  team-bos   rival ", Slot: 4},
+				Line{Name: "League average", X: x, Y: []float64{2.5, 4.5, 8, 11, 13.5, 16}},
+			},
+		}
+	}},
 }
 
 // ohlcWalk returns n deterministic candles: a random walk in steps of a

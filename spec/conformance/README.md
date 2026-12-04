@@ -32,6 +32,7 @@ with a handful of points, and the times are all on 2026-03-03 in UTC.
 | `waterfall-band/` | 3 | a waterfall on a band axis (an opening total, an increase, a decrease, a skipped step, a closing subtotal): step bar ids and native `<title>`s, connector (`-l-`) ids, mode `band` with values in parts, part columns (`th[data-hp-part]`) that join back to each value, a skipped step's missing part cells, select on a step; band axes never slide or brush |
 | `box-band/` | 3 | two box series on a band axis, side by side, one from `samples` (R-7 quartiles, Tukey's 1.5 IQR fences, one outlier, a `null` sample ignored) and one from `stats`: box (`-b-`) and median (`-m-`) ids, native `<title>`s on boxes and the outlier, mode `band` with values in parts, a two-row table head with a colgroup per series and part columns (`th[data-hp-part]`) that join back to each value, select on a box; band axes never slide or brush |
 | `candle-time/` | 3 | one candlestick series on a time axis with an automatic x domain, which the reference widens by half the smallest gap between drawn candles on each side (13:55 to 14:35, a `should`) so that the first and last bodies are whole: a rising (hollow, `hp-up`), a falling (filled, `hp-down`) and a doji candle, and one with a missing open (not drawn, no row): candle ids (`-b-` with the hash of the x value's key), native `<title>`s, mode `x` with values in parts, part columns (`th[data-hp-part]`) that join back to each value, hover, select, and brush on a time axis (so the chart can slide) |
+| `series-class/` | 1 | two time-x line series with author classes (`class`, one name and two): the classes after `hp-series` and `hp-s{N}` on each series group and, a `should`, on that series' legend key and end dot; the client copies them onto the tooltip's keys |
 | `slide/` | 2 | the sliding-window decision between frames, the elements that slide and how, an overscan point, and a pointer brush across a swap |
 | `params.json` | 2, 3 | what the extension adds to requests, and how servers read `hp-*` parameters |
 
@@ -71,6 +72,7 @@ fixtures use:
 | `marks[].minMax` | `box` with `samples` only: `true` draws the whiskers to the smallest and largest samples, with no outliers | `false`: Tukey's rule |
 | `marks[].open`, `marks[].high`, `marks[].low`, `marks[].close` | `candle` only: one number per x value each, `null` a missing price. A candle is drawn when its x and all four prices are present and `low ≤ min(open, close)` and `high ≥ max(open, close)`; otherwise it is missing: no candle, and its value is `"–"` where its x has a row (always on `categories`; on `times` or `floats` only when another series has a point there, since a missing candle alone at its x gives no row). It closes up (class `hp-up`, hollow) when `close ≥ open` and down (`hp-down`, filled) otherwise. Its value is the parts `Open`, `High`, `Low`, `Close` and `Change` (close − open, with a sign; `0` unsigned). On `times` or `floats` each body is 0.6 × the smallest gap between drawn candles in pixels, at most the server's bar width (24 px in the reference; a single candle takes the bar width or 0.6 of the plot, whichever is less); on `categories` it is the bar width of one series in the band. With an automatic x domain on `times` or `floats`, the reference widens the domain by half the smallest gap between drawn candles on each side (on `times` the extent ± that, exactly; on `floats` the nice domain, extended only where it falls short), so the first and last bodies are whole. When that is under 5 px, every candle is an OHLC bar (`hp-ohlc`: the wick, an open tick 3 px left, a close tick 3 px right). Mode `x` on `times` or `floats`, `band` on `categories` | none |
 | `marks[].labels` | dot labels, one per point; `""` for none | none |
+| `marks[].class` | author classes for the series (spec §3.3): names separated by spaces, never `hp` or `hp-*`. A server that writes them puts them on the series group after `hp-series` and `hp-s{N}`, and SHOULD repeat them on that series' legend keys and end dot | none |
 
 Formatted text (headings, values, tick labels, the description) is
 presentation and is never asserted, except where an assertion quotes a
@@ -130,7 +132,8 @@ them.
   - `geometry`: the parsed `data-hp-plot`, `data-hp-x` and `data-hp-y`.
   - `tips`: the parsed payload (`mode`, `n` points, keyboard `ord`, row keys).
   - `hover`: a pointer at viewBox coordinates `at` activates `index` (-1: none).
-  - `tooltip`: the heading and rows the tooltip shows at `at`.
+  - `tooltip`: the heading and rows the tooltip shows at `at`; `keys`,
+    when given, is the `class` of each row's key, in row order.
   - `select`: a click at viewBox coordinates `click` on `target` (`svg` or
     a selector), a key sequence `keys`, or both (the keys first), dispatches
     `htmx:plot:select` with `detail` (`null`: no event). `clickDetail` is the

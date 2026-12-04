@@ -2,7 +2,8 @@
 
 The same charts in two palettes, each light and dark: the default theme
 and a custom one built from it with `Theme.CSS()`, switched with plain
-links.
+links. A third chart colors its series from the page's own stylesheet
+instead, through author classes (`Class`).
 
 | Brand palette, light | Brand palette, dark |
 |---|---|
@@ -35,15 +36,23 @@ files, with the stylesheets and `hx-plot.js` under `static/`, and exits.
    `/static/hx-plot.css`. Slot 1 is now the page's own `--brand` color
    (the links use it too); the surface and ink are warmer; slots 2 to 8 are
    unchanged.
-3. The two charts use all eight series colors: lines in slots 1 to 4, bars
-   pinned to slots 5 to 8 with `Slot`.
-4. Hover a chart: the tooltip uses the same palette (`.hp-tip` reads the
-   same tokens).
-5. Emulate a contrast theme: devtools, Ctrl+Shift+P, "Show Rendering",
+3. The first two charts use all eight series colors: lines in slots 1 to
+   4, bars pinned to slots 5 to 8 with `Slot`.
+4. The teams chart's lines are in slots 1 to 3 too, but each also has a
+   `Class` (`team-tor`, `team-bos`, `team-mtl`), and `app.css` colors
+   those classes. Click **Brand** and **Default**: the teams keep their
+   colors while slot 1 changes on the regions chart. Click **Dark**: they
+   switch to their own dark values. Inspect a line: its group is
+   `<g class="hp-series hp-s1 team-tor">`, and its legend key and end dot
+   carry the class too.
+5. Hover a chart: the tooltip uses the same palette (`.hp-tip` reads the
+   same tokens), and on the teams chart its keys carry the team classes,
+   which `hx-plot.js` copies from the series groups.
+6. Emulate a contrast theme: devtools, Ctrl+Shift+P, "Show Rendering",
    then "Emulate CSS media feature forced-colors: active". Text, grid and
    frame take the system colors; the series keep their colors so they stay
-   apart.
-6. Try `/?theme=nonsense&palette=../x`: unknown values fall back to the
+   apart, the team colors included.
+7. Try `/?theme=nonsense&palette=../x`: unknown values fall back to the
    defaults and are never written into the page.
 
 ## Key code
@@ -56,6 +65,8 @@ files, with the stylesheets and `hx-plot.js` under `static/`, and exits.
 | `<html data-theme="…">` from `?theme=` | `main.go`: `page`, `render`; `page.html` |
 | `-out`: a page per scheme and palette, links by file name | `main.go`: `export`, `exportFile` |
 | `Slot: 5 + i` pins the bars' colors | `main.go`: `clientsChart` |
+| `Class: "team-tor"` adds an author class to a series | `main.go`: `teams`, `teamsChart` |
+| The author classes' colors, light and dark | `app.css`, at the end |
 | The page's own colors follow `data-theme` too | `app.css` |
 
 ## How it works
@@ -81,6 +92,37 @@ A standalone file (`Chart.Standalone`, see
 pictures above were made. There, `var(--brand, …)` has no page to read
 from and uses its fallback.
 
+### Author classes
+
+A slot color belongs to a position in the palette; some colors belong to
+the data, such as a team's. `Class` on a mark (or a `Sparkline`) adds
+classes of your own after the `hp-*` ones, wherever that series' `hp-sN`
+goes: the series group, its legend keys and its end dot; `hx-plot.js`
+copies them onto the tooltip keys. Labels don't get them, and `Class`
+doesn't change the chart's id. Names are ASCII letters, digits, `-` and
+`_`, starting with a letter; `hp` and `hp-*` are hyperplot's, and
+`Render` rejects them.
+
+`.hp-sN` sets `color` with one class, so a one-class rule of yours would
+win only by coming later. The recipe in `app.css` is two classes, which
+wins in any order, and lists `.hp-tip` because the tooltip lives outside
+the chart ([CSS](../../../docs/DESIGN.md#css-themecss) in the design,
+[spec §3.4](../../../spec/spec.md#34-presentation)):
+
+```css
+:root { --team-tor: #00205b }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --team-tor: #8fb3ff } }
+:root[data-theme="dark"] { --team-tor: #8fb3ff }
+:is(.hp, .hp-spark, .hp-tip) .team-tor { color: var(--team-tor) }
+```
+
+The page owns these colors: the palette's color-vision and contrast
+checks don't cover them, so check them yourself, light and dark. Under
+forced colors they behave like slot colors, kept on marks, keys and end
+dots. A standalone file has no page stylesheet, so a classed series shows
+its slot color there; that is why the pictures above show only the
+regions chart.
+
 ## Tests
 
 ```sh
@@ -92,5 +134,7 @@ make golden   # every golden file and preview, after a renderer change
 They check each combination of the links (the `data-theme` attribute, the
 stylesheet, which links are current, that untrusted values are dropped),
 the CSP header, well-formed charts with no `style` or `on*` attributes,
-all eight slots on the page, the brand stylesheet's tokens and rules, and
+all eight slots on the page, the brand stylesheet's tokens and rules, the
+teams chart's author classes on its groups, legend keys and end dots (and
+none on the other charts), `app.css`'s team colors, light and dark, and
 that the previews are current.

@@ -31,7 +31,7 @@ redraw at the box's size.
 | Recipe | Level | Shows | Run |
 |---|---|---|---|
 | [static-page](static-page/) | 1 | charts rendered once, with `hx-plot.js` alone for tooltips, a crosshair and keyboard reading | `go run ./examples/recipes/static-page` |
-| [theming](theming/) | 1 | a custom palette with `Theme.CSS()`, light and dark, switched with plain links | `go run ./examples/recipes/theming` |
+| [theming](theming/) | 1 | a custom palette with `Theme.CSS()`, light and dark, switched with plain links, and per-series colours from the page's CSS through `Class` | `go run ./examples/recipes/theming` |
 | [trace-theme](trace-theme/) | 1 | hyperplot's branded palette, `plot.TraceTheme()`, served in place of `Stylesheet()`: paper and glass, switched with plain links | `go run ./examples/recipes/trace-theme` |
 | [sparkline-table](sparkline-table/) | n/a | a KPI table with a sparkline per row and no JavaScript | `go run ./examples/recipes/sparkline-table` |
 | [sizing](sizing/) | 2 | scaled by CSS, drawn at the box's width with `hx-plot:autosize`, and at its width and height with `hx-plot:autosize="both"` (`hx.Size`) | `go run ./examples/recipes/sizing` |

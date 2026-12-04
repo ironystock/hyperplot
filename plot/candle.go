@@ -241,8 +241,8 @@ func (p *plan) candlePad() (xPad float64, tPad xGap) {
 func (s *series) candleLegend() []legendEntry {
 	slot := "hp-s" + strconv.Itoa(s.slot)
 	return []legendEntry{
-		{class: slot + " hp-up", label: "Up", key: keyHollow},
-		{class: slot + " hp-down", label: "Down", key: keySwatch},
+		{class: slot + " hp-up", extra: s.css, label: "Up", key: keyHollow},
+		{class: slot + " hp-down", extra: s.css, label: "Down", key: keySwatch},
 	}
 }
 

@@ -86,6 +86,12 @@ draws data itself.
   highlight on bar charts, a ring on scatter plots). A focused chart steps
   through its points with the arrow keys, Home and End, and announces each
   step through a `role="status"` region. This works with or without htmx.
+  Each tooltip key is coloured by its series slot (`hp-key hp-s{N}`) and
+  also gets that series group's author classes, such as a Go mark's
+  `Class`. The tooltip sits outside the chart, so a page rule that should
+  colour the key as well must also match under `.hp-tip`, for example
+  `:is(.hp, .hp-spark, .hp-tip) .team-tor`. `hp` and `hp-*` classes are
+  never copied.
 - **Swaps.** The extension takes part in every htmx swap through its swap
   hooks, so polls, form responses and SSE messages all get the same
   treatment; `innerMorph` stays the swap style. A chart whose x window moved

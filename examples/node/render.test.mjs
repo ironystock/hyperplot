@@ -10,9 +10,9 @@ import { elements, fixture, fixtureProblems, parseXml, select, text } from './te
 
 const NUMBER = /^-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$/
 
-// Every fixture of spec 1: the nine this example must pass (the
+// Every fixture of spec 1: the ten this example must pass (the
 // Makefile's HPREQUIRE), and slide.
-for (const name of ['line-time', 'empty', 'bars-band', 'escaping', 'collisions', 'scatter-xy', 'slide', 'waterfall-band', 'box-band', 'candle-time']) {
+for (const name of ['line-time', 'empty', 'bars-band', 'escaping', 'collisions', 'scatter-xy', 'slide', 'waterfall-band', 'box-band', 'candle-time', 'series-class']) {
   test(`fixture ${name}: every server assertion passes, should included`, () => {
     const input = JSON.parse(fixture(`${name}/input.json`))
     const docs = {}
@@ -1077,4 +1077,71 @@ test('candle: structure errors, as in Go', () => {
   for (const k of ['open', 'high', 'low', 'close']) Object.freeze(frozen[k])
   Object.freeze(frozen.x.times)
   assert.doesNotThrow(bad([Object.freeze(frozen)]))
+})
+
+// ---- Author classes (spec §3.3) ------------------------------------------------
+
+test('class: on series groups, legend keys and end dots, after the hp-* classes', () => {
+  const times = [0, 1, 2].map((m) => T0 + m * MIN)
+  const chart = (a, b) => ({ id: 'c', title: '', width: 400, height: 200, marks: [
+    { type: 'line', name: 'Toronto', x: { times }, y: [1, 2, 3], ...a },
+    { type: 'area', name: 'Boston', x: { times }, y: [2, 1, 2], ...b },
+    { type: 'rule', y: 2.5, label: 'target', class: 'ignored' },
+  ] })
+  const f = frame(chart({ class: 'team-tor' }, { class: '  team-bos   rival ' }))
+  assert.deepEqual(specProblems(f), [])
+  assert.deepEqual(select(f.root, 'g.hp-series').map((g) => g.attrs.class), ['hp-series hp-s1 team-tor', 'hp-series hp-s2 team-bos rival'])
+  assert.deepEqual(select(f.root, 'rect.hp-key').map((k) => k.attrs.class), ['hp-key hp-s1 team-tor', 'hp-key hp-s2 team-bos rival'])
+  assert.deepEqual(select(f.root, 'circle.hp-end').map((c) => c.attrs.class), ['hp-end hp-s1 team-tor', 'hp-end hp-s2 team-bos rival'])
+  // Labels are muted text, not the series' colour: no author class.
+  assert.ok(elements(f.root).every((el) => !/team|rival|ignored/.test(el.attrs?.class ?? '') ||
+    /^hp-(series|key|end) hp-s\d /.test(el.attrs.class)))
+  // The hover JSON and the table carry slots, not classes.
+  assert.ok(!f.tips.rows.some((r) => JSON.stringify(r).includes('team')))
+  assert.ok(!elements(f.table).some((el) => /team/.test(el.attrs?.class ?? '')))
+  // The id key leaves the class out; none, '' and spaces only are no class, byte for byte.
+  const plain = render(chart({}, {})).svg
+  assert.deepEqual(select(parseXml(plain), 'g.hp-series').map((g) => g.attrs.id), select(f.root, 'g.hp-series').map((g) => g.attrs.id))
+  for (const [a, b] of [[{ class: '' }, { class: '   ' }], [{ class: null }, {}]]) assert.equal(render(chart(a, b)).svg, plain)
+})
+
+test('class: every data mark kind; a candle\'s Up and Down keys; a lone waterfall has no keys', () => {
+  const cats = ['a', 'b']
+  const times = [T0, T0 + MIN]
+  const cases = [
+    [{ type: 'bar', name: 'B', x: { categories: cats }, y: [1, 2] }, { type: 'bar', name: 'C', x: { categories: cats }, y: [2, 1] }],
+    [{ type: 'dot', name: 'D', x: { floats: [1, 2] }, y: [1, 2], labels: ['p', 'q'] }, { type: 'dot', name: 'E', x: { floats: [1, 3] }, y: [2, 1] }],
+    [{ type: 'box', name: 'X', x: { categories: cats }, stats: [[1, 2, 3, 4, 5], [2, 3, 4, 5, 6]] }, { type: 'box', name: 'Y', x: { categories: cats }, stats: [[1, 2, 3, 4, 5], null] }],
+    [{ type: 'waterfall', name: 'W', x: { categories: cats }, y: [5, -2], totals: [true, false] }],
+    [{ type: 'line', name: 'MA', x: { times }, y: [1.5, 1] }, candle({ times }, [[1, 2, 0.5, 1.5], [1.5, 2, 0.5, 1]])],
+  ]
+  for (const marks of cases) {
+    const f = frame({ id: 'k', title: '', width: 400, height: 200, marks: marks.map((m, j) => ({ ...m, class: `css-${j}` })) })
+    assert.deepEqual(specProblems(f), [], marks[0].type)
+    assert.deepEqual(select(f.root, 'g.hp-series').map((g) => g.attrs.class), marks.map((m, j) => `hp-series hp-s${j + 1} css-${j}`))
+    const keys = select(f.root, 'rect.hp-key').map((k) => k.attrs.class)
+    const want = marks.length < 2 ? [] : marks.flatMap((m, j) => (m.type === 'candle'
+      ? [`hp-key hp-s${j + 1} hp-up css-${j}`, `hp-key hp-s${j + 1} hp-down css-${j}`]
+      : [`hp-key hp-s${j + 1} css-${j}`]))
+    assert.deepEqual(keys, want, marks[0].type)
+    // Marks inside a group inherit; dot labels stay muted.
+    assert.ok(select(f.root, '.hp-label').every((el) => !/css-/.test(el.attrs.class)))
+    assert.ok(select(f.root, 'g.hp-series *').every((el) => !/css-/.test(el.attrs.class ?? '')))
+  }
+})
+
+test('class: names are validated as in Go', () => {
+  const bad = (cls, name = 'Toronto') => () => render({ id: 'x', title: '', marks: [
+    { type: 'line', name: 'Boston', x: { times: [T0] }, y: [1] },
+    { type: 'line', name, x: { times: [T0] }, y: [1], class: cls },
+  ] })
+  assert.throws(bad('pd-team tor!'), /^RangeError: render: mark 1 \(line "Toronto"\): class "pd-team tor!" has an invalid name "tor!": use ASCII letters, digits, '-' and '_', starting with a letter$/)
+  for (const n of ['1st', '-a', '_a', 'a.b', 'café', 'a\tb', 'a\nb']) assert.throws(bad(n), /has an invalid name/, n)
+  for (const n of ['hp', 'HP', 'hp-s3', 'HP-x', 'Hp-']) {
+    assert.throws(bad(`ok ${n}`), new RegExp(`^RangeError: render: mark 1 \\(line "Toronto"\\): class name "${n}" is reserved \\(hp and hp-\\* are hyperplot's\\)$`), n)
+  }
+  assert.throws(bad('a'.repeat(65)), /^RangeError: render: mark 1 \(line "Toronto"\): class name "a{65}" is longer than 64 bytes$/)
+  assert.throws(bad('hp!', ''), /^RangeError: render: mark 1 \(line\): class "hp!" has an invalid name "hp!"/)
+  assert.throws(bad(['a']), /mark 1 \(line "Toronto"\): class must be a string/)
+  for (const n of ['a'.repeat(64), 'A_b-9', 'hpx', 'hp_s1', 'x-hp-s1']) assert.doesNotThrow(bad(n), n)
 })

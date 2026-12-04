@@ -111,7 +111,10 @@ x domain is widened by half the smallest gap between candles so that the
 first and last bodies are whole, and its legend entry is a hollow "Up" and
 a filled "Down" key), horizontal rules and
 stacked bars and areas, on a time, linear or band x axis, so it can render
-the conformance fixtures. It is a pipeline with
+the conformance fixtures. A mark's `css` (Go's `Class`) adds author
+classes after the `hp-*` ones on its series group, legend keys and end dot
+([§3.3](../../spec/spec.md#33-required-and-conventional-descendants)), so a page's own stylesheet can
+colour that series; names are checked as Go checks them. It is a pipeline with
 the seven stages of the [Node example](../node/README.md)'s renderer,
 numbered and named as there (in snake case): (1) x mappers (time, linear,
 band), (2) y mappers (linear), (3) the mark list with one drawer per kind
@@ -180,7 +183,7 @@ outside the repository:
 out=$(mktemp -d)
 python3 examples/python/render_fixtures.py "$out"
 python3 spec/hpcheck/hpcheck.py fixtures --out "$out" \
-    --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time
+    --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class
 python3 spec/hpcheck/hpcheck.py server http://127.0.0.1:8080 \
     --config examples/python/hpcheck.json \
     --spawn "python3 examples/python/server.py --addr 127.0.0.1:{port}"
@@ -188,6 +191,6 @@ python3 spec/hpcheck/hpcheck.py server http://127.0.0.1:8080 \
 
 `render_fixtures.py` draws the fixtures `line-time`, `empty`,
 `bars-band`, `scatter-xy`, `escaping`, `collisions`, `slide`,
-`waterfall-band`, `box-band` and `candle-time`, and skips, with a note, one whose marks
+`waterfall-band`, `box-band`, `candle-time` and `series-class`, and skips, with a note, one whose marks
 it does not draw.
 [`hpcheck.json`](hpcheck.json) tells the checker which URLs to exercise.

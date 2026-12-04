@@ -19,7 +19,7 @@ const json = (path) => JSON.parse(read(path))
 const plain = (v) => JSON.parse(JSON.stringify(v))
 const near = (got, want, tol, what) => assert.ok(Math.abs(got - want) <= tol, `${what}: ${got} != ${want}`)
 
-const CHARTS = ['line-time', 'bars-band', 'scatter-xy', 'escaping', 'empty', 'waterfall-band', 'box-band', 'candle-time']
+const CHARTS = ['line-time', 'bars-band', 'scatter-xy', 'escaping', 'empty', 'waterfall-band', 'box-band', 'candle-time', 'series-class']
 
 // page loads the client and a fixture's chart, inside an element with
 // hx-plot:brush that is also the swap target.
@@ -107,8 +107,11 @@ for (const name of CHARTS) {
       assert.deepEqual(
         rows.map((r, i) => {
           const [key, value, label] = r.children
-          assert.deepEqual([r.className, key.className, value.localName, label.className], ['hp-tip-row', `hp-key hp-s${h.rows[i]?.[0]}`, 'b', 'hp-tip-n'])
-          return [Number(key.className.slice(-1)), label.textContent, value.textContent]
+          // keys, when given, is each key's whole class: hp-key, hp-s{slot}
+          // and the author classes of the series group with that slot.
+          const want = h.keys ? h.keys[i] : `hp-key hp-s${h.rows[i]?.[0]}`
+          assert.deepEqual([r.className, key.className, value.localName, label.className], ['hp-tip-row', want, 'b', 'hp-tip-n'])
+          return [Number(key.className.match(/hp-s(\d)/)?.[1]), label.textContent, value.textContent]
         }),
         h.rows,
       )

@@ -200,6 +200,41 @@ func ExampleCandle() {
 	// true
 }
 
+func ExampleLine_class() {
+	// Class lets a page color a series from its own stylesheet, with no
+	// style attributes, for example:
+	//
+	//	:is(.hp, .hp-spark, .hp-tip) .team-tor { color: #00205b }
+	//
+	// The classes follow hp-series and the slot on the series group, and
+	// the slot on its legend key and end dot.
+	x := plot.Floats{1, 2, 3}
+	chart := plot.Chart{
+		ID: "standings", Title: "Points", Legend: plot.LegendShow,
+		Marks: []plot.Mark{
+			plot.Line{Name: "Toronto", X: x, Y: []float64{2, 5, 9}, Class: "team-tor"},
+			plot.Line{Name: "Boston", X: x, Y: []float64{3, 4, 7}, Class: "team-bos rival"},
+		},
+	}
+	svg, err := chart.Render()
+	if err != nil {
+		log.Fatal(err)
+	}
+	s := string(svg)
+	for _, class := range []string{"hp-series hp-s1 team-tor", "hp-key hp-s2 team-bos rival", "hp-end hp-s2 team-bos rival"} {
+		fmt.Println(strings.Contains(s, `class="`+class+`"`))
+	}
+	// hp and hp-* are hyperplot's own classes.
+	chart.Marks = []plot.Mark{plot.Line{Name: "Toronto", Class: "hp-s3"}}
+	_, err = chart.Render()
+	fmt.Println(err)
+	// Output:
+	// true
+	// true
+	// true
+	// hyperplot: mark 0 (Line "Toronto"): Class name "hp-s3" is reserved (hp and hp-* are hyperplot's)
+}
+
 func ExampleSparkline() {
 	spark := plot.Sparkline{Values: []float64{3, 4, 2, 6}, Label: "Requests per second", Width: 60, Height: 20}
 	svg, err := spark.Render()

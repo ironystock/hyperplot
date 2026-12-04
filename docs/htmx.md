@@ -149,7 +149,9 @@ func routes(mux *http.ServeMux) {
 `Stylesheet()` returns the default theme's CSS, the same bytes as the npm
 package's `hx-plot.css`. Use `DefaultTheme()`, change fields, and call
 `CSS()` on it to customize; or override the `--hp-*` custom properties in
-your own stylesheet. A replacement stylesheet must keep
+your own stylesheet. To colour one series from your stylesheet, give its
+mark a `Class` ([README](../README.md#live-charts-from-go)); the extension
+copies it onto that series' tooltip keys. A replacement stylesheet must keep
 `.hp { touch-action: pan-y pinch-zoom }`, or touch scrubbing stops working
 ([spec §3.4](../spec/spec.md#34-presentation)).
 

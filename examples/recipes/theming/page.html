@@ -16,7 +16,8 @@
 <link rel="icon" href="data:,">
 <!-- The palette is the only thing that changes between the two
      stylesheets: plot.Stylesheet() or brandTheme().CSS(). The charts'
-     markup is the same in both. -->
+     markup is the same in both. app.css styles the page and colors
+     the teams chart's author classes. -->
 {{- /* Relative URLs, so the exported files work from any path, or from
        disk. On the server, static/ resolves to /static/. */}}
 <link rel="stylesheet" href="{{.Stylesheet}}">
@@ -28,7 +29,7 @@
 <body>
 <main>
   <h1>Theming</h1>
-  <p class="lede">One set of charts, two palettes, light and dark. Switching is a plain link: the server picks the stylesheet and writes <code>data-theme</code> on <code>&lt;html&gt;</code>.</p>
+  <p class="lede">One set of charts, two palettes, light and dark. Switching is a plain link: the server picks the stylesheet and writes <code>data-theme</code> on <code>&lt;html&gt;</code>. The teams chart's colors come from this page's own stylesheet instead, through classes on its series, so they stay the same in both palettes.</p>
   <div class="switches">
     <nav aria-label="Color scheme"><span class="label">Scheme</span>
       {{- range .Themes}} <a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}

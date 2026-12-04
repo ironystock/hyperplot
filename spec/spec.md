@@ -107,8 +107,9 @@ A server SHOULD state its level. The Go reference meets Level 3.
 ### 2.2 Client
 
 The reference client implements every level. Another client claiming spec 1
-MUST implement §6 for each level it claims and MUST ignore attributes, JSON
-fields and parameters it does not know.
+MUST implement §6 for each level it claims and MUST ignore attributes,
+classes, JSON fields and parameters it does not know (apart from copying
+a series' author classes onto its tooltip keys, §6.5).
 
 ### 2.3 Versions
 
@@ -203,6 +204,16 @@ stylesheet colours series by slot. Slots SHOULD be assigned in series order
 starting at 1, skipping any slot an author pinned to a series (pinning keeps
 a series' colour when other series come and go).
 
+A series group MAY carry further classes after `hp-series` and `hp-s{N}`:
+**author classes**, which a page's own stylesheet uses to style that series
+(§3.4). An author class MUST NOT be `hp` or begin with `hp-`, in any letter
+case (§9.1; quirks-mode pages match classes case-insensitively, and a
+second `hp-s{N}` would give the group two slots). A server that writes
+author classes on a series group SHOULD write the same classes, after the
+`hp-*` ones, on every other element it marks with that series' `hp-s{N}`:
+its legend keys and its end dot. A server SHOULD limit them to ASCII
+letters, digits, `-` and `_`, starting with a letter.
+
 **Positions are in root viewBox units.** The client moves elements with the
 CSS `transform` property during a slide (§6.8.3) and maps the pointer to
 viewBox units, and an inline CSS transform replaces an SVG `transform`
@@ -247,6 +258,13 @@ languages SHOULD serve that file rather than write their own. A stylesheet
 that replaces it MUST keep `.hp { touch-action: pan-y pinch-zoom }`: without
 it a browser takes a sideways finger drag on a chart as a pan and cancels
 the pointer, and the touch scrub (§6.5) never happens.
+
+Author classes (§3.3) let a page colour a series from its own stylesheet
+instead of through its slot. `.hp-sN` has the specificity of one class, so
+an author rule needs more, or must come later: for example
+`:is(.hp, .hp-spark, .hp-tip) .team-tor { color: #00205b }`, with its own
+dark-mode value. Without the page's stylesheet (a standalone file), the
+slot colour applies.
 
 ### 3.5 Hover metadata
 
@@ -841,6 +859,9 @@ malformed JSON (the chart is then inert) and MUST NOT throw.
 - **Tooltip.** One `div.hp-tip` (`aria-hidden="true"`) for the page:
   `div.hp-tip-t` with `t`, then per entry `div.hp-tip-row` holding
   `span.hp-key.hp-s{slot}`, `b.hp-tip-v` (value) and `span.hp-tip-n` (name).
+  The key's `hp-s{slot}` is followed by the author classes (§3.3) of the
+  series group whose classes include `hp-s{slot}`: a client SHOULD copy them and
+  MUST NOT copy `hp` or `hp-*`.
   All text MUST be inserted with `textContent`. The tooltip and the status
   region (below) go in the open `<dialog>` or popover that holds the active
   chart, else in `<body>`: a modal dialog or a popover is in the top layer
@@ -1547,6 +1568,7 @@ read by the client (§3.3, §6.8.3).
 | `hp` † | `svg` | every chart |
 | `hp-anim` † | `svg` | animated updates (§6.8) |
 | `hp-s1` … `hp-s8` † | series groups, keys, end dots | the series colour |
+| *(author classes)* | series groups, legend keys, end dots, tooltip keys | a page's own series styles (§3.3); never `hp` or `hp-*` |
 | `hp-legend`, `hp-legend-item`, `hp-legend-label`, `hp-key` | `g`, `g`, `text`, `rect` | the legend and its colour keys |
 | `hp-grid` | `g` of `line` | gridlines |
 | `hp-axis`, `hp-axis-x` †, `hp-axis-y` | `g` | axes |

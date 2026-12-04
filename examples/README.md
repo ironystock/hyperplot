@@ -81,7 +81,7 @@ each one is.
 | [errors-noswap](recipes/errors-noswap/) | a live chart that keeps its last good frame when the server answers 503, 500, 429, times out or sends 204, with a status line that says why | `go run ./examples/recipes/errors-noswap` |
 | [static-page](recipes/static-page/) | charts rendered once, no htmx: `hx-plot.js` alone adds tooltips, a crosshair and keyboard reading | `go run ./examples/recipes/static-page` |
 | [sizing](recipes/sizing/) | scaled by CSS, `hx-plot:autosize` and `hx-plot:autosize="both"` | `go run ./examples/recipes/sizing` |
-| [theming](recipes/theming/) | a custom palette with `Theme.CSS()`, light and dark, switched with plain links | `go run ./examples/recipes/theming` |
+| [theming](recipes/theming/) | a custom palette with `Theme.CSS()`, light and dark, switched with plain links, and per-series colours from the page's CSS through `Class` | `go run ./examples/recipes/theming` |
 | [trace-theme](recipes/trace-theme/) | hyperplot's branded palette, `plot.TraceTheme()`, served in place of `Stylesheet()`, light and dark | `go run ./examples/recipes/trace-theme` |
 | [sparkline-table](recipes/sparkline-table/) | a KPI table with a sparkline per row and no JavaScript | `go run ./examples/recipes/sparkline-table` |
 | [standalone-svg](recipes/standalone-svg/) | self-contained `.svg` files for a README, report or `<img>` | `go run ./examples/recipes/standalone-svg -out DIR` |

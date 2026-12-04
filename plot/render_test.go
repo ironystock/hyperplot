@@ -578,7 +578,7 @@ func TestSparkline(t *testing.T) {
 			}
 		})
 	}
-	for _, bad := range []Sparkline{{Width: 5}, {Height: math.NaN()}, {Width: -1}} {
+	for _, bad := range []Sparkline{{Width: 5}, {Height: math.NaN()}, {Width: -1}, {Class: "hp-x"}, {Values: []float64{1}, Class: "a!"}} {
 		if _, err := bad.Render(); err == nil {
 			t.Errorf("Render(%+v) succeeded", bad)
 		}
@@ -588,6 +588,20 @@ func TestSparkline(t *testing.T) {
 		}
 		if _, err := bad.HTML(); err == nil {
 			t.Errorf("HTML(%+v) succeeded", bad)
+		}
+	}
+	for _, tt := range []struct{ class, want string }{
+		{"hp-x", `hyperplot: Sparkline Class name "hp-x" is reserved (hp and hp-* are hyperplot's)`},
+		{"HP", `hyperplot: Sparkline Class name "HP" is reserved (hp and hp-* are hyperplot's)`},
+		{"ok tor!", `hyperplot: Sparkline Class "ok tor!" has an invalid name "tor!": use ASCII letters, digits, '-' and '_', starting with a letter`},
+		{"a" + strings.Repeat("b", 64), `hyperplot: Sparkline Class name "a` + strings.Repeat("b", 64) + `" is longer than 64 bytes`},
+	} {
+		// The class is checked with or without data.
+		for _, vs := range [][]float64{nil, {1, 2}} {
+			_, err := Sparkline{Values: vs, Class: tt.class}.Render()
+			if err == nil || err.Error() != tt.want {
+				t.Errorf("Class %q: error %v, want %s", tt.class, err, tt.want)
+			}
 		}
 	}
 }

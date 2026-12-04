@@ -43,6 +43,10 @@ type Sparkline struct {
 	// Format formats the values in the accessible name. nil uses the
 	// same precise, compact format as chart tooltips.
 	Format func(float64) string
+	// Class adds CSS classes to the sparkline's series group, after hp-s1,
+	// for a page's own stylesheet to color it: names separated by spaces,
+	// with the rules of [Line].Class.
+	Class string
 }
 
 // WriteTo renders the sparkline and writes it to w. It implements
@@ -85,7 +89,7 @@ func (sc sparkComponent) Render(ctx context.Context, w io.Writer) error {
 }
 
 // Render renders the sparkline as an <svg> element. It returns an error
-// only for an out-of-range size.
+// only for an out-of-range size or an invalid Class.
 func (s Sparkline) Render() ([]byte, error) {
 	w, err := sparkDim("Width", s.Width, sparkWidth)
 	if err != nil {
@@ -94,6 +98,14 @@ func (s Sparkline) Render() ([]byte, error) {
 	h, err := sparkDim("Height", s.Height, sparkHeight)
 	if err != nil {
 		return nil, err
+	}
+	css, err := authorClass(s.Class, "hyperplot: Sparkline ")
+	if err != nil {
+		return nil, err
+	}
+	group := "hp-s1"
+	if css != "" {
+		group += " " + css
 	}
 	lo, hi := math.Inf(1), math.Inf(-1)
 	first, last := -1, -1
@@ -138,7 +150,7 @@ func (s Sparkline) Render() ([]byte, error) {
 				base[i] = h - sparkPad
 			}
 		}
-		out.Open("g", svg.A("class", "hp-s1"))
+		out.Open("g", svg.A("class", group))
 		if s.Area {
 			out.Void("path", svg.A("class", "hp-area"), svg.A("d", areaPath(xs, base, ys, CurveLinear)),
 				svg.A("fill", "currentColor"), svg.A("fill-opacity", "0.1"))

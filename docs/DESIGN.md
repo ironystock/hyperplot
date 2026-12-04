@@ -134,7 +134,7 @@ budget").
   (validation, slots, keys, stacking, extents), `layout.go`, `legend.go`,
   `axes.go`, `axisscale.go`, `curve.go`, `marks_render.go`, `labels.go`, `hover.go` +
   `tipsjson.go`, `desc.go`, `format.go`, `theme.go`, `table.go`,
-  `sparkline.go`, `render.go`. Covered by 22 golden files (plus 9 standalone
+  `sparkline.go`, `render.go`. Covered by 23 golden files (plus 9 standalone
   previews), unit and robustness tests, the well-formedness fuzz test,
   `Example*` functions and benchmarks (see "Testing standards").
   - **Internals that new marks build on** (wave W0 of ADR 0007's plan,
@@ -366,7 +366,7 @@ type Palette struct { Surface, Text, TextMuted, Grid, Axis string; Series [8]str
 type Theme struct { Light, Dark Palette }
 func DefaultTheme() Theme; func (t Theme) CSS() string
 func TraceTheme() Theme                                  // opt-in branded palette (see "Trace theme")
-type Sparkline struct { Values []float64; Width, Height float64; Label string; Area bool; Unit string; Format func(float64) string }
+type Sparkline struct { Values []float64; Width, Height float64; Label string; Area bool; Unit string; Format func(float64) string; Class string }
 func (s Sparkline) Render() ([]byte, error)
 func (s Sparkline) WriteTo(w io.Writer) (int64, error)  // io.WriterTo
 func (s Sparkline) HTML() (template.HTML, error)        // for html/template, so callers never cast
@@ -374,10 +374,10 @@ func (s Sparkline) Component() Component
 var ErrTooManySeries error  // >8 series: fold into "Other" or use small multiples
 
 type Mark interface{ /* sealed */ }    // Line, Area, Bar, Dot, Waterfall, Box, Candle, RuleY, or pointers to them
-type Line struct { Name string; X Values; Y []float64; Curve Curve; Slot int; Points bool }
-type Area struct { Name string; X Values; Y []float64; Curve Curve; Slot int; Base []float64 }
-type Bar struct { Name string; X Categories; Y []float64; Slot int }
-type Dot struct { Name string; X Values; Y []float64; Slot int; Labels []string }
+type Line struct { Name string; X Values; Y []float64; Curve Curve; Slot int; Points bool; Class string }
+type Area struct { Name string; X Values; Y []float64; Curve Curve; Slot int; Class string; Base []float64 }
+type Bar struct { Name string; X Categories; Y []float64; Slot int; Class string }
+type Dot struct { Name string; X Values; Y []float64; Slot int; Class string; Labels []string }
 type Waterfall struct {      // a running total as floating bars (W2); the chart's only data mark
     Name   string
     X      Categories        // the steps, in order, each at most once
@@ -385,6 +385,7 @@ type Waterfall struct {      // a running total as floating bars (W2); the chart
     Totals []bool            // optional, one per step: drawn from zero to the running total; a valid Y
                              // there is added first (an opening balance), a missing one is a pure subtotal
     Slot   int
+    Class  string
 }
 type Box struct {            // a box-and-whisker summary per category (W3); several Box marks group side by side
     Name    string
@@ -394,6 +395,7 @@ type Box struct {            // a box-and-whisker summary per category (W3); sev
     Stats   []BoxStats       // precomputed summaries instead; exactly one of Samples and Stats; no outliers or counts
     MinMax  bool             // whiskers to the extremes, no outliers; default Tukey 1.5 IQR, beyond drawn as outliers
     Slot    int
+    Class   string
 }
 type BoxStats struct{ Low, Q1, Median, Q3, High float64 } // one with a missing field, or out of order, is not drawn
 type Candle struct {         // one candlestick per x (W3): wick Low–High, body Open–Close; at most one per chart
@@ -401,6 +403,7 @@ type Candle struct {         // one candlestick per x (W3): wick Low–High, bod
     X                      Values    // Times, Floats or Categories; each at most once
     Open, High, Low, Close []float64
     Slot                   int
+    Class                  string
 }
 type RuleY struct { Y float64; Label string }
 type Curve int        // CurveLinear (default), CurveMonotone, CurveStep
@@ -427,6 +430,7 @@ data mark other than `Box`, or a `Candle` beside one other than `Line`
 (only `RuleY` and, for a candle, lines may join them; the error names
 both marks by index and name), a slot
 outside 0–8 or two series pinned to the same slot, an unknown `Curve`, a nil mark,
+a `Class` with an invalid, reserved or over-long name (see below),
 more than 8 series (wrapping `ErrTooManySeries`), a non-finite fixed `Domain`, a
 time in `Times` or a used `TimeDomain` outside years 1 to 9999 in UTC (its row key
 or `data-hp-x` end could not be an RFC 3339 time value, spec.md §1.1, nor parsed
@@ -470,6 +474,26 @@ of 3/4/6/8 digits, one keyword, or a call of the color functions, `var`, `calc`,
 `url()` and `image-set()`, which would make every viewer fetch a URL, is replaced
 by the default theme's value for that token.
 
+`Class` (on every data mark and on `Sparkline`) gives a series **author
+classes**: CSS class names a page's own stylesheet uses to colour that
+series instead of through its slot (spec.md §3.3, §3.4; the recipe is under
+"CSS" below). It is split on ASCII spaces, empty names are dropped and the
+rest rejoined with single spaces, so the output is deterministic; a value
+that is empty after this means no class, and the output is byte for byte
+what it is without the field. Each name must match
+`^[A-Za-z][A-Za-z0-9_-]*$` and be at most 64 bytes, and `hp` (in any case)
+and any name whose lower-case form starts with `hp-` are reserved (spec.md
+§9.1: an `hp-s3` would give the group two slots, and quirks-mode pages
+match classes case-insensitively). The errors name the mark in the usual
+way: `hyperplot: mark 1 (Line "Toronto"): Class "pd-team tor!" has an
+invalid name "tor!": use ASCII letters, digits, '-' and '_', starting with
+a letter`, `… Class name "hp-s3" is reserved (hp and hp-* are hyperplot's)`
+and `… Class name "…" is longer than 64 bytes`; a sparkline's read
+`hyperplot: Sparkline Class name "hp-x" is reserved (hp and hp-* are
+hyperplot's)`. `Class` is styling, so it is not part of the default id
+below, and a series keeps its slot: the hover payload and the tooltip
+keys still identify a series by slot.
+
 The default `ID` is `"hp-"` + the first 16 hex digits of the SHA-256 of the
 Title, Description, axis labels and every series' kind and name (it was the
 Title alone, which gave every untitled chart the same id, and then the 8-hex
@@ -477,7 +501,7 @@ FNV-1a of these, which a meet-in-the-middle search inverts in milliseconds: a
 user who could name a series found a name that gave their chart a victim
 chart's id, and with it the victim's accessible name, description and clip
 path; `TestDefaultIDResistsChosenNames`). It does not depend on data, size or
-styling, so a chart keeps its id across live updates and autosizing. Charts
+styling (`Class` included), so a chart keeps its id across live updates and autosizing. Charts
 that agree on all of those inputs (untitled charts of unnamed series, one chart
 rendered for two filters, or a user copying another chart's title and names)
 still collide, and duplicate ids cross-wire `aria-labelledby`, `clip-path` and
@@ -512,7 +536,7 @@ the Go renderer's exact output, which meets Level 3.
   <g class="hp-grid" aria-hidden="true"><line …/>…</g>
   <rect class="hp-band-hl" visibility="hidden" …/>            (hover mode band, i.e. charts with bars, boxes, a waterfall or candles over categories: hover band highlight)
   <g class="hp-marks" clip-path="url(#{ID}-clip)">
-    <g id="{ID}-s-{key}" class="hp-series hp-s{slot}" data-hp-series="{name}">
+    <g id="{ID}-s-{key}" class="hp-series hp-s{slot} [{Class}]" data-hp-series="{name}">
       <path class="hp-area" …/> <path class="hp-line" …/> <path class="hp-bar" id="{ID}-b-{key}-{catkey}" …><title>…</title></path>
       <circle class="hp-dot" …><title>…</title></circle>
       <path class="hp-link" id="{ID}-l-{catkey}" …/>                                                   (Waterfall links, first)
@@ -709,11 +733,24 @@ the Go renderer's exact output, which meets Level 3.
   linear axes.
 - **Text in `hp-labels`.** Direct labels are `<text class="hp-label hp-direct">`,
   Dot labels `<text class="hp-label hp-dot-label">`, and end dots
-  `<circle class="hp-end hp-s{slot}">`. Tick labels are `text.hp-tick`, legend
-  entries `g.hp-legend-item` holding a key (`.hp-key.hp-s{slot}`), a
+  `<circle class="hp-end hp-s{slot} [{Class}]">`. Tick labels are `text.hp-tick`, legend
+  entries `g.hp-legend-item` holding a key (`.hp-key.hp-s{slot}`, then the
+  series' `Class`), a
   `text.hp-legend-label` and, when the name was truncated, a `<title>` with the
   full name. Rules are `line.hp-rule` plus `text.hp-rule-label`, and the baseline
   is `line.hp-baseline` inside `hp-axis-x`.
+- **Author classes (`Class`, v0.4.0).** The normalised `Class` goes wherever
+  that series' `hp-s{slot}` goes, after the `hp-*` classes (spec.md §3.3):
+  the series group (`hp-series hp-s2 team-tor`), its legend keys
+  (`hp-key hp-s2 team-tor`), its end dot (`hp-end hp-s2 team-tor`) and a
+  sparkline's `g.hp-s1` (`hp-s1 team-tor`). A waterfall's Increase and
+  Decrease keys (`hp-key hp-s1 hp-up team-tor`) and a candle's Up and Down
+  keys carry it; the waterfall's Total key (`hp-key hp-total`) does not,
+  because total bars are neutral ink, not the series colour. Direct
+  labels, dot labels and value labels (`hp-label`, muted text) never carry
+  it, and the elements inside a group inherit the group's colour, so they
+  are unchanged. The client copies the classes onto tooltip keys (see
+  "Tooltip DOM").
 
 ## Layout
 
@@ -845,7 +882,8 @@ Details settled during implementation:
 - **Gridlines:** 1 px, solid (never dashed), recessive. The axis or baseline is one
   step darker.
 - **Color:** categorical slots 1–8 in **fixed order, never cycled**. A 9th series is
-  an error (`ErrTooManySeries`). Color follows the entity: `Slot` pins it. Text
+  an error (`ErrTooManySeries`). Color follows the entity: `Slot` pins it, and
+  `Class` lets a page's own stylesheet replace it (see "CSS"). Text
   never wears a series color; it uses the text tokens. Identity comes from a key
   (swatch, line key, or dot) next to the text.
 - **Legend:** shown for ≥2 series (none for 1, because the title names it). Placed
@@ -897,7 +935,9 @@ Details settled during implementation:
   sit at each bar's outer end, only when every one fits its band step
   less 4 px and inside the plot vertically; otherwise there are none. The legend is
   hidden under `LegendAuto` (one series); `LegendShow` explains the
-  encoding with three keys, Increase, Decrease and Total. More than about
+  encoding with three keys, Increase, Decrease and Total (the first two
+  in the series slot and carrying its `Class`, Total neutral and without
+  it). More than about
   40 steps thin the band labels as for bars.
 - **Box (W3).** The box is a 12% wash of the series color with a 1.5 px
   outline, from Q1 to Q3, with whiskers and caps in the same stroke; the
@@ -930,8 +970,8 @@ Details settled during implementation:
   `rect.hp-key.hp-sN.hp-up`, x + 0.75, y − 4.25, 8.5 × 8.5, rx 1.5,
   `fill="none"`, `stroke="currentColor"`, `stroke-width="1.5"`) and
   "Down" (a filled swatch: `rect.hp-key.hp-sN.hp-down`, 10 × 10, rx 2,
-  `fill="currentColor"`), in place of the series name, followed in series
-  order by the keys of any lines. `LegendAuto` still counts series: a
+  `fill="currentColor"`), each followed by the series' `Class`, in place
+  of the series name, followed in series order by the keys of any lines. `LegendAuto` still counts series: a
   lone candle shows no legend; a candle with a moving average shows Up,
   Down and the average. The keys stay hollow and filled in the OHLC
   form. No new CSS rule: `.hp-up` and `.hp-down` already style them.
@@ -1059,6 +1099,34 @@ Rules:
   `@media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) .hp {…} }`
   and `:root[data-theme="dark"] .hp {…}` (and likewise for `.hp-spark`, `.hp-tip` and `.hp-table`).
 - `.hp-s1`…`.hp-s8 { color: var(--hp-series-N) }`. Marks use `currentColor`.
+- **Author classes** (`Class`, see "Public API"). The theme writes no rule
+  for them; a page styles them. `.hp-sN` has the specificity of one
+  class, so an author rule of one class wins only when it comes later.
+  The documented recipe is order-independent at (0,2,0), because
+  `:is()` takes its most specific argument:
+  ```css
+  :root { --pd-tor: #00205b }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --pd-tor: #8fb3ff } }
+  :root[data-theme="dark"] { --pd-tor: #8fb3ff }
+  :is(.hp, .hp-spark, .hp-tip) .pd-team-tor { color: var(--pd-tor) }
+  ```
+  It colours the series group (whose marks use `currentColor`), legend
+  keys, end dots, a sparkline and the tooltip keys, which the client
+  appends to `body` (or a dialog), hence `.hp-tip` in the list. A
+  waterfall's total bars keep `.hp-total`'s neutral ink inside a classed
+  group, since that rule sets the bar's own colour. Caveats: the
+  palette's colour-vision and contrast validation ("Measured floors")
+  does not cover author colours, so the page owns them, in both modes.
+  In forced colours an author colour behaves like the slot colour it
+  replaces: the elements the block below exempts with
+  `forced-color-adjust: none` (`.hp .hp-marks`, `.hp .hp-key`, `.hp
+  .hp-end`, `.hp-spark .hp-end`, and the whole `.hp-tip`) keep it, so
+  chart marks, legend keys, end dots and tooltip keys show the author
+  colour against the system background, unchecked; a sparkline's
+  `g.hp-s1` is not exempt, so its line takes the system colour either
+  way. A standalone file opened on its own or as an `<img>` has only the
+  Theme CSS in its own `<style>`, so `Class` has no effect there and the
+  slot colour applies (spec.md §3.4).
 - `.hp { max-width: 100%; height: auto; overflow: visible; touch-action: pan-y pinch-zoom }`.
   The `touch-action` lets a sideways finger drag reach the client as
   pointer events (the touch scrub) while vertical scrolling and pinch zoom
@@ -1091,6 +1159,7 @@ Rules:
   Each row is keyed by a short colored line (`.hp-key` using `.hp-sN`). The client
   builds `div.hp-tip > div.hp-tip-t` (heading) and `div.hp-tip-row > span.hp-key.hp-sN
   + b.hp-tip-v + span.hp-tip-n`; the stylesheet styles exactly these classes.
+  The key also carries the series group's author classes (see "Tooltip DOM").
   The card is at most 320 px wide and long content wraps inside it: the heading
   (a band category the axis truncates) and values (repeated observations)
   break with `overflow-wrap: anywhere`, while the series name keeps its own
@@ -1245,7 +1314,11 @@ the client and any spec validator took it for a broken chart (it was
 chart classes (`hp-s1`, `hp-line`, `hp-area`, `hp-end`), and the stylesheet
 declares the tokens on `.hp-spark` too, so the same stylesheet themes it.
 The y extent is the data's own (no forced zero) with 4 px of padding; the end dot
-is `circle.hp-end` with r = 2.5. Width and Height must be in [10, 32768]. No data
+is `circle.hp-end` with r = 2.5. Width and Height must be in [10, 32768], and
+`Class` follows the marks' rules (see "Public API"); `Render` returns an
+error for either. A non-empty `Class` is written after `hp-s1` on the
+sparkline's group (`<g class="hp-s1 team-tor">`), so the recipe under
+"CSS" colours a sparkline like its chart series. No data
 gives an empty frame labelled "{Label}: no data". It has no ids, so it can be
 repeated freely on a page.
 
@@ -1533,7 +1606,8 @@ by the rev 2 implementation.
 
 Measured with terser 5.36 (`-c -m`) and `gzip -9` on 2026-11-26; the
 three "after the second review's fixes" rows were re-measured in UTF-8
-bytes on 2026-11-29. Gzip figures are bytes throughout; the older
+bytes on 2026-11-29, and the author-classes row in UTF-8 bytes with
+`npm run size` (terser 5.51.4) on 2026-12-04. Gzip figures are bytes throughout; the older
 `hx-plot*` rows' source and minified figures are characters (see the note
 below the table):
 
@@ -1544,6 +1618,7 @@ below the table):
 | `hx-plot.js` 0.2.0 | 40,413 | 14,823 | 6,488 |
 | `hx-plot.js` 0.2.0 after the review fixes | 44,567 | 15,899 | 6,866 |
 | `hx-plot.js` 0.2.0 after the second review's fixes | 53,042 | 18,318 | 7,797 |
+| `hx-plot.js` with author classes on tooltip keys (2026-12-04) | 53,737 | 18,468 | 7,853 |
 | `hx-plot-brush.js` 0.2.0 | 9,663 | 3,161 | 1,631 |
 | `hx-plot-brush.js` 0.2.0 after the second review's fixes | 10,684 | 3,360 | 1,735 |
 | `hx-plot-tween.js` 0.2.0 | 4,717 | 1,674 | 923 |
@@ -1683,6 +1758,15 @@ readable, vendorable files.
   </div>
   <div class="hp-live" role="status">Mar 3, 14:05: p50 12.3 ms</div>
   ```
+  The key's classes are `hp-key hp-s{slot}`, the slot from the row's JSON,
+  followed by the author classes of the chart's
+  `g.hp-series.hp-s{slot}` (spec.md §6.5): `fill(el, row, svg)` finds the
+  group with `querySelector`, reads its `class` attribute with
+  `getAttribute` (on SVG, `className` is an `SVGAnimatedString`), and
+  appends every token that is not `hp` or `hp-*` in any case. The client
+  filters them itself, because other servers may not validate. So
+  `<span class="hp-key hp-s1 team-tor">` takes the page's colour for the
+  series.
   The script sets only `position: fixed`, `pointer-events: none`, `left`/`top`, and
   `display` on the tooltip, and the usual visually hidden styles (1 px,
   `clip-path: inset(50%)`, `overflow: hidden`) on `.hp-live`, all through the
@@ -1943,7 +2027,10 @@ while building:
     own clip region with it). Anchored tick and dot labels are found at any
     depth (`g.hp-axis-x text.hp-tick`): spec.md allows a plain `g` per tick.
     Then, when the active chart (by id) is in the target, redraw its marks
-    there (`render()` and the brush's `swap`), focus the replacement of a
+    there (`render()` and the brush's `swap`; before `render()` the client
+    forgets which row the tooltip was last filled for, `tipFor`, so a morph
+    that changes only a series group's author classes, and so leaves the
+    payload as it was, still refills an open tooltip's keys), focus the replacement of a
     keyboard reader's chart that a non-morph swap replaced, and give a
     keyboard reader's crosshair, ring and brush range the slide's translate
     animation. A pointer's crosshair and a brush being dragged stay under
@@ -2143,7 +2230,7 @@ Python.
   `make conformance` (in `make test`, `make check` and a CI job) runs the
   checker on what those tests never read: the files the Python and Node
   fixture renderers write (`hpcheck fixtures --out DIR --require
-  line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time`), the
+  line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class`), the
   gallery's and the variants' `-out` exports (`hpcheck file`, every chart
   kind against the universal rules), and the dashboard, variants, Python
   and Node servers through their configs (`spec/hpcheck/targets/` and
@@ -2514,8 +2601,8 @@ open" below.
    output passes every fixture: `line-time`, `empty`, `bars-band`,
    `escaping`, `collisions`, `scatter-xy` (required since the
    pipelines, wave W1 of ADR 0007's plan, drew dots on a linear axis),
-   `waterfall-band` (W2), and `box-band` and `candle-time` (W3), and
-   both servers, like the dashboard, pass the server checks (`make
+   `waterfall-band` (W2), `box-band` and `candle-time` (W3), and
+   `series-class` (author classes, v0.4.0), and both servers, like the dashboard, pass the server checks (`make
    conformance`, also a CI job that has not run on GitHub yet). ADR 0005's
    confirmation names this item.
 3. **Stable right margin.** Reserve half the widest x tick label on time
@@ -2659,6 +2746,31 @@ open" below.
   keys stay hollow and filled in the OHLC form, because the legend is
   laid out before the body width is known. No fixture checks the candle
   legend (`candle-time` has one series, so `LegendAuto` draws none).
+- **Author classes (`Class`, v0.4.0): done.** `Class` on every data mark
+  and on `Sparkline` (see "Public API", "Output structure" and "CSS"),
+  copied by the client onto tooltip keys; spec 1 gains author classes
+  (§2.2, §3.3, §3.4, §6.5, Appendix C), all additive, and the
+  `series-class` fixture, which the Python and Node examples draw too
+  (it is in `HPREQUIRE`). Decided with the maintainer (2026-12-04):
+  requested by Puckdelta, a downstream app under a strict CSP (no
+  `style=`) that colours each team's series in its own colour. Names are
+  strict (ASCII letters, digits, `-` and `_`, starting with a letter, at
+  most 64 bytes, never `hp` or `hp-*`) and rejected with an error rather
+  than dropped. The theme keeps `.hp-sN` at one class's specificity and
+  documents an order-independent recipe (`:is(.hp, .hp-spark, .hp-tip)
+  .team-tor`) rather than lowering it with `:where()`, which would change
+  `hx-plot.css` and every page's cascade. The waterfall's Total key gets
+  no class, because total bars are neutral ink. The 8-series cap stays:
+  a classed series still takes a slot, because the hover payload and the
+  tooltip keys identify a series by its slot.
+- Classed series beyond 8. With author classes a page could tell more
+  than eight series apart by its own colours, but each series still
+  needs one of the eight slots (`ErrTooManySeries`), because the hover
+  payload's entries and the tooltip keys carry a slot and the client
+  finds a series group by `hp-s{slot}`. Lifting it needs a way to name a
+  series without a slot in the payload (its series key, say), a spec
+  addition, and a decision on what an unslotted series looks like
+  without the page's stylesheet.
 - The focus ring under `TraceTheme()` on paper is gold: `Theme.CSS()`
   writes `.hp:focus-visible { outline: 2px solid var(--hp-series-1) }`,
   and slot 1 is `#a88d00` in light, while [docs/brand](brand/README.md)

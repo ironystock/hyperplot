@@ -1,6 +1,7 @@
-/* Page styles for this recipe. The chart colors come from hx-plot.css or
-   brand.css; this file styles the page and defines the brand color that
-   brand.css refers to as var(--brand). */
+/* Page styles for this recipe. The slot colors come from hx-plot.css or
+   brand.css; this file styles the page, defines the brand color that
+   brand.css refers to as var(--brand), and colors the teams chart's
+   author classes (at the end). */
 :root {
   --brand: #0b6bcb;       /* slot 1 of the brand palette, light */
   --brand-dark: #5aa2ec;  /* and dark */
@@ -29,3 +30,21 @@ summary { cursor: pointer; margin-top: .5rem }
 /* The current choice is bold and not underlined, which survives forced
    colors, where background colors are replaced. */
 .switches a[aria-current] { font-weight: 700; text-decoration: none; background: color-mix(in srgb, currentColor 12%, transparent) }
+
+/* Team colors: the teams chart's lines carry an author class each
+   (Line.Class in main.go), on the series group, legend key and end dot,
+   and hx-plot.js copies it onto the tooltip key. Each color has a light
+   and a dark value, switched like the page's own colors. The palette's
+   color-vision and contrast checks don't cover these: the page owns them. */
+:root { --team-tor: #00205b; --team-bos: #a56b00; --team-mtl: #af1e2d }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --team-tor: #8fb3ff; --team-bos: #fcb514; --team-mtl: #ff7b86 }
+}
+:root[data-theme="dark"] { --team-tor: #8fb3ff; --team-bos: #fcb514; --team-mtl: #ff7b86 }
+/* .hp-sN { color: … } is one class, so a rule of one class would win only
+   by coming later. :is() counts as its most specific argument, so these
+   rules are two classes and win in any order. .hp-tip is there because
+   the tooltip is not inside the chart. */
+:is(.hp, .hp-spark, .hp-tip) .team-tor { color: var(--team-tor) }
+:is(.hp, .hp-spark, .hp-tip) .team-bos { color: var(--team-bos) }
+:is(.hp, .hp-spark, .hp-tip) .team-mtl { color: var(--team-mtl) }

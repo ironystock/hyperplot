@@ -395,6 +395,28 @@ plot.Line{Name: "eu-west", Slot: 1, X: plot.Times(ts), Y: eu}
 plot.Line{Name: "us-east", Slot: 2, X: plot.Times(ts), Y: us}
 ```
 
+To colour a series from your own stylesheet instead (a team's or a brand's
+colour), give it a `Class`. The class follows the series' slot class onto
+its group, legend keys and end dot, and the extension copies it onto its
+tooltip keys, with no `style=` anywhere, so a strict CSP is fine:
+
+```go
+plot.Line{Name: "eu-west", Slot: 1, Class: "region-eu", X: plot.Times(ts), Y: eu}
+```
+
+```css
+:root { --region-eu: #00205b }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --region-eu: #8fb3ff } }
+:root[data-theme="dark"] { --region-eu: #8fb3ff }
+:is(.hp, .hp-spark, .hp-tip) .region-eu { color: var(--region-eu) }
+```
+
+The `:is(…)` prefix makes the rule outrank the stylesheet's slot colours
+wherever it sits. Names are ASCII letters, digits, `-` and `_`, starting
+with a letter; `hp` and `hp-*` are reserved. The palette's contrast and
+colour-vision checks don't cover your colours, and a standalone SVG file
+keeps its slot colour ([DESIGN.md](docs/DESIGN.md#css-themecss)).
+
 ### Chart types
 
 | Mark | Draws | Notes |
