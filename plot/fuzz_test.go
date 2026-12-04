@@ -32,7 +32,9 @@ func mustZone(name string) *time.Location {
 // and no non-finite numbers.
 //
 // flags picks the x kind, the mark kinds (on categories with
-// flags/3%7 == 6, a waterfall alone) and boolean options; shape
+// flags/3%7 == 6, a waterfall alone; with flags/3%7 == 5, boxes; with
+// flags/3%7 == 4 on time or numeric x, or on categories with flags&128, a
+// candle with lines) and boolean options; shape
 // picks the number of series (1–8) and points (0–11), and the layout
 // options that depend on them: fixed X and Y domains, font size, bar
 // width, legend mode, slots, tick counts and the time zone. Points cycle
@@ -69,6 +71,18 @@ func FuzzRender(f *testing.F) {
 	f.Add("cash", "step", 100.0, 30.0, -20.0, uint8(20), uint32(5*8))
 	f.Add("cash", "", 1e300, -1e300, math.NaN(), uint8(41), uint32(7*8+96*0b100001))
 	f.Add("e", "", 1.0, 2.0, 3.0, uint8(62), uint32(0))
+	// Boxes: samples and summaries side by side with Stack set (ignored);
+	// eight series with MinMax, missing and huge values, fixed domains and
+	// pinned slots.
+	f.Add("p50", "eu", 1.0, 2.0, 40.0, uint8(17), uint32(2+8*6))
+	f.Add("box", "", math.NaN(), math.Inf(1), 1e300, uint8(59), uint32(7+8*11+96*0b100001))
+	// Candles: on time x with a line in a fixed time domain, on numeric x
+	// as OHLC bars and as wide bodies, and on categories with missing and
+	// huge values and a pinned slot.
+	f.Add("ACME", "MA", 1.7e9, 1.7e9+3600, 1.7e9+7200, uint8(13), uint32(2+8*11+96*0b10))
+	f.Add("px", "", 1.0, 2.5, 60.0, uint8(12), uint32(1+8*9))
+	f.Add("px", "", 0.0, 200.0, 640.5, uint8(12), uint32(1+8*2)) // bodies 24 px wide
+	f.Add("fund", "day", math.NaN(), 1e300, -3.0, uint8(140), uint32(3+8*7+96*0b100001))
 	f.Fuzz(func(t *testing.T, name, cat string, a, b, c float64, flags uint8, shape uint32) {
 		vals := [3]float64{a, b, c}
 		at := func(i int) float64 { return vals[i%3] + float64(i/3) }
@@ -166,6 +180,68 @@ func FuzzRender(f *testing.F) {
 				slot = 8
 			}
 			marks = []Mark{Waterfall{Name: name, X: x.(Categories), Y: y, Totals: totals, Slot: slot}}
+		}
+		// Boxes share a chart only with boxes and the rule: from samples
+		// (even series: 0 to 5 values and every fourth a far one, so empty
+		// samples, one-sample boxes and outliers occur) or from summaries
+		// (odd series, out of order where the middle value is off).
+		if xKind == 2 && flags/3%7 == 5 {
+			marks = marks[:0]
+			for s := range nSeries {
+				sname := name
+				if s > 0 {
+					sname = cat + " " + strconv.Itoa(s)
+				}
+				bx := Box{Name: sname, X: x.(Categories), MinMax: flags&8 != 0}
+				if opt&32 != 0 {
+					bx.Slot = 8 - s
+				}
+				if s%2 == 0 {
+					bx.Samples = make([][]float64, nPts)
+					for i := range bx.Samples {
+						smp := make([]float64, (i+s)%6)
+						for j := range smp {
+							smp[j] = at(i + j + s)
+						}
+						if i%4 == 3 {
+							smp = append(smp, at(i)*1e3)
+						}
+						bx.Samples[i] = smp
+					}
+				} else {
+					bx.Stats = make([]BoxStats, nPts)
+					for i := range bx.Stats {
+						v := at(i + s)
+						bx.Stats[i] = BoxStats{v, v + 1, at(i + s + 1), v + 3, v + 4}
+					}
+				}
+				marks = append(marks, bx)
+			}
+		}
+		// A candle shares a chart with lines and the rule: its prices come
+		// from the values, with every fifth candle's high and low swapped
+		// (out of order, so not drawn) and a missing value wherever a, b
+		// or c is one. Its condition is one no earlier seed meets.
+		if flags/3%7 == 4 && (xKind != 2 || flags&128 != 0) {
+			cd := Candle{Name: name, X: x}
+			if opt&32 != 0 {
+				cd.Slot = 8
+			}
+			for i := range nPts {
+				o, c := at(i), at(i+1)
+				h, l := math.Max(o, c)+float64(i%3), math.Min(o, c)-float64(i%2)
+				if i%5 == 4 {
+					h, l = l, h
+				}
+				cd.Open, cd.High, cd.Low, cd.Close = append(cd.Open, o), append(cd.High, h), append(cd.Low, l), append(cd.Close, c)
+			}
+			lines := []Mark{cd}
+			for _, m := range marks[1:] {
+				if ln, ok := m.(Line); ok {
+					lines = append(lines, ln)
+				}
+			}
+			marks = lines
 		}
 		marks = append(marks, RuleY{Y: b, Label: name})
 

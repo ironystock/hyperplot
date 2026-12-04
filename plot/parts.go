@@ -5,7 +5,7 @@ import (
 )
 
 // A value that holds several numbers at one x (a waterfall step's change
-// and running total) is written as parts (docs/design/new-marks.md §4.2,
+// and running total, a box's quartiles, a candle's prices) is written as parts (docs/design/new-marks.md §4.2,
 // spec/spec.md §3.5): "{label} {value}", or "{value}" alone for an
 // unlabelled main value, which comes first, joined by "; " in a fixed
 // order per mark. A part with no value is left out; a value whose parts
@@ -24,8 +24,13 @@ var waterfallParts = []string{"Change", "Total"}
 // nil when its values are plain numbers. An empty label is the
 // unlabelled main value.
 func (s *series) partLabels() []string {
-	if s.kind == kindWaterfall {
+	switch s.kind {
+	case kindWaterfall:
 		return waterfallParts
+	case kindBox:
+		return s.boxPartLabels()
+	case kindCandle:
+		return candleParts
 	}
 	return nil
 }
@@ -38,7 +43,12 @@ func (p *plan) parts(s *series, i int) []string {
 	if i < 0 || i >= len(s.y) {
 		return out
 	}
-	if s.kind == kindWaterfall {
+	switch s.kind {
+	case kindBox:
+		p.boxParts(s, i, out)
+	case kindCandle:
+		p.candleParts(s, i, out)
+	case kindWaterfall:
 		if !valid(s.total[i]) {
 			return out // a skipped step
 		}
@@ -80,12 +90,28 @@ func joinParts(labels, values []string) string {
 }
 
 // pointValue returns the value of point i of s as tooltips, native titles
-// and the table read it: its parts joined, or its y value.
+// and the table read it: its parts joined, or its y value. A value in
+// parts (a candle's five numbers, a box's summary) is formatted once per
+// render and reused: the native title and the tooltip row both read it.
+// The cache lives in the plan's series, never in the Chart, and the plan
+// is formatted only after layout, so every read sees the same format.
 func (p *plan) pointValue(s *series, i int) string {
-	if labels := s.partLabels(); labels != nil {
-		return joinParts(labels, p.parts(s, i))
+	labels := s.partLabels()
+	if labels == nil {
+		return p.yValue(s.y[i])
 	}
-	return p.yValue(s.y[i])
+	if i < 0 || i >= len(s.y) {
+		return missing // no point: every part is missing
+	}
+	if s.vals == nil {
+		s.vals = make([]string, len(s.y))
+	}
+	if v := s.vals[i]; v != "" {
+		return v
+	}
+	v := joinParts(labels, p.parts(s, i)) // never "": "–" when every part is missing
+	s.vals[i] = v
+	return v
 }
 
 // signedValue formats a change with its sign: "+12 ms" for an increase,

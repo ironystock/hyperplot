@@ -60,9 +60,60 @@ type confMark struct {
 		Floats     []float64 `json:"floats"`
 		Categories []string  `json:"categories"`
 	} `json:"x"`
-	Y      []*float64 `json:"y"`
-	Labels []string   `json:"labels"`
-	Totals []bool     `json:"totals"`
+	Y       []*float64   `json:"y"`
+	Labels  []string     `json:"labels"`
+	Totals  []bool       `json:"totals"`
+	Samples [][]*float64 `json:"samples"`
+	Stats   [][]*float64 `json:"stats"`
+	MinMax  bool         `json:"minMax"`
+	// A candle's prices, one per x value, null for a missing one.
+	Open  []*float64 `json:"open"`
+	High  []*float64 `json:"high"`
+	Low   []*float64 `json:"low"`
+	Close []*float64 `json:"close"`
+}
+
+// numbers maps a fixture's numbers to floats, null to NaN.
+func numbers(vs []*float64) []float64 {
+	out := make([]float64, len(vs))
+	for i, v := range vs {
+		out[i] = math.NaN()
+		if v != nil {
+			out[i] = *v
+		}
+	}
+	return out
+}
+
+// box maps a fixture's box mark: samples (arrays of numbers, null for a
+// missing one) or stats ([low, q1, median, q3, high] per category, null
+// for a missing summary or value).
+func (m *confMark) box(mi int, name string, cats Categories) (Box, error) {
+	b := Box{Name: name, X: cats, MinMax: m.MinMax}
+	if m.Y != nil {
+		return b, fmt.Errorf("mark %d: a box has samples or stats, not y", mi)
+	}
+	if m.Samples != nil {
+		b.Samples = make([][]float64, len(m.Samples))
+		for i, s := range m.Samples {
+			b.Samples[i] = numbers(s)
+		}
+	}
+	if m.Stats != nil {
+		b.Stats = make([]BoxStats, len(m.Stats))
+		for i, s := range m.Stats {
+			v := numbers(s)
+			switch len(v) {
+			case 0: // null: a missing summary
+				v = []float64{math.NaN(), math.NaN(), math.NaN(), math.NaN(), math.NaN()}
+			case 5:
+			default:
+				return b, fmt.Errorf("mark %d: stats[%d] has %d numbers, want 5", mi, i, len(v))
+			}
+			b.Stats[i] = BoxStats{v[0], v[1], v[2], v[3], v[4]}
+		}
+	}
+	return b, nil
 }
 
 // chart maps the fixture's chart to a Chart.
@@ -128,6 +179,12 @@ func (in *confChart) chart() (*Chart, error) {
 		if m.Totals != nil && m.Type != "waterfall" {
 			return nil, fmt.Errorf("mark %d: totals belong to a waterfall, not a %s", mi, m.Type)
 		}
+		if (m.Samples != nil || m.Stats != nil || m.MinMax) && m.Type != "box" {
+			return nil, fmt.Errorf("mark %d: samples, stats and minMax belong to a box, not a %s", mi, m.Type)
+		}
+		if (m.Open != nil || m.High != nil || m.Low != nil || m.Close != nil) && m.Type != "candle" {
+			return nil, fmt.Errorf("mark %d: open, high, low and close belong to a candle, not a %s", mi, m.Type)
+		}
 		switch m.Type {
 		case "line":
 			c.Marks = append(c.Marks, Line{Name: name, X: x, Y: y})
@@ -147,6 +204,24 @@ func (in *confChart) chart() (*Chart, error) {
 				return nil, fmt.Errorf("mark %d: a waterfall needs categories", mi)
 			}
 			c.Marks = append(c.Marks, Waterfall{Name: name, X: cats, Y: y, Totals: m.Totals})
+		case "box":
+			cats, ok := x.(Categories)
+			if !ok {
+				return nil, fmt.Errorf("mark %d: a box needs categories", mi)
+			}
+			b, err := m.box(mi, name, cats)
+			if err != nil {
+				return nil, err
+			}
+			c.Marks = append(c.Marks, b)
+		case "candle":
+			if m.Y != nil {
+				return nil, fmt.Errorf("mark %d: a candle has open, high, low and close, not y", mi)
+			}
+			c.Marks = append(c.Marks, Candle{
+				Name: name, X: x,
+				Open: numbers(m.Open), High: numbers(m.High), Low: numbers(m.Low), Close: numbers(m.Close),
+			})
 		default:
 			return nil, fmt.Errorf("mark %d: unknown type %q", mi, m.Type)
 		}

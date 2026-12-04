@@ -121,6 +121,22 @@ func checkSpec(chart, table []byte) specReport {
 				r.addf("§4.1: bar id %q is not %s-b-%s-{catKey}", bar.get("id"), id, key)
 			}
 		}
+		// Boxes and candles are ided like bars, {id}-b-{seriesKey}-{xKey};
+		// a box's median is {id}-m-{seriesKey}-{xKey} (§4.1, W3). The
+		// xKey's derivation is RECOMMENDED, so only the form is checked.
+		// Outliers (circle.hp-outlier) need no id.
+		for _, el := range []struct{ sel, what string }{{"path.hp-box", "box"}, {"path.hp-candle", "candle"}} {
+			for _, n := range query(g, el.sel) {
+				if !strings.HasPrefix(n.get("id"), id+"-b-"+key+"-") {
+					r.addf("§4.1: %s id %q is not %s-b-%s-{xKey}", el.what, n.get("id"), id, key)
+				}
+			}
+		}
+		for _, med := range query(g, "path.hp-median") {
+			if !strings.HasPrefix(med.get("id"), id+"-m-"+key+"-") {
+				r.addf("§4.1: median id %q is not %s-m-%s-{xKey}", med.get("id"), id, key)
+			}
+		}
 	}
 	// Connectors (a waterfall's links) have ids {id}-l-{xKey}.
 	for _, l := range query(root, "path.hp-link") {

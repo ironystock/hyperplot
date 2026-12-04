@@ -126,6 +126,28 @@ var sections = []section{
 		},
 	},
 	{
+		ID:    "box-plots", // not "box-plot": that is a chart's id
+		Title: "Box plot",
+		Entries: []entry{
+			{
+				Title: "Latency by region",
+				Chart: boxPlot,
+				Note:  "Box computes the quartiles and Tukey's whiskers from 200 raw samples a region, and draws each request beyond them as an outlier. Hover a box for the five numbers, the outliers and the count; the table gives each its own column.",
+			},
+		},
+	},
+	{
+		ID:    "candlesticks", // not "candlestick": that is a chart's id
+		Title: "Candlestick",
+		Entries: []entry{
+			{
+				Title: "Daily prices with an average",
+				Chart: candlestick,
+				Note:  "Hollow candles closed up and filled ones down, so direction reads without color. The five-day average is a plain Line on the same time axis: one crosshair reads the candle's open, high, low, close and change, and the average.",
+			},
+		},
+	},
+	{
 		ID:    "scatter-plots", // not "scatter": that is a chart's id, and ids share one page
 		Title: "Scatter",
 		Entries: []entry{

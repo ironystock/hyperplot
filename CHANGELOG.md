@@ -9,6 +9,56 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+### Added
+
+- `plot.Box`, a box plot over categories, side by side at grouped-bar
+  width. Each box comes from raw `Samples` (quartiles by R's type 7, the
+  NumPy and d3 default; whiskers by Tukey's 1.5 IQR fences, inclusive,
+  with the samples beyond them drawn as outliers, or to the extremes with
+  `MinMax`) or from precomputed `BoxStats`. One `path.hp-box` holds the
+  box, whiskers and caps, `path.hp-median` the median, and
+  `circle.hp-outlier` each outlier (the first 50 per box with a
+  `<title>`). Its reading is in parts (`Low 1; Q1 3.25; Median 5.5; Q3
+  7.75; High 9; Outliers 1 (40); n 10`), with a part column each in the
+  table. A summary out of order is not drawn and the description counts
+  it. Boxes are at most `BarWidth` wide, as bars are. Every outlier is
+  drawn (no cap): 10⁶ normal samples give about 7,000 outliers and
+  782 KB of SVG, so pass `Stats` for data that large. (ADR 0007, wave W3.)
+- `plot.Candle`, a candlestick series on a time, linear or category axis:
+  one `path.hp-candle` per candle, wick and body together, hollow when it
+  closes up (`hp-up`) and filled when it closes down (`hp-down`), never
+  red and green. Bodies are 0.6 of the smallest gap between candles, at
+  most `BarWidth`; below 5 px every candle becomes an OHLC bar
+  (`hp-ohlc`). Its reading is `Open 10.2; High 12; Low 9.8; Close 11.5;
+  Change +1.3`, in mode `x` on a time or linear axis (so a candle chart
+  slides and brushes) and `band` on categories. An automatic x domain on
+  a time or linear axis is widened by half the smallest gap between drawn
+  candles on each side, so the first and last bodies are whole; a fixed
+  `X.TimeDomain` or `X.Domain`, as a sliding window uses, is kept exactly.
+  A candle with a missing price, or prices out of order, is not drawn; it
+  reads `–` on categories, or where another series has a point at its x,
+  and otherwise has no row. The description counts the ones out of order.
+  The legend shows the encoding, as the waterfall's does: a hollow "Up"
+  key and a filled "Down" key in the series color, then any lines. Lines
+  and annotations may share its chart, so a moving average sits on the
+  candles. (ADR 0007, wave W3.)
+- Spec 1 (additive) gains the box and candle classes (Appendix C), the
+  `{id}-m-` median ids and the candle key set (§4.1), and boxes and candles
+  in the mode, parts and native-title rules. Both validators check the new
+  ids (`TestCheckersAgree` covers box and candle charts and mutations).
+  New fixtures `box-band` and `candle-time`, with client expectations
+  (band hit and select on a box; hover snap, select and brush on a
+  candle). `hx-plot.css` gains the `.hp-box`, `.hp-median`,
+  `.hp-outlier`, `.hp-candle` and `.hp-ohlc` rules; the scripts are
+  unchanged.
+- A box plot and a candlestick card in the gallery, and box and candle
+  pages in `examples/variants`. Box covers static, poll, select to a
+  histogram of a box's samples, autosize and themes; it has no slide or
+  brush, because it sits on a band axis. Candle covers every mode,
+  including one candle a second sliding over SSE and a brush that zooms
+  half a year of OHLC bars back into candles. Both pages are checked by
+  hpcheck and by the examples browser test.
+
 ## [0.3.0] - 2026-12-02
 
 The first new chart type of [ADR 0007](docs/adr/0007-new-chart-types.md)

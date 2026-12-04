@@ -17,10 +17,11 @@ import (
 // one column per series, with values formatted like the tooltips
 // (Y.Format plus Y.Unit) and "–" for missing values; Dot labels, when
 // present, fill the first column. A series whose values have parts (a
-// Waterfall's change and running total) has one column per part, headed
-// with data-hp-part, whose cells join back to the tooltip's value. A
-// chart of only dots lists one row per point instead. Points outside the
-// x domain (the overscan point of a sliding window) have no row.
+// Waterfall's change and running total, a [Box]'s quartiles, a
+// [Candle]'s prices) has one column per part, headed with data-hp-part,
+// whose cells join back to the tooltip's value. A chart of only dots
+// lists one row per point instead. Points outside the x domain (the
+// overscan point of a sliding window) have no row.
 //
 // The table's id is the chart's id plus "-table", and each body row has a
 // stable id derived from its x value (spec/spec.md §4.1), so a morph swap

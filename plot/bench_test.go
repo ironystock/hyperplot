@@ -2,6 +2,7 @@ package plot
 
 import (
 	"math"
+	"math/rand/v2"
 	"strconv"
 	"testing"
 	"time"
@@ -66,6 +67,72 @@ func BenchmarkRenderWaterfall50(b *testing.B) {
 		y[i] -= 55
 	}
 	benchRender(b, &Chart{Title: "Waterfall", Marks: []Mark{Waterfall{Name: "a", X: cats, Y: y, Totals: totals}}})
+}
+
+// benchSamples returns cats categories of n samples each, normal around
+// a different center per category (Tukey fences leave about 0.7% beyond),
+// from a fixed seed.
+func benchSamples(cats, n int) (Categories, [][]float64) {
+	r := rand.New(rand.NewPCG(1, 2))
+	x := make(Categories, cats)
+	samples := make([][]float64, cats)
+	for c := range cats {
+		x[c] = "c" + strconv.Itoa(c)
+		s := make([]float64, n)
+		for i := range s {
+			s[i] = 100 + 10*float64(c) + 15*r.NormFloat64()
+		}
+		samples[c] = s
+	}
+	return x, samples
+}
+
+// BenchmarkRenderBox2x8 draws the typical box plot: two series over eight
+// categories of 200 samples each.
+func BenchmarkRenderBox2x8(b *testing.B) {
+	x, a := benchSamples(8, 200)
+	_, c := benchSamples(8, 200)
+	benchRender(b, &Chart{Title: "Boxes", Marks: []Mark{Box{Name: "a", X: x, Samples: a}, Box{Name: "b", X: x, Samples: c}}})
+}
+
+// BenchmarkRenderBox1e6 draws a box plot of 10⁶ samples, four categories
+// of 250,000: one sort per category (plan §5.2), and outliers (normal
+// tails beyond Tukey's fences, about 0.7%) drawn without titles past 50.
+func BenchmarkRenderBox1e6(b *testing.B) {
+	x, s := benchSamples(4, 250000)
+	benchRender(b, &Chart{Title: "A million samples", Marks: []Mark{Box{Name: "a", X: x, Samples: s}}})
+}
+
+// BenchmarkRenderCandle250 draws a year of daily candles (250 trading
+// days on a time axis, prices in cents) with a 20-day moving average.
+func BenchmarkRenderCandle250(b *testing.B) {
+	const n = 250
+	r := rand.New(rand.NewPCG(3, 4))
+	x := make(Times, n)
+	o, h, l, c := make([]float64, n), make([]float64, n), make([]float64, n), make([]float64, n)
+	ma := make([]float64, n)
+	price, sum := 100.0, 0.0
+	for i := range n {
+		x[i] = time.Date(2026, time.January, 1+i, 0, 0, 0, 0, time.UTC)
+		cents := func(v float64) float64 { return math.Round(v*100) / 100 }
+		o[i] = price
+		price = cents(price + r.NormFloat64())
+		c[i] = price
+		h[i] = cents(math.Max(o[i], c[i]) + r.Float64())
+		l[i] = cents(math.Min(o[i], c[i]) - r.Float64())
+		sum += c[i]
+		ma[i] = math.NaN()
+		if i >= 20 {
+			sum -= c[i-20]
+		}
+		if i >= 19 {
+			ma[i] = sum / 20
+		}
+	}
+	benchRender(b, &Chart{Title: "A year", Marks: []Mark{
+		Candle{Name: "ACME", X: x, Open: o, High: h, Low: l, Close: c},
+		Line{Name: "20-day average", X: x, Y: ma},
+	}})
 }
 
 func BenchmarkSparkline(b *testing.B) {

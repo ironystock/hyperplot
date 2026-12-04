@@ -12,6 +12,12 @@ func (p *plan) chartType() string {
 	if p.has(kindWaterfall) {
 		return "Waterfall chart" // drawn alone (checkSharing)
 	}
+	if p.has(kindBox) {
+		return "Box plot" // drawn only with other boxes (checkSharing)
+	}
+	if p.has(kindCandle) {
+		return "Candlestick chart" // drawn only with lines (checkSharing)
+	}
 	var kinds []string
 	if p.has(kindBar) {
 		if p.c.Stack {
@@ -56,6 +62,11 @@ func (p *plan) description() string {
 		p.describeRules(&b)
 		return b.String()
 	}
+	if p.has(kindBox) {
+		b.WriteString(p.describeBoxes())
+		p.describeRules(&b)
+		return b.String()
+	}
 	switch n := len(p.series); n {
 	case 0:
 		b.WriteString(".")
@@ -83,6 +94,11 @@ func (p *plan) description() string {
 		b.WriteString(" No data.")
 		if p.hasX || p.xk == xBand && len(p.cats) > 0 {
 			b.WriteString(" " + p.describeX())
+		}
+	}
+	for _, s := range p.series {
+		if s.kind == kindCandle {
+			b.WriteString(p.describeCandles(s))
 		}
 	}
 	p.describeRules(&b)

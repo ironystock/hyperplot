@@ -1,6 +1,6 @@
 {
   "level": 3,
-  "pages": ["/", "/line", "/area", "/bar", "/waterfall", "/scatter", "/annotations", "/compact"],
+  "pages": ["/", "/line", "/area", "/bar", "/waterfall", "/box", "/candle", "/scatter", "/annotations", "/compact"],
   "charts": [
     {"url": "/line/chart/line-poll", "ptag": true, "autosize": false, "table": true, "brush": null, "select": null},
     {"url": "/line/chart/line-autosize", "ptag": false, "autosize": true, "table": true, "brush": null, "select": null},
@@ -24,6 +24,18 @@
     {"url": "/waterfall/chart/waterfall-autosize-both", "ptag": false, "autosize": true, "table": false, "brush": null, "select": null},
     {"url": "/waterfall/chart/waterfall-select", "ptag": false, "autosize": false, "table": true, "brush": null, "select": "/waterfall/detail/waterfall-select"},
     {"url": "/waterfall/chart/waterfall-skipped", "ptag": false, "autosize": false, "table": true, "brush": null, "select": null},
+    {"url": "/box/chart/box-poll", "ptag": true, "autosize": false, "table": true, "brush": null, "select": null},
+    {"url": "/box/chart/box-autosize", "ptag": false, "autosize": true, "table": true, "brush": null, "select": null},
+    {"url": "/box/chart/box-autosize-both", "ptag": false, "autosize": true, "table": false, "brush": null, "select": null},
+    {"url": "/box/chart/box-select", "ptag": false, "autosize": false, "table": true, "brush": null, "select": "/box/detail/box-select"},
+    {"url": "/box/chart/box-stats", "ptag": false, "autosize": false, "table": true, "brush": null, "select": null},
+    {"url": "/candle/chart/candle-poll", "ptag": true, "autosize": false, "table": true, "brush": null, "select": null},
+    {"url": "/candle/chart/candle-autosize", "ptag": false, "autosize": true, "table": true, "brush": null, "select": null},
+    {"url": "/candle/chart/candle-autosize-both", "ptag": false, "autosize": true, "table": false, "brush": null, "select": null},
+    {"url": "/candle/chart/candle-brush", "ptag": false, "autosize": false, "table": true, "brush": "/candle/chart/candle-brush", "select": null},
+    {"url": "/candle/chart/candle-select", "ptag": false, "autosize": false, "table": true, "brush": null, "select": "/candle/detail/candle-select"},
+    {"url": "/candle/chart/candle-missing", "ptag": false, "autosize": false, "table": true, "brush": null, "select": null},
+    {"url": "/candle/live/candle-stream", "ptag": false, "autosize": true, "table": true, "brush": null, "select": null},
     {"url": "/scatter/chart/scatter-poll", "ptag": true, "autosize": false, "table": true, "brush": null, "select": null},
     {"url": "/scatter/chart/scatter-autosize", "ptag": false, "autosize": true, "table": true, "brush": null, "select": null},
     {"url": "/scatter/chart/scatter-autosize-both", "ptag": false, "autosize": true, "table": false, "brush": null, "select": null},
@@ -41,6 +53,7 @@
   "sse": [
     {"url": "/line/stream/line-stream", "frames": 2, "timeout": 10},
     {"url": "/area/stream/area-stream", "frames": 2, "timeout": 10},
+    {"url": "/candle/stream/candle-stream", "frames": 2, "timeout": 10},
     {"url": "/scatter/stream/scatter-stream", "frames": 2, "timeout": 10},
     {"url": "/annotations/stream/annotations-stream", "frames": 2, "timeout": 10}
   ]

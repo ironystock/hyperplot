@@ -311,6 +311,17 @@ func (t Theme) CSS() string {
 	w(".hp-down{fill:currentColor}")
 	w(".hp-total{color:var(--hp-text-muted)}")
 	w(".hp-link{stroke:var(--hp-text-muted);stroke-width:1px}")
+	// Box plots: a light wash of the series color inside a full-strength
+	// outline, a heavier median, and hollow outliers.
+	w(".hp-box{fill:currentColor;fill-opacity:.12;stroke:currentColor;stroke-width:1.5px}")
+	w(".hp-median{stroke:currentColor;stroke-width:2px}")
+	w(".hp-outlier{fill:var(--hp-surface);stroke:currentColor;stroke-width:1.5px}")
+	// Candlesticks take their direction from hp-up (hollow) and hp-down
+	// (filled) with a 1 px outline and wick; these rules come after
+	// .hp-up and .hp-down so that they win. An OHLC bar is a stroke only,
+	// its ticks giving the direction by position.
+	w(".hp-candle{stroke:currentColor;stroke-width:1px}")
+	w(".hp-ohlc{fill:none;stroke-width:1.5px}")
 
 	// Motion: animate morph updates only for readers who allow motion.
 	w("@media (prefers-reduced-motion:no-preference){",
@@ -367,7 +378,7 @@ func (t Theme) CSS() string {
 		".hp .hp-grid{stroke:GrayText}.hp .hp-baseline,.hp .hp-rule,.hp .hp-crosshair{stroke:CanvasText}",
 		".hp .hp-dot,.hp .hp-end,.hp-spark .hp-end,.hp .hp-label,.hp .hp-rule-label{stroke:Canvas}.hp .hp-bg{fill:Canvas}",
 		".hp .hp-band-hl{fill:Highlight;fill-opacity:.25;stroke:Highlight;stroke-width:2px}",
-		".hp .hp-up{fill:Canvas}",
+		".hp .hp-up{fill:Canvas}.hp .hp-outlier{fill:Canvas}",
 		".hp .hp-brush{fill:Highlight;fill-opacity:.25;stroke:Highlight}",
 		".hp-tip{border:1px solid CanvasText;forced-color-adjust:none;background:Canvas;color:CanvasText}",
 		".hp-tip-t,.hp-tip-v,.hp-tip-n{color:CanvasText}}")

@@ -207,6 +207,87 @@ func crossCorpus(t *testing.T) map[string]crossInput {
 		add("two series/"+m.name, two, []byte(strings.Replace(twoTable, m.from, m.to, 1)), true)
 	}
 
+	// Two box series with parts (W3), from samples and from summaries, and
+	// their table: the two-row head of a real chart. Then mutations of the
+	// box and median ids (§4.1) and of the parts table.
+	bc := &Chart{ID: "bx", Marks: []Mark{
+		Box{Name: "A", X: Categories{"eu", "us"}, Samples: [][]float64{{1, 2, 3, 4, 5, 6, 7, 8, 9, 40}, {2, 3, nan, 4, 5, 6}}},
+		Box{Name: "B", X: Categories{"eu", "us"}, Stats: []BoxStats{{2, 4, 5, 7, 9}, {nan, 5, 6, 8, 10}}},
+	}}
+	boxes := mustRender(t, bc)
+	bt, err := bc.Table()
+	if err != nil {
+		t.Fatal(err)
+	}
+	boxTable := string(bt)
+	add("box", boxes, []byte(boxTable), false)
+	add("box/no table", boxes, nil, false)
+	for _, m := range []struct{ name, from, to string }{
+		{"box id prefix", `id="bx-b-`, `id="bx-x-`},
+		{"median id prefix", `id="bx-m-`, `id="bx-x-`},
+		{"median with a box id", `id="bx-m-`, `id="bx-b-`},
+		{"box value differs", `"Low 2; Q1 4; Median 5; Q3 7; High 9"`, `"Low 2; Q1 4; Median 6; Q3 7; High 9"`},
+	} {
+		if !bytes.Contains(boxes, []byte(m.from)) {
+			t.Fatalf("%s: %q not in the chart", m.name, m.from)
+		}
+		add("box/chart/"+m.name, bytes.Replace(boxes, []byte(m.from), []byte(m.to), 1), []byte(boxTable), true)
+	}
+	for _, m := range []struct{ name, from, to string }{
+		{"outliers cell differs", `<td>1 (40)</td>`, `<td>1 (41)</td>`},
+		{"colgroup too wide", `colspan="7">A`, `colspan="8">A`},
+		{"stats part label differs", `data-hp-part="High">High</th></tr>`, `data-hp-part="Top">High</th></tr>`},
+		{"missing part written as a dash", `<td>` + missingCell + `</td>`, `<td>–</td>`},
+	} {
+		if !strings.Contains(boxTable, m.from) {
+			t.Fatalf("%s: %q not in the table:\n%s", m.name, m.from, boxTable)
+		}
+		add("box/table/"+m.name, boxes, []byte(strings.Replace(boxTable, m.from, m.to, 1)), true)
+	}
+
+	// A candle with a moving average on a time axis (W3): mode x rows
+	// whose candle values are parts and whose line values are plain, a
+	// candle that is not drawn reading "–" beside the line, and a table of
+	// part columns beside a plain column. Then mutations of the candle ids
+	// (§4.1) and of the parts table.
+	cc := &Chart{ID: "cd", Marks: []Mark{
+		Candle{
+			Name: "ACME", X: minutes(4, 10),
+			Open: []float64{10, 11.5, nan, 10.5}, High: []float64{12, 12.5, 11, 11},
+			Low: []float64{9.5, 10, 10, 10}, Close: []float64{11.5, 10.5, 10.5, 10.5},
+		},
+		Line{Name: "MA", X: minutes(4, 10), Y: []float64{10.5, 11, 11, 10.75}},
+	}}
+	candles := mustRender(t, cc)
+	ct, err := cc.Table()
+	if err != nil {
+		t.Fatal(err)
+	}
+	candleTable := string(ct)
+	add("candle", candles, []byte(candleTable), false)
+	add("candle/no table", candles, nil, false)
+	for _, m := range []struct{ name, from, to string }{
+		{"candle id prefix", `id="cd-b-`, `id="cd-x-`},
+		{"candle id of no series", `id="cd-b-4adf3eef-`, `id="cd-b-00000000-`},
+		{"candle value differs", `"Open 11.5; High 12.5; Low 10; Close 10.5; Change −1"`, `"Open 11.5; High 12.5; Low 10; Close 10.5; Change −2"`},
+	} {
+		if !bytes.Contains(candles, []byte(m.from)) {
+			t.Fatalf("%s: %q not in the chart", m.name, m.from)
+		}
+		add("candle/chart/"+m.name, bytes.Replace(candles, []byte(m.from), []byte(m.to), 1), []byte(candleTable), true)
+	}
+	for _, m := range []struct{ name, from, to string }{
+		{"change cell differs", `<td>+1.5</td>`, `<td>+1.6</td>`},
+		{"part label differs", `data-hp-part="Close">Close</th>`, `data-hp-part="Last">Close</th>`},
+		{"missing part written as a dash", `<td>` + missingCell + `</td>`, `<td>–</td>`},
+		{"line cell differs", `<td>10.75</td>`, `<td>10.5</td>`},
+	} {
+		if !strings.Contains(candleTable, m.from) {
+			t.Fatalf("%s: %q not in the table:\n%s", m.name, m.from, candleTable)
+		}
+		add("candle/table/"+m.name, candles, []byte(strings.Replace(candleTable, m.from, m.to, 1)), true)
+	}
+
 	if dir := os.Getenv("HP_CROSSCHECK_DIR"); dir != "" {
 		files, err := filepath.Glob(filepath.Join(dir, "*.svg"))
 		if err != nil {

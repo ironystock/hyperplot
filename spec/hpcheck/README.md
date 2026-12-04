@@ -95,7 +95,8 @@ a `<style>` element (a standalone file's theme) with no `@import` and no
 `url(…)` to anything else (§3.6); a `<style>` element in a chart on a page
 warns, as a strict CSP refuses it (§7); no
 `transform` where positions must be absolute (§3.3); ids unique and in the
-chart's namespace, series, bar and connector (`path.hp-link`) ids (§4.1); across an HTML page or
+chart's namespace, series, bar (with boxes and candles), box median
+(`path.hp-median`) and connector (`path.hp-link`) ids (§4.1); across an HTML page or
 fragment, each chart id and each `{id}-table` once, and no id shared by
 two charts or tables (§4.1); series groups and slots (§3.3); the geometry
 attributes in the number form (§1.1, §4.2); the hover metadata: its raw

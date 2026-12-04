@@ -551,6 +551,8 @@ func TestForcedColorsKeepSeriesAndTooltipText(t *testing.T) {
 		".hp-tip-t,.hp-tip-v,.hp-tip-n{color:CanvasText}",
 		// A hollow increase stays hollow against Canvas.
 		".hp .hp-up{fill:Canvas}",
+		// So does an outlier.
+		".hp .hp-outlier{fill:Canvas}",
 	} {
 		if !strings.Contains(forced, want) {
 			t.Errorf("forced-colors block lacks %s", want)

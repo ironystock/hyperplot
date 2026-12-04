@@ -205,6 +205,96 @@ var goldenCases = []goldenCase{
 			},
 		}
 	}},
+	{"box", true, func() *Chart {
+		// Two Tukey box series side by side, with outliers on both sides.
+		x := Categories{"eu", "us", "ap", "sa"}
+		return &Chart{
+			ID: "regions", Title: "Request latency by region",
+			Y: Axis{Label: "Latency (ms)", Unit: " ms"},
+			Marks: []Mark{
+				Box{Name: "API", X: x, Samples: [][]float64{
+					{42, 45, 41, 48, 52, 61, 58, 55, 50, 47, 49, 46, 44, 112},
+					{61, 66, 58, 70, 73, 69, 64, 75, 68, 62, 71, 67},
+					{88, 95, 91, 102, 99, 97, 93, 105, 90, 96, 140, 151, 31},
+					{55, 59, 57, 60, 62, 58, 56, 61, 63, 54},
+				}},
+				Box{Name: "Web", X: x, Samples: [][]float64{
+					{71, 76, 70, 82, 88, 97, 93, 90, 84, 80, 83, 79, 77},
+					{92, 98, 95, 101, 107, 104, 99, 96, 103, 100, 160},
+					{110, 121, 118, 125, 130, 127, 115, 119, 124, 122},
+					{80, 84, 79, 86, 90, 83, 81, 88, 85, 87, 82},
+				}},
+			},
+		}
+	}},
+	{"box_stats", false, func() *Chart {
+		// Precomputed summaries beside min-max whiskers: a summary out of
+		// order and one missing, a one-sample (flat) box, an all-equal
+		// box, an empty sample, a reference line and the legend.
+		x := Categories{"Mon", "Tue", "Wed", "Thu", "Fri"}
+		return &Chart{
+			ID: "builds", Title: "Build time", Legend: LegendShow, Width: 480, Height: 260,
+			Y: Axis{Unit: " s"},
+			Marks: []Mark{
+				RuleY{Y: 300, Label: "Budget"},
+				Box{Name: "Summary", X: x, Stats: []BoxStats{
+					{120, 180, 210, 250, 330},
+					{140, 170, 190, 230, 280},
+					{300, 250, 200, 150, 100},
+					{nan, 160, 200, 240, 290},
+					{110, 150, 175, 205, 260},
+				}, Slot: 4},
+				Box{Name: "Range", X: x, Samples: [][]float64{
+					{130, 190, 220, 260, 340, 205}, {210}, {}, {180, 180, 180}, {100, 120, 200, 240, 310},
+				}, MinMax: true},
+			},
+		}
+	}},
+	{"candle", true, func() *Chart {
+		// Twenty daily candles with a moving average: rising candles
+		// hollow, falling ones filled, a doji, one with a missing open
+		// and one whose high is below its close (both not drawn). The
+		// automatic time domain reaches half a day (half the smallest
+		// gap) past the first and last candles, so both bodies are whole,
+		// and the legend keys the candles' encoding beside the average.
+		x := days(20)
+		o, h, l, c := ohlcWalk(20, 4, 180)
+		o[6] = nan
+		h[13] = c[13] - 1
+		c[9] = o[9]
+		ma := movingAverage(c, 5)
+		return &Chart{
+			ID: "acme", Title: "ACME daily",
+			Y: Axis{Label: "Price (USD)", Unit: " USD"},
+			Marks: []Mark{
+				Candle{Name: "ACME", X: x, Open: o, High: h, Low: l, Close: c},
+				Line{Name: "5-day average", X: x, Y: ma},
+			},
+		}
+	}},
+	{"candle_ohlc", false, func() *Chart {
+		// Ninety candles on a narrow chart: bodies under 5 px, so every
+		// candle is an OHLC bar (open tick left, close tick right).
+		o, h, l, c := ohlcWalk(90, 7, 50)
+		return &Chart{
+			ID: "ohlc", Title: "Ninety days", Width: 320, Height: 180,
+			Marks: []Mark{Candle{Name: "XYZ", X: days(90), Open: o, High: h, Low: l, Close: c}},
+		}
+	}},
+	{"candle_band", false, func() *Chart {
+		// Trading days as categories (no weekend gaps): band thickness,
+		// mode band, and a line beside the candles.
+		x := Categories{"Mon 2", "Tue 3", "Wed 4", "Thu 5", "Fri 6", "Mon 9", "Tue 10", "Wed 11", "Thu 12", "Fri 13"}
+		o, h, l, c := ohlcWalk(10, 11, 92)
+		return &Chart{
+			ID: "week", Title: "Two weeks", Width: 480, Height: 240, Legend: LegendShow,
+			Marks: []Mark{
+				RuleY{Y: 92, Label: "Open"},
+				Candle{Name: "Fund", X: x, Open: o, High: h, Low: l, Close: c, Slot: 3},
+				Line{Name: "3-day average", X: x, Y: movingAverage(c, 3)},
+			},
+		}
+	}},
 	{"band_area_negative", false, func() *Chart {
 		return &Chart{
 			ID: "band", Title: "Temperature range",
@@ -226,6 +316,45 @@ var goldenCases = []goldenCase{
 			},
 		}
 	}},
+}
+
+// ohlcWalk returns n deterministic candles: a random walk in steps of a
+// quarter from start, with seed choosing the walk, its highs and lows
+// beyond the open and close. It uses integer arithmetic only, so every
+// platform makes the same prices.
+func ohlcWalk(n int, seed uint32, start float64) (o, h, l, c []float64) {
+	r := seed
+	next := func(k uint32) float64 {
+		r = r*1664525 + 1013904223
+		return float64(r >> 16 % k)
+	}
+	price := start
+	for range n {
+		open := price
+		price += (next(17) - 8) / 4
+		hi := math.Max(open, price) + next(7)/4
+		lo := math.Min(open, price) - next(7)/4
+		o, h, l, c = append(o, open), append(h, hi), append(l, lo), append(c, price)
+	}
+	return o, h, l, c
+}
+
+// movingAverage returns the trailing k-point mean of v, NaN until k
+// values have been seen or where any of them is NaN.
+func movingAverage(v []float64, k int) []float64 {
+	out := make([]float64, len(v))
+	for i := range v {
+		out[i] = nan
+		if i+1 < k {
+			continue
+		}
+		sum := 0.0
+		for _, x := range v[i+1-k : i+1] {
+			sum += x
+		}
+		out[i] = sum / float64(k)
+	}
+	return out
 }
 
 func TestGolden(t *testing.T) {

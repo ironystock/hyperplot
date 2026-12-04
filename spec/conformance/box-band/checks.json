@@ -1,0 +1,98 @@
+{
+  "fixture": "box-band",
+  "about": "Two box series on a band axis, side by side: A from samples (R-7 quartiles, Tukey's 1.5 IQR fences, one outlier, a null sample ignored) and B from precomputed stats. Box ids and native titles, median ids, the outlier, mode band metadata with values in parts, the band highlight, a two-row table head with a colgroup per series and part columns that join back to each value, and select on a box. Band axes never slide and cannot be brushed.",
+  "level": 3,
+  "input": "input.json",
+  "reference": { "chart": "chart.svg", "table": "table.html" },
+  "forbid": {
+    "elements": ["script", "foreignObject"], "attrs": ["style"], "attrPrefixes": ["on"],
+    "where": [
+      { "sel": "svg", "attrs": ["transform"] },
+      { "sel": "g.hp-marks", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-labels", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-axis-x", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-hover", "attrs": ["transform"], "deep": true },
+      { "sel": "rect.hp-band-hl", "attrs": ["transform"] }
+    ]
+  },
+  "server": [
+    {
+      "sel": "svg", "count": 1, "classes": ["hp"],
+      "attrs": { "id": "bx", "role": "img", "tabindex": "0", "aria-labelledby": "bx-title", "aria-describedby": "bx-desc", "data-hp": "1", "data-hp-x": "band" },
+      "match": {
+        "data-hp-plot": "^-?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$",
+        "data-hp-y": "^linear -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$"
+      }
+    },
+    { "sel": "g.hp-marks > g.hp-series", "count": 2 },
+    { "sel": "g.hp-series[data-hp-series=\"A\"]", "count": 1 },
+    { "sel": "g.hp-series[data-hp-series=\"B\"]", "count": 1 },
+    { "sel": "g.hp-series.hp-s1", "count": 1, "attrs": { "data-hp-series": "A" }, "should": true },
+    { "sel": "g.hp-series.hp-s2", "count": 1, "attrs": { "data-hp-series": "B" }, "should": true },
+    { "sel": "g.hp-series > path.hp-box", "count": 4, "match": { "id": "^bx-b-.+-.+$" }, "should": true, "note": "box and median classes are the reference's (Appendix C); the id forms are MUST (spec §4.1)" },
+    { "sel": "g.hp-series > path.hp-median", "count": 4, "match": { "id": "^bx-m-.+-.+$" }, "should": true },
+    { "sel": "g.hp-series[data-hp-series=\"A\"] > circle.hp-outlier", "count": 1, "should": true, "note": "R-7 quartiles 3.25, 5.5, 7.75; IQR 4.5; the upper fence 14.5 leaves 40 beyond it" },
+    { "sel": "circle.hp-outlier", "count": 1, "should": true },
+    { "sel": "g.hp-series[data-hp-series=\"B\"] > circle.hp-outlier", "count": 0, "note": "stats carry no outliers" },
+    { "sel": "path.hp-box#bx-b-c40bf6cc-481a708f", "count": 1, "should": true },
+    { "sel": "path.hp-median#bx-m-c40bf6cc-481a708f", "count": 1, "should": true },
+    { "sel": "path.hp-box#bx-b-c70bfb85-46430fd9", "count": 1, "should": true },
+    { "sel": "path.hp-median#bx-m-c70bfb85-46430fd9", "count": 1, "should": true },
+    { "sel": "path.hp-box > title", "count": 4, "should": true },
+    { "sel": "path.hp-box#bx-b-c40bf6cc-481a708f > title", "count": 1, "text": "A · eu: Low 1; Q1 3.25; Median 5.5; Q3 7.75; High 9; Outliers 1 (40); n 10", "should": true },
+    { "sel": "path.hp-box#bx-b-c40bf6cc-46430fd9 > title", "count": 1, "text": "A · us: Low 2; Q1 3; Median 4; Q3 5; High 6; Outliers 0; n 5", "should": true, "note": "the null sample is ignored: n 5" },
+    { "sel": "path.hp-box#bx-b-c70bfb85-481a708f > title", "count": 1, "text": "B · eu: Low 2; Q1 4; Median 5; Q3 7; High 9", "should": true, "note": "from stats only the five numbers" },
+    { "sel": "circle.hp-outlier > title", "count": 1, "text": "A · eu: outlier 40", "should": true },
+    { "sel": "rect.hp-band-hl", "count": 1, "attrs": { "visibility": "hidden" } },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1,
+      "tips": { "mode": "band", "count": 2, "k": ["eu", "us"], "names": ["A", "B"] }
+    },
+    { "sel": "g.hp-hover > metadata.hp-tips", "count": 1, "tips": { "slots": [[1, "A"], [2, "B"]] }, "should": true },
+    { "in": "table", "sel": "table.hp-table", "count": 1, "attrs": { "id": "bx-table" } },
+    { "in": "table", "sel": "tbody > tr", "count": 2 },
+    { "in": "table", "sel": "thead > tr", "count": 2, "should": true, "note": "two series with parts: a two-row head (spec §3.8)" },
+    { "in": "table", "sel": "thead th[scope=\"colgroup\"]", "count": 2, "should": true },
+    { "in": "table", "sel": "thead th[scope=\"colgroup\"][colspan=\"7\"]", "count": 1, "text": "A", "should": true },
+    { "in": "table", "sel": "thead th[scope=\"colgroup\"][colspan=\"5\"]", "count": 1, "text": "B", "should": true },
+    { "in": "table", "sel": "thead th[data-hp-part]", "count": 12, "attrs": { "scope": "col" }, "should": true, "note": "part columns are a MAY (spec §3.8)" },
+    { "in": "table", "sel": "th[data-hp-part=\"Median\"]", "count": 2, "text": "Median", "should": true },
+    { "in": "table", "sel": "th[data-hp-part=\"Outliers\"]", "count": 1, "should": true },
+    { "in": "table", "sel": "th[data-hp-part=\"n\"]", "count": 1, "should": true },
+    { "in": "table", "sel": "tbody > tr#bx-r-481a708f > td", "count": 12, "should": true },
+    { "in": "table", "sel": "td > span.hp-sr", "count": 0, "note": "every box is drawn: no missing cell" }
+  ],
+  "client": {
+    "geometry": { "plot": [24, 26, 228, 98], "x": ["band"], "y": ["linear", 0, 40] },
+    "tips": { "mode": "band", "n": 2, "ord": [0, 1], "k": ["eu", "us"] },
+    "hover": [
+      { "at": [62, 88], "index": 0 },
+      { "at": [190, 40], "index": 1, "note": "any y inside the band" },
+      { "at": [20, 60], "index": -1, "note": "left of the outer band edge, 75 - 102/2" }
+    ],
+    "tooltip": [
+      { "at": [62, 88], "heading": "eu", "rows": [[1, "A", "Low 1; Q1 3.25; Median 5.5; Q3 7.75; High 9; Outliers 1 (40); n 10"], [2, "B", "Low 2; Q1 4; Median 5; Q3 7; High 9"]] },
+      { "at": [190, 40], "heading": "us", "rows": [[1, "A", "Low 2; Q1 3; Median 4; Q3 5; High 6; Outliers 0; n 5"], [2, "B", "Low 3; Q1 5; Median 6; Q3 8; High 10"]] }
+    ],
+    "select": [
+      {
+        "click": [62, 86], "target": "#bx-b-c40bf6cc-481a708f",
+        "detail": { "chart": "bx", "x": "eu", "series": "A", "index": 0 },
+        "params": { "hp-chart": "bx", "hp-x": "eu", "hp-series": "A" }
+      },
+      {
+        "click": [190, 85], "target": "#bx-b-c70bfb85-46430fd9",
+        "detail": { "chart": "bx", "x": "us", "series": "B", "index": 1 },
+        "params": { "hp-chart": "bx", "hp-x": "us", "hp-series": "B" }
+      },
+      {
+        "click": [177, 40], "target": "svg",
+        "detail": { "chart": "bx", "x": "us", "series": "", "index": 1 },
+        "params": { "hp-chart": "bx", "hp-x": "us" }
+      }
+    ],
+    "brush": [
+      { "from": 40, "to": 200, "detail": null, "note": "band x axes are not brushable in spec 1" }
+    ]
+  }
+}

@@ -30,6 +30,8 @@ with a handful of points, and the times are all on 2026-03-03 in UTC.
 | `collisions/` | 2 | two series with one name and two categories whose hashes collide: every id stays unique (spec Appendix A) |
 | `empty/` | 1 | no marks: still a complete document, mode `x`; no `data-hp-x`; nothing to hover or select |
 | `waterfall-band/` | 3 | a waterfall on a band axis (an opening total, an increase, a decrease, a skipped step, a closing subtotal): step bar ids and native `<title>`s, connector (`-l-`) ids, mode `band` with values in parts, part columns (`th[data-hp-part]`) that join back to each value, a skipped step's missing part cells, select on a step; band axes never slide or brush |
+| `box-band/` | 3 | two box series on a band axis, side by side, one from `samples` (R-7 quartiles, Tukey's 1.5 IQR fences, one outlier, a `null` sample ignored) and one from `stats`: box (`-b-`) and median (`-m-`) ids, native `<title>`s on boxes and the outlier, mode `band` with values in parts, a two-row table head with a colgroup per series and part columns (`th[data-hp-part]`) that join back to each value, select on a box; band axes never slide or brush |
+| `candle-time/` | 3 | one candlestick series on a time axis with an automatic x domain, which the reference widens by half the smallest gap between drawn candles on each side (13:55 to 14:35, a `should`) so that the first and last bodies are whole: a rising (hollow, `hp-up`), a falling (filled, `hp-down`) and a doji candle, and one with a missing open (not drawn, no row): candle ids (`-b-` with the hash of the x value's key), native `<title>`s, mode `x` with values in parts, part columns (`th[data-hp-part]`) that join back to each value, hover, select, and brush on a time axis (so the chart can slide) |
 | `slide/` | 2 | the sliding-window decision between frames, the elements that slide and how, an overscan point, and a pointer brush across a swap |
 | `params.json` | 2, 3 | what the extension adds to requests, and how servers read `hp-*` parameters |
 
@@ -59,11 +61,15 @@ fixtures use:
 | `x.timeDomain` | two RFC 3339 times: the x domain, exactly (`data-hp-x` is those two instants in epoch ms) | the data's extent, widened as the server likes |
 | `y.domain` | two numbers: the y domain, exactly (`data-hp-y="linear y0 y1"`) | the data's extent, widened as the server likes |
 | `y.unit` | a suffix on every formatted y value (`" ms"`) | none |
-| `marks[].type` | `line`, `bar`, `dot` or `waterfall` | |
+| `marks[].type` | `line`, `bar`, `dot`, `waterfall`, `box` or `candle` | |
 | `marks[].name` | the series name | an unnamed series |
 | `marks[].x` | `{"times": […]}` (RFC 3339), `{"floats": […]}` or `{"categories": […]}` | |
-| `marks[].y` | numbers; `null` is a missing value (for a `waterfall`, the change at each step: `null` skips the step and the running total carries over) | |
+| `marks[].y` | numbers; `null` is a missing value (for a `waterfall`, the change at each step: `null` skips the step and the running total carries over); a `box` has no `y`, and a `candle` has none either (its prices are `open`, `high`, `low`, `close`) | |
 | `marks[].totals` | `waterfall` only: booleans, one per step; `true` draws that step from zero to the running total, adding its `y` first when it is a number (an opening balance), or as a pure subtotal when it is `null` | none: no total steps |
+| `marks[].samples` | `box` only: one array of numbers per category, its observations; `null` is a missing sample and is ignored. Quartiles are R's type 7 (NumPy's and d3's default): for the n valid samples sorted ascending as v, the quantile p lies at h = (n − 1)·p and is v[⌊h⌋] + (v[⌊h⌋+1] − v[⌊h⌋])·(h − ⌊h⌋) (v[n−1] when ⌊h⌋ = n − 1). Unless `minMax`, the whiskers follow Tukey's rule: the fences are Q1 − 1.5·IQR and Q3 + 1.5·IQR (IQR = Q3 − Q1); each whisker ends at the most extreme sample on or inside its fence, but never inside the box (it ends at Q1 or Q3 when no sample lies between), and the samples strictly beyond a fence are outliers. A category without a valid sample draws no box. Set exactly one of `samples` and `stats` | none |
+| `marks[].stats` | `box` only: one `[low, q1, median, q3, high]` per category, precomputed (no outliers, no count); `null`, or a `null` inside, is a missing summary; one not in order (low ≤ q1 ≤ median ≤ q3 ≤ high) is not drawn | none |
+| `marks[].minMax` | `box` with `samples` only: `true` draws the whiskers to the smallest and largest samples, with no outliers | `false`: Tukey's rule |
+| `marks[].open`, `marks[].high`, `marks[].low`, `marks[].close` | `candle` only: one number per x value each, `null` a missing price. A candle is drawn when its x and all four prices are present and `low ≤ min(open, close)` and `high ≥ max(open, close)`; otherwise it is missing: no candle, and its value is `"–"` where its x has a row (always on `categories`; on `times` or `floats` only when another series has a point there, since a missing candle alone at its x gives no row). It closes up (class `hp-up`, hollow) when `close ≥ open` and down (`hp-down`, filled) otherwise. Its value is the parts `Open`, `High`, `Low`, `Close` and `Change` (close − open, with a sign; `0` unsigned). On `times` or `floats` each body is 0.6 × the smallest gap between drawn candles in pixels, at most the server's bar width (24 px in the reference; a single candle takes the bar width or 0.6 of the plot, whichever is less); on `categories` it is the bar width of one series in the band. With an automatic x domain on `times` or `floats`, the reference widens the domain by half the smallest gap between drawn candles on each side (on `times` the extent ± that, exactly; on `floats` the nice domain, extended only where it falls short), so the first and last bodies are whole. When that is under 5 px, every candle is an OHLC bar (`hp-ohlc`: the wick, an open tick 3 px left, a close tick 3 px right). Mode `x` on `times` or `floats`, `band` on `categories` | none |
 | `marks[].labels` | dot labels, one per point; `""` for none | none |
 
 Formatted text (headings, values, tick labels, the description) is
@@ -71,7 +77,9 @@ presentation and is never asserted, except where an assertion quotes a
 plain value such as `"1"`. Where a result depends on a server's own choices
 (an automatic domain, slot order, class names the spec only recommends, the
 FNV-1a ids), the assertion is marked `should`. So are part labels
-(`"Change"`, `"Total"`), text that quotes them (a native `<title>`), and
+(`"Change"`, `"Total"`; a box's `"Low"`, `"Q1"`, `"Median"`, `"Q3"`,
+`"High"`, `"Outliers"`, `"n"`; a candle's `"Open"`, `"High"`, `"Low"`,
+`"Close"`, `"Change"`), text that quotes them (a native `<title>`), and
 part columns (`th[data-hp-part]`), since spec §3.8 makes part columns a
 MAY; the validators' join rule checks part columns wherever a table has
 them.

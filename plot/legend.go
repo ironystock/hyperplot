@@ -66,16 +66,21 @@ func (k seriesKind) keyShape() keyShape {
 }
 
 // seriesLegend returns one legend entry per series, in series order, or
-// for a waterfall chart the keys of its encoding.
+// for a waterfall chart the keys of its encoding. A Candle's entry is the
+// keys of its encoding too, beside the entries of the lines that join it.
 func (p *plan) seriesLegend() []legendEntry {
 	for _, s := range p.series {
 		if s.kind == kindWaterfall {
 			return s.waterfallLegend()
 		}
 	}
-	es := make([]legendEntry, len(p.series))
-	for i, s := range p.series {
-		es[i] = legendEntry{slot: s.slot, label: s.label, key: s.kind.keyShape()}
+	es := make([]legendEntry, 0, len(p.series)+1)
+	for _, s := range p.series {
+		if s.kind == kindCandle {
+			es = append(es, s.candleLegend()...)
+			continue
+		}
+		es = append(es, legendEntry{slot: s.slot, label: s.label, key: s.kind.keyShape()})
 	}
 	return es
 }

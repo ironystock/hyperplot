@@ -5,12 +5,12 @@
 // htmx-ext-plot).
 //
 // A [Chart] is plain data: a size, two axes and a list of marks ([Line],
-// [Area], [Bar], [Dot], [Waterfall] and [RuleY]). [Chart.Render] turns it into a
-// self-describing, accessible SVG element whose output is deterministic,
-// so the same data always yields the same bytes. That makes charts cheap
-// to cache, hash (for htmx's hx-ptag) and morph in place (with htmx's
-// innerMorph swap), where stable element ids let CSS transitions animate
-// each update.
+// [Area], [Bar], [Dot], [Waterfall], [Box], [Candle] and [RuleY]).
+// [Chart.Render] turns it into a self-describing, accessible SVG element
+// whose output is deterministic, so the same data always yields the same
+// bytes. That makes charts cheap to cache, hash (for htmx's hx-ptag) and
+// morph in place (with htmx's innerMorph swap), where stable element ids
+// let CSS transitions animate each update.
 //
 // The SVG carries presentation attributes in terms of currentColor, so it
 // is legible with no stylesheet at all. Serve [Stylesheet] (or a custom
@@ -180,8 +180,11 @@ var errNilChart = errors.New("hyperplot: nil *Chart")
 // never panics, for invalid input: mismatched X and Y lengths, mixed x
 // kinds across marks, a Bar with no categories or a repeated category, a
 // Waterfall with a repeated step, Totals of the wrong length or another
-// data mark beside it, an invalid or doubly pinned Slot, more than eight
-// series
+// data mark beside it, a Box with a repeated category, neither or both of
+// Samples and Stats, either of the wrong length or a mark other than a
+// Box beside it, a Candle with prices of the wrong length, a repeated x
+// value, a second Candle or a mark other than a Line beside it, an
+// invalid or doubly pinned Slot, more than eight series
 // ([ErrTooManySeries]), an invalid ID, or a size out of range.
 //
 // The output meets Level 3 of the hx-plot wire spec (spec/spec.md), which

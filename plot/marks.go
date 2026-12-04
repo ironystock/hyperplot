@@ -1,7 +1,7 @@
 package plot
 
-// Mark is one layer of a chart: a [Line], [Area], [Bar], [Dot], [Waterfall]
-// or [RuleY].
+// Mark is one layer of a chart: a [Line], [Area], [Bar], [Dot], [Waterfall],
+// [Box], [Candle] or [RuleY].
 // Marks share the chart's scales, so several marks can be combined in a
 // single plot. Pointers to marks (*Line and so on) are accepted too.
 //
@@ -145,6 +145,103 @@ type Waterfall struct {
 	Slot int
 }
 
+// Box draws a box-and-whisker summary per category: a box from the first
+// to the third quartile, a line at the median, and whiskers with caps.
+// Several Box marks over the same categories are drawn side by side, at
+// most Chart.BarWidth wide each, like grouped bars; Chart.Stack does not
+// apply and is ignored. A Box shares a chart only with other Box marks
+// and annotations ([RuleY]). The y axis covers the whiskers and outliers;
+// it does not include zero unless Y.Zero asks for it.
+//
+// Each box reads as parts in tooltips, native titles and the data table:
+// "Low 2; Q1 4; Median 5; Q3 7; High 9; Outliers 2 (21, 40); n 40" from
+// Samples (up to ten outlier values, then "…"), or the five numbers alone
+// from Stats; the table gives each part its own column.
+//
+// Data never makes Render fail: a category with no valid sample, or a
+// Stats entry with a missing field or fields out of order, is not drawn
+// and reads as no data; the description counts the summaries skipped for
+// being out of order.
+type Box struct {
+	// Name identifies the series in tooltips, the data table and the
+	// description.
+	Name string
+	// X holds the categories. Each may appear at most once. An empty X
+	// draws "No data".
+	X Categories
+	// Samples holds the observations of each category, one slice per
+	// category. Missing values (NaN, ±Inf, beyond ±1e300) are ignored;
+	// a category with none is not drawn. The quartiles are R's type 7
+	// (the default of NumPy and d3): for n sorted values the quantile p
+	// lies at index h = (n−1)·p, between the values at ⌊h⌋ and ⌊h⌋+1.
+	// The slices are copied before sorting and never modified. Set
+	// exactly one of Samples and Stats.
+	Samples [][]float64
+	// Stats holds precomputed summaries instead, one per category. They
+	// carry no outliers and no counts.
+	Stats []BoxStats
+	// MinMax draws the whiskers to the smallest and largest samples, with
+	// no outliers. By default (Tukey's rule) they reach the most extreme
+	// samples within 1.5 interquartile ranges of the box, and the samples
+	// beyond are drawn as outliers. It does not apply to Stats.
+	MinMax bool
+	// Slot pins the series to a categorical color; see [Line].
+	Slot int
+}
+
+// BoxStats is a precomputed box summary: the whisker ends, the quartiles
+// and the median. One with a missing field, or whose fields are not in
+// order (Low ≤ Q1 ≤ Median ≤ Q3 ≤ High), is not drawn and reads as
+// missing.
+type BoxStats struct{ Low, Q1, Median, Q3, High float64 }
+
+// Candle draws one candlestick per x value: a wick from Low to High and a
+// body from Open to Close. A candle that closes at or above its open is
+// drawn hollow and one that closes below filled, both in the series
+// color, so direction never depends on hue (restyle the hp-up and hp-down
+// classes to change that). The y axis covers the lows and highs; it does
+// not include zero unless Y.Zero asks for it.
+//
+// On Categories (trading days, say) each body is as wide as one bar in its
+// band and the chart hovers by band. On Times or Floats it hovers by x,
+// like a line, and each body is 0.6 times the smallest gap between plotted
+// candles, so irregular gaps (weekends) narrow every body: use Categories
+// for trading days. Bodies are at most Chart.BarWidth wide. When they
+// would be narrower than 5 px, every candle of the chart is drawn as an
+// OHLC bar instead: the wick with a tick left at the open and a tick right
+// at the close, which carry the direction by position. An automatic x
+// domain reaches half that smallest gap past the first and last x values,
+// so the first and last bodies are whole; X.Domain or X.TimeDomain (a
+// live window that slides) is used exactly as given.
+//
+// The legend keys the encoding, not the name: a hollow "Up" key and a
+// filled "Down" key in the series color, beside the keys of any lines.
+//
+// A chart holds at most one Candle; lines (a moving average, say) and
+// annotations ([RuleY]) may join it. Chart.Stack does not apply and is
+// ignored.
+//
+// Each candle reads as parts in tooltips, native titles and the data
+// table: "Open 10.2; High 12; Low 9.8; Close 11.5; Change +1.3" (the
+// table gives each part its own column).
+//
+// Data never makes Render fail: a candle with a missing price (NaN, ±Inf
+// or beyond ±1e300) or a missing x value, or whose high is below its open
+// or close or whose low is above them, is not drawn and reads as no data;
+// the description counts the candles skipped for prices out of order.
+type Candle struct {
+	// Name identifies the series in tooltips, the data table and the
+	// description; the legend keys its Up and Down candles instead.
+	Name string
+	// X holds the x values: Times, Floats or Categories. Each may appear
+	// at most once. An empty X draws "No data".
+	X Values
+	// Open, High, Low and Close hold one price each per x value.
+	Open, High, Low, Close []float64
+	// Slot pins the series to a categorical color; see [Line].
+	Slot int
+}
+
 // RuleY draws a horizontal reference line across the plot, such as a
 // target, threshold or average. It is an annotation, not a series: it
 // takes no color slot and does not appear in the legend. A rule outside a
@@ -165,10 +262,13 @@ func (Area) isMark()      {}
 func (Bar) isMark()       {}
 func (Dot) isMark()       {}
 func (Waterfall) isMark() {}
+func (Box) isMark()       {}
+func (Candle) isMark()    {}
 func (RuleY) isMark()     {}
 
 // series is the renderer's uniform view of a data-carrying mark. Slices
-// alias the caller's data and are never written to.
+// alias the caller's data and are never written to, except a Box's y,
+// which the renderer owns (see boxEdges). A Candle's y is its Close.
 type series struct {
 	mark   int // index in Chart.Marks
 	index  int // position among data marks, in mark order
@@ -182,9 +282,15 @@ type series struct {
 	curve  Curve
 	labels []string
 	totals []bool // kindWaterfall: Waterfall.Totals, or nil
-	kind   seriesKind
-	points bool
-	key    string // stable id fragment
+	// kindBox: Box.Samples or Box.Stats (one of them nil), and Box.MinMax.
+	samples [][]float64
+	stats   []BoxStats
+	minMax  bool
+	// kindCandle: Candle.Open, High and Low; y is Candle.Close.
+	open, high, low []float64
+	kind            seriesKind
+	points          bool
+	key             string // stable id fragment
 
 	// lo and hi are the lower and upper edges in data units, owned by
 	// the renderer. Missing points are NaN.
@@ -195,6 +301,14 @@ type series struct {
 	// total is kindWaterfall's running total after each step, owned by
 	// the renderer; NaN where a step is skipped.
 	total []float64
+	// box is kindBox's summary of each category, owned by the renderer,
+	// and disorder the number of Stats entries skipped for being out of
+	// order.
+	box      []boxSummary
+	disorder int
+	// vals caches the value of each point of a series whose values have
+	// parts (see pointValue), owned by the renderer: "" until formatted.
+	vals []string
 }
 
 type seriesKind int
@@ -205,6 +319,8 @@ const (
 	kindBar
 	kindDot
 	kindWaterfall
+	kindBox
+	kindCandle
 )
 
 // kindSet is a set of series kinds, one bit per kind.
@@ -233,6 +349,10 @@ func (k seriesKind) String() string {
 		return "Bar"
 	case kindWaterfall:
 		return "Waterfall"
+	case kindBox:
+		return "Box"
+	case kindCandle:
+		return "Candle"
 	default:
 		return "Dot"
 	}
