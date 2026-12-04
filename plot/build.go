@@ -55,6 +55,11 @@ type plan struct {
 	tMin, tMax time.Time // time x
 	hasX       bool
 	yLo, yHi   float64
+	// The widening of an automatic x domain on each side for a Candle's
+	// first and last bodies (see candlePad): xPad on a linear axis, tPad
+	// on a time axis. Zero for none.
+	xPad float64
+	tPad xGap
 
 	// Units as appended to each value, shortened (see maxUnit).
 	xUnit, yUnit string
@@ -300,6 +305,12 @@ var markTypes = []func(Mark) (markView, bool){
 	viewAs(func(m Waterfall) markView {
 		return markView{s: &series{kind: kindWaterfall, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, totals: m.Totals}}
 	}),
+	viewAs(func(m Box) markView {
+		return markView{s: &series{kind: kindBox, name: m.Name, x: m.X, slot: m.Slot, samples: m.Samples, stats: m.Stats, minMax: m.MinMax}}
+	}),
+	viewAs(func(m Candle) markView {
+		return markView{s: &series{kind: kindCandle, name: m.Name, x: m.X, y: m.Close, slot: m.Slot, open: m.Open, high: m.High, low: m.Low}}
+	}),
 	viewAs(func(m RuleY) markView { return markView{kind: "RuleY", rule: m} }),
 }
 
@@ -440,11 +451,24 @@ func (p *plan) checkSeries(s *series) error {
 	if s.x != nil {
 		n = s.x.Len()
 	}
-	if s.x == nil && len(s.y) > 0 {
-		return fmt.Errorf("hyperplot: %s: X is nil but Y has %d values", desc(), len(s.y))
-	}
-	if n != len(s.y) {
-		return fmt.Errorf("hyperplot: %s: X has %d values but Y has %d", desc(), n, len(s.y))
+	switch s.kind {
+	case kindBox:
+		// A Box has no Y: its values are Samples or Stats.
+		if err := s.checkBox(n, desc); err != nil {
+			return err
+		}
+	case kindCandle:
+		// A Candle's y is its Close, beside Open, High and Low.
+		if err := s.checkCandle(n, desc); err != nil {
+			return err
+		}
+	default:
+		if s.x == nil && len(s.y) > 0 {
+			return fmt.Errorf("hyperplot: %s: X is nil but Y has %d values", desc(), len(s.y))
+		}
+		if n != len(s.y) {
+			return fmt.Errorf("hyperplot: %s: X has %d values but Y has %d", desc(), n, len(s.y))
+		}
 	}
 	if s.base != nil && len(s.base) != len(s.y) {
 		return fmt.Errorf("hyperplot: %s: Base has %d values but Y has %d", desc(), len(s.base), len(s.y))
@@ -462,7 +486,7 @@ func (p *plan) checkSeries(s *series) error {
 	if s.totals != nil && len(s.totals) != n {
 		return fmt.Errorf("hyperplot: %s: Totals has %d values but X has %d", desc(), len(s.totals), n)
 	}
-	if s.kind == kindBar || s.kind == kindWaterfall {
+	if s.kind == kindBar || s.kind == kindWaterfall || s.kind == kindBox {
 		cats, _ := s.x.(Categories)
 		if len(cats) == 0 && s.kind == kindBar {
 			return fmt.Errorf("hyperplot: %s: X must list at least one category", desc())
@@ -480,33 +504,57 @@ func (p *plan) checkSeries(s *series) error {
 
 // checkSharing checks which marks share a chart (docs/design/new-marks.md
 // §3.5): a Waterfall is the only data mark of its chart, so at most one,
-// with annotations only. The later of two marks that cannot share is
-// named first.
+// with annotations only; a Box shares a chart only with other Box marks
+// and annotations; a chart holds at most one Candle, with lines and
+// annotations only. The later of two marks that cannot share is named
+// first.
 func (p *plan) checkSharing() error {
-	var wf *series
-	for _, s := range p.series {
-		if s.kind == kindWaterfall {
-			wf = s
-			break
+	first := func(k seriesKind) *series {
+		for _, s := range p.series {
+			if s.kind == k {
+				return s
+			}
 		}
-	}
-	if wf == nil {
 		return nil
 	}
-	for _, s := range p.series {
-		if s == wf {
-			continue
-		}
-		if s.kind == kindWaterfall {
-			return fmt.Errorf("hyperplot: %s: a chart holds at most one Waterfall; use small multiples",
-				markDesc(s.mark, s.kind.String(), s.name))
-		}
-		a, b := s, wf
+	cannot := func(s, other *series, why string) error {
+		a, b := s, other
 		if a.mark < b.mark {
 			a, b = b, a
 		}
-		return fmt.Errorf("hyperplot: %s cannot share a chart with %s: a Waterfall shares a chart only with annotations",
-			markDesc(a.mark, a.kind.String(), a.name), markDesc(b.mark, b.kind.String(), b.name))
+		return fmt.Errorf("hyperplot: %s cannot share a chart with %s: %s",
+			markDesc(a.mark, a.kind.String(), a.name), markDesc(b.mark, b.kind.String(), b.name), why)
+	}
+	if wf := first(kindWaterfall); wf != nil {
+		for _, s := range p.series {
+			if s == wf {
+				continue
+			}
+			if s.kind == kindWaterfall {
+				return fmt.Errorf("hyperplot: %s: a chart holds at most one Waterfall; use small multiples",
+					markDesc(s.mark, s.kind.String(), s.name))
+			}
+			return cannot(s, wf, "a Waterfall shares a chart only with annotations")
+		}
+	}
+	if bx := first(kindBox); bx != nil {
+		for _, s := range p.series {
+			if s.kind != kindBox {
+				return cannot(s, bx, "a Box shares a chart only with other Box marks and annotations")
+			}
+		}
+	}
+	if cd := first(kindCandle); cd != nil {
+		for _, s := range p.series {
+			switch {
+			case s == cd, s.kind == kindLine:
+			case s.kind == kindCandle:
+				return fmt.Errorf("hyperplot: %s: a chart holds at most one Candle; use small multiples",
+					markDesc(s.mark, s.kind.String(), s.name))
+			default:
+				return cannot(s, cd, "a Candle shares a chart only with lines and annotations")
+			}
+		}
 	}
 	return nil
 }
@@ -634,8 +682,15 @@ func (p *plan) computeEdges() {
 	}
 	nan := math.NaN()
 	for _, s := range p.series {
-		if s.kind == kindWaterfall {
+		switch s.kind {
+		case kindWaterfall:
 			waterfallEdges(s)
+			continue
+		case kindBox:
+			boxEdges(s)
+			continue
+		case kindCandle:
+			candleEdges(s)
 			continue
 		}
 		n := len(s.y)
@@ -808,6 +863,7 @@ func (p *plan) extents() {
 			p.yLo, p.yHi = math.Min(p.yLo, r.Y), math.Max(p.yHi, r.Y)
 		}
 	}
+	p.xPad, p.tPad = p.candlePad()
 }
 
 // yDomain returns the Y domain before Nice, and whether it is fixed.
@@ -872,5 +928,5 @@ func (p *plan) timeDomain() (time.Time, time.Time) {
 		t := time.Unix(0, 0)
 		return t, t.Add(time.Hour)
 	}
-	return p.tMin, p.tMax
+	return p.tPad.before(p.tMin), p.tPad.after(p.tMax)
 }

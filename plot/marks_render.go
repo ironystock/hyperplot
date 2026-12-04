@@ -17,10 +17,13 @@ func (s *series) class() string { return "hp-series hp-s" + strconv.Itoa(s.slot)
 
 func (p *plan) writeMarks(w *svg.Writer) {
 	w.Open("g", svg.A("class", "hp-marks"), svg.A("clip-path", "url(#"+p.id+"-clip)"))
-	barIndex, bars := 0, 0
+	barIndex, bars, boxIndex, boxes := 0, 0, 0, 0
 	for _, s := range p.series {
-		if s.kind == kindBar {
+		switch s.kind {
+		case kindBar:
 			bars++
+		case kindBox:
+			boxes++
 		}
 	}
 	for _, s := range p.series {
@@ -42,6 +45,11 @@ func (p *plan) writeMarks(w *svg.Writer) {
 			p.writeDots(w, s)
 		case kindWaterfall:
 			p.writeWaterfall(w, s)
+		case kindBox:
+			p.writeBox(w, s, boxIndex, boxes)
+			boxIndex++
+		case kindCandle:
+			p.writeCandles(w, s)
 		}
 		w.Close("g")
 	}
@@ -86,9 +94,20 @@ func (p *plan) writeDots(w *svg.Writer, s *series) {
 
 // barGeometry returns the left edge and thickness of the bars of the
 // series at position gi among n bar series, relative to a band's start.
+// Stacked bars share one position.
 func (p *plan) barGeometry(gi, n int) (offset, thick float64) {
+	if p.c.Stack {
+		gi, n = 0, 1
+	}
+	return p.groupGeometry(gi, n)
+}
+
+// groupGeometry returns the left edge and thickness of the series at
+// position gi among n side-by-side series (grouped bars, boxes), relative
+// to a band's start: each at most Chart.BarWidth thick, 2 px apart.
+func (p *plan) groupGeometry(gi, n int) (offset, thick float64) {
 	bw := p.x.band.Bandwidth()
-	if p.c.Stack || n <= 1 {
+	if n <= 1 {
 		thick = math.Min(p.barW, bw)
 		return (bw - thick) / 2, thick
 	}

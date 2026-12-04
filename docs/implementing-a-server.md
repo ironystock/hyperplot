@@ -758,8 +758,9 @@ Levels are cumulative. State the level your server meets
 
 ### Level 1: static
 
-The page gets native tooltips on bars, waterfall steps and dots, and with
-the extension, tooltips, a crosshair and keyboard reading on any page.
+The page gets native tooltips on bars, boxes, candles, waterfall steps,
+dots and outliers, and with the extension, tooltips, a crosshair and
+keyboard reading on any page.
 
 - [ ] Each chart is an inline `<svg>` that is well-formed XML, contains no
       raw CR byte, and has the root attributes of [§3.2](../spec/spec.md#32-the-root-element):
@@ -782,7 +783,8 @@ the extension, tooltips, a crosshair and keyboard reading on any page.
 - [ ] Every string from data is escaped per [§3.6](../spec/spec.md#36-text-and-safety),
       including control characters; no `<script>`, `<foreignObject>`,
       `style` or `on*` attributes, and no external references.
-- [ ] Bars, waterfall steps and dots have a native `<title>` (SHOULD,
+- [ ] Bars, boxes, candles, waterfall steps, dots and outliers have a
+      native `<title>` (SHOULD,
       [§3.7](../spec/spec.md#37-native-fallback)).
 - [ ] A table equivalent per [§3.8](../spec/spec.md#38-the-table-equivalent) next to
       each chart (SHOULD; the MUSTs apply when you offer one).
@@ -796,8 +798,9 @@ windows, tables that keep their place and stay open, and `304`s for
 unchanged polls.
 
 - [ ] Ids per [§4.1](../spec/spec.md#41-identity): the chart (stable across
-      frames), `{id}-s-{key}` per series, `{id}-b-{seriesKey}-{catKey}` per
-      bar or waterfall step, `{id}-l-{xKey}` per waterfall link,
+      frames), `{id}-s-{key}` per series, `{id}-b-{seriesKey}-{xKey}` per
+      bar, box, candle or waterfall step, `{id}-m-{seriesKey}-{xKey}` per
+      box median, `{id}-l-{xKey}` per waterfall link,
       `{id}-table` and `{id}-r-{rowKey}` per table row, all unique, with
       the collision rule.
 - [ ] `data-hp-plot`, `data-hp-x` and `data-hp-y` describe the scales used to

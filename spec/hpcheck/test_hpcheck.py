@@ -414,6 +414,232 @@ class PartsTest(unittest.TestCase):
                 self.assertEqual([m for m in v if not m.startswith('§4.1: link id')], [], v)
 
 
+def hp_chart(cid: str, x: str, y: str, marks: str, hover: str, tips: dict, before: str = '') -> bytes:
+    """A chart root around hand-built marks: x and y are data-hp-x and
+    data-hp-y, hover is what g.hp-hover holds before the metadata, before
+    what comes ahead of g.hp-marks (a band chart's rect.hp-band-hl)."""
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" id="{cid}" class="hp" viewBox="0 0 240 120" role="img" '
+        f'aria-labelledby="{cid}-title" aria-describedby="{cid}-desc" tabindex="0" data-hp="1" '
+        f'data-hp-plot="20 10 220 90" data-hp-x="{x}" data-hp-y="{y}">'
+        f'<title id="{cid}-title">Chart</title><desc id="{cid}-desc">A chart.</desc>{before}'
+        f'<g class="hp-marks">{marks}</g><g class="hp-hover" aria-hidden="true">{hover}<metadata class="hp-tips">'
+        + json.dumps(tips, ensure_ascii=False, separators=(',', ':')) + '</metadata></g></svg>').encode()
+
+
+def hp_table(cid: str, head: str, rows: list[tuple[str, str, list[str | None]]]) -> bytes:
+    """A chart's table: head is the <thead>'s rows, rows are (rowKey,
+    heading, cells)."""
+    body = ''.join(f'<tr id="{cid}-r-{k}"><th scope="row">{t}</th>' + ''.join(cell(v) for v in cells) + '</tr>'
+                   for k, t, cells in rows)
+    return (f'<table class="hp-table" id="{cid}-table"><caption>Chart</caption><thead>{head}</thead>'
+            f'<tbody>{body}</tbody></table>').encode()
+
+
+# A box plot (W3): two series over two categories, A from samples (R-7
+# quartiles of 1..9 and 40, which is beyond the upper fence, so an
+# outlier; its "us" sample is empty) and B from stats, which carry no
+# outliers or counts. Each series' parts get a colgroup. Series are (key,
+# name, part labels); rows are (category, per series (value, part cells,
+# outliers)).
+BOX_SERIES = [('ab12', 'Latency', ['Low', 'Q1', 'Median', 'Q3', 'High', 'Outliers', 'n']),
+              ('cd34', 'Budget', ['Low', 'Q1', 'Median', 'Q3', 'High'])]
+BOX_ROWS = [
+    ('eu', [('Low 1; Q1 3.25; Median 5.5; Q3 7.75; High 9; Outliers 1 (40); n 10',
+             ['1', '3.25', '5.5', '7.75', '9', '1 (40)', '10'], ['40']),
+            ('Low 2; Q1 4; Median 5; Q3 7; High 9', ['2', '4', '5', '7', '9'], [])]),
+    ('us', [(hpcheck.MISSING, [None] * 7, []),
+            ('Low 1; Q1 2; Median 3; Q3 4; High 5', ['1', '2', '3', '4', '5'], [])]),
+]
+
+
+def box_chart() -> bytes:
+    """BOX_ROWS drawn: per drawn box a path.hp-box, its path.hp-median and
+    an id-less circle.hp-outlier per outlier; a missing box draws nothing."""
+    tips = {'mode': 'band', 'xs': [70, 170], 'bw': 60, 'top': 10, 'bottom': 90,
+            'rows': [{'t': c, 'k': c, 'v': [[s + 1, BOX_SERIES[s][1], per[s][0]] for s in range(len(BOX_SERIES))]}
+                     for c, per in BOX_ROWS]}
+    marks = ''
+    for s, (key, name, _) in enumerate(BOX_SERIES):
+        marks += f'<g id="bx-s-{key}" class="hp-series hp-s{s + 1}" data-hp-series="{name}">'
+        for c, per in BOX_ROWS:
+            v, _, outliers = per[s]
+            if v == hpcheck.MISSING:
+                continue
+            marks += (f'<path id="bx-b-{key}-{c}" class="hp-box" d="M0,0H1V1H0Z"><title>{name} · {c}: {v}</title>'
+                      f'</path><path id="bx-m-{key}-{c}" class="hp-median" d="M0,0H1"/>')
+            marks += ''.join(f'<circle class="hp-outlier" cx="1" cy="1" r="2"><title>{name} · {c}: outlier {o}'
+                             '</title></circle>' for o in outliers)
+        marks += '</g>'
+    return hp_chart('bx', 'band', 'linear 0 45', marks, '', tips,
+                    '<rect class="hp-band-hl" visibility="hidden" x="20" y="10" width="100" height="80"/>')
+
+
+def box_table() -> bytes:
+    head = ('<tr><th scope="col" rowspan="2">Region</th>'
+            + ''.join(f'<th scope="colgroup" colspan="{len(parts)}">{name}</th>' for _, name, parts in BOX_SERIES)
+            + '</tr><tr>'
+            + ''.join(f'<th scope="col" data-hp-part="{p}">{p}</th>' for _, _, parts in BOX_SERIES for p in parts)
+            + '</tr>')
+    return hp_table('bx', head, [(c, c, [v for _, cells, _ in per for v in cells]) for c, per in BOX_ROWS])
+
+
+# A candlestick on time x (W3, mode x): a candle series and a line (a
+# moving average) as a plain column. Rows are (key id, x key, heading,
+# candle value, candle part cells, line value); the third candle is
+# missing. Candle ids use the short keys; an overscan candle (k0, left of
+# the domain) is drawn without a row, as on a sliding window.
+CANDLE_PARTS = ['Open', 'High', 'Low', 'Close', 'Change']
+CANDLE_ROWS = [
+    ('k1', '2026-03-03T14:01:00Z', '14:01', 'Open 10; High 12; Low 9; Close 11.5; Change +1.5',
+     ['10', '12', '9', '11.5', '+1.5'], '10.5'),
+    ('k2', '2026-03-03T14:02:00Z', '14:02', 'Open 11.5; High 11.5; Low 10; Close 10.2; Change −1.3',
+     ['11.5', '11.5', '10', '10.2', '−1.3'], '10.8'),
+    ('k3', '2026-03-03T14:03:00Z', '14:03', hpcheck.MISSING, [None] * 5, '10.9'),
+]
+CANDLE_DOMAIN = ('2026-03-03T14:00:00Z', '2026-03-03T14:04:00Z')
+
+
+def candle_chart(rows=CANDLE_ROWS, ohlc: bool = False) -> bytes:
+    """rows drawn on time x: a path.hp-candle per candle with a value (and
+    the overscan one), the line, and the crosshair; xs are the keys mapped
+    through data-hp-x, so keyX holds."""
+    d0, d1 = (hpcheck.time_key_ms(k) for k in CANDLE_DOMAIN)
+    xs = [float(20 + (hpcheck.time_key_ms(x) - d0) / (d1 - d0) * 200) for _, x, *_ in rows]
+    tips = {'mode': 'x', 'xs': xs, 'bw': 0, 'top': 10, 'bottom': 90,
+            'rows': [{'t': t, 'k': x, 'v': [[1, 'ACME', v], [2, 'MA 3', line]]} for _, x, t, v, _, line in rows]}
+    kind = ' hp-ohlc' if ohlc else ''
+    candles = f'<path id="ck-b-c0-k0" class="hp-candle{kind} hp-down" d="M0,0V1"/>'
+    for i, (k, _, _, v, _, _) in enumerate(rows):
+        if v != hpcheck.MISSING:
+            candles += f'<path id="ck-b-c0-{k}" class="hp-candle{kind} hp-{"up" if i % 2 == 0 else "down"}" d="M0,0V1"/>'
+    marks = (f'<g id="ck-s-c0" class="hp-series hp-s1" data-hp-series="ACME">{candles}</g>'
+             '<g id="ck-s-m1" class="hp-series hp-s2" data-hp-series="MA 3"><path class="hp-line" d="M0,0L1,1"/></g>')
+    x = f'time {hpcheck.number(float(d0))} {hpcheck.number(float(d1))}'
+    return hp_chart('ck', x, 'linear 8 13', marks,
+                    '<line class="hp-crosshair" visibility="hidden" x1="0" y1="10" x2="0" y2="90"/>', tips)
+
+
+def candle_table(rows=CANDLE_ROWS) -> bytes:
+    head = ('<tr><th scope="col">Time</th>'
+            + ''.join(f'<th scope="col" data-hp-part="{p}">{p}</th>' for p in CANDLE_PARTS)
+            + '<th scope="col">MA 3</th></tr>')
+    return hp_table('ck', head, [(k, t, cells + [line]) for k, _, t, _, cells, line in rows])
+
+
+class BoxCandleTest(unittest.TestCase):
+    """W3: boxes and candles carry bar ids, {id}-b-{seriesKey}-{xKey}, and
+    a box's median {id}-m-{seriesKey}-{xKey} (spec §4.1); only the form is
+    checked, as the key derivation is RECOMMENDED. Outliers need no id.
+    Part columns join in mode x as in band. The charts are built by hand,
+    so this does not wait for the box-band and candle-time fixtures."""
+
+    def assertOnly(self, v: list[str], prefix: str, want: str):
+        """v reports want, and nothing that does not start with prefix."""
+        self.assertTrue(any(want in m for m in v), f'want {want!r} in {v}')
+        self.assertEqual([m for m in v if not m.startswith(prefix)], [], v)
+
+    def test_valid(self):
+        for name, chart, table in [
+            ('box plot, two series, colgroups', box_chart(), box_table()),
+            ('candles on time x with a line column', candle_chart(), candle_table()),
+            ('candles drawn as OHLC bars', candle_chart(ohlc=True), candle_table()),
+            ('one candle row', candle_chart(CANDLE_ROWS[:1]), candle_table(CANDLE_ROWS[:1])),
+            ('box chart alone', box_chart(), None),
+            ('candle chart alone', candle_chart(), None),
+        ]:
+            with self.subTest(name=name):
+                self.assertEqual(hpcheck.check_spec(chart, table), [])
+
+    def test_outliers_need_no_id(self):
+        root = hpcheck.parse_xml(box_chart())
+        outliers = hpcheck.query(root, 'circle.hp-outlier')
+        self.assertEqual(len(outliers), 1)
+        self.assertIsNone(outliers[0].attr('id'))
+        # One with an id is fine too, in the chart's namespace.
+        chart = box_chart().replace(b'<circle class="hp-outlier"', b'<circle id="bx-o-1" class="hp-outlier"')
+        self.assertEqual(hpcheck.check_spec(chart, box_table()), [])
+
+    def mutate(self, chart: bytes, old: str, new: str | None) -> bytes:
+        """chart with the id old replaced by new, or removed for None."""
+        frm = f' id="{old}"'.encode()
+        self.assertIn(frm, chart)
+        return chart.replace(frm, b'' if new is None else f' id="{new}"'.encode(), 1)
+
+    def test_box_ids(self):
+        for new, shown in [('bx-x-ab12-eu', 'bx-x-ab12-eu'), ('bx-b-ab12eu', 'bx-b-ab12eu'),
+                           ('bx-b-cd34-zz', 'bx-b-cd34-zz'), ('bx-m-ab12-zz', 'bx-m-ab12-zz'), (None, '')]:
+            with self.subTest(id=new):
+                v = hpcheck.check_spec(self.mutate(box_chart(), 'bx-b-ab12-eu', new), box_table())
+                self.assertOnly(v, '§4.1: box id', f"§4.1: box id {shown!r} is not bx-b-ab12-{{xKey}}")
+
+    def test_median_ids(self):
+        for new, shown in [('bx-b-cd34-zz', 'bx-b-cd34-zz'), ('bx-m-cd34-zz', None), ('bx-x-cd34-eu', 'bx-x-cd34-eu'),
+                           ('bx-m-ab12-us', 'bx-m-ab12-us'), ('bx-mcd34-eu', 'bx-mcd34-eu'), ('bx-m-ab12-eu', 'dup'),
+                           (None, '')]:
+            with self.subTest(id=new):
+                v = hpcheck.check_spec(self.mutate(box_chart(), 'bx-m-cd34-eu', new), box_table())
+                if shown is None:  # another key in the right form: the derivation is not checked
+                    self.assertEqual(v, [])
+                elif shown == 'dup':
+                    self.assertOnly(v, '§4.1: ', "§4.1: median id 'bx-m-ab12-eu' is not bx-m-cd34-{xKey}")
+                    self.assertTrue(any('duplicate id' in m for m in v), v)
+                else:
+                    self.assertOnly(v, '§4.1: median id', f"§4.1: median id {shown!r} is not bx-m-cd34-{{xKey}}")
+
+    def test_candle_ids(self):
+        for ohlc in (False, True):
+            for new, shown in [('ck-c-c0-k1', 'ck-c-c0-k1'), ('ck-b-m1-k1', 'ck-b-m1-k1'),
+                               ('ck-b-c0k1', 'ck-b-c0k1'), ('ck-m-c0-k1', 'ck-m-c0-k1'), (None, '')]:
+                with self.subTest(ohlc=ohlc, id=new):
+                    v = hpcheck.check_spec(self.mutate(candle_chart(ohlc=ohlc), 'ck-b-c0-k1', new), candle_table())
+                    self.assertOnly(v, '§4.1: candle id', f"§4.1: candle id {shown!r} is not ck-b-c0-{{xKey}}")
+        # The overscan candle has no row, and its key is checked by form only.
+        v = hpcheck.check_spec(self.mutate(candle_chart(), 'ck-b-c0-k0', 'ck-b-m1-k0'), candle_table())
+        self.assertOnly(v, '§4.1: candle id', "§4.1: candle id 'ck-b-m1-k0' is not ck-b-c0-{xKey}")
+
+    def test_bar_rule_unchanged(self):
+        """The bar rule is as before: a path.hp-bar among the boxes passes
+        with a bar id and is reported, as a bar, without one."""
+        chart = box_chart().replace(b'class="hp-box"', b'class="hp-bar"', 1)
+        self.assertEqual(hpcheck.check_spec(chart, box_table()), [])
+        v = hpcheck.check_spec(self.mutate(chart, 'bx-b-ab12-eu', 'bx-x-ab12-eu'), box_table())
+        self.assertOnly(v, '§4.1: bar id', "§4.1: bar id 'bx-x-ab12-eu' is not bx-b-ab12-{catKey}")
+
+    def test_candle_parts_do_not_join(self):
+        def with_cells(i: int, cells: list[str | None], line: str | None = None):
+            rows = list(CANDLE_ROWS)
+            k, x, t, v, _, ln = rows[i]
+            rows[i] = (k, x, t, v, cells, ln if line is None else line)
+            return hpcheck.check_spec(candle_chart(), candle_table(rows))
+
+        for name, i, cells, line, want in [
+            ('a part cell differs', 0, ['10', '12', '9', '11.6', '+1.5'], None,
+             "§3.8: row ck-r-k1 holds ['Open 10; High 12; Low 9; Close 11.6; Change +1.5', '10.5']"),
+            ('a part cell missing', 1, ['11.5', '11.5', None, '10.2', '−1.3'], None,
+             "§3.8: row ck-r-k2 holds ['Open 11.5; High 11.5; Close 10.2; Change −1.3', '10.8']"),
+            ('a missing candle with a part cell', 2, [None, None, None, '10', None], None,
+             "§3.8: row ck-r-k3 holds ['Close 10', '10.9']"),
+            ('the line column differs', 0, CANDLE_ROWS[0][4], '10.6',
+             "§3.8: row ck-r-k1 holds ['Open 10; High 12; Low 9; Close 11.5; Change +1.5', '10.6']"),
+            ('a cell short', 0, ['10', '12', '9', '11.5'], None,
+             'row ck-r-k1 has 5 cells after its heading, but the header has 6 columns there'),
+        ]:
+            with self.subTest(name=name):
+                v = with_cells(i, cells, line)
+                self.assertTrue(any(want in m for m in v), f'want {want!r} in {v}')
+                self.assertEqual([m for m in v if not m.startswith('§3.8: ')], [], v)
+
+    def test_candle_missing_part_as_dash(self):
+        rows = list(CANDLE_ROWS)
+        k, x, t, _, _, line = rows[0]
+        rows[0] = (k, x, t, f'Open 10; High 12; Low {hpcheck.MISSING}; Close 11.5; Change +1.5',
+                   ['10', '12', None, '11.5', '+1.5'], line)
+        v = hpcheck.check_spec(candle_chart(rows), candle_table(rows))
+        self.assertTrue(any(m.startswith('§3.5: row ck-r-k1 value') and 'writes a missing part' in m for m in v), v)
+        self.assertTrue(any(m.startswith('§3.8: row ck-r-k1 holds') for m in v), v)
+
+
 class FixturesTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix='hpcheck-')

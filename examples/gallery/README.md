@@ -33,7 +33,9 @@ exported pages carry their Content Security Policy in a `<meta>` tag
    categorical and numeric x; single, stacked and banded areas (the band
    crosses zero); single, grouped and stacked bars, with negatives; a
    cash-flow waterfall (hollow rises, filled falls, totals and a skipped
-   step); scatter plots with and without point labels; reference lines, fixed
+   step); a box plot of latency by region, from raw samples, with
+   outliers; daily candlesticks (hollow rises, filled falls) with a
+   moving average; scatter plots with and without point labels; reference lines, fixed
    domains and custom formats; long names, an empty chart and untrusted
    text; sparklines and a data table.
 2. The code beside each chart is the func in `charts.go` that returned

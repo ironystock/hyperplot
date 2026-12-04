@@ -142,6 +142,64 @@ func ExampleWaterfall() {
 	// <thead><tr><th scope="col">Step</th><th scope="col" data-hp-part="Change">Change</th><th scope="col" data-hp-part="Total">Total</th></tr></thead>
 }
 
+func ExampleBox() {
+	chart := &plot.Chart{
+		ID:    "latency",
+		Title: "Latency",
+		Marks: []plot.Mark{
+			// Quartiles by R's type 7; 40 lies beyond Tukey's upper fence.
+			plot.Box{Name: "API", X: plot.Categories{"eu"}, Samples: [][]float64{{1, 2, 3, 4, 5, 6, 7, 8, 9, 40}}},
+			plot.Box{Name: "Web", X: plot.Categories{"eu"}, Stats: []plot.BoxStats{{Low: 2, Q1: 4, Median: 5, Q3: 7, High: 9}}},
+		},
+	}
+	svg, err := chart.Render()
+	if err != nil {
+		log.Fatal(err)
+	}
+	s := string(svg)
+	fmt.Println(strings.Count(s, `class="hp-box"`), "boxes,", strings.Count(s, `class="hp-outlier"`), "outlier")
+	fmt.Println(strings.Contains(s, "<title>API · eu: Low 1; Q1 3.25; Median 5.5; Q3 7.75; High 9; Outliers 1 (40); n 10</title>"))
+	fmt.Println(strings.Contains(s, "<title>Web · eu: Low 2; Q1 4; Median 5; Q3 7; High 9</title>"))
+	// Output:
+	// 2 boxes, 1 outlier
+	// true
+	// true
+}
+
+func ExampleCandle() {
+	day := func(d int) time.Time { return time.Date(2026, time.March, d, 0, 0, 0, 0, time.UTC) }
+	chart := &plot.Chart{
+		ID:    "acme",
+		Title: "ACME",
+		// Daily candles read as dates.
+		X: plot.Axis{TimeValueFormat: func(t time.Time) string { return t.Format("Jan 2, 2006") }},
+		Marks: []plot.Mark{
+			// The first day closes up (hollow), the second down (filled).
+			plot.Candle{
+				Name:  "ACME",
+				X:     plot.Times{day(2), day(3)},
+				Open:  []float64{10.2, 11.5},
+				High:  []float64{12, 12},
+				Low:   []float64{9.8, 10.5},
+				Close: []float64{11.5, 11},
+			},
+			plot.Line{Name: "Average", X: plot.Times{day(2), day(3)}, Y: []float64{10.8, 11.2}},
+		},
+	}
+	svg, err := chart.Render()
+	if err != nil {
+		log.Fatal(err)
+	}
+	s := string(svg)
+	fmt.Println(strings.Count(s, `class="hp-candle hp-up"`), "up,", strings.Count(s, `class="hp-candle hp-down"`), "down")
+	fmt.Println(strings.Contains(s, "<title>ACME · Mar 2, 2026: Open 10.2; High 12; Low 9.8; Close 11.5; Change +1.3</title>"))
+	fmt.Println(strings.Contains(s, `"mode":"x"`))
+	// Output:
+	// 1 up, 1 down
+	// true
+	// true
+}
+
 func ExampleSparkline() {
 	spark := plot.Sparkline{Values: []float64{3, 4, 2, 6}, Label: "Requests per second", Width: 60, Height: 20}
 	svg, err := spark.Render()

@@ -134,7 +134,7 @@ budget").
   (validation, slots, keys, stacking, extents), `layout.go`, `legend.go`,
   `axes.go`, `axisscale.go`, `curve.go`, `marks_render.go`, `labels.go`, `hover.go` +
   `tipsjson.go`, `desc.go`, `format.go`, `theme.go`, `table.go`,
-  `sparkline.go`, `render.go`. Covered by 17 golden files (plus 7 standalone
+  `sparkline.go`, `render.go`. Covered by 22 golden files (plus 9 standalone
   previews), unit and robustness tests, the well-formedness fuzz test,
   `Example*` functions and benchmarks (see "Testing standards").
   - **Internals that new marks build on** (wave W0 of ADR 0007's plan,
@@ -150,8 +150,8 @@ budget").
     `p.kinds`, read through `p.has(kind…)` by the hover mode (`tipMode`),
     the chart type in the description, the baseline (`baselineY`) and
     `yDomain`'s zero rule. `rect.hp-band-hl` is written in hover mode
-    `band` (spec.md §3.5), not "when the chart has bars"; since W2 that is
-    charts with bars or a waterfall.
+    `band` (spec.md §3.5), not "when the chart has bars"; since W3 that is
+    charts with bars, boxes, a waterfall or candles over categories.
   - The y scale and a linear x scale are an `axisScale` (`axisscale.go`:
     `Map`, `Invert`, `Ticks`, `Domain`, `Kind`), so another scale kind (a
     log scale) can take an axis without changing what draws it; `Kind`
@@ -217,7 +217,8 @@ budget").
   arithmetic on spans near ±MaxFloat64 overflows).
 - `marks.go`: `Mark` (sealed; pointers such as `*Line` are accepted too), `Curve`
   (Linear/Monotone/Step), `Line`, `Area`, `Bar`, `Dot`, `Waterfall` (wave W2
-  of ADR 0007's plan), `RuleY`, and the internal `series` view.
+  of ADR 0007's plan), `Box`, `BoxStats` and `Candle` (W3), `RuleY`, and
+  the internal `series` view.
 - `hx/`: done and tested (see "htmx 4 integration"). The SSE framing tests
   parse `Stream` output with `sseparse_test.go`, a Go port of `parseSSE` from
   hx-sse 4.0.2 made by hand; it has not been checked mechanically against the
@@ -249,12 +250,12 @@ budget").
   alerts table) and `examples/builds/` (polling with `hx-ptag`, a scatter
   with brush, stacked bars with select, a filter form): done, each with a
   `main_test.go` in the dashboard's style. `examples/gallery/` shows every
-  mark and variant (25 cards) beside the source of the function that drew
+  mark and variant (26 cards) beside the source of the function that drew
   it, parsed from the embedded `charts.go` with `go/parser` at startup and
   looked up by the function actually called, so code and chart cannot
   drift; `-out DIR` writes it as static files with a `<meta>` CSP.
   `examples/variants/` is the live counterpart: one page per chart type
-  (line, area, bar, waterfall, scatter, annotations, compact), each a file declaring
+  (line, area, bar, waterfall, box, candle, scatter, annotations, compact), each a file declaring
   its cards in a `Page` value listed in `variants.go`, with the gallery's
   source technique. A card names its chart func and its modes; the
   framework wires each mode (SSE slide, polling with tags, select, brush,
@@ -372,7 +373,7 @@ func (s Sparkline) HTML() (template.HTML, error)        // for html/template, so
 func (s Sparkline) Component() Component
 var ErrTooManySeries error  // >8 series: fold into "Other" or use small multiples
 
-type Mark interface{ /* sealed */ }    // Line, Area, Bar, Dot, Waterfall, RuleY, or pointers to them
+type Mark interface{ /* sealed */ }    // Line, Area, Bar, Dot, Waterfall, Box, Candle, RuleY, or pointers to them
 type Line struct { Name string; X Values; Y []float64; Curve Curve; Slot int; Points bool }
 type Area struct { Name string; X Values; Y []float64; Curve Curve; Slot int; Base []float64 }
 type Bar struct { Name string; X Categories; Y []float64; Slot int }
@@ -384,6 +385,22 @@ type Waterfall struct {      // a running total as floating bars (W2); the chart
     Totals []bool            // optional, one per step: drawn from zero to the running total; a valid Y
                              // there is added first (an opening balance), a missing one is a pure subtotal
     Slot   int
+}
+type Box struct {            // a box-and-whisker summary per category (W3); several Box marks group side by side
+    Name    string
+    X       Categories       // each at most once
+    Samples [][]float64      // observations per category; missing values ignored; quartiles by R type 7
+                             // (NumPy's and d3's default); not modified
+    Stats   []BoxStats       // precomputed summaries instead; exactly one of Samples and Stats; no outliers or counts
+    MinMax  bool             // whiskers to the extremes, no outliers; default Tukey 1.5 IQR, beyond drawn as outliers
+    Slot    int
+}
+type BoxStats struct{ Low, Q1, Median, Q3, High float64 } // one with a missing field, or out of order, is not drawn
+type Candle struct {         // one candlestick per x (W3): wick Low–High, body Open–Close; at most one per chart
+    Name                   string
+    X                      Values    // Times, Floats or Categories; each at most once
+    Open, High, Low, Close []float64
+    Slot                   int
 }
 type RuleY struct { Y float64; Label string }
 type Curve int        // CurveLinear (default), CurveMonotone, CurveStep
@@ -400,7 +417,15 @@ values), X kinds mixed across marks,
 a `Bar` with an empty `X`, a `Bar` or `Waterfall` with a repeated category (it would
 need two ids), a `Waterfall` beside another data mark or a second `Waterfall` (only `RuleY`
 may join it; an empty `Waterfall`, or one whose every `Y` is missing, totals
-included, draws "No data": a subtotal of no data is not data), a slot
+included, draws "No data": a subtotal of no data is not data), a `Box`
+with both `Samples` and `Stats`, or neither while it has categories (an
+empty `Box` draws "No data"), or with either not matching `X` in length,
+a `Box` with a repeated category, a `Candle` whose `Open`,
+`High`, `Low` or `Close` does not match `X` in length or whose `X` repeats
+a value, a second `Candle` (a chart holds at most one), a `Box` beside a
+data mark other than `Box`, or a `Candle` beside one other than `Line`
+(only `RuleY` and, for a candle, lines may join them; the error names
+both marks by index and name), a slot
 outside 0–8 or two series pinned to the same slot, an unknown `Curve`, a nil mark,
 more than 8 series (wrapping `ErrTooManySeries`), a non-finite fixed `Domain`, a
 time in `Times` or a used `TimeDomain` outside years 1 to 9999 in UTC (its row key
@@ -414,9 +439,16 @@ Data values never cause an error: NaN, ±Inf and values beyond ±1e300 are
 missing (a missing waterfall change skips its step), so one bad value in a
 live feed cannot turn a chart into an error; errors are for structure
 (lengths, repeats, configuration, counts), as ADR 0007's plan (§4.13)
-keeps for every new mark. A `Chart` field that does not apply to a mark is
-ignored, not an error: `Stack` and the grouping of `BarWidth` on a
-`Waterfall`, whose steps take a single bar's width (at most `BarWidth`).
+keeps for every new mark. Values that cannot be drawn are missing too,
+and the description counts the ones out of order: a `BoxStats` with a
+missing field (no data, not counted) or whose fields are not in order
+(`Low ≤ Q1 ≤ Median ≤ Q3 ≤ High`; counted), and a candle whose high is
+below its open or close, or whose low is above them (counted; a candle
+with a missing price is simply missing). A `Chart` field that
+does not apply to a mark is ignored, not an error: `Stack` and the grouping of `BarWidth` on a
+`Waterfall`, whose steps take a single bar's width (at most `BarWidth`),
+and `Stack` on `Box` and `Candle`. `BarWidth` still caps a box, as it caps
+a waterfall step and a candle's body.
 A category's bytes that are not valid UTF-8 each become U+FFFD before
 anything else sees them (copying, never modifying, the caller's slice), so
 categories are told apart, keyed and checked for repeats by the text the
@@ -478,13 +510,17 @@ the Go renderer's exact output, which meets Level 3.
   <g class="hp-legend" aria-hidden="true">…</g>               (when shown)
   <text class="hp-axis-label hp-ylabel" …>…</text>           (Y.Label)
   <g class="hp-grid" aria-hidden="true"><line …/>…</g>
-  <rect class="hp-band-hl" visibility="hidden" …/>            (hover mode band, i.e. charts with bars or a waterfall: hover band highlight)
+  <rect class="hp-band-hl" visibility="hidden" …/>            (hover mode band, i.e. charts with bars, boxes, a waterfall or candles over categories: hover band highlight)
   <g class="hp-marks" clip-path="url(#{ID}-clip)">
     <g id="{ID}-s-{key}" class="hp-series hp-s{slot}" data-hp-series="{name}">
       <path class="hp-area" …/> <path class="hp-line" …/> <path class="hp-bar" id="{ID}-b-{key}-{catkey}" …><title>…</title></path>
       <circle class="hp-dot" …><title>…</title></circle>
       <path class="hp-link" id="{ID}-l-{catkey}" …/>                                                   (Waterfall links, first)
       <path class="hp-bar hp-up|hp-down|hp-total" id="{ID}-b-{key}-{catkey}" …><title>…</title></path>   (Waterfall steps)
+      <path class="hp-box" id="{ID}-b-{key}-{catkey}" …><title>…</title></path>                       (Box: box, whiskers and caps)
+      <path class="hp-median" id="{ID}-m-{key}-{catkey}" …/>                                            (Box median)
+      <circle class="hp-outlier" …><title>…</title></circle>                                          (Box outliers, no id)
+      <path class="hp-candle hp-up|hp-down [hp-ohlc]" id="{ID}-b-{key}-{xkey}" …><title>…</title></path> (Candle: wick and body)
     </g>
   </g>
   <g class="hp-axis hp-axis-x" aria-hidden="true">baseline + tick labels</g>
@@ -500,7 +536,10 @@ the Go renderer's exact output, which meets Level 3.
 ```
 
 - **Stable keys.** `{key}` is the 8-hex FNV-1a hash of the series name (or of
-  `"#"+index` when unnamed); `{catkey}` is the same hash of the category. Stable ids
+  `"#"+index` when unnamed); `{catkey}` is the same hash of the category, and
+  a candle's `{xkey}` is its `{catkey}` over categories or, on a time or
+  linear axis, the hash of its x value's key (spec.md §1.1, §4.1), which
+  the overscan candle has too. Stable ids
   let htmx's morph match nodes across updates, so bars animate rather than being
   replaced. `uniqueKey` (build.go) assigns keys in order within a set (series
   in mark order; categories in first-appearance order) and rehashes
@@ -566,8 +605,10 @@ the Go renderer's exact output, which meets Level 3.
   (as for `data-hp-x`), or the category. In mode `xy` it is the point's x.
   The client keeps a keyboard reader on the same row by `k` and sends it
   back with `htmx:plot:select`, so a server can match it exactly.
-  Mode `x` covers line/area charts (crosshair snaps to the nearest x). Mode `band`
-  covers charts with bars or a waterfall (the band under the pointer is
+  Mode `x` covers line/area charts and candles on a time or linear axis
+  (crosshair snaps to the nearest x). Mode `band`
+  covers charts with bars, boxes, a waterfall or candles over categories
+  (the band under the pointer is
   highlighted and every series is listed). Mode `xy` covers dot-only charts (nearest point in 2-D,
   hit radius ≥ 12 px). Row `v` lists **every** series at that x, in series order,
   with `"–"` for missing values. A series with several points at one x (repeated
@@ -601,10 +642,13 @@ the Go renderer's exact output, which meets Level 3.
   mode `xy`, `t` is the point's label followed by its x value (`"GET /users ·
   512 KB"`), or the x value alone when unlabeled, so the x half of a scatter
   point is never lost; `v` holds only that point's series.
-- **No-JS fallback.** Each bar, waterfall step and dot has a `<title>` child
+- **No-JS fallback.** Each bar, waterfall step, box, outlier, candle and
+  dot has a `<title>` child
   (native browser tooltip): `"{series} · {x label}: {value}"`, where a labeled
   Dot reads `"{series} · {label} · {x label}: {value}"` and a waterfall step's
-  value has its parts (`"Cash flow · Q2: Change −30; Total 110"`).
+  value has its parts (`"Cash flow · Q2: Change −30; Total 110"`), as do a
+  box's (`"Latency · eu: Low 2 ms; …; n 40"`) and a candle's; an outlier
+  reads `"Latency · eu: outlier 40 ms"`.
 - **Waterfall (W2).** One `g.hp-series`; each drawn step is a
   `path.hp-bar` with `hp-up` (an increase or no change), `hp-down` (a
   decrease) or `hp-total` (a `Totals` step), id `{ID}-b-{key}-{catkey}`
@@ -622,6 +666,47 @@ the Go renderer's exact output, which meets Level 3.
   `th[data-hp-part="Total"]`; a total step's Change cell, and both cells
   of a skipped step, are missing. Select sends `hp-x` (the step) and
   `hp-series` (the name); a band chart has no brush.
+- **Box (W3).** One `g.hp-series` per `Box`; several Box marks over the
+  same categories sit side by side at grouped-bar width. Per category
+  with something to draw: a `path.hp-box` (the box from Q1 to Q3, the
+  whiskers and their caps in one path, with the same command sequence in
+  every frame), id `{ID}-b-{key}-{catkey}` like a bar; a
+  `path.hp-median`, id `{ID}-m-{key}-{catkey}` (spec.md §4.1); and a
+  `circle.hp-outlier` per outlier, sorted by value, without ids (matched
+  by position; their `<title>`s stop after 50 per box). From `Samples`
+  the quartiles are R type 7 and the whiskers reach the most extreme
+  samples inside the Tukey fences (1.5 interquartile ranges beyond the
+  box), inclusive, a whisker never ending inside the box (at Q1 or Q3
+  when no sample lies between), or the extremes with `MinMax`; a sample of one is a flat box
+  without whiskers, and equal samples a flat box. Mode `band`, one entry
+  per series: `"Low 2; Q1 4; Median 5; Q3 7; High 9; Outliers 2 (21,
+  40); n 40"`, Low and High being the whisker ends, with up to 10
+  outlier values and then `"…"` (`"Outliers 0"` when there are none);
+  with `MinMax` no Outliers part; from `Stats` only the five numbers. A
+  category without a valid sample, or a skipped summary, draws nothing
+  and reads `"–"`. The table gives each Box
+  series its part columns (with colgroups when there are two or more).
+  Live, the box and median transition `d`; outliers whose count changes
+  snap. Select sends the category and the series; no brush.
+- **Candle (W3).** One `g.hp-series`; each drawn candle is a
+  `path.hp-candle` with `hp-up` (it closed at or above its open) or
+  `hp-down`, id `{ID}-b-{key}-{xkey}`, its wick and body in one path (the
+  wick never crosses a hollow body; a doji is a body of zero height).
+  When the body would be narrower than 5 px, every candle of the chart is
+  drawn as an OHLC bar instead, `path.hp-candle.hp-ohlc` with `hp-up` or
+  `hp-down` (the wick, a 3 px tick left at the open and one right at the
+  close). Mode `x` on a time or linear axis, so a moving-average `Line`
+  beside it shares the crosshair, and mode `band` over `Categories`. The
+  value reads `"Open 10.2; High 12; Low 9.8; Close 11.5; Change +1.3"`; a
+  missing candle draws nothing and reads `"–"` where its x has a row
+  (always over `Categories`; on a time or linear axis only when a line
+  has a point there, since a missing candle alone at its x gives no
+  row). The table gives the
+  candle series its part columns and each line a plain column. On a
+  sliding time window the candles slide like a line's points (spec.md
+  §6.8.3), and the overscan candle is drawn clipped, with its id but
+  without a row; select works on every axis and the brush on time and
+  linear axes.
 - **Text in `hp-labels`.** Direct labels are `<text class="hp-label hp-direct">`,
   Dot labels `<text class="hp-label hp-dot-label">`, and end dots
   `<circle class="hp-end hp-s{slot}">`. Tick labels are `text.hp-tick`, legend
@@ -649,11 +734,14 @@ All in viewBox pixels. FontSize f = 12 by default.
   room for the last X tick label's half-width overflow, at least 12.
 - **Y ticks:** `Ticks` or `max(2, round(plotH/50))`. The linear Y domain is the
   extent of every y, base, stacked total and RuleY value, and for a
-  `Waterfall` every running total. Include 0 if any bar, waterfall or
-  area is present or if `Y.Zero` is set; then `Nice()`. A fixed `Domain` overrides
+  `Waterfall` every running total, for a `Box` its whisker ends and
+  outliers, and for a `Candle` its lows and highs. Include 0 if any bar,
+  waterfall or area is present or if `Y.Zero` is set (boxes and candles
+  do not force it); then `Nice()`. A fixed `Domain` overrides
   this. With no finite data the domain is [0, 1].
-- **X:** linear → extent then `Nice`; time → exact extent (or `TimeDomain`),
-  then drawn through its ends as float64 epoch ms, rounded outward to the
+- **X:** linear → extent then `Nice`; time → exact extent (or `TimeDomain`;
+  a `Candle` widens an automatic domain of either kind, see "Candle
+  width"), then drawn through its ends as float64 epoch ms, rounded outward to the
   nearest representable numbers (`timeWire`), which is what `data-hp-x`
   writes, so the attribute describes the drawing exactly (spec.md §4.2). Ends
   at whole milliseconds are exact and unchanged; a domain a few µs wide
@@ -663,6 +751,35 @@ All in viewBox pixels. FontSize f = 12 by default.
   is drawn mid-plot and written widened by 1 s each way; band → categories in order of first appearance across marks. Band X labels thin
   out to every k-th label when they would collide, and lines and dots on a band
   axis are placed at band centers.
+- **Candle width (W3):** over `Categories` a candle takes a single bar's
+  width in its band (at most `BarWidth`); on a time or linear axis
+  0.6 × the smallest gap between drawn candles (overscan included,
+  measured in data units so clamped positions cannot shrink it), at most
+  `BarWidth`, so irregular gaps (weekends on a time axis) narrow every
+  body; a single candle takes min(`BarWidth`, 0.6 × the plot width); the
+  godoc suggests `Categories` for trading days. Below 5 px the chart's
+  candles become OHLC bars (see "Visual spec").
+- **Candle x edges (W3, the maintainer's decision of 2026-12-03):** when
+  a chart with a `Candle` on `Times` or `Floats` has an automatic x
+  domain, the domain is widened so that the first and last bodies are
+  whole, by pad = half the smallest gap between the x values of drawn
+  candles (`candlePad`). A candle that is not drawn (a missing price,
+  or prices out of order) does not count toward the gap, but its x
+  still counts toward the extent. Time axis: the extent of every x
+  value of every series, minus pad and plus pad, exact to the
+  nanosecond (half of an odd number of nanoseconds rounds down),
+  clamped to years 1 to 9999 UTC. Linear axis: the extent is made nice
+  as usual (after `X.Zero` and the widening of a single value), then
+  each end moves out only where it falls short, lo = min(nice lo,
+  xMin − pad) and hi = max(nice hi, xMax + pad), not rounded again
+  (padding before rounding pushed {0, 1, 10} at 220 px to a domain 40
+  wide, and every candle into an OHLC bar). No padding with fewer than
+  two drawn candles, on `Categories`, or when `X.Domain` or
+  `X.TimeDomain` is set: those are used exactly as given, which is what
+  live sliding windows rely on. The description and the ticks name the
+  padded domain: the `candle_ohlc` golden's daily candles start on
+  Mar 1 and its description says "from Feb 2026", because the pad
+  reaches back to Feb 28 at noon.
 - **Crisp lines:** 1 px gridlines and baselines sit on half-pixels (`round(y)+0.5`).
 - **Baseline:** draw a 1 px axis-color line at y=0 if 0 is in the domain and any bar,
   waterfall or area exists, otherwise at the plot bottom. The gridline it covers is skipped.
@@ -782,6 +899,42 @@ Details settled during implementation:
   hidden under `LegendAuto` (one series); `LegendShow` explains the
   encoding with three keys, Increase, Decrease and Total. More than about
   40 steps thin the band labels as for bars.
+- **Box (W3).** The box is a 12% wash of the series color with a 1.5 px
+  outline, from Q1 to Q3, with whiskers and caps in the same stroke; the
+  median is a 2 px line across the box; outliers are hollow circles
+  (surface fill, 1.5 px outline in the series color), so they read as
+  points apart from the summary. Boxes take the grouped-bar width (at
+  most `BarWidth`, as bars), never filling the band. The y axis does not
+  start at zero for boxes: it covers the whiskers and outliers. Every
+  outlier is drawn, with no cap (the maintainer's decision of
+  2026-12-03): 10⁶ normal samples give about 7,000 outliers and 782 KB
+  of SVG (see "Testing standards"), so a page with that much data
+  should pass `Stats`, which has no outliers.
+- **Candle (W3): hollow up, filled down.** A candle that closed at or
+  above its open is **hollow** and one that closed below is **filled**,
+  both in the series slot, with the wick from low to high drawn in the
+  same path and stroke; direction never depends on hue, and never on red
+  and green (the maintainer's decision on ADR 0007's plan, §11 item 7: no
+  regional red/green option; pages may restyle `.hp-up` and `.hp-down`).
+  The value
+  states the change with its sign ("Change +1.3"), so the reading never
+  rests on the fill either. **OHLC below 5 px:** a hollow body narrower
+  than 5 px has no readable interior under a 1.5 px stroke, so
+  when the computed body width falls below 5 px every candle of the chart
+  is drawn as an OHLC bar (the wick, a 3 px tick left at the open and a
+  3 px tick right at the close), which carries direction by position;
+  `hp-up` and `hp-down` still name it for styling. The y domain is the
+  lows' and highs' extent, without zero. **Legend** (the maintainer's
+  decision of 2026-12-03): a Candle's entry is its encoding, as the
+  waterfall's is: two keys in the series' color, "Up" (hollow:
+  `rect.hp-key.hp-sN.hp-up`, x + 0.75, y − 4.25, 8.5 × 8.5, rx 1.5,
+  `fill="none"`, `stroke="currentColor"`, `stroke-width="1.5"`) and
+  "Down" (a filled swatch: `rect.hp-key.hp-sN.hp-down`, 10 × 10, rx 2,
+  `fill="currentColor"`), in place of the series name, followed in series
+  order by the keys of any lines. `LegendAuto` still counts series: a
+  lone candle shows no legend; a candle with a moving average shows Up,
+  Down and the average. The keys stay hollow and filled in the OHLC
+  form. No new CSS rule: `.hp-up` and `.hp-down` already style them.
 - **RuleY:** 1 px solid line in primary ink at 50% opacity, with its label above the
   right end in secondary ink.
 - **Typography:** system-ui stack, with no display or serif faces. Axis ticks use
@@ -964,6 +1117,14 @@ Rules:
   `fill="none" stroke="currentColor"`, a decrease and a total
   `fill="currentColor"`. In the forced-colours block `.hp .hp-up { fill:
   Canvas }` keeps an increase hollow against the system background.
+- Box and candle (W3): `.hp-box { fill: currentColor; fill-opacity: .12;
+  stroke: currentColor; stroke-width: 1.5px }`, `.hp-median { stroke:
+  currentColor; stroke-width: 2px }`, `.hp-outlier { fill:
+  var(--hp-surface); stroke: currentColor; stroke-width: 1.5px }`,
+  `.hp-candle { stroke: currentColor; stroke-width: 1px }` and `.hp-ohlc
+  { fill: none; stroke-width: 1.5px }`; a candle's direction uses the
+  waterfall's `.hp-up` and `.hp-down`. In the forced-colours block `.hp
+  .hp-outlier { fill: Canvas }` keeps an outlier hollow.
 - `.hp-table`: a visually tidy table that is also screen-reader friendly, with
   tabular numerals. `.hp-sr` is visually hidden text for screen readers (1 px,
   `clip-path: inset(50%)`).
@@ -993,6 +1154,17 @@ Rules:
   (the running total from the lowest to the highest drawn total):
   "Waterfall chart of Cash over 5 steps, from Opening to Closing. Running
   total from 100 to 130; changes from −20 to +30. Y axis 0 to 200."
+  A box plot's description (W3) names its categories, the y range, the
+  whisker rule and the outliers: "Box plot of Latency over 4 categories,
+  from eu to us. Y axis 0 to 120 ms. Whiskers reach 1.5 interquartile
+  ranges; 7 outliers.", adding "1 summary is out of order and not shown."
+  when a `Stats` entry is skipped. A candlestick chart's description
+  counts the directions, so the hollow and filled bodies are explained in
+  words: "Candlestick chart of ACME. X axis time from … to …. Y axis 180
+  to 200 USD. 12 candles closed up (hollow) and 8 down (filled).", or
+  "… closed up and 8 down, drawn as OHLC bars." when they are narrow,
+  adding "1 candle is out of order and not shown." when one is skipped
+  (candles inside the x domain only, as in the table).
 - `Chart.Table()` returns a `<table class="hp-table">` whose `<caption>` is the
   title (or "Chart data"), with one row per x value and one column per series. The x
   column is headed by `X.Label`, or "Time" (time axes), "Step" (a waterfall) or "X"
@@ -1025,7 +1197,11 @@ Rules:
   navigation reads Change and Total as columns with headers; a missing
   part's cell is written in the missing form below. The part labels are
   English words the server writes, like every formatted value, and join
-  the locale item on the roadmap.
+  the locale item on the roadmap. Boxes and candles (W3) read the same
+  way: `"Low 2; Q1 4; Median 5; Q3 7; High 9; Outliers 2 (21, 40); n 40"`
+  and `"Open 10.2; High 12; Low 9.8; Close 11.5; Change +1.3"`, each part
+  a column of the table; a candle's change states its sign, so direction
+  never depends on the hollow or filled body (nor on the OHLC ticks).
 - **Missing values** show an en dash, which NVDA and JAWS skip at their default
   punctuation level, so the dash alone would read as a blank cell or a name
   with no value. A table cell holds `<span aria-hidden="true">–</span><span
@@ -1917,15 +2093,30 @@ Python.
   (`go test ./plot -run PaletteFloors -v`); see "Measured floors" under
   the default theme tokens. Tests of new colors compare with
   `cvdFloorDeltaE` and `seriesContrastFloor`.
-- Benchmarks: render 1 line × 1,000 points, 8 series × 200 points, 50 bars
-  and a 50-step waterfall.
+- Benchmarks: render 1 line × 1,000 points, 8 series × 200 points, 50 bars,
+  a 50-step waterfall, and (W3) box plots (2 series × 8 categories × 200
+  samples; 10⁶ samples in 4 categories, whose cost is one sort per
+  category) and 250 daily candles with a 20-day moving average.
   Target well under 1 ms for typical charts (up to a few hundred points),
   which they meet. Measured on a Ryzen 5 5600X, across runs and machine load:
   50 bars ≈ 0.10–0.14 ms, a 50-step waterfall ≈ 0.18 ms, 1 × 1,000 points ≈ 0.85–1.1 ms, 8 × 200 points
-  ≈ 1.1–1.5 ms, and 50,000 labeled dots on a 4096 × 4096 chart ≈ 0.16 s. The
-  two 1,000+ point benchmarks sit at or above 1 ms; most of their time goes
+  ≈ 1.1–1.5 ms, box plots of 2 × 8 × 200 samples ≈ 0.14 ms (120 KB
+  allocated, 967 allocations) and of 10⁶ samples ≈ 77 ms (782 KB of
+  output with 6,949 outliers, every one drawn; the sorts dominate), 250
+  candles ≈ 1.08 ms (1.03 MB allocated, 8,943 allocations), and 50,000
+  labeled dots on a 4096 × 4096 chart ≈ 0.16 s. Since W3's follow-ups
+  (2026-12-03), each value with parts (a candle's, a box's, a waterfall
+  step's) is formatted once per render and kept in the plan
+  (`series.vals`, never the `Chart`); the native title, the tooltip row
+  and the table read the same string, so the output is byte-identical.
+  That took the 250 candles from ≈ 1.37 ms and 13,255 allocations to
+  ≈ 1.08 ms and 8,943 (the padding and the three-key legend included),
+  and the 2 × 8 boxes from ≈ 0.17 ms and 1,329 allocations. The two
+  1,000+ point benchmarks sit at or above 1 ms; most of their time goes
   to formatting one tooltip value per point and building the row lookup maps
-  (see "Roadmap").
+  (see "Roadmap"). The 250 candles are still above the target, for the
+  same reason: what is left is mostly formatting the moving average's
+  values and the numbers of the tooltip payload.
 - Client: `node --test`, run inside `client/` (`make client`). From the
   repository root, `node --test client/` finds no test files and passes.
   `swap.test.mjs` drives the swap hooks (slide, snap, follow, keep open)
@@ -2416,19 +2607,57 @@ open" below.
   and not a spec rule. Value labels are all or nothing and must fit
   inside the plot, so they rarely appear: never on the variants' 14-step
   autosize card at 640 to 2000 px. Headroom in the y domain for them is
-  open. Left for
-  W3 (candles on time or
-  linear x) and W14 (bins): the bar rounding in `computeEdges` and
+  open. **W3 (box plot and candlestick)**: `Box`, `BoxStats` and `Candle`
+  (see "Public API", "Layout", "Visual spec" and their entries under
+  "Output structure"); the mode rule's boxes and candles (spec.md §3.5:
+  boxes and candles over categories in mode `band`, candles over a time
+  or linear axis in mode `x`), their values with parts, their native
+  titles (spec.md §3.7), box and candle ids `{id}-b-{seriesKey}-{xKey}`
+  (a candle on a time or linear axis keyed by its x value's key) and
+  median ids `{id}-m-{seriesKey}-{xKey}` (spec.md §4.1); the classes
+  `hp-box`, `hp-median`, `hp-outlier`, `hp-candle` and `hp-ohlc`; and the
+  `box-band` and `candle-time` fixtures. All additive, so the spec stays
+  version 1. The Python and Node examples do not draw them yet; they
+  follow in a second change, which adds `box-band` and `candle-time` to
+  `HPREQUIRE`.
+  Decided with the maintainer (ADR 0007's plan, §11 items 7 and 8):
+  candles are hollow when up and filled when down, in one slot, never red
+  and green and with no regional option, and drawn as OHLC bars below
+  5 px; impossible values (a `BoxStats` out of order, a candle whose high
+  is below its open or close) are missing and counted in the
+  description, never an error. Boxes are vertical only, like bars.
+  Decided on 2026-12-03 (plan §11): the candle x-edge padding (see
+  "Layout"), the candle's Up and Down legend keys and no cap on box
+  outliers (see "Visual spec"), and each value with parts formatted once
+  per render (see "Testing standards"); boxes and candles are capped at
+  `BarWidth`, as the plan's §5.2 and §5.3 said (its §4.13 now agrees).
+  Candles have their own geometry and
+  writer, so they never reach the bar rounding. Left for W14 (bins): the
+  bar rounding in `computeEdges` and
   `writeBars` skip a series whose x is not `Categories` without a sound
-  (`TestBarOnNonCategoryX`), so those waves give their marks their own
+  (`TestBarOnNonCategoryX`), so that wave gives bins their own
   rounding and writer, or a validation error, and the skip never ships.
+- Candle x edges, left open after W3's follow-ups (2026-12-03): a single
+  drawn candle has no gap and so no padding, so one candle at the end of
+  a longer line sits on the plot's edge with half its body clipped (a
+  line at x 0 to 4 and a candle at 4: domain `0 4`); on a time axis the
+  pad widens the whole chart's extent, so a line that runs past the
+  candles is padded too (candles at 10 and 20 min beside a line from 0
+  to 40 give −5 to 45 min); the description and ticks name the padded
+  domain ("from Feb 2026" for candles from Mar 1); and the OHLC form's
+  3 px ticks can pass a pad smaller than 3 px (the `candle_ohlc` golden
+  has an open tick at x 22.58 beside a plot starting at 24). The legend
+  keys stay hollow and filled in the OHLC form, because the legend is
+  laid out before the body width is known. No fixture checks the candle
+  legend (`candle-time` has one series, so `LegendAuto` draws none).
 - The focus ring under `TraceTheme()` on paper is gold: `Theme.CSS()`
   writes `.hp:focus-visible { outline: 2px solid var(--hp-series-1) }`,
   and slot 1 is `#a88d00` in light, while [docs/brand](brand/README.md)
   says focus on light grounds uses ink, not gold. Found by the trace-theme
   recipe; to decide between a per-theme focus color and a clarification
   in the brand doc.
-- Horizontal bars. `Bar` draws vertical columns only.
+- Horizontal bars. `Bar` draws vertical columns only, and `Box` vertical
+  boxes.
 - Bars on a time or numeric x axis (histograms, time-bucketed counts).
   `Bar.X` is `Categories` only today (W14).
 - A log scale in `scale` and an `Axis` option to use it (for latency

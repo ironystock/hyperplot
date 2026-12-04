@@ -290,7 +290,19 @@ func TestNoMutation(t *testing.T) {
 	}
 	bars := &Chart{Stack: true, Marks: []Mark{Bar{X: cats, Y: []float64{1, -1}}, Bar{X: cats, Y: []float64{2, -2}}}}
 	wf := &Chart{Stack: true, Marks: []Mark{Waterfall{X: cats, Y: []float64{1, -2}, Totals: []bool{false, true}}}} // no NaN: DeepEqual
-	for _, ch := range []*Chart{c, bars, wf} {
+	// Samples out of order: a Box sorts a copy.
+	boxes := &Chart{Stack: true, Marks: []Mark{
+		Box{X: cats, Samples: [][]float64{{3, 1, 2, 40, 5, 4}, {9, 8}}},
+		&Box{X: cats, Stats: []BoxStats{{5, 4, 3, 2, 1}, {1, 2, 3, 4, 5}}},
+	}}
+	// Candles out of x order, one falling and one out of order, with a
+	// line, as values and as a pointer.
+	candles := &Chart{Stack: true, Marks: []Mark{
+		&Candle{X: x, Open: []float64{1, 3, 2}, High: []float64{4, 4, 1}, Low: []float64{0, 1, 0}, Close: []float64{2, 1, 3}},
+		Line{X: Floats{3, 1, 2}, Y: y},
+	}}
+	catCandles := &Chart{Marks: []Mark{Candle{X: cats, Open: []float64{1, 3}, High: []float64{4, 4}, Low: []float64{0, 1}, Close: []float64{2, 1}}}}
+	for _, ch := range []*Chart{c, bars, wf, boxes, candles, catCandles} {
 		before := *ch
 		marks := append([]Mark(nil), ch.Marks...)
 		snapshot := func() []any {
@@ -330,6 +342,28 @@ func deepCopyMark(m Mark) any {
 		m.X = append(Categories(nil), m.X...)
 		m.Totals = append([]bool(nil), m.Totals...)
 		return m
+	case Box:
+		m.X = append(Categories(nil), m.X...)
+		var samples [][]float64
+		for _, s := range m.Samples {
+			samples = append(samples, cp(s))
+		}
+		m.Samples = samples
+		m.Stats = append([]BoxStats(nil), m.Stats...)
+		return m
+	case *Box:
+		return deepCopyMark(*m)
+	case Candle:
+		m.Open, m.High, m.Low, m.Close = cp(m.Open), cp(m.High), cp(m.Low), cp(m.Close)
+		switch x := m.X.(type) {
+		case Floats:
+			m.X = append(Floats(nil), x...)
+		case Categories:
+			m.X = append(Categories(nil), x...)
+		}
+		return m
+	case *Candle:
+		return deepCopyMark(*m)
 	}
 	return m
 }
@@ -737,6 +771,12 @@ func TestMarkInfo(t *testing.T) {
 		{Waterfall{Name: "w"}, true, "Waterfall", "w"},
 		{&Waterfall{Name: "w"}, true, "Waterfall", "w"},
 		{(*Waterfall)(nil), false, "", ""},
+		{Box{Name: "b"}, true, "Box", "b"},
+		{&Box{Name: "b"}, true, "Box", "b"},
+		{(*Box)(nil), false, "", ""},
+		{Candle{Name: "c"}, true, "Candle", "c"},
+		{&Candle{Name: "c"}, true, "Candle", "c"},
+		{(*Candle)(nil), false, "", ""},
 		{RuleY{Y: 2, Label: "r"}, true, "RuleY", ""},
 		{&RuleY{Y: 2, Label: "r"}, true, "RuleY", ""},
 		{(*RuleY)(nil), false, "", ""},

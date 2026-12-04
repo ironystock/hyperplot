@@ -301,6 +301,55 @@ func waterfall() *plot.Chart {
 	}
 }
 
+// ---- Box plot ---------------------------------------------------------------
+
+// boxPlot summarizes each region's request latencies: a box from the
+// first quartile to the third (the middle half of the requests), a line
+// at the median, and whiskers to the furthest requests within 1.5 box
+// lengths of it. The slow requests beyond are drawn one by one as
+// outliers. Box computes all of it from the raw samples.
+func boxPlot() *plot.Chart {
+	regions := plot.Categories{"us-east", "us-west", "eu-west", "ap-south"}
+	samples := make([][]float64, len(regions))
+	for i, region := range regions {
+		samples[i] = latencies(region, 200, 80+25*float64(i))
+	}
+	return &plot.Chart{
+		ID:    "box-plot",
+		Title: "Request latency by region",
+		Y:     plot.Axis{Label: "ms", Unit: " ms"},
+		Marks: []plot.Mark{
+			plot.Box{Name: "latency", X: regions, Samples: samples},
+		},
+	}
+}
+
+// ---- Candlestick ------------------------------------------------------------
+
+// candlestick draws a month of daily prices: a wick from each day's low
+// to its high and a body from its open to its close, hollow when the
+// price rose and filled when it fell, so direction reads without color.
+// A Line of the five-day average joins it, and one crosshair reads both.
+// The automatic x domain reaches half a day (half the smallest gap
+// between candles) past the ends, so they show whole, and the legend
+// keys the hollow and filled candles beside the average.
+func candlestick() *plot.Chart {
+	xs := days(30)
+	open, high, low, closing := prices("ACME", len(xs), 120)
+	return &plot.Chart{
+		ID:    "candlestick",
+		Title: "ACME share price, March 2026",
+		Y:     plot.Axis{Label: "USD"},
+		Marks: []plot.Mark{
+			plot.Candle{
+				Name: "ACME", X: xs,
+				Open: open, High: high, Low: low, Close: closing,
+			},
+			plot.Line{Name: "5-day average", X: xs, Y: average(closing, 5)},
+		},
+	}
+}
+
 // ---- Scatter ----------------------------------------------------------------
 
 // scatter draws Dot marks over Floats. Color alone separates about three
@@ -547,6 +596,62 @@ func wave(series string, n int, base, amp float64) []float64 {
 // round1 rounds to one decimal place, so tooltips read 21.4, not
 // 21.396254.
 func round1(v float64) float64 { return math.Round(v*10) / 10 }
+
+// latencies returns n request latencies in whole milliseconds around
+// median: log-normally spread, so the slow side is longer, and every
+// 25th request stalled for two to four times as long.
+func latencies(series string, n int, median float64) []float64 {
+	ms := make([]float64, n)
+	for i := range ms {
+		u, v := 1-noise(series+"/u", i), noise(series+"/v", i) // u in (0, 1]
+		z := math.Sqrt(-2*math.Log(u)) * math.Cos(2*math.Pi*v)
+		ms[i] = median * math.Exp(0.3*z)
+		if i%25 == 24 {
+			ms[i] *= 2 + 2*noise(series+"/stall", i)
+		}
+		ms[i] = math.Round(ms[i])
+	}
+	return ms
+}
+
+// prices returns n days of open, high, low and close prices, to the
+// cent, from first: each day opens where the last one closed and moves
+// up to three dollars either way, and its wicks reach past both.
+func prices(series string, n int, first float64) (open, high, low, closing []float64) {
+	open, high = make([]float64, n), make([]float64, n)
+	low, closing = make([]float64, n), make([]float64, n)
+	last := first
+	for i := range n {
+		open[i] = last
+		closing[i] = round2(last + 6*(noise(series, i)-0.5))
+		top, bottom := math.Max(open[i], closing[i]), math.Min(open[i], closing[i])
+		high[i] = round2(top + 1.5*noise(series+"/high", i))
+		low[i] = round2(bottom - 1.5*noise(series+"/low", i))
+		last = closing[i]
+	}
+	return open, high, low, closing
+}
+
+// average returns the mean of each value and the k-1 before it: NaN
+// until there are k values, which leaves a gap at the line's start.
+func average(ys []float64, k int) []float64 {
+	out := make([]float64, len(ys))
+	sum := 0.0
+	for i, y := range ys {
+		sum += y
+		if i >= k {
+			sum -= ys[i-k]
+		}
+		out[i] = math.NaN()
+		if i >= k-1 {
+			out[i] = round2(sum / float64(k))
+		}
+	}
+	return out
+}
+
+// round2 rounds to cents.
+func round2(v float64) float64 { return math.Round(v*100) / 100 }
 
 // noise is a deterministic number in [0, 1) for a series and an index:
 // FNV-1a of both, finished with the splitmix64 mixer. (FNV-1a alone

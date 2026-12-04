@@ -462,6 +462,18 @@ def check_spec(chart: bytes, table: bytes | None = None) -> list[str]:
         for bar in query(g, 'path.hp-bar'):
             if not bar.get('id').startswith(f'{cid}-b-{key}-'):
                 r.append(f'§4.1: bar id {bar.get("id")!r} is not {cid}-b-{key}-{{catKey}}')
+        # Boxes and candles are ided like bars, {id}-b-{seriesKey}-{xKey};
+        # a box's median is {id}-m-{seriesKey}-{xKey} (§4.1, W3). The xKey's
+        # derivation (a category's, or on a time or linear x the row key's)
+        # is RECOMMENDED, so only the form is checked: overscan candles on a
+        # sliding window have no row. Outliers (circle.hp-outlier) need no id.
+        for el, what in (('path.hp-box', 'box'), ('path.hp-candle', 'candle')):
+            for n in query(g, el):
+                if not n.get('id').startswith(f'{cid}-b-{key}-'):
+                    r.append(f'§4.1: {what} id {n.get("id")!r} is not {cid}-b-{key}-{{xKey}}')
+        for med in query(g, 'path.hp-median'):
+            if not med.get('id').startswith(f'{cid}-m-{key}-'):
+                r.append(f'§4.1: median id {med.get("id")!r} is not {cid}-m-{key}-{{xKey}}')
     # Connectors (a waterfall's step links): {id}-l-{xKey} (§4.1). Only the
     # form: the key's derivation is RECOMMENDED, not required.
     for link in query(root, 'path.hp-link'):

@@ -219,7 +219,10 @@ What the stylesheet and the slide (§6.8.3) rely on, and so what a server
 SHOULD use when it draws these things: `path.hp-line`, `path.hp-area`,
 `path.hp-bar`, `circle.hp-dot` inside series groups; a waterfall's steps as
 `path.hp-bar` with one of `hp-up`, `hp-down` or `hp-total`, and its
-connectors as `path.hp-link`; `g.hp-labels` for
+connectors as `path.hp-link`; a box as `path.hp-box`, its median as
+`path.hp-median` and its outliers as `circle.hp-outlier`; a candle as
+`path.hp-candle` with `hp-up` or `hp-down`, and with `hp-ohlc` when it is
+drawn as an OHLC bar; `g.hp-labels` for
 direct labels (`text.hp-direct`), dot labels (`text.hp-dot-label`) and end
 dots (`circle.hp-end`); `text.hp-tick` in `g.hp-axis-x` for x tick labels
 (directly or in a plain `g`); the plot's clip path on `g.hp-marks`, not on a
@@ -258,8 +261,9 @@ ROW = {"t":"Mar 3, 2026 2:10 PM", "k":"2026-03-03T14:10:00Z", "v":[[1,"p50","45 
 ```
 
 The mode follows from the chart's data marks: **`band`** if it has any
-mark drawn per category band (bars, waterfall steps); otherwise **`x`** if
-it has any line or area, or no data marks at all; otherwise (only dots)
+mark drawn per category band (bars, boxes, waterfall steps, candles over
+categories); otherwise **`x`** if it has any line or area, any candle
+over a time or linear axis, or no data marks at all; otherwise (only dots)
 **`xy`**.
 
 | Field | Mode | Type | Meaning |
@@ -290,16 +294,19 @@ Rules:
 - Coordinates SHOULD be rounded to 2 decimals. All numbers MUST be finite.
 - Values are preformatted by the server, with units. The client never
   formats data.
-- **Values with parts.** A value that holds several numbers (a total
-  beside a change) writes them as **parts**: `{label} {value}`, or
-  `{value}` alone for an unlabelled main value, which comes first, joined
+- **Values with parts.** A value that holds several numbers (a box's
+  quartiles, a candle's prices, a total beside a change) writes them as
+  **parts**: `{label} {value}`, or `{value}` alone for an unlabelled main
+  value, which comes first, joined
   by `"; "` in a fixed order per mark. A part with no value is left out,
   never written as `"–"`; a value whose parts are all missing is `"–"`.
   The value stays one preformatted string: clients show and speak it
   unchanged and MUST NOT parse it. Labels are the server's words, like
   every formatted value. A waterfall step reads `"Change +12; Total 140"`,
-  a total step `"Total 140"`, and a skipped step `"–"`. Appendix B's
-  `join_parts` writes the form.
+  a total step `"Total 140"`, and a skipped step `"–"`; a box
+  `"Low 2; Q1 4; Median 5; Q3 7; High 9; Outliers 2 (21, 40); n 40"`; a
+  candle `"Open 10.2; High 12; Low 9.8; Close 11.5; Change +1.3"`.
+  Appendix B's `join_parts` writes the form.
 - The JSON MUST be written with `<`, `>` and `&` escaped as `\u003c`,
   `\u003e` and `\u0026`, and MUST escape the characters XML forbids
   (C0 controls other than tab, LF and CR, and U+FFFE, U+FFFF) as `\uXXXX`.
@@ -346,9 +353,10 @@ every channel. Appendix B has `xml_text` and `xml_attr` in Python.
 
 ### 3.7 Native fallback
 
-Each data element that reads one x (a bar, waterfall step or dot) SHOULD
-have a `<title>` child, `"{series} · {x label}: {value}"`, with the value's
-parts (§3.5), so browsers show a native tooltip with no script, in
+Each data element that reads one x (a bar, box, candle, waterfall step,
+dot or outlier) SHOULD have a `<title>` child,
+`"{series} · {x label}: {value}"`, with the value's parts (§3.5), so
+browsers show a native tooltip with no script, in
 standalone files and through `<img>`. A browser may show a title's own
 tooltip beside the client's; that is expected. Lines and areas have no
 native tooltip, so for a line chart without the client the table (§3.8) is
@@ -403,15 +411,16 @@ Level 2:
   frames;
 - MUST give every series group an id, `{id}-s-{key}`, unique in the chart
   and stable for as long as the series exists;
-- MUST give every bar and waterfall step an id,
-  `{id}-b-{seriesKey}-{catKey}`;
+- MUST give every bar, box, candle and waterfall step an id,
+  `{id}-b-{seriesKey}-{xKey}`;
+- MUST give every box median an id, `{id}-m-{seriesKey}-{xKey}`;
 - MUST give every connector (a waterfall's link from one step to the
   next) an id, `{id}-l-{xKey}`;
 - MUST give a table `id="{id}-table"` and every body row an id,
   `{id}-r-{rowKey}`, stable for as long as the row's x value is in the
   table (and a page MUST NOT show the same chart's table twice);
-- MUST NOT reuse an id for a different series, bar, connector or row, and
-  MUST keep every id unique, even when two series share a name.
+- MUST NOT reuse an id for a different series, bar, median, connector or
+  row, and MUST keep every id unique, even when two series share a name.
 
 Stable row ids keep a screen reader's reading position on the same data row
 while rows come and go, and let the morph move rows instead of rewriting
@@ -429,9 +438,11 @@ hash is free.
 | Id | Key set, in assignment order | Key input |
 |---|---|---|
 | series `{key}` | the chart's series, in mark order | the series name; for an unnamed series `#` followed by its index among data marks, from 0 |
-| bar `{catKey}` | the chart's categories, in order of first appearance across series in mark order | the category |
-| connector `{xKey}` | as bars, so a connector shares the `{catKey}` of the step at its left end | the category of the connector's left end |
-| table row `{rowKey}`, modes x and band | the table's rows, in row order | the row's **key** (§1.1); in mode band this gives the same keys as the categories, so a band row and its bars share `{catKey}` |
+| bar `{xKey}` over categories | the chart's categories, in order of first appearance across series in mark order | the category |
+| candle `{xKey}` on a time or linear axis | the candle's x values, in data order | the **key** (§1.1) of the x value, so a candle and its table row share `{xKey}` |
+| median `{xKey}` | as bars | as bars |
+| connector `{xKey}` | as bars, so a connector shares the `{xKey}` of the step at its left end | the category of the connector's left end |
+| table row `{rowKey}`, modes x and band | the table's rows, in row order | the row's **key** (§1.1); in mode band this gives the same keys as the categories, so a band row and its bars share `{xKey}` |
 | table row `{rowKey}`, charts of only dots | per series, that series' rows in row order; the id is `{seriesKey}-{key}` | the row's key |
 
 For example, two series both named `p50` get `2e119f3a` (`p50`) and
@@ -1544,8 +1555,11 @@ read by the client (§3.3, §6.8.3).
 | `hp-marks` † | `g` | the clipped data group |
 | `hp-series` † | `g` | one series |
 | `hp-line`, `hp-area`, `hp-bar`, `hp-dot` | `path`, `path`, `path`, `circle` | data marks |
-| `hp-up`, `hp-down`, `hp-total` | bar-like `path` (with `hp-bar`) | direction without hue: an increase drawn hollow, a decrease filled, a total in neutral ink (waterfall steps) |
+| `hp-up`, `hp-down`, `hp-total` | bar-like `path` (with `hp-bar` or `hp-candle`), and the legend keys (`rect.hp-key`) that show them | direction without hue: an increase drawn hollow, a decrease filled, a total in neutral ink (waterfall steps; candles use `hp-up` and `hp-down`) |
 | `hp-link` | `path` | a connector between marks (a waterfall's step links) |
+| `hp-box`, `hp-median`, `hp-outlier` | `path`, `path`, `circle` | a box plot: the box with its whiskers and caps, the median line, an outlier |
+| `hp-candle` | `path` (with `hp-up` or `hp-down`) | a candlestick: its wick and body in one path |
+| `hp-ohlc` | `path` (with `hp-candle`) | a candle too narrow to read hollow from filled, drawn as an OHLC bar: the wick, an open tick left and a close tick right |
 | `hp-rules`, `hp-rule`, `hp-rule-label` | `g`, `line`, `text` | reference lines |
 | `hp-labels` † | `g` | text over the plot |
 | `hp-label`, `hp-direct` †, `hp-dot-label` † | `text` | labels: every label, a series label at its end, a dot's label |

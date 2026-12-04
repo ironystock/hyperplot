@@ -288,6 +288,15 @@ func (p *plan) setXScale() {
 		xs := scale.NewLinear(lo, hi, p.l, p.r)
 		if !fixed {
 			xs = niceSafe(xs, count)
+			// A Candle's padding (see candlePad) widens the nice domain
+			// only where it falls short: rounding the padded extent
+			// instead would often add a whole tick step on each side.
+			if p.xPad > 0 {
+				d := xs.Domain
+				if lo, hi := math.Min(d[0], p.xMin-p.xPad), math.Max(d[1], p.xMax+p.xPad); lo != d[0] || hi != d[1] {
+					xs = scale.NewLinear(lo, hi, p.l, p.r)
+				}
+			}
 		}
 		p.xLin = linearAxis{xs}
 		p.x.lin = &p.xLin
@@ -451,7 +460,7 @@ func lastPlotted(s *series) int {
 // xInDomain reports whether the i-th x value of s lies inside the X
 // domain. It needs no x scale, so the right margin can be chosen before
 // the scale is built: an automatic domain holds every x by construction
-// (rounding it outward only widens it), so only a fixed Domain or
+// (rounding it outward and a Candle's padding only widen it), so only a fixed Domain or
 // TimeDomain can leave a point outside.
 func (p *plan) xInDomain(s *series, i int) bool {
 	switch x := s.x.(type) {

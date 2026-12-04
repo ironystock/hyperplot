@@ -1,0 +1,111 @@
+{
+  "fixture": "candle-time",
+  "about": "One candlestick series on a time axis with an automatic domain, which the reference widens on each side by half the smallest gap between drawn candles (5 minutes: 13:55 to 14:35) so that the first and last bodies are whole: one rising, one falling, a doji (open equal to close) and one with a missing open, which draws nothing and has no row. Candle ids and native titles, the direction classes (hollow up, filled down), mode x metadata with row keys and values in parts, the crosshair, the table's part columns, hover, select, and brush on a time axis, which also makes the chart slide-eligible.",
+  "level": 3,
+  "input": "input.json",
+  "reference": { "chart": "chart.svg", "table": "table.html" },
+  "forbid": {
+    "elements": ["script", "foreignObject"], "attrs": ["style"], "attrPrefixes": ["on"],
+    "where": [
+      { "sel": "svg", "attrs": ["transform"] },
+      { "sel": "g.hp-marks", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-labels", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-axis-x", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-hover", "attrs": ["transform"], "deep": true },
+      { "sel": "rect.hp-band-hl", "attrs": ["transform"] }
+    ]
+  },
+  "server": [
+    {
+      "sel": "svg", "count": 1, "classes": ["hp"],
+      "attrs": { "id": "cd", "role": "img", "tabindex": "0", "aria-labelledby": "cd-title", "aria-describedby": "cd-desc", "data-hp": "1" },
+      "match": {
+        "data-hp-x": "^time -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$",
+        "data-hp-plot": "^-?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$",
+        "data-hp-y": "^linear -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$"
+      },
+      "note": "the x domain is automatic: its ends are the server's choice (next assertion)"
+    },
+    { "sel": "svg", "count": 1, "attrs": { "data-hp-x": "time 1772546100000 1772548500000" }, "should": true, "note": "the reference's automatic domain for a Candle on a time axis: the x values' extent, 14:00 to 14:30 (the 14:30 candle is not drawn but its x counts), widened on each side by half the smallest gap between drawn candles (the gap is 10 minutes, so 5 minutes a side: 13:55 to 14:35), so the first and last bodies are whole" },
+    { "sel": "svg > title", "count": 1, "attrs": { "id": "cd-title" }, "text": "ACME" },
+    { "sel": "g.hp-marks > g.hp-series", "count": 1, "classes": ["hp-s1"], "attrs": { "data-hp-series": "ACME" } },
+    { "sel": "g.hp-series", "count": 1, "attrs": { "id": "cd-s-4adf3eef" }, "should": true },
+    { "sel": "g.hp-series > path.hp-candle", "count": 3, "match": { "id": "^cd-b-.+-.+$" }, "should": true, "note": "the candle class is the reference's (Appendix C); the id form is MUST (spec §4.1). The candle with a missing open is not drawn" },
+    { "sel": "path.hp-candle.hp-up", "count": 2, "should": true, "note": "a candle that closes at or above its open (the doji too) is hollow" },
+    { "sel": "path.hp-candle.hp-down", "count": 1, "should": true },
+    { "sel": "path.hp-ohlc", "count": 0, "should": true, "note": "bodies 24 px wide (0.6 of the 51 px gap, at most the 24 px bar width) read as candlesticks; below 5 px every candle would be an OHLC bar" },
+    { "sel": "path.hp-candle.hp-up#cd-b-4adf3eef-f9457bc2", "count": 1, "should": true },
+    { "sel": "path.hp-candle.hp-down#cd-b-4adf3eef-f94eeddf", "count": 1, "should": true },
+    { "sel": "path.hp-candle.hp-up#cd-b-4adf3eef-420dc8f8", "count": 1, "should": true },
+    { "sel": "path.hp-candle > title", "count": 3, "should": true },
+    { "sel": "path.hp-candle#cd-b-4adf3eef-f9457bc2 > title", "count": 1, "should": true, "note": "one native title per candle; its heading and values are presentation, never asserted" },
+    { "sel": "path.hp-candle#cd-b-4adf3eef-f94eeddf > title", "count": 1, "should": true },
+    { "sel": "path.hp-candle#cd-b-4adf3eef-420dc8f8 > title", "count": 1, "should": true, "note": "a doji, hollow: its value (Change 0, without a sign) is in the tooltip expectations below" },
+    { "sel": "g.hp-hover > line.hp-crosshair", "count": 1, "attrs": { "visibility": "hidden" } },
+    { "sel": "rect.hp-band-hl", "count": 0, "should": true, "note": "a candle on a time axis hovers in mode x, like a line" },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1,
+      "tips": {
+        "mode": "x", "count": 3,
+        "k": ["2026-03-03T14:00:00Z", "2026-03-03T14:10:00Z", "2026-03-03T14:20:00Z"],
+        "names": ["ACME"]
+      }
+    },
+    { "sel": "g.hp-hover > metadata.hp-tips", "count": 1, "tips": { "slots": [[1, "ACME"]] }, "should": true },
+    { "in": "table", "sel": "table.hp-table", "count": 1, "attrs": { "id": "cd-table" } },
+    { "in": "table", "sel": "table > caption", "count": 1, "text": "ACME" },
+    { "in": "table", "sel": "tbody > tr", "count": 3 },
+    { "in": "table", "sel": "tbody > tr > th[scope=\"row\"]", "count": 3 },
+    { "in": "table", "sel": "thead > tr", "count": 1, "should": true, "note": "one series with parts: a one-row head" },
+    { "in": "table", "sel": "thead th[data-hp-part]", "count": 5, "attrs": { "scope": "col" }, "should": true, "note": "part columns are a MAY (spec §3.8)" },
+    { "in": "table", "sel": "th[data-hp-part=\"Open\"]", "count": 1, "text": "Open", "should": true },
+    { "in": "table", "sel": "th[data-hp-part=\"Change\"]", "count": 1, "text": "Change", "should": true },
+    { "in": "table", "sel": "tbody > tr > td", "count": 15, "should": true },
+    { "in": "table", "sel": "tbody > tr#cd-r-f9457bc2", "count": 1, "should": true },
+    { "in": "table", "sel": "td > span.hp-sr", "count": 0, "note": "every row's candle is drawn: no missing cell" }
+  ],
+  "client": {
+    "geometry": { "plot": [24, 8, 228, 98], "x": ["time", 1772546100000, 1772548500000], "y": ["linear", 8, 14] },
+    "tips": { "mode": "x", "n": 3, "ord": [0, 1, 2], "k": ["2026-03-03T14:00:00Z", "2026-03-03T14:10:00Z", "2026-03-03T14:20:00Z"] },
+    "hover": [
+      { "at": [100, 50], "index": 1 },
+      { "at": [70, 90], "index": 0, "note": "snaps to the nearest candle, 49.5, at any y in the plot" },
+      { "at": [215, 50], "index": 2, "note": "past the last drawn candle: the 14:30 candle has no row" },
+      { "at": [100, 105], "index": -1, "note": "below the plot (bottom 98)" }
+    ],
+    "tooltip": [
+      { "at": [100, 50], "heading": "Mar 3, 2026 2:10 PM", "rows": [[1, "ACME", "Open 11.5; High 12.5; Low 10; Close 10.5; Change −1"]] },
+      { "at": [151, 20], "heading": "Mar 3, 2026 2:20 PM", "rows": [[1, "ACME", "Open 10.5; High 11; Low 10; Close 10.5; Change 0"]] }
+    ],
+    "select": [
+      {
+        "click": [100.5, 50], "target": "#cd-b-4adf3eef-f94eeddf",
+        "detail": { "chart": "cd", "x": "2026-03-03T14:10:00Z", "series": "ACME", "index": 1 },
+        "params": { "hp-chart": "cd", "hp-x": "2026-03-03T14:10:00Z", "hp-series": "ACME" }
+      },
+      {
+        "click": [151.5, 90], "target": "svg",
+        "detail": { "chart": "cd", "x": "2026-03-03T14:20:00Z", "series": "", "index": 2 },
+        "params": { "hp-chart": "cd", "hp-x": "2026-03-03T14:20:00Z" }
+      },
+      { "click": [100, 105], "target": "svg", "detail": null, "note": "below the plot: no point" }
+    ],
+    "brush": [
+      {
+        "from": 49.5, "to": 151.5,
+        "detail": { "chart": "cd", "x0": "2026-03-03T14:00:00Z", "x1": "2026-03-03T14:20:00Z" },
+        "params": { "hp-chart": "cd", "hp-x0": "2026-03-03T14:00:00Z", "hp-x1": "2026-03-03T14:20:00Z" },
+        "rect": { "x": 49.5, "y": 8, "width": 102, "height": 90 },
+        "note": "49.5 is 25.5 of 204 px into a 40-minute domain from 13:55: 5 minutes; 151.5 is 25 minutes"
+      },
+      { "from": 151.5, "to": 49.5, "detail": { "chart": "cd", "x0": "2026-03-03T14:00:00Z", "x1": "2026-03-03T14:20:00Z" } }
+    ],
+    "keyboardBrush": [
+      {
+        "keys": ["Home", "Shift+ArrowRight", "Enter"],
+        "detail": { "chart": "cd", "x0": "2026-03-03T14:00:00Z", "x1": "2026-03-03T14:10:00Z" },
+        "rect": { "x": 49.5, "y": 8, "width": 51, "height": 90 }
+      }
+    ]
+  }
+}

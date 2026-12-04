@@ -1147,8 +1147,10 @@ a live chart cannot turn into a 500 because of one bad tick:
 
 **Ignored, not errors.** A `Chart` field that does not apply to a mark is
 ignored, as `Stack` is ignored for lines today, and each mark's godoc says
-which: `Stack` and `BarWidth` on waterfalls, boxes, candles and element
-charts; `Y.Zero` on element charts; `X.*` on element charts except the
+which: `Stack` on waterfalls, boxes, candles and element charts;
+`BarWidth` on element charts, and its grouping on waterfalls (it still
+caps a waterfall step, a box and a candle's body, as bars are capped:
+§5.2 and §5.3; W3, agreed 2026-12-03); `Y.Zero` on element charts; `X.*` on element charts except the
 heatmap (labels, hiding, time formats) and the radar (`X.Hide` hides spoke
 labels); `Y.Domain` on element charts except the radar (the radius) and
 the heatmap (the bin extent); `Y.Ticks` except the radar (rings).
@@ -1170,9 +1172,16 @@ element-chart cells add a `<title>`, `data-hp-i`, an id and a JSON row
 with an anchor, so they cost more. Each wave adds benchmarks and states
 the result in DESIGN.md: `BenchmarkRenderPie8`, `Heatmap168` (7 × 24, the
 typical case) and `Heatmap2000` (the cap), `Treemap500`, `Radar6x3`,
-`Box` over 10⁵ samples, `Units1000`. Target: under 1 ms for the typical
+`Box` over 10⁶ samples (W3: `BenchmarkRenderBox1e6`), `Units1000`.
+Target: under 1 ms for the typical
 sizes, and a documented time and size at each cap; a cap that misses a
-reasonable figure is lowered before its wave lands.
+reasonable figure is lowered before its wave lands. W3 measured
+(DESIGN.md, "Testing standards"): 2 boxes × 8 categories × 200 samples
+in about 0.14 ms; 10⁶ samples in about 77 ms and 782 KB, with about
+7,000 outliers, every one drawn: **no outlier cap** (decided 2026-12-03;
+a page with that much data passes `Stats`); 250 daily candles with a
+moving average in about 1.08 ms after formatting each value with parts
+once per render (decided 2026-12-03), still above the target.
 
 **Hover at the caps (measured, G1 §2.8 with the verifier's
 corrections).** In Chrome 158, headless on Windows, a whole hover frame
@@ -1283,8 +1292,11 @@ type BoxStats struct{ Low, Q1, Median, Q3, High float64 }
 * **SVG**: per category `path#{id}-b-{sk}-{ck}.hp-box` (box, whiskers and
   caps in one path with a constant command sequence),
   `path#{id}-m-{sk}-{ck}.hp-median`, and `circle.hp-outlier` per outlier
-  (sorted; titles stop after 50 per box). Grouped-bar width. The y domain
-  covers whiskers and outliers; zero is not forced.
+  (sorted; titles stop after 50 per box). Grouped-bar width, at most
+  `BarWidth` (§4.13). The y domain covers whiskers and outliers; zero is
+  not forced. **No outlier cap** (W3, decided 2026-12-03): every outlier
+  is drawn, which costs about 7,000 circles and 782 KB at 10⁶ normal
+  samples; a page with that much data passes `Stats`.
 * **Rows**: mode `band` (vertical) or `el` row bands (horizontal); value
   `"Low 2; Q1 4; Median 5; Q3 7; High 9; Outliers 2 (21, 40); n 40"` (up
   to 10 outlier values, then `"…"`; from `Stats` only the five numbers).
@@ -1299,12 +1311,14 @@ type BoxStats struct{ Low, Q1, Median, Q3, High float64 }
 * **Edge cases**: an empty sample `"–"`; n = 1 is a flat box without
   whiskers; all equal is flat; 10⁶ samples cost one sort per category
   (benchmark); on a log axis (W12) values ≤ 0 are left out and counted.
-* **Fixture `box-band`**: two series × two categories; A from samples with
-  integer R-7 quartiles (`[1,2,3,4,5,6,7,8,9,40]`, one outlier), B from
-  stats. The README defines `samples` by R-7 and 1.5 IQR fences, so the
-  outlier count is a plain check. Checks: `-b-` and `-m-` ids, outlier
-  count, the part-column count and colgroups, part labels and `"Median 5"`
-  (`should`), mode `band`.
+* **Fixture `box-band`**: two series × two categories; A from samples
+  (`[1,2,3,4,5,6,7,8,9,40]`, whose R-7 quartiles are Q1 3.25, median 5.5
+  and Q3 7.75, with one outlier, 40), B from stats (`[2,4,5,7,9]`, median
+  5). The README defines `samples` by R-7 and 1.5 IQR fences, so the
+  outlier count could be a plain check; it stays `should`, as W2's
+  checks of the server's choices did. Checks: `-b-` and `-m-` ids, outlier
+  count (`should`), the part-column count and colgroups, part labels and
+  B's `"Median 5"` (`should`), mode `band`.
 * **Python and Node**: R-7, Tukey fences, the path, outliers, colgroups.
   M each.
 * **Effort**: Go M.
@@ -1318,7 +1332,7 @@ type BoxStats struct{ Low, Q1, Median, Q3, High float64 }
 // direction never depends on hue; a body too narrow to show that is drawn
 // as an OHLC bar instead (open tick left, close tick right). A chart holds
 // one Candle; lines (a moving average) and annotations may join it.
-// Chart.Stack is ignored.
+// Chart.Stack is ignored; Chart.BarWidth caps the bodies.
 type Candle struct {
 	Name                   string
 	X                      Values // Times, Floats or Categories; each at most once
@@ -1334,7 +1348,18 @@ type Candle struct {
 * **SVG**: `path#{id}-b-{sk}-{xk}.hp-candle.hp-up|hp-down`, wick and body
   in one path (the wick never crosses a hollow body; a doji is a
   zero-height body). Width: band thickness on Categories; on time or
-  linear `0.6 ×` the smallest gap between plotted x, at most `BarWidth`.
+  linear `0.6 ×` the smallest gap between drawn candles, at most
+  `BarWidth` (§4.13). **X edges** (W3, decided 2026-12-03): an automatic
+  x domain on time or linear is widened on each side by half the
+  smallest gap between drawn candles, so the first and last bodies are
+  whole. On a time axis that is the extent of every x value (every
+  series, drawn or not) ± the pad, exact to the nanosecond and clamped
+  to years 1 to 9999; on a linear axis the extent is made nice first and
+  each end then moves out only where it falls short (`lo = min(nice lo,
+  xMin − pad)`, `hi = max(nice hi, xMax + pad)`), because padding before
+  rounding could add a whole tick step per side. No padding with fewer
+  than two drawn candles, on Categories, or with a fixed `X.Domain` or
+  `X.TimeDomain`, which a sliding window keeps exactly.
   **Below 5 px** a hollow body has no readable interior under a 1.5 px
   stroke, so every candle of the chart is drawn as an OHLC bar,
   `path.hp-candle.hp-ohlc.hp-up|hp-down` (the wick, a tick left at the
@@ -1348,17 +1373,34 @@ type Candle struct {
   **Description**: "Candlestick chart of ACME. X axis time from … to ….
   Y axis 180 to 200 USD. 12 candles closed up (hollow) and 8 down
   (filled)." ("…closed up and 8 down, drawn as OHLC bars." when narrow.)
+  The title, the tooltip value and the table's part cells read one
+  string per candle, formatted once per render (W3, decided 2026-12-03;
+  byte-identical output).
+* **Legend** (W3, decided 2026-12-03): the encoding, as the waterfall's
+  is: in place of the name, a hollow "Up" key and a filled "Down" key in
+  the series color (classes `hp-up` and `hp-down` on `rect.hp-key`, as
+  the waterfall's keys have; no new CSS), then the keys of any lines in
+  series order. `LegendAuto` still counts series: a lone candle has no
+  legend, a candle with a moving average shows Up, Down and the average.
+  The keys stay hollow and filled in the OHLC form.
 * **Live and gestures**: slides on a time window; overscan candles are
   drawn clipped without rows; select and brush on time or linear.
 * **Colour**: no regional red/green option (§11); a page may restyle
   `.hp-up` and `.hp-down`.
 * **Edge cases**: irregular gaps (weekends) narrow the bodies (the godoc
-  suggests Categories for trading days); a missing value: no candle,
-  `"–"`; on a log axis (W12) values ≤ 0 are missing.
+  suggests Categories for trading days); a missing value: no candle, and
+  `"–"` where its x has a row (always on Categories; on time or linear
+  only when a line has a point there, since a lone missing candle gives
+  no row); on a log axis (W12) values ≤ 0 are missing.
 * **Fixture `candle-time`**: four candles (up, down, doji, one NaN) on
-  time x. Checks: mode `x`, 3 `xs`, ids, classes `should`, the part-column
-  count, `keyX`. Client: hover snap, a brush value, slide eligible. A
-  golden at a narrow width pins the OHLC form.
+  time x, with an automatic x domain (W3: the padding above gives 13:55
+  to 14:35, a `should`; any domain passes the number pattern). Checks:
+  mode `x`, 3 `xs`, ids, classes `should`, native titles counted
+  (`should`; the grammar matches text exactly, and headings are
+  presentation), the part-column count, `keyX`. Client: hover snap,
+  select and a brush value; the frame check (`frameOf`, kind time) is
+  the per-frame precondition of a slide, and no second frame checks the
+  slide itself (W3). A golden at a narrow width pins the OHLC form.
 * **Python and Node**: width rule, both paths, parts. M each.
 * **Effort**: Go M.
 
@@ -2914,6 +2956,20 @@ is approved, with W0, W1 and G1 first and then wave by wave. Items 2, 3,
 each carries its answer. Item 1 is recorded as confirmed by the
 2026-11-30 revision (§14), whose merge confirms it. The others stay open
 until the wave that needs them.
+
+**Decided on 2026-12-03** (four questions W3 raised, outside the list
+below): a Candle widens an automatic x domain by half the smallest gap
+between its candles so the first and last bodies are whole, and leaves
+a fixed domain as given (§5.3, "X edges"); a Candle's legend shows its
+encoding, a hollow Up and a filled Down key, as the waterfall's does
+(§5.3, "Legend"); each value with parts is formatted once per render
+and reused for the title, the tooltip and the table (§5.3, §4.13); and
+box outliers have no cap, at a documented cost (§5.2, §4.13). Agreed
+with them: boxes and candles are capped at `BarWidth` (§4.13 now says
+so, as §5.2 and §5.3 did); a box with no outliers reads `"Outliers 0"`;
+the Go table's x heading over boxes stays "X", as over bars; and
+`box-band`'s outlier counts stay `should`, as W2's checks of the
+server's choices did.
 
 1. **Confirmed with the 2026-11-30 revision**: the widened scope and the
    order. **Scope and priority.** The relayed request did not list log scale,

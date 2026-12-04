@@ -676,6 +676,14 @@ func TestThemeCSS(t *testing.T) {
 		".hp-up{fill:var(--hp-surface);stroke:currentColor;stroke-width:1.5px}",
 		".hp-down{fill:currentColor}", ".hp-total{color:var(--hp-text-muted)}",
 		".hp-link{stroke:var(--hp-text-muted);stroke-width:1px}",
+		// Box plots (W3): a wash inside a full outline, hollow outliers.
+		".hp-box{fill:currentColor;fill-opacity:.12;stroke:currentColor;stroke-width:1.5px}",
+		".hp-median{stroke:currentColor;stroke-width:2px}",
+		".hp-outlier{fill:var(--hp-surface);stroke:currentColor;stroke-width:1.5px}",
+		// Candlesticks (W3): direction from hp-up and hp-down, OHLC bars
+		// stroked only.
+		".hp-candle{stroke:currentColor;stroke-width:1px}",
+		".hp-ohlc{fill:none;stroke-width:1.5px}",
 	} {
 		if !strings.Contains(css, want) {
 			t.Errorf("stylesheet lacks %s", want)

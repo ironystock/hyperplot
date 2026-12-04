@@ -404,11 +404,15 @@ plot.Line{Name: "us-east", Slot: 2, X: plot.Times(ts), Y: us}
 | `Bar` | One column per category | Grouped side by side, or stacked with `Chart.Stack`; rounded data ends |
 | `Dot` | One point per value | Scatter plots; optional per-point labels for tooltips and the table |
 | `Waterfall` | A running total as floating bars | Increases hollow, decreases filled, totals from zero in neutral ink, 1 px links between steps; `Totals` marks opening balances and subtotals; tooltips read "Change +12; Total 140" |
+| `Box` | A box plot: quartiles, median and whiskers per category | From raw `Samples` (R-7 quartiles, Tukey 1.5 IQR whiskers, outliers as hollow dots; `MinMax` for whiskers to the extremes) or precomputed `Stats`; several `Box` marks sit side by side; tooltips read "Low 2; Q1 4; Median 5; Q3 7; High 9; Outliers 2 (21, 40); n 40" |
+| `Candle` | A candlestick per x value: wick from low to high, body from open to close | Up hollow, down filled, in one colour (never red and green); OHLC bars when bodies are under 5 px wide; time, linear or category x; tooltips read "Open 10.2; High 12; Low 9.8; Close 11.5; Change +1.3" |
 | `RuleY` | A horizontal reference line | Targets, thresholds, averages; not a series |
 | `Sparkline` | A compact, axis-free line | For stat tiles; separate type, same stylesheet |
 
 Marks share the chart's scales, so you can combine them, for example bars with
-a `RuleY` target; a `Waterfall` is drawn alone, with rules only. The x
+a `RuleY` target; a `Waterfall` is drawn alone, with rules only, `Box`
+marks only with each other and rules, and a `Candle` (one per chart) with
+lines, such as a moving average, and rules. The x
 values pick the scale: `Floats` (linear), `Times`
 (time) or `Categories` (band). `Chart.Table()` renders the accessible
 `<table>` equivalent of any chart. The defaults follow data-visualization
