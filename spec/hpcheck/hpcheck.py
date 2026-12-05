@@ -480,6 +480,7 @@ def check_spec(chart: bytes, table: bytes | None = None) -> list[str]:
         lid = link.get('id')
         if not lid.startswith(cid + '-l-') or len(lid) == len(cid) + 3:
             r.append(f'§4.1: link id {lid!r} is not {cid}-l-{{xKey}}')
+    _check_annotations(r, root, cid)
     for s in ('circle.hp-focus', 'rect.hp-brush'):
         if query(root, s):
             r.append(f'§3.3: the server emitted {s}, which only the client writes')
@@ -625,7 +626,7 @@ def _check_no_transform(r: list[str], root: Node):
         if n.attr('transform') is not None:
             r.append(f'§3.3: {n.path()} carries a transform attribute')
     check(root)
-    for s in ('g.hp-marks', 'g.hp-labels', 'g.hp-axis-x', 'g.hp-hover'):
+    for s in ('g.hp-annot', 'g.hp-marks', 'g.hp-labels', 'g.hp-axis-x', 'g.hp-hover'):
         for g in query(root, s):
             for n in g.walk():
                 check(n)
@@ -634,6 +635,41 @@ def _check_no_transform(r: list[str], root: Node):
     for s in ('rect.hp-band-hl', '.hp-xa'):
         for n in query(root, s):
             check(n)
+    # An hp-xa element is moved by its own position, so no ancestor may
+    # carry a transform either (§3.3, W13). The root is checked above.
+    seen = set()
+    for n in query(root, '.hp-xa'):
+        a = n.parent
+        while a is not None and a is not root:
+            if id(a) not in seen and a.attr('transform') is not None:
+                seen.add(id(a))
+                r.append(f'§3.3: {a.path()} carries a transform attribute and holds an hp-xa element')
+            a = a.parent
+
+
+def _check_annotations(r: list[str], root: Node, cid: str):
+    """W13, as Go's checkAnnotations: g.hp-annot is a child of the root,
+    before g.hp-marks, and carries the plot's clip path (§3.3); every
+    vertical rule (line.hp-rule-x) and shaded range (path.hp-span) has an
+    id {id}-a-{annKey} (§4.1). Only the id's form is checked: the key's
+    derivation is RECOMMENDED. A chart without annotations passes, and
+    _check_no_transform covers g.hp-annot and the hp-xa elements."""
+    order = {id(n): i for i, n in enumerate(root.walk())}
+    marks = query(root, 'g.hp-marks')
+    first = order[id(marks[0])] if marks else None
+    clip = f'url(#{cid}-clip)'
+    for g in query(root, 'g.hp-annot'):
+        if g.parent is not root:
+            r.append(f'§3.3: {g.path()} is not a child of the root')
+        if g.attr('clip-path') != clip:
+            r.append(f'§3.3: {g.path()} clip-path = {g.get("clip-path")!r}, want {clip!r}')
+        if first is not None and order[id(g)] > first:
+            r.append(f'§3.3: {g.path()} comes after g.hp-marks')
+    for s in ('line.hp-rule-x', 'path.hp-span'):
+        for n in query(root, s):
+            aid = n.get('id')
+            if not aid.startswith(cid + '-a-') or len(aid) == len(cid) + 3:
+                r.append(f'§4.1: {s} id {aid!r} is not {cid}-a-{{annKey}}')
 
 
 def _canonical(r: list[str], attr: str, s: str) -> float:

@@ -424,6 +424,64 @@ func rules() *plot.Chart {
 	}
 }
 
+// deploys adds a RuleX mark: a vertical line at each deploy. Its labels
+// sit at the top of the plot, right of their rules, or left where there
+// is no room; one that fits neither way is left to the description.
+func deploys() *plot.Chart {
+	at := func(h, m int) time.Time {
+		return start.Add(time.Duration(h)*time.Hour + time.Duration(m)*time.Minute)
+	}
+	return &plot.Chart{
+		ID:    "deploys",
+		Title: "Error rate around the day's deploys",
+		Y:     plot.Axis{Unit: "%", Zero: true},
+		Marks: []plot.Mark{
+			plot.Line{Name: "errors", X: hours(24), Y: wave("errors", 24, 0.8, 0.5)},
+			plot.RuleX{
+				X:      plot.Times{at(9, 30), at(15, 10), at(22, 40)},
+				Labels: []string{"v2.4", "v2.5", "v2.6"},
+			},
+		},
+	}
+}
+
+// maintenance adds a SpanX mark: each range From[i] to To[i] is shaded
+// across the plot's height. Ranges that overlap are each drawn, so the
+// shading adds up where they meet.
+func maintenance() *plot.Chart {
+	at := func(h, m int) time.Time {
+		return start.Add(time.Duration(h)*time.Hour + time.Duration(m)*time.Minute)
+	}
+	return &plot.Chart{
+		ID:    "maintenance",
+		Title: "Queue depth through the night's maintenance",
+		Y:     plot.Axis{Unit: " jobs", Zero: true},
+		Marks: []plot.Mark{
+			plot.Line{Name: "queued", X: hours(24), Y: wave("queued", 24, 140, 90)},
+			plot.SpanX{
+				From:   plot.Times{at(1, 0), at(3, 30), at(14, 0)},
+				To:     plot.Times{at(4, 0), at(6, 0), at(16, 30)},
+				Labels: []string{"backup", "upgrade", "failover test"},
+			},
+		},
+	}
+}
+
+// targetZone adds a SpanY mark: the y range the readings should stay in,
+// shaded across the plot's width. Like a rule's, its range joins the
+// fitted y domain.
+func targetZone() *plot.Chart {
+	return &plot.Chart{
+		ID:    "target-zone",
+		Title: "Server room temperature against its target",
+		Y:     plot.Axis{Label: "°C", Unit: " °C"},
+		Marks: []plot.Mark{
+			plot.Line{Name: "temperature", X: hours(24), Y: wave("room", 24, 22, 5)},
+			plot.SpanY{From: 18, To: 24, Label: "target 18–24 °C"},
+		},
+	}
+}
+
 // fixedDomains fixes both axes instead of fitting the data: a percentage
 // keeps its 0–100 scale, and today's chart spans the whole day while the
 // data is still arriving.

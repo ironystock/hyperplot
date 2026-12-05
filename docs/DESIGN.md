@@ -91,7 +91,9 @@ promoted later without breaking anything.
 v0 (everything below) is implemented, documented and tested against this
 document. The first module version was `v0.2.0` (2026-11-29); the latest
 is `v0.4.0` (2026-12-04, ADR 0007 wave W3 and `Class`), shared with the
-extension's 0.4.0; the npm package is not published yet. Known gaps
+extension's 0.4.0; the npm package is not published yet. ADR 0007
+wave W13 (vertical rules and shaded ranges) is built since, for the next
+release. Known gaps
 and planned work are listed under [Roadmap](#roadmap).
 
 **Rev 2 (spec 1) is built and released as v0.2.0, and the two reported
@@ -132,9 +134,9 @@ budget").
 
 - Package `plot` (the reference server, `plot/`): complete. `chart.go` (API), `build.go`
   (validation, slots, keys, stacking, extents), `layout.go`, `legend.go`,
-  `axes.go`, `axisscale.go`, `curve.go`, `marks_render.go`, `labels.go`, `hover.go` +
+  `axes.go`, `axisscale.go`, `curve.go`, `marks_render.go`, `annot.go`, `labels.go`, `hover.go` +
   `tipsjson.go`, `desc.go`, `format.go`, `theme.go`, `table.go`,
-  `sparkline.go`, `render.go`. Covered by 23 golden files (plus 9 standalone
+  `sparkline.go`, `render.go`. Covered by 26 golden files (plus 10 standalone
   previews), unit and robustness tests, the well-formedness fuzz test,
   `Example*` functions and benchmarks (see "Testing standards").
   - **Internals that new marks build on** (wave W0 of ADR 0007's plan,
@@ -217,8 +219,9 @@ budget").
   arithmetic on spans near ±MaxFloat64 overflows).
 - `marks.go`: `Mark` (sealed; pointers such as `*Line` are accepted too), `Curve`
   (Linear/Monotone/Step), `Line`, `Area`, `Bar`, `Dot`, `Waterfall` (wave W2
-  of ADR 0007's plan), `Box`, `BoxStats` and `Candle` (W3), `RuleY`, and
-  the internal `series` view.
+  of ADR 0007's plan), `Box`, `BoxStats` and `Candle` (W3), `RuleY`, the
+  annotations `RuleX`, `SpanX` and `SpanY` (W13), and the internal
+  `series` view.
 - `hx/`: done and tested (see "htmx 4 integration"). The SSE framing tests
   parse `Stream` output with `sseparse_test.go`, a Go port of `parseSSE` from
   hx-sse 4.0.2 made by hand; it has not been checked mechanically against the
@@ -250,7 +253,7 @@ budget").
   alerts table) and `examples/builds/` (polling with `hx-ptag`, a scatter
   with brush, stacked bars with select, a filter form): done, each with a
   `main_test.go` in the dashboard's style. `examples/gallery/` shows every
-  mark and variant (26 cards) beside the source of the function that drew
+  mark and variant (29 cards) beside the source of the function that drew
   it, parsed from the embedded `charts.go` with `go/parser` at startup and
   looked up by the function actually called, so code and chart cannot
   drift; `-out DIR` writes it as static files with a `<meta>` CSP.
@@ -373,7 +376,7 @@ func (s Sparkline) HTML() (template.HTML, error)        // for html/template, so
 func (s Sparkline) Component() Component
 var ErrTooManySeries error  // >8 series: fold into "Other" or use small multiples
 
-type Mark interface{ /* sealed */ }    // Line, Area, Bar, Dot, Waterfall, Box, Candle, RuleY, or pointers to them
+type Mark interface{ /* sealed */ }    // Line, Area, Bar, Dot, Waterfall, Box, Candle, RuleY, RuleX, SpanX, SpanY, or pointers to them
 type Line struct { Name string; X Values; Y []float64; Curve Curve; Slot int; Points bool; Class string }
 type Area struct { Name string; X Values; Y []float64; Curve Curve; Slot int; Class string; Base []float64 }
 type Bar struct { Name string; X Categories; Y []float64; Slot int; Class string }
@@ -406,6 +409,21 @@ type Candle struct {         // one candlestick per x (W3): wick Low–High, bod
     Class                  string
 }
 type RuleY struct { Y float64; Label string }
+type RuleX struct {          // vertical rules (W13): deploys, incidents, period ends; an annotation, not a series
+    X      Values            // the chart's x kind: Times, Floats, or Categories (drawn at the band centre)
+    Labels []string          // optional, one per value ("" for none), at the top of the plot where they fit
+    Class  string            // author classes on each rule's line, not on its label
+}
+type SpanX struct {          // shaded x ranges From[i] to To[i] (W13): maintenance windows, power plays
+    From, To Values          // the chart's x kind, the same length; on Categories whole bands, From's through To's
+    Labels   []string        // optional, one per range ("" for none), inside the span's left edge where it fits
+    Class    string          // author classes on each span's path, not on its label
+}
+type SpanY struct {          // a shaded y range across the plot (W13): a target zone
+    From, To float64
+    Label    string          // optional, at the right end, as a RuleY's
+    Class    string
+}
 type Curve int        // CurveLinear (default), CurveMonotone, CurveStep
 type LegendMode int   // LegendAuto (default), LegendShow, LegendHide
 type Values interface{ Len() int /* sealed */ } // Floats, Times, Categories
@@ -418,8 +436,8 @@ type Component interface{ Render(ctx context.Context, w io.Writer) error }
 and `Dot.Labels` against `Y`, `Waterfall.Totals` against `X`, and a nil `X` with
 values), X kinds mixed across marks,
 a `Bar` with an empty `X`, a `Bar` or `Waterfall` with a repeated category (it would
-need two ids), a `Waterfall` beside another data mark or a second `Waterfall` (only `RuleY`
-may join it; an empty `Waterfall`, or one whose every `Y` is missing, totals
+need two ids), a `Waterfall` beside another data mark or a second `Waterfall` (only the
+annotations `RuleY`, `RuleX`, `SpanX` and `SpanY` may join it; an empty `Waterfall`, or one whose every `Y` is missing, totals
 included, draws "No data": a subtotal of no data is not data), a `Box`
 with both `Samples` and `Stats`, or neither while it has categories (an
 empty `Box` draws "No data"), or with either not matching `X` in length,
@@ -427,8 +445,14 @@ a `Box` with a repeated category, a `Candle` whose `Open`,
 `High`, `Low` or `Close` does not match `X` in length or whose `X` repeats
 a value, a second `Candle` (a chart holds at most one), a `Box` beside a
 data mark other than `Box`, or a `Candle` beside one other than `Line`
-(only `RuleY` and, for a candle, lines may join them; the error names
-both marks by index and name), a slot
+(only annotations and, for a candle, lines may join them; the error names
+both marks by index and name), an annotation whose x values are not
+the chart's x kind (`hyperplot: mark 3 (RuleX): X holds Times, but the
+chart's x values are Categories`), a `RuleX` whose `Labels`, or a `SpanX`
+whose `To` or `Labels`, does not match its `X` or `From` in length
+(`hyperplot: mark 4 (SpanX): To has 2 values but From has 3`), a
+`SpanX` whose `To` holds another kind than its `From`, a time in an
+annotation outside years 1 to 9999 (as for `Times`), a slot
 outside 0–8 or two series pinned to the same slot, an unknown `Curve`, a nil mark,
 a `Class` with an invalid, reserved or over-long name (see below),
 more than 8 series (wrapping `ErrTooManySeries`), a non-finite fixed `Domain`, a
@@ -448,7 +472,9 @@ and the description counts the ones out of order: a `BoxStats` with a
 missing field (no data, not counted) or whose fields are not in order
 (`Low ≤ Q1 ≤ Median ≤ Q3 ≤ High`; counted), and a candle whose high is
 below its open or close, or whose low is above them (counted; a candle
-with a missing price is simply missing). A `Chart` field that
+with a missing price is simply missing). An annotation range whose end
+is missing or non-finite, or whose `To` comes before its `From`, is not
+drawn and not counted (W13). A `Chart` field that
 does not apply to a mark is ignored, not an error: `Stack` and the grouping of `BarWidth` on a
 `Waterfall`, whose steps take a single bar's width (at most `BarWidth`),
 and `Stack` on `Box` and `Candle`. `BarWidth` still caps a box, as it caps
@@ -494,6 +520,17 @@ hyperplot's)`. `Class` is styling, so it is not part of the default id
 below, and a series keeps its slot: the hover payload and the tooltip
 keys still identify a series by slot.
 
+`RuleX`, `SpanX` and `SpanY` take `Class` too (W13), with the same
+normalising, names, limits and errors (`hyperplot: mark 2 (SpanX): Class
+name "hp-x" is reserved (hp and hp-* are hyperplot's)`), through the same
+`authorClass` and `className` in build.go. It is per mark, not per range:
+two team colours are two `SpanX` marks. It goes after the `hp-*` classes
+on each rule's `line` and each span's `path` that mark draws
+(`hp-span hp-xa pp-edm`), never on an annotation's label, which stays
+muted like a series' labels. It is not part of the annotation id key, and
+an empty `Class` changes no byte. The client needs nothing for it:
+tooltips never show annotations.
+
 The default `ID` is `"hp-"` + the first 16 hex digits of the SHA-256 of the
 Title, Description, axis labels and every series' kind and name (it was the
 Title alone, which gave every untitled chart the same id, and then the 8-hex
@@ -534,6 +571,11 @@ the Go renderer's exact output, which meets Level 3.
   <g class="hp-legend" aria-hidden="true">…</g>               (when shown)
   <text class="hp-axis-label hp-ylabel" …>…</text>           (Y.Label)
   <g class="hp-grid" aria-hidden="true"><line …/>…</g>
+  <g class="hp-annot" clip-path="url(#{ID}-clip)" aria-hidden="true">  (RuleX, SpanX, SpanY; W13)
+    <path id="{ID}-a-{annKey}" class="hp-span hp-xa [{Class}]" …/>      (SpanX)
+    <path id="{ID}-a-{annKey}" class="hp-span [{Class}]" …/>            (SpanY)
+    <line id="{ID}-a-{annKey}" class="hp-rule hp-rule-x hp-xa [{Class}]" …/>  (RuleX)
+  </g>
   <rect class="hp-band-hl" visibility="hidden" …/>            (hover mode band, i.e. charts with bars, boxes, a waterfall or candles over categories: hover band highlight)
   <g class="hp-marks" clip-path="url(#{ID}-clip)">
     <g id="{ID}-s-{key}" class="hp-series hp-s{slot} [{Class}]" data-hp-series="{name}">
@@ -550,7 +592,7 @@ the Go renderer's exact output, which meets Level 3.
   <g class="hp-axis hp-axis-x" aria-hidden="true">baseline + tick labels</g>
   <g class="hp-axis hp-axis-y" aria-hidden="true">tick labels</g>
   <g class="hp-rules" aria-hidden="true">…</g>
-  <g class="hp-labels" aria-hidden="true">direct labels, end dots</g>
+  <g class="hp-labels" aria-hidden="true">direct labels, end dots, annotation labels</g>
   <g class="hp-hover" aria-hidden="true">
     <line class="hp-crosshair" visibility="hidden" …/>
     <metadata class="hp-tips">{JSON}</metadata>
@@ -731,6 +773,70 @@ the Go renderer's exact output, which meets Level 3.
   §6.8.3), and the overscan candle is drawn clipped, with its id but
   without a row; select works on every axis and the brush on time and
   linear axes.
+- **Annotations (W13).** `RuleX`, `SpanX` and `SpanY` are drawn in
+  `g.hp-annot`, after `g.hp-grid` and before `rect.hp-band-hl` and
+  `g.hp-marks`, clipped by `#{ID}-clip` and `aria-hidden`, in mark order
+  and, within a mark, in value order. A `RuleX` is one
+  `line.hp-rule.hp-rule-x.hp-xa` per value, from the plot's top to its
+  bottom on a half pixel (`round(x)+0.5`), at the band centre over
+  `Categories`. A `SpanX` is one `path.hp-span.hp-xa` per drawn range,
+  a rectangle from the plot's top to its bottom; a `SpanY` is one
+  `path.hp-span` (not `hp-xa`) across the plot's width from `From` to
+  `To`. Spans are paths, not rects, so `d` transitions and the slide's
+  `scaleX` apply. Each carries the mark's `Class` after its `hp-*`
+  classes. `RuleY` is unchanged: it stays in `g.hp-rules`, without ids.
+  - **Ids.** Every rule and span has an id `{ID}-a-{annKey}`, and its
+    label `{ID}-a-{annKey}-l` (spec.md §4.1). `annKey` is the 8-hex FNV-1a
+    hash of `"{type}:{from}[/{to}]:{label}"`: `type` is `rulex`, `spanx`
+    or `spany`; `from` and `to` are the x values' keys (spec.md §1.1: an
+    RFC 3339 time, a number in the number form, or the category), or for
+    `spany` its numbers in the number form; `/{to}` is left out for a
+    rule; `label` is the label, empty when there is none. The set is
+    every rule and range in mark order, de-duplicated by `uniqueKey` like
+    the other key sets (`s + "#" + n`), so two identical ranges get two
+    ids. `Class` is not part of the key.
+  - **Geometry.** A `SpanX` is drawn from x(From), `max(x(To) − x(From),
+    1)` px wide, so a span shorter than a pixel (or with `From` equal to
+    `To`) is still 1 px wide and never vanishes. On `Categories` it
+    covers whole bands, from `From`'s band start to `To`'s band end. A
+    range whose `To` comes before its `From` (on `Categories`, whose
+    `To` band comes before its `From` band), or whose ends are missing or
+    non-finite, is not drawn and not an error; nor is a rule or range at
+    a category the data marks do not have (annotations add no bands). A
+    `SpanY` is at least 1 px high in the same way. A span that reaches the
+    domain end is drawn to the plot's edge. Overlapping ranges are each
+    drawn and their washes stack. Positions are clamped only at ±1e6 px,
+    like every mapped coordinate, so an `hp-xa` element stays anchored
+    to its data while the window slides and the clip cuts what is
+    outside.
+  - **Labels.** `text#{ID}-a-{annKey}-l.hp-label.hp-rule-label` in
+    `g.hp-labels`, with `hp-xa` for a `RuleX` or `SpanX` label, and never
+    the mark's `Class`. A `RuleX` label sits at the top of the plot,
+    right of its rule; a `SpanX` label the same way just inside its
+    span's left edge. They are placed greedily in mark order: a rule's
+    label that would overlap one already placed or leave the plot flips
+    to the left of its rule, and is dropped if it fits neither way; a
+    span's label is not flipped: it is drawn only where it fits inside
+    its range without overlapping another, and dropped otherwise.
+    Labels are truncated to the larger of 40 px and a third of the plot
+    width. A rule exactly on the domain's right end is drawn on the half
+    pixel inside the plot and its label flips left. A `SpanY` label sits
+    above the right end of its top edge (below it where there is no
+    room), as a `RuleY`'s does, without `hp-xa`. An annotation that does
+    not meet the domain has no label.
+  - **Outside an explicit domain.** With `X.Domain`, `X.TimeDomain` or
+    `Y.Domain` set, the domain is kept exactly (see "Layout"): an
+    annotation outside it is still written, clipped by `#{ID}-clip`
+    (which, like every mark, can show it up to 6 px past the plot edge),
+    without its label, and the description leaves it out.
+  - **Transforms.** Neither `g.hp-annot` nor anything in it carries
+    `transform`, and no `hp-xa` element has an ancestor that does
+    (spec.md §3.3): the client slides each `hp-xa` element by its own
+    `x`, `x1` or path, which must be in root units, and `move()` in
+    `hx-plot.js` already does so for `line.hp-xa` and `path.hp-xa`, so
+    annotations slide in v1 clients too. Annotations are not data: no
+    hover, no payload rows, no table rows, no gestures
+    (`.hp-span { pointer-events: none }` keeps the brush cursor).
 - **Text in `hp-labels`.** Direct labels are `<text class="hp-label hp-direct">`,
   Dot labels `<text class="hp-label hp-dot-label">`, and end dots
   `<circle class="hp-end hp-s{slot} [{Class}]">`. Tick labels are `text.hp-tick`, legend
@@ -750,7 +856,9 @@ the Go renderer's exact output, which meets Level 3.
   labels, dot labels and value labels (`hp-label`, muted text) never carry
   it, and the elements inside a group inherit the group's colour, so they
   are unchanged. The client copies the classes onto tooltip keys (see
-  "Tooltip DOM").
+  "Tooltip DOM"). Since W13 an annotation's `Class` goes on each rule's
+  `line` and each span's `path` (`hp-rule hp-rule-x hp-xa period`,
+  `hp-span hp-xa pp-edm`), never on its label.
 
 ## Layout
 
@@ -770,7 +878,8 @@ All in viewBox pixels. FontSize f = 12 by default.
 - **Right:** if direct end labels are drawn, the widest label + 14; otherwise enough
   room for the last X tick label's half-width overflow, at least 12.
 - **Y ticks:** `Ticks` or `max(2, round(plotH/50))`. The linear Y domain is the
-  extent of every y, base, stacked total and RuleY value, and for a
+  extent of every y, base, stacked total, RuleY value and drawable SpanY
+  end (W13), and for a
   `Waterfall` every running total, for a `Box` its whisker ends and
   outliers, and for a `Candle` its lows and highs. Include 0 if any bar,
   waterfall or area is present or if `Y.Zero` is set (boxes and candles
@@ -817,6 +926,18 @@ All in viewBox pixels. FontSize f = 12 by default.
   padded domain: the `candle_ohlc` golden's daily candles start on
   Mar 1 and its description says "from Feb 2026", because the pad
   reaches back to Feb 28 at noon.
+- **Annotation extents (W13, the maintainer's decision of 2026-12-04):**
+  annotations join the automatic domains, as `RuleY` always has: every
+  `RuleX` value and `SpanX` end joins the automatic x extent (before
+  `Nice` on a linear axis), and every `SpanY` end the y extent, so one
+  rule for all four. A far-off marker therefore widens the chart; a page
+  that does not want that sets the domain. On `Categories` annotations add
+  no categories, and a chart whose data marks have no x values draws no
+  x annotations. An explicit `X.Domain`,
+  `X.TimeDomain` or `Y.Domain` is kept exactly: an annotation outside it
+  is clipped, not drawn wider, and has no label (see "Annotations" under
+  "Output structure"). A live sliding window, which sets
+  `X.TimeDomain`, keeps its domain however its rules move.
 - **Crisp lines:** 1 px gridlines and baselines sit on half-pixels (`round(y)+0.5`).
 - **Baseline:** draw a 1 px axis-color line at y=0 if 0 is in the domain and any bar,
   waterfall or area exists, otherwise at the plot bottom. The gridline it covers is skipped.
@@ -977,6 +1098,17 @@ Details settled during implementation:
   form. No new CSS rule: `.hp-up` and `.hp-down` already style them.
 - **RuleY:** 1 px solid line in primary ink at 50% opacity, with its label above the
   right end in secondary ink.
+- **Annotations (W13): neutral, behind the data.** A `RuleX` looks like a
+  `RuleY` turned upright (1 px, primary ink at 50%, on a half pixel), its
+  label at the top of the plot in secondary ink with the label halo. A
+  span (`SpanX`, `SpanY`) is a 6% wash of primary ink without an
+  outline (the band highlight's wash), so the data drawn over it keeps
+  its contrast; overlapping spans darken where they meet. Annotations take
+  no slot and no legend entry: they are context, not series, and never
+  use the series palette. A page that wants a coloured span (a team's
+  power play) gives the mark a `Class` and styles it (see "CSS"). A span
+  is at least 1 px wide, so a very short range (a 1.3-minute penalty on a
+  65-minute axis at 240 px) still shows.
 - **Typography:** system-ui stack, with no display or serif faces. Axis ticks use
   `font-variant-numeric: tabular-nums` (via CSS).
 - **One axis.** There are no dual y-axes, ever.
@@ -1194,6 +1326,45 @@ Rules:
   { fill: none; stroke-width: 1.5px }`; a candle's direction uses the
   waterfall's `.hp-up` and `.hp-down`. In the forced-colours block `.hp
   .hp-outlier { fill: Canvas }` keeps an outlier hollow.
+- Annotations (W13): `.hp .hp-span { fill: var(--hp-text); fill-opacity:
+  .06; pointer-events: none }`; a `RuleX` line carries `hp-rule`, so the
+  existing `.hp .hp-rule` styles it as a `RuleY`. Without the stylesheet
+  the presentation attributes keep them legible in monochrome (a span
+  `fill="currentColor" fill-opacity="0.06"`, a rule `stroke="currentColor"
+  stroke-opacity="0.5"`, as `RuleY`'s). Spans need no transition rule:
+  `.hp-anim path` already transitions `d`. In the forced-colours block
+  `.hp .hp-span { fill: Highlight; fill-opacity: .25 }` (the band
+  highlight's wash, which a 6% `CanvasText` would lose against `Canvas`),
+  and the existing `.hp .hp-rule { stroke: CanvasText }` covers `RuleX`.
+  `g.hp-annot` is not inside `.hp-marks`, so annotations are not exempt
+  from forcing: they are context, not series.
+  - **Coloured annotations** (`Class`). Both theme rules above are
+    `.hp .hp-span` and `.hp .hp-rule`, specificity (0,2,0), so an author
+    rule of one or two classes loses to them or wins only by order, and
+    the series recipe (`:is(.hp, …) .team-tor { color: … }`) does nothing
+    here, because spans and rules are painted with `fill` and `stroke`
+    from the theme, not `currentColor`. The documented recipe is
+    order-independent at (0,3,0):
+    ```css
+    :root { --pd-edm: #00205b; --pd-period: #5f6b7a }
+    @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --pd-edm: #8fb3ff } }
+    :root[data-theme="dark"] { --pd-edm: #8fb3ff }
+    @media (forced-colors: none) {
+      .hp .hp-span.pd-edm { fill: var(--pd-edm); fill-opacity: .15 }
+      .hp .hp-rule.pd-period { stroke: var(--pd-period); stroke-opacity: .8 }
+    }
+    ```
+    The `forced-colors: none` wrapper is the forced-colours caveat: at
+    (0,3,0) the author rule also outranks the forced-colours block's
+    `.hp .hp-span` and `.hp .hp-rule`, which would trade the `Highlight`
+    wash and the `CanvasText` rule for a page colour that the system
+    theme then forces or not depending on the engine (`g.hp-annot` is
+    not exempt). Inside the wrapper the theme's forced colours apply as
+    for an unclassed annotation. The other caveats are the series
+    recipe's: the palette's checks don't cover the page's colours, a
+    span's opacity is the page's to choose (stacked spans darken), and a
+    standalone file has only the Theme CSS, so its annotations stay
+    neutral.
 - `.hp-table`: a visually tidy table that is also screen-reader friendly, with
   tabular numerals. `.hp-sr` is visually hidden text for screen readers (1 px,
   `clip-path: inset(50%)`).
@@ -1233,7 +1404,16 @@ Rules:
   to 200 USD. 12 candles closed up (hollow) and 8 down (filled).", or
   "… closed up and 8 down, drawn as OHLC bars." when they are narrow,
   adding "1 candle is out of order and not shown." when one is skipped
-  (candles inside the x domain only, as in the table).
+  (candles inside the x domain only, as in the table). Annotations (W13)
+  add a sentence per kind after the `RuleY` sentences ("Reference line …
+  at …."): "Marked: Deploy v2.1 at 2:10 PM; at 2:40 PM; 2 more marks."
+  for vertical rules, "Shaded: Maintenance from 2:30 PM to 2:45 PM." for
+  `SpanX` ranges and "Shaded on the y axis: Target from 40 to 60." for
+  `SpanY`, each naming the first 5 in mark order (with the full label,
+  when there is one) and counting the rest ("1 more range"). Only
+  annotations that are drawn and meet the domain count: one outside an
+  explicit domain, or a range that is not drawn, is left out
+  (`describeAnnots` in annot.go).
 - `Chart.Table()` returns a `<table class="hp-table">` whose `<caption>` is the
   title (or "Chart data"), with one row per x value and one column per series. The x
   column is headed by `X.Label`, or "Time" (time axes), "Step" (a waterfall) or "X"
@@ -2155,7 +2335,9 @@ Python.
 - A **well-formedness fuzz test** over chart inputs (names with markup, NaN/Inf
   values, empty series) that also varies the series count (1–8), point count
   (0–11), fixed X/Y/time domains, font size, bar width, legend mode, slots, tick
-  counts and time zone, and rejects `NaN`/`Inf` in the output, x ticks
+  counts and time zone, and (W13) adds `RuleX`, `SpanX` and `SpanY` marks
+  from the fuzz bytes (reversed, missing and out-of-domain ranges
+  included), and rejects `NaN`/`Inf` in the output, x ticks
   outside the plot, and any spec violation `checkSpec` finds (see the spec
   checks below). The zones include ones whose clocks change
   (America/New_York, and Australia/Lord_Howe's 30-minute shift), seeded in
@@ -2230,7 +2412,7 @@ Python.
   `make conformance` (in `make test`, `make check` and a CI job) runs the
   checker on what those tests never read: the files the Python and Node
   fixture renderers write (`hpcheck fixtures --out DIR --require
-  line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class`), the
+  line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear`), the
   gallery's and the variants' `-out` exports (`hpcheck file`, every chart
   kind against the universal rules), and the dashboard, variants, Python
   and Node servers through their configs (`spec/hpcheck/targets/` and
@@ -2272,7 +2454,9 @@ Python.
   the drawn path is its new `d`, the only motion is
   `matrix(a, 0, 0, 1, e, 0)`, no vertex moves vertically, and a mid-line
   vertex and every tick label move left steadily; `slide: false` and
-  reduced motion snap. `HP_REPO` runs them against another checkout (the
+  reduced motion snap. Since W13 it also checks that a chart's vertical
+  rules and shaded ranges (`hp-xa`) stay anchored to their data while
+  the window slides. `HP_REPO` runs them against another checkout (the
   committed v0 tree fails both files, which is how the fixes were
   verified), and `HP_SHOTS` saves screenshots. `extension.browser.mjs`
   needs no Go: `harness.startStatic()` serves the client scripts, htmx and
@@ -2401,7 +2585,10 @@ Python.
   values spelled out, and each row compared in order with its payload row:
   in modes `x` and `band` the `th[scope=row]` is the row's `t` and the
   cells after it are its values in series order; in a chart of only dots
-  a cell holds the value and the row header is part of `t`). `FuzzRender`
+  a cell holds the value and the row header is part of `t`), and (W13)
+  `g.hp-annot` after `g.hp-grid` and before `g.hp-marks` with the clip,
+  `{id}-a-` ids unique, and no `transform` on `g.hp-annot`, anything
+  inside it, or any `hp-xa` element or its ancestors. `FuzzRender`
   also checks that distinct time keys never share a heading in mode `x`. It runs on the fixtures, on every golden case and
   its standalone copy (`TestGoldensMeetSpec`), and on every chart
   `FuzzRender` accepts; `TestSpecCheckCatchesViolations` mutates a valid
@@ -2592,8 +2779,8 @@ open" below.
    stacking (bars by category, positive and negative apart; areas on
    earlier areas by x). They draw lines, areas, bars, dots and horizontal
    rules on a time, linear or band x axis, grouped or stacked, and mixed
-   marks on one kind of x, and (W2, W3) waterfalls, box plots and
-   candlesticks. The checker is its own tool,
+   marks on one kind of x, and (W2, W3, W13) waterfalls, box plots,
+   candlesticks, vertical rules and shaded ranges. The checker is its own tool,
    `spec/hpcheck/` (one standard-library Python file), rather than a
    script in the example's directory: it runs every fixture's
    `checks.json` and the universal checks of `checkSpec` on any renderer's
@@ -2601,8 +2788,9 @@ open" below.
    output passes every fixture: `line-time`, `empty`, `bars-band`,
    `escaping`, `collisions`, `scatter-xy` (required since the
    pipelines, wave W1 of ADR 0007's plan, drew dots on a linear axis),
-   `waterfall-band` (W2), `box-band` and `candle-time` (W3), and
-   `series-class` (author classes, v0.4.0), and both servers, like the dashboard, pass the server checks (`make
+   `waterfall-band` (W2), `box-band` and `candle-time` (W3),
+   `series-class` (author classes, v0.4.0), and `annotations-time` and
+   `annotations-linear` (W13), and both servers, like the dashboard, pass the server checks (`make
    conformance`, also a CI job that has not run on GitHub yet). ADR 0005's
    confirmation names this item.
 3. **Stable right margin.** Reserve half the widest x tick label on time
@@ -2769,6 +2957,37 @@ open" below.
   no class, because total bars are neutral ink. The 8-series cap stays:
   a classed series still takes a slot, because the hover payload and the
   tooltip keys identify a series by its slot.
+- **Annotations (W13, ADR 0007's plan §5.8): done**, ahead of the
+  waves before it, for the release after v0.4.0. `RuleX`, `SpanX` and
+  `SpanY` (see "Public API", "Layout", "Visual spec", "CSS" and their
+  entry under "Output structure"): `g.hp-annot` and its order and
+  transforms (spec.md §3.3), `{id}-a-{annKey}` ids and the annotation key
+  set (§4.1), annotation elements among those that MAY carry author
+  classes (§3.3, Appendix C), the `.hp-span` rules in `hx-plot.css`, and
+  the fixtures `annotations-time` (a sliding window: rules and spans
+  stay anchored, the slide decision is `slide`) and `annotations-linear`
+  (Puckdelta's game chart: an explicit domain, period rules, classed and
+  overlapping power plays, a short penalty, a span to the domain's end
+  and a rule outside the domain). All additive, so the spec stays
+  version 1, and the client is unchanged: `move()` already slides
+  `line.hp-xa` and `path.hp-xa`, and `slide.browser.mjs` checks it. The
+  Python and Node examples draw all three marks (both fixtures are in
+  `HPREQUIRE`), and the gallery and the variants' annotations page show
+  them. Decided with the maintainer (2026-12-04): requested by
+  Puckdelta (a game chart under a strict CSP with periods and power
+  plays). Annotations join the automatic domains, as `RuleY` always did
+  (plan §11, item 11, decided: one rule for all four), and an explicit
+  domain is kept exactly, clipping what is outside it, without its
+  label, and leaving it out of the description. `Class` on all three,
+  with v0.4.0's rules, per mark rather than per range, on the rule's
+  line and the span's path but not on labels, and outside the id key;
+  the documented CSS recipe is order-independent and keeps the theme's
+  forced colours (see "CSS"). A span is at least 1 px wide
+  (`max(x(To) − x(From), 1)` from x(From), in all three servers), so a
+  short penalty never vanishes. No `Chart.Horizontal` yet: how
+  annotations turn on a horizontal chart (plan §5.8, a `RuleX` at a
+  category drawn across) is left for W6. Labeled points are still open
+  (below).
 - Classed series beyond 8. With author classes a page could tell more
   than eight series apart by its own colours, but each series still
   needs one of the eight slots (`ErrTooManySeries`), because the hover
@@ -2791,8 +3010,9 @@ open" below.
   percentiles and other heavy-tailed data).
 - Small multiples: a helper that lays out one chart per group with shared
   scales, which `ErrTooManySeries` already recommends.
-- Annotations beyond `RuleY`: a vertical rule (deploys, incidents), shaded
-  ranges, and labeled points.
+- Labeled points: an annotation at one (x, y) with a note, beyond
+  `RuleY`, `RuleX`, `SpanX` and `SpanY` (W13, done above). A labeled
+  `Dot` covers part of it today.
 - A locale option. Labels follow US conventions (12-hour clock, month-first
   dates, Sunday weeks, comma thousands separators); today other locales need
   `Axis.Format`, `Axis.TimeFormat` and `Axis.TimeValueFormat`.

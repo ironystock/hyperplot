@@ -105,7 +105,8 @@ func (p *plan) description() string {
 	return b.String()
 }
 
-// describeRules appends a sentence for each visible reference line.
+// describeRules appends a sentence for each visible reference line, then
+// the sentences on the other annotations (describeAnnots).
 func (p *plan) describeRules(b *strings.Builder) {
 	rules, _ := p.visibleRules()
 	for _, r := range rules {
@@ -115,6 +116,7 @@ func (p *plan) describeRules(b *strings.Builder) {
 		}
 		b.WriteString(" at " + p.yValue(r.Y) + ".")
 	}
+	p.describeAnnots(b)
 }
 
 func axisName(prefix, label string) string {

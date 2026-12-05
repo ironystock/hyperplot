@@ -676,12 +676,16 @@ func TestExport(t *testing.T) {
 // directory and returns its files by slash-separated path.
 func exportFiles(t *testing.T, start string) map[string]string {
 	t.Helper()
+	// The site is built before the clock starts: the clock runs at wall
+	// speed from start, and building it under -race can take more than the
+	// second that would move the live cards' windows.
+	s := mustSite(t)
+	dir := t.TempDir()
 	now, loc, err := clock(time.Now, start, 1, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := t.TempDir()
-	if err := export(dir, mustSite(t), now, loc); err != nil {
+	if err := export(dir, s, now, loc); err != nil {
 		t.Fatal(err)
 	}
 	files := map[string]string{}

@@ -42,8 +42,11 @@ func mustZone(name string) *time.Location {
 // through a, b and c with a growing offset, so x values repeat, collide
 // and fall outside fixed domains.
 //
+// Every chart has a RuleX, a SpanX and a SpanY over its own x and y
+// values, and a RuleY.
+//
 // Each accepted chart is rendered again with cat as the Class of every
-// data mark, and a sparkline with it too: that may fail, but must not
+// data mark and annotation, and a sparkline with it too: that may fail, but must not
 // panic, and a chart it accepts must pass the same checks; a Class of
 // spaces must change nothing.
 func FuzzRender(f *testing.F) {
@@ -254,7 +257,43 @@ func FuzzRender(f *testing.F) {
 			}
 			marks = lines
 		}
-		marks = append(marks, RuleY{Y: b, Label: name})
+		// Annotations on the chart's x kind: a rule at every x value; a
+		// range from each x value to the next, so some are reversed, equal
+		// or missing (on categories, to the category before, past the
+		// start, or an unknown one); and a y range from a to c, which may
+		// be reversed or missing too.
+		if x != nil {
+			labels := make([]string, nPts)
+			for i := range labels {
+				labels[i] = []string{name, cat, ""}[i%3]
+			}
+			var to Values
+			switch x := x.(type) {
+			case Floats:
+				fs := make(Floats, nPts)
+				for i := range fs {
+					fs[i] = at(i + 1)
+				}
+				to = fs
+			case Times:
+				ts := make(Times, nPts)
+				for i := range ts {
+					ts[i] = x[(i+1)%nPts]
+				}
+				to = ts
+			case Categories:
+				cs := make(Categories, nPts)
+				for i := range cs {
+					cs[i] = x[(nPts-1-i)%nPts]
+				}
+				if nPts > 2 {
+					cs[1] = cat + "?"
+				}
+				to = cs
+			}
+			marks = append(marks, RuleX{X: x, Labels: labels}, SpanX{From: x, To: to, Labels: labels})
+		}
+		marks = append(marks, SpanY{From: a, To: c, Label: cat}, RuleY{Y: b, Label: name})
 
 		ch := &Chart{
 			Title: name, Description: cat, Marks: marks,
@@ -364,7 +403,7 @@ func FuzzRender(f *testing.F) {
 		classed := *ch
 		classed.Marks = make([]Mark, len(marks))
 		for i, m := range marks {
-			classed.Marks[i] = withClass(m, cat)
+			classed.Marks[i] = annotWithClass(withClass(m, cat), cat)
 		}
 		out2, err := classed.Render()
 		if err != nil {

@@ -35,8 +35,9 @@ exported pages carry their Content Security Policy in a `<meta>` tag
    cash-flow waterfall (hollow rises, filled falls, totals and a skipped
    step); a box plot of latency by region, from raw samples, with
    outliers; daily candlesticks (hollow rises, filled falls) with a
-   moving average; scatter plots with and without point labels; reference lines, fixed
-   domains and custom formats; long names, an empty chart and untrusted
+   moving average; scatter plots with and without point labels; reference lines,
+   vertical rules at deploys (`RuleX`), shaded time ranges (`SpanX`) and a
+   shaded target band (`SpanY`), fixed domains and custom formats; long names, an empty chart and untrusted
    text; sparklines and a data table.
 2. The code beside each chart is the func in `charts.go` that returned
    it, doc comment and all. Change a func, restart, and the card shows

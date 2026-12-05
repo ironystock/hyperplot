@@ -19,8 +19,8 @@ From the repository root (on Windows, type `python` or `py` for `python3`):
 python3 spec/hpcheck/hpcheck.py fixtures
 
 # Your renderer's output for the fixtures: OUT/<fixture>/chart.svg,
-# table.html, or frame-a.svg and frame-b.svg for slide.
-python3 spec/hpcheck/hpcheck.py fixtures --out OUT --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class
+# table.html, or frame-a.svg and frame-b.svg for slide and annotations-time.
+python3 spec/hpcheck/hpcheck.py fixtures --out OUT --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear
 
 # Charts saved as files, or HTML pages and fragments that hold charts.
 # A .svg file, or a file that is one <svg> element, is one chart; anything
@@ -94,9 +94,12 @@ other than `data-*` and `aria-*` a `url(#id)` of an id in the chart, and
 a `<style>` element (a standalone file's theme) with no `@import` and no
 `url(…)` to anything else (§3.6); a `<style>` element in a chart on a page
 warns, as a strict CSP refuses it (§7); no
-`transform` where positions must be absolute (§3.3); ids unique and in the
-chart's namespace, series, bar (with boxes and candles), box median
-(`path.hp-median`) and connector (`path.hp-link`) ids (§4.1); across an HTML page or
+`transform` where positions must be absolute, nor on any ancestor of an
+`hp-xa` element (§3.3); `g.hp-annot`, where there is one, a child of the
+root, before `g.hp-marks` and carrying the plot's clip path (§3.3); ids
+unique and in the chart's namespace, series, bar (with boxes and
+candles), box median (`path.hp-median`), connector (`path.hp-link`) and
+annotation (`line.hp-rule-x`, `path.hp-span`) ids (§4.1); across an HTML page or
 fragment, each chart id and each `{id}-table` once, and no id shared by
 two charts or tables (§4.1); series groups and slots (§3.3); the geometry
 attributes in the number form (§1.1, §4.2); the hover metadata: its raw
@@ -148,7 +151,9 @@ python3 -m unittest discover spec/hpcheck
 
 [`test_hpcheck.py`](test_hpcheck.py) checks that every reference fixture
 passes and that the checker is not vacuous: mutations of a valid chart and
-table (each with the `§` it must report), of fixture output, and of a small
+table (each with the `§` it must report; for annotations, a group after
+the marks or without the clip, a bad `-a-` id and a transform in
+`g.hp-annot` or above an `hp-xa` element), of fixture output, and of a small
 fake server (no `304`, a `5xx` on a junk brush, a CR in a stream, no
 `retry:`, a fixed width, a brush that is ignored, a `NaN` width for junk
 `hp-w`), a stream with CRLF line ends that must pass, pages with a chart

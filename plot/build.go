@@ -45,6 +45,11 @@ type plan struct {
 	xk     xKind
 	kinds  kindSet // the kinds of the series; see has
 
+	// annots are the RuleX, SpanX and SpanY marks, in mark order, and
+	// annItems the elements they draw (see annotLayout).
+	annots   []*annot
+	annItems []annotItem
+
 	// Categories of a band x axis, in order of first appearance.
 	cats   []string
 	catIdx map[string]int
@@ -157,6 +162,7 @@ func newPlan(c *Chart) (*plan, error) {
 	p.computeEdges()
 	p.extents()
 	p.layout()
+	p.annotLayout()
 	return p, nil
 }
 
@@ -269,11 +275,12 @@ func markDesc(i int, kind string, name string) string {
 	return fmt.Sprintf("mark %d (%s %q)", i, kind, name)
 }
 
-// markView is a mark as the renderer sees it: a data mark's series, or
-// (when s is nil) an annotation's rule.
+// markView is a mark as the renderer sees it: a data mark's series, an
+// x annotation or y span (ann), or (when both are nil) a RuleY.
 type markView struct {
 	kind string  // the mark's type name, as errors and defaultIDKey write it
 	s    *series // a data mark's series, with its name and x as the mark has them
+	ann  *annot  // a RuleX, SpanX or SpanY, not yet validated
 	rule RuleY
 }
 
@@ -312,6 +319,15 @@ var markTypes = []func(Mark) (markView, bool){
 		return markView{s: &series{kind: kindCandle, name: m.Name, x: m.X, y: m.Close, slot: m.Slot, open: m.Open, high: m.High, low: m.Low, css: m.Class}}
 	}),
 	viewAs(func(m RuleY) markView { return markView{kind: "RuleY", rule: m} }),
+	viewAs(func(m RuleX) markView {
+		return markView{kind: "RuleX", ann: &annot{kind: annRuleX, x: m.X, labels: m.Labels, css: m.Class}}
+	}),
+	viewAs(func(m SpanX) markView {
+		return markView{kind: "SpanX", ann: &annot{kind: annSpanX, from: m.From, to: m.To, labels: m.Labels, css: m.Class}}
+	}),
+	viewAs(func(m SpanY) markView {
+		return markView{kind: "SpanY", ann: &annot{kind: annSpanY, yFrom: m.From, yTo: m.To, label: m.Label, css: m.Class}}
+	}),
 }
 
 // viewAs returns the markTypes entry of mark type T: it views a T, or a
@@ -375,6 +391,14 @@ func (p *plan) buildSeries() error {
 			}
 			return fmt.Errorf("hyperplot: mark %d has unknown mark type %T", i, m)
 		}
+		if a := v.ann; a != nil {
+			a.mark = i
+			if err := checkAnnot(a); err != nil {
+				return err
+			}
+			p.annots = append(p.annots, a)
+			continue
+		}
 		s := v.s
 		if s == nil {
 			p.rules = append(p.rules, v.rule)
@@ -402,6 +426,9 @@ func (p *plan) buildSeries() error {
 		}
 		p.series = append(p.series, s)
 		p.kinds = p.kinds.with(s.kind)
+	}
+	if err := p.checkAnnotKinds(); err != nil {
+		return err
 	}
 	if err := p.checkSharing(); err != nil {
 		return err
@@ -915,6 +942,7 @@ func (p *plan) extents() {
 			p.yLo, p.yHi = math.Min(p.yLo, r.Y), math.Max(p.yHi, r.Y)
 		}
 	}
+	p.annotExtents()
 	p.xPad, p.tPad = p.candlePad()
 }
 

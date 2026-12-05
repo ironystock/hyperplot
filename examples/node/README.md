@@ -97,7 +97,7 @@ from npm or loads it from a CDN.
 | [server.mjs](server.mjs) | the `node:http` server: routes, polling tags, the stream, gesture parameters, flags |
 | [page.mjs](page.mjs) | the page and its fragments, written with an `html` tagged template that escapes everything it interpolates |
 | [charts.mjs](charts.mjs) | the four charts as data for a time window, and the bounds on zooms and selects |
-| [render.mjs](render.mjs) | one frame of a chart as SVG, and its table: lines, areas, bars, dots and rules on a time, linear or band x axis, grouped or stacked, waterfalls (a running total as floating bars, whose values have parts: `Change +30; Total 130`), and box plots (from samples by R-7 quartiles and Tukey's 1.5 IQR fences, with outliers, or from precomputed stats; values in parts: `Low 1; Q1 3.25; Median 5.5; Q3 7.75; High 9; Outliers 1 (40); n 10`), and candlesticks on a time, linear or band x axis (hollow when the candle closes at or above its open, filled when below, OHLC bars when the bodies would be under 5 px; an automatic time or linear x domain widened by half the smallest gap between drawn candles, so that the first and last bodies are whole; in a legend, a hollow "Up" and a filled "Down" key in place of the name; values in parts: `Open 10; High 12; Low 9.5; Close 11.5; Change +1.5`). It is a pipeline of seven stages, numbered and named as in the [Python example's](../python/render.py) (in camel case): (1) x mappers (time, linear, band), (2) y mappers (linear), (3) the mark list with one drawer per kind of mark, (4) the mode chooser and one tips writer per mode, (5) the table writers (flat, with a column per part for a waterfall, a box or a candle, under a colgroup per series when several series have parts, and point), (6) the key-set helper and (7) stacking |
+| [render.mjs](render.mjs) | one frame of a chart as SVG, and its table: lines, areas, bars, dots and rules on a time, linear or band x axis, grouped or stacked, waterfalls (a running total as floating bars, whose values have parts: `Change +30; Total 130`), and box plots (from samples by R-7 quartiles and Tukey's 1.5 IQR fences, with outliers, or from precomputed stats; values in parts: `Low 1; Q1 3.25; Median 5.5; Q3 7.75; High 9; Outliers 1 (40); n 10`), and candlesticks on a time, linear or band x axis (hollow when the candle closes at or above its open, filled when below, OHLC bars when the bodies would be under 5 px; an automatic time or linear x domain widened by half the smallest gap between drawn candles, so that the first and last bodies are whole; in a legend, a hollow "Up" and a filled "Down" key in place of the name; values in parts: `Open 10; High 12; Low 9.5; Close 11.5; Change +1.5`), and annotations: vertical rules (`rulex`), shaded x ranges (`spanx`, at least 1 px wide) and a shaded y range (`spany`) in a clipped `g.hp-annot` with ids `{id}-a-{annKey}`, sliding with the data, joining the automatic domains, labelled where they fit and named in the description. It is a pipeline of seven stages, numbered and named as in the [Python example's](../python/render.py) (in camel case): (1) x mappers (time, linear, band), (2) y mappers (linear), (3) the mark list with one drawer per kind of mark and the annotation layer, (4) the mode chooser and one tips writer per mode, (5) the table writers (flat, with a column per part for a waterfall, a box or a candle, under a colgroup per series when several series have parts, and point), (6) the key-set helper and (7) stacking |
 | [wire.mjs](wire.mjs) | a port of the spec's [Appendix B](../../spec/spec.md#appendix-b-an-exchange-and-helpers-in-python) helpers (`number`, `timeValue`, `parseTimeValue`, `xmlText`, `tipsJson`, `joinParts`, `sseMessage`, …), the [FNV-1a keys](../../spec/spec.md#appendix-a-fnv-1a-keys), and readers for the `hp-*` parameters |
 | [data.mjs](data.mjs) | stand-in data: each value a pure function of its series and time bucket |
 
@@ -147,7 +147,8 @@ cd examples/node && node --test
 server case of [`params.json`](../../spec/conformance/params.json).
 `render.test.mjs` renders every fixture (`line-time`, `empty`,
 `bars-band`, `escaping`, `collisions`, `scatter-xy`, `slide`,
-`waterfall-band`, `box-band`, `candle-time` and `series-class`) and runs
+`waterfall-band`, `box-band`, `candle-time`, `series-class`,
+`annotations-time` and `annotations-linear`) and runs
 their `checks.json` assertions, `should` ones included, with a small XML
 parser and selector matcher in `testing.mjs` (Node has no XML parser built
 in). It also tests each stage of the pipeline: every drawer, the mode
@@ -170,7 +171,16 @@ a moving average beside it (the legend's Up and Down keys, part columns
 and a plain column), the parts' formatting, and the structure errors; and
 a mark's author `class`: on its series group, legend keys and end dot
 after the `hp-*` classes, for every kind of mark, normalised, left out of
-the ids, and validated as Go validates `Class`.
+the ids, and validated as Go validates `Class`; and the annotations:
+`g.hp-annot` after the grid, clipped and without `transform`, ids over
+the key texts de-duplicated as a key set and without the class, rules on
+a half pixel (one on the domain's end inside the clip, its label flipped
+left), spans from x(from) at least 1 px wide and to the plot's edge,
+overlapping ranges each drawn and reversed ones not, one outside a fixed
+domain drawn and clipped with no label and no description, the labels'
+greedy placement, the automatic domains they join, a y span on a bar
+chart beside a RuleY (which keeps its id-less output), whole bands on
+categories, ids stable while a window slides, and the structure errors.
 `server.test.mjs` starts the server on a free port with a clock the tests
 control, and checks the page's CSP, that every chart in every response
 parses, the `304`s, zoom, drill-down, the stream, `hp-w`, and that no
@@ -184,7 +194,7 @@ the server (`--spawn` starts it on a free port and stops it afterwards):
 ```sh
 out=$(mktemp -d)
 node examples/node/render-fixtures.mjs "$out"
-python3 spec/hpcheck/hpcheck.py fixtures --out "$out" --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class
+python3 spec/hpcheck/hpcheck.py fixtures --out "$out" --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear
 python3 spec/hpcheck/hpcheck.py server http://127.0.0.1:8080 --config examples/node/hpcheck.json \
     --spawn "node examples/node/server.mjs --addr 127.0.0.1:{port}"
 ```

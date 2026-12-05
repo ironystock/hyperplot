@@ -34,6 +34,8 @@ with a handful of points, and the times are all on 2026-03-03 in UTC.
 | `candle-time/` | 3 | one candlestick series on a time axis with an automatic x domain, which the reference widens by half the smallest gap between drawn candles on each side (13:55 to 14:35, a `should`) so that the first and last bodies are whole: a rising (hollow, `hp-up`), a falling (filled, `hp-down`) and a doji candle, and one with a missing open (not drawn, no row): candle ids (`-b-` with the hash of the x value's key), native `<title>`s, mode `x` with values in parts, part columns (`th[data-hp-part]`) that join back to each value, hover, select, and brush on a time axis (so the chart can slide) |
 | `series-class/` | 1 | two time-x line series with author classes (`class`, one name and two): the classes after `hp-series` and `hp-s{N}` on each series group and, a `should`, on that series' legend key and end dot; the client copies them onto the tooltip's keys |
 | `slide/` | 2 | the sliding-window decision between frames, the elements that slide and how, an overscan point, and a pointer brush across a swap |
+| `annotations-time/` | 2 | the `slide` frames with vertical rules, a shaded x range and a shaded y range: `g.hp-annot` before `g.hp-marks` with the plot's clip, annotation (`-a-`) ids unique and stable across frames, rules outside the window still drawn (clipped, unlabelled), no `transform` in `g.hp-annot` or above an `hp-xa` element, no rows for annotations; the client slides the rules, the x range and their labels with the data, and not the y range |
+| `annotations-linear/` | 2 | a game chart on a linear x with an explicit domain: rules and shaded x ranges with author classes (`class`) after their `hp-*` classes and never on labels, a rule outside the domain (drawn, clipped, unlabelled), overlapping ranges, a short range, a range to the domain's end, `-a-` ids unique, no rows or table rows for annotations |
 | `params.json` | 2, 3 | what the extension adds to requests, and how servers read `hp-*` parameters |
 
 Each chart directory holds:
@@ -50,7 +52,8 @@ Each chart directory holds:
 ```
 
 `table: true` means the fixture also covers the table equivalent.
-`slide/input.json` holds several charts under `frames`. The fields the
+`slide/input.json` and `annotations-time/input.json` hold several charts
+under `frames`. The fields the
 fixtures use:
 
 | Field | Meaning | Default |
@@ -60,9 +63,10 @@ fixtures use:
 | `width`, `height` | the viewBox size | 640, 320 |
 | `animate` | `true` adds class `hp-anim` | `false` |
 | `x.timeDomain` | two RFC 3339 times: the x domain, exactly (`data-hp-x` is those two instants in epoch ms) | the data's extent, widened as the server likes |
+| `x.domain` | two numbers: the linear x domain, exactly (`data-hp-x="linear d0 d1"`); give `x.timeDomain` or `x.domain`, not both | the data's extent, widened as the server likes |
 | `y.domain` | two numbers: the y domain, exactly (`data-hp-y="linear y0 y1"`) | the data's extent, widened as the server likes |
 | `y.unit` | a suffix on every formatted y value (`" ms"`) | none |
-| `marks[].type` | `line`, `bar`, `dot`, `waterfall`, `box` or `candle` | |
+| `marks[].type` | `line`, `bar`, `dot`, `waterfall`, `box` or `candle`, or an annotation: `rulex`, `spanx` or `spany` (below) | |
 | `marks[].name` | the series name | an unnamed series |
 | `marks[].x` | `{"times": […]}` (RFC 3339), `{"floats": […]}` or `{"categories": […]}` | |
 | `marks[].y` | numbers; `null` is a missing value (for a `waterfall`, the change at each step: `null` skips the step and the running total carries over); a `box` has no `y`, and a `candle` has none either (its prices are `open`, `high`, `low`, `close`) | |
@@ -71,12 +75,32 @@ fixtures use:
 | `marks[].stats` | `box` only: one `[low, q1, median, q3, high]` per category, precomputed (no outliers, no count); `null`, or a `null` inside, is a missing summary; one not in order (low ≤ q1 ≤ median ≤ q3 ≤ high) is not drawn | none |
 | `marks[].minMax` | `box` with `samples` only: `true` draws the whiskers to the smallest and largest samples, with no outliers | `false`: Tukey's rule |
 | `marks[].open`, `marks[].high`, `marks[].low`, `marks[].close` | `candle` only: one number per x value each, `null` a missing price. A candle is drawn when its x and all four prices are present and `low ≤ min(open, close)` and `high ≥ max(open, close)`; otherwise it is missing: no candle, and its value is `"–"` where its x has a row (always on `categories`; on `times` or `floats` only when another series has a point there, since a missing candle alone at its x gives no row). It closes up (class `hp-up`, hollow) when `close ≥ open` and down (`hp-down`, filled) otherwise. Its value is the parts `Open`, `High`, `Low`, `Close` and `Change` (close − open, with a sign; `0` unsigned). On `times` or `floats` each body is 0.6 × the smallest gap between drawn candles in pixels, at most the server's bar width (24 px in the reference; a single candle takes the bar width or 0.6 of the plot, whichever is less); on `categories` it is the bar width of one series in the band. With an automatic x domain on `times` or `floats`, the reference widens the domain by half the smallest gap between drawn candles on each side (on `times` the extent ± that, exactly; on `floats` the nice domain, extended only where it falls short), so the first and last bodies are whole. When that is under 5 px, every candle is an OHLC bar (`hp-ohlc`: the wick, an open tick 3 px left, a close tick 3 px right). Mode `x` on `times` or `floats`, `band` on `categories` | none |
-| `marks[].labels` | dot labels, one per point; `""` for none | none |
-| `marks[].class` | author classes for the series (spec §3.3): names separated by spaces, never `hp` or `hp-*`. A server that writes them puts them on the series group after `hp-series` and `hp-s{N}`, and SHOULD repeat them on that series' legend keys and end dot | none |
+| `marks[].labels` | dot labels, one per point; for `rulex` one per rule and for `spanx` one per range; for `spany` at most one, its label; `""` for none | none |
+| `marks[].class` | author classes (spec §3.3): names separated by spaces, never `hp` or `hp-*`. For a series, a server that writes them puts them on the series group after `hp-series` and `hp-s{N}`, and SHOULD repeat them on that series' legend keys and end dot. For an annotation, on each of its rules' `line` or ranges' `path`, after the `hp-*` classes, and never on its labels | none |
+| `marks[].from`, `marks[].to` | `spanx`: two x-value objects like `x` (`times`, `floats` or `categories`, the chart's x kind), of one length: range i runs from `from` i to `to` i. `spany`: two numbers, a y range | |
+
+The annotation marks (spec §3.3 "Annotations") are not series: no slot,
+legend entry, metadata row or table row. A `rulex` draws a vertical rule
+at each `x` (on `categories`, at the band's centre); a `spanx` shades each
+x range (on `categories`, whole bands, from `from`'s band through `to`'s);
+a `spany` shades its y range across the plot. Rules and x ranges join the
+automatic x extent and a `spany` the automatic y extent, but an explicit
+`x.timeDomain`, `x.domain` or `y.domain` is kept exactly: an annotation
+outside it is still drawn, cut by the plot's clip, without its label, and
+the description does not name it. A range whose `to` comes before its
+`from`, or with a missing or non-finite end, is not drawn (and is not an
+error); one that is drawn is at least 1 px wide, so a short range never
+vanishes. Labels of rules are drawn at the top of the plot in mark order,
+flipped to the left of the rule when they would overlap the one before or
+leave the plot, and left out when neither fits; a `spanx` label likewise
+at the range's left edge, inside it; a `spany` label at the plot's right
+end, as a reference line's.
 
 Formatted text (headings, values, tick labels, the description) is
 presentation and is never asserted, except where an assertion quotes a
-plain value such as `"1"`. Where a result depends on a server's own choices
+plain value such as `"1"`, and as a `should` where `annotations-linear`
+quotes the reference's description to show which annotations it names
+(a time axis's wording is the server's own, so `annotations-time` does not). Where a result depends on a server's own choices
 (an automatic domain, slot order, class names the spec only recommends, the
 FNV-1a ids), the assertion is marked `should`. So are part labels
 (`"Change"`, `"Total"`; a box's `"Low"`, `"Q1"`, `"Median"`, `"Q3"`,
@@ -105,7 +129,7 @@ them.
     local names, ignoring namespaces) and `*`, `.class`, `#id`, `[attr]` and
     `[attr="value"]`, compounds of these, and the descendant (space) and
     child (`>`) combinators. `svg` matches the root.
-  - `in`: `"chart"` (default) or `"table"`; `frame` picks a frame in `slide/`.
+  - `in`: `"chart"` (default) or `"table"`; `frame` picks a frame in `slide/` or `annotations-time/`.
     A server that offers no table (spec §3.8 is a SHOULD) skips the `table`
     assertions.
   - `count`: the exact number of matches. Without it, at least one.
@@ -126,7 +150,7 @@ them.
     conform; the Go reference must pass it.
 - `unique`: `{sel, attr, in}`: the attribute's values over all matches are
   distinct.
-- `stable` (slide): attributes that must be identical across frames.
+- `stable` (frames): attributes that must be identical across frames.
 - `client`: expectations for the reference client, run against the
   reference files:
   - `geometry`: the parsed `data-hp-plot`, `data-hp-x` and `data-hp-y`.

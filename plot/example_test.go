@@ -235,6 +235,74 @@ func ExampleLine_class() {
 	// hyperplot: mark 0 (Line "Toronto"): Class name "hp-s3" is reserved (hp and hp-* are hyperplot's)
 }
 
+func ExampleRuleX() {
+	// Vertical rules mark moments on the x axis, such as deploys. Their
+	// labels sit at the top of the plot, and the description names them.
+	start := time.Date(2026, time.March, 3, 14, 0, 0, 0, time.UTC)
+	x := make(plot.Times, 7)
+	for i := range x {
+		x[i] = start.Add(time.Duration(i) * 10 * time.Minute)
+	}
+	chart := plot.Chart{
+		ID: "errors", Title: "Errors",
+		Marks: []plot.Mark{
+			plot.Line{Name: "5xx", X: x, Y: []float64{2, 3, 2, 9, 4, 2, 2}},
+			plot.RuleX{
+				X:      plot.Times{start.Add(25 * time.Minute)},
+				Labels: []string{"Deploy v2.1"},
+				Class:  "deploy",
+			},
+		},
+	}
+	svg, err := chart.Render()
+	if err != nil {
+		log.Fatal(err)
+	}
+	s := string(svg)
+	fmt.Println(strings.Contains(s, `class="hp-rule hp-rule-x hp-xa deploy"`))
+	fmt.Println(strings.Contains(s, ">Deploy v2.1</text>"))
+	fmt.Println(strings.Contains(s, "Marked: Deploy v2.1 at Mar 3, 2026 2:25 PM."))
+	// Output:
+	// true
+	// true
+	// true
+}
+
+func ExampleSpanX() {
+	// Shaded ranges mark periods on the x axis. A page's stylesheet can
+	// color them through Class; with a selector of three classes it wins
+	// over the theme's .hp .hp-span in any order:
+	//
+	//	.hp .hp-span.pp-edm { fill: #c8102e; fill-opacity: .15 }
+	minute := plot.Floats{0, 10, 20, 30, 40, 50, 60}
+	chart := plot.Chart{
+		ID: "game", Title: "Shots",
+		X: plot.Axis{Domain: [2]float64{0, 65}},
+		Marks: []plot.Mark{
+			plot.Line{Name: "Shots", X: minute, Y: []float64{0, 6, 11, 19, 24, 30, 33}, Curve: plot.CurveStep},
+			plot.SpanX{
+				From:   plot.Floats{4.2, 31},
+				To:     plot.Floats{6.2, 33},
+				Labels: []string{"PP", ""},
+				Class:  "pp-edm",
+			},
+			plot.SpanY{From: 20, To: 25, Label: "Target"},
+		},
+	}
+	svg, err := chart.Render()
+	if err != nil {
+		log.Fatal(err)
+	}
+	s := string(svg)
+	fmt.Println(strings.Count(s, `class="hp-span hp-xa pp-edm"`), "ranges")
+	fmt.Println(strings.Count(s, `class="hp-span"`), "y range")
+	fmt.Println(s[strings.Index(s, "Shaded"):strings.Index(s, "</desc>")])
+	// Output:
+	// 2 ranges
+	// 1 y range
+	// Shaded: PP from 4.2 to 6.2; from 31 to 33. Shaded on the y axis: Target from 20 to 25.
+}
+
 func ExampleSparkline() {
 	spark := plot.Sparkline{Values: []float64{3, 4, 2, 6}, Label: "Requests per second", Width: 60, Height: 20}
 	svg, err := spark.Render()

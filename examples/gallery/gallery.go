@@ -173,6 +173,21 @@ var sections = []section{
 				Note:  "Reference lines with labels. They take no color and stay out of the legend.",
 			},
 			{
+				Title: "Deploys",
+				Chart: deploys,
+				Note:  "Vertical rules at three instants, labeled at the top of the plot. The last rule is near the right edge, so its label sits to its left.",
+			},
+			{
+				Title: "Shaded ranges",
+				Chart: maintenance,
+				Note:  "Each range is shaded across the plot's height. The backup and the upgrade overlap, so the shading is darker where they meet.",
+			},
+			{
+				Title: "Target band",
+				Chart: targetZone,
+				Note:  "A shaded y range, labeled at its right end like a rule. The readings outside it stand out.",
+			},
+			{
 				Title: "Fixed domains",
 				Chart: fixedDomains,
 				Note:  "Y is fixed at 0–100% and x at the whole day, while the data stops at 2 PM.",

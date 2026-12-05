@@ -649,6 +649,121 @@ class BoxCandleTest(unittest.TestCase):
         self.assertTrue(any(m.startswith('§3.8: row ck-r-k1 holds') for m in v), v)
 
 
+# Annotations (W13) on a linear x from 0 to 65: an x range with an author
+# class, a y range, a vertical rule with its label and one outside the
+# plot (drawn, clipped, unlabelled), beside an id-less horizontal rule in
+# g.hp-rules and a legend moved by a transform, which is allowed there.
+ANNOT = ('<g class="hp-annot" clip-path="url(#an-clip)" aria-hidden="true">'
+         '<path id="an-a-0a1b2c3d" class="hp-span hp-xa pp-edm" d="M33,10H39V90H33Z"/>'
+         '<path id="an-a-1a1b2c3d" class="hp-span" d="M20,70H220V90H20Z"/>'
+         '<line id="an-a-2a1b2c3d" class="hp-rule hp-rule-x hp-xa period" x1="81.5" y1="10" x2="81.5" y2="90"/>'
+         '<line id="an-a-3a1b2c3d" class="hp-rule hp-rule-x hp-xa period" x1="235.5" y1="10" x2="235.5" y2="90"/>'
+         '</g>')
+ANNOT_LABELS = ('<g class="hp-labels" aria-hidden="true">'
+                '<text id="an-a-2a1b2c3d-l" class="hp-label hp-rule-label hp-xa" x="84.5" y="20">2nd</text>'
+                '<text id="an-a-1a1b2c3d-l" class="hp-label hp-rule-label" x="218" y="68">Low</text></g>')
+
+
+def annot_chart(annot: str = ANNOT, labels: str = ANNOT_LABELS, after_marks: str = '', defs: str = '') -> bytes:
+    """A line chart on linear x with annot before g.hp-marks (after_marks
+    after it), then g.hp-rules and labels; defs adds to the clip path."""
+    tips = {'mode': 'x', 'xs': [20, 220], 'bw': 0, 'top': 10, 'bottom': 90,
+            'rows': [{'t': '0', 'k': '0', 'v': [[1, 'Shots', '0']]}, {'t': '65', 'k': '65', 'v': [[1, 'Shots', '31']]}]}
+    before = ('<defs><clipPath id="an-clip"><rect x="14" y="4" width="212" height="92"/></clipPath>' + defs + '</defs>'
+              '<g class="hp-legend" aria-hidden="true" transform="translate(20,0)"><rect class="hp-key hp-s1" '
+              'width="8" height="8"/></g><g class="hp-grid" aria-hidden="true"><line x1="20" y1="90" x2="220" y2="90"/>'
+              '</g>' + annot)
+    marks = '<g id="an-s-5e1f" class="hp-series hp-s1" data-hp-series="Shots"><path class="hp-line" d="M20,90L220,30"/></g>'
+    chart = hp_chart('an', 'linear 0 65', 'linear 0 40', marks,
+                     '<line class="hp-crosshair" visibility="hidden" x1="0" y1="10" x2="0" y2="90"/>', tips, before)
+    rest = (after_marks + '<g class="hp-rules" aria-hidden="true"><line class="hp-rule" x1="20" y1="50" x2="220" y2="50"/>'
+            '<text class="hp-rule-label" x="220" y="47">Goal</text></g>' + labels)
+    return chart.replace(b'<g class="hp-hover"', rest.encode() + b'<g class="hp-hover"', 1)
+
+
+class AnnotationTest(unittest.TestCase):
+    """W13: g.hp-annot is a child of the root, before g.hp-marks, with the
+    plot's clip path (spec §3.3); rules (line.hp-rule-x) and ranges
+    (path.hp-span) have ids {id}-a-{annKey} (§4.1, the form only); nothing
+    in g.hp-annot carries a transform, and no hp-xa element has a
+    transformed ancestor (§3.3). The cases of Go's checkSpec
+    (TestCheckersAgree keeps the two in step)."""
+
+    def assertReports(self, chart: bytes, want: str):
+        """The chart breaks only the rule whose message starts with want."""
+        v = hpcheck.check_spec(chart)
+        self.assertTrue(any(m.startswith(want) for m in v), f'want {want!r} in {v}')
+        self.assertEqual([m for m in v if not m.startswith(want)], [], v)
+
+    def test_valid(self):
+        for name, chart in [
+            ('annotations', annot_chart()),
+            ('no annotations', annot_chart(annot='', labels='<g class="hp-labels" aria-hidden="true"></g>')),
+            ('an empty annotation group', annot_chart(annot='<g class="hp-annot" clip-path="url(#an-clip)"></g>',
+                                                      labels='')),
+            ('a transform on g.hp-rules, which holds no hp-xa', annot_chart().replace(
+                b'<g class="hp-rules"', b'<g transform="translate(0,1)" class="hp-rules"', 1)),
+            ('an hp-xa element outside the groups, without a transformed ancestor', annot_chart(
+                after_marks='<g class="notes"><text class="hp-xa" x="40" y="30">note</text></g>')),
+        ]:
+            with self.subTest(name=name):
+                self.assertEqual(hpcheck.check_spec(chart), [])
+
+    def test_position_and_clip(self):
+        moved = annot_chart(annot='', after_marks=ANNOT)
+        self.assertReports(moved, '§3.3: svg#an > g.hp-annot comes after g.hp-marks')
+        inside = annot_chart(annot='').replace(b'<g class="hp-marks">', b'<g class="hp-marks">' + ANNOT.encode(), 1)
+        self.assertReports(inside, '§3.3: svg#an > g.hp-marks > g.hp-annot ')
+        v = hpcheck.check_spec(inside)
+        self.assertIn('§3.3: svg#an > g.hp-marks > g.hp-annot is not a child of the root', v)
+        self.assertIn('§3.3: svg#an > g.hp-marks > g.hp-annot comes after g.hp-marks', v)
+        # Before the marks, but inside another group: not a child of the root.
+        nested = annot_chart(annot='<g class="layer">' + ANNOT + '</g>')
+        self.assertReports(nested, '§3.3: svg#an > g.layer > g.hp-annot is not a child of the root')
+        for old, new in [(' clip-path="url(#an-clip)"', ''), ('url(#an-clip)', 'url(#an-other)')]:
+            with self.subTest(clip=new):
+                chart = annot_chart(annot=ANNOT.replace(old, new),
+                                    defs='<clipPath id="an-other"><rect width="1" height="1"/></clipPath>')
+                self.assertReports(chart, '§3.3: svg#an > g.hp-annot clip-path = ')
+
+    def test_ids(self):
+        for old, new in [('an-a-0a1b2c3d', 'an-x-0a1b2c3d'), ('an-a-2a1b2c3d"', 'an-a-"'), (' id="an-a-1a1b2c3d"', ''),
+                         ('an-a-3a1b2c3d', 'an-a0a1b2c3d')]:
+            with self.subTest(id=new):
+                self.assertIn(old, ANNOT)
+                self.assertReports(annot_chart(annot=ANNOT.replace(old, new, 1)), '§4.1: ')
+                self.assertTrue(any(' id ' in m and 'is not an-a-{annKey}' in m
+                                    for m in hpcheck.check_spec(annot_chart(annot=ANNOT.replace(old, new, 1)))))
+        # Any key in the right form passes: the derivation is RECOMMENDED.
+        self.assertEqual(hpcheck.check_spec(annot_chart(annot=ANNOT.replace('an-a-0a1b2c3d', 'an-a-x'))), [])
+        dup = annot_chart(annot=ANNOT.replace('an-a-1a1b2c3d', 'an-a-0a1b2c3d', 1))
+        self.assertReports(dup, "§4.1: duplicate id 'an-a-0a1b2c3d'")
+
+    def test_no_transform(self):
+        for name, chart in [
+            ('on g.hp-annot', annot_chart(annot=ANNOT.replace('<g class="hp-annot"',
+                                                              '<g transform="translate(1,0)" class="hp-annot"'))),
+            ('on a y range', annot_chart(annot=ANNOT.replace('class="hp-span"', 'transform="scale(2)" class="hp-span"'))),
+            ('on a group in g.hp-annot', annot_chart(annot=ANNOT.replace(
+                '<path id="an-a-1a1b2c3d"', '<g transform="translate(1,0)"><path id="an-a-1a1b2c3d"').replace(
+                'H20Z"/>', 'H20Z"/></g>'))),
+            ('on an hp-xa label', annot_chart(labels=ANNOT_LABELS.replace('class="hp-label hp-rule-label hp-xa"',
+                                                                          'transform="rotate(5)" class="hp-label '
+                                                                          'hp-rule-label hp-xa"'))),
+            ('on the ancestor of an hp-xa element outside the groups', annot_chart(
+                after_marks='<g class="notes" transform="translate(2,0)"><text class="hp-xa" x="40" y="30">n</text></g>')),
+            ('on the legend, holding an hp-xa element', annot_chart().replace(
+                b'width="8" height="8"/></g>', b'width="8" height="8"/><text class="hp-xa" x="1" y="1">k</text></g>', 1)),
+        ]:
+            with self.subTest(name=name):
+                self.assertReports(chart, '§3.3: ')
+                self.assertTrue(any('transform' in m for m in hpcheck.check_spec(chart)))
+        for el in ('<symbol id="an-sym"/>', '<use href="#an-clip"/>', '<svg/>'):
+            with self.subTest(element=el):
+                self.assertReports(annot_chart(annot=ANNOT.replace('</g>', el + '</g>')),
+                                   f'§3.3: svg#an > g.hp-annot holds <{el[1:4].rstrip("/")}')
+
+
 class FixturesTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix='hpcheck-')

@@ -3,12 +3,13 @@
 // moves sideways as one piece and every vertex keeps its height, instead of
 // each vertex tweening vertically towards its neighbour's value. Under
 // reduced motion, or with the slide turned off, the new frame appears at
-// once.
+// once. Annotations (W13: vertical rules and shaded x ranges, the
+// annotations-time fixture's frames on a static page) slide with the data.
 //
 // Run with `npm run test:browser` (see harness.mjs).
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cleanup, launch, shot, shots, startDashboard, waitFor } from './harness.mjs'
+import { cleanup, fixture, launch, shot, shots, startDashboard, startStatic, waitFor } from './harness.mjs'
 
 let server
 let browser
@@ -206,6 +207,133 @@ test('under reduced motion the new frame appears at once', async () => {
   } finally {
     await page.emulateMedia({ reducedMotion: 'no-preference' })
   }
+})
+
+// sampleAnnotations runs in the page: it triggers the swap of #w to the next
+// frame of chart id and records, on every animation frame for ms
+// milliseconds from the swap on, the drawn transform of the first series
+// (its group's times its first path's) and, for every element in
+// g.hp-annot and every x-anchored label, its x (x1 or x, or a path's d), its
+// classes, its transform attribute and its computed transform. The last
+// sample is taken after the slide has ended.
+function sampleAnnotations([id, ms]) {
+  const svg = () => document.getElementById(id)
+  const matrix = (el) => {
+    const t = getComputedStyle(el).transform
+    const m = t && t !== 'none' ? new DOMMatrix(t) : new DOMMatrix()
+    return [m.a, m.b, m.c, m.d, m.e, m.f]
+  }
+  const before = svg().getAttribute('data-hp-x')
+  const sample = () => {
+    const s = svg()
+    const g = s.querySelector('g.hp-series')
+    const sm = new DOMMatrix(matrix(g)).multiply(new DOMMatrix(matrix(g.querySelector('path'))))
+    return {
+      t: performance.now(),
+      series: [sm.a, sm.b, sm.c, sm.d, sm.e, sm.f],
+      groups: [...s.querySelectorAll('g.hp-annot')].map((a) => ({ m: matrix(a), attr: a.getAttribute('transform') })),
+      els: [...s.querySelectorAll('g.hp-annot *, g.hp-labels > .hp-xa')].map((el) => ({
+        id: el.id,
+        tag: el.localName,
+        cls: el.getAttribute('class') ?? '',
+        x: +(el.getAttribute('x1') ?? el.getAttribute('x')),
+        d: el.getAttribute('d'),
+        attr: el.getAttribute('transform'),
+        m: matrix(el),
+      })),
+      styled: s.querySelectorAll('[style]').length,
+    }
+  }
+  return new Promise((resolve, reject) => {
+    const frames = []
+    let t0 = 0
+    const deadline = performance.now() + 10000
+    const tick = () => {
+      if (!t0 && svg().getAttribute('data-hp-x') !== before) t0 = performance.now()
+      if (t0) frames.push(sample())
+      if (t0 && performance.now() - t0 > ms) return setTimeout(() => resolve([...frames, sample()]), 200)
+      if (!t0 && performance.now() > deadline) return reject(new Error('no swap in 10 s'))
+      requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+    htmx.trigger('#w', 'go')
+  })
+}
+
+// pathXs returns the x of every point of an absolute path's data (M, L, H).
+function pathXs(d) {
+  const xs = []
+  for (const [, cmd, args] of String(d).matchAll(/([MLHVZ])([^MLHVZ]*)/gi)) {
+    const v = (args.match(/-?\d*\.?\d+(?:e[-+]?\d+)?/g) ?? []).map(Number)
+    if (/[ML]/i.test(cmd)) for (let i = 0; i + 1 < v.length; i += 2) xs.push(v[i])
+    else if (/H/i.test(cmd)) xs.push(...v)
+  }
+  return xs
+}
+
+test('rules and spans stay anchored to their data while the window slides', async (t) => {
+  // The fixture is read here, not at load, so the dashboard tests above run
+  // without it.
+  const checks = JSON.parse(fixture('annotations-time/checks.json'))
+  const ref = (name) => fixture(`annotations-time/${checks.reference?.[name] ?? `${name}.svg`}`)
+  const from = checks.client?.anchored?.from ?? 'frame-a'
+  const to = checks.client?.anchored?.frame ?? 'frame-b'
+  const [A, B] = [ref(from), ref(to)]
+  const id = /^<svg\b[^>]*\sid="([^"]+)"/.exec(A)[1]
+  const server = await startStatic()
+  server.page(
+    '/annotations',
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>hx-plot test</title>` +
+      `<link rel="stylesheet" href="/plot.css"><script src="/htmx.js"></script><script src="/hx-plot.js"></script></head>` +
+      `<body><div id="w" hx-get="/annotations-next" hx-trigger="go" hx-swap="innerMorph">${A}</div></body></html>`,
+  )
+  server.frames('/annotations-next', [B])
+  const { page, errors } = await launch(server.url)
+  await page.goto(server.url + '/annotations')
+  await waitFor(page, () => window.hyperplot?._ && window.htmx, null, { what: 'the extension' })
+  const frames = await page.evaluate(sampleAnnotations, [id, 600])
+  const end = frames.at(-1)
+  const xa = (e) => e.cls.split(/\s+/).includes('hp-xa')
+  const moving = frames.filter((f) => Math.abs(f.series[4]) > 0.01)
+  t.diagnostic(`${frames.length - 1} frames after the swap, ${moving.length} moving; ${end.els.filter(xa).length} x-anchored annotations`)
+  assert.ok(moving.length >= 5, `the window slides for several frames (${moving.length})`)
+  assert.ok(end.els.some((e) => xa(e) && e.tag === 'line'), 'a rule anchored to x')
+  assert.ok(end.els.some((e) => xa(e) && e.tag === 'path'), 'a span anchored to x')
+
+  const near = (got, want, tol, what) => assert.ok(Math.abs(got - want) <= tol, `${what}: ${got} != ${want}`)
+  for (const [i, f] of frames.entries()) {
+    const [sa, sb, sc, sd, se, sf] = f.series
+    assert.ok(Math.abs(sb) < 1e-9 && Math.abs(sc) < 1e-9 && Math.abs(sd - 1) < 1e-9 && Math.abs(sf) < 1e-9, `frame ${i}: series ${f.series}`)
+    for (const g of f.groups) {
+      assert.equal(g.attr, null, `frame ${i}: g.hp-annot has no transform attribute`)
+      assert.deepEqual(g.m, [1, 0, 0, 1, 0, 0], `frame ${i}: g.hp-annot never moves`)
+    }
+    for (const e of f.els) {
+      const what = `frame ${i}: ${e.tag}#${e.id}`
+      assert.equal(e.attr, null, `${what} has no transform attribute`)
+      if (!xa(e)) {
+        assert.deepEqual(e.m, [1, 0, 0, 1, 0, 0], `${what} is not anchored to x and stays put`)
+        continue
+      }
+      const [a, b, c, d, ex, fy] = e.m
+      assert.ok(Math.abs(b) < 1e-9 && Math.abs(c) < 1e-9 && Math.abs(d - 1) < 1e-9 && Math.abs(fy) < 1e-9, `${what}: transform ${e.m}`)
+      if (e.tag === 'path') {
+        // A span is drawn through the same map as the line, edge for edge.
+        for (const x of [Math.min(...pathXs(e.d)), Math.max(...pathXs(e.d))]) near(a * x + ex, sa * x + se, 0.05, `${what}: edge at ${x}`)
+      } else {
+        // A rule or a label only moves, to where the line's map puts its x.
+        near(a, 1, 1e-9, `${what}: not squeezed`)
+        near(e.x + ex, sa * e.x + se, 0.05, `${what}: at ${e.x}`)
+      }
+    }
+  }
+  assert.deepEqual(end.series, [1, 0, 0, 1, 0, 0], 'the slide ended')
+  for (const e of end.els) assert.deepEqual(e.m, [1, 0, 0, 1, 0, 0], `${e.tag}#${e.id} rests where the new frame draws it`)
+  assert.equal(end.styled, 0, 'no inline styles left behind')
+  assert.deepEqual(
+    errors.map((e) => e.message),
+    [],
+  )
 })
 
 // With HP_SHOTS set, freeze the next update's animations and save the chart

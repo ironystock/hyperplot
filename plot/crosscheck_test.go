@@ -288,6 +288,41 @@ func crossCorpus(t *testing.T) map[string]crossInput {
 		add("candle/table/"+m.name, candles, []byte(strings.Replace(candleTable, m.from, m.to, 1)), true)
 	}
 
+	// Annotations (W13): mutations of the annotations-linear reference that
+	// break the g.hp-annot rule (§3.3: a child of the root, before
+	// g.hp-marks, clipped by the plot clip, no transform on it, in it or
+	// above an hp-xa element) or the -a- ids (§4.1).
+	annots := readFile(t, "../spec/conformance/annotations-linear/chart.svg")
+	group := regexp.MustCompile(`<g class="hp-annot"[^>]*>(?:[^<]|<[^/]|</[^g])*</g>`).Find(annots)
+	if group == nil {
+		t.Fatal("no g.hp-annot in the annotations-linear reference")
+	}
+	ruleIDs := regexp.MustCompile(`<line id="(al-a-[0-9a-f]{8})"`).FindAllSubmatch(annots, 2)
+	if len(ruleIDs) < 2 {
+		t.Fatal("fewer than two rule ids in the annotations-linear reference")
+	}
+	for _, m := range []struct{ name, from, to string }{
+		{"no clip", `<g class="hp-annot" clip-path="url(#al-clip)"`, `<g class="hp-annot"`},
+		{"another clip", `<g class="hp-annot" clip-path="url(#al-clip)"`, `<g class="hp-annot" clip-path="url(#al-other)"`},
+		{"transform on the group", `<g class="hp-annot"`, `<g class="hp-annot" transform="translate(1,0)"`},
+		{"transform on a rule", `<line id="` + string(ruleIDs[0][1]) + `"`, `<line transform="translate(1,0)" id="` + string(ruleIDs[0][1]) + `"`},
+		{"transform above a label", `<g class="hp-labels" aria-hidden="true">`, `<g class="hp-labels" aria-hidden="true" transform="translate(1,0)">`},
+		{"id prefix", `id="` + string(ruleIDs[0][1]) + `"`, `id="al-x-` + string(ruleIDs[0][1][5:]) + `"`},
+		{"id key emptied", `id="` + string(ruleIDs[0][1]) + `"`, `id="al-a-"`},
+		{"id twice", `id="` + string(ruleIDs[1][1]) + `"`, `id="` + string(ruleIDs[0][1]) + `"`},
+		{"after the marks", string(group) + `<g class="hp-marks"`, `<g class="hp-marks"`},
+		{"not a child of the root", string(group), `<g>` + string(group) + `</g>`},
+	} {
+		if !bytes.Contains(annots, []byte(m.from)) {
+			t.Fatalf("annotations/%s: %q not in the chart", m.name, m.from)
+		}
+		bad := bytes.Replace(annots, []byte(m.from), []byte(m.to), 1)
+		if m.name == "after the marks" {
+			bad = bytes.Replace(bad, []byte(`<g class="hp-labels"`), append(append([]byte(nil), group...), `<g class="hp-labels"`...), 1)
+		}
+		add("annotations/"+m.name, bad, nil, true)
+	}
+
 	if dir := os.Getenv("HP_CROSSCHECK_DIR"); dir != "" {
 		files, err := filepath.Glob(filepath.Join(dir, "*.svg"))
 		if err != nil {

@@ -52,21 +52,56 @@ type confChart struct {
 	Marks []confMark `json:"marks"`
 }
 
+// confX is a fixture's x values: exactly one of times, floats and
+// categories.
+type confX struct {
+	Times      []string  `json:"times"`
+	Floats     []float64 `json:"floats"`
+	Categories []string  `json:"categories"`
+}
+
+// values maps x values to Values, or nil when none is set.
+func (cx *confX) values() (Values, error) {
+	switch {
+	case cx.Times != nil:
+		ts := make(Times, len(cx.Times))
+		for i, s := range cx.Times {
+			t, err := time.Parse(time.RFC3339Nano, s)
+			if err != nil {
+				return nil, err
+			}
+			ts[i] = t
+		}
+		return ts, nil
+	case cx.Floats != nil:
+		return Floats(cx.Floats), nil
+	case cx.Categories != nil:
+		return Categories(cx.Categories), nil
+	}
+	return nil, nil
+}
+
+// decodeRaw decodes a fixture's from or to strictly into v.
+func decodeRaw(raw json.RawMessage, v any) error {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	return dec.Decode(v)
+}
+
 type confMark struct {
 	Type  string  `json:"type"`
 	Name  *string `json:"name"`
 	Class string  `json:"class"` // the mark's Class
-	X     struct {
-		Times      []string  `json:"times"`
-		Floats     []float64 `json:"floats"`
-		Categories []string  `json:"categories"`
-	} `json:"x"`
-	Y       []*float64   `json:"y"`
-	Labels  []string     `json:"labels"`
-	Totals  []bool       `json:"totals"`
-	Samples [][]*float64 `json:"samples"`
-	Stats   [][]*float64 `json:"stats"`
-	MinMax  bool         `json:"minMax"`
+	X     confX   `json:"x"`
+	// From and To are a spanx's x values (like x) or a spany's numbers.
+	From    json.RawMessage `json:"from"`
+	To      json.RawMessage `json:"to"`
+	Y       []*float64      `json:"y"`
+	Labels  []string        `json:"labels"`
+	Totals  []bool          `json:"totals"`
+	Samples [][]*float64    `json:"samples"`
+	Stats   [][]*float64    `json:"stats"`
+	MinMax  bool            `json:"minMax"`
 	// A candle's prices, one per x value, null for a missing one.
 	Open  []*float64 `json:"open"`
 	High  []*float64 `json:"high"`
@@ -117,6 +152,64 @@ func (m *confMark) box(mi int, name string, cats Categories) (Box, error) {
 	return b, nil
 }
 
+// annotation maps a fixture's rulex, spanx or spany mark (spec/conformance
+// README): rulex's x and spanx's from and to are x values like a mark's
+// x; spany's from and to are numbers and its labels hold at most one
+// entry, its Label. labels and class are optional.
+func (m *confMark) annotation(mi int) (Mark, error) {
+	if m.Y != nil || m.Name != nil || m.Totals != nil || m.Samples != nil || m.Stats != nil || m.MinMax ||
+		m.Open != nil || m.High != nil || m.Low != nil || m.Close != nil {
+		return nil, fmt.Errorf("mark %d: a %s has only x, from, to, labels and class", mi, m.Type)
+	}
+	x, err := m.X.values()
+	if err != nil {
+		return nil, err
+	}
+	switch m.Type {
+	case "rulex":
+		if x == nil {
+			return nil, fmt.Errorf("mark %d: a rulex needs x", mi)
+		}
+		return RuleX{X: x, Labels: m.Labels, Class: m.Class}, nil
+	case "spanx":
+		if x != nil || m.From == nil || m.To == nil {
+			return nil, fmt.Errorf("mark %d: a spanx has from and to, not x", mi)
+		}
+		var from, to confX
+		if err := decodeRaw(m.From, &from); err != nil {
+			return nil, fmt.Errorf("mark %d: from: %w", mi, err)
+		}
+		if err := decodeRaw(m.To, &to); err != nil {
+			return nil, fmt.Errorf("mark %d: to: %w", mi, err)
+		}
+		fv, err := from.values()
+		if err != nil {
+			return nil, err
+		}
+		tv, err := to.values()
+		if err != nil {
+			return nil, err
+		}
+		return SpanX{From: fv, To: tv, Labels: m.Labels, Class: m.Class}, nil
+	default: // spany
+		if x != nil || m.From == nil || m.To == nil || len(m.Labels) > 1 {
+			return nil, fmt.Errorf("mark %d: a spany has numbers from and to and at most one label, not x", mi)
+		}
+		var from, to float64
+		if err := decodeRaw(m.From, &from); err != nil {
+			return nil, fmt.Errorf("mark %d: from: %w", mi, err)
+		}
+		if err := decodeRaw(m.To, &to); err != nil {
+			return nil, fmt.Errorf("mark %d: to: %w", mi, err)
+		}
+		sy := SpanY{From: from, To: to, Class: m.Class}
+		if len(m.Labels) == 1 {
+			sy.Label = m.Labels[0]
+		}
+		return sy, nil
+	}
+}
+
 // chart maps the fixture's chart to a Chart.
 func (in *confChart) chart() (*Chart, error) {
 	c := &Chart{ID: in.ID, Title: in.Title, Width: in.Width, Height: in.Height, Animate: in.Animate}
@@ -158,23 +251,23 @@ func (in *confChart) chart() (*Chart, error) {
 		if m.Name != nil {
 			name = *m.Name
 		}
-		var x Values
-		switch {
-		case m.X.Times != nil:
-			ts := make(Times, len(m.X.Times))
-			for i, s := range m.X.Times {
-				t, err := parseTime(s)
-				if err != nil {
-					return nil, err
-				}
-				ts[i] = t
+		if (m.From != nil || m.To != nil) && m.Type != "spanx" && m.Type != "spany" {
+			return nil, fmt.Errorf("mark %d: from and to belong to a spanx or spany, not a %s", mi, m.Type)
+		}
+		switch m.Type {
+		case "rulex", "spanx", "spany":
+			a, err := m.annotation(mi)
+			if err != nil {
+				return nil, err
 			}
-			x = ts
-		case m.X.Floats != nil:
-			x = Floats(m.X.Floats)
-		case m.X.Categories != nil:
-			x = Categories(m.X.Categories)
-		default:
+			c.Marks = append(c.Marks, a)
+			continue
+		}
+		x, err := m.X.values()
+		if err != nil {
+			return nil, err
+		}
+		if x == nil {
 			return nil, fmt.Errorf("mark %d has no x values", mi)
 		}
 		if m.Totals != nil && m.Type != "waterfall" {

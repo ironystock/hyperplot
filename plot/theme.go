@@ -283,6 +283,10 @@ func (t Theme) CSS() string {
 	w(".hp .hp-grid{stroke:var(--hp-grid);stroke-opacity:1}")
 	w(".hp .hp-baseline{stroke:var(--hp-axis);stroke-opacity:1}")
 	w(".hp .hp-rule{stroke:var(--hp-text);stroke-opacity:.5}")
+	// Shaded ranges (SpanX, SpanY): a light neutral wash that lets the
+	// pointer through to the plot, so the brush cursor and hover work over
+	// them. Vertical rules (RuleX) are .hp-rule.
+	w(".hp .hp-span{fill:var(--hp-text);fill-opacity:.06;pointer-events:none}")
 	w(".hp .hp-dot,.hp .hp-end,.hp-spark .hp-end{stroke:var(--hp-surface)}")
 	// The active point's indicators: the crosshair (mode x), the band
 	// highlight (mode band) and the brushed range (rect.hp-brush, drawn by
@@ -370,7 +374,8 @@ func (t Theme) CSS() string {
 	// theme rather than the system one. The band highlight gets a
 	// Highlight outline and a stronger wash: at the usual 6% it is about
 	// 1:1 against Canvas, and in band mode it is the only mark of the
-	// active category on the plot.
+	// active category on the plot. Shaded ranges get the same wash, for
+	// the same reason.
 	w("@media (forced-colors:active){",
 		".hp,.hp-spark{color:CanvasText}",
 		".hp .hp-marks,.hp .hp-key,.hp .hp-end,.hp-spark .hp-end{forced-color-adjust:none}",
@@ -380,6 +385,7 @@ func (t Theme) CSS() string {
 		".hp .hp-band-hl{fill:Highlight;fill-opacity:.25;stroke:Highlight;stroke-width:2px}",
 		".hp .hp-up{fill:Canvas}.hp .hp-outlier{fill:Canvas}",
 		".hp .hp-brush{fill:Highlight;fill-opacity:.25;stroke:Highlight}",
+		".hp .hp-span{fill:Highlight;fill-opacity:.25}",
 		".hp-tip{border:1px solid CanvasText;forced-color-adjust:none;background:Canvas;color:CanvasText}",
 		".hp-tip-t,.hp-tip-v,.hp-tip-n{color:CanvasText}}")
 	return b.String()

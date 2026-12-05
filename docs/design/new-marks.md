@@ -85,7 +85,7 @@ the wave that adds it (in the wave's second PR, §10).
 | 15 | Slope | `Line.EndLabels` on `Line`s over two or more categories | `x` | W11 | `slope-band` |
 | 16 | Diverging bars | `Diverging` (one mark per level); signed `Bar` (docs only) | `band`; `el` horizontal | W11 | `diverging-band` |
 | 17 | Log scale | `Axis.Log`, `scale.Log` | unchanged | W12 | `log-y`, `log-x` |
-| 18 | Vertical rules, shaded ranges | `RuleX`, `SpanX`, `SpanY` | unchanged (not hover targets) | W13 | `annotations-time` |
+| 18 | Vertical rules, shaded ranges | `RuleX`, `SpanX`, `SpanY` | unchanged (not hover targets) | W13 | `annotations-time`, `annotations-linear` |
 | 19 | Histogram, bars on time or numeric x | `Bins`, `BinEdges`, `BinCounts` | `x` | W14 | `bins-linear`, `bins-time` |
 | 20 | Small multiples | `Align`, `Share`, `Axis.Categories` | each panel's own | W15 | `multiples` |
 | – | Scatterplot | `Dot` over `Floats` (exists) | `xy` | unchanged | `scatter-xy` (required of Python and Node from W1) |
@@ -1630,7 +1630,9 @@ type SpanY struct {
   "Marked: Deploy v2.1 at 2:10 PM; 2 more marks. Shaded: Maintenance from
   2:30 PM to 2:45 PM." (in-domain only, the first 5 of each kind).
 * **Extents**: RuleX and SpanX join the automatic x extent and SpanY the y
-  extent, as RuleY does today (§11 asks whether all four should stop).
+  extent, as RuleY does today (decided on 2026-12-04, §11 item 11: all
+  four join; an explicit domain is kept exactly and clips what is outside
+  it).
 * **Live**: `hp-xa` elements slide in v1 and new clients alike (spec
   §6.8.3 reserved the class for this). **Gestures**: none;
   `.hp-span{pointer-events:none}` keeps the brush cursor.
@@ -1644,6 +1646,42 @@ type SpanY struct {
   (`should`). Client: `anchored` includes them; slide decision `slide`.
 * **Python and Node**: the annotation layer. S each.
 * **Effort**: Go S–M.
+
+**W13 status: done** (2026-12-04), ahead of the waves before it, at the
+request of Puckdelta (a downstream app under a strict CSP: a game chart
+with period rules and power-play spans). The maintainer's decisions of
+that day settle what this section left open or override it:
+
+* **Extents** (§11 item 11): annotations join the automatic domains, as
+  above. An explicit `X.Domain`, `X.TimeDomain` or `Y.Domain` is kept
+  exactly; an annotation outside it is still written (x clamped only at
+  ±1e6 px) and clipped by `#{id}-clip`, has no label, and the
+  description leaves it out.
+* **`Class`** on `RuleX`, `SpanX` and `SpanY`, with v0.4.0's rules and
+  errors, per mark rather than per range, after the `hp-*` classes on
+  each rule's `line` and span's `path`, never on a label, and not part
+  of the annotation key. Spec §3.3's author-class paragraph and
+  Appendix C's row cover annotation elements. DESIGN.md ("CSS")
+  documents an order-independent recipe at (0,3,0), wrapped in
+  `@media (forced-colors: none)` so the theme's forced colours still
+  apply.
+* **Short spans**: a span is drawn from x(From), `max(x(To) − x(From),
+  1)` px wide, so it never vanishes; equal ends give 1 px; on a band
+  axis it covers From's band start to To's band end. A reversed,
+  missing or non-finite range is not drawn and is not an error.
+* **Labels**: a `RuleX` label at the top of the plot and a `SpanX` label
+  just inside its span's left edge, greedy in mark order. A rule's label
+  flips left on collision and is dropped if that fails; a span's label
+  never flips: it is drawn inside its range where it fits, and dropped
+  otherwise. A `SpanY` label at its right end, as a `RuleY`'s.
+* **Fixtures**: `annotations-time` as above, and `annotations-linear`
+  (Puckdelta's chart: Floats x with an explicit domain [0, 65], period
+  rules at 20, 40 and 60, two classed `SpanX` marks with overlapping
+  ranges and a short one, a span to the domain's end, and a rule at 70
+  outside the domain). Both are required of Python and Node.
+* **Horizontal**: `Chart.Horizontal` does not exist yet, so the
+  horizontal bullet above is left for W6. `RuleY` is unchanged (in
+  `g.hp-rules`, without ids).
 
 ### 5.9 Bins: histograms and bars on time or numeric x (W14)
 
@@ -2899,7 +2937,7 @@ both validators, the conformance README and the documents of §4.9 item 8.
 | **W10** heatmap + `cols` | `Heatmap`, ramp tokens, `TestRampTokens`, matrix table, grid keys | §3.5 `cols`, §3.8 matrix, §4.1 matrix rows, §6.5 grid keys, §6.8.2 `fill` | `heatmap-el` | 2 | 0.4 | 0.8 | 1 | 1 | 5.2 |
 | **W11** dumbbell, slope, diverging | `Dumbbell`, `Line.EndLabels`, `Diverging` | §3.5 mode rule (dumbbells, diverging, lines on band), §4.1 `-d-` | `dumbbell-band`, `slope-band`, `diverging-band` | 2.4 | | 0.4 | 2.4 | 2.4 | 7.6 |
 | **W12** log scale | `scale.Log`, `Axis.Log`, `log` kinds | §2.2 y kinds, §3.2, §4.2 grammar | `log-y`, `log-x` | 1.5 | | 0.4 | 1 | 1 | 3.9 |
-| **W13** annotations | `RuleX`, `SpanX`, `SpanY`, `g.hp-annot` | §3.3 order and transforms, §4.1 `-a-` | `annotations-time` | 0.7 | | 0.8 | 0.4 | 0.4 | 2.3 |
+| **W13** annotations | **done** (2026-12-04, ahead of order, with `Class`; §5.8): `RuleX`, `SpanX`, `SpanY`, `g.hp-annot` | §3.3 order, transforms and author classes, §4.1 `-a-`, Appendix C | `annotations-time`, `annotations-linear` | 0.7 | | 0.8 | 0.4 | 0.4 | 2.3 |
 | **W14** bins | `Bins`, `BinEdges`, `BinCounts`; bar ids by row key; the bar rounding skips non-Categories x without an error (`TestBarOnNonCategoryX`), so this wave gives bins their own rounding and writer, or a validation error | §4.1 bars, §4.2 bars on time and linear, §5.2, §5.3 | `bins-linear`, `bins-time` | 1 | | 0.4 | 0.7 | 0.7 | 2.8 |
 | **W15** small multiples | `Align`, `Share`, `Axis.Categories`, `Chart.MinMargins`; the recipe | none | `multiples` (`panels` input, `same` assertion) | 1 | | 0.4 | 0.4 | 0.4 | 2.2 |
 | **total** | | | | **23.5** | **3.2** | **8.4** | **18.2** | **18.2** | **71.5** |
@@ -2971,6 +3009,12 @@ the Go table's x heading over boxes stays "X", as over bars; and
 `box-band`'s outlier counts stay `should`, as W2's checks of the
 server's choices did.
 
+**Decided on 2026-12-04** (W13, built ahead of order at Puckdelta's
+request): item 11 below, annotations join the automatic domains, with an
+explicit domain kept exactly; `Class` on `RuleX`, `SpanX` and `SpanY`
+with v0.4.0's rules, per mark; a span at least 1 px wide; no
+`Chart.Horizontal` until W6 (§5.8, "W13 status").
+
 1. **Confirmed with the 2026-11-30 revision**: the widened scope and the
    order. **Scope and priority.** The relayed request did not list log scale,
    annotations, bins, horizontal bars or small multiples; the brief
@@ -3013,7 +3057,9 @@ server's choices did.
 10. **Even bin edges only.** Uneven bins would be hovered by the nearest
     centre (a wrong reading, also in v1 clients), so `Bins` rejects them,
     and calendar months go in `Bar` over `Categories`. Agree?
-11. **Annotations and automatic extents.** RuleX, SpanX and SpanY join the
+11. **Decided: they join, as RuleY does** (2026-12-04; an explicit domain
+    is kept exactly and clips annotations outside it). **Annotations and
+    automatic extents.** RuleX, SpanX and SpanY join the
     automatic domains, as RuleY does, so a far-off marker can squash the
     data. Keep one rule for all four, or stop all four from extending?
 12. **Diverging slot order.** Levels take slots in level order with the

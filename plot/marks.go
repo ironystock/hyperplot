@@ -1,7 +1,8 @@
 package plot
 
 // Mark is one layer of a chart: a [Line], [Area], [Bar], [Dot], [Waterfall],
-// [Box], [Candle] or [RuleY].
+// [Box] or [Candle], or an annotation: [RuleY], [RuleX], [SpanX] or
+// [SpanY].
 // Marks share the chart's scales, so several marks can be combined in a
 // single plot. Pointers to marks (*Line and so on) are accepted too.
 //
@@ -133,8 +134,8 @@ type Dot struct {
 // links join each drawn step to the next one at the running total.
 //
 // A Waterfall is the chart's only data mark: it shares a chart only with
-// annotations ([RuleY]), and a chart holds at most one. Chart.Stack and
-// the grouping that Chart.BarWidth caps do not apply and are ignored;
+// annotations ([RuleY], [RuleX], [SpanX], [SpanY]), and a chart holds at
+// most one. Chart.Stack and the grouping that Chart.BarWidth caps do not apply and are ignored;
 // BarWidth still caps the thickness of the bars.
 //
 // Each step reads as parts in tooltips, native titles and the data table:
@@ -171,8 +172,9 @@ type Waterfall struct {
 // Several Box marks over the same categories are drawn side by side, at
 // most Chart.BarWidth wide each, like grouped bars; Chart.Stack does not
 // apply and is ignored. A Box shares a chart only with other Box marks
-// and annotations ([RuleY]). The y axis covers the whiskers and outliers;
-// it does not include zero unless Y.Zero asks for it.
+// and annotations ([RuleY], [RuleX], [SpanX], [SpanY]). The y axis covers
+// the whiskers and outliers; it does not include zero unless Y.Zero asks
+// for it.
 //
 // Each box reads as parts in tooltips, native titles and the data table:
 // "Low 2; Q1 4; Median 5; Q3 7; High 9; Outliers 2 (21, 40); n 40" from
@@ -241,8 +243,8 @@ type BoxStats struct{ Low, Q1, Median, Q3, High float64 }
 // filled "Down" key in the series color, beside the keys of any lines.
 //
 // A chart holds at most one Candle; lines (a moving average, say) and
-// annotations ([RuleY]) may join it. Chart.Stack does not apply and is
-// ignored.
+// annotations ([RuleY], [RuleX], [SpanX], [SpanY]) may join it.
+// Chart.Stack does not apply and is ignored.
 //
 // Each candle reads as parts in tooltips, native titles and the data
 // table: "Open 10.2; High 12; Low 9.8; Close 11.5; Change +1.3" (the
@@ -279,6 +281,72 @@ type RuleY struct {
 	Label string
 }
 
+// RuleX draws a vertical line across the plot at each x value, such as
+// deploys, incidents or the end of a period. Like [RuleY] it is an
+// annotation, not a series: no color slot, no legend entry, no tooltip
+// and no table column. Rules are anchored to their x values, so they move
+// with a sliding window.
+//
+// The values join an automatic x domain, as RuleY's join the y domain; a
+// fixed X.Domain or X.TimeDomain is kept as given, and a rule outside it
+// is cut off by the plot's edge, without its label. On Categories a rule
+// is drawn at the center of its category's band; a category the chart's
+// data marks do not have is not drawn, and neither is a missing value. A
+// chart whose data marks have no x values draws no x annotations.
+type RuleX struct {
+	// X holds the x values: Times, Floats or Categories, the same kind
+	// as the chart's data marks.
+	X Values
+	// Labels optionally names each rule, one entry per value ("" for
+	// none). Labels are drawn at the top of the plot, to the right of
+	// their rules, or to the left where that does not fit, in mark order;
+	// a label that fits neither way is not drawn. The description names
+	// every rule inside the domain.
+	Labels []string
+	// Class adds CSS classes to each rule's line, for a page's own
+	// stylesheet, under [Line]'s naming rules; labels do not get them.
+	// Class does not change any id.
+	Class string
+}
+
+// SpanX shades the x ranges From[i] to To[i] across the plot's height,
+// such as a maintenance window or a power play. Like [RuleX] it is an
+// annotation, anchored to its x values, and its ranges join an automatic
+// x domain. Overlapping ranges are each drawn, so their shading adds up.
+//
+// A range is drawn at least 1 px wide, so a short one never vanishes. On
+// Categories it covers whole bands, from the start of From's band to the
+// end of To's. A range whose To is before its From, or with a missing
+// end (NaN, ±Inf, beyond ±1e300, or a category the chart does not have),
+// is not drawn; data never makes Render fail.
+type SpanX struct {
+	// From and To hold the start and end of each range: Times, Floats or
+	// Categories, the same kind as each other and as the chart's data
+	// marks, and the same length.
+	From, To Values
+	// Labels optionally names each range, one entry per range ("" for
+	// none). A label is drawn at the top of the plot inside its range,
+	// from the range's left edge, when it fits there without overlapping
+	// another annotation's label; otherwise it is not drawn.
+	Labels []string
+	// Class adds CSS classes to each range's shading; see [RuleX].
+	// Several team colors take several SpanX marks.
+	Class string
+}
+
+// SpanY shades the y range From to To across the plot's width, such as a
+// target zone. It is an annotation like [RuleY], and its range joins an
+// automatic y domain. It is drawn at least 1 px high. A range whose To is
+// below its From, or with a missing end, is not drawn.
+type SpanY struct {
+	// From and To are the range's lower and upper y values.
+	From, To float64
+	// Label is drawn above the right end of the range, as RuleY's is.
+	Label string
+	// Class adds CSS classes to the shading; see [RuleX].
+	Class string
+}
+
 // Every Mark type needs an entry in markTypes (build.go) as well as an
 // isMark method, and a case in TestMarkInfo: without the entry, Render
 // fails with "unknown mark type".
@@ -291,6 +359,9 @@ func (Waterfall) isMark() {}
 func (Box) isMark()       {}
 func (Candle) isMark()    {}
 func (RuleY) isMark()     {}
+func (RuleX) isMark()     {}
+func (SpanX) isMark()     {}
+func (SpanY) isMark()     {}
 
 // series is the renderer's uniform view of a data-carrying mark. Slices
 // alias the caller's data and are never written to, except a Box's y,

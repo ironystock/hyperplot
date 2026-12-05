@@ -67,6 +67,14 @@ func TestRenderErrors(t *testing.T) {
 			`hyperplot: mark 1 (Line "Toronto"): Class name "hp-s3" is reserved (hp and hp-* are hyperplot's)`,
 		},
 		{"class HP-x", Chart{Marks: []Mark{Waterfall{Class: "HP-x"}}}, `mark 0 (Waterfall): Class name "HP-x" is reserved`},
+		{
+			"rule x kind",
+			Chart{Marks: []Mark{Bar{X: cats, Y: []float64{1, 2}}, RuleY{Y: 1}, Line{X: cats, Y: []float64{1, 2}}, RuleX{X: Times{time.Unix(0, 0)}}}},
+			"hyperplot: mark 3 (RuleX): X holds Times, but the chart's x values are Categories",
+		},
+		{"span labels", Chart{Marks: []Mark{Line{}, RuleY{}, RuleY{}, RuleY{}, SpanX{From: Floats{1, 2, 3}, To: Floats{2, 3, 4}, Labels: []string{"a", "b"}}}}, "hyperplot: mark 4 (SpanX): Labels has 2 values but From has 3"},
+		{"span to", Chart{Marks: []Mark{Line{}, RuleY{}, RuleY{}, RuleY{}, SpanX{From: Floats{1, 2, 3}, To: Floats{2, 3}}}}, "hyperplot: mark 4 (SpanX): To has 2 values but From has 3"},
+		{"span class", Chart{Marks: []Mark{SpanY{From: 1, To: 2, Class: "hp-band"}}}, `hyperplot: mark 0 (SpanY): Class name "hp-band" is reserved`},
 		{"class hp", Chart{Marks: []Mark{&Candle{Name: "c", Class: "hp"}}}, `mark 0 (Candle "c"): Class name "hp" is reserved`},
 		{
 			"class too long",
@@ -800,6 +808,15 @@ func TestMarkInfo(t *testing.T) {
 		{RuleY{Y: 2, Label: "r"}, true, "RuleY", ""},
 		{&RuleY{Y: 2, Label: "r"}, true, "RuleY", ""},
 		{(*RuleY)(nil), false, "", ""},
+		{RuleX{X: x}, true, "RuleX", ""},
+		{&RuleX{X: x}, true, "RuleX", ""},
+		{(*RuleX)(nil), false, "", ""},
+		{SpanX{From: x, To: x}, true, "SpanX", ""},
+		{&SpanX{From: x, To: x}, true, "SpanX", ""},
+		{(*SpanX)(nil), false, "", ""},
+		{SpanY{From: 1, To: 2}, true, "SpanY", ""},
+		{&SpanY{From: 1, To: 2}, true, "SpanY", ""},
+		{(*SpanY)(nil), false, "", ""},
 		{nil, false, "", ""},
 		{embeddedLine{Line{Name: "e"}}, false, "", ""},
 	}
@@ -811,7 +828,11 @@ func TestMarkInfo(t *testing.T) {
 		if tt.kind == "RuleY" && (v.s != nil || v.rule != (RuleY{Y: 2, Label: "r"})) {
 			t.Errorf("%d: rule view %+v", i, v)
 		}
-		if tt.ok && tt.kind != "RuleY" && v.s.kind.String() != tt.kind {
+		ann := tt.kind == "RuleX" || tt.kind == "SpanX" || tt.kind == "SpanY"
+		if ann && (v.s != nil || v.ann == nil) {
+			t.Errorf("%d: annotation view %+v", i, v)
+		}
+		if tt.ok && tt.kind != "RuleY" && !ann && v.s.kind.String() != tt.kind {
 			t.Errorf("%d: series kind %v, want %s", i, v.s.kind, tt.kind)
 		}
 	}
@@ -830,6 +851,12 @@ func TestMarkInfo(t *testing.T) {
 		&Candle{Class: " c"},
 	} {
 		if v, _ := markInfo(m); v.s == nil || v.s.css != " c" {
+			t.Errorf("markInfo(%#v) does not carry the mark's Class", m)
+		}
+	}
+	// So does every annotation but RuleY, which has none.
+	for _, m := range []Mark{RuleX{Class: " c"}, SpanX{Class: " c"}, &SpanY{Class: " c"}} {
+		if v, _ := markInfo(m); v.ann == nil || v.ann.css != " c" {
 			t.Errorf("markInfo(%#v) does not carry the mark's Class", m)
 		}
 	}

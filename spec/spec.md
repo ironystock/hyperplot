@@ -175,6 +175,7 @@ stable (§4.4):
   <g class="hp-legend" aria-hidden="true">…</g>                    when shown
   <text class="hp-axis-label hp-ylabel">…</text>                   when labelled
   <g class="hp-grid" aria-hidden="true">…</g>
+  <g class="hp-annot" clip-path="url(#{id}-clip)" aria-hidden="true">…</g>   annotations
   <rect class="hp-band-hl" visibility="hidden" …/>                 mode band
   <g class="hp-marks" clip-path="url(#{id}-clip)">
     <g id="{id}-s-{key}" class="hp-series hp-s{N}" data-hp-series="{name}">…marks…</g>
@@ -197,6 +198,7 @@ What the client relies on, and so what a server MUST emit:
 | `g.hp-hover` | exactly one, holding exactly one `metadata.hp-tips` (§3.5) |
 | `line.hp-crosshair` in `g.hp-hover` | in mode `x`: exactly one, `visibility="hidden"` |
 | `rect.hp-band-hl` | in mode `band`: exactly one, `visibility="hidden"`, before `g.hp-marks` so it paints under the bars |
+| `g.hp-annot` | when present: a child of the root, before `g.hp-marks`, carrying the plot's clip path, `clip-path="url(#{id}-clip)"` (annotations, below) |
 | `g.hp-series` | one per data mark, at most 8 per chart, inside `g.hp-marks`, with class `hp-s{N}` and `data-hp-series` holding the series' full display name |
 
 N, the series' **slot**, is an integer from 1 to 8, unique in the chart; the
@@ -212,17 +214,43 @@ second `hp-s{N}` would give the group two slots). A server that writes
 author classes on a series group SHOULD write the same classes, after the
 `hp-*` ones, on every other element it marks with that series' `hp-s{N}`:
 its legend keys and its end dot. A server SHOULD limit them to ASCII
-letters, digits, `-` and `_`, starting with a letter.
+letters, digits, `-` and `_`, starting with a letter. Annotation elements
+(below: `line.hp-rule-x` and `path.hp-span`) MAY carry author classes
+too, after their `hp-*` classes and under the same rules, so that a page
+can style a rule or a range from its own stylesheet. A server SHOULD NOT
+write them on an annotation's label, which keeps the muted label colour,
+as series labels do.
+
+**Annotations.** Vertical rules (at an x value) and shaded ranges (an x
+range, or a y range across the plot) are annotations, not data: they take
+no slot and have no legend entry, no metadata row and no table row. A
+server SHOULD draw them in one `g.hp-annot` after `g.hp-grid`, so that
+they paint under the data: a rule as `line.hp-rule.hp-rule-x`, a range as
+`path.hp-span` (a path, not a `rect`, so that a slide's `scaleX` and a
+`d` transition apply to it), and each one placed at an x value or over an
+x range with class `hp-xa` too, so that it slides with the data (§6.8.3).
+`g.hp-annot` MUST be a child of the root, come before `g.hp-marks` and
+carry the plot's clip path: an x-anchored annotation is drawn at its data
+position even when that is outside the plot (a server MAY clamp
+coordinates far outside the viewBox, the reference at ±10⁶ units), and
+only the clip keeps it, and the part of it sliding in or out, inside the
+plot. Their labels go in `g.hp-labels` as `text.hp-label.hp-rule-label`,
+with `hp-xa` for those placed at an x value. A server SHOULD leave out the
+label of an annotation outside the plot, and MAY name the annotations
+inside it in the description. Their ids are in §4.1.
 
 **Positions are in root viewBox units.** The client moves elements with the
 CSS `transform` property during a slide (§6.8.3) and maps the pointer to
 viewBox units, and an inline CSS transform replaces an SVG `transform`
-attribute. So the root, `g.hp-marks`, `g.hp-labels`, `g.hp-axis-x` and
-`g.hp-hover` and everything inside them, `rect.hp-band-hl`, and any element
-of class `hp-xa` (§6.8.3) MUST NOT carry a `transform` attribute, and those
-groups MUST NOT contain `svg`, `symbol` or `use` elements (no nested
-viewports or offsets). Position these elements with `x`, `y`, `cx`, `cy`,
-`x1`…`y2`, `width`, `height` and `d`. A server that rotates crowded x tick
+attribute. So the root, `g.hp-annot`, `g.hp-marks`, `g.hp-labels`,
+`g.hp-axis-x` and `g.hp-hover` and everything inside them,
+`rect.hp-band-hl`, and any element of class `hp-xa` (§6.8.3) MUST NOT carry
+a `transform` attribute, and those groups MUST NOT contain `svg`, `symbol`
+or `use` elements (no nested viewports or offsets). An element of class
+`hp-xa` MUST NOT have an ancestor that carries `transform` either: the
+client moves it by its own position, which must be in root units.
+Position these elements with `x`, `y`, `cx`, `cy`, `x1`…`y2`, `width`,
+`height` and `d`. A server that rotates crowded x tick
 labels cannot do it with `transform` in spec 1; it SHOULD thin the ticks
 instead. Elsewhere (the legend, the y axis) `transform` is allowed.
 
@@ -233,8 +261,10 @@ SHOULD use when it draws these things: `path.hp-line`, `path.hp-area`,
 connectors as `path.hp-link`; a box as `path.hp-box`, its median as
 `path.hp-median` and its outliers as `circle.hp-outlier`; a candle as
 `path.hp-candle` with `hp-up` or `hp-down`, and with `hp-ohlc` when it is
-drawn as an OHLC bar; `g.hp-labels` for
-direct labels (`text.hp-direct`), dot labels (`text.hp-dot-label`) and end
+drawn as an OHLC bar; annotations as above, in `g.hp-annot`
+(`line.hp-rule.hp-rule-x`, `path.hp-span`, with `hp-xa` on those placed
+on x); `g.hp-labels` for direct labels (`text.hp-direct`), dot labels
+(`text.hp-dot-label`), annotation labels (`text.hp-rule-label`) and end
 dots (`circle.hp-end`); `text.hp-tick` in `g.hp-axis-x` for x tick labels
 (directly or in a plain `g`); the plot's clip path on `g.hp-marks`, not on a
 `g.hp-series` (a slide may move a series group, and its own clip with it);
@@ -265,6 +295,20 @@ an author rule needs more, or must come later: for example
 `:is(.hp, .hp-spark, .hp-tip) .team-tor { color: #00205b }`, with its own
 dark-mode value. Without the page's stylesheet (a standalone file), the
 slot colour applies.
+
+Author classes on annotations (§3.3) work the same way, with two
+differences. The reference stylesheet paints annotations itself, not
+through `currentColor`, so an author rule for one sets `fill` (a range) or
+`stroke` (a rule). And its selectors for them, `.hp .hp-span` and
+`.hp .hp-rule`, have the specificity of two classes, so an author selector
+of three wins in any order: for example
+`.hp .hp-span.pp-edm { fill: var(--pp-edm); fill-opacity: .15 }` and
+`.hp .hp-rule-x.period { stroke: var(--period) }`. In forced colours the
+reference stylesheet paints ranges in `Highlight` and rules in
+`CanvasText`, with selectors of the same two classes, and does not exempt
+`g.hp-annot` from forcing (as it does `g.hp-marks`); a three-class author
+selector outranks those too, so a page that wants the system colours there
+writes its annotation rules inside `@media (forced-colors: none)`.
 
 ### 3.5 Hover metadata
 
@@ -434,11 +478,14 @@ Level 2:
 - MUST give every box median an id, `{id}-m-{seriesKey}-{xKey}`;
 - MUST give every connector (a waterfall's link from one step to the
   next) an id, `{id}-l-{xKey}`;
+- MUST give every vertical rule and shaded range (§3.3) an id,
+  `{id}-a-{annKey}`, and its label, when drawn, `{id}-a-{annKey}-l`;
 - MUST give a table `id="{id}-table"` and every body row an id,
   `{id}-r-{rowKey}`, stable for as long as the row's x value is in the
   table (and a page MUST NOT show the same chart's table twice);
-- MUST NOT reuse an id for a different series, bar, median, connector or
-  row, and MUST keep every id unique, even when two series share a name.
+- MUST NOT reuse an id for a different series, bar, median, connector,
+  annotation or row, and MUST keep every id unique, even when two series
+  share a name (or two annotations are the same).
 
 Stable row ids keep a screen reader's reading position on the same data row
 while rows come and go, and let the morph move rows instead of rewriting
@@ -460,6 +507,7 @@ hash is free.
 | candle `{xKey}` on a time or linear axis | the candle's x values, in data order | the **key** (§1.1) of the x value, so a candle and its table row share `{xKey}` |
 | median `{xKey}` | as bars | as bars |
 | connector `{xKey}` | as bars, so a connector shares the `{xKey}` of the step at its left end | the category of the connector's left end |
+| annotation `{annKey}` | the vertical rules and shaded ranges, in mark order and, within a mark, in value order | `"{type}:{from}[/{to}]:{label}"`: `type` is `rulex`, `spanx` or `spany`; `from` and `to` are the **keys** (§1.1) of the x values, or for `spany` the two y values in the **number** form, `/{to}` only for a range; `label` is the label, or empty |
 | table row `{rowKey}`, modes x and band | the table's rows, in row order | the row's **key** (§1.1); in mode band this gives the same keys as the categories, so a band row and its bars share `{xKey}` |
 | table row `{rowKey}`, charts of only dots | per series, that series' rows in row order; the id is `{seriesKey}-{key}` | the row's key |
 
@@ -1068,11 +1116,12 @@ not a plain translation.
 the children of every `g.hp-series`, the `text.hp-dot-label` elements of
 `g.hp-labels` and the `text.hp-tick` elements of `g.hp-axis-x` (at any depth:
 a server may group each tick's line and label in a plain `g`), and any element
-of class `hp-xa` (reserved for x-anchored marks a server adds, such as a
-vertical event marker). End dots (`circle.hp-end`), direct series labels
-(`text.hp-direct`) and an empty-chart message (`text.hp-empty`) are not
-anchored: they sit at the newest point and move to their new place at once
-while the line's head slides in under them.
+of class `hp-xa` (reserved for x-anchored marks a server adds, such as the
+vertical rules and x ranges of `g.hp-annot` and their labels, §3.3). End
+dots (`circle.hp-end`), direct series labels (`text.hp-direct`) and an
+empty-chart message (`text.hp-empty`) are not anchored: they sit at the
+newest point and move to their new place at once while the line's head
+slides in under them.
 
 **Effect.** Right after the morph and before the browser renders, the
 client:
@@ -1568,7 +1617,7 @@ read by the client (§3.3, §6.8.3).
 | `hp` † | `svg` | every chart |
 | `hp-anim` † | `svg` | animated updates (§6.8) |
 | `hp-s1` … `hp-s8` † | series groups, keys, end dots | the series colour |
-| *(author classes)* | series groups, legend keys, end dots, tooltip keys | a page's own series styles (§3.3); never `hp` or `hp-*` |
+| *(author classes)* | series groups, legend keys, end dots, tooltip keys; vertical rules and shaded ranges (`line.hp-rule-x`, `path.hp-span`) | a page's own series and annotation styles (§3.3, §3.4); never `hp` or `hp-*` |
 | `hp-legend`, `hp-legend-item`, `hp-legend-label`, `hp-key` | `g`, `g`, `text`, `rect` | the legend and its colour keys |
 | `hp-grid` | `g` of `line` | gridlines |
 | `hp-axis`, `hp-axis-x` †, `hp-axis-y` | `g` | axes |
@@ -1583,7 +1632,10 @@ read by the client (§3.3, §6.8.3).
 | `hp-box`, `hp-median`, `hp-outlier` | `path`, `path`, `circle` | a box plot: the box with its whiskers and caps, the median line, an outlier |
 | `hp-candle` | `path` (with `hp-up` or `hp-down`) | a candlestick: its wick and body in one path |
 | `hp-ohlc` | `path` (with `hp-candle`) | a candle too narrow to read hollow from filled, drawn as an OHLC bar: the wick, an open tick left and a close tick right |
-| `hp-rules`, `hp-rule`, `hp-rule-label` | `g`, `line`, `text` | reference lines |
+| `hp-rules`, `hp-rule`, `hp-rule-label` | `g`, `line`, `text` | reference lines; `hp-rule` and `hp-rule-label` also on vertical rules and the labels of annotations |
+| `hp-annot` | `g` | annotations: vertical rules and shaded ranges, clipped, under the marks (§3.3) |
+| `hp-rule-x` | `line` (with `hp-rule` and `hp-xa`) | a vertical rule at an x value |
+| `hp-span` | `path` (with `hp-xa` for an x range) | a shaded range: an x range, or a y range across the plot |
 | `hp-labels` † | `g` | text over the plot |
 | `hp-label`, `hp-direct` †, `hp-dot-label` † | `text` | labels: every label, a series label at its end, a dot's label |
 | `hp-end` † | `circle` | the newest point of a line |
@@ -1591,7 +1643,7 @@ read by the client (§3.3, §6.8.3).
 | `hp-band-hl` † | `rect` | the band highlight |
 | `hp-hover`, `hp-crosshair` †, `hp-tips` † | `g`, `line`, `metadata` | hover machinery |
 | `hp-focus`, `hp-brush` | `circle`, `rect` | written by the client only |
-| `hp-xa` † | any | an extra x-anchored element (§6.8.3) |
+| `hp-xa` † | any | an extra x-anchored element (§6.8.3): a vertical rule, an x range, their labels |
 | `hp-title`, `hp-bg` | `text`, `rect` | a visible title; a standalone file's background |
 | `hp-tip`, `hp-tip-t`, `hp-tip-row`, `hp-tip-v`, `hp-tip-n` | `div`, `div`, `div`, `b`, `span` | the tooltip (written by the client) |
 | `hp-live` | `div` | the status region (written by the client) |

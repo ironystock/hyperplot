@@ -11,7 +11,7 @@ import { load, Matrix } from './fakedom.mjs'
 
 globalThis.__HYPERPLOT_TEST__ = true
 await import('./hx-plot.js')
-const { parseTips, frameOf } = globalThis.__hyperplotTest
+const { parseTips, frameOf, slideOf } = globalThis.__hyperplotTest
 
 const FIXTURES = new URL('../spec/conformance/', import.meta.url)
 const read = (path) => readFileSync(new URL(path, FIXTURES), 'utf8')
@@ -19,14 +19,29 @@ const json = (path) => JSON.parse(read(path))
 const plain = (v) => JSON.parse(JSON.stringify(v))
 const near = (got, want, tol, what) => assert.ok(Math.abs(got - want) <= tol, `${what}: ${got} != ${want}`)
 
-const CHARTS = ['line-time', 'bars-band', 'scatter-xy', 'escaping', 'empty', 'waterfall-band', 'box-band', 'candle-time', 'series-class']
+const CHARTS = [
+  'line-time',
+  'bars-band',
+  'scatter-xy',
+  'escaping',
+  'empty',
+  'waterfall-band',
+  'box-band',
+  'candle-time',
+  'series-class',
+  'annotations-linear',
+]
 
-// page loads the client and a fixture's chart, inside an element with
-// hx-plot:brush that is also the swap target.
-function page(file) {
+// SLIDES are the fixtures drawn as frames of a sliding window: their client
+// sections hold slide decisions and the anchored elements of a slide.
+const SLIDES = ['slide', 'annotations-time']
+
+// page loads the client and a fixture's chart (or the chart xml), inside an
+// element with hx-plot:brush that is also the swap target.
+function page(file, xml = read(file)) {
   const env = load({ companions: ['brush'] })
   const wrap = env.el('div', { 'hx-plot:brush': '' }, env.doc.body)
-  const svg = env.parse(read(file), wrap)
+  const svg = env.parse(xml, wrap)
   svg.ctm = new Matrix()
   return { env, svg, wrap }
 }
@@ -65,7 +80,7 @@ const midY = (svg) => {
 for (const name of CHARTS) {
   const checks = json(`${name}/checks.json`)
   const c = checks.client
-  const file = `${name}/chart.svg`
+  const file = `${name}/${checks.reference?.chart ?? 'chart.svg'}`
 
   test(`${name}: geometry and payload`, () => {
     const { svg } = page(file)
@@ -172,46 +187,196 @@ for (const name of CHARTS) {
   }
 }
 
-const slide = json('slide/checks.json').client
-const frameFile = (name) => json('slide/checks.json').reference?.[name] ?? `${name}.svg`
+const nums = (s) => s.match(/-?[\d.]+(?:e[-+]?\d+)?/g).map(Number)
 
-test('slide: the anchored elements of frame-b start where frame-a drew their data', () => {
-  const { env, svg, wrap } = page('slide/' + frameFile('frame-a'))
-  morph(env, wrap, svg, read('slide/' + frameFile(slide.anchored.frame)))
-  const anims = env.doc.animations
-  assert.equal(anims.length, slide.anchored.count)
-  const anchored = new Set(slide.anchored.selectors.flatMap((s) => svg.querySelectorAll(s)))
-  assert.deepEqual(new Set(anims.map((a) => a.el)), anchored)
-  for (const s of slide.anchored.notAnchored) {
-    for (const el of svg.querySelectorAll(s)) assert.ok(!el.animations.length, s)
-  }
-  const nums = (s) => s.match(/-?[\d.]+(?:e-?\d+)?/g).map(Number)
-  for (const e of slide.anchored.effects) {
-    const el = svg.querySelectorAll(e.sel).find((x) => e.text == null || x.textContent === e.text)
-    const [a] = el.animations
-    assert.equal(/scaleX/.test(a.keyframes[0].transform), e.effect === 'affine', e.sel)
-    nums(a.keyframes[0].transform).forEach((v, i) => near(v, nums(e.transform)[i], 1e-4, e.sel))
-    assert.equal(a.keyframes[1].transform, 'none')
-  }
-  for (const p of slide.anchored.positions) {
-    const el = svg.querySelectorAll(p.sel).find((x) => x.textContent === p.text)
-    assert.equal(+el.getAttribute(p.attr), p.to)
-    near(p.to + nums(el.animations[0].keyframes[0].transform)[0], p.from, slide.anchored.positionTolerance, p.text)
-  }
-})
+// rootAttrs reads the attributes of an SVG document's root element.
+function rootAttrs(xml) {
+  const tag = /^<svg\b([^>]*)>/.exec(xml)[1]
+  return Object.fromEntries([...tag.matchAll(/([\w:-]+)="([^"]*)"/g)].map((m) => [m[1], m[2]]))
+}
 
-test('slide: a pointer brush keeps its press as a data value across a swap', () => {
-  const b = slide.brushAcrossSwap
-  const { env, svg, wrap } = page('slide/' + frameFile(b.before))
-  let anchor
-  env.drag(svg, b.from, b.to, midY(svg), {
-    between: () => {
-      morph(env, wrap, svg, read('slide/' + frameFile(b.after)))
-      anchor = +svg.querySelector('rect.hp-brush').getAttribute('x')
-    },
-  })
-  near(anchor, b.anchorAfter, 0.01, 'the rectangle is redrawn from the press value')
-  assert.deepEqual(plain(gestures(env, 'htmx:plot:brush').map((e) => e.detail)), [b.detail], b.note)
+// pathXs returns the x of every point of an absolute path's data (M, L and
+// H; V moves only vertically).
+function pathXs(d) {
+  const xs = []
+  for (const [, cmd, args] of d.matchAll(/([MLHVZ])([^MLHVZ]*)/gi)) {
+    const v = args.trim() ? nums(args) : []
+    if (/[ML]/i.test(cmd)) for (let i = 0; i + 1 < v.length; i += 2) xs.push(v[i])
+    else if (/H/i.test(cmd)) xs.push(...v)
+  }
+  return xs
+}
+
+// startOf parses an anchored element's start transform, translateX(b px)
+// with an optional scaleX(a), into [b, a].
+function startOf(el, what) {
+  assert.equal(el.animations.length, 1, `${what}: one animation`)
+  const [k0, k1] = el.animations[0].keyframes
+  assert.equal(k1.transform, 'none', what)
+  const m = /^translateX\((-?[\d.e+-]+)px\)(?: scaleX\((-?[\d.e+-]+)\))?$/.exec(k0.transform)
+  assert.ok(m, `${what}: transform ${k0.transform}`)
+  return [Number(m[1]), m[2] == null ? 1 : Number(m[2])]
+}
+
+// checkAnnotations checks that the annotations of svg, just slid from the
+// frame drawn by fromXml with the map x_old = r.a · x_new + r.b, stay
+// anchored (spec/spec.md §3.3 and §6.8.3): each hp-xa element in g.hp-annot
+// or g.hp-labels has one animation from where its data was drawn (a span's
+// path takes the affine map, a rule's line and a label only move, by
+// (a - 1)·x + b with x their own x1 or x), each rule and span present in
+// both frames starts where the old frame drew it (within tol: rules sit on
+// half pixels), and nothing else in g.hp-annot moves. It returns the number
+// of hp-xa annotations.
+function checkAnnotations(env, svg, fromXml, r, tol = 1) {
+  const old = env.parse(fromXml)
+  const annot = svg.querySelectorAll('g.hp-annot')
+  for (const g of annot) {
+    assert.ok(!g.animations.length && !g.hasAttribute('transform'), 'g.hp-annot itself never moves')
+  }
+  const els = [...annot.flatMap((g) => g.querySelectorAll('*')), ...svg.querySelectorAll('g.hp-labels > .hp-xa')]
+  let n = 0
+  for (const el of els) {
+    const what = `${el.localName}#${el.id}`
+    assert.ok(!el.hasAttribute('transform'), `${what}: no transform attribute`)
+    if (!el.className.split(/\s+/).includes('hp-xa')) {
+      assert.equal(el.animations.length, 0, `${what} is not anchored to x, so it does not slide`)
+      continue
+    }
+    n++
+    const [b, a] = startOf(el, what)
+    const was = el.id ? old.querySelector('#' + el.id) : null
+    if (el.localName === 'path') {
+      near(a, r.a, 1e-5, `${what}: scale`)
+      near(b, r.b, 1e-4, `${what}: shift`)
+      if (was) {
+        const [now, then] = [pathXs(el.getAttribute('d')), pathXs(was.getAttribute('d'))]
+        near(Math.min(...now) * a + b, Math.min(...then), tol, `${what}: its left edge starts where the old frame drew it`)
+        near(Math.max(...now) * a + b, Math.max(...then), tol, `${what}: its right edge starts where the old frame drew it`)
+      }
+    } else {
+      const attr = el.localName === 'line' ? 'x1' : 'x'
+      const x = +el.getAttribute(attr)
+      assert.equal(a, 1, `${what}: only moves`)
+      near(b, (r.a - 1) * x + r.b, 1e-4, `${what}: shift`)
+      if (el.localName === 'line') {
+        assert.equal(el.getAttribute('x2'), el.getAttribute('x1'), `${what} is vertical`)
+        if (was) near(x + b, +was.getAttribute('x1'), tol, `${what}: starts where the old frame drew it`)
+      }
+    }
+  }
+  return n
+}
+
+for (const dir of SLIDES) {
+  const checks = json(`${dir}/checks.json`)
+  const cl = checks.client
+  const ref = (name) => `${dir}/${checks.reference?.[name] ?? `${name}.svg`}`
+  // frame returns a named frame's geometry: a reference file, or a set of
+  // root attributes (or another fixture's file) under client.frames.
+  const frame = (name) => {
+    const f = cl.frames?.[name]
+    const attrs = f ? (f.file ? rootAttrs(read(`${dir}/${f.file}`)) : f) : rootAttrs(read(ref(name)))
+    return frameOf((k) => attrs[k] ?? null)
+  }
+  // client.slide is a list of decisions, or one result for frame-a to frame-b.
+  const decisions = Array.isArray(cl.slide) ? cl.slide : cl.slide ? [{ from: 'frame-a', to: 'frame-b', result: cl.slide }] : []
+
+  if (decisions.length) {
+    test(`${dir}: the slide decisions`, () => {
+      const tol = cl.tolerance ?? 1e-6
+      for (const c of decisions) {
+        const name = `${c.from} → ${c.to}${c.config ? ' ' + JSON.stringify(c.config) : ''}${c.scale ? ' at scale ' + c.scale : ''}`
+        const r = slideOf(frame(c.from), frame(c.to), { ...c.config, scale: c.scale ?? 1 })
+        assert.equal(r.outcome, c.result, name)
+        if (c.reason) assert.equal(r.reason, c.reason, name)
+        for (const k of ['s', 'a', 'b']) {
+          if (c[k] != null && c.result === 'slide') near(r[k], c[k], tol, `${name}: ${k}`)
+        }
+      }
+    })
+  }
+
+  const an = cl.anchored
+  if (an) {
+    const from = an.from ?? 'frame-a'
+    test(`${dir}: the anchored elements of ${an.frame} start where ${from} drew their data`, () => {
+      const { env, svg, wrap } = page(ref(from))
+      morph(env, wrap, svg, read(ref(an.frame)))
+      const anims = env.doc.animations
+      assert.equal(anims.length, an.count)
+      const anchored = new Set(an.selectors.flatMap((s) => svg.querySelectorAll(s)))
+      assert.deepEqual(new Set(anims.map((a) => a.el)), anchored)
+      for (const s of an.notAnchored ?? []) {
+        for (const el of svg.querySelectorAll(s)) assert.ok(!el.animations.length, s)
+      }
+      for (const e of an.effects ?? []) {
+        const el = svg.querySelectorAll(e.sel).find((x) => e.text == null || x.textContent === e.text)
+        assert.ok(el, e.sel)
+        const [a] = el.animations
+        assert.equal(/scaleX/.test(a.keyframes[0].transform), e.effect === 'affine', e.sel)
+        nums(a.keyframes[0].transform).forEach((v, i) => near(v, nums(e.transform)[i], 1e-4, e.sel))
+        assert.equal(a.keyframes[1].transform, 'none')
+      }
+      for (const p of an.positions ?? []) {
+        const el = svg.querySelectorAll(p.sel).find((x) => p.text == null || x.textContent === p.text)
+        assert.ok(el, p.sel)
+        assert.equal(+el.getAttribute(p.attr), p.to)
+        near(p.to + nums(el.animations[0].keyframes[0].transform)[0], p.from, an.positionTolerance, p.text ?? p.sel)
+      }
+      // Annotations, where the frames have them, slide with the data.
+      const r = slideOf(frame(from), frame(an.frame))
+      assert.equal(r.outcome, 'slide')
+      const n = checkAnnotations(env, svg, read(ref(from)), r)
+      if (svg.querySelector('g.hp-annot')) assert.ok(n > 0, 'the annotations include elements anchored to x')
+    })
+  }
+
+  const b = cl.brushAcrossSwap
+  if (b) {
+    test(`${dir}: a pointer brush keeps its press as a data value across a swap`, () => {
+      const { env, svg, wrap } = page(ref(b.before))
+      let anchor
+      env.drag(svg, b.from, b.to, midY(svg), {
+        between: () => {
+          morph(env, wrap, svg, read(ref(b.after)))
+          anchor = +svg.querySelector('rect.hp-brush').getAttribute('x')
+        },
+      })
+      near(anchor, b.anchorAfter, 0.01, 'the rectangle is redrawn from the press value')
+      assert.deepEqual(plain(gestures(env, 'htmx:plot:brush').map((e) => e.detail)), [b.detail], b.note)
+    })
+  }
+}
+
+// The client needs no change for annotations (spec/spec.md §3.3): the slide
+// fixture's frames with a g.hp-annot added, as a W13 server draws one (a
+// span across the window's start and a rule, both hp-xa, a SpanY-like span
+// that is not, and the rule's label in g.hp-labels), slide their x-anchored
+// annotations with the data and leave the rest in place.
+test('annotations slide with the data: spans take the affine map, rules and labels only move', () => {
+  const t = (iso) => Date.parse(iso)
+  const withAnnotations = (xml) => {
+    const attrs = rootAttrs(xml)
+    const [, d0, d1] = attrs['data-hp-x'].split(' ').map(Number)
+    const [left, top, right, bottom] = attrs['data-hp-plot'].split(' ').map(Number)
+    const x = (ms) => +(left + ((ms - d0) / (d1 - d0)) * (right - left)).toFixed(2)
+    const [s0, s1, rule] = [x(t('2026-03-03T14:03:00Z')), x(t('2026-03-03T14:08:00Z')), Math.floor(x(t('2026-03-03T14:20:00Z'))) + 0.5]
+    const annot =
+      `<g class="hp-annot" clip-path="url(#sl-clip)" aria-hidden="true">` +
+      `<path id="sl-a-1" class="hp-span hp-xa" d="M${s0},${top}H${s1}V${bottom}H${s0}Z"/>` +
+      `<path id="sl-a-2" class="hp-span" d="M${left},30H${right}V50H${left}Z"/>` +
+      `<line id="sl-a-3" class="hp-rule hp-rule-x hp-xa" x1="${rule}" x2="${rule}" y1="${top}" y2="${bottom}"/></g>`
+    const label = `<text id="sl-a-3-l" class="hp-label hp-rule-label hp-xa" x="${rule + 3}" y="${top + 10}">Deploy</text>`
+    return xml.replace('<g class="hp-marks"', annot + '<g class="hp-marks"').replace('<g class="hp-labels" aria-hidden="true">', (g) => g + label)
+  }
+  const [a, b] = ['frame-a', 'frame-b'].map((f) => withAnnotations(read(`slide/${f}.svg`)))
+  assert.match(b, /hp-annot.*hp-rule-label/s)
+  const { env, svg, wrap } = page(null, a)
+  morph(env, wrap, svg, b)
+  const r = slideOf(frameOf((k) => rootAttrs(a)[k] ?? null), frameOf((k) => rootAttrs(b)[k] ?? null))
+  assert.equal(r.outcome, 'slide')
+  assert.equal(checkAnnotations(env, svg, a, r), 3, 'the span, the rule and its label')
+  assert.equal(svg.querySelector('#sl-a-2').animations.length, 0, 'a SpanY stays put')
 })
 
 const params = json('params.json')

@@ -1,0 +1,124 @@
+{
+  "fixture": "annotations-time",
+  "about": "Annotations on a sliding window (spec/spec.md §3.3 'Annotations', §4.1, §6.8.3): the slide fixture's frames with three vertical rules, a shaded x range and a shaded y range in g.hp-annot, which comes before g.hp-marks and carries the plot's clip (a MUST, checked by the universal checks with the transform rules: nothing in g.hp-annot, and no ancestor of an hp-xa element, carries transform). The rules and the x range are drawn in both frames even where they lie outside the window (14:40 in both, 14:03 in frame-b), clipped and unlabelled, so they keep their ids and slide in and out with the data; the y range is not anchored to x. Annotations add no series group, metadata row or table row.",
+  "level": 2,
+  "input": "input.json",
+  "reference": { "frame-a": "frame-a.svg", "frame-b": "frame-b.svg" },
+  "forbid": {
+    "elements": ["script", "foreignObject"], "attrs": ["style"], "attrPrefixes": ["on"],
+    "where": [
+      { "sel": "svg", "attrs": ["transform"] },
+      { "sel": "g.hp-annot", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-marks", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-labels", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-axis-x", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-hover", "attrs": ["transform"], "deep": true },
+      { "sel": "rect.hp-band-hl", "attrs": ["transform"] },
+      { "sel": ".hp-xa", "attrs": ["transform"] }
+    ]
+  },
+  "server": [
+    {
+      "frame": "frame-a", "sel": "svg", "count": 1, "classes": ["hp", "hp-anim"],
+      "attrs": { "id": "at", "data-hp": "1", "data-hp-x": "time 1772546400000 1772548200000", "data-hp-y": "linear 0 100" },
+      "note": "the explicit x and y domains are kept exactly: annotations outside them do not widen them"
+    },
+    {
+      "frame": "frame-b", "sel": "svg", "count": 1, "classes": ["hp", "hp-anim"],
+      "attrs": { "id": "at", "data-hp": "1", "data-hp-x": "time 1772546700000 1772548500000", "data-hp-y": "linear 0 100" }
+    },
+    { "frame": "frame-a", "sel": "g.hp-marks > g.hp-series", "count": 1, "note": "annotations are not series" },
+    { "frame": "frame-b", "sel": "g.hp-marks > g.hp-series", "count": 1 },
+    {
+      "frame": "frame-a", "sel": "g.hp-annot", "count": 1, "attrs": { "clip-path": "url(#at-clip)", "aria-hidden": "true" }, "should": true,
+      "note": "annotations SHOULD be drawn in one g.hp-annot; where there is one, it MUST come before g.hp-marks and carry the plot's clip path"
+    },
+    { "frame": "frame-b", "sel": "g.hp-annot", "count": 1, "attrs": { "clip-path": "url(#at-clip)", "aria-hidden": "true" }, "should": true },
+    {
+      "frame": "frame-a", "sel": "g.hp-annot > line.hp-rule-x", "count": 3, "classes": ["hp-rule", "hp-xa"], "should": true,
+      "note": "every rule is drawn, the one outside the window too (clipped), so that it can slide in"
+    },
+    { "frame": "frame-b", "sel": "g.hp-annot > line.hp-rule-x", "count": 3, "classes": ["hp-rule", "hp-xa"], "should": true },
+    { "frame": "frame-a", "sel": "g.hp-annot > path.hp-span", "count": 2, "should": true },
+    { "frame": "frame-b", "sel": "g.hp-annot > path.hp-span", "count": 2, "should": true },
+    { "frame": "frame-a", "sel": "g.hp-annot > path.hp-span.hp-xa", "count": 1, "should": true, "note": "the x range is anchored to x; the y range is not" },
+    { "frame": "frame-b", "sel": "g.hp-annot > path.hp-span.hp-xa", "count": 1, "should": true },
+    { "frame": "frame-a", "sel": "g.hp-annot > *", "match": { "id": "^at-a-." }, "should": true },
+    { "frame": "frame-b", "sel": "g.hp-annot > *", "match": { "id": "^at-a-." }, "should": true },
+    {
+      "frame": "frame-a", "sel": "line#at-a-b1c1eb7e", "count": 1, "should": true,
+      "note": "the RECOMMENDED key: FNV-1a of \"rulex:2026-03-03T14:03:00Z:Restart\" (type, the x value's key, the label)"
+    },
+    { "frame": "frame-b", "sel": "line#at-a-b1c1eb7e", "count": 1, "should": true, "note": "the same id after the window has left the rule behind" },
+    { "frame": "frame-a", "sel": "path#at-a-9cfb315e", "count": 1, "should": true, "note": "FNV-1a of \"spanx:2026-03-03T13:58:00Z/2026-03-03T14:08:00Z:\" (no label)" },
+    { "frame": "frame-a", "sel": "path#at-a-ec74b707", "count": 1, "should": true, "note": "FNV-1a of \"spany:0/20:Quiet\" (y values in the number form)" },
+    { "frame": "frame-a", "sel": "text#at-a-ec74b707-l", "count": 1, "text": "Quiet", "should": true },
+    {
+      "frame": "frame-a", "sel": "text.hp-rule-label", "count": 3, "should": true,
+      "note": "Restart (14:03) and v2.1 (14:20), and the y range's Quiet; v2.2 (14:40) is outside the window, so it has no label"
+    },
+    {
+      "frame": "frame-b", "sel": "text.hp-rule-label", "count": 2, "should": true,
+      "note": "the window has left 14:03 behind, so Restart is not drawn"
+    },
+    { "frame": "frame-a", "sel": "g.hp-labels > text.hp-rule-label.hp-xa", "count": 2, "match": { "id": "^at-a-.+-l$" }, "should": true },
+    { "frame": "frame-b", "sel": "g.hp-labels > text.hp-rule-label.hp-xa", "count": 1, "match": { "id": "^at-a-.+-l$" }, "should": true },
+    {
+      "frame": "frame-a", "sel": "g.hp-hover > metadata.hp-tips", "count": 1,
+      "tips": {
+        "mode": "x", "count": 7,
+        "k": [
+          "2026-03-03T14:00:00Z", "2026-03-03T14:05:00Z", "2026-03-03T14:10:00Z", "2026-03-03T14:15:00Z",
+          "2026-03-03T14:20:00Z", "2026-03-03T14:25:00Z", "2026-03-03T14:30:00Z"
+        ],
+        "names": ["p99"]
+      },
+      "note": "annotations add no rows"
+    },
+    {
+      "frame": "frame-b", "sel": "g.hp-hover > metadata.hp-tips", "count": 1,
+      "tips": {
+        "mode": "x", "count": 7,
+        "k": [
+          "2026-03-03T14:05:00Z", "2026-03-03T14:10:00Z", "2026-03-03T14:15:00Z", "2026-03-03T14:20:00Z",
+          "2026-03-03T14:25:00Z", "2026-03-03T14:30:00Z", "2026-03-03T14:35:00Z"
+        ],
+        "names": ["p99"]
+      }
+    },
+    {
+      "frame": "frame-a", "sel": "svg > desc", "count": 1, "should": true,
+      "note": "the description names the annotations that meet the window (the x range starts before it), not v2.2 at 2:40 PM; its time wording is the server's own, so the text is not quoted here (annotations-linear quotes it)"
+    },
+    {
+      "frame": "frame-b", "sel": "svg > desc", "count": 1, "should": true,
+      "note": "Restart (2:03 PM) has left the window, so the description no longer names it"
+    }
+  ],
+  "unique": [
+    { "sel": "g.hp-annot *", "attr": "id" },
+    { "sel": "text.hp-rule-label", "attr": "id" }
+  ],
+  "stable": [
+    { "sel": "svg", "attr": "id" },
+    { "sel": "g.hp-series", "attr": "id", "note": "a series keeps its id in every frame" },
+    { "sel": "g.hp-annot > *", "attr": "id", "note": "each rule and range keeps its id while the window moves, also when it lies outside the window" }
+  ],
+  "client": {
+    "slide": [
+      {
+        "from": "frame-a", "to": "frame-b", "result": "slide",
+        "s": 31.32333333, "a": 0.94356863, "b": 32.94968538,
+        "note": "the slide fixture's frames, with annotations: the same plots and the same decision and map"
+      }
+    ],
+    "tolerance": 1e-6,
+    "anchored": {
+      "frame": "frame-b",
+      "count": 8,
+      "selectors": ["g.hp-series > *", "g.hp-labels text.hp-dot-label", "g.hp-axis-x text.hp-tick", ".hp-xa"],
+      "notAnchored": ["g.hp-labels > circle.hp-end", "g.hp-labels > text.hp-direct", "text.hp-empty"],
+      "note": "the line, two x tick labels, the three rules, the x range and the one rule label drawn (v2.1): eight elements; the y range and its label do not move"
+    }
+  }
+}

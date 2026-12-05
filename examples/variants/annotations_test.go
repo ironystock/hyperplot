@@ -2,6 +2,7 @@ package main
 
 import (
 	"html"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -174,7 +175,7 @@ func TestAnnotationsStream(t *testing.T) {
 func TestAnnotationsLiveInDomain(t *testing.T) {
 	for s := range 3600 {
 		f := Frame{Now: epoch.Add(time.Duration(s) * time.Second), Loc: time.UTC}
-		for _, c := range []*plot.Chart{annotationsStream(f), annotationsPoll(f)} {
+		for _, c := range []*plot.Chart{annotationsStream(f), annotationsPoll(f), annotationsReleases(f)} {
 			var ys []float64
 			switch m := c.Marks[0].(type) {
 			case plot.Line:
@@ -366,6 +367,211 @@ func TestAnnotationsThemes(t *testing.T) {
 	} {
 		if !strings.Contains(nav, want) {
 			t.Errorf("themes card lacks %s", want)
+		}
+	}
+}
+
+// annotationsXARE reads a drawn x annotation: a RuleX line or a SpanX
+// path, its id, its classes and its left x.
+var annotationsXARE = regexp.MustCompile(`<(?:line|path) id="([^"]+)" class="(hp-rule hp-rule-x hp-xa|hp-span hp-xa)([^"]*)" (?:x1|d)="M?([-0-9.]+)`)
+
+// annotationsXA returns a chart's x annotations: id to [kind, classes, x].
+func annotationsXA(body string) map[string][3]string {
+	out := map[string][3]string{}
+	for _, m := range annotationsXARE.FindAllStringSubmatch(body, -1) {
+		out[m[1]] = [3]string{m[2], strings.TrimSpace(m[3]), m[4]}
+	}
+	return out
+}
+
+// annotationsCount counts a chart's elements of each annotation kind.
+func annotationsCount(body string) (rules, spans, labels int) {
+	return strings.Count(body, `class="hp-rule hp-rule-x hp-xa`),
+		strings.Count(body, `class="hp-span`),
+		strings.Count(body, `class="hp-label hp-rule-label`)
+}
+
+// TestAnnotationsXStatic checks what the RuleX, SpanX and SpanY cards
+// say: a label that fits neither side is left to the description; a
+// short range is 1 px wide and a reversed one is not drawn; spans cover
+// whole bands; SpanY sits under stacked bars; and the game card's
+// classes are on its spans and rules, not their labels.
+func TestAnnotationsXStatic(t *testing.T) {
+	deploys := annotationsRender(t, annotationsDeploys)
+	if r, _, l := annotationsCount(deploys); r != 4 || l != 3 {
+		t.Errorf("deploys: %d rules and %d labels, want 4 and 3 (the rollback's dropped)", r, l)
+	}
+	if !strings.Contains(deploys, `text-anchor="end" fill="currentColor" fill-opacity="0.7">v2.6</text>`) {
+		t.Error("deploys: v2.6's label is not flipped left at the edge")
+	}
+	if d := annotationsDesc(deploys); !strings.Contains(d, "rollback at Mar 2, 2026 2:25 PM") {
+		t.Errorf("deploys: description %q does not name the rollback", d)
+	}
+
+	windows := annotationsRender(t, annotationsWindows)
+	spans := regexp.MustCompile(`class="hp-span hp-xa" d="M([-0-9.]+),\S+?H([-0-9.]+)V`).FindAllStringSubmatch(windows, -1)
+	if len(spans) != 3 {
+		t.Fatalf("windows: %d spans, want 3 (the reversed one is not drawn)", len(spans))
+	}
+	x0, _ := strconv.ParseFloat(spans[2][1], 64)
+	x1, _ := strconv.ParseFloat(spans[2][2], 64)
+	if x1-x0 != 1 {
+		t.Errorf("windows: the restart is %v px wide, want 1", x1-x0)
+	}
+	if d := annotationsDesc(windows); strings.Contains(d, "never drawn") || !strings.Contains(d, "restart from") {
+		t.Errorf("windows: description %q", d)
+	}
+
+	bands := annotationsRender(t, annotationsBands)
+	if r, s, _ := annotationsCount(bands); r != 1 || s != 1 || !strings.Contains(bands, `data-hp-x="band"`) {
+		t.Errorf("bands: %d rules and %d spans, want one of each on a band axis", r, s)
+	}
+	if d := annotationsDesc(bands); !strings.Contains(d, "Marked: sale at Wed. Shaded: weekend from Sat to Sun.") {
+		t.Errorf("bands: description %q", d)
+	}
+
+	zone := annotationsRender(t, annotationsTargetZone)
+	if !strings.Contains(zone, `class="hp-span" d="`) || strings.Contains(zone, "hp-span hp-xa") ||
+		len(annotationsRules(zone)) != 1 || strings.Index(zone, `class="hp-annot"`) > strings.Index(zone, `class="hp-marks"`) {
+		t.Error("target zone: want a SpanY (not x-anchored) under the bars, beside one RuleY")
+	}
+
+	game := annotationsRender(t, annotationsGame)
+	xa := annotationsXA(game)
+	count := map[string]int{}
+	for _, v := range xa {
+		count[v[0]+" "+v[1]]++
+	}
+	want := map[string]int{
+		"hp-rule hp-rule-x hp-xa period": 3, "hp-span hp-xa pp-edm": 3,
+		"hp-span hp-xa pp-tor": 1, "hp-span hp-xa ": 1,
+	}
+	if len(count) != len(want) {
+		t.Errorf("game: annotations %v, want %v", count, want)
+	}
+	for k, n := range want {
+		if count[k] != n {
+			t.Errorf("game: %d of %q, want %d", count[k], k, n)
+		}
+	}
+	if _, _, l := annotationsCount(game); l != 3 {
+		t.Errorf("game: %d labels, want the three periods'", l)
+	}
+	for _, label := range regexp.MustCompile(`<text [^>]*hp-rule-label[^>]*>`).FindAllString(game, -1) {
+		if strings.Contains(label, "period") || strings.Contains(label, "pp-") {
+			t.Errorf("game: a label carries an author class: %s", label)
+		}
+	}
+	right := regexp.MustCompile(`data-hp-plot="\S+ \S+ (\S+) `).FindStringSubmatch(game)
+	if !strings.Contains(game, `data-hp-x="linear 0 65"`) || right == nil || !strings.Contains(game, "H"+right[1]+"V") {
+		t.Errorf("game: x is not 0–65, or overtime does not reach the plot's right edge %v", right)
+	}
+	for _, rule := range []string{
+		".hp .hp-span.pp-edm { fill: var(--team-edm); fill-opacity: .15 }",
+		".hp .hp-span.pp-tor { fill: var(--team-tor); fill-opacity: .15 }",
+		".hp .hp-rule.period {",
+	} {
+		i, media := strings.Index(appCSS, rule), strings.Index(appCSS, "@media (forced-colors: none) {")
+		if i < 0 || media < 0 || media > i {
+			t.Errorf("app.css lacks %s inside @media (forced-colors: none)", rule)
+		}
+	}
+}
+
+// TestAnnotationsReleasesSlide checks that the sliding card's rules and
+// spans are anchored to their instants: an annotation keeps its id and
+// its instant from one second to the next (the plot's right edge moves
+// with the tick labels, so pixels alone would not show it), one that
+// disappears had already left through the left edge, and one that
+// appears enters at the right edge.
+func TestAnnotationsReleasesSlide(t *testing.T) {
+	geomRE := regexp.MustCompile(`data-hp-plot="(\S+) \S+ (\S+) \S+" data-hp-x="time (\d+) (\d+)"`)
+	// instants returns each x annotation's instant in ms, and the
+	// window's ends and the width of a pixel, in ms.
+	instants := func(f Frame) (at map[string]float64, d0, d1, px float64) {
+		b, err := annotationsReleases(f).Render()
+		if err != nil {
+			t.Fatal(err)
+		}
+		body := string(b)
+		if strings.Contains(regexp.MustCompile(`(?s)<g class="hp-annot".*?</g>`).FindString(body), "transform") {
+			t.Fatalf("at %v: a transform inside g.hp-annot", f.Now)
+		}
+		g := geomRE.FindStringSubmatch(body)
+		if g == nil {
+			t.Fatalf("at %v: no plot or time domain", f.Now)
+		}
+		var v [4]float64
+		for k := range v {
+			v[k], _ = strconv.ParseFloat(g[k+1], 64)
+		}
+		l, r, d0, d1 := v[0], v[1], v[2], v[3]
+		px = (d1 - d0) / (r - l)
+		at = map[string]float64{}
+		for id, a := range annotationsXA(body) {
+			x, _ := strconv.ParseFloat(a[2], 64)
+			at[id] = d0 + (x-l)*px
+		}
+		return at, d0, d1, px
+	}
+	prev, prev0, _, _ := instants(sample)
+	entered, left := 0, 0
+	for s := 1; s <= 120; s++ {
+		cur, d0, d1, px := instants(Frame{Now: sample.Now.Add(time.Duration(s) * time.Second), Loc: time.UTC})
+		for id, ms := range cur {
+			p, ok := prev[id]
+			switch {
+			case !ok:
+				entered++
+				if ms < d1-1000-2*px {
+					t.Errorf("at +%ds: %s appeared at %v, not at the right edge %v", s, id, ms, d1)
+				}
+			case math.Abs(ms-p) > 2*px:
+				t.Errorf("at +%ds: %s moved from %v to %v", s, id, p, ms)
+			}
+		}
+		for id, ms := range prev {
+			if _, ok := cur[id]; !ok {
+				left++
+				if ms > prev0+px {
+					t.Errorf("at +%ds: %s vanished from inside the plot (%v, window from %v)", s, id, ms, prev0)
+				}
+			}
+		}
+		prev, prev0 = cur, d0
+	}
+	if entered == 0 || left == 0 {
+		t.Errorf("in two minutes, %d annotations entered and %d left", entered, left)
+	}
+}
+
+// TestAnnotationsIncidentsBrush zooms into an incident: every annotation
+// is still written and the clip cuts it, but only those inside the zoom
+// get labels and a place in the description; a span that crosses the
+// zoom's left edge loses its label.
+func TestAnnotationsIncidentsBrush(t *testing.T) {
+	now := epoch
+	h := testServer(t, &now)
+	for _, tt := range []struct {
+		x0, x1         string
+		labels         int
+		desc, notInDsc string
+	}{
+		{"2026-03-10T12:00:00Z", "2026-03-11T12:00:00Z", 2, "Marked: v3.2 at", "v3.1"},
+		{"2026-03-10T22:00:00Z", "2026-03-11T10:00:00Z", 0, "Shaded: INC-118 from", "v3.2"},
+	} {
+		target := query("/annotations/chart/annotations-incidents", "hp-chart", "annotations-incidents", "hp-x0", tt.x0, "hp-x1", tt.x1)
+		w := get(t, h, target, htmxRequest)
+		body := w.Body.String()
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s: status %d", target, w.Code)
+		}
+		checkMarkup(t, target, body, 1)
+		if r, s, l := annotationsCount(body); r != 4 || s != 3 || l != tt.labels {
+			t.Errorf("%s: %d rules, %d spans, %d labels; want 4, 3 and %d", target, r, s, l, tt.labels)
+		}
+		if d := annotationsDesc(body); !strings.Contains(d, tt.desc) || strings.Contains(d, tt.notInDsc) {
+			t.Errorf("%s: description %q, want %q and not %q", target, d, tt.desc, tt.notInDsc)
 		}
 	}
 }

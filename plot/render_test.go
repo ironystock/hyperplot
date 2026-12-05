@@ -698,6 +698,11 @@ func TestThemeCSS(t *testing.T) {
 		// stroked only.
 		".hp-candle{stroke:currentColor;stroke-width:1px}",
 		".hp-ohlc{fill:none;stroke-width:1.5px}",
+		// Shaded ranges (W13): a neutral wash the pointer passes through,
+		// at (0,2,0), which a page's .hp .hp-span.{class} beats in any
+		// order. Vertical rules are .hp-rule.
+		".hp .hp-span{fill:var(--hp-text);fill-opacity:.06;pointer-events:none}",
+		".hp .hp-rule{stroke:var(--hp-text);stroke-opacity:.5}",
 	} {
 		if !strings.Contains(css, want) {
 			t.Errorf("stylesheet lacks %s", want)

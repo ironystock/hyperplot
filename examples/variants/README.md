@@ -60,13 +60,19 @@ writes the same bytes. URLs are relative and the policy is a `<meta>` tag.
 | `/box` | latency by region from raw samples (R-7 quartiles, Tukey's whiskers, outliers), two series side by side, precomputed summaries (`BoxStats`, one missing and one out of order), Tukey against `MinMax` on the same samples, few samples (one, two, all equal, none), a `RuleY` objective; polled boxes that morph in place; select a box to a histogram of its samples; autosize width and both; themes. No slide or brush: a box plot sits on a band axis |
 | `/candle` | daily candles (hollow rises, filled falls) with a moving average, trading days as `Categories` (a band axis) with a stop `RuleY`, half a year drawn as OHLC bars, a missing and an out-of-order candle beside an average; one candle a second sliding over SSE; polled 10-second candles; select a day to its hours, which the candle summarizes; brush half a year to zoom from OHLC bars back to candles; autosize width (OHLC bars when narrow) and both; themes. Every mode: a candle on a time axis slides and brushes like a line |
 | `/scatter` | two series over a linear x, labeled points, dots with a fitted line (mode x); slow requests sliding over SSE; polled queries that move every 10 s; select a service to its panel (mode xy); brush to zoom a linear x; autosize width and both; themes |
-| `/annotations` | `RuleY` thresholds over a line (a fitted y stretches to a rule), a target over bars, a mean computed from the data over an area, fixed domains (a rule outside one is not drawn), `Axis.Format` shared with a rule's label; a threshold under a sliding window (the rule stays still, §6.8.3); polled bars under a fixed capacity rule; select and brush with the rules kept; autosize width and both; themes |
+| `/annotations` | `RuleY` thresholds over a line (a fitted y stretches to a rule), a target over bars, a mean computed from the data over an area, fixed domains (a rule outside one is not drawn), `Axis.Format` shared with a rule's label; `RuleX` deploys (labels flipped or left to the description), `SpanX` maintenance windows (overlapping, a 1 px minimum, a reversed range not drawn), whole bands on a category axis, a `SpanY` target zone under stacked bars beside a `RuleY`; a threshold under a sliding window (the rule stays still, §6.8.3), and deploys and maintenance windows that slide with it (`hp-xa`); polled bars under a fixed capacity rule; select and brush with the rules kept, and a brush that cuts incidents at the zoom's edge; autosize width and both; themes, and a hockey game whose period rules and power plays carry `Class` and take team colors from `app.css` |
 | `/compact` | sparklines with Label and Unit, gaps and no data; an empty chart; untrusted text in a chart and its table; a live table the client keeps open and at its end as rows arrive; live sparklines with content tags; sparklines sized to their box (width, and both); themes. No slide, select or brush: sparklines are not charts, and the page's charts are there for their tables |
 
 `?theme=light` or `?theme=dark` writes `data-theme` on `<html>`, and
 `?palette=trace` serves `plot.TraceTheme().CSS()` instead of
 `plot.Stylesheet()`. Themes are page-wide: a chart carries classes, never
 colors, so the stylesheet and `data-theme` color every card at once.
+The annotations page's game card adds author classes (`Class`):
+`app.css` colors its lines with the series recipe and its power-play
+spans and period rules with three-class selectors inside
+`@media (forced-colors: none)`, which win over the stylesheet in any
+order and leave forced colors to it
+([DESIGN.md, CSS](../../docs/DESIGN.md#css-themecss)).
 
 ## What to look at
 

@@ -10,9 +10,9 @@ import { elements, fixture, fixtureProblems, parseXml, select, text } from './te
 
 const NUMBER = /^-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$/
 
-// Every fixture of spec 1: the ten this example must pass (the
+// Every fixture of spec 1: the twelve this example must pass (the
 // Makefile's HPREQUIRE), and slide.
-for (const name of ['line-time', 'empty', 'bars-band', 'escaping', 'collisions', 'scatter-xy', 'slide', 'waterfall-band', 'box-band', 'candle-time', 'series-class']) {
+for (const name of ['line-time', 'empty', 'bars-band', 'escaping', 'collisions', 'scatter-xy', 'slide', 'waterfall-band', 'box-band', 'candle-time', 'series-class', 'annotations-time', 'annotations-linear']) {
   test(`fixture ${name}: every server assertion passes, should included`, () => {
     const input = JSON.parse(fixture(`${name}/input.json`))
     const docs = {}
@@ -1144,4 +1144,319 @@ test('class: names are validated as in Go', () => {
   assert.throws(bad('hp!', ''), /^RangeError: render: mark 1 \(line\): class "hp!" has an invalid name "hp!"/)
   assert.throws(bad(['a']), /mark 1 \(line "Toronto"\): class must be a string/)
   for (const n of ['a'.repeat(64), 'A_b-9', 'hpx', 'hp_s1', 'x-hp-s1']) assert.doesNotThrow(bad(n), n)
+})
+
+// ---- Annotations: rulex, spanx, spany -----------------------------------------
+
+// game is Puckdelta's chart: a 65-minute game on floats with a fixed
+// domain, period rules, power plays and overtime shaded, and a rule past
+// the end of the domain.
+function game(over = {}) {
+  return {
+    id: 'g', title: 'Game', width: 240, height: 120, x: { domain: [0, 65] },
+    marks: [
+      { type: 'line', name: 'Shots', x: { floats: [0, 10, 20, 31, 40, 47, 60, 65] }, y: [0, 6, 10, 15, 20, 24, 30, 33] },
+      { type: 'rulex', x: { floats: [20, 40, 60, 70] }, labels: ['2nd', '3rd', 'OT', 'far'], class: 'period' },
+      { type: 'spanx', from: { floats: [4.2, 31, 46] }, to: { floats: [6.2, 33, 47.3] }, class: 'pp-edm' },
+      { type: 'spanx', from: { floats: [32.1] }, to: { floats: [34.1] }, class: 'pp-tor' },
+      { type: 'spanx', from: { floats: [60] }, to: { floats: [65] } },
+      ...(over.marks ?? []),
+    ],
+  }
+}
+
+// spanGeom reads a span path back as [x0, y0, x1, y1], checking its fixed
+// commands M H V H Z on the way.
+function spanGeom(el) {
+  const m = /^M([-\d.e]+),([-\d.e]+)H([-\d.e]+)V([-\d.e]+)H([-\d.e]+)Z$/.exec(el.attrs.d)
+  assert.ok(m, el.attrs.d)
+  assert.equal(m[5], m[1])
+  return [m[1], m[2], m[3], m[4]].map(Number)
+}
+
+test('annotations: g.hp-annot after the grid and before the marks, clipped, with no transform', () => {
+  const f = frame(game())
+  assert.deepEqual(specProblems(f), [])
+  const order = f.root.children.map((el) => el.attrs.class ?? el.name)
+  assert.deepEqual(order.slice(order.indexOf('hp-grid'), order.indexOf('hp-grid') + 3), ['hp-grid', 'hp-annot', 'hp-marks'])
+  const [g] = select(f.root, 'g.hp-annot')
+  assert.equal(g.attrs['clip-path'], 'url(#g-clip)')
+  assert.equal(g.attrs['aria-hidden'], 'true')
+  assert.ok(select(f.root, 'g.hp-annot *').every((el) => !('transform' in el.attrs)))
+  // Annotations are not data: no rows, no columns, no series.
+  assert.deepEqual(f.tips.rows.map((r) => r.k), ['0', '10', '20', '31', '40', '47', '60', '65'])
+  assert.equal(select(f.root, 'g.hp-series').length, 1)
+  // Rules, spans, labels; the author class on the drawn elements only.
+  assert.deepEqual(select(f.root, 'line.hp-rule-x').map((el) => el.attrs.class), new Array(4).fill('hp-rule hp-rule-x hp-xa period'))
+  assert.deepEqual(select(f.root, 'path.hp-span').map((el) => el.attrs.class),
+    ['hp-span hp-xa pp-edm', 'hp-span hp-xa pp-edm', 'hp-span hp-xa pp-edm', 'hp-span hp-xa pp-tor', 'hp-span hp-xa'])
+  assert.deepEqual(select(f.root, 'g.hp-labels > text.hp-rule-label').map((el) => [el.attrs.class, text(el)]),
+    [['hp-label hp-rule-label hp-xa', '2nd'], ['hp-label hp-rule-label hp-xa', '3rd'], ['hp-label hp-rule-label hp-xa', 'OT']])
+})
+
+test('annotations: ids over the key texts, de-duplicated as a key set, without the class', () => {
+  const f = frame(game())
+  const want = ['rulex:20:2nd', 'rulex:40:3rd', 'rulex:60:OT', 'rulex:70:far', 'spanx:4.2/6.2:', 'spanx:31/33:', 'spanx:46/47.3:', 'spanx:32.1/34.1:', 'spanx:60/65:']
+  assert.deepEqual(select(f.root, 'g.hp-annot > *').map((el) => el.attrs.id), want.map((t) => `g-a-${fnv(t)}`))
+  assert.deepEqual(select(f.root, 'text.hp-rule-label').map((el) => el.attrs.id), want.slice(0, 3).map((t) => `g-a-${fnv(t)}-l`))
+  // The same rule twice: the second key is the text's with #1 (spec §4.1).
+  const twice = frame({ id: 'd', title: '', marks: [
+    { type: 'line', name: 'a', x: { floats: [0, 10] }, y: [1, 2] },
+    { type: 'rulex', x: { floats: [5, 5] } },
+    { type: 'spany', from: 1, to: 1.5 },
+    { type: 'spany', from: 1, to: 1.5, class: 'other' },
+  ] })
+  assert.deepEqual(specProblems(twice), [])
+  assert.deepEqual(select(twice.root, 'g.hp-annot > *').map((el) => el.attrs.id),
+    ['rulex:5:', 'rulex:5:#1', 'spany:1/1.5:', 'spany:1/1.5:#1'].map((t) => `d-a-${fnv(t)}`))
+  // No class, '' and spaces only are byte-identical; a class leaves the ids alone.
+  const strip = (c) => ({ ...c, marks: c.marks.map(({ class: _, ...m }) => m) })
+  const plain = render(strip(game())).svg
+  for (const cls of ['', '   ', null]) assert.equal(render({ ...game(), marks: strip(game()).marks.map((m) => ({ ...m, class: cls })) }).svg, plain)
+  const ids = (svg) => select(parseXml(svg), 'g.hp-annot > *').map((el) => el.attrs.id)
+  assert.deepEqual(ids(plain), ids(f.svg))
+})
+
+test('annotations: rules on a half pixel, an edge rule inside the clip with its label flipped, one outside a fixed domain clipped and unlabelled', () => {
+  const f = frame(game())
+  const { L, R } = f.plot
+  const at = (v) => L + (v / 65) * (R - L)
+  const rules = select(f.root, 'line.hp-rule-x')
+  rules.forEach((el) => {
+    assert.equal(el.attrs.x1, el.attrs.x2)
+    assert.equal(Number(el.attrs.x1) % 1, 0.5)
+    assert.deepEqual([el.attrs.y1, el.attrs.y2].map(Number), [f.plot.T, f.plot.B])
+  })
+  const xs = rules.map((el) => Number(el.attrs.x1))
+  for (const [j, v] of [20, 40, 60].entries()) assert.ok(Math.abs(xs[j] - at(v)) <= 1, `${v}: ${xs[j]}`)
+  assert.ok(xs[3] > R + 6, 'the rule at 70 is emitted beyond the clip') // the clip cuts it
+  // On the domain's end: drawn inside the plot, the label to its left.
+  const edge = frame({ id: 'e', title: '', width: 240, height: 120, x: { domain: [0, 60] }, marks: [
+    { type: 'line', name: 'a', x: { floats: [0, 60] }, y: [0, 1] },
+    { type: 'rulex', x: { floats: [0, 60] }, labels: ['start', 'end'] },
+  ] })
+  // On the half pixel nearest the edge, inside the clip.
+  const [r0, r1] = select(edge.root, 'line.hp-rule-x').map((el) => Number(el.attrs.x1))
+  assert.ok(Math.abs(r0 - edge.plot.L) <= 1, `${r0}`)
+  assert.ok(Math.abs(r1 - edge.plot.R) <= 1, `${r1}`)
+  const labels = select(edge.root, 'text.hp-rule-label')
+  assert.deepEqual(labels.map((el) => [text(el), el.attrs['text-anchor']]), [['start', 'start'], ['end', 'end']])
+  assert.ok(Number(labels[1].attrs.x) < r1)
+  // The description names only what is inside the domain.
+  const desc = text(select(f.root, 'desc')[0])
+  assert.match(desc, / Marked: 2nd at 20; 3rd at 40; OT at 60\. Shaded: from 4\.2 to 6\.2; from 31 to 33; from 46 to 47\.3; from 32\.1 to 34\.1; from 60 to 65\.$/)
+  assert.ok(!desc.includes('far'))
+})
+
+test('annotations: spans at least 1 px wide from x(from), to the plot edge, overlapping ones each drawn, reversed ones not', () => {
+  const f = frame(game({ marks: [{ type: 'spanx', from: { floats: [10, 50, 30, null, 1] }, to: { floats: [10, 50.01, 20, 3, Infinity] } }] }))
+  const { L, R, T, B } = f.plot
+  const at = (v) => L + (v / 65) * (R - L)
+  const spans = select(f.root, 'path.hp-span').map(spanGeom)
+  assert.equal(spans.length, 7) // the reversed 30–20 and the two with a missing end are not drawn
+  for (const [x0, y0, x1, y1] of spans) {
+    assert.ok(x1 - x0 >= 0.99, `${x0} ${x1}`)
+    assert.deepEqual([y0, y1], [T, B])
+  }
+  const short = spans[2] // 46 to 47.3: about 4 px
+  assert.ok(Math.abs(short[0] - at(46)) < 0.01 && Math.abs(short[2] - at(47.3)) < 0.01)
+  assert.ok(Math.abs(spans[4][2] - R) < 0.01, 'the span to the domain end reaches the plot edge')
+  // The overlapping pp-edm and pp-tor ranges are both there.
+  assert.ok(spans[1][2] > spans[3][0] && spans[3][0] > spans[1][0])
+  // Equal ends and a sliver are 1 px wide, from x(from).
+  for (const [s, v] of [[spans[5], 10], [spans[6], 50]]) {
+    assert.ok(Math.abs(s[0] - at(v)) < 0.01)
+    assert.ok(Math.abs(s[2] - s[0] - 1) < 0.02, `${s}`)
+  }
+  assert.deepEqual(specProblems(f), [])
+})
+
+test('annotations: span labels inside their left edge, greedy in mark order, dropped when they do not fit', () => {
+  const f = frame({ id: 'l', title: '', width: 400, height: 160, x: { domain: [0, 100] }, marks: [
+    { type: 'line', name: 'a', x: { floats: [0, 100] }, y: [0, 1] },
+    { type: 'rulex', x: { floats: [50, 52, 62] }, labels: ['first', 'second', 'third'] },
+    { type: 'spanx', from: { floats: [-20, 70, 82, 99, 90] }, to: { floats: [10, 80, 95, 100, 91] }, labels: ['early', '', 'mid', 'late', 'narrow'] },
+  ] })
+  const { L, R, T } = f.plot
+  const at = (v) => L + (v / 100) * (R - L)
+  const labels = select(f.root, 'text.hp-rule-label')
+  // second meets first on the right and flips left; third goes right of
+  // its rule; early would start before the plot, late would leave it,
+  // narrow does not fit inside its range, and the empty label is none.
+  assert.deepEqual(labels.map(text), ['first', 'second', 'third', 'mid'])
+  assert.deepEqual(labels.map((el) => el.attrs['text-anchor']), ['start', 'end', 'start', 'start'])
+  for (const el of labels) assert.equal(Number(el.attrs.y), T + 12)
+  const mid = labels[3]
+  assert.equal(mid.attrs['text-anchor'], 'start')
+  assert.ok(Math.abs(Number(mid.attrs.x) - (at(82) + 4)) < 0.01, 'inside the span, from its left edge')
+  assert.ok(labels.every((el) => Number(el.attrs.x) <= R))
+  // A span whose from is just before the domain is labelled when its label
+  // still starts inside the plot, as in Go: the test is the label's box,
+  // not whether from is in the domain.
+  const pre = frame({ id: 'p', title: '', x: { domain: [0, 10] }, marks: [
+    { type: 'line', name: 'a', x: { floats: [0, 10] }, y: [0, 1] },
+    { type: 'spanx', from: { floats: [-0.05, 3] }, to: { floats: [2, 6] }, labels: ['Pre', 'Mid'] },
+  ] })
+  assert.deepEqual(select(pre.root, 'text.hp-rule-label').map(text), ['Pre', 'Mid'])
+})
+
+test('annotations: they join an automatic domain; a fixed one is kept', () => {
+  const auto = frame({ id: 'a', title: '', marks: [
+    { type: 'line', name: 'a', x: { floats: [10, 20] }, y: [5, 6] },
+    { type: 'rulex', x: { floats: [0] } },
+    { type: 'spanx', from: { floats: [15, 40] }, to: { floats: [30, 35] } }, // 40–35 is reversed: no extent
+    { type: 'spany', from: 7, to: 9 },
+    { type: 'spany', from: 100, to: -100 }, // reversed: no extent
+  ] })
+  assert.equal(auto.root.attrs['data-hp-x'], 'linear 0 30')
+  assert.deepEqual([auto.y0, auto.y1], [5, 9])
+  const times = frame({ id: 't', title: '', marks: [
+    { type: 'line', name: 'a', x: { times: [T0, T0 + MIN] }, y: [1, 2] },
+    { type: 'rulex', x: { times: [T0 + 3 * MIN] } },
+  ] })
+  assert.equal(times.root.attrs['data-hp-x'], `time ${T0} ${T0 + 3 * MIN}`)
+  const fixed = frame({ id: 'f', title: '', x: { domain: [10, 20] }, y: { domain: [0, 10] }, marks: [
+    { type: 'line', name: 'a', x: { floats: [10, 20] }, y: [5, 6] },
+    { type: 'rulex', x: { floats: [0, 30] }, labels: ['a', 'b'] },
+    { type: 'spany', from: 20, to: 30, labels: ['high'] },
+  ] })
+  assert.equal(fixed.root.attrs['data-hp-x'], 'linear 10 20')
+  assert.equal(fixed.root.attrs['data-hp-y'], 'linear 0 10')
+  // Emitted and clipped, with no label and no description.
+  assert.equal(select(fixed.root, 'g.hp-annot > *').length, 3)
+  assert.equal(select(fixed.root, 'text.hp-rule-label').length, 0)
+  assert.ok(!/Marked|Shaded/.test(text(select(fixed.root, 'desc')[0])))
+  // A y span outside a fixed y domain is drawn there too; the clip cuts it.
+  const [, y0, , y1] = spanGeom(select(fixed.root, 'path.hp-span')[0])
+  assert.ok(y0 < y1 && y1 < fixed.plot.T, `${y0} ${y1}`)
+})
+
+test('annotations: a y span across the plot at its values, labelled at its right end, not hp-xa', () => {
+  const f = frame({ id: 'y', title: '', width: 300, height: 160, marks: [
+    { type: 'bar', name: 'Wins', x: { categories: ['a', 'b', 'c'] }, y: [20, 30, 40] },
+    { type: 'rule', y: 25, label: 'avg' },
+    { type: 'spany', from: 0, to: 34, labels: ['Wild card'], class: 'wc' },
+  ] })
+  assert.deepEqual(specProblems(f), [])
+  const [span] = select(f.root, 'path.hp-span')
+  assert.equal(span.attrs.class, 'hp-span wc')
+  const [x0, y0, x1, y1] = spanGeom(span)
+  assert.deepEqual([x0, x1], [f.plot.L, f.plot.R])
+  assert.ok(Math.abs(y0 - f.yOf(34)) < 0.01 && Math.abs(y1 - f.yOf(0)) < 0.01)
+  const [label] = select(f.root, 'g.hp-labels > text.hp-rule-label')
+  assert.equal(label.attrs.class, 'hp-label hp-rule-label')
+  assert.deepEqual([text(label), Number(label.attrs.x), label.attrs['text-anchor']], ['Wild card', f.plot.R, 'end'])
+  assert.equal(label.attrs.id, `${span.attrs.id}-l`)
+  // RuleY keeps its own id-less output in g.hp-rules.
+  assert.deepEqual(select(f.root, 'g.hp-rules > line.hp-rule').map((el) => [el.attrs.id, el.attrs.class]), [[undefined, 'hp-rule']])
+  assert.match(text(select(f.root, 'desc')[0]), / Shaded on the y axis: Wild card from 0 to 34\.$/)
+})
+
+test('annotations on categories: rules at band centres, spans over whole bands', () => {
+  const cats = ['Q1', 'Q2', 'Q3', 'Q4']
+  const f = frame({ id: 'c', title: '', width: 400, height: 160, marks: [
+    { type: 'bar', name: 'Sales', x: { categories: cats }, y: [1, 2, 3, 4] },
+    { type: 'rulex', x: { categories: ['Q2', 'Q9'] }, labels: ['launch', 'never'] },
+    { type: 'spanx', from: { categories: ['Q3', 'Q2', 'Q1'] }, to: { categories: ['Q4', 'Q1', 'Q5'] } },
+  ] })
+  assert.deepEqual(specProblems(f), [])
+  assert.equal(f.tips.mode, 'band')
+  const bw = f.tips.bw
+  const { L } = f.plot
+  // Q9 is not on the axis and adds no band; Q2 to Q1 is reversed; Q5 is not on the axis.
+  assert.equal(f.tips.rows.length, 4)
+  const [rule] = select(f.root, 'line.hp-rule-x')
+  assert.ok(Math.abs(Number(rule.attrs.x1) - (L + bw * 1.5)) <= 1)
+  const spans = select(f.root, 'path.hp-span').map(spanGeom)
+  assert.equal(spans.length, 1)
+  assert.ok(Math.abs(spans[0][0] - (L + 2 * bw)) < 0.02 && Math.abs(spans[0][2] - (L + 4 * bw)) < 0.02)
+  assert.deepEqual(select(f.root, 'g.hp-annot > *').map((el) => el.attrs.id), [`c-a-${fnv('rulex:Q2:launch')}`, `c-a-${fnv('spanx:Q3/Q4:')}`])
+  assert.match(text(select(f.root, 'desc')[0]), / Marked: launch at Q2\. Shaded: from Q3 to Q4\.$/)
+})
+
+test('annotations slide: hp-xa positions in root units, ids stable across frames', () => {
+  const win = (t0) => ({
+    id: 'w', title: '', width: 320, height: 140, animate: true,
+    x: { timeDomain: [t0, t0 + 30 * MIN] }, y: { domain: [0, 100] },
+    marks: [
+      { type: 'line', name: 'p99', x: { times: [0, 5, 10, 15, 20, 25, 30, 35].map((m) => T0 + m * MIN) }, y: [10, 40, 30, 60, 50, 20, 30, 70] },
+      { type: 'rulex', x: { times: [T0 - 10 * MIN, T0 + 2 * MIN, T0 + 20 * MIN] }, labels: ['old', 'leaving', 'deploy'] },
+      { type: 'spanx', from: { times: [T0 - 4 * MIN] }, to: { times: [T0 + 8 * MIN] }, labels: ['maint'] },
+      { type: 'spany', from: 60, to: 80 },
+    ],
+  })
+  const [a, b] = [frame(win(T0)), frame(win(T0 + 5 * MIN))]
+  for (const f of [a, b]) {
+    assert.deepEqual(specProblems(f), [])
+    const { L, R } = f.plot
+    const [, d0, d1] = f.root.attrs['data-hp-x'].split(' ').map(Number)
+    const at = (t) => L + ((t - d0) / (d1 - d0)) * (R - L)
+    const xs = select(f.root, 'line.hp-rule-x').map((el) => Number(el.attrs.x1))
+    ;[-10, 2, 20].forEach((m, j) => assert.ok(Math.abs(xs[j] - at(T0 + m * MIN)) <= 1, `${m}: ${xs[j]}`))
+    const [span] = select(f.root, 'path.hp-span.hp-xa').map(spanGeom)
+    assert.ok(Math.abs(span[0] - at(T0 - 4 * MIN)) < 0.01 && Math.abs(span[2] - at(T0 + 8 * MIN)) < 0.01)
+    // The y span is not x-anchored: it spans the plot in every frame.
+    assert.deepEqual(select(f.root, 'path.hp-span').map((el) => el.attrs.class), ['hp-span hp-xa', 'hp-span'])
+  }
+  const ids = (f) => select(f.root, 'g.hp-annot > *').map((el) => el.attrs.id)
+  assert.deepEqual(ids(a), ids(b))
+  // The rule before the window has no label in either frame; the leaving
+  // one has its label only while inside; the span, which starts before the
+  // window, has none but is described while it reaches into it.
+  assert.deepEqual(select(a.root, 'text.hp-rule-label').map(text), ['leaving', 'deploy'])
+  assert.deepEqual(select(b.root, 'text.hp-rule-label').map(text), ['deploy'])
+  assert.match(text(select(b.root, 'desc')[0]), / Marked: deploy at Mar 3, 14:20:00\. Shaded: maint from Mar 3, 13:56:00 to Mar 3, 14:08:00\. Shaded on the y axis: from 60 to 80\.$/)
+})
+
+test('annotations: structure errors and class names, as in Go', () => {
+  const chart = (...marks) => () => render({ id: 'x', title: '', marks: [{ type: 'line', name: 'a', x: { times: [T0] }, y: [1] }, ...marks] })
+  assert.throws(chart({ type: 'rulex', x: { categories: ['a'] } }), /^RangeError: render: mark 1 \(rulex\): x holds categories, but the chart's x values are times$/)
+  assert.throws(chart({ type: 'spanx', from: { floats: [1, 2] }, to: { floats: [3, 4] } }), /^RangeError: render: mark 1 \(spanx\): from holds floats, but the chart's x values are times$/)
+  assert.throws(chart({ type: 'spanx', from: { times: [T0, T0] }, to: { times: [T0] } }), /^RangeError: render: mark 1 \(spanx\): to has 1 values but from has 2$/)
+  assert.throws(chart({ type: 'spanx', from: { times: [T0] }, to: { floats: [1] } }), /^RangeError: render: mark 1 \(spanx\): to holds floats, but from holds times$/)
+  assert.throws(chart({ type: 'spanx', from: { times: [T0, T0] }, to: { times: [T0, T0] }, labels: ['a', 'b', 'c'] }), /^RangeError: render: mark 1 \(spanx\): labels has 3 values but from has 2$/)
+  assert.throws(chart({ type: 'rulex', x: { times: [T0] }, labels: ['a', 'b'] }), /^RangeError: render: mark 1 \(rulex\): labels has 2 values but x has 1$/)
+  // An empty labels list is a list of 0 labels, as Go's non-nil Labels:
+  // only an absent one means no labels.
+  assert.throws(chart({ type: 'rulex', x: { times: [T0] }, labels: [] }), /^RangeError: render: mark 1 \(rulex\): labels has 0 values but x has 1$/)
+  assert.throws(chart({ type: 'spanx', from: { times: [T0] }, to: { times: [T0] }, labels: [] }), /^RangeError: render: mark 1 \(spanx\): labels has 0 values but from has 1$/)
+  assert.throws(chart({ type: 'spany', from: 1, to: 2, labels: ['a', 'b'] }), /^RangeError: render: mark 1 \(spany\): labels has 2 values; a spany takes at most one$/)
+  assert.throws(chart({ type: 'rulex', x: { times: [T0] }, class: 'ok hp-s1' }), /^RangeError: render: mark 1 \(rulex\): class name "hp-s1" is reserved \(hp and hp-\* are hyperplot's\)$/)
+  assert.throws(chart({ type: 'spany', from: 1, to: 2, class: 'a.b' }), /^RangeError: render: mark 1 \(spany\): class "a.b" has an invalid name "a.b"/)
+  assert.throws(chart({ type: 'spanx', from: { times: [] }, to: { times: [] }, class: 'a'.repeat(65) }), /^RangeError: render: mark 1 \(spanx\): class name "a{65}" is longer than 64 bytes$/)
+  // An annotation before the data is checked against the data's kind.
+  assert.throws(() => render({ id: 'x', title: '', marks: [{ type: 'rulex', x: { floats: [1] } }, { type: 'line', name: 'a', x: { times: [T0] }, y: [1] }] }),
+    /^RangeError: render: mark 0 \(rulex\): x holds floats, but the chart's x values are times$/)
+  // Values never error: missing, non-finite, reversed, empty lists and no labels.
+  for (const m of [
+    { type: 'rulex', x: { times: [null, NaN, Infinity, 1e301] } },
+    { type: 'spanx', from: { times: [T0, null] }, to: { times: [T0 - MIN, T0] } },
+    { type: 'spanx', from: { times: [] }, to: { times: [] }, labels: [] },
+    { type: 'spany', from: null, to: 2 },
+    { type: 'spany', from: 3, to: 2 },
+    { type: 'rulex', x: { categories: [] } },
+    { type: 'spanx' },
+  ]) {
+    const f = frame({ id: 'v', title: '', marks: [{ type: 'line', name: 'a', x: { times: [T0, T0 + MIN] }, y: [1, 2] }, m] })
+    assert.deepEqual(specProblems(f), [], JSON.stringify(m))
+    // The group is there whenever the chart has annotation marks, so it
+    // does not come and go between frames; nothing is drawn in it.
+    assert.equal(select(f.root, 'g.hp-annot').length, 1, JSON.stringify(m))
+    assert.equal(select(f.root, 'g.hp-annot > *').length, 0, JSON.stringify(m))
+  }
+  // As in Go, a chart whose data marks have no x values draws no x
+  // annotations (they never set the x kind); a spany is drawn.
+  const alone = frame({ id: 'n', title: '', marks: [
+    { type: 'rulex', x: { floats: [2, 8] } },
+    { type: 'spanx', from: { times: [T0] }, to: { times: [T0 + MIN] } },
+    { type: 'spany', from: 1, to: 2 },
+  ] })
+  assert.deepEqual(specProblems(alone), [])
+  assert.equal(alone.root.attrs['data-hp-x'], undefined)
+  assert.deepEqual(select(alone.root, 'g.hp-annot > *').map((el) => el.attrs.class), ['hp-span'])
+  // An empty chart's description is "Empty chart." alone, as Go's: the
+  // drawn spany is not described.
+  assert.equal(text(select(alone.root, 'desc')[0]), 'Empty chart.')
+  // No annotation marks, no group.
+  assert.equal(select(frame({ id: 'p', title: '', marks: [{ type: 'line', name: 'a', x: { times: [T0] }, y: [1] }] }).root, 'g.hp-annot').length, 0)
 })
