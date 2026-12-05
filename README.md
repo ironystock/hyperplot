@@ -429,18 +429,56 @@ keeps its slot colour ([DESIGN.md](docs/DESIGN.md#css-themecss)).
 | `Box` | A box plot: quartiles, median and whiskers per category | From raw `Samples` (R-7 quartiles, Tukey 1.5 IQR whiskers, outliers as hollow dots; `MinMax` for whiskers to the extremes) or precomputed `Stats`; several `Box` marks sit side by side; tooltips read "Low 2; Q1 4; Median 5; Q3 7; High 9; Outliers 2 (21, 40); n 40" |
 | `Candle` | A candlestick per x value: wick from low to high, body from open to close | Up hollow, down filled, in one colour (never red and green); OHLC bars when bodies are under 5 px wide; time, linear or category x; tooltips read "Open 10.2; High 12; Low 9.8; Close 11.5; Change +1.3" |
 | `RuleY` | A horizontal reference line | Targets, thresholds, averages; not a series |
+| `RuleX` | Vertical reference lines at x values | Deploys, incidents, period ends; optional labels at the top; not a series |
+| `SpanX` | Shaded x ranges | Maintenance windows, power plays; whole bands over categories; at least 1 px wide |
+| `SpanY` | A shaded y range across the plot | Target zones; optional label at its right end |
 | `Sparkline` | A compact, axis-free line | For stat tiles; separate type, same stylesheet |
 
 Marks share the chart's scales, so you can combine them, for example bars with
-a `RuleY` target; a `Waterfall` is drawn alone, with rules only, `Box`
-marks only with each other and rules, and a `Candle` (one per chart) with
-lines, such as a moving average, and rules. The x
+a `RuleY` target; a `Waterfall` is drawn alone, with annotations only,
+`Box` marks only with each other and annotations, and a `Candle` (one per
+chart) with lines, such as a moving average, and annotations. The x
 values pick the scale: `Floats` (linear), `Times`
 (time) or `Categories` (band). `Chart.Table()` renders the accessible
 `<table>` equivalent of any chart. The defaults follow data-visualization
 practice: a colourblind-aware 8-colour palette in a fixed order with its own
 dark mode, recessive gridlines, direct labels when they fit, and a legend
 only when it is needed.
+
+Annotations mark context on the data's scales: `RuleY` a threshold,
+`RuleX` a moment, `SpanX` and `SpanY` a range. They are neutral grey,
+take no colour slot or legend entry, and join the automatic domains; an
+explicit domain clips them instead. On a sliding window, vertical rules
+and x ranges move with the data:
+
+```go
+deploy := time.Date(2026, 3, 3, 14, 10, 0, 0, time.UTC)
+chart := plot.Chart{
+	ID: "latency",
+	Marks: []plot.Mark{
+		plot.Line{Name: "p99", X: plot.Times(ts), Y: p99},
+		plot.RuleY{Y: 250, Label: "SLO"},
+		plot.RuleX{X: plot.Times{deploy}, Labels: []string{"Deploy v2.1"}},
+		plot.SpanX{
+			From:   plot.Times{deploy.Add(20 * time.Minute)},
+			To:     plot.Times{deploy.Add(35 * time.Minute)},
+			Labels: []string{"Maintenance"},
+			Class:  "maintenance",
+		},
+	},
+}
+```
+
+`Class` works on annotations as on series. Spans and rules are painted
+with `fill` and `stroke`, so style them by class at three classes'
+specificity, which outranks the stylesheet wherever it sits, and leave
+forced colours to the stylesheet:
+
+```css
+@media (forced-colors: none) {
+  .hp .hp-span.maintenance { fill: var(--maintenance, #b26b00); fill-opacity: .15 }
+}
+```
 
 Deliberately not included: pie charts, dual y-axes, 3D, maps and canvas
 output. See the goals and non-goals in the [design document](docs/DESIGN.md).

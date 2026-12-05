@@ -1,0 +1,44 @@
+{
+  "spec": 1,
+  "about": "A game chart: cumulative shots by minute on a linear x with an explicit domain of 0 to 65. Vertical rules with author classes at the period breaks (20, 40, 60), labelled, and one at 70, outside the domain: drawn and clipped, without its label. Shaded x ranges in two marks with their own author classes: power plays at 4.2 to 6.2, 31 to 33 and 46 to 47.3 (a few pixels wide, still drawn at least 1 px wide), one at 32.1 to 34.1 that overlaps the second, and overtime, 60 to 65, which reaches the domain's end. No range is labelled.",
+  "chart": {
+    "id": "al",
+    "title": "Shots",
+    "width": 240,
+    "height": 120,
+    "x": { "domain": [0, 65] },
+    "y": { "domain": [0, 40] },
+    "marks": [
+      {
+        "type": "line",
+        "name": "Shots",
+        "x": { "floats": [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65] },
+        "y": [0, 2, 5, 7, 9, 12, 14, 17, 20, 22, 25, 27, 29, 31]
+      },
+      {
+        "type": "rulex",
+        "class": "period",
+        "x": { "floats": [20, 40, 60, 70] },
+        "labels": ["2nd", "3rd", "OT", "far"]
+      },
+      {
+        "type": "spanx",
+        "class": "pp-edm",
+        "from": { "floats": [4.2, 31, 46] },
+        "to": { "floats": [6.2, 33, 47.3] }
+      },
+      {
+        "type": "spanx",
+        "class": "pp-tor",
+        "from": { "floats": [32.1] },
+        "to": { "floats": [34.1] }
+      },
+      {
+        "type": "spanx",
+        "from": { "floats": [60] },
+        "to": { "floats": [65] }
+      }
+    ]
+  },
+  "table": true
+}

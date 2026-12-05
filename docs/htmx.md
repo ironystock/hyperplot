@@ -909,6 +909,11 @@ value, and the line wobbles in place. This needs no code beyond
   outside the domain (clipped) but leaves it out of the tooltips and the
   table, so during a slide the line reaches the plot's left edge instead of
   leaving a gap.
+- **Keep annotations that are leaving.** Vertical rules and shaded x
+  ranges (`RuleX`, `SpanX`) slide with the line. One outside the window is
+  still drawn, clipped, without its label and out of the description, so
+  keep a deploy marker in the frame for one update after it leaves the
+  window and it slides out rather than vanishing.
 - **Keep the plot the same width.** The slide maps between frames when tick
   labels change the margins a little, but a plot whose width changes by
   more than 10% snaps instead.

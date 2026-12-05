@@ -1,8 +1,9 @@
 """render.py: draw hx-plot charts as SVG, and their data tables, in Python.
 
 This is the part of a server that the wire spec (spec/spec.md) is about. It
-draws lines, areas, bars, dots, waterfalls and box plots, and horizontal
-rules, on a time, linear or band (category) x axis:
+draws lines, areas, bars, dots, waterfalls and box plots, horizontal rules,
+and vertical rules and shaded ranges (RuleX, SpanX, SpanY), on a time,
+linear or band (category) x axis:
 
 - lines and areas are hovered by x (mode "x", spec §3.5), and on a time
   axis they can slide as their window moves (spec §4.4);
@@ -26,7 +27,13 @@ rules, on a time, linear or band (category) x axis:
   smallest gap between drawn candles (candle_pad), so that the first and
   last bodies are whole, and its legend entry is its encoding, a hollow
   "Up" key and a filled "Down" key, rather than its name;
-- a chart of only dots is a scatter plot (mode "xy").
+- a chart of only dots is a scatter plot (mode "xy");
+- annotations (RuleX, SpanX, SpanY, as Go's) are not series: they are
+  drawn in g.hp-annot under the marks, with ids {chart}-a-{annKey} (spec
+  §4.1), their labels in g.hp-labels, and x-anchored (hp-xa) so a sliding
+  window moves them; they join the automatic domains, and outside a
+  fixed one they are drawn, clipped, but neither labelled nor described
+  (annot_list).
 
 A chart with no data marks is drawn as an empty mode "x" chart. render()
 returns the <svg> and the <table> that goes with it (spec §3.8). Nothing in
@@ -73,12 +80,17 @@ ignored), and a box summary or a candle out of order is not drawn. Only a
 chart that cannot be drawn (a bad id, mismatched lengths, mixed x kinds, a
 category twice in one bar, waterfall, box or candle series, an x value
 twice in a candle series, a waterfall, a box or a candle beside a data
-mark it cannot share with, two candles, too small) or that names an
-author class Go would reject (Mark.css) raises ValueError.
+mark it cannot share with, two candles, too small, an annotation of
+another x kind or whose labels or ends do not match its values in length)
+or that names an author class Go would reject (Mark.css, or an
+annotation's css) raises ValueError. An annotation range that ends before
+it starts, or has a missing end, is data: it is not drawn.
 
 A mark's author classes (Mark.css, Go's Class) follow its hp-s{slot}
 class onto its series group, its legend keys and its end dot (spec
-§3.3), so a page's own stylesheet can colour that series.
+§3.3), so a page's own stylesheet can colour that series; an annotation's
+(RuleX.css and the others) go on each of its lines and paths, not on its
+labels.
 """
 
 from __future__ import annotations
@@ -192,12 +204,66 @@ class Rule:
 
 
 @dataclass
+class RuleX:
+    """Vertical lines across the plot, one at each x value, such as deploys
+    or incidents (Go's RuleX). Like Rule it is an annotation: no slot, no
+    legend entry, no hover row, no table column. xs are of the chart's x
+    kind; on a band axis a rule sits at its category's band centre (a
+    category not on the axis is not drawn). A missing x is not drawn. The
+    values join an automatic x domain; outside a fixed one a rule is still
+    drawn and the clip cuts it, but it has no label and the description
+    does not list it. labels, one per value ('' for none), are drawn at
+    the top of the plot where they fit. css holds author classes, as a
+    Mark's, written on each line but not on the labels."""
+    xs: Sequence
+    labels: Optional[Sequence[str]] = None
+    css: str = ''
+    kind = 'rulex'  # how an error names it (not a field)
+
+
+@dataclass
+class SpanX:
+    """Shaded x ranges, from_[i] to to[i], such as a maintenance window
+    (Go's SpanX). Ends are of the chart's x kind; on a band axis a range
+    covers whole bands, from_'s through to's. A range with a missing end,
+    or whose end comes before its start, is not drawn (data never raises);
+    one shorter than 1 px is drawn 1 px wide. Drawn ranges join an
+    automatic x domain; outside a fixed one a range is drawn and the clip
+    cuts it. labels, one per range ('' for none), are drawn at the top of
+    the plot just inside the range's left edge when the range meets the
+    domain and the label fits inside both the range and the plot. css as
+    RuleX's, on each range."""
+    from_: Sequence
+    to: Sequence
+    labels: Optional[Sequence[str]] = None
+    css: str = ''
+    kind = 'spanx'
+
+
+@dataclass
+class SpanY:
+    """A shaded y range from from_ to to across the plot, such as a target
+    zone (Go's SpanY). It joins an automatic y domain, as Rule does; a
+    missing end, or to below from_, draws nothing. label is drawn at its
+    right end, as a Rule's. css as RuleX's."""
+    from_: Optional[float]
+    to: Optional[float]
+    label: str = ''
+    css: str = ''
+    kind = 'spany'
+
+
+ANNOTATIONS = (RuleX, SpanX, SpanY)
+LABEL_CHAR = 6.5  # the width estimate of one label character, as the legend's (no width table here)
+
+
+@dataclass
 class Chart:
     """Everything render() needs. Sizes are in viewBox units, which the page
     shows 1:1 as CSS px."""
     id: str  # unique on the page and stable across frames (spec §4.1)
     title: str
-    marks: list[Union[Mark, Rule]] = field(default_factory=list)
+    marks: list[Union[Mark, Rule, RuleX, SpanX, SpanY]] = field(default_factory=list)
     width: float = 640
     height: float = 320
     animate: bool = False  # class hp-anim: slide and tween updates (spec §6.8)
@@ -290,9 +356,10 @@ def finite(v) -> Optional[float]:
     return f if math.isfinite(f) and abs(f) <= MAX_VALUE else None
 
 
-def _desc(i: int, m: Mark) -> str:
-    """How an error names a mark: by index and name."""
-    return f'mark {i} ({m.kind} {m.name!r})'
+def _desc(i: int, m) -> str:
+    """How an error names a mark: by index and name, or an annotation
+    (which has no name) by index and kind."""
+    return f'mark {i} ({m.kind} {m.name!r})' if isinstance(m, Mark) else f'mark {i} ({m.kind})'
 
 
 _CLASS_NAME = re.compile(r'[A-Za-z][A-Za-z0-9_-]*')  # an author class name, as Go's Class
@@ -518,10 +585,11 @@ class x_band:
         return f'{len(cats)} categories from {cats[0]} to {cats[-1]}.' if cats else 'No categories.'
 
 
-def _x_kind(i: int, m: Mark) -> Optional[str]:
-    """The kind of x axis a mark's xs need, or None when it has none."""
+def _x_kind(i: int, m, values: Optional[Iterable] = None) -> Optional[str]:
+    """The kind of x axis a mark's xs (or the x values given) need, or None
+    when it has none."""
     found = set()
-    for v in m.xs:
+    for v in m.xs if values is None else values:
         if v is None:
             continue
         if isinstance(v, datetime):
@@ -540,12 +608,32 @@ def _x_kind(i: int, m: Mark) -> Optional[str]:
 X_MAPPERS = {'time': x_time, 'linear': x_linear, 'band': x_band}
 
 
-def x_mapper(c: Chart, marks: list[Mark]):
-    """The x mapper the marks need (None when the chart has no x values):
-    band for categories, and always when the chart has a bar, a waterfall
-    or a box; time for datetimes; linear for numbers. c.x_domain fixes a
-    time or linear domain; without it a candle's pad (candle_pad) widens
-    the data's extent."""
+_KIND_VALUES = {'time': 'times', 'linear': 'numbers', 'band': 'categories'}  # x kinds in errors
+
+
+def _annot_xs(a) -> list:
+    """An x annotation's x values, for its kind: a RuleX's xs, a SpanX's
+    starts and ends."""
+    return list(a.xs) if isinstance(a, RuleX) else [*a.from_, *a.to]
+
+
+def _annot_extent(a, kind: str) -> list:
+    """The x values an x annotation adds to an automatic time or linear x
+    domain, as Go's RuleX and SpanX join it: a rule's valid xs, and both
+    ends of each range that is drawn (valid ends, the end not before the
+    start)."""
+    ok = (lambda v: v is not None) if kind == 'time' else (lambda v: finite(v) is not None)
+    val = (lambda v: v) if kind == 'time' else finite
+    if isinstance(a, RuleX):
+        return [val(v) for v in a.xs if ok(v)]
+    return [val(v) for f, t in zip(a.from_, a.to) if ok(f) and ok(t) and val(t) >= val(f) for v in (f, t)]
+
+
+def data_x_kind(marks: list[Mark]) -> Optional[str]:
+    """The kind of x the data marks need ('time', 'linear' or 'band'), or
+    None when none has an x value: band for categories, and always when
+    the chart has a bar, a waterfall or a box. Raises ValueError for marks
+    of two kinds."""
     found = {}
     for i, m in enumerate(marks):
         if (k := _x_kind(i, m)) is not None:
@@ -555,7 +643,26 @@ def x_mapper(c: Chart, marks: list[Mark]):
     if len(found) > 1:
         raise ValueError(f'x kinds {sorted(found)}: all marks in a chart use one kind of x '
                          '(bars, waterfalls and boxes take categories)')
-    kind = next(iter(found), None)
+    return next(iter(found), None)
+
+
+def x_mapper(c: Chart, marks: list[Mark], annots: Sequence[tuple[int, object]] = ()):
+    """The x mapper the marks need (None when the chart has no x values):
+    band for categories, and always when the chart has a bar, a waterfall
+    or a box; time for datetimes; linear for numbers. c.x_domain fixes a
+    time or linear domain; without it a candle's pad (candle_pad) widens
+    the data's extent. annots are the chart's RuleX and SpanX marks with
+    their index in c.marks: each must use the chart's kind of x, their
+    values join an automatic time or linear domain, and on a band axis they
+    add no category. They never set the kind: as in Go, a chart whose data
+    marks have no x values draws no x annotations (annot_list) and accepts
+    any kind for them, even with an x_domain."""
+    kind = data_x_kind(marks)
+    for i, a in annots:
+        if (k := _x_kind(i, a, _annot_xs(a))) is not None and kind is not None and k != kind:
+            what = 'xs' if isinstance(a, RuleX) else 'from_ and to'
+            raise ValueError(f"{_desc(i, a)}: {what} holds {_KIND_VALUES[k]}, but the chart's x values are "
+                             f'{_KIND_VALUES[kind]}')
     if kind == 'band':
         return X_MAPPERS['band'](list(dict.fromkeys(v for m in marks for v in m.xs if v is not None)))
     d = c.x_domain
@@ -564,16 +671,19 @@ def x_mapper(c: Chart, marks: list[Mark]):
         if kind not in (None, dk):
             raise ValueError(f'x domain {d!r} does not fit {kind} x values')
         kind = dk
+    extra = [v for _, a in annots for v in _annot_extent(a, kind)] if kind and d is None else []
     if kind == 'time':
         if d is not None:
             return X_MAPPERS['time'](d, c.tz, c.heading)
-        times = [t for m in marks for t in m.xs if t is not None]
+        times = [t for m in marks for t in m.xs if t is not None] + extra
+        if not times:  # only ranges that are not drawn
+            return None
         pad = candle_pad(marks, kind)
         return X_MAPPERS['time']((_shift(min(times), -pad), _shift(max(times), pad)), c.tz, c.heading)
     if kind == 'linear':
         if d is not None:
             return X_MAPPERS['linear'](d)
-        v = [f for m in marks for x in m.xs if (f := finite(x)) is not None]
+        v = [f for m in marks for x in m.xs if (f := finite(x)) is not None] + extra
         return X_MAPPERS['linear']((min(v), max(v)), fixed=False, pad=candle_pad(marks, kind)) if v else None
     return None
 
@@ -1029,6 +1139,8 @@ class Plan:
     rows: list[Row]  # modes x and band
     points: list[tuple[Series, Point]]  # mode xy
     fmt: Callable[[Optional[float]], str]
+    annots: list[Annot] = field(default_factory=list)  # the drawn annotations, in mark order (annot_list)
+    has_annots: bool = False  # the chart has RuleX, SpanX or SpanY marks: it writes g.hp-annot
 
 
 def _check_box(i: int, m: Mark) -> None:
@@ -1050,6 +1162,24 @@ def _check_box(i: int, m: Mark) -> None:
             raise ValueError(f'{_desc(i, m)}: stats entry {j} is not five values (low, q1, median, q3, high)')
 
 
+def _check_annot(i: int, a) -> None:
+    """A RuleX's, SpanX's or SpanY's input, as Go checks it: as many to
+    values and labels (when given) as from_ values, or labels as xs, a
+    string label, and author classes as a Mark's. Its values are data:
+    missing, non-finite or reversed ones are not drawn, never an error.
+    plan() checks the x kind, which needs the chart's."""
+    _check_css(i, a)
+    if isinstance(a, SpanY):
+        if not isinstance(a.label, str):
+            raise ValueError(f'{_desc(i, a)}: label {a.label!r} is not a string')
+        return
+    n, first = (len(a.xs), 'xs') if isinstance(a, RuleX) else (len(a.from_), 'from_')
+    if isinstance(a, SpanX) and len(a.to) != n:
+        raise ValueError(f'{_desc(i, a)}: to has {len(a.to)} values but from_ has {n}')
+    if a.labels is not None and len(a.labels) != n:
+        raise ValueError(f'{_desc(i, a)}: labels has {len(a.labels)} values but {first} has {n}')
+
+
 def _check_candle(i: int, m: Mark) -> None:
     """A candle's input, as Go checks it: one open, high, low and close per
     x value. Its ys are not read; plan() checks that each x value appears
@@ -1067,8 +1197,11 @@ def plan(c: Chart) -> Plan:
         raise ValueError(f'chart id {c.id!r}: use ASCII letters, digits, "-", "_", ":" and "."')
     marks = [m for m in c.marks if isinstance(m, Mark)]
     rules = [m for m in c.marks if isinstance(m, Rule)]
-    if len(marks) + len(rules) != len(c.marks):
-        raise ValueError('marks: draw Mark and Rule values')
+    annots = [(i, m) for i, m in enumerate(c.marks) if isinstance(m, ANNOTATIONS)]
+    if len(marks) + len(rules) + len(annots) != len(c.marks):
+        raise ValueError('marks: draw Mark, Rule, RuleX, SpanX and SpanY values')
+    for i, a in annots:
+        _check_annot(i, a)
     if len(marks) > MAX_SERIES:
         raise ValueError(f'{len(marks)} series: at most {MAX_SERIES}')
     for i, m in enumerate(marks):
@@ -1118,7 +1251,7 @@ def plan(c: Chart) -> Plan:
     def fmt(v: Optional[float]) -> str:
         return DASH if v is None else number(round(v, c.decimals)) + c.unit
 
-    x = x_mapper(c, marks)
+    x = x_mapper(c, marks, [(i, a) for i, a in annots if not isinstance(a, SpanY)])
     band = x is not None and x.kind == 'band'
     mode = choose_mode({m.kind for m in marks}, band)
     for i, m in enumerate(marks):  # as in the Go renderer: one bar (or step, box, candle) per category and series
@@ -1140,10 +1273,11 @@ def plan(c: Chart) -> Plan:
     series = mark_list(marks, x)
     stack(series, c.stack)
 
-    # The y mapper, over every edge and rule. Bars, areas and waterfalls
-    # include zero; boxes and candles do not.
+    # The y mapper, over every edge, rule and drawn SpanY. Bars, areas and
+    # waterfalls include zero; boxes and candles do not.
     values = [v for s in series for p in s.points for v in (p.lo, p.hi) if v is not None]
     values += [y for r in rules if (y := finite(r.y)) is not None]
+    values += [v for _, a in annots if isinstance(a, SpanY) and (ends := _span_y(a)) for v in ends]
     y = Y_MAPPERS['linear'](c.y_domain, values, zero=any(s.kind in ('bar', 'area', 'waterfall') for s in series))
 
     # The plot rectangle (§4.2): room for the y tick labels on the left, the
@@ -1171,7 +1305,12 @@ def plan(c: Chart) -> Plan:
             rows = rows_x(series, x)
         else:
             points = points_xy(series, x)
-    return Plan(c, series, rules, mode, x, y, L, T, R, B, rows, points, fmt)
+    p = Plan(c, series, rules, mode, x, y, L, T, R, B, rows, points, fmt)
+    p.has_annots = bool(annots)
+    # As in Go, x annotations need data marks with x values.
+    xa = data_x_kind(marks) is not None
+    p.annots = annot_list(p, [a for _, a in annots if xa or isinstance(a, SpanY)])
+    return p
 
 
 # ---- Values and their parts (spec §3.5) ---------------------------------------
@@ -1507,6 +1646,200 @@ def draw_rule(p: Plan, r: Rule) -> list[str]:
     return out
 
 
+# ---- Annotations: vertical rules and shaded ranges (spec §3.3, §4.1) ---------
+#
+# RuleX, SpanX and SpanY are drawn in g.hp-annot, under the marks: after
+# g.hp-grid, before rect.hp-band-hl and g.hp-marks, clipped to the plot,
+# with no transform anywhere in it, so the slide can move each x-anchored
+# (hp-xa) element by its own x (spec §6.8.3). Each element has the id
+# {chart}-a-{annKey} and its label, in g.hp-labels, {chart}-a-{annKey}-l,
+# the keys from one key set over the drawn annotations in mark order
+# (author classes are not part of the key input).
+
+@dataclass
+class Annot:
+    """One drawn annotation: a vertical rule (x0 == x1, on a half pixel), an
+    x range or a y range, in viewBox units. text is its key input, spec
+    §4.1's "{type}:{from}[/{to}]:{label}"; ends name its x or range in the
+    description; inside says whether it meets the domain (described, and
+    labelled where the label fits, as Go's placeAnnotLabels)."""
+    kind: str  # 'rulex', 'spanx' or 'spany'
+    text: str
+    label: str
+    css: str
+    x0: float
+    x1: float
+    y0: float
+    y1: float
+    inside: bool
+    ends: tuple[str, ...]
+    key: str = ''
+
+    def classes(self, hp: str) -> str:
+        """hp, then the mark's author classes (on the line or path only)."""
+        return f'{hp} {self.css}' if self.css else hp
+
+
+def _span_y(a: SpanY) -> Optional[tuple[float, float]]:
+    """A SpanY's (from, to) when it is drawn: both finite and to not below
+    from."""
+    f, t = finite(a.from_), finite(a.to)
+    return None if f is None or t is None or t < f else (f, t)
+
+
+def _clamp_px(v: float) -> float:
+    """A pixel coordinate clamped to ±MAX_PX, as Go clamps it."""
+    return min(max(v, -MAX_PX), MAX_PX)
+
+
+def annot_list(p: Plan, annots: list) -> list[Annot]:
+    """The drawn annotations, in mark order and, within a mark, in value
+    order, with their keys. A SpanX range is at least 1 px wide (its width
+    is max(x(to) - x(from), 1), from x(from)), and so is a SpanY range
+    high; one whose end comes before its start, or with a missing end, is
+    not drawn. On a time or linear axis a rule or range outside the domain
+    is still drawn (clamped only at ±MAX_PX) and the clip cuts it, but it
+    is not inside: no label, not described. On a band axis a rule is at its
+    band's centre and a range covers whole bands, from_'s through to's; a
+    category not on the axis, or to's band before from_'s, is not drawn. A
+    SpanY is full width; outside a fixed y domain it is drawn, clipped,
+    and not inside. A rule on the plot's right edge takes the half pixel
+    inside it, as in Go."""
+    out: list[Annot] = []
+    x, y, L, T, R, B = p.x, p.y, p.left, p.top, p.right, p.bottom
+    band = x is not None and x.kind == 'band'
+
+    def ok(v) -> bool:
+        return x.valid(v) and (not band or v in x.index)
+
+    for a in annots:
+        css = author_classes(a.css)
+        if isinstance(a, SpanY):
+            if (ends := _span_y(a)) is None:
+                continue
+            f, t = ends
+            bot = _clamp_px(y.py(f))
+            top = min(_clamp_px(y.py(t)), bot - 1)  # at least 1 px high
+            inside = f <= y.y1 and t >= y.y0
+            out.append(Annot('spany', f'spany:{number(f)}/{number(t)}:{a.label}', a.label, css, L, R, top, bot,
+                             inside, (p.fmt(f), p.fmt(t))))
+            continue
+        if x is None:
+            continue
+        labels = a.labels or ()
+        if isinstance(a, RuleX):
+            for j, v in enumerate(a.xs):
+                if not ok(v):
+                    continue
+                label = (labels[j] or '') if labels else ''
+                px = _clamp_px(x.px(v))
+                rx = math.floor(px + 0.5) + 0.5  # on a half pixel, as Go's crisp
+                if rx > R >= px:
+                    rx -= 1  # on the plot's right edge: the half pixel inside it
+                inside = x.inside(v)
+                out.append(Annot('rulex', f'rulex:{x.key(v)}:{label}', label, css, rx, rx, T, B, inside,
+                                 (x.heading(v),)))
+            continue
+        lo, hi = x.domain if not band else (None, None)
+        for j, (f, t) in enumerate(zip(a.from_, a.to)):
+            if not (ok(f) and ok(t)) or x.order(t) < x.order(f):
+                continue
+            label = (labels[j] or '') if labels else ''
+            if band:
+                x0, x1 = L + x.bw * x.index[f], L + x.bw * (x.index[t] + 1)
+                inside = True
+            else:
+                x0 = x.px(f)
+                x0, x1 = _clamp_px(x0), _clamp_px(x0 + max(x.px(t) - x0, 1))
+                inside = x.order(f) <= x.order(hi) and x.order(t) >= x.order(lo)
+            out.append(Annot('spanx', f'spanx:{x.key(f)}/{x.key(t)}:{label}', label, css, x0, x1, T, B, inside,
+                             (x.heading(f), x.heading(t))))
+    for an, k in zip(out, keys(an.text for an in out)):
+        an.key = k
+    return out
+
+
+def draw_annots(p: Plan) -> list[str]:
+    """g.hp-annot and its elements, in mark order: a RuleX's
+    line.hp-rule.hp-rule-x.hp-xa from the plot's top to its bottom, a
+    SpanX's path.hp-span.hp-xa and a SpanY's path.hp-span (full width, not
+    x-anchored), the mark's author classes last. Paths, so the slide's
+    scaleX applies. Written whenever the chart has annotation marks, so the
+    group does not come and go between frames."""
+    i = p.c.id
+    out = [f'<g class="hp-annot" clip-path="url(#{i}-clip)" aria-hidden="true">']
+    for a in p.annots:
+        if a.kind == 'rulex':
+            out.append(f'<line id="{i}-a-{a.key}" class="{a.classes("hp-rule hp-rule-x hp-xa")}" x1="{num(a.x0)}" '
+                       f'x2="{num(a.x1)}" y1="{num(a.y0)}" y2="{num(a.y1)}" stroke="currentColor" stroke-opacity="0.5"/>')
+            continue
+        cls = 'hp-span hp-xa' if a.kind == 'spanx' else 'hp-span'
+        out.append(f'<path id="{i}-a-{a.key}" class="{a.classes(cls)}" '
+                   f'd="M{num(a.x0)},{num(a.y0)}H{num(a.x1)}V{num(a.y1)}H{num(a.x0)}Z" fill="currentColor" '
+                   'fill-opacity="0.06"/>')
+    out.append('</g>')
+    return out
+
+
+def annot_labels(p: Plan) -> list[str]:
+    """The annotations' labels, for g.hp-labels, in mark order, muted and
+    without author classes. A RuleX's label is at the top of the plot,
+    right of its rule, or left of it when that collides with a label placed
+    before it or leaves the plot, and dropped when both do; a SpanX's
+    likewise just inside its left edge, drawn only where it fits inside
+    the range, with no flip. Both are
+    x-anchored (hp-xa). A SpanY's sits at its right end, above its upper
+    edge (below it when there is no room), as a Rule's does. Widths are
+    estimated at LABEL_CHAR px a character, and labels are not truncated
+    (Go measures and truncates them)."""
+    i, L, R, T = p.c.id, p.left, p.right, p.top
+    placed: list[tuple[float, float]] = []
+    out = []
+    for a in p.annots:
+        if not (a.label and a.inside):
+            continue
+        head = f'<text id="{i}-a-{a.key}-l" class="hp-label hp-rule-label'
+        tail = f'fill="currentColor" fill-opacity="0.7">{xml_text(a.label)}</text>'
+        if a.kind == 'spany':
+            top = max(a.y0, T)  # the range's top edge, inside the plot
+            ly = top - 5 if top - 17 >= 0 else top + 15
+            out.append(f'{head}" x="{num(R)}" y="{num(ly)}" text-anchor="end" {tail}')
+            continue
+        w = len(a.label) * LABEL_CHAR
+        tries = [(a.x0 + 4, 'start', a.x0 + 4, a.x0 + 4 + w)]
+        if a.kind == 'rulex':
+            tries.append((a.x0 - 4, 'end', a.x0 - 4 - w, a.x0 - 4))
+        for tx, anchor, x0, x1 in tries:
+            if x0 >= L and x1 <= R and (a.kind == 'rulex' or x1 <= a.x1) and all(x1 <= u or x0 >= v for u, v in placed):
+                placed.append((x0, x1))
+                out.append(f'{head} hp-xa" x="{num(tx)}" y="{num(T + 12)}" text-anchor="{anchor}" {tail}')
+                break
+    return out
+
+
+def _describe_annots(p: Plan) -> str:
+    """What the description adds for annotations, as Go writes it: one
+    sentence per kind, in-domain ones only, the first 5 in mark order and
+    how many more: " Marked: Deploy at 14:10:00; at 14:40:00; 2 more
+    marks. Shaded: Maintenance from 14:30:00 to 14:45:00. Shaded on the y
+    axis: Target from 40 to 60." ('' for none)."""
+    out = []
+    for word, kind, more in (('Marked', 'rulex', 'mark'), ('Shaded', 'spanx', 'range'),
+                             ('Shaded on the y axis', 'spany', 'range')):
+        items = []
+        for a in p.annots:
+            if a.kind != kind or not a.inside:
+                continue
+            where = f'at {a.ends[0]}' if kind == 'rulex' else f'from {a.ends[0]} to {a.ends[1]}'
+            items.append(f'{a.label} {where}' if a.label else where)
+        if not items:
+            continue
+        n = len(items) - 5
+        rest = [f'{n} more {more}{"s" if n > 1 else ""}'] if n > 0 else []
+        out.append(f' {word}: {"; ".join(items[:5] + rest)}.')
+    return ''.join(out)
+
+
 DRAWERS = {'line': draw_line, 'area': draw_area, 'bar': draw_bar, 'dot': draw_dot, 'waterfall': draw_waterfall,
            'box': draw_box, 'candle': draw_candle, 'rule': draw_rule}
 
@@ -1719,6 +2052,8 @@ def _svg(p: Plan) -> str:
     out.append('<g class="hp-grid" aria-hidden="true" stroke="currentColor" stroke-opacity="0.12">')
     out += [f'<line x1="{num(L)}" x2="{num(R)}" y1="{num(y.py(v))}" y2="{num(y.py(v))}"/>' for v in y.ticks if v != y.y0]
     out.append('</g>')
+    if p.has_annots:  # under the band highlight and the marks
+        out += draw_annots(p)
     if p.mode == 'band':  # spec §3.3: the band highlight sits under the bars, hidden
         out.append(f'<rect class="hp-band-hl" visibility="hidden" x="{num(L)}" y="{num(T)}" width="{num(x.bw)}" '
                    f'height="{num(B - T)}" fill="currentColor" fill-opacity="0.06"/>')
@@ -1763,6 +2098,7 @@ def _svg(p: Plan) -> str:
         if pt.label and _in_plot(p, pt.px, py := p.y.py(pt.hi)):
             out.append(f'<text class="hp-label hp-dot-label" x="{num(pt.px + 7)}" y="{num(py)}" dy="0.32em" '
                        f'text-anchor="start" fill="currentColor" fill-opacity="0.7">{xml_text(pt.label)}</text>')
+    out += annot_labels(p)
     if not p.series or _nothing_drawn(p):
         out.append(f'<text class="hp-label hp-empty" x="{num((L + R) / 2)}" y="{num((T + B) / 2)}" dy="0.32em" '
                    'text-anchor="middle" fill="currentColor" fill-opacity="0.7">No data</text>')
@@ -1890,9 +2226,17 @@ def _describe_waterfall(p: Plan, s: Series) -> str:
 
 
 def _describe(p: Plan) -> str:
-    """The chart's <desc>: its type, series and the range of each axis (§3.3)."""
+    """The chart's <desc>: its type, series and the range of each axis
+    (§3.3), then its annotations inside the domain (_describe_annots); an
+    empty chart is "Empty chart." alone, as in Go."""
     if not p.series:
         return 'Empty chart.'
+    return _describe_data(p) + _describe_annots(p)
+
+
+def _describe_data(p: Plan) -> str:
+    """The chart's description without its annotations, for a chart with
+    data marks."""
     if p.series[0].kind == 'waterfall':  # the only data mark (plan)
         return _describe_waterfall(p, p.series[0])
     if p.series[0].kind == 'box':  # with other boxes only (plan)

@@ -39,6 +39,9 @@ func (p *plan) writeGrid(w *svg.Writer) {
 		}
 	}
 	w.Close("g")
+	// The annotations come right after the grid (spec/spec.md §3.3),
+	// under everything else.
+	p.writeAnnot(w)
 }
 
 // mutedText returns the attributes of secondary-ink text.

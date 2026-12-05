@@ -1,0 +1,75 @@
+{
+  "fixture": "annotations-linear",
+  "about": "Annotations with author classes on a linear x with an explicit domain (spec/spec.md §3.3 'Annotations' and author classes, §3.4, §4.1): four vertical rules in one mark with the author class period, the one at 70 outside the domain (drawn and clipped, without its label, and the description does not name it); five shaded x ranges in three marks, three with the author class pp-edm (one of them 1.3 wide, still drawn), one with pp-tor overlapping one of those (both drawn), and one without a class reaching the domain's end. Author classes follow the hp-* classes on the rules and ranges and are never written on labels. g.hp-annot comes before g.hp-marks with the plot's clip (a MUST, checked by the universal checks). Annotations add no series group, metadata row or table row.",
+  "level": 2,
+  "input": "input.json",
+  "reference": { "chart": "chart.svg", "table": "table.html" },
+  "forbid": {
+    "elements": ["script", "foreignObject"], "attrs": ["style"], "attrPrefixes": ["on"],
+    "where": [
+      { "sel": "svg", "attrs": ["transform"] },
+      { "sel": "g.hp-annot", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-marks", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-labels", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-axis-x", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-hover", "attrs": ["transform"], "deep": true },
+      { "sel": ".hp-xa", "attrs": ["transform"] }
+    ]
+  },
+  "server": [
+    {
+      "sel": "svg", "count": 1, "classes": ["hp"],
+      "attrs": { "id": "al", "role": "img", "tabindex": "0", "aria-labelledby": "al-title", "aria-describedby": "al-desc", "data-hp": "1", "data-hp-x": "linear 0 65", "data-hp-y": "linear 0 40" },
+      "note": "the explicit x domain is kept exactly: the rule at 70 does not widen it"
+    },
+    { "sel": "svg > title", "count": 1, "attrs": { "id": "al-title" }, "text": "Shots" },
+    { "sel": "g.hp-marks > g.hp-series", "count": 1, "note": "annotations are not series" },
+    {
+      "sel": "g.hp-annot", "count": 1, "attrs": { "clip-path": "url(#al-clip)", "aria-hidden": "true" }, "should": true,
+      "note": "annotations SHOULD be drawn in one g.hp-annot; where there is one, it MUST come before g.hp-marks and carry the plot's clip path"
+    },
+    { "sel": "g.hp-annot > *", "match": { "id": "^al-a-." }, "should": true },
+    {
+      "sel": "g.hp-annot > line.hp-rule-x", "count": 4, "classes": ["hp-rule", "hp-xa", "period"], "match": { "class": "^(hp-[^ ]+ )+period$" }, "should": true,
+      "note": "every rule is drawn, the one at 70 too (clipped); the author class follows the hp-* classes"
+    },
+    { "sel": "g.hp-annot > path.hp-span", "count": 5, "classes": ["hp-xa"], "should": true, "note": "every range is drawn: overlapping ones each, a short one at least 1 px wide" },
+    { "sel": "g.hp-annot > path.hp-span.pp-edm", "count": 3, "match": { "class": "^(hp-[^ ]+ )+pp-edm$" }, "should": true },
+    { "sel": "g.hp-annot > path.hp-span.pp-tor", "count": 1, "match": { "class": "^(hp-[^ ]+ )+pp-tor$" }, "should": true },
+    { "sel": "g.hp-annot > path.hp-span", "match": { "class": "^hp-[^ ]+( hp-[^ ]+)*( pp-edm| pp-tor)?$" }, "should": true, "note": "a range without Class has only hp-* classes" },
+    {
+      "sel": "text.hp-rule-label", "count": 3, "should": true,
+      "note": "2nd, 3rd and OT (near the plot's right edge, where a label that does not fit to the right of its rule flips to the left); far is outside the domain, so it has no label"
+    },
+    { "sel": "g.hp-labels > text.hp-rule-label.hp-xa", "count": 3, "match": { "id": "^al-a-.+-l$" }, "should": true },
+    { "sel": "line#al-a-314f2aa5", "count": 1, "should": true, "note": "the rule at 70, outside the domain, is drawn with its id: FNV-1a of \"rulex:70:far\"" },
+    { "sel": "path#al-a-4c9ef44f", "count": 1, "should": true, "note": "FNV-1a of \"spanx:60/65:\" (no label)" },
+    { "sel": "text.period", "count": 0, "should": true, "note": "labels never carry the author classes; they stay muted text" },
+    { "sel": "text.pp-edm", "count": 0, "should": true },
+    { "sel": "text.pp-tor", "count": 0, "should": true },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1,
+      "tips": {
+        "mode": "x", "count": 14,
+        "k": ["0", "5", "10", "15", "20", "25", "30", "35", "40", "45", "50", "55", "60", "65"],
+        "names": ["Shots"]
+      },
+      "note": "annotations add no rows"
+    },
+    {
+      "sel": "svg > desc", "count": 1, "should": true,
+      "text": "Line chart of Shots. X axis 0 to 65. Y axis 0 to 40. Marked: 2nd at 20; 3rd at 40; OT at 60. Shaded: from 4.2 to 6.2; from 31 to 33; from 46 to 47.3; from 32.1 to 34.1; from 60 to 65.",
+      "note": "the reference's wording; the rule at 70 is outside the domain, so it is not named"
+    },
+    { "in": "table", "sel": "table.hp-table", "count": 1, "attrs": { "id": "al-table" } },
+    { "in": "table", "sel": "table > caption", "count": 1, "text": "Shots" },
+    { "in": "table", "sel": "tbody > tr", "count": 14 }
+  ],
+  "unique": [
+    { "sel": "g.hp-annot *", "attr": "id" },
+    { "sel": "text.hp-rule-label", "attr": "id" }
+  ],
+  "client": {
+    "tips": { "mode": "x", "n": 14, "ord": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13], "k": ["0", "5", "10", "15", "20", "25", "30", "35", "40", "45", "50", "55", "60", "65"] }
+  }
+}

@@ -329,6 +329,73 @@ var goldenCases = []goldenCase{
 			},
 		}
 	}},
+	{"annotations", true, func() *Chart {
+		// A live window on time x: deploys as rules (one before the
+		// window, clipped, unlabeled and undescribed; a rollback a minute
+		// after a deploy, whose label fits neither side and is dropped), a
+		// maintenance range across
+		// the window's start (its label dropped: its edge is outside) and
+		// one inside it, labeled, and a target zone on y beside a RuleY.
+		x := minutes(13, 5)
+		return &Chart{
+			ID: "deploys", Title: "Error rate",
+			X: Axis{TimeDomain: [2]time.Time{x[1], x[12]}},
+			Y: Axis{Unit: "%"},
+			Marks: []Mark{
+				Line{Name: "5xx", X: x, Y: []float64{0.4, 0.5, 0.4, 1.8, 2.6, 0.9, 0.6, 0.5, 0.7, 2.2, 1.1, 0.6, 0.5}},
+				RuleX{
+					X:      Times{x[0].Add(2 * time.Minute), x[3].Add(2 * time.Minute), x[3].Add(3 * time.Minute), x[9]},
+					Labels: []string{"v2.0", "Deploy v2.1", "Rollback", ""},
+				},
+				SpanX{
+					From:   Times{x[0], x[6]},
+					To:     Times{x[2], x[8]},
+					Labels: []string{"Maintenance", "Freeze"},
+				},
+				SpanY{From: 0, To: 1, Label: "Target"},
+				RuleY{Y: 2, Label: "SLO"},
+			},
+		}
+	}},
+	{"annotations_band", false, func() *Chart {
+		// Category x: stacked bars with a RuleY and a SpanY behind them, a
+		// rule at a band's center and a range over whole bands, one
+		// reversed (not drawn) and one at an unknown category (not drawn).
+		months := Categories{"Oct", "Nov", "Dec", "Jan", "Feb", "Mar", "Apr"}
+		return &Chart{
+			ID: "season", Title: "Standings points", Stack: true,
+			Marks: []Mark{
+				Bar{Name: "Wins", X: months, Y: []float64{14, 12, 16, 10, 12, 18, 8}},
+				Bar{Name: "Overtime", X: months, Y: []float64{2, 3, 1, 4, 2, 1, 3}},
+				SpanY{From: 16, To: 20, Label: "Wild card"},
+				RuleY{Y: 18, Label: "Pace"},
+				RuleX{X: Categories{"Feb", "May"}, Labels: []string{"Deadline", "Playoffs"}},
+				SpanX{From: Categories{"Dec", "Mar", "Jun"}, To: Categories{"Jan", "Feb", "Apr"}, Labels: []string{"Break", "", ""}},
+			},
+		}
+	}},
+	{"annotations_class", false, func() *Chart {
+		// Puckdelta's game chart: a step line on a fixed 0–65 minute
+		// domain, period rules with an author class, power plays as two
+		// SpanX marks with team classes (one range overlapping, one a few
+		// pixels wide), overtime reaching the domain's end, and a rule
+		// outside the domain, clipped and without its label.
+		return &Chart{
+			ID: "game", Title: "Shots", Width: 320, Height: 160,
+			X: Axis{Domain: [2]float64{0, 65}, Label: "Minute"},
+			Marks: []Mark{
+				Line{
+					Name: "Shots", X: Floats{0, 4, 9, 15, 22, 28, 31, 37, 44, 46.5, 52, 58, 61},
+					Y: []float64{0, 1, 3, 5, 6, 9, 11, 12, 15, 17, 19, 22, 23}, Curve: CurveStep, Class: "team-edm",
+				},
+				RuleX{X: Floats{20, 40, 60, 70}, Labels: []string{"2nd", "3rd", "OT", "far"}, Class: "period"},
+				SpanX{From: Floats{4.2, 31, 46}, To: Floats{6.2, 33, 47.3}, Labels: []string{"PP", "", ""}, Class: "pp-edm"},
+				SpanX{From: Floats{32.1}, To: Floats{34.1}, Class: "pp-tor"},
+				SpanX{From: Floats{60}, To: Floats{65}, Class: "ot"},
+				SpanY{From: 20, To: 25, Class: "  goal  zone "},
+			},
+		}
+	}},
 }
 
 // ohlcWalk returns n deterministic candles: a random walk in steps of a

@@ -5,7 +5,8 @@
 // htmx-ext-plot).
 //
 // A [Chart] is plain data: a size, two axes and a list of marks ([Line],
-// [Area], [Bar], [Dot], [Waterfall], [Box], [Candle] and [RuleY]).
+// [Area], [Bar], [Dot], [Waterfall], [Box] and [Candle], and the
+// annotations [RuleY], [RuleX], [SpanX] and [SpanY]).
 // [Chart.Render] turns it into a self-describing, accessible SVG element
 // whose output is deterministic, so the same data always yields the same
 // bytes. That makes charts cheap to cache, hash (for htmx's hx-ptag) and

@@ -25,7 +25,7 @@ from typing import Optional
 
 from hp_wire import parse_time_value
 from hp_wire import epoch_ms, number, time_value
-from render import (MINUS, Chart, Mark, Rule, candle_prices, choose_mode, fnv1a, keys, mark_list, quantile7, render,
+from render import (MINUS, Chart, Mark, Rule, RuleX, SpanX, SpanY, candle_prices, choose_mode, fnv1a, keys, mark_list, quantile7, render,
                     stack, stats_summary, summarize, x_band, x_linear, x_time)
 from render_fixtures import FIXTURES, HERE, chart_from_input
 
@@ -35,7 +35,7 @@ import hpcheck  # noqa: E402  (the language-neutral checker, standard library on
 SVG = '{http://www.w3.org/2000/svg}'
 NUMBER = r'-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?'  # spec §1.1
 SUPPORTED = ['line-time', 'bars-band', 'empty', 'escaping', 'collisions', 'scatter-xy', 'waterfall-band', 'box-band',
-             'candle-time', 'series-class']
+             'candle-time', 'series-class', 'annotations-time', 'annotations-linear']
 T0 = parse_time_value('2026-03-03T14:00:00Z')
 
 
@@ -45,6 +45,14 @@ def fixture(name: str) -> tuple[dict, dict]:
     with open(os.path.join(FIXTURES, name, 'checks.json'), encoding='utf-8') as f:
         checks = json.load(f)
     return doc, checks
+
+
+def rendered(name: str) -> dict[str, tuple[str, str]]:
+    """A fixture's documents as (svg, table): its chart as 'chart', or each
+    frame of a fixture with frames (slide, annotations-time) by name."""
+    doc, _ = fixture(name)
+    charts = doc['frames'] if 'frames' in doc else {'chart': doc['chart']}
+    return {n: render(chart_from_input(c)) for n, c in charts.items()}
 
 
 def local(el: ET.Element) -> str:
@@ -60,54 +68,65 @@ def tips(root: ET.Element) -> dict:
 
 class Fixtures(unittest.TestCase):
     def render(self, name: str) -> tuple[str, str, ET.Element, ET.Element]:
-        doc, _ = fixture(name)
-        svg, table = render(chart_from_input(doc['chart']))
+        """The fixture's chart, or its first frame."""
+        svg, table = next(iter(rendered(name).values()))
         return svg, table, ET.fromstring(svg), ET.fromstring(table)
 
     def test_documents(self):
         """The root contract (spec §3.2, §3.3), safe markup (§3.6) and the
-        number form of the geometry attributes (§1.1, §4.2)."""
+        number form of the geometry attributes (§1.1, §4.2), in every
+        document (each frame of a fixture with frames)."""
         for name in SUPPORTED:
-            with self.subTest(fixture=name):
-                svg, table, root, _ = self.render(name)
-                self.assertNotIn('\r', svg + table)
-                self.assertEqual(root.tag, SVG + 'svg')
-                cid = root.get('id')
-                for attr, want in {'role': 'img', 'tabindex': '0', 'data-hp': '1',
-                                   'aria-labelledby': cid + '-title', 'aria-describedby': cid + '-desc'}.items():
-                    self.assertEqual(root.get(attr), want, attr)
-                self.assertIn('hp', root.get('class').split())
-                first, second = list(root)[:2]
-                self.assertEqual((local(first), first.get('id')), ('title', cid + '-title'))
-                self.assertEqual((local(second), second.get('id')), ('desc', cid + '-desc'))
-                self.assertRegex(root.get('data-hp-plot'), f'^{NUMBER}( {NUMBER}){{3}}$')
-                self.assertRegex(root.get('data-hp-y'), f'^linear {NUMBER} {NUMBER}$')
-                for el in root.iter():
-                    self.assertNotIn(local(el), ('script', 'foreignObject', 'svg', 'symbol', 'use')
-                                     if el is not root else ())
-                    for attr in el.attrib:
-                        self.assertFalse(attr == 'style' or attr.startswith('on') or attr == 'transform',
-                                         f'{local(el)} has {attr}')
-                hover = [el for el in root if el.get('class') == 'hp-hover']
-                self.assertEqual(len(hover), 1)
+            for doc, (svg, table) in rendered(name).items():
+                with self.subTest(fixture=name, doc=doc):
+                    self.check_document(svg, table)
+
+    def check_document(self, svg: str, table: str):
+        """test_documents' checks on one chart and its table."""
+        root = ET.fromstring(svg)
+        self.assertNotIn('\r', svg + table)
+        self.assertEqual(root.tag, SVG + 'svg')
+        cid = root.get('id')
+        for attr, want in {'role': 'img', 'tabindex': '0', 'data-hp': '1',
+                           'aria-labelledby': cid + '-title', 'aria-describedby': cid + '-desc'}.items():
+            self.assertEqual(root.get(attr), want, attr)
+        self.assertIn('hp', root.get('class').split())
+        first, second = list(root)[:2]
+        self.assertEqual((local(first), first.get('id')), ('title', cid + '-title'))
+        self.assertEqual((local(second), second.get('id')), ('desc', cid + '-desc'))
+        self.assertRegex(root.get('data-hp-plot'), f'^{NUMBER}( {NUMBER}){{3}}$')
+        self.assertRegex(root.get('data-hp-y'), f'^linear {NUMBER} {NUMBER}$')
+        for el in root.iter():
+            self.assertNotIn(local(el), ('script', 'foreignObject', 'svg', 'symbol', 'use')
+                             if el is not root else ())
+            for attr in el.attrib:
+                self.assertFalse(attr == 'style' or attr.startswith('on') or attr == 'transform',
+                                 f'{local(el)} has {attr}')
+        hover = [el for el in root if el.get('class') == 'hp-hover']
+        self.assertEqual(len(hover), 1)
 
     def test_server_assertions(self):
         """The fixture's own expectations: root attributes, tips payloads
         and the ids its selectors name (FNV-1a keys, spec §4.1)."""
         for name in SUPPORTED:
-            doc, checks = fixture(name)
-            svg, table = render(chart_from_input(doc['chart']))
-            trees = {'chart': ET.fromstring(svg), 'table': ET.fromstring(table)}
+            _, checks = fixture(name)
+            docs = rendered(name)
+            svgs = {n: svg for n, (svg, _) in docs.items()}
+            trees = {n: ET.fromstring(svg) for n, svg in svgs.items()}
+            if 'chart' in docs:
+                trees['table'] = ET.fromstring(docs['chart'][1])
             for a in checks['server']:
                 with self.subTest(fixture=name, sel=a['sel']):
-                    tree = trees[a.get('in', 'chart')]
+                    doc = a.get('frame') or a.get('in', 'chart')
+                    tree = trees[doc]
+                    svg = svgs.get(doc, '')
                     if a['sel'] == 'svg':
                         for attr, want in a.get('attrs', {}).items():
                             self.assertEqual(tree.get(attr), want, attr)
                         self.assertLessEqual(set(a.get('classes', [])), set(tree.get('class').split()))
                     if 'tips' in a:
                         self.check_tips(tips(tree), a['tips'])
-                    if a['sel'] != 'svg' and 'classes' in a and a.get('in', 'chart') == 'chart':
+                    if a['sel'] != 'svg' and 'classes' in a and doc != 'table':
                         self.assertEqual(hpcheck.check_assert(a, hpcheck.parse_xml(svg.encode())), [])
                     if '#' in a['sel'] and a.get('count', 1):
                         want = re.search(r'#([\w:.-]+)', a['sel']).group(1)
@@ -128,17 +147,17 @@ class Fixtures(unittest.TestCase):
 
     def test_ids_are_unique(self):
         for name in SUPPORTED:
-            with self.subTest(fixture=name):
-                _, _, root, table = self.render(name)
-                for tree in (root, table):
-                    ids = [el.get('id') for el in tree.iter() if el.get('id')]
-                    self.assertEqual(len(ids), len(set(ids)))
+            for doc, (svg, table) in rendered(name).items():
+                with self.subTest(fixture=name, doc=doc):
+                    for tree in (ET.fromstring(svg), ET.fromstring(table)):
+                        ids = [el.get('id') for el in tree.iter() if el.get('id')]
+                        self.assertEqual(len(ids), len(set(ids)))
 
     def test_table_matches_the_payload(self):
         """One row per payload row, in order, with the row's key as its id
         (spec §3.8, §4.1), and the en dash written for screen readers."""
         for name in ('line-time', 'bars-band', 'escaping', 'collisions', 'waterfall-band', 'box-band', 'candle-time',
-                     'series-class'):
+                     'series-class', 'annotations-time', 'annotations-linear'):
             with self.subTest(fixture=name):
                 _, _, root, table = self.render(name)
                 rows = tips(root)['rows']
@@ -170,6 +189,19 @@ class Fixtures(unittest.TestCase):
         sid = [el.get('id') for el in a.iter() if el.get('class', '').startswith('hp-series')]
         self.assertEqual(sid, [el.get('id') for el in b.iter() if el.get('class', '').startswith('hp-series')])
         self.assertEqual(sid, ['sl-s-9f07c3c1'])
+
+
+    def test_stable_across_frames(self):
+        """A fixture with frames keeps what its checks.json calls stable
+        (the series' and the annotations' ids, spec §4.1) in every frame."""
+        for name in ('slide', 'annotations-time'):
+            _, checks = fixture(name)
+            roots = [hpcheck.parse_xml(svg.encode()) for svg, _ in rendered(name).values()]
+            for st in checks.get('stable') or []:
+                with self.subTest(fixture=name, sel=st['sel']):
+                    vals = [[n.get(st['attr']) for n in hpcheck.query(root, st['sel'])] for root in roots]
+                    self.assertTrue(vals[0])
+                    self.assertTrue(all(v == vals[0] for v in vals), vals)
 
 
 class Renderer(unittest.TestCase):
@@ -217,9 +249,8 @@ class Renderer(unittest.TestCase):
         with mock.patch.object(render_module, 'round', round310, create=True):
             for name in SUPPORTED:
                 with self.subTest(fixture=name):
-                    doc, _ = fixture(name)
-                    svg, _ = render(chart_from_input(doc['chart']))
-                    ET.fromstring(svg)
+                    for svg, _ in rendered(name).values():
+                        ET.fromstring(svg)
             for name, c in corpus().items():
                 with self.subTest(chart=name):
                     ET.fromstring(render(c)[0])
@@ -385,7 +416,36 @@ def corpus() -> dict[str, Chart]:
         'candle-huge': Chart('ch', 'Huge', [candle('h', [T0], [-1e300], [1e300], [-1e300], [1e300])]),
         'candle-missing': Chart('cn', 'Missing', [candle('m', t[:2], [None, 1], [2, None], [0, 0], [1, 1])]),
         'candle-none': Chart('c0', 'Nothing', [candle(None, [], [], [], [], [])]),
+        # Annotations: a game chart on a fixed linear domain, with a rule
+        # outside it, overlapping and short spans and one to the domain's
+        # end; a sliding time window with a rule leaving it and a span
+        # across its start; categories with stacked bars, a rule and a
+        # target zone; and an automatic domain they widen.
+        'annot-game': game(),
+        'annot-time': Chart('at', 'Window', [Mark('line', 'p99', t, [10, 40, 30, 60, 50]),
+                                             RuleX([t[0], t[2], t[4] + timedelta(minutes=5)], ['old', 'Deploy', 'next']),
+                                             SpanX([t[0] - timedelta(minutes=2)], [t[1]], ['Maint']),
+                                             SpanY(20, 45, 'SLO', css='slo')],
+                            x_domain=(t[1], t[4]), animate=True, width=240, height=120),
+        'annot-band': Chart('an', 'Standings', [Mark('bar', 'W', cats, [3, 4, 2]), Mark('bar', 'L', cats, [1, 0, 2]),
+                                                RuleX(['b', 'zz', None], ['mid', 'gone', '']),
+                                                SpanX(['a', 'c', 'b'], ['b', 'a', 'zz'], ['top two', '', '']),
+                                                SpanY(0, 4, 'Wild card'), Rule(3.5, 'cut')], stack=True),
+        'annot-auto': Chart('aa', 'Auto', [Mark('line', 'f', [0, 10], [1, 2]), RuleX([-5, 25]),
+                                           SpanX([12, 8], [14, 1]), SpanY(-3, 0.5, css='zone low')]),
+        'annot-only': Chart('ao', 'Only', [RuleX([1]), SpanY(1, 2, 'z')]),
     }
+
+
+def game(**kw) -> Chart:
+    """Puckdelta's game chart: cumulative goals over a 65-minute game, the
+    periods' ends, power plays of two teams (one short, one overlapping)
+    and overtime, and a rule past the domain."""
+    return Chart('gm', 'Game', [Mark('line', 'goals', [0, 10, 20, 30, 40, 50, 60, 65], [0, 1, 1, 2, 3, 3, 4, 4]),
+                                RuleX([20, 40, 60, 70], ['2nd', '3rd', 'OT', 'far'], css='period'),
+                                SpanX([4.2, 31.0, 46.0], [6.2, 33.0, 47.3], css='pp-edm'),
+                                SpanX([32.1], [34.1], css='pp-tor'), SpanX([60], [65])],
+                 width=240, height=120, x_domain=(0, 65), **kw)
 
 
 def candle(name, xs, o, h, lo, c) -> Mark:
@@ -1584,6 +1644,321 @@ class SeriesClass(unittest.TestCase):
         self.assertEqual([m.css for m in c.marks], ['team-a b', ''])
         root = ET.fromstring(render(c)[0])
         self.assertEqual(self.classes(root, 'hp-series'), ['hp-series hp-s1 team-a b', 'hp-series hp-s2'])
+
+
+def annot_els(root: ET.Element) -> list[ET.Element]:
+    """The elements of g.hp-annot, in document order."""
+    (g,) = [el for el in root if el.get('class') == 'hp-annot']
+    return list(g)
+
+
+def span_x(el: ET.Element) -> tuple[float, float]:
+    """A span path's left and right x (d is M x0,y0 H x1 V y1 H x0 Z)."""
+    x0, _, x1, _, back = re.fullmatch(r'M([^,]+),([^H]+)H([^V]+)V([^H]+)H([^Z]+)Z', el.get('d')).groups()
+    assert x0 == back
+    return float(x0), float(x1)
+
+
+def ann_labels(root: ET.Element) -> dict[str, ET.Element]:
+    """The annotation labels in g.hp-labels, by id."""
+    (g,) = [el for el in root if el.get('class') == 'hp-labels']
+    return {el.get('id'): el for el in g if '-a-' in (el.get('id') or '')}
+
+
+def desc(root: ET.Element) -> str:
+    return root.find(SVG + 'desc').text
+
+
+class Annotations(unittest.TestCase):
+    """RuleX, SpanX and SpanY (Go's W13 marks): g.hp-annot's place and
+    elements, the -a- ids, author classes, geometry (the 1 px minimum,
+    reversed and missing ranges, outside a fixed domain, bands), labels,
+    the description and the extents."""
+
+    def test_structure(self):
+        """g.hp-annot after g.hp-grid and before rect.hp-band-hl and
+        g.hp-marks, clipped and aria-hidden, with no transform; rules and
+        x spans are x-anchored, a y span is not; ids and label ids."""
+        root = ET.fromstring(render(game())[0])
+        kids = [el.get('class') for el in root]
+        self.assertEqual(kids.index('hp-annot'), kids.index('hp-grid') + 1)
+        self.assertLess(kids.index('hp-annot'), kids.index('hp-marks'))
+        (g,) = [el for el in root if el.get('class') == 'hp-annot']
+        self.assertEqual((g.get('clip-path'), g.get('aria-hidden')), ('url(#gm-clip)', 'true'))
+        els = annot_els(root)
+        self.assertEqual([local(el) for el in els], ['line'] * 4 + ['path'] * 5)
+        self.assertEqual([el.get('class') for el in els],
+                         ['hp-rule hp-rule-x hp-xa period'] * 4 + ['hp-span hp-xa pp-edm'] * 3 +
+                         ['hp-span hp-xa pp-tor', 'hp-span hp-xa'])
+        self.assertTrue(all(re.fullmatch('gm-a-[0-9a-f]{8}', el.get('id')) for el in els))
+        self.assertEqual(len({el.get('id') for el in els}), 9)
+        labels = ann_labels(root)
+        self.assertEqual([el.text for el in labels.values()], ['2nd', '3rd', 'OT'])  # "far" is outside the domain
+        self.assertEqual([el.get('id') for el in labels.values()], [el.get('id') + '-l' for el in els[:3]])
+        self.assertTrue(all(el.get('class') == 'hp-label hp-rule-label hp-xa' for el in labels.values()))
+        for el in root.iter():
+            self.assertIsNone(el.get('transform'))
+        band = ET.fromstring(render(corpus()['annot-band'])[0])
+        kids = [el.get('class') for el in band]
+        self.assertEqual(kids.index('hp-annot') + 1, kids.index('hp-band-hl'))
+        (zone,) = [el for el in annot_els(band) if el.get('class') == 'hp-span']
+        self.assertEqual(ann_labels(band)[zone.get('id') + '-l'].get('class'), 'hp-label hp-rule-label')
+        self.assertNotIn('hp-annot', render(corpus()['line-linear'])[0])  # no annotation marks, no group
+
+    def test_keys(self):
+        """{chart}-a-{annKey}: one key set in mark order over the drawn
+        annotations, from "{type}:{from}[/{to}]:{label}" (spec §4.1), so a
+        repeated range gets a second key and an id ignores author classes."""
+        root = ET.fromstring(render(game())[0])
+        want = keys(['rulex:20:2nd', 'rulex:40:3rd', 'rulex:60:OT', 'rulex:70:far', 'spanx:4.2/6.2:',
+                     'spanx:31/33:', 'spanx:46/47.3:', 'spanx:32.1/34.1:', 'spanx:60/65:'])
+        self.assertEqual([el.get('id') for el in annot_els(root)], ['gm-a-' + k for k in want])
+        t = [T0, T0 + timedelta(minutes=10)]
+        twice = ET.fromstring(render(Chart('tw', 'x', [Mark('line', 'a', t, [1, 2]), SpanX([t[0]] * 2, [t[1]] * 2),
+                                                       SpanY(1, 1.5, 'z', css='q')]))[0])
+        span = 'spanx:2026-03-03T14:00:00Z/2026-03-03T14:10:00Z:'
+        self.assertEqual([el.get('id') for el in annot_els(twice)],
+                         ['tw-a-' + k for k in keys([span, span, 'spany:1/1.5:z'])])
+        self.assertEqual(keys([span, span])[1], fnv1a(span + '#1'))
+        band = ET.fromstring(render(corpus()['annot-band'])[0])  # categories are their own keys; undrawn take none
+        self.assertEqual([el.get('id') for el in annot_els(band)],
+                         ['an-a-' + k for k in keys(['rulex:b:mid', 'spanx:a/b:top two', 'spany:0/4:Wild card'])])
+
+    def test_geometry(self):
+        """A span is at least 1 px wide from x(from); one that reaches the
+        domain's end ends at the plot's edge; a rule sits on a half pixel,
+        one past a fixed domain still drawn (the clip cuts it)."""
+        root = ET.fromstring(render(game())[0])
+        left, top, right, bottom = map(float, root.get('data-hp-plot').split())
+        px = lambda v: left + v / 65 * (right - left)  # noqa: E731
+        els = annot_els(root)
+        for el, v in zip(els[:4], (20, 40, 60, 70)):
+            self.assertEqual(el.get('x1'), el.get('x2'))
+            self.assertEqual(float(el.get('x1')), math.floor(px(v) + 0.5) + 0.5)
+            self.assertEqual((float(el.get('y1')), float(el.get('y2'))), (top, bottom))
+        self.assertGreater(float(els[3].get('x1')), right)  # 70, outside [0, 65]: emitted, clipped
+        for el, (f, t) in zip(els[4:], ((4.2, 6.2), (31, 33), (46, 47.3), (32.1, 34.1), (60, 65))):
+            x0, x1 = span_x(el)
+            self.assertAlmostEqual(x0, px(f), places=1)
+            self.assertAlmostEqual(x1, max(px(t), px(f) + 1), places=1)
+        self.assertEqual(span_x(els[-1])[1], right)
+        narrow = ET.fromstring(render(Chart('n', 'x', [Mark('line', 'a', [0, 65], [0, 1]),
+                                                        SpanX([46, 46, 10], [46.001, 46, 9])], width=240,
+                                            x_domain=(0, 65)))[0])
+        widths = [round(x1 - x0, 2) for x0, x1 in map(span_x, annot_els(narrow))]
+        self.assertEqual(widths, [1, 1])  # shorter than a pixel, equal ends; 10 to 9 is not drawn
+        flat = ET.fromstring(render(Chart('f', 'x', [Mark('line', 'a', [0, 1], [0, 10]), SpanY(5, 5)]))[0])
+        (zone,) = annot_els(flat)
+        self.assertRegex(zone.get('d'), f'^M{NUMBER},({NUMBER})H{NUMBER}V({NUMBER})H')
+        y0, y1 = (float(v) for v in re.match(r'M[^,]+,([^H]+)H[^V]+V([^H]+)H', zone.get('d')).groups())
+        self.assertAlmostEqual(y1 - y0, 1)
+
+    def test_missing_and_reversed_never_raise(self):
+        """Data never raises: missing, non-finite, huge, reversed ends and
+        categories the axis lacks are simply not drawn."""
+        t = [T0, T0 + timedelta(minutes=10)]
+        cases = [
+            Chart('a', 'x', [Mark('line', 'a', [0, 1], [0, 1]), RuleX([None, float('nan'), 1e301, float('inf'), 0.5]),
+                             SpanX([0.8, None, 0, float('nan')], [0.2, 1, None, 1]), SpanY(None, 1),
+                             SpanY(2, 1), SpanY(float('inf'), 1)]),
+            Chart('b', 'x', [Mark('line', 'a', t, [0, 1]), RuleX([None]), SpanX([t[1]], [t[0]])]),
+            Chart('c', 'x', [Mark('bar', 'a', ['p', 'q'], [1, 2]), RuleX(['r']), SpanX(['q', 'p'], ['p', 'r'])]),
+        ]
+        for c, n in zip(cases, (1, 0, 0)):
+            with self.subTest(chart=c.id):
+                svg, table = render(c)
+                self.assertEqual(len(annot_els(ET.fromstring(svg))), n)
+                self.assertEqual(hpcheck.check_spec(svg.encode(), table.encode()), [])
+        self.assertEqual(ET.fromstring(render(cases[0])[0]).get('data-hp-x'), 'linear 0 1')  # the bad ends join nothing
+
+    def test_outside_a_fixed_domain(self):
+        """A rule exactly on the domain's end is drawn and its label flips
+        left; one past it is drawn, clipped, unlabelled and undescribed; so
+        is a span outside, and a span across the start is described but
+        has no label when it would start before the plot."""
+        root = ET.fromstring(render(game())[0])
+        _, _, right, _ = map(float, root.get('data-hp-plot').split())
+        labels = list(ann_labels(root).values())
+        self.assertEqual(labels[-1].get('text-anchor'), 'end')  # OT at 60 of 65: no room to its right
+        edge = ET.fromstring(render(Chart('e', 'x', [Mark('line', 'a', [0, 60], [0, 1]), RuleX([60], ['end'])],
+                                          width=240, x_domain=(0, 60)))[0])
+        (rule,) = annot_els(edge)
+        _, _, r, _ = map(float, edge.get('data-hp-plot').split())
+        self.assertEqual(float(rule.get('x1')), r - 0.5)  # the half pixel inside the plot's edge (r is whole here)
+        self.assertEqual([el.get('text-anchor') for el in ann_labels(edge).values()], ['end'])
+        self.assertNotIn('far', desc(root))
+        win = ET.fromstring(render(corpus()['annot-time'])[0])
+        self.assertEqual([el.text for el in ann_labels(win).values()], ['Deploy', 'SLO'])
+        self.assertEqual(len(annot_els(win)), 5)
+        self.assertIn('Marked: Deploy at 14:02:00. Shaded: Maint from 13:58:00 to 14:01:00. Shaded on the y axis: '
+                      'SLO from 20 to 45.', desc(win))
+        far = ET.fromstring(render(Chart('o', 'x', [Mark('line', 'a', [0, 10], [0, 1]), SpanX([20], [30], ['away']),
+                                                    SpanY(5, 6, 'high')], x_domain=(0, 10), y_domain=(0, 1)))[0])
+        self.assertEqual(len(annot_els(far)), 2)
+        self.assertEqual(ann_labels(far), {})
+        self.assertNotIn('Shaded', desc(far))
+
+    def test_labels(self):
+        """Greedy in mark order at the top of the plot: right of a rule,
+        flipped left when that collides or leaves the plot, dropped when
+        both do; a span's label only inside its range, never flipped."""
+        xs = [0, 100]
+        c = Chart('l', 'x', [Mark('line', 'a', xs, [0, 1]), RuleX([50, 40, 45], ['first', 'second', 'third']),
+                             SpanX([10, 60, 80], [40, 61, 82], ['wide', 'narrow', 'second'])],
+                  width=400, x_domain=(0, 100))
+        root = ET.fromstring(render(c)[0])
+        labels = {el.text: el for el in ann_labels(root).values()}
+        self.assertEqual(list(labels), ['first', 'second', 'wide'])  # third fits neither side; narrow not inside
+        self.assertEqual((labels['first'].get('text-anchor'), labels['second'].get('text-anchor')), ('start', 'end'))
+        _, top, _, _ = map(float, root.get('data-hp-plot').split())
+        self.assertTrue(all(float(el.get('y')) == top + 12 for el in labels.values()))
+        x0, _ = span_x(annot_els(root)[3])
+        self.assertEqual(float(labels['wide'].get('x')), round(x0 + 4, 2))
+        for el in labels.values():
+            self.assertNotIn('period', el.get('class'))
+        # A span whose from is just before the domain is labelled when its
+        # label still starts inside the plot, as in Go: the test is the
+        # label's box, not whether from is in the domain.
+        pre = Chart('p', 'x', [Mark('line', 'a', [0, 10], [0, 1]), SpanX([-0.05, 3], [2, 6], ['Pre', 'Mid'])],
+                    x_domain=(0, 10))
+        self.assertEqual([el.text for el in ann_labels(ET.fromstring(render(pre)[0])).values()], ['Pre', 'Mid'])
+
+    def test_extents(self):
+        """RuleX values and drawn SpanX ranges join an automatic x domain
+        (before it is widened to ticks), a drawn SpanY the y domain; a
+        fixed domain is kept."""
+        root = ET.fromstring(render(corpus()['annot-auto'])[0])
+        self.assertEqual(root.get('data-hp-x'), 'linear -5 25')  # the reversed 8 to 1 adds nothing
+        self.assertEqual(root.get('data-hp-y'), 'linear -4 2')
+        t = [T0, T0 + timedelta(minutes=10)]
+        late = T0 + timedelta(minutes=30)
+        root = ET.fromstring(render(Chart('t', 'x', [Mark('line', 'a', t, [1, 2]), RuleX([late])]))[0])
+        self.assertEqual(root.get('data-hp-x'), f'time {epoch_ms(T0)} {epoch_ms(late)}')
+        self.assertEqual(ET.fromstring(render(game())[0]).get('data-hp-x'), 'linear 0 65')
+        band = ET.fromstring(render(corpus()['annot-band'])[0])
+        self.assertEqual(band.get('data-hp-x'), 'band')
+        self.assertEqual(tips(band)['xs'], [float(x) for x in tips(band)['xs']])
+        self.assertEqual([r['k'] for r in tips(band)['rows']], ['a', 'b', 'c'])  # annotations add no category
+
+    def test_bands(self):
+        """On categories a rule is at its band's centre and a span covers
+        whole bands; the hover payload and the table are the data's only."""
+        root = ET.fromstring(render(corpus()['annot-band'])[0])
+        t = tips(root)
+        rule, span, zone = annot_els(root)
+        self.assertAlmostEqual(float(rule.get('x1')), math.floor(t['xs'][1] + 0.5) + 0.5)
+        left, _, right, _ = map(float, root.get('data-hp-plot').split())
+        self.assertEqual(span_x(span), (left, round(left + 2 * t['bw'], 2)))
+        self.assertEqual(span_x(zone), (left, right))
+        self.assertEqual(len(t['rows'][0]['v']), 2)
+        self.assertNotIn('mid', render(corpus()['annot-band'])[1])
+
+    def test_description(self):
+        """In-domain annotations, the first five of each kind, in mark
+        order, then how many more."""
+        c = Chart('d', 'x', [Mark('line', 'a', [0, 10], [0, 1]), RuleX(list(range(8)), ['r0', '', 'r2', '', '', '', '', '']),
+                             SpanX([1, 3], [2, 4], ['one', '']), SpanY(0, 0.5)], unit=' ms')
+        self.assertEqual(desc(ET.fromstring(render(c)[0])),
+                         'Line chart of a. X axis 0 to 10. Y axis 0 to 1 ms. Marked: r0 at 0; at 1; r2 at 2; at 3; at 4; '
+                         '3 more marks. Shaded: one from 1 to 2; from 3 to 4. Shaded on the y axis: from 0 ms to 0.5 ms.')
+        one = Chart('o', 'x', [Mark('line', 'a', [0, 10], [0, 1]), RuleX(list(range(6)))])
+        self.assertTrue(desc(ET.fromstring(render(one)[0])).endswith('Marked: at 0; at 1; at 2; at 3; at 4; 1 more mark.'))
+        # An empty chart is "Empty chart." alone, as Go's: its drawn SpanY
+        # is not described.
+        empty = ET.fromstring(render(Chart('e', 'x', [SpanY(0, 1, 'zone')]))[0])
+        self.assertEqual(len(annot_els(empty)), 1)
+        self.assertEqual(desc(empty), 'Empty chart.')
+
+    def test_classes(self):
+        """Author classes as a Mark's: normalised, written last on each
+        line and path, never on labels; empty is the same bytes as none,
+        and the ids do not change."""
+        def chart(css: str) -> Chart:
+            return Chart('k', 'x', [Mark('line', 'a', [0, 10], [0, 1]), RuleX([5], ['five'], css=css),
+                                    SpanX([1], [2], ['s'], css=css), SpanY(0, 0.5, 'y', css=css)])
+        plain = render(chart(''))
+        self.assertEqual(render(chart('   ')), plain)
+        svg = render(chart(' team  b '))[0]
+        self.assertEqual(svg.replace(' team b"', '"'), plain[0])
+        root = ET.fromstring(svg)
+        self.assertEqual([el.get('class') for el in annot_els(root)],
+                         ['hp-rule hp-rule-x hp-xa team b', 'hp-span hp-xa team b', 'hp-span team b'])
+        self.assertTrue(all('team' not in el.get('class') for el in ann_labels(root).values()))
+        for m, kind in ((RuleX([1], css='hp-x'), 'rulex'), (SpanX([1], [2], css='ok 1x'), 'spanx'),
+                        (SpanY(1, 2, css='a' * 65), 'spany')):
+            with self.subTest(kind=kind):
+                with self.assertRaisesRegex(ValueError, rf'^mark 1 \({kind}\): css '):
+                    render(Chart('r', 'x', [Mark('line', 'a', [0, 10], [0, 1]), m]))
+
+    def test_rejects(self):
+        """As Go: an x kind other than the chart's, and labels or ends that
+        do not match the values in length, named by the mark's index in
+        Chart.marks."""
+        line = Mark('line', 'a', [0, 10], [0, 1])
+        bad = [
+            (RuleX([T0]), r"^mark 1 \(rulex\): xs holds times, but the chart's x values are numbers$"),
+            (SpanX(['a'], ['b']), r"^mark 1 \(spanx\): from_ and to holds categories, but the chart's x values are "),
+            (RuleX([1, 2], ['a']), r'^mark 1 \(rulex\): labels has 1 values but xs has 2$'),
+            (SpanX([1, 2], [3]), r'^mark 1 \(spanx\): to has 1 values but from_ has 2$'),
+            (SpanX([1], [3], ['a', 'b']), r'^mark 1 \(spanx\): labels has 2 values but from_ has 1$'),
+            (RuleX([1], []), r'^mark 1 \(rulex\): labels has 0 values but xs has 1$'),  # [] is not None
+            (SpanX([1], [3], []), r'^mark 1 \(spanx\): labels has 0 values but from_ has 1$'),
+            (SpanY(1, 2, None), r'^mark 1 \(spany\): label None is not a string$'),
+            (RuleX([1, 'a']), r'^mark 1 \(rulex\): x values of kinds'),
+        ]
+        for m, want in bad:
+            with self.subTest(mark=m):
+                with self.assertRaisesRegex(ValueError, want):
+                    render(Chart('r', 'x', [line, m]))
+        with self.assertRaisesRegex(ValueError, r'^mark 2 \(rulex\)'):  # indexed among all marks, rules included
+            render(Chart('r', 'x', [Rule(1), line, RuleX(['c'])]))
+        with self.assertRaisesRegex(ValueError, "^marks: draw Mark, Rule, RuleX, SpanX and SpanY values$"):
+            render(Chart('r', 'x', [line, 'rule']))
+        # A chart whose data marks have no x values draws no x annotations,
+        # and takes any kind for them, even with an x domain (as Go).
+        root = ET.fromstring(render(corpus()['annot-only'])[0])
+        self.assertEqual([el.get('class') for el in annot_els(root)], ['hp-span'])
+        root = ET.fromstring(render(Chart('d', 'x', [Mark('line', 'a', [], []), RuleX([T0, None]), SpanY(0, 1)],
+                                          x_domain=(0, 10)))[0])
+        self.assertEqual(root.get('data-hp-x'), 'linear 0 10')
+        self.assertEqual([el.get('class') for el in annot_els(root)], ['hp-span'])
+
+    def test_slide(self):
+        """A sliding window: the annotations keep their ids from frame to
+        frame and move with their x values, as the series do."""
+        t = [T0 + timedelta(minutes=5 * n) for n in range(9)]
+
+        def frame(n: int) -> Chart:
+            return Chart('sw', 'Window', [Mark('line', 'p', t[:n + 7], list(range(n + 7))),
+                                          RuleX([t[3], t[7]], ['deploy', 'next']),
+                                          SpanX([t[0] - timedelta(minutes=2)], [t[1]], ['maint']), SpanY(1, 3)],
+                         x_domain=(t[n], t[n + 6]), animate=True, width=240, height=120)
+
+        svgs = [render(frame(n))[0] for n in (0, 1)]
+        a, b = (ET.fromstring(svg) for svg in svgs)
+        self.assertEqual([el.get('id') for el in annot_els(a)], [el.get('id') for el in annot_els(b)])
+        ra, rb = (float(annot_els(r)[0].get('x1')) for r in (a, b))
+        self.assertLess(rb, ra)  # the window moved right, so the rule moved left
+        for svg in svgs:
+            self.assertEqual(hpcheck.check_spec(svg.encode()), [])
+
+    def test_fixture_reader(self):
+        """rulex with x, spanx with from and to (x-value objects), spany
+        with numbers; labels and class optional, a spany's one label."""
+        c = chart_from_input({'id': 'fr', 'title': 'Annotations', 'marks': [
+            {'type': 'line', 'name': 'a', 'x': {'floats': [0, 1]}, 'y': [1, 2]},
+            {'type': 'rulex', 'x': {'floats': [0.5]}, 'labels': ['half'], 'class': 'period'},
+            {'type': 'spanx', 'from': {'floats': [0.1, 0.6]}, 'to': {'floats': [0.2, 0.9]}, 'labels': ['p', '']},
+            {'type': 'spany', 'from': 0, 'to': 1.5, 'labels': ['zone'], 'class': ''},
+            {'type': 'spany', 'from': 1, 'to': 2}]})
+        self.assertEqual(c.marks[1:], [RuleX([0.5], ['half'], 'period'), SpanX([0.1, 0.6], [0.2, 0.9], ['p', '']),
+                                       SpanY(0, 1.5, 'zone'), SpanY(1, 2)])
+        t = chart_from_input({'id': 't', 'marks': [{'type': 'rulex', 'x': {'times': ['2026-03-03T14:00:00Z']}},
+                                                   {'type': 'spanx', 'from': {'categories': ['a']},
+                                                    'to': {'categories': ['b']}}]})
+        self.assertEqual(t.marks, [RuleX([T0]), SpanX(['a'], ['b'])])
+        with self.assertRaisesRegex(ValueError, 'one label, not 2'):
+            chart_from_input({'id': 'y', 'marks': [{'type': 'spany', 'from': 0, 'to': 1, 'labels': ['a', 'b']}]})
 
 
 if __name__ == '__main__':

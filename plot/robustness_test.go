@@ -553,6 +553,9 @@ func TestForcedColorsKeepSeriesAndTooltipText(t *testing.T) {
 		".hp .hp-up{fill:Canvas}",
 		// So does an outlier.
 		".hp .hp-outlier{fill:Canvas}",
+		// A shaded range (SpanX, SpanY) is a visible wash, as the band
+		// highlight is: at 6% it is about 1:1 against Canvas.
+		".hp .hp-span{fill:Highlight;fill-opacity:.25}",
 	} {
 		if !strings.Contains(forced, want) {
 			t.Errorf("forced-colors block lacks %s", want)

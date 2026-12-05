@@ -1,6 +1,7 @@
 // The annotations page: reference lines (RuleY) for targets and
-// thresholds, fixed domains and your own formats, beside lines, bars and
-// areas, in every mode the extension gives a chart. Each card names one
+// thresholds, vertical rules (RuleX) and shaded ranges (SpanX, SpanY),
+// fixed domains and your own formats, beside lines, bars and areas, in
+// every mode the extension gives a chart. Each card names one
 // func of this file, which the page shows beside the chart it returns
 // (source.go). A func's name in kebab case is its chart's ID and its
 // card's id.
@@ -23,9 +24,9 @@ import (
 var annotationsPage = Page{
 	Slug:  "annotations",
 	Title: "Annotations",
-	Lede: "Reference lines for targets and thresholds, fixed domains and your own " +
-		"formats, on lines, bars and areas; streamed, polled, selected, brushed, " +
-		"sized and themed.",
+	Lede: "Reference lines for targets and thresholds, vertical rules and shaded " +
+		"ranges, fixed domains and your own formats, on lines, bars and areas; " +
+		"streamed, sliding, polled, selected, brushed, sized and themed.",
 	File: "annotations.go",
 	Sections: []Section{
 		{Title: "Static", Cards: []Card{
@@ -49,6 +50,22 @@ var annotationsPage = Page{
 				Title: "Your own formats", Modes: []Mode{Static}, Chart: annotationsFormats,
 				Note: "Axis.Format writes the ticks, the tooltips and the table in dollars; the rule's label is plain text, so it calls the same func.",
 			},
+			{
+				Title: "Deploys as vertical rules", Modes: []Mode{Static}, Chart: annotationsDeploys,
+				Note: "RuleX: labels sit at the top, right of their rules. The rollback came 25 minutes after v2.5, so its label fits on neither side and only the description names it; v2.6 is near the right edge, so its label goes left.",
+			},
+			{
+				Title: "Shaded time ranges", Modes: []Mode{Static}, Chart: annotationsWindows,
+				Note: "SpanX: the backup and the upgrade overlap, so the shading adds up. The one-minute restart is drawn 1 px wide rather than vanishing; a range that ends before it starts is not drawn.",
+			},
+			{
+				Title: "Whole bands on a category axis", Modes: []Mode{Static}, Chart: annotationsBands,
+				Note: "On categories a span covers whole bands, from Sat's to Sun's, and a rule stands at its band's center.",
+			},
+			{
+				Title: "A target zone over stacked bars", Modes: []Mode{Static}, Chart: annotationsTargetZone,
+				Note: "SpanY shades a y range across the plot, under the bars, and joins the fitted y domain as the RuleY does.",
+			},
 		}},
 		{Title: "Live", Cards: []Card{
 			{
@@ -58,6 +75,10 @@ var annotationsPage = Page{
 			{
 				Title: "Polled bars under a capacity rule", Modes: []Mode{Poll}, Chart: annotationsPoll,
 				Note: "Polls every 2 s; every 10 s the bars are redrawn at their new heights, under a rule that stays at 100.",
+			},
+			{
+				Title: "Deploys and maintenance sliding with the window", Modes: []Mode{Slide}, Chart: annotationsReleases,
+				Note: "A rule and a span are anchored to their instants (hp-xa), so they slide left with the line and leave through the left edge.",
 			},
 		}},
 		{Title: "Interactive", Cards: []Card{
@@ -69,6 +90,10 @@ var annotationsPage = Page{
 			{
 				Title: "Brush to zoom, rules kept", Modes: []Mode{Static, Brush}, Chart: annotationsBrush,
 				Note: "Drag across the chart, or mark a range with Shift and the arrow keys and press Enter. The rules count in the fitted y domain, so they stay in view at every zoom.",
+			},
+			{
+				Title: "Brush to zoom, incidents shaded", Modes: []Mode{Static, Brush}, Chart: annotationsIncidents,
+				Note: "Zoom into an incident: the zoom fixes the x domain, so a span that crosses its edge is cut there, and deploys outside it are left out of the labels and the description.",
 			},
 		}},
 		{Title: "Sized", Cards: []Card{
@@ -86,6 +111,11 @@ var annotationsPage = Page{
 			{
 				Title: "Light, dark and Trace", Modes: []Mode{Static, Themed}, Chart: annotationsThemes,
 				Note: "A rule is drawn in the text color at half opacity, its label muted on a halo of the surface color: the stylesheet and data-theme pick them.",
+			},
+			{
+				Title: "A game: periods and power plays in team colors", Modes: []Mode{Static, Themed},
+				Chart: annotationsGame,
+				Note:  "Class puts pp-edm, pp-tor and period on the spans and rules, and app.css colors them in light and dark, inside @media (forced-colors: none). The power plays overlap from 32.1 to 33; overtime has no class. The spans are too narrow for their labels, so the description names them.",
 			},
 		}},
 	},
@@ -189,6 +219,95 @@ func annotationsFormats(Frame) *plot.Chart {
 	}
 }
 
+// annotationsAt returns start plus h hours and m minutes.
+func annotationsAt(h, m int) time.Time {
+	return start.Add(time.Duration(h)*time.Hour + time.Duration(m)*time.Minute)
+}
+
+// annotationsDeploys adds a RuleX mark: a vertical line at each deploy.
+// Labels are placed in mark order at the top of the plot, right of their
+// rules, or left where the right is taken or past the edge; a label that
+// fits neither way is left out, and the description names every rule.
+func annotationsDeploys(Frame) *plot.Chart {
+	return &plot.Chart{
+		ID:    "annotations-deploys",
+		Title: "Error rate around the day's deploys",
+		Y:     plot.Axis{Unit: "%", Zero: true},
+		Marks: []plot.Mark{
+			plot.Line{
+				Name: "errors", X: hours(24), Y: wave("deploy-errors", 24, 0.8, 0.5),
+			},
+			plot.RuleX{
+				X: plot.Times{
+					annotationsAt(9, 30), annotationsAt(14, 0),
+					annotationsAt(14, 25), annotationsAt(22, 45),
+				},
+				Labels: []string{"v2.4", "v2.5", "rollback", "v2.6"},
+			},
+		},
+	}
+}
+
+// annotationsWindows adds a SpanX mark: each range From[i] to To[i] is
+// shaded across the plot's height. Overlapping ranges are each drawn; a
+// range is at least 1 px wide; one whose To is before its From is data,
+// not an error, and is not drawn.
+func annotationsWindows(Frame) *plot.Chart {
+	at := annotationsAt
+	return &plot.Chart{
+		ID:    "annotations-windows",
+		Title: "Queue depth through the day's maintenance",
+		Y:     plot.Axis{Unit: " jobs", Zero: true},
+		Marks: []plot.Mark{
+			plot.Line{Name: "queued", X: hours(24), Y: wave("windows", 24, 140, 90)},
+			plot.SpanX{
+				From:   plot.Times{at(1, 0), at(3, 30), at(12, 0), at(18, 0)},
+				To:     plot.Times{at(4, 0), at(6, 0), at(12, 1), at(17, 0)},
+				Labels: []string{"backup", "upgrade", "restart", "never drawn"},
+			},
+		},
+	}
+}
+
+// annotationsBands puts annotations on a band axis: a span covers whole
+// bands, from the start of From's to the end of To's, and a rule stands
+// at the center of its band.
+func annotationsBands(Frame) *plot.Chart {
+	week := plot.Categories{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}
+	orders := []float64{412, 398, 455, 430, 476, 251, 223}
+	return &plot.Chart{
+		ID:    "annotations-bands",
+		Title: "Orders per day, the weekend shaded",
+		Y:     plot.Axis{Unit: " orders"},
+		Marks: []plot.Mark{
+			plot.Bar{Name: "orders", X: week, Y: orders},
+			plot.SpanX{
+				From: plot.Categories{"Sat"}, To: plot.Categories{"Sun"},
+				Labels: []string{"weekend"},
+			},
+			plot.RuleX{X: plot.Categories{"Wed"}, Labels: []string{"sale"}},
+		},
+	}
+}
+
+// annotationsTargetZone shades a y range under stacked bars, beside a
+// RuleY. SpanY joins the fitted y domain, as a rule does.
+func annotationsTargetZone(Frame) *plot.Chart {
+	teams := plot.Categories{"EDM", "TOR", "MTL", "BOS", "VAN"}
+	return &plot.Chart{
+		ID:    "annotations-target-zone",
+		Title: "Points by team, against the wild-card race",
+		Stack: true,
+		Y:     plot.Axis{Unit: " pts"},
+		Marks: []plot.Mark{
+			plot.Bar{Name: "wins", X: teams, Y: []float64{58, 52, 40, 46, 36}},
+			plot.Bar{Name: "overtime", X: teams, Y: []float64{7, 9, 8, 5, 10}},
+			plot.SpanY{From: 60, To: 70, Label: "wild-card race"},
+			plot.RuleY{Y: 82, Label: "clinched"},
+		},
+	}
+}
+
 // ---- Live -------------------------------------------------------------------
 
 // annotationsStream is the last minute of CPU, one point a second, under
@@ -235,6 +354,55 @@ func annotationsPoll(f Frame) *plot.Chart {
 		Marks: []plot.Mark{
 			plot.Bar{Name: "queued", X: workers, Y: depth},
 			plot.RuleY{Y: 100, Label: "capacity 100"},
+		},
+	}
+}
+
+// annotationsReleases is the last minute of requests, one point a second,
+// with a deploy every 25 s and a 10-second maintenance window every 40 s.
+// Their instants are buckets of the clock, not offsets from the window's
+// end, so each keeps its id from frame to frame and slides with the line
+// (spec/spec.md §6.8.3). Those up to a second before the window are still
+// drawn, clipped, so they leave through the left edge.
+func annotationsReleases(f Frame) *plot.Chart {
+	end := f.Now.Truncate(time.Second)
+	from := end.Add(-time.Minute)
+	xs := window(end, time.Minute, time.Second)
+	first := from.Add(-time.Second) // one step before the window, as the line
+	var deploys plot.Times
+	var builds []string
+	const every = 25 * time.Second
+	for t := first.Truncate(every); !t.After(end); t = t.Add(every) {
+		if t.Before(first) {
+			continue
+		}
+		deploys = append(deploys, t)
+		builds = append(builds, "build "+strconv.FormatInt(t.Unix()/25%1000, 10))
+	}
+	var down, up plot.Times
+	var why []string
+	const gap, long = 40 * time.Second, 10 * time.Second
+	for t := first.Add(-long).Truncate(gap); !t.After(end); t = t.Add(gap) {
+		if t.Add(long).Before(first) {
+			continue
+		}
+		down, up = append(down, t), append(up, t.Add(long))
+		why = append(why, "maintenance")
+	}
+	rps := liveWave("releases", xs, time.Second, 560, 360) // 200 to 920
+	return &plot.Chart{
+		ID:       "annotations-releases", // stable, so each frame morphs in place
+		Title:    "Requests per second, last minute, with deploys",
+		Animate:  true,    // slide when the window moves
+		Width:    f.Width, // the stream box's width (hp-w); 0 is the default
+		Height:   300,
+		Location: f.Loc,
+		X:        plot.Axis{TimeDomain: [2]time.Time{from, end}},
+		Y:        plot.Axis{Unit: " req/s", Domain: [2]float64{0, 1000}},
+		Marks: []plot.Mark{
+			plot.Line{Name: "requests", X: xs, Y: rps},
+			plot.SpanX{From: down, To: up, Labels: why},
+			plot.RuleX{X: deploys, Labels: builds},
 		},
 	}
 }
@@ -310,6 +478,39 @@ func annotationsBrush(f Frame) *plot.Chart {
 	}
 }
 
+// annotationsIncidents is two weeks of hourly error rates with the
+// incidents shaded and the deploys marked. A brush fixes the x domain to
+// the range (zoomTimes keeps at least six hours): a span that crosses the
+// domain's edge is cut there by the plot's clip, and annotations outside
+// it are written but clipped, without labels or a place in the
+// description.
+func annotationsIncidents(f Frame) *plot.Chart {
+	xs := hours(14 * 24)
+	rate := wave("incidents", len(xs), 0.9, 0.6)
+	t0, t1 := zoomTimes(f.Zoom, xs[0], xs[len(xs)-1], 6*time.Hour)
+	i, j := between(xs, t0, t1)
+	day := func(d, h int) time.Time { return annotationsAt(24*d+h, 0) }
+	return &plot.Chart{
+		ID:     "annotations-incidents",
+		Title:  "Error rate with incidents and deploys, two weeks",
+		Height: 300,
+		X:      plot.Axis{TimeDomain: [2]time.Time{t0, t1}},
+		Y:      plot.Axis{Unit: "%", Zero: true},
+		Marks: []plot.Mark{
+			plot.Line{Name: "errors", X: xs[i:j], Y: rate[i:j]},
+			plot.SpanX{
+				From:   plot.Times{day(2, 9), day(8, 20), day(11, 3)},
+				To:     plot.Times{day(2, 14), day(9, 4), day(11, 5)},
+				Labels: []string{"INC-112", "INC-118", "INC-121"},
+			},
+			plot.RuleX{
+				X:      plot.Times{day(2, 8), day(5, 15), day(8, 19), day(12, 10)},
+				Labels: []string{"v3.0", "v3.1", "v3.2", "v3.3"},
+			},
+		},
+	}
+}
+
 // ---- Sized ------------------------------------------------------------------
 
 // annotationsAutosize is drawn at its box's width (hp-w), at a fixed
@@ -371,5 +572,67 @@ func annotationsThemes(Frame) *plot.Chart {
 		Title: "CPU by service, with scaling thresholds",
 		Y:     plot.Axis{Unit: "%", Zero: true},
 		Marks: marks,
+	}
+}
+
+// annotationsShots returns a step line's points for shots at the given
+// minutes: none at 0, one more at each shot, held to the game's end.
+func annotationsShots(at []float64, end float64) (plot.Floats, []float64) {
+	xs, ys := plot.Floats{0}, []float64{0}
+	for i, m := range at {
+		xs, ys = append(xs, m), append(ys, float64(i+1))
+	}
+	return append(xs, end), append(ys, float64(len(at)))
+}
+
+// annotationsGame is a hockey game that went to overtime: shots on goal
+// by minute, the periods as rules and the power plays as spans. Class
+// names the teams on the lines (team-edm, team-tor), the power plays on
+// the spans (pp-edm, pp-tor) and the period rules (period); app.css
+// colors them. Overtime is shaded with no class, so it stays neutral.
+func annotationsGame(Frame) *plot.Chart {
+	const end = 63.2 // the overtime winner
+	edm, tor := "Edmonton power play", "Toronto power play"
+	edmX, edmY := annotationsShots([]float64{
+		1.5, 3.2, 4.8, 5.5, 9.1, 12.7, 16.0, 18.4, 22.3, 25.9, 28.1,
+		31.4, 32.2, 35.7, 38.8, 41.0, 44.6, 46.5, 47.0, 50.2, 53.9, 57.4, 61.8,
+	}, end)
+	torX, torY := annotationsShots([]float64{
+		2.4, 7.7, 10.3, 14.9, 19.2, 21.0, 24.4, 27.6, 32.6, 33.5, 36.1,
+		39.9, 43.2, 48.8, 51.5, 55.0, 58.3, 59.6, 63.2,
+	}, end)
+	return &plot.Chart{
+		ID:    "annotations-game",
+		Title: "Shots on goal, Edmonton at Toronto",
+		X:     plot.Axis{Label: "minute", Domain: [2]float64{0, 65}},
+		Y:     plot.Axis{Label: "shots", Zero: true},
+		Marks: []plot.Mark{
+			plot.Line{
+				Name: "Edmonton", X: edmX, Y: edmY,
+				Curve: plot.CurveStep, Class: "team-edm",
+			},
+			plot.Line{
+				Name: "Toronto", X: torX, Y: torY,
+				Curve: plot.CurveStep, Class: "team-tor",
+			},
+			plot.RuleX{
+				X:      plot.Floats{20, 40, 60},
+				Labels: []string{"2nd", "3rd", "OT"},
+				Class:  "period",
+			},
+			plot.SpanX{
+				From:   plot.Floats{4.2, 31.0, 46.0},
+				To:     plot.Floats{6.2, 33.0, 47.3},
+				Labels: []string{edm, edm, edm},
+				Class:  "pp-edm",
+			},
+			plot.SpanX{
+				From:   plot.Floats{32.1},
+				To:     plot.Floats{34.1},
+				Labels: []string{tor},
+				Class:  "pp-tor",
+			},
+			plot.SpanX{From: plot.Floats{60}, To: plot.Floats{65}},
+		},
 	}
 }

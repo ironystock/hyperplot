@@ -109,12 +109,17 @@ when the bodies would be under 5 px, one per chart beside lines such as
 a moving average, its prices and change in parts; as in Go, an automatic
 x domain is widened by half the smallest gap between candles so that the
 first and last bodies are whole, and its legend entry is a hollow "Up" and
-a filled "Down" key), horizontal rules and
+a filled "Down" key), horizontal rules,
+vertical rules and shaded ranges (`RuleX`, `SpanX` and `SpanY`, as Go's:
+in a clipped `g.hp-annot` under the marks with ids `{id}-a-{annKey}`,
+sliding with the data, a range at least 1 px wide, joining the automatic
+domains, labelled where they fit and named in the description) and
 stacked bars and areas, on a time, linear or band x axis, so it can render
 the conformance fixtures. A mark's `css` (Go's `Class`) adds author
 classes after the `hp-*` ones on its series group, legend keys and end dot
 ([§3.3](../../spec/spec.md#33-required-and-conventional-descendants)), so a page's own stylesheet can
-colour that series; names are checked as Go checks them. It is a pipeline with
+colour that series; an annotation's `css` goes on each of its rules and
+ranges but not on its labels; names are checked as Go checks them. It is a pipeline with
 the seven stages of the [Node example](../node/README.md)'s renderer,
 numbered and named as there (in snake case): (1) x mappers (time, linear,
 band), (2) y mappers (linear), (3) the mark list with one drawer per kind
@@ -168,8 +173,14 @@ python3 -m unittest discover examples/python
   their own (the mode rule, stacking, the linear x mapper), the box
   summary on a hand-checked table (the same rows as Go's), and each drawer
   on charts no fixture covers (areas, rules, stacking, mixed marks,
-  waterfall, box and candle edge cases), which also pass the checker's universal
-  spec checks.
+  waterfall, box and candle edge cases, annotations), which also pass the
+  checker's universal spec checks. The annotations' tests cover
+  `g.hp-annot`'s place, the `-a-` ids (one key set over the key texts,
+  without the class), the 1 px minimum, ranges to the domain's end,
+  reversed and missing ones, a rule on the domain's edge, those outside a
+  fixed domain (drawn and clipped, unlabelled, undescribed), whole bands on
+  categories, label placement, the description, the extents they join,
+  author classes, ids stable while a window slides, and the errors.
 - `test_server.py`: a server on a free port with a fixed clock: CSP, XML
   well-formedness, 304s, `hp-w`, brush, select, the stream, and that no
   parameter gets a 5xx.
@@ -183,7 +194,7 @@ outside the repository:
 out=$(mktemp -d)
 python3 examples/python/render_fixtures.py "$out"
 python3 spec/hpcheck/hpcheck.py fixtures --out "$out" \
-    --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class
+    --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear
 python3 spec/hpcheck/hpcheck.py server http://127.0.0.1:8080 \
     --config examples/python/hpcheck.json \
     --spawn "python3 examples/python/server.py --addr 127.0.0.1:{port}"
@@ -191,6 +202,7 @@ python3 spec/hpcheck/hpcheck.py server http://127.0.0.1:8080 \
 
 `render_fixtures.py` draws the fixtures `line-time`, `empty`,
 `bars-band`, `scatter-xy`, `escaping`, `collisions`, `slide`,
-`waterfall-band`, `box-band`, `candle-time` and `series-class`, and skips, with a note, one whose marks
+`waterfall-band`, `box-band`, `candle-time`, `series-class`,
+`annotations-time` and `annotations-linear`, and skips, with a note, one whose marks
 it does not draw.
 [`hpcheck.json`](hpcheck.json) tells the checker which URLs to exercise.

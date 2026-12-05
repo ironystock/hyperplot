@@ -10,8 +10,10 @@
 // waterfall's type "waterfall" and its "totals"), box-band (a box's
 // type "box" with "samples" or "stats", and "minMax"), candle-time (a
 // candle's type "candle" with "open", "high", "low" and "close") and
-// series-class (a mark's author "class"). A fixture with a mark this
-// renderer does not draw is skipped.
+// series-class (a mark's author "class"), annotations-time and
+// annotations-linear (the annotation marks "rulex", "spanx" and "spany",
+// with "from", "to" and "labels"). A fixture with a mark this renderer
+// does not draw is skipped.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -20,24 +22,33 @@ import { parseTimeValue } from './wire.mjs'
 
 const fixtures = fileURLToPath(new URL('../../spec/conformance/', import.meta.url))
 
-/** chartFromInput turns a fixture's chart description into render()'s input: RFC 3339 times become epoch ms. */
+/**
+ * chartFromInput turns a fixture's chart description into render()'s
+ * input: RFC 3339 times become epoch ms, in a mark's x and in a spanx's
+ * from and to.
+ */
 export function chartFromInput(c) {
   const ms = (list) => list.map((s) => parseTimeValue(s))
   return {
     ...c,
     x: c.x?.timeDomain ? { ...c.x, timeDomain: ms(c.x.timeDomain) } : c.x,
-    marks: (c.marks ?? []).map((m) => (m.x?.times ? { ...m, x: { ...m.x, times: ms(m.x.times) } } : m)),
+    marks: (c.marks ?? []).map((m) => {
+      const out = { ...m }
+      for (const f of ['x', 'from', 'to']) if (m[f]?.times) out[f] = { ...m[f], times: ms(m[f].times) }
+      return out
+    }),
   }
 }
 
 /**
  * supported reports whether render() can draw a fixture's chart: lines,
  * areas, dots and candles on times, floats or categories, bars,
- * waterfalls and boxes on categories, and rules. Any data mark may carry
- * a class (series-class); render() validates it.
+ * waterfalls and boxes on categories, rules, and the annotations rulex,
+ * spanx and spany. Any data mark or annotation may carry a class
+ * (series-class); render() validates it.
  */
 export function supported(c) {
-  return (c.marks ?? []).every((m) => m.type === 'rule' ||
+  return (c.marks ?? []).every((m) => ['rule', 'rulex', 'spanx', 'spany'].includes(m.type) ||
     (['line', 'area', 'dot', 'candle'].includes(m.type) && Boolean(m.x?.times ?? m.x?.floats ?? m.x?.categories)) ||
     (['bar', 'waterfall', 'box'].includes(m.type) && Boolean(m.x?.categories)))
 }

@@ -48,6 +48,8 @@
     {"url": "/annotations/chart/annotations-brush", "ptag": false, "autosize": false, "table": true, "brush": "/annotations/chart/annotations-brush", "select": null},
     {"url": "/annotations/chart/annotations-select", "ptag": false, "autosize": false, "table": true, "brush": null, "select": "/annotations/detail/annotations-select"},
     {"url": "/annotations/live/annotations-stream", "ptag": false, "autosize": true, "table": true, "brush": null, "select": null},
+    {"url": "/annotations/live/annotations-releases", "ptag": false, "autosize": true, "table": true, "brush": null, "select": null},
+    {"url": "/annotations/chart/annotations-incidents", "ptag": false, "autosize": false, "table": true, "brush": "/annotations/chart/annotations-incidents", "select": null},
     {"url": "/compact/chart/compact-live-table", "ptag": true, "autosize": false, "table": true, "brush": null, "select": null}
   ],
   "sse": [
@@ -55,6 +57,7 @@
     {"url": "/area/stream/area-stream", "frames": 2, "timeout": 10},
     {"url": "/candle/stream/candle-stream", "frames": 2, "timeout": 10},
     {"url": "/scatter/stream/scatter-stream", "frames": 2, "timeout": 10},
-    {"url": "/annotations/stream/annotations-stream", "frames": 2, "timeout": 10}
+    {"url": "/annotations/stream/annotations-stream", "frames": 2, "timeout": 10},
+    {"url": "/annotations/stream/annotations-releases", "frames": 2, "timeout": 10}
   ]
 }

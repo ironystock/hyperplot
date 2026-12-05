@@ -172,3 +172,29 @@ pre.helpers { max-height: 40rem }
 .tok-n { color: var(--tok-n) }
 
 .foot { color: var(--muted); font-size: .875rem; padding-top: 16px; padding-bottom: 48px }
+
+/* Team colors for the annotations page's game card (annotationsGame).
+   Class puts team-edm and team-tor on the lines, pp-edm and pp-tor on
+   the power-play spans and period on the period rules. Each color has a
+   light and a dark value, switched like the page's own colors; the
+   palette's color-vision and contrast checks don't cover them. */
+:root { --team-edm: #c24600; --team-tor: #00205b }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --team-edm: #ff8a4c; --team-tor: #8fb3ff }
+}
+:root[data-theme="dark"] { --team-edm: #ff8a4c; --team-tor: #8fb3ff }
+/* Lines take their color from currentColor. .hp-sN { color: … } is one
+   class; :is() counts as its most specific argument, so these are two
+   and win in any order. .hp-tip is there because the tooltip is not
+   inside the chart. */
+:is(.hp, .hp-spark, .hp-tip) .team-edm { color: var(--team-edm) }
+:is(.hp, .hp-spark, .hp-tip) .team-tor { color: var(--team-tor) }
+/* Spans and rules are painted with fill and stroke by the stylesheet's
+   .hp .hp-span and .hp .hp-rule, two classes; three classes win in any
+   order. In forced colors those would also outrank the stylesheet's
+   Highlight and CanvasText, so they apply only outside forced colors. */
+@media (forced-colors: none) {
+  .hp .hp-span.pp-edm { fill: var(--team-edm); fill-opacity: .15 }
+  .hp .hp-span.pp-tor { fill: var(--team-tor); fill-opacity: .15 }
+  .hp .hp-rule.period { stroke: var(--muted); stroke-opacity: 1 }
+}

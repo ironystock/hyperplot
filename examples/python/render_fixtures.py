@@ -3,13 +3,14 @@
     python3 examples/python/render_fixtures.py OUT [--fixtures spec/conformance]
 
 For every fixture in spec/conformance/ (its marks are lines, bars, dots,
-waterfalls, boxes and candles, on a time, linear or band axis), it reads
+waterfalls, boxes and candles, on a time, linear or band axis, and the
+annotations rulex, spanx and spany), it reads
 input.json and writes OUT/<fixture>/chart.svg and table.html, or one
 OUT/slide/<frame>.svg per frame. A fixture whose input it cannot read is skipped, with a note.
 The language-neutral checker then runs each fixture's checks.json against
 them:
 
-    python3 spec/hpcheck/hpcheck.py fixtures --out OUT --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class
+    python3 spec/hpcheck/hpcheck.py fixtures --out OUT --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear
 """
 
 from __future__ import annotations
@@ -20,18 +21,33 @@ import os
 import sys
 
 from hp_wire import parse_time_value
-from render import Chart, Mark, Rule, render
+from render import Chart, Mark, Rule, RuleX, SpanX, SpanY, render
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIXTURES = os.path.join(HERE, '..', '..', 'spec', 'conformance')
+
+
+def x_values(x: dict, what: str) -> list:
+    """The x values of an x-value object: {"times": [...]}, {"floats":
+    [...]} or {"categories": [...]}. Raises ValueError for any other."""
+    if 'times' in x:
+        return [parse_time_value(t) for t in x['times']]
+    if 'floats' in x:
+        return list(x['floats'])
+    if 'categories' in x:
+        return list(x['categories'])
+    raise ValueError(f'a {what} on {sorted(x)} is not supported')
 
 
 def chart_from_input(c: dict) -> Chart:
     """A Chart from a fixture's language-neutral chart description (see
     spec/conformance/README.md). It reads the README's fields (type
     "waterfall" with totals, type "box" with samples or stats and minMax,
-    type "candle" with open, high, low and close, and any mark's class,
-    which becomes Mark.css, among them), plus
+    type "candle" with open, high, low and close, any mark's class, which
+    becomes Mark.css, and the annotations: type "rulex" with x, type
+    "spanx" with from and to, x-value objects like a mark's x, and type
+    "spany" with numbers from and to, each with optional labels (a spany's
+    at most one, its label) and class, among them), plus
     x.domain (which Go's conformance runner reads too) and the fields the Node example's reader
     passes through and no fixture uses yet: type "area" with base, type
     "rule" with y and label, and the chart's stack. Raises ValueError for
@@ -42,16 +58,22 @@ def chart_from_input(c: dict) -> Chart:
         if m.get('type') == 'rule':
             marks.append(Rule(m.get('y'), m.get('label', '')))
             continue
+        if m.get('type') == 'rulex':
+            marks.append(RuleX(x_values(x, 'rulex mark'), m.get('labels'), m.get('class') or ''))
+            continue
+        if m.get('type') == 'spanx':
+            marks.append(SpanX(x_values(m.get('from', {}), 'spanx mark'), x_values(m.get('to', {}), 'spanx mark'),
+                               m.get('labels'), m.get('class') or ''))
+            continue
+        if m.get('type') == 'spany':
+            labels = m.get('labels') or []
+            if len(labels) > 1:
+                raise ValueError(f'a spany mark has one label, not {len(labels)}')
+            marks.append(SpanY(m.get('from'), m.get('to'), labels[0] if labels else '', m.get('class') or ''))
+            continue
         if m.get('type') not in ('line', 'area', 'bar', 'dot', 'waterfall', 'box', 'candle'):
             raise ValueError(f"a {m.get('type')} mark is not supported")
-        if 'times' in x:
-            xs = [parse_time_value(t) for t in x['times']]
-        elif 'floats' in x:
-            xs = list(x['floats'])
-        elif 'categories' in x:
-            xs = list(x['categories'])
-        else:
-            raise ValueError(f"a {m.get('type')} mark on {sorted(x)} is not supported")
+        xs = x_values(x, f"{m.get('type')} mark")
         marks.append(Mark(m['type'], m.get('name'), xs, m.get('y', []), labels=m.get('labels'), base=m.get('base'),
                           totals=m.get('totals'), samples=m.get('samples'), stats=m.get('stats'),
                           min_max=bool(m.get('minMax', False)), open=m.get('open'), high=m.get('high'),

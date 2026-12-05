@@ -144,6 +144,7 @@ func checkSpec(chart, table []byte) specReport {
 			r.addf("§4.1: link id %q is not %s-l-{xKey}", l.get("id"), id)
 		}
 	}
+	checkAnnotations(&r, root, id)
 	for _, s := range []string{"circle.hp-focus", "rect.hp-brush"} {
 		if len(query(root, s)) > 0 {
 			r.addf("§3.3: the server emitted %s, which only the client writes", s)
@@ -267,7 +268,7 @@ func checkNoTransform(r *specReport, root *xnode) {
 		}
 	}
 	check(root)
-	for _, s := range []string{"g.hp-marks", "g.hp-labels", "g.hp-axis-x", "g.hp-hover"} {
+	for _, s := range []string{"g.hp-marks", "g.hp-annot", "g.hp-labels", "g.hp-axis-x", "g.hp-hover"} {
 		for _, g := range query(root, s) {
 			g.walk(func(n *xnode) {
 				check(n)
@@ -280,6 +281,41 @@ func checkNoTransform(r *specReport, root *xnode) {
 	for _, s := range []string{"rect.hp-band-hl", ".hp-xa"} {
 		for _, n := range query(root, s) {
 			check(n)
+		}
+	}
+	// The slide moves an hp-xa element by its own position, so no
+	// ancestor may offset it either (W13).
+	for _, n := range query(root, ".hp-xa") {
+		for a := n.parent; a != nil && a != root; a = a.parent {
+			if _, ok := a.attr("transform"); ok {
+				r.addf("§3.3: %s, an ancestor of the hp-xa element %s, carries a transform attribute", a.path(), n.path())
+			}
+		}
+	}
+}
+
+// checkAnnotations checks the annotations (§3.3, §4.1, W13): g.hp-annot is a
+// child of the root, before g.hp-marks, clipped by the plot's clip path;
+// every vertical rule (line.hp-rule-x) and shaded range (path.hp-span)
+// has an id {id}-a-{key}. Ids are unique like every id, and
+// checkNoTransform covers g.hp-annot and the hp-xa elements.
+func checkAnnotations(r *specReport, root *xnode, id string) {
+	for _, g := range query(root, "g.hp-annot") {
+		if g.parent != root {
+			r.addf("§3.3: %s is not a child of the root", g.path())
+		}
+		if v := g.get("clip-path"); v != "url(#"+id+"-clip)" {
+			r.addf("§3.3: %s clip-path = %q, want %q", g.path(), v, "url(#"+id+"-clip)")
+		}
+		if !before(root, g, "g.hp-marks") {
+			r.addf("§3.3: %s does not come before g.hp-marks", g.path())
+		}
+	}
+	for _, s := range []string{"line.hp-rule-x", "path.hp-span"} {
+		for _, n := range query(root, s) {
+			if key, ok := strings.CutPrefix(n.get("id"), id+"-a-"); !ok || key == "" {
+				r.addf("§4.1: %s id %q is not %s-a-{key}", s, n.get("id"), id)
+			}
 		}
 	}
 }
@@ -964,6 +1000,44 @@ func TestSpecCheckCatchesViolations(t *testing.T) {
 			t.Fatalf("%s: %q not in the table:\n%s", m.name, m.from, dt)
 		}
 		if v := checkSpec(dots, []byte(strings.Replace(string(dt), m.from, m.to, 1))); len(v) == 0 {
+			t.Errorf("%s: not reported", m.name)
+		}
+	}
+	// Annotations (W13): g.hp-annot's place and clip, the -a- ids, and no
+	// transform on it, in it, or above an hp-xa element.
+	an := mustRender(t, &Chart{ID: "an", Width: 240, Height: 120, Marks: []Mark{
+		Line{Name: "a", X: Floats{0, 10}, Y: []float64{1, 2}},
+		RuleX{X: Floats{5}, Labels: []string{"mid"}},
+		SpanX{From: Floats{2}, To: Floats{4}},
+	}})
+	if v := checkSpec(an, nil); len(v) > 0 {
+		t.Fatalf("valid annotated chart reported: %v", v)
+	}
+	group := regexp.MustCompile(`<g class="hp-annot".*?</g>`).Find(an)
+	if group == nil {
+		t.Fatalf("no g.hp-annot:\n%s", an)
+	}
+	moved := bytes.Replace(an, group, nil, 1)
+	moved = bytes.Replace(moved, []byte(`<g class="hp-axis hp-axis-x"`), append(slices.Clip(group), `<g class="hp-axis hp-axis-x"`...), 1)
+	if v := checkSpec(moved, nil); len(v) == 0 {
+		t.Error("g.hp-annot after g.hp-marks: not reported")
+	}
+	for _, m := range []struct{ name, from, to string }{
+		{"transform on g.hp-annot", `<g class="hp-annot"`, `<g transform="translate(1)" class="hp-annot"`},
+		{"transform in g.hp-annot", `<path id="an-a-`, `<path transform="scale(2)" id="an-a-`},
+		{"no clip on g.hp-annot", `<g class="hp-annot" clip-path="url(#an-clip)"`, `<g class="hp-annot"`},
+		{"rule id", `<line id="an-a-`, `<line id="an-b-`},
+		{"span id", `<path id="an-a-`, `<path id="an-s-`},
+		{
+			"transform above an hp-xa element",
+			`<g class="hp-axis hp-axis-y" aria-hidden="true">`,
+			`<g class="hp-axis hp-axis-y" aria-hidden="true" transform="translate(1)"><line class="hp-xa" x1="1" x2="1" y1="0" y2="1"/>`,
+		},
+	} {
+		if !bytes.Contains(an, []byte(m.from)) {
+			t.Fatalf("%s: %q not in the chart:\n%s", m.name, m.from, an)
+		}
+		if v := checkSpec(bytes.Replace(an, []byte(m.from), []byte(m.to), 1), nil); len(v) == 0 {
 			t.Errorf("%s: not reported", m.name)
 		}
 	}

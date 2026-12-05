@@ -9,6 +9,58 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+### Added
+
+- `plot.RuleX`, `plot.SpanX` and `plot.SpanY`: vertical rules (deploys,
+  incidents, period ends), shaded x ranges (maintenance windows, power
+  plays) and a shaded y range (a target zone), drawn in a new
+  `g.hp-annot` group behind the data. A rule is a 1 px line like a
+  `RuleY`, at the band centre over categories; a span is a 6% wash of
+  the text colour, covering whole bands over categories, and at least
+  1 px wide, so a very short range never vanishes. Labels are optional:
+  a `RuleX`'s at the top of the plot, flipped to the left of the rule
+  or dropped when it collides; a `SpanX`'s inside its left edge, drawn
+  only where it fits inside the range and dropped otherwise; a
+  `SpanY`'s at its right end. Rule and span labels are placed in mark
+  order. Annotations are not series: no slot, no
+  legend entry, no tooltip, no table row; the description lists them
+  ("Marked: Deploy v2.1 at 2:10 PM. Shaded: Maintenance from 2:30 PM to
+  2:45 PM. Shaded on the y axis: Target from 40 to 60."). They join the
+  automatic x and y domains, as `RuleY` does; an explicit `X.Domain`, `X.TimeDomain` or `Y.Domain` is kept exactly,
+  and an annotation outside it is clipped, unlabelled and left out of
+  the description. On a sliding window, rules and `SpanX` ranges
+  (`hp-xa`) move with the data, in existing clients too. A reversed or
+  missing range is not drawn; a mismatched length or a wrong x kind is
+  an error that names the mark. `RuleY` is unchanged. (ADR 0007, wave
+  W13, built ahead of order.)
+- `Class` on `RuleX`, `SpanX` and `SpanY`, with the same names, limits
+  and errors as a series' `Class`: written after the `hp-*` classes on
+  each rule's line and span's path, never on labels, and not part of an
+  annotation's id. DESIGN.md documents an order-independent rule,
+  `.hp .hp-span.pd-edm { fill: …; fill-opacity: .15 }`, wrapped in
+  `@media (forced-colors: none)` so forced colours still show the
+  theme's `Highlight` wash. Requested by Puckdelta.
+- Spec 1 (additive) gains `g.hp-annot` in the element order, with no
+  `transform` on it, inside it, or on any ancestor of an `hp-xa`
+  element (§3.3); `{id}-a-{annKey}` ids for rules and ranges and
+  `{id}-a-{annKey}-l` for their labels, with the annotation key set
+  (§4.1); and annotation elements among those that may carry author
+  classes (§3.3, Appendix C). Both validators check the new rules
+  (`TestCheckersAgree`). `hx-plot.css` gains the `.hp-span` rules,
+  including a forced-colours `Highlight` wash; the scripts are unchanged.
+- New fixtures `annotations-time` (two frames of a sliding window: rules
+  and a span crossing the window start stay anchored, the client's slide
+  decision is `slide`) and `annotations-linear` (a game chart on an
+  explicit domain: period rules, classed and overlapping spans, a short
+  span, a span to the domain's end, and a rule outside the domain that is
+  clipped, unlabelled and left out of the description).
+- The Python and Node example renderers draw `RuleX`, `SpanX` and
+  `SpanY` and pass both new fixtures; `make conformance` requires them
+  from each.
+- Annotations in the gallery, and vertical rules and shaded ranges on
+  the variants' annotations page, sliding over SSE included, with a card
+  shaped like Puckdelta's game chart.
+
 ## [0.4.0] - 2026-12-04
 
 Wave W3 of [ADR 0007](docs/adr/0007-new-chart-types.md): `plot.Box` and

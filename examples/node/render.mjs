@@ -62,6 +62,30 @@
 // hollow "Up" key and a filled "Down" key, in place of its name. It hovers
 // in mode x on times or floats and band on categories.
 //
+// Three marks annotate the plot without being data (no slot, legend, tips
+// or table), as Go's RuleX, SpanX and SpanY do:
+//
+//   { type: 'rulex', x: { times: [...] }, labels: ['deploy', ...], class: 'ops' }
+//   { type: 'spanx', from: { floats: [4.2, 31] }, to: { floats: [6.2, 33] }, labels: ['PP', ''] }
+//   { type: 'spany', from: 0, to: 34, labels: ['Wild card'] }
+//
+// A rulex is a vertical line at each x value (a category's band centre),
+// on a half pixel; a spanx shades each x range from[i] to to[i] (on
+// categories whole bands, from's through to's), at least 1 px wide, and
+// is not drawn when it ends before it starts; a spany shades the y range
+// from to to across the plot. x, from and to are x values of the chart's
+// kind (they never set it: when the data marks have no x values, no rulex
+// or spanx is drawn); labels (optional, at most one for a spany) and
+// class are as for data marks, the class on the line or path only. They
+// are drawn in g.hp-annot, after the grid, clipped to the plot (the group
+// is written whenever the chart has an annotation mark): a rulex and a
+// spanx are hp-xa, so they slide with the data, and they and a spany
+// carry ids {id}-a-{annKey} (spec §4.1). They join the automatic x and y
+// domains (categories add no band); a fixed domain is kept, and an
+// annotation outside it is still drawn (clipped) but has no label and is
+// not described. Labels of rules and x spans sit at the top of the plot,
+// placed greedily in mark order; a spany's sits at its right end.
+//
 // Values never cause an error: null, NaN, the infinities and magnitudes
 // beyond 1e300 are missing.
 // Structure does (mixed x kinds, lengths that disagree, a category twice
@@ -70,15 +94,19 @@
 // letters, digits, '-' and '_', is longer than 64 bytes, or is hp or
 // hp-* in any case, a box without exactly one of samples and stats or
 // with one entry too many or too few, a candle's x value twice, a second
-// candle or a mark other than a line beside one), as in the Go renderer.
+// candle or a mark other than a line beside one, an annotation whose x
+// values are another kind than the chart's, a spanx whose from and to
+// differ in length or kind, labels that do not match their values), as in
+// the Go renderer.
 //
 // The renderer is a pipeline with the stages of the Python example
 // (examples/python/render.py), numbered and named as there, in camel case:
 //
 //   1. x mappers (xMappers): time, linear, band;
 //   2. y mappers (yMappers): linear;
-//   3. the mark list (3a, markList) with one drawer per kind (3b,
-//      drawers): line, area, bar, dot, waterfall, box, candle, rule;
+//   3. the mark list (3a, markList, with annotMarks) with one drawer per
+//      kind (3b, drawers): line, area, bar, dot, waterfall, box, candle,
+//      rule, and the annotation layer (3c, annotations);
 //   4. the mode chooser (chooseMode, spec §3.5) and one tips writer per
 //      mode (tipsWriters): x, band, xy; a waterfall step's, a box's and a
 //      candle's value has parts (pointValue, joined by joinParts in
@@ -179,7 +207,7 @@ export function render(chart) {
   const unit = chart.y?.unit ?? ''
   const fmt = chart.y?.format ?? ((v) => number(Math.round(v * 10) / 10) + unit)
 
-  const { series, rules, xKind } = markList(chart)
+  const { series, rules, annots, hasAnnots, xKind } = markList(chart)
   stack(series, Boolean(chart.stack))
   const mode = chooseMode(series)
 
@@ -188,18 +216,19 @@ export function render(chart) {
   const legend = series.length > 1
   const T = legend ? 26 : 8
   const B = height - 22
-  const y = yMappers.linear(series, rules, chart.y ?? {}, T, B)
+  const y = yMappers.linear(series, rules, chart.y ?? {}, T, B, annotExtent(annots, 'y'))
   // At most 40% of the width, so the plot stays a real rectangle (spec
   // §4.2: left < right) even at the smallest hp-w, 50 px (spec §4.6).
   const L = round2(Math.min(Math.max(24, Math.max(...y.ticks.map((v) => textWidth(number(v)))) + 14), width * 0.4))
   const R = width - 12
-  const x = xMappers[xKind](series, chart, L, R)
+  const x = xMappers[xKind](series, chart, L, R, annotExtent(annots, 'x'))
   for (const s of series) project(s, x, y)
 
-  const ctx = { id, chart, series, rules, mode, x, y, T, B, L, R, fmt, stacked: Boolean(chart.stack) }
+  const ctx = { id, chart, series, rules, annots, mode, x, y, T, B, L, R, fmt, stacked: Boolean(chart.stack) }
   ctx.bars = series.filter((s) => s.type === 'bar')
   ctx.boxes = series.filter((s) => s.type === 'box')
   ctx.columns = mode === 'band' ? x.cats : mode === 'x' ? xColumns(ctx) : []
+  ctx.annot = annotations(ctx)
   const tips = tipsWriters[mode](ctx)
 
   const i = xmlAttr(id)
@@ -217,6 +246,12 @@ export function render(chart) {
   if (legend) out.push(legendSvg(series))
   out.push('<g class="hp-grid" aria-hidden="true" stroke="currentColor" stroke-opacity="0.12">' +
     y.ticks.map((v) => `<line x1="${num(L)}" x2="${num(R)}" y1="${num(y.map(v) + 0.5)}" y2="${num(y.map(v) + 0.5)}"/>`).join('') + '</g>')
+  // Annotations lie under the data, clipped to the plot as the marks are.
+  // The group and everything in it carry no transform: the slide moves
+  // each hp-xa element by its own x, in root units (spec §3.3). It is
+  // written whenever the chart has annotation marks, so it does not come
+  // and go between frames.
+  if (hasAnnots) out.push(`<g class="hp-annot" clip-path="url(#${i}-clip)" aria-hidden="true">${ctx.annot.svg}</g>`)
   // Mode band paints its highlight under the bars, so it comes first.
   if (mode === 'band') out.push(`<rect class="hp-band-hl" visibility="hidden" x="${num(L)}" y="${num(T)}" width="${num(tips.bw)}" height="${num(B - T)}" fill="currentColor" fill-opacity="0.06"/>`)
   out.push(`<g class="hp-marks" clip-path="url(#${i}-clip)">${series.map((s) => seriesGroup(id, s, drawers[s.type](ctx, s))).join('')}</g>`)
@@ -262,9 +297,14 @@ function markList(chart) {
   let xKind = null
   let firstKind = null
   let firstAt = -1
+  const annotations = []
   for (const [mi, m] of (chart.marks ?? []).entries()) {
     if (m.type === 'rule') {
       rules.push(m)
+      continue
+    }
+    if (ANNOT_KINDS.has(m.type)) {
+      annotations.push([mi, m])
       continue
     }
     if (!DATA_KINDS.has(m.type)) throw new RangeError(`render: mark ${mi} has unknown type ${JSON.stringify(m.type)}`)
@@ -326,7 +366,94 @@ function markList(chart) {
   const slots = assignSlots(series)
   const seriesKeys = keys(series.map((s) => s.keyInput))
   series.forEach((s, j) => Object.assign(s, { slot: slots[j], key: seriesKeys[j] }))
-  return { series, rules, xKind: xKind ?? firstKind ?? 'time' }
+  // Annotations are checked after the data marks, so their x kind is
+  // compared with the chart's whatever the mark order. They never set it.
+  return { series, rules, annots: annotMarks(annotations, xKind), hasAnnots: annotations.length > 0, xKind: xKind ?? firstKind ?? 'time' }
+}
+
+// ---- Stage 3a: annotations ---------------------------------------------------------
+
+const ANNOT_KINDS = new Set(['rulex', 'spanx', 'spany'])
+const KIND_NAMES = { time: 'times', linear: 'floats', band: 'categories' }
+// ROW_KEY writes an x value of each kind as its row key (spec §1.1), the
+// form an annotation's id key uses (spec §4.1).
+const ROW_KEY = { time: timeValue, linear: number, band: (c) => c }
+
+// annotMarks checks the annotation marks ([mark index, mark] in mark
+// order) as Go checks RuleX, SpanX and SpanY, and returns one item per
+// rule or range, in mark order: { type, mark, css, label, keyText } and
+// x (a rulex), or from and to, each null where missing. A value is missing
+// when it is null, not finite (times and floats), or a time no row key can
+// write. keyText is the id key's input (spec §4.1),
+// "{type}:{from}[/{to}]:{label}", null when an end is missing. kind is
+// the chart's x kind, null when its data marks have no x values: then,
+// as in Go, no rulex or spanx is drawn.
+function annotMarks(list, kind) {
+  const out = []
+  for (const [mi, m] of list) {
+    const css = authorClass(m, mi)
+    const labels = m.labels ?? []
+    const desc = `mark ${mi} (${m.type})`
+    if (m.type === 'spany') {
+      if (labels.length > 1) throw new RangeError(`render: ${desc}: labels has ${labels.length} values; a spany takes at most one`)
+      const [from, to] = [m.from, m.to].map((v) => (finite(v) ? v : null))
+      const label = labels[0] ?? ''
+      const keyText = from === null || to === null ? null : `spany:${number(from)}/${number(to)}:${label}`
+      out.push({ type: 'spany', mark: mi, css, label, from, to, keyText })
+      continue
+    }
+    const fields = m.type === 'rulex' ? ['x'] : ['from', 'to']
+    const vals = fields.map((f) => {
+      const v = m[f]
+      const k = v?.times ? 'time' : v?.floats ? 'linear' : v?.categories ? 'band' : null
+      return { f, kind: k, raw: v?.times ?? v?.floats ?? v?.categories ?? [] }
+    })
+    const n = vals[0].raw.length
+    if (vals[1] && vals[1].raw.length !== n) throw new RangeError(`render: ${desc}: to has ${vals[1].raw.length} values but from has ${n}`)
+    if (vals[1] && n && vals[1].kind !== vals[0].kind) {
+      throw new RangeError(`render: ${desc}: to holds ${KIND_NAMES[vals[1].kind]}, but from holds ${KIND_NAMES[vals[0].kind]}`)
+    }
+    if (n && kind !== null && vals[0].kind !== kind) {
+      throw new RangeError(`render: ${desc}: ${vals[0].f} holds ${KIND_NAMES[vals[0].kind]}, but the chart's x values are ${KIND_NAMES[kind]}`)
+    }
+    if (m.labels != null && labels.length !== n) throw new RangeError(`render: ${desc}: labels has ${labels.length} values but ${vals[0].f} has ${n}`)
+    if (kind === null) continue
+    const k = vals[0].kind
+    const value = (v) => {
+      if (k === 'band') return v == null ? null : String(v)
+      if (!finite(v)) return null
+      try {
+        ROW_KEY[k](v) // a time outside years 1 to 9999 has no row key
+        return v
+      } catch {
+        return null
+      }
+    }
+    for (let i = 0; i < n; i++) {
+      const label = labels[i] ?? ''
+      const ends = vals.map((x) => value(x.raw[i]))
+      const keyText = ends.includes(null) ? null : `${m.type}:${ends.map((v) => ROW_KEY[k](v)).join('/')}:${label}`
+      const item = { type: m.type, mark: mi, css, label, keyText }
+      if (m.type === 'rulex') item.x = ends[0]
+      else [item.from, item.to] = ends
+      out.push(item)
+    }
+  }
+  return out
+}
+
+// annotExtent returns the values the annotations add to the automatic x
+// domain (axis 'x': each rulex's x and both ends of each spanx not
+// reversed, on times or floats; categories add no band) or y domain
+// (axis 'y': both ends of each spany not reversed), as RuleY joins it.
+function annotExtent(annots, axis) {
+  const out = []
+  for (const a of annots) {
+    if (axis === 'x' && a.type === 'rulex' && typeof a.x === 'number') out.push(a.x)
+    if (axis === 'x' && a.type === 'spanx' && typeof a.from === 'number' && a.to !== null && a.to >= a.from) out.push(a.from, a.to)
+    if (axis === 'y' && a.type === 'spany' && a.from !== null && a.to !== null && a.to >= a.from) out.push(a.from, a.to)
+  }
+  return out
 }
 
 // checkBox checks a box's structure, as Go's checkBox does: exactly one of
@@ -671,8 +798,10 @@ const MIN_DOMAIN_MS = -62_135_596_800_000 // 0001-01-01T00:00:00Z
 const MAX_DOMAIN_MS = 253_402_300_800_000 // 9999-12-31T23:59:59.999999999Z as a float64 of ms
 
 const xMappers = {
-  time(series, chart, L, R) {
-    let [d0, d1] = chart.x?.timeDomain ?? extent(series.flatMap((s) => s.xs))
+  // extra holds the annotations' x values (annotExtent), which join an
+  // automatic domain as the data's do.
+  time(series, chart, L, R, extra = []) {
+    let [d0, d1] = chart.x?.timeDomain ?? extent([...series.flatMap((s) => s.xs), ...extra])
     // An automatic domain with a candle is the extent of every x value,
     // widened by candlePad on each side (exactly: never rounded).
     const tPad = chart.x?.timeDomain || d0 === null ? 0 : candlePad(series)
@@ -683,6 +812,8 @@ const xMappers = {
     return {
       kind: 'time',
       attr: d0 === null ? null : `time ${number(d0)} ${number(d1)}`, // exact, never rounded (spec §4.2)
+      d0,
+      d1,
       map,
       inDomain: (t) => t >= d0 && t <= d1,
       key: timeValue,
@@ -693,7 +824,7 @@ const xMappers = {
     }
   },
 
-  linear(series, chart, L, R) {
+  linear(series, chart, L, R, extra = []) {
     const count = Math.max(2, Math.floor((R - L) / 70))
     const fixed = chart.x?.domain
     let d0 = null
@@ -703,7 +834,7 @@ const xMappers = {
       [d0, d1] = [Math.min(...fixed), Math.max(...fixed)]
       step = nice(d1 - d0, count)
     } else {
-      const [lo, hi] = extent(series.flatMap((s) => s.xs))
+      const [lo, hi] = extent([...series.flatMap((s) => s.xs), ...extra])
       if (lo !== null) {
         const [a, b] = widen(lo, hi)
         step = nice(b - a, count)
@@ -721,6 +852,8 @@ const xMappers = {
     return {
       kind: 'linear',
       attr: d0 === null ? null : `linear ${number(d0)} ${number(d1)}`, // drawn through exactly these (spec §4.2)
+      d0,
+      d1,
       map,
       inDomain: (v) => v >= d0 && v <= d1,
       key: number, // the number form; -0 is "0"
@@ -801,7 +934,8 @@ const yMappers = {
   // drawn edge and rule on nice ticks, with zero in it for bars, areas,
   // waterfalls and y.zero. A waterfall's edges are its running totals, so
   // every one is in the domain.
-  linear(series, rules, axis, T, B) {
+  // extra holds the ends of the y spans (annotExtent), which join as rules do.
+  linear(series, rules, axis, T, B, extra = []) {
     let lo = Infinity
     let hi = -Infinity
     const take = (v) => {
@@ -814,6 +948,7 @@ const yMappers = {
       s.hi.forEach(take)
     }
     rules.forEach((r) => take(r.y))
+    extra.forEach(take)
     if (lo > hi) [lo, hi] = [0, 1]
     if (axis.zero || series.some((s) => s.type === 'bar' || s.type === 'area' || s.type === 'waterfall')) [lo, hi] = [Math.min(lo, 0), Math.max(hi, 0)]
     if (lo === hi) [lo, hi] = [lo - 1, hi + 1] // a degenerate domain is widened (spec §4.2)
@@ -1214,9 +1349,137 @@ const drawers = {
   },
 }
 
+// ---- Stage 3c: the annotation layer -----------------------------------------------
+
+const MAX_PX = 1e6 // annotations outside the plot are clamped here; the clip cuts them
+const LABEL_GAP = 4 // between a label and its rule, or a span's left edge
+const MAX_DESCRIBED = 5 // annotations of each kind the description names
+const SPAN_PAINT = 'fill="currentColor" fill-opacity="0.06"'
+
+const clampPx = (v) => Math.min(Math.max(v, -MAX_PX), MAX_PX)
+const annotClass = (base, a) => (a.css ? `${base} ${a.css}` : base)
+
+/**
+ * annotations draws the rules and ranges of ctx.annots in mark order, as
+ * Go's annotLayout does (plot/annot.go), and returns { svg (g.hp-annot's
+ * content), labels (for g.hp-labels), inside (the drawn annotations
+ * inside the domain, which the description names) }. Ids are
+ * {id}-a-{annKey}, the drawn annotations' key texts as one key set (spec
+ * §4.1), so two with the same text are de-duplicated as any key set is;
+ * author classes follow the hp-* classes and stay out of the key.
+ *
+ * A rulex is a line on the half pixel round(x) + 0.5, as Go's crisp puts
+ * it (x a category's band centre on categories), and one on the plot's
+ * right edge on the half pixel inside it. A spanx is a path from x(from),
+ * max(x(to) − x(from), 1) px wide (on categories, from's band start to
+ * to's band end), not drawn when it ends before it starts or a category
+ * is not on the axis. A spany is a path across the plot from y(to) to
+ * y(from), at least 1 px tall. Positions are clamped only at ±1e6 px, so
+ * an annotation outside a fixed domain is drawn and the clip cuts it; it
+ * has no label and is not described.
+ */
+export function annotations(ctx) {
+  const { x, y, L, R, T, B } = ctx
+  const i0 = xmlAttr(ctx.id)
+  const drawn = []
+  for (const a of ctx.annots) {
+    if (a.keyText === null) continue
+    if (a.type === 'rulex') {
+      let px
+      let inDomain = true
+      if (x.kind === 'band') {
+        if (!x.index.has(a.x)) continue
+        px = x.centre(x.index.get(a.x))
+      } else {
+        px = clampPx(x.map(a.x))
+        inDomain = x.inDomain(a.x)
+      }
+      let hx = Math.round(px) + 0.5
+      if (hx > R && px <= R) hx -= 1 // on the plot's right edge: the half pixel inside it
+      drawn.push({ a, inDomain, x0: hx, el: (id) => `<line id="${id}" class="${annotClass('hp-rule hp-rule-x hp-xa', a)}" x1="${num(hx)}" x2="${num(hx)}" y1="${num(T)}" y2="${num(B)}" stroke="currentColor" stroke-opacity="0.5"/>` })
+    } else if (a.type === 'spanx') {
+      let px0, px1
+      let inDomain = true
+      if (x.kind === 'band') {
+        const [c0, c1] = [x.index.get(a.from), x.index.get(a.to)]
+        if (c0 === undefined || c1 === undefined || c1 < c0) continue
+        ;[px0, px1] = [L + x.bw * c0, L + x.bw * (c1 + 1)]
+      } else {
+        if (a.to < a.from) continue // reversed: not drawn, not an error
+        ;[px0, px1] = [clampPx(x.map(a.from)), clampPx(x.map(a.to))]
+        inDomain = !(a.to < x.d0 || a.from > x.d1)
+      }
+      const [x0, x1] = [px0, px0 + Math.max(px1 - px0, 1)]
+      drawn.push({ a, inDomain, x0, x1, el: (id) => `<path id="${id}" class="${annotClass('hp-span hp-xa', a)}" d="M${num(x0)},${num(T)}H${num(x1)}V${num(B)}H${num(x0)}Z" ${SPAN_PAINT}/>` })
+    } else {
+      if (a.to < a.from) continue
+      const [lo, hi] = [Math.min(y.y0, y.y1), Math.max(y.y0, y.y1)]
+      const inDomain = !(a.to < lo || a.from > hi)
+      const bot = clampPx(y.map(a.from))
+      const top = Math.min(clampPx(y.map(a.to)), bot - 1) // at least 1 px high
+      drawn.push({ a, inDomain, top, el: (id) => `<path id="${id}" class="${annotClass('hp-span', a)}" d="M${num(L)},${num(top)}H${num(R)}V${num(bot)}H${num(L)}Z" ${SPAN_PAINT}/>` })
+    }
+  }
+  const ids = keys(drawn.map((d) => d.a.keyText))
+  const svg = drawn.map((d, j) => d.el(`${i0}-a-${ids[j]}`)).join('')
+
+  // Labels, for the annotations inside the domain, in mark order (Go's
+  // placeAnnotLabels): those of rules and x spans in one row at the top of
+  // the plot; a rule's right of it, or flipped left when that leaves the
+  // plot or overlaps a label already placed; a span's inside its range,
+  // from its left edge, never flipped. One that does not fit is dropped. A
+  // spany's sits above the right end of its top edge (kept inside the
+  // plot), as a RuleY's does, or below it with no room above.
+  const labels = []
+  const placed = []
+  const fits = (x0, x1) => x0 >= L && x1 <= R && placed.every(([p0, p1]) => x1 <= p0 || p1 <= x0)
+  drawn.forEach((d, j) => {
+    const { a } = d
+    if (!a.label || !d.inDomain) return
+    const text = (lx, ly, anchor, cls) => labels.push(`<text id="${i0}-a-${ids[j]}-l" class="${cls}" x="${num(lx)}" y="${num(ly)}" text-anchor="${anchor}" fill="currentColor" fill-opacity="0.7">${xmlText(a.label)}</text>`)
+    if (a.type === 'spany') {
+      const top = Math.max(d.top, T)
+      text(R, top - 5 >= 12 ? top - 5 : top + 15, 'end', 'hp-label hp-rule-label')
+      return
+    }
+    const w = textWidth(a.label)
+    const tries = [[d.x0 + LABEL_GAP, 'start', d.x0 + LABEL_GAP, d.x0 + LABEL_GAP + w]]
+    if (a.type === 'rulex') tries.push([d.x0 - LABEL_GAP, 'end', d.x0 - LABEL_GAP - w, d.x0 - LABEL_GAP])
+    const at = tries.find(([, , x0, x1]) => fits(x0, x1))
+    if (!at || (a.type === 'spanx' && at[3] > d.x1)) return // a span's label fits inside its range, or is dropped
+    placed.push([at[2], at[3]])
+    text(at[0], T + 12, at[1], 'hp-label hp-rule-label hp-xa')
+  })
+  return { svg, labels: labels.join(''), inside: drawn.filter((d) => d.inDomain).map((d) => d.a) }
+}
+
+// describeAnnotations is what the description adds for the annotations
+// inside the domain, as Go's describeAnnots writes it: one sentence per
+// kind, naming the first five, then how many more there are:
+// " Marked: Deploy at Mar 3, 14:10:00; at Mar 3, 14:40:00; 2 more marks.
+// Shaded: Maintenance from 30 to 45. Shaded on the y axis: Target from 40
+// to 60." x values are written as row headings (x.text), y values as the
+// chart's values (fmt).
+function describeAnnotations(ctx) {
+  const { x, fmt } = ctx
+  const say = (a) => (a.label ? `${a.label} ` : '') + (a.type === 'rulex' ? `at ${x.text(a.x)}`
+    : a.type === 'spanx' ? `from ${x.text(a.from)} to ${x.text(a.to)}` : `from ${fmt(a.from)} to ${fmt(a.to)}`)
+  let out = ''
+  for (const [type, lead, noun] of [['rulex', 'Marked', 'mark'], ['spanx', 'Shaded', 'range'], ['spany', 'Shaded on the y axis', 'range']]) {
+    const items = ctx.annot.inside.filter((a) => a.type === type).map(say)
+    if (!items.length) continue
+    const more = items.length - MAX_DESCRIBED
+    const shown = items.slice(0, MAX_DESCRIBED)
+    if (more > 0) shown.push(`${more} more ${noun}${more === 1 ? '' : 's'}`)
+    out += ` ${lead}: ${shown.join('; ')}.`
+  }
+  return out
+}
+
 // labelsSvg is the content of g.hp-labels, which the slide does not move
 // (spec §6.8.3): an end dot on each line's and area's newest visible
-// point, dot labels, and "No data" on a chart with nothing plotted.
+// point, dot labels, the annotations' labels (hp-xa: those the slide
+// does move), and "No data" on a chart with nothing plotted.
 function labelsSvg(ctx) {
   const out = []
   for (const s of ctx.series) {
@@ -1227,6 +1490,7 @@ function labelsSvg(ctx) {
   for (const l of placeDotLabels(ctx)) {
     out.push(`<text class="hp-label hp-dot-label" x="${num(l.x)}" y="${num(l.y)}" dy="0.32em" text-anchor="${l.anchor}" fill="currentColor" fill-opacity="0.7">${xmlText(l.text)}</text>`)
   }
+  out.push(ctx.annot.labels)
   if (!ctx.series.some((s) => s.at.size)) {
     out.push(`<text class="hp-label hp-empty" x="${num((ctx.L + ctx.R) / 2)}" y="${num((ctx.T + ctx.B) / 2)}" dy="0.32em" text-anchor="middle" fill="currentColor" fill-opacity="0.7">No data</text>`)
   }
@@ -1382,9 +1646,18 @@ function pointList(ctx) {
   return ctx.series.map((s) => ({ s, points: s.xs.map((xv, i) => i).filter((i) => plotted(s, i) && ctx.x.inDomain(s.xs[i])) }))
 }
 
+// describe is the chart's description: its data (describeData), then the
+// annotations inside the domain (describeAnnotations). An empty chart is
+// "Empty chart." alone, as in Go.
 function describe(ctx, rows, unit) {
+  if (!ctx.series.length) return 'Empty chart.'
+  return describeData(ctx, rows, unit) + describeAnnotations(ctx)
+}
+
+// describeData is the description of a chart with data marks, without its
+// annotations.
+function describeData(ctx, rows, unit) {
   const { series, mode, x, y } = ctx
-  if (!series.length) return 'Empty chart.'
   if (series[0].type === 'waterfall') return describeWaterfall(ctx, series[0], unit) // drawn alone
   if (series[0].type === 'box') return describeBoxes(ctx, unit) // drawn only with boxes
   const list = series.map((s) => s.name).join(', ')
