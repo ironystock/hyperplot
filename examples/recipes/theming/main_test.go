@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -63,7 +64,7 @@ func TestPage(t *testing.T) {
 			t.Errorf("%s: CSP allows more scripts than the page loads: %q", tt.target, csp)
 		}
 		body := w.Body.String()
-		checkMarkup(t, body, 2)
+		checkMarkup(t, body, 3)
 		for _, want := range []string{tt.html, `<link rel="stylesheet" href="` + tt.stylesheet + `">`} {
 			if !strings.Contains(body, want) {
 				t.Errorf("%s: page lacks %s", tt.target, want)
@@ -90,6 +91,107 @@ func TestAllSlots(t *testing.T) {
 	for _, slot := range []string{"hp-s1", "hp-s2", "hp-s3", "hp-s4", "hp-s5", "hp-s6", "hp-s7", "hp-s8"} {
 		if !strings.Contains(body, slot) {
 			t.Errorf("no %s on the page", slot)
+		}
+	}
+}
+
+// TestTeamClasses checks that the teams chart's series carry their author
+// classes, after the hp-* ones, on the series group, the legend key and
+// the end dot, and nowhere else (not on labels), in either palette and
+// scheme; and that the other charts, which set no Class, carry none.
+func TestTeamClasses(t *testing.T) {
+	h := newServer(func() time.Time { return epoch }, time.UTC).routes()
+	authored := regexp.MustCompile(`class="hp-(?:series|key|end) hp-s\d [^"]*"`)
+	for _, target := range []string{"/", "/?theme=dark&palette=brand"} {
+		body := get(t, h, target).Body.String()
+		svg := chartSVG(t, body, "teams")
+		for i, team := range teams {
+			slot := "hp-s" + strconv.Itoa(i+1)
+			for _, want := range []string{
+				`class="hp-series ` + slot + ` ` + team.Class + `" data-hp-series="` + team.Name + `"`,
+				`class="hp-key ` + slot + ` ` + team.Class + `"`,
+				`class="hp-end ` + slot + ` ` + team.Class + `"`,
+			} {
+				if !strings.Contains(svg, want) {
+					t.Errorf("%s: the teams chart lacks %s", target, want)
+				}
+			}
+			if n := strings.Count(svg, team.Class); n != 3 {
+				t.Errorf("%s: %s appears %d times in the teams chart, want 3 (group, key, end dot)", target, team.Class, n)
+			}
+		}
+		for _, id := range []string{"regions", "clients"} {
+			if m := authored.FindString(chartSVG(t, body, id)); m != "" {
+				t.Errorf("%s: the %s chart sets no Class but has %s", target, id, m)
+			}
+		}
+	}
+}
+
+// chartSVG returns the <svg> element whose id is id in body.
+func chartSVG(t *testing.T, body, id string) string {
+	t.Helper()
+	i := strings.Index(body, `<svg xmlns="http://www.w3.org/2000/svg" id="`+id+`"`)
+	if i < 0 {
+		t.Fatalf("no %s chart on the page", id)
+	}
+	j := strings.Index(body[i:], "</svg>")
+	if j < 0 {
+		t.Fatalf("the %s chart is unterminated", id)
+	}
+	return body[i : i+j+len("</svg>")]
+}
+
+// TestTeamColors checks app.css against the recipe in docs/DESIGN.md
+// ("CSS"): each team class has a color rule that beats .hp-sN in any
+// order and also reaches the tooltip, a light value, and a different dark
+// value under both switches, the system setting and data-theme="dark".
+func TestTeamColors(t *testing.T) {
+	w := get(t, newServer(time.Now, time.UTC).routes(), "/static/app.css")
+	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "text/css; charset=utf-8" {
+		t.Fatalf("app.css: %d %q", w.Code, w.Header().Get("Content-Type"))
+	}
+	css := w.Body.String()
+	if css != appCSS {
+		t.Fatal("app.css is not the embedded file")
+	}
+	const media = "@media (prefers-color-scheme: dark) {\n  :root:not([data-theme=\"light\"]) {"
+	if !strings.Contains(css, media) {
+		t.Errorf("app.css lacks %q", media)
+	}
+	for _, team := range teams {
+		prop := "--" + team.Class
+		rule := ":is(.hp, .hp-spark, .hp-tip) ." + team.Class + " { color: var(" + prop + ") }"
+		if !strings.Contains(css, rule) {
+			t.Errorf("app.css lacks %s", rule)
+		}
+		light := decl(css, ":root", prop)
+		system := decl(css, `:root:not([data-theme="light"])`, prop)
+		dark := decl(css, `:root[data-theme="dark"]`, prop)
+		if light == "" || system == "" || dark == "" {
+			t.Errorf("%s: light %q, system dark %q, data-theme dark %q; want all three", prop, light, system, dark)
+			continue
+		}
+		if system != dark || dark == light {
+			t.Errorf("%s: light %q, system dark %q, data-theme dark %q; want one dark value, not the light one", prop, light, system, dark)
+		}
+	}
+}
+
+// decl returns the value of the custom property prop in the rules whose
+// selector is exactly selector in css, or "" if none sets it.
+func decl(css, selector, prop string) string {
+	for rest := css; ; {
+		i := strings.Index(rest, selector+" {")
+		if i < 0 {
+			return ""
+		}
+		body, after, _ := strings.Cut(rest[i+len(selector)+2:], "}")
+		rest = after
+		for _, d := range strings.Split(body, ";") {
+			if name, value, ok := strings.Cut(d, ":"); ok && strings.TrimSpace(name) == prop {
+				return strings.TrimSpace(value)
+			}
 		}
 	}
 }
@@ -335,7 +437,7 @@ func TestExport(t *testing.T) {
 	href := regexp.MustCompile(`\s(?:href|src)="([^"#][^"]*)"`)
 	for _, p := range pages {
 		body := files[p.file]
-		checkMarkup(t, body, 2)
+		checkMarkup(t, body, 3)
 		for _, want := range []string{
 			p.html, `<link rel="stylesheet" href="` + p.stylesheet + `">`,
 			`<meta http-equiv="Content-Security-Policy" content="` + html.EscapeString(exportPolicy) + `">`,

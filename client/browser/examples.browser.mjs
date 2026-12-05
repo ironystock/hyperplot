@@ -79,7 +79,7 @@ const examples = [
   { name: 'errors-noswap', go: 'recipes/errors-noswap', charts: 1, live: '#requests', liveTimeout: 25000 },
   { name: 'static-page', go: 'recipes/static-page', charts: 2, check: hover },
   { name: 'sizing', go: 'recipes/sizing', charts: 3, check: autosized },
-  { name: 'theming', go: 'recipes/theming', charts: 2, check: darkTheme },
+  { name: 'theming', go: 'recipes/theming', charts: 3, check: darkTheme },
   { name: 'trace-theme', go: 'recipes/trace-theme', charts: 3, check: darkTheme },
   { name: 'sparkline-table', go: 'recipes/sparkline-table', charts: 10, kbd: false },
   // standalone-svg writes files: its own test below.

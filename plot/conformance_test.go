@@ -53,9 +53,10 @@ type confChart struct {
 }
 
 type confMark struct {
-	Type string  `json:"type"`
-	Name *string `json:"name"`
-	X    struct {
+	Type  string  `json:"type"`
+	Name  *string `json:"name"`
+	Class string  `json:"class"` // the mark's Class
+	X     struct {
 		Times      []string  `json:"times"`
 		Floats     []float64 `json:"floats"`
 		Categories []string  `json:"categories"`
@@ -89,7 +90,7 @@ func numbers(vs []*float64) []float64 {
 // missing one) or stats ([low, q1, median, q3, high] per category, null
 // for a missing summary or value).
 func (m *confMark) box(mi int, name string, cats Categories) (Box, error) {
-	b := Box{Name: name, X: cats, MinMax: m.MinMax}
+	b := Box{Name: name, X: cats, MinMax: m.MinMax, Class: m.Class}
 	if m.Y != nil {
 		return b, fmt.Errorf("mark %d: a box has samples or stats, not y", mi)
 	}
@@ -187,23 +188,23 @@ func (in *confChart) chart() (*Chart, error) {
 		}
 		switch m.Type {
 		case "line":
-			c.Marks = append(c.Marks, Line{Name: name, X: x, Y: y})
+			c.Marks = append(c.Marks, Line{Name: name, X: x, Y: y, Class: m.Class})
 		case "area":
-			c.Marks = append(c.Marks, Area{Name: name, X: x, Y: y})
+			c.Marks = append(c.Marks, Area{Name: name, X: x, Y: y, Class: m.Class})
 		case "dot":
-			c.Marks = append(c.Marks, Dot{Name: name, X: x, Y: y, Labels: m.Labels})
+			c.Marks = append(c.Marks, Dot{Name: name, X: x, Y: y, Labels: m.Labels, Class: m.Class})
 		case "bar":
 			cats, ok := x.(Categories)
 			if !ok {
 				return nil, fmt.Errorf("mark %d: bars need categories", mi)
 			}
-			c.Marks = append(c.Marks, Bar{Name: name, X: cats, Y: y})
+			c.Marks = append(c.Marks, Bar{Name: name, X: cats, Y: y, Class: m.Class})
 		case "waterfall":
 			cats, ok := x.(Categories)
 			if !ok {
 				return nil, fmt.Errorf("mark %d: a waterfall needs categories", mi)
 			}
-			c.Marks = append(c.Marks, Waterfall{Name: name, X: cats, Y: y, Totals: m.Totals})
+			c.Marks = append(c.Marks, Waterfall{Name: name, X: cats, Y: y, Totals: m.Totals, Class: m.Class})
 		case "box":
 			cats, ok := x.(Categories)
 			if !ok {
@@ -219,7 +220,7 @@ func (in *confChart) chart() (*Chart, error) {
 				return nil, fmt.Errorf("mark %d: a candle has open, high, low and close, not y", mi)
 			}
 			c.Marks = append(c.Marks, Candle{
-				Name: name, X: x,
+				Name: name, X: x, Class: m.Class,
 				Open: numbers(m.Open), High: numbers(m.High), Low: numbers(m.Low), Close: numbers(m.Close),
 			})
 		default:

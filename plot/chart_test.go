@@ -56,6 +56,26 @@ func TestRenderErrors(t *testing.T) {
 		{"unknown mark type", Chart{Marks: []Mark{Line{}, embeddedLine{}}}, "mark 1 has unknown mark type plot.embeddedLine"},
 		{"nil pointer to unknown type", Chart{Marks: []Mark{(*embeddedLine)(nil)}}, "mark 0 is nil"},
 		{"non-finite domain", Chart{Y: Axis{Domain: [2]float64{0, math.Inf(1)}}}, "Y.Domain"},
+		{
+			"class character",
+			Chart{Marks: []Mark{RuleY{Y: 1}, Line{Name: "Toronto", Class: "pd-team tor!"}}},
+			`hyperplot: mark 1 (Line "Toronto"): Class "pd-team tor!" has an invalid name "tor!": use ASCII letters, digits, '-' and '_', starting with a letter`,
+		},
+		{
+			"class hp-s3",
+			Chart{Marks: []Mark{RuleY{Y: 1}, Line{Name: "Toronto", Class: "team-tor hp-s3"}}},
+			`hyperplot: mark 1 (Line "Toronto"): Class name "hp-s3" is reserved (hp and hp-* are hyperplot's)`,
+		},
+		{"class HP-x", Chart{Marks: []Mark{Waterfall{Class: "HP-x"}}}, `mark 0 (Waterfall): Class name "HP-x" is reserved`},
+		{"class hp", Chart{Marks: []Mark{&Candle{Name: "c", Class: "hp"}}}, `mark 0 (Candle "c"): Class name "hp" is reserved`},
+		{
+			"class too long",
+			Chart{Marks: []Mark{Box{Name: "b", Class: "x" + strings.Repeat("y", 64)}}},
+			`mark 0 (Box "b"): Class name "x` + strings.Repeat("y", 64) + `" is longer than 64 bytes`,
+		},
+		{"class on area", Chart{Marks: []Mark{Area{Class: "a b.c"}}}, `mark 0 (Area): Class "a b.c" has an invalid name "b.c"`},
+		{"class on bar", Chart{Marks: []Mark{Bar{X: cats, Y: []float64{1, 2}, Class: "1st"}}}, `mark 0 (Bar): Class "1st" has an invalid name "1st"`},
+		{"class on dot", Chart{Marks: []Mark{Dot{Class: "hp-x"}}}, `mark 0 (Dot): Class name "hp-x" is reserved`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -797,5 +817,20 @@ func TestMarkInfo(t *testing.T) {
 	}
 	if v, _ := markInfo(Line{X: x}); v.s.x == nil || v.s.x.Len() != 1 {
 		t.Error("the series does not carry the mark's X")
+	}
+	// Every data mark carries its Class, not yet normalised.
+	for _, m := range []Mark{
+		Line{Class: " c"},
+		Area{Class: " c"},
+		Bar{Class: " c"},
+		Dot{Class: " c"},
+		Waterfall{Class: " c"},
+		Box{Class: " c"},
+		Candle{Class: " c"},
+		&Candle{Class: " c"},
+	} {
+		if v, _ := markInfo(m); v.s == nil || v.s.css != " c" {
+			t.Errorf("markInfo(%#v) does not carry the mark's Class", m)
+		}
 	}
 }

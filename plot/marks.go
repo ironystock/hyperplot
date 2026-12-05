@@ -47,6 +47,17 @@ type Line struct {
 	Slot int
 	// Points draws a dot at every data point, not just the last one.
 	Points bool
+	// Class adds CSS classes to the series, for a page's own stylesheet
+	// to style it (a team color, say) instead of through its slot: one or
+	// more names separated by spaces, each of ASCII letters, digits, '-'
+	// and '_', starting with a letter and at most 64 bytes long. "hp" and
+	// names beginning "hp-", in any letter case, are hyperplot's and are
+	// rejected. The classes follow the hp-* classes on the series group,
+	// its legend keys and its end dot, and the client copies them onto
+	// its tooltip keys; labels do not get them. Class does not change the
+	// chart's default id. The slot still colors the series wherever the
+	// page's stylesheet does not (a standalone file, say).
+	Class string
 }
 
 // Area draws a series as a filled area with a 2px line on its upper edge.
@@ -64,6 +75,8 @@ type Area struct {
 	Curve Curve
 	// Slot pins the series to a categorical color; see [Line].
 	Slot int
+	// Class adds CSS classes to the series; see [Line].
+	Class string
 	// Base is the lower edge of the area, one value per point, for bands
 	// such as a min–max range. nil fills down to zero. Base is ignored
 	// when the chart stacks.
@@ -83,6 +96,8 @@ type Bar struct {
 	Y []float64
 	// Slot pins the series to a categorical color; see [Line].
 	Slot int
+	// Class adds CSS classes to the series; see [Line].
+	Class string
 }
 
 // Dot draws one 8px point per value, for scatter plots or to emphasize
@@ -100,6 +115,8 @@ type Dot struct {
 	Y []float64
 	// Slot pins the series to a categorical color; see [Line].
 	Slot int
+	// Class adds CSS classes to the series; see [Line].
+	Class string
 	// Labels optionally names each point. Labels are drawn beside the
 	// points where they fit without overlapping and fill the first column
 	// of the data table. In tooltips, native titles and keyboard reading
@@ -143,6 +160,10 @@ type Waterfall struct {
 	Totals []bool
 	// Slot pins the series to a categorical color; see [Line].
 	Slot int
+	// Class adds CSS classes to the series (see [Line]): to its group and
+	// to its Increase and Decrease legend keys, not to the Total key, which
+	// is drawn in neutral ink.
+	Class string
 }
 
 // Box draws a box-and-whisker summary per category: a box from the first
@@ -187,6 +208,8 @@ type Box struct {
 	MinMax bool
 	// Slot pins the series to a categorical color; see [Line].
 	Slot int
+	// Class adds CSS classes to the series; see [Line].
+	Class string
 }
 
 // BoxStats is a precomputed box summary: the whisker ends, the quartiles
@@ -240,6 +263,9 @@ type Candle struct {
 	Open, High, Low, Close []float64
 	// Slot pins the series to a categorical color; see [Line].
 	Slot int
+	// Class adds CSS classes to the series (see [Line]): to its group and
+	// to its Up and Down legend keys.
+	Class string
 }
 
 // RuleY draws a horizontal reference line across the plot, such as a
@@ -291,6 +317,10 @@ type series struct {
 	kind            seriesKind
 	points          bool
 	key             string // stable id fragment
+	// css is the mark's Class, normalised by checkSeries: author classes
+	// written after the hp-* classes wherever the series' hp-s{slot} goes
+	// (see withCSS). Not part of the id key.
+	css string
 
 	// lo and hi are the lower and upper edges in data units, owned by
 	// the renderer. Missing points are NaN.

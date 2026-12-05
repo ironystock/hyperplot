@@ -506,12 +506,18 @@
     say(row ? announcement(row, settings().strings.noData) : '')
   }
 
-  function fill(el, row) {
+  // fill writes row into the tooltip el of chart svg. A key carries its
+  // slot and then the author classes of the series group with that slot
+  // (spec/spec.md §6.5), never hp or hp-*, which other servers might send.
+  function fill(el, row, svg) {
     const kids = row.t ? [make('div', 'hp-tip-t', row.t)] : []
     for (const [slot, name, value] of row.v) {
+      // Slots are integers 1 to 8 (parseTips), so the selector is safe.
+      const group = (slot && svg.querySelector('g.hp-series.hp-s' + slot)?.getAttribute('class')) || ''
+      const extra = group.split(/\s+/).filter((c) => c && !/^hp(-|$)/i.test(c))
       // The key is an empty span, so it adds nothing to what is announced.
       const r = make('div', 'hp-tip-row')
-      r.append(make('span', slot ? 'hp-key hp-s' + slot : 'hp-key'), make('b', 'hp-tip-v', value), make('span', 'hp-tip-n', name))
+      r.append(make('span', [slot ? 'hp-key hp-s' + slot : 'hp-key', ...extra].join(' ')), make('b', 'hp-tip-v', value), make('span', 'hp-tip-n', name))
       kids.push(r)
     }
     el.replaceChildren(...kids)
@@ -591,7 +597,7 @@
       return
     }
     if (tipFor?.[0] !== t || tipFor[1] !== i) {
-      fill(el, row)
+      fill(el, row, svg)
       tipFor = [t, i]
     }
     el.style.display = ''
@@ -930,10 +936,13 @@
       // redrawn now, so no frame (and no view transition's snapshot) shows
       // the chart without them. A keyboard reader's crosshair or ring and
       // its brush range slide with their data; a pointer's crosshair and a
-      // brush being dragged stay under the pointer.
+      // brush being dragged stay under the pointer. The tooltip is filled
+      // again: a swap that changed only a series group's classes leaves the
+      // payload as it was, but not the keys' author classes.
       if (cur && cur.id === svg.id) {
         const moved = cur.svg !== svg
         cur.svg = svg
+        tipFor = null
         render()
         B('swap')
         if (cur?.src !== 'k') continue

@@ -61,6 +61,33 @@ under **Changed** and marked **Breaking**.
 - The Python and Node example renderers draw box plots and candlesticks
   and pass `box-band` and `candle-time`; `make conformance` now requires
   both from each.
+- `Class` on `Line`, `Area`, `Bar`, `Dot`, `Waterfall`, `Box`, `Candle`
+  and `Sparkline`: author CSS classes, so a page colours a series from
+  its own stylesheet (a team's colour) under a strict CSP, with no
+  `style=`. The classes are written after `hp-s{N}` on the series group,
+  its legend keys (a waterfall's Increase and Decrease, not its neutral
+  Total; a candle's Up and Down) and its end dot, and on a sparkline's
+  group; never on labels. Names are ASCII letters, digits, `-` and `_`,
+  starting with a letter, at most 64 bytes; `hp` and `hp-*` in any case
+  are reserved, and `Render` returns an error for an invalid name. An
+  empty `Class` changes no byte of the output, and `Class` is not part of
+  the default id. DESIGN.md and the README document an order-independent
+  rule, `:is(.hp, .hp-spark, .hp-tip) .team-tor { color: … }`, with its
+  caveats (the palette's checks don't cover author colours; a standalone
+  file keeps its slot colour). The theming recipe adds a chart coloured
+  this way. Requested by Puckdelta.
+- The extension copies a series group's author classes onto its tooltip
+  keys (`span.hp-key.hp-s1.team-tor`), leaving out `hp` and `hp-*`, and
+  refills an open tooltip after a swap that changed only those classes.
+- Spec 1 (additive) gains author classes: a series group MAY carry
+  classes after `hp-series` and `hp-s{N}`, never `hp` or `hp-*` (§3.3),
+  the specificity note and recipe (§3.4), tooltip keys that copy them
+  (§6.5), unknown classes ignored (§2.2) and an Appendix C row. New
+  fixture `series-class`, with server assertions on groups, legend keys
+  and end dots, and a client expectation on tooltip keys.
+- The Python and Node example renderers write `Class` (`class` in the
+  fixture input) and pass `series-class`; `make conformance` requires it
+  from each.
 
 ### Fixed
 

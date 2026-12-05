@@ -35,16 +35,21 @@ func (k keyShape) width() float64 {
 type legendEntry struct {
 	slot  int    // color slot 1–8, used when class is ""
 	class string // the key's color class, in place of the slot's
+	extra string // the series' author classes (Class), after the others
 	label string
 	key   keyShape
 }
 
 // keyClass returns the class attribute of the entry's key.
 func (e legendEntry) keyClass() string {
+	cls := "hp-key hp-s" + strconv.Itoa(e.slot)
 	if e.class != "" {
-		return "hp-key " + e.class
+		cls = "hp-key " + e.class
 	}
-	return "hp-key hp-s" + strconv.Itoa(e.slot)
+	if e.extra != "" {
+		cls += " " + e.extra
+	}
+	return cls
 }
 
 // legendItem is one positioned legend entry.
@@ -80,7 +85,7 @@ func (p *plan) seriesLegend() []legendEntry {
 			es = append(es, s.candleLegend()...)
 			continue
 		}
-		es = append(es, legendEntry{slot: s.slot, label: s.label, key: s.kind.keyShape()})
+		es = append(es, legendEntry{slot: s.slot, extra: s.css, label: s.label, key: s.kind.keyShape()})
 	}
 	return es
 }

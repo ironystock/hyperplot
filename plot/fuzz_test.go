@@ -1,6 +1,7 @@
 package plot
 
 import (
+	"bytes"
 	"encoding/json"
 	"math"
 	"strconv"
@@ -40,6 +41,11 @@ func mustZone(name string) *time.Location {
 // width, legend mode, slots, tick counts and the time zone. Points cycle
 // through a, b and c with a growing offset, so x values repeat, collide
 // and fall outside fixed domains.
+//
+// Each accepted chart is rendered again with cat as the Class of every
+// data mark, and a sparkline with it too: that may fail, but must not
+// panic, and a chart it accepts must pass the same checks; a Class of
+// spaces must change nothing.
 func FuzzRender(f *testing.F) {
 	f.Add("p50", "Mon", 1.0, 2.0, 3.0, uint8(0), uint32(0))
 	f.Add(`<script>"&'`, "", math.NaN(), math.Inf(1), math.Inf(-1), uint8(1), uint32(1))
@@ -83,6 +89,11 @@ func FuzzRender(f *testing.F) {
 	f.Add("px", "", 1.0, 2.5, 60.0, uint8(12), uint32(1+8*9))
 	f.Add("px", "", 0.0, 200.0, 640.5, uint8(12), uint32(1+8*2)) // bodies 24 px wide
 	f.Add("fund", "day", math.NaN(), 1e300, -3.0, uint8(140), uint32(3+8*7+96*0b100001))
+	// Classes: several names with extra spaces on a legend's keys and end
+	// dots, a reserved one, and only spaces.
+	f.Add("tor", " team-tor  rival ", 1.0, 2.0, 3.0, uint8(0), uint32(2+8*4+96*0b10000))
+	f.Add("wf", "ok hp-s3", 1.0, -2.0, 3.0, uint8(20), uint32(8*4))
+	f.Add("sp", "   ", 1.0, 2.0, 3.0, uint8(3), uint32(1+8*3))
 	f.Fuzz(func(t *testing.T, name, cat string, a, b, c float64, flags uint8, shape uint32) {
 		vals := [3]float64{a, b, c}
 		at := func(i int) float64 { return vals[i%3] + float64(i/3) }
@@ -348,6 +359,25 @@ func FuzzRender(f *testing.F) {
 		}
 		if _, err := (Sparkline{Values: vals[:], Label: name, Area: true}).Render(); err != nil {
 			t.Fatalf("inputs %s: Sparkline: %v", inputs(), err)
+		}
+		_, _ = Sparkline{Values: vals[:], Class: cat}.Render()
+		classed := *ch
+		classed.Marks = make([]Mark, len(marks))
+		for i, m := range marks {
+			classed.Marks[i] = withClass(m, cat)
+		}
+		out2, err := classed.Render()
+		if err != nil {
+			return
+		}
+		if strings.Trim(cat, " ") == "" && !bytes.Equal(out2, out) {
+			t.Fatalf("inputs %s: a Class of spaces changed the output", inputs())
+		}
+		if _, err := parseSVG(out2); err != nil {
+			t.Fatalf("inputs %s: with Class: %v\n%s", inputs(), err, out2)
+		}
+		if v := checkSpec(out2, []byte(table)); len(v) > 0 {
+			t.Fatalf("inputs %s: with Class: spec violations:\n%s\n%s", inputs(), strings.Join(v, "\n"), out2)
 		}
 	})
 }

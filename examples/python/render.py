@@ -73,7 +73,12 @@ ignored), and a box summary or a candle out of order is not drawn. Only a
 chart that cannot be drawn (a bad id, mismatched lengths, mixed x kinds, a
 category twice in one bar, waterfall, box or candle series, an x value
 twice in a candle series, a waterfall, a box or a candle beside a data
-mark it cannot share with, two candles, too small) raises ValueError.
+mark it cannot share with, two candles, too small) or that names an
+author class Go would reject (Mark.css) raises ValueError.
+
+A mark's author classes (Mark.css, Go's Class) follow its hp-s{slot}
+class onto its series group, its legend keys and its end dot (spec
+§3.3), so a page's own stylesheet can colour that series.
 """
 
 from __future__ import annotations
@@ -148,7 +153,18 @@ class Mark:
     otherwise it is missing, and one out of order is counted by the
     description. A chart holds one candle series, which shares it only
     with lines (a moving average) and rules; the chart's stack does not
-    apply."""
+    apply.
+
+    css holds the series' author classes (spec §3.3), Go's Class: names
+    separated by spaces, which a page's own stylesheet uses to style the
+    series. They are written, after the hp-* classes and normalised to
+    single spaces, wherever the series' hp-s{slot} is: its group, its
+    legend keys (a candle's Up and Down keys both) and its end dot, but not
+    its labels. Each name is ASCII letters, digits, '-' and '_', starting
+    with a letter, at most 64 bytes, and neither 'hp' nor 'hp-*' in any
+    letter case (spec §9.1); plan() raises ValueError for any other. Empty
+    (or only spaces) means no class, and the output is the same bytes as
+    without it."""
     kind: str
     name: Optional[str]  # None: an unnamed series
     xs: Sequence
@@ -163,6 +179,7 @@ class Mark:
     high: Optional[Sequence[Optional[float]]] = None  # candles: the highest price
     low: Optional[Sequence[Optional[float]]] = None  # candles: the lowest price
     close: Optional[Sequence[Optional[float]]] = None  # candles: the closing price
+    css: str = ''  # author classes, space-separated: written after the hp-* ones (spec §3.3); see author_classes
 
 
 @dataclass
@@ -276,6 +293,36 @@ def finite(v) -> Optional[float]:
 def _desc(i: int, m: Mark) -> str:
     """How an error names a mark: by index and name."""
     return f'mark {i} ({m.kind} {m.name!r})'
+
+
+_CLASS_NAME = re.compile(r'[A-Za-z][A-Za-z0-9_-]*')  # an author class name, as Go's Class
+MAX_CLASS_NAME = 64  # bytes per author class name, as in Go
+
+
+def author_classes(css: str) -> str:
+    """A mark's css normalised as Go normalises Class: split on ASCII
+    spaces only (a tab stays in its name, which then fails the check), the
+    empty names dropped, rejoined with single spaces. '' means none."""
+    return ' '.join(n for n in css.split(' ') if n)
+
+
+def _check_css(i: int, m: Mark) -> None:
+    """A mark's author classes, as Go checks Class and in its order: each
+    name ASCII letters, digits, '-' and '_', starting with a letter, at
+    most 64 bytes, and not 'hp' or 'hp-*' in any letter case (spec §9.1
+    reserves them)."""
+    if not isinstance(m.css, str):
+        raise ValueError(f'{_desc(i, m)}: css {m.css!r} is not a string of class names')
+    for n in author_classes(m.css).split(' '):
+        if not n:
+            continue
+        if not _CLASS_NAME.fullmatch(n):
+            raise ValueError(f"{_desc(i, m)}: css {m.css!r} has an invalid name {n!r}: "
+                             "use ASCII letters, digits, '-' and '_', starting with a letter")
+        if len(n) > MAX_CLASS_NAME:
+            raise ValueError(f'{_desc(i, m)}: css name {n!r} is longer than {MAX_CLASS_NAME} bytes')
+        if n.lower() == 'hp' or n.lower().startswith('hp-'):
+            raise ValueError(f"{_desc(i, m)}: css name {n!r} is reserved (hp and hp-* are hyperplot's)")
 
 
 _ID = re.compile(r'[A-Za-z0-9_:.-]+')  # spec §3.2: the id appears in url(#...)
@@ -610,6 +657,12 @@ class Series:
     bar: int = 0  # position among the series of its kind: bars, or boxes, stand side by side by it
     at: dict = field(default_factory=dict)  # row key -> the plotted Points there, in data order
     disorder: int = 0  # boxes: the summaries not drawn for being out of order
+    css: str = ''  # the mark's author classes, normalised (author_classes)
+
+    def classes(self, hp: str) -> str:
+        """A class attribute's value: the hp-* classes hp, then the series'
+        author classes, if any (spec §3.3)."""
+        return f'{hp} {self.css}' if self.css else hp
 
     def plotted(self) -> list[Point]:
         """The plotted points, in data order."""
@@ -640,7 +693,7 @@ def mark_list(marks: list[Mark], x) -> list[Series]:
             if m.kind == 'waterfall' and m.totals is not None:
                 pt.is_total = bool(m.totals[j])
             pts.append(pt)
-        out.append(Series(m, m.kind, n, sk, i + 1, pts, before.get(m.kind, 0)))
+        out.append(Series(m, m.kind, n, sk, i + 1, pts, before.get(m.kind, 0), css=author_classes(m.css)))
         before[m.kind] = before.get(m.kind, 0) + 1
     return out
 
@@ -1021,6 +1074,7 @@ def plan(c: Chart) -> Plan:
     for i, m in enumerate(marks):
         if m.kind not in KINDS:
             raise ValueError(f'{_desc(i, m)}: the kind is one of {", ".join(KINDS)}')
+        _check_css(i, m)
         if m.kind == 'box':
             _check_box(i, m)
             continue
@@ -1611,14 +1665,15 @@ def _legend(p: Plan) -> list[tuple[str, str, str]]:
     tooltips carry): a hollow "Up" key and a filled "Down" key in its
     colour, the classes of its candles. A chart draws a legend only with
     several series, so a lone candle has none and a candle with a moving
-    average shows Up, Down and the average."""
+    average shows Up, Down and the average. Every key ends with its series'
+    author classes, after the hp-* ones (spec §3.3)."""
     out = []
     for s in p.series:
         cls = f'hp-key hp-s{s.slot}'
         if s.kind == 'candle':
-            out += [(f'{cls} hp-up', 'hollow', 'Up'), (f'{cls} hp-down', 'swatch', 'Down')]
+            out += [(s.classes(f'{cls} hp-up'), 'hollow', 'Up'), (s.classes(f'{cls} hp-down'), 'swatch', 'Down')]
         else:
-            out.append((cls, 'dot' if s.kind == 'dot' else 'swatch', s.name))
+            out.append((s.classes(cls), 'dot' if s.kind == 'dot' else 'swatch', s.name))
     return out
 
 
@@ -1671,7 +1726,8 @@ def _svg(p: Plan) -> str:
     # The marks: one group per series, its id from the series key (§4.1).
     out.append(f'<g class="hp-marks" clip-path="url(#{i}-clip)">')
     for s in p.series:
-        out.append(f'<g id="{i}-s-{s.key}" class="hp-series hp-s{s.slot}" data-hp-series="{xml_attr(s.name)}">')
+        out.append(f'<g id="{i}-s-{s.key}" class="{s.classes(f"hp-series hp-s{s.slot}")}" '
+                   f'data-hp-series="{xml_attr(s.name)}">')
         out += DRAWERS[s.kind](p, s)
         out.append('</g>')
     out.append('</g>')
@@ -1701,7 +1757,7 @@ def _svg(p: Plan) -> str:
     out.append('<g class="hp-labels" aria-hidden="true">')
     for s in p.series:
         if s.kind in ('line', 'area') and (end := end_dot(p, s)):
-            out.append(f'<circle class="hp-end hp-s{s.slot}" cx="{num(end[0])}" cy="{num(end[1])}" r="4" '
+            out.append(f'<circle class="{s.classes(f"hp-end hp-s{s.slot}")}" cx="{num(end[0])}" cy="{num(end[1])}" r="4" '
                        'fill="currentColor" stroke="#fff" stroke-width="2"/>')
     for pt in (pt for s in p.series if s.kind == 'dot' for pt in s.plotted()):
         if pt.label and _in_plot(p, pt.px, py := p.y.py(pt.hi)):

@@ -291,25 +291,25 @@ func (v markView) name() string {
 // and nowhere else in the dispatch from Mark to series.
 var markTypes = []func(Mark) (markView, bool){
 	viewAs(func(m Line) markView {
-		return markView{s: &series{kind: kindLine, name: m.Name, x: m.X, y: m.Y, curve: m.Curve, slot: m.Slot, points: m.Points}}
+		return markView{s: &series{kind: kindLine, name: m.Name, x: m.X, y: m.Y, curve: m.Curve, slot: m.Slot, points: m.Points, css: m.Class}}
 	}),
 	viewAs(func(m Area) markView {
-		return markView{s: &series{kind: kindArea, name: m.Name, x: m.X, y: m.Y, curve: m.Curve, slot: m.Slot, base: m.Base}}
+		return markView{s: &series{kind: kindArea, name: m.Name, x: m.X, y: m.Y, curve: m.Curve, slot: m.Slot, base: m.Base, css: m.Class}}
 	}),
 	viewAs(func(m Bar) markView {
-		return markView{s: &series{kind: kindBar, name: m.Name, x: m.X, y: m.Y, slot: m.Slot}}
+		return markView{s: &series{kind: kindBar, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, css: m.Class}}
 	}),
 	viewAs(func(m Dot) markView {
-		return markView{s: &series{kind: kindDot, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, labels: m.Labels}}
+		return markView{s: &series{kind: kindDot, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, labels: m.Labels, css: m.Class}}
 	}),
 	viewAs(func(m Waterfall) markView {
-		return markView{s: &series{kind: kindWaterfall, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, totals: m.Totals}}
+		return markView{s: &series{kind: kindWaterfall, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, totals: m.Totals, css: m.Class}}
 	}),
 	viewAs(func(m Box) markView {
-		return markView{s: &series{kind: kindBox, name: m.Name, x: m.X, slot: m.Slot, samples: m.Samples, stats: m.Stats, minMax: m.MinMax}}
+		return markView{s: &series{kind: kindBox, name: m.Name, x: m.X, slot: m.Slot, samples: m.Samples, stats: m.Stats, minMax: m.MinMax, css: m.Class}}
 	}),
 	viewAs(func(m Candle) markView {
-		return markView{s: &series{kind: kindCandle, name: m.Name, x: m.X, y: m.Close, slot: m.Slot, open: m.Open, high: m.High, low: m.Low}}
+		return markView{s: &series{kind: kindCandle, name: m.Name, x: m.X, y: m.Close, slot: m.Slot, open: m.Open, high: m.High, low: m.Low, css: m.Class}}
 	}),
 	viewAs(func(m RuleY) markView { return markView{kind: "RuleY", rule: m} }),
 }
@@ -447,6 +447,11 @@ func (p *plan) checkSeries(s *series) error {
 	if s.slot < 0 || s.slot > maxSeries {
 		return fmt.Errorf("hyperplot: %s: Slot %d is outside 1–8 (0 picks one)", desc(), s.slot)
 	}
+	css, err := authorClass(s.css, "hyperplot: "+desc()+": ")
+	if err != nil {
+		return err
+	}
+	s.css = css
 	n := 0
 	if s.x != nil {
 		n = s.x.Len()
@@ -592,6 +597,53 @@ func validCategories(cats Categories) Categories {
 		return cats
 	}
 	return out
+}
+
+// maxClassName is the longest author class name, in bytes.
+const maxClassName = 64
+
+// authorClass returns class (a mark's or a Sparkline's Class) normalised:
+// split on ASCII spaces, empty names dropped, and the names rejoined with
+// single spaces, in their order. "" means no class. Each name must be
+// ASCII letters, digits, '-' and '_', starting with a letter, at most
+// maxClassName bytes long, and neither "hp" nor begin "hp-" in any letter
+// case (spec/spec.md §3.3, §9.1); the checks run in that order. An error
+// starts with prefix, which names the mark.
+func authorClass(class, prefix string) (string, error) {
+	if class == "" {
+		return "", nil
+	}
+	names := make([]string, 0, 2)
+	for _, n := range strings.Split(class, " ") {
+		if n == "" {
+			continue
+		}
+		if !className(n) {
+			return "", fmt.Errorf("%sClass %q has an invalid name %q: use ASCII letters, digits, '-' and '_', starting with a letter", prefix, class, n)
+		}
+		if len(n) > maxClassName {
+			return "", fmt.Errorf("%sClass name %q is longer than %d bytes", prefix, n, maxClassName)
+		}
+		if strings.EqualFold(n, "hp") || len(n) >= 3 && strings.EqualFold(n[:3], "hp-") {
+			return "", fmt.Errorf("%sClass name %q is reserved (hp and hp-* are hyperplot's)", prefix, n)
+		}
+		names = append(names, n)
+	}
+	return strings.Join(names, " "), nil
+}
+
+// className reports whether n is an ASCII letter followed by ASCII
+// letters, digits, '-' and '_'.
+func className(n string) bool {
+	for i := range len(n) {
+		switch c := n[i]; {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z':
+		case i > 0 && (c >= '0' && c <= '9' || c == '-' || c == '_'):
+		default:
+			return false
+		}
+	}
+	return n != ""
 }
 
 // validText returns s with every byte that is not valid UTF-8 replaced by

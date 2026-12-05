@@ -274,6 +274,54 @@ test('pointerout to outside the chart hides the tooltip', () => {
   assert.equal(env.tip.style.display, 'none')
 })
 
+// keys returns the class of each tooltip key, in row order.
+const keys = (env) => env.tip.children.filter((r) => r.className === 'hp-tip-row').map((r) => r.children[0].className)
+
+// hover shows the tooltip of the second point of a TIPS chart.
+function hover(env, svg) {
+  env.fire('pointermove', { target: svg, clientX: 215, clientY: 80, pointerType: 'mouse' })
+  env.frame()
+  assert.equal(env.tip.style.display, '')
+}
+
+test('a tooltip key carries the author classes of its series group, never hp or hp-*', () => {
+  const env = load()
+  const svg = env.chart({ tips: TIPS })
+  const marks = env.el('g', { class: 'hp-marks' }, svg)
+  env.el('circle', { class: 'hp-end hp-s1 not-the-group' }, marks)
+  env.el('g', { class: 'hp-series hp-s1 team-tor  rival' }, marks)
+  env.el('g', { class: 'hp-series hp-s2 hp HP-x Hp-s3 hpx team-bos' }, marks)
+  hover(env, svg)
+  assert.deepEqual(keys(env), ['hp-key hp-s1 team-tor rival', 'hp-key hp-s2 hpx team-bos'])
+})
+
+test('a tooltip key without a series group, or without a slot, has no other class', () => {
+  const env = load()
+  const tips = { ...TIPS, rows: TIPS.rows.map((r) => ({ ...r, v: [...r.v, [0, 'total', '1']] })) }
+  const svg = env.chart({ tips })
+  env.el('g', { class: 'hp-series hp-s2' }, env.el('g', { class: 'hp-marks' }, svg))
+  hover(env, svg)
+  assert.deepEqual(keys(env), ['hp-key hp-s1', 'hp-key hp-s2', 'hp-key'])
+})
+
+test('a swap that changes only a series group’s classes refreshes an open tooltip’s keys', () => {
+  const env = load()
+  const wrap = env.el('div', {}, env.doc.body)
+  const svg = env.chart({ tips: TIPS, parent: wrap })
+  const g = env.el('g', { class: 'hp-series hp-s1 team-tor' }, env.el('g', { class: 'hp-marks' }, svg))
+  hover(env, svg)
+  assert.deepEqual(keys(env), ['hp-key hp-s1 team-tor', 'hp-key hp-s2'])
+  // The payload is unchanged, so only the post-swap redraw can see it.
+  const task = { type: 'main', target: wrap, swapSpec: { style: 'innerMorph' } }
+  const ctx = {}
+  env.ext.htmx_before_swap(wrap, { ctx, tasks: [task] })
+  g.setAttribute('class', 'hp-series hp-s1 team-bos')
+  env.ext.htmx_before_settle(wrap, { task, newContent: [], settleTasks: [] })
+  env.ext.htmx_after_swap(wrap, { ctx })
+  assert.equal(env.tip.style.display, '')
+  assert.deepEqual(keys(env), ['hp-key hp-s1 team-bos', 'hp-key hp-s2'])
+})
+
 test('xy mode hits the nearest point within the radius', () => {
   const env = load()
   const tips = { mode: 'xy', pts: [[10, 10], [50, 50]], rows: [row('a', '1', '2'), row('b', '3', '4')] }

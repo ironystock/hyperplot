@@ -9,7 +9,7 @@ OUT/slide/<frame>.svg per frame. A fixture whose input it cannot read is skipped
 The language-neutral checker then runs each fixture's checks.json against
 them:
 
-    python3 spec/hpcheck/hpcheck.py fixtures --out OUT --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time
+    python3 spec/hpcheck/hpcheck.py fixtures --out OUT --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class
 """
 
 from __future__ import annotations
@@ -30,7 +30,8 @@ def chart_from_input(c: dict) -> Chart:
     """A Chart from a fixture's language-neutral chart description (see
     spec/conformance/README.md). It reads the README's fields (type
     "waterfall" with totals, type "box" with samples or stats and minMax,
-    and type "candle" with open, high, low and close, among them), plus
+    type "candle" with open, high, low and close, and any mark's class,
+    which becomes Mark.css, among them), plus
     x.domain (which Go's conformance runner reads too) and the fields the Node example's reader
     passes through and no fixture uses yet: type "area" with base, type
     "rule" with y and label, and the chart's stack. Raises ValueError for
@@ -54,7 +55,7 @@ def chart_from_input(c: dict) -> Chart:
         marks.append(Mark(m['type'], m.get('name'), xs, m.get('y', []), labels=m.get('labels'), base=m.get('base'),
                           totals=m.get('totals'), samples=m.get('samples'), stats=m.get('stats'),
                           min_max=bool(m.get('minMax', False)), open=m.get('open'), high=m.get('high'),
-                          low=m.get('low'), close=m.get('close')))
+                          low=m.get('low'), close=m.get('close'), css=m.get('class') or ''))
     td, xd, yd = c.get('x', {}).get('timeDomain'), c.get('x', {}).get('domain'), c.get('y', {}).get('domain')
     for name, d in (('x.timeDomain', td), ('x.domain', xd), ('y.domain', yd)):
         if d is not None and len(d) != 2:

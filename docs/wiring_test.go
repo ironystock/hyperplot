@@ -23,7 +23,7 @@ var makeEntryPoints = []string{"test", "check"}
 // fixtureRequire is the fixture list every example renderer must pass
 // (the Makefile's HPREQUIRE, spec/hpcheck/README.md). The server guide,
 // docs/implementing-a-server.md, requires only the two its renderer fits.
-const fixtureRequire = "line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time"
+const fixtureRequire = "line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class"
 
 // TestNonGoSuitesAreWired checks that `make test`, `make check` and CI run
 // everything go test ./... cannot see:

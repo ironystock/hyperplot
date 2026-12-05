@@ -20,6 +20,12 @@
 // links here are plain links that make the server write that attribute.
 // Forced colors (Windows contrast themes) are handled by the same
 // stylesheet. No chart is re-rendered to change its colors.
+//
+// A series can also carry classes of its own (Class), for colors that
+// belong to the data rather than to a slot, such as a team's: the teams
+// chart's lines carry team-tor, team-bos and team-mtl after their hp-*
+// classes, and the page's stylesheet (app.css) colors them, light and
+// dark, whichever palette is loaded.
 package main
 
 import (
@@ -164,7 +170,7 @@ func (s *server) render(w io.Writer, theme, palette string, href func(theme, pal
 		},
 	}
 	end := s.now().Truncate(time.Hour)
-	for _, c := range []*plot.Chart{regionsChart(end, s.loc), clientsChart()} {
+	for _, c := range []*plot.Chart{regionsChart(end, s.loc), clientsChart(), teamsChart()} {
 		svg, err := c.HTML()
 		if err != nil {
 			return err
@@ -251,6 +257,39 @@ func clientsChart() *plot.Chart {
 			ys[q] = math.Round(20 + 60*noise(name, int64(q)))
 		}
 		c.Marks = append(c.Marks, plot.Bar{Name: name, X: quarters, Y: ys, Slot: 5 + i})
+	}
+	return c
+}
+
+// teams are the teams chart's series and their author classes. app.css
+// has a color for each class, light and dark.
+var teams = []struct{ Name, Class string }{
+	{"Toronto", "team-tor"},
+	{"Boston", "team-bos"},
+	{"Montreal", "team-mtl"},
+}
+
+// teamsChart is each team's points over its first 20 games. Its lines
+// take slots 1 to 3, as usual, and a Class each: the page's stylesheet
+// colors the class, so the team keeps its color in either palette. The
+// slot color still shows where that stylesheet is missing, such as in a
+// standalone file.
+func teamsChart() *plot.Chart {
+	c := &plot.Chart{ID: "teams", Title: "Points by team, first 20 games", X: plot.Axis{Label: "Game"}, Y: plot.Axis{Unit: " pts"}}
+	for _, team := range teams {
+		xs, ys := make(plot.Floats, 20), make([]float64, 20)
+		points := 0.0
+		for g := range 20 {
+			// A win is 2 points, an overtime loss 1, a loss 0.
+			switch r := noise(team.Name, int64(g)); {
+			case r < 0.55:
+				points += 2
+			case r < 0.65:
+				points++
+			}
+			xs[g], ys[g] = float64(g+1), points
+		}
+		c.Marks = append(c.Marks, plot.Line{Name: team.Name, X: xs, Y: ys, Class: team.Class})
 	}
 	return c
 }

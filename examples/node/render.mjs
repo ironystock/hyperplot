@@ -19,7 +19,11 @@
 //             { type: 'candle', name: 'ACME', x: { times: [...] },   // or floats, or categories
 //               open: [...], high: [...], low: [...], close: [...] }] }
 //
-// slot optionally pins a series' colour (hp-s1 to hp-s8). An area fills
+// slot optionally pins a series' colour (hp-s1 to hp-s8). class optionally
+// gives a data mark author classes (spec §3.3), space-separated names a
+// page's own stylesheet styles that series by: written, after the hp-*
+// classes, on its series group, its legend keys and its end dot, as Go's
+// Class is (authorClass). An area fills
 // down to zero, or to base when given; stack: true stacks bars (by
 // category, positive and negative values apart) and areas (in mark order,
 // matched by x) instead of grouping or overlapping them. A rule is a
@@ -62,7 +66,9 @@
 // beyond 1e300 are missing.
 // Structure does (mixed x kinds, lengths that disagree, a category twice
 // in one bar or waterfall series, a waterfall beside another data mark,
-// more than 8 series, a box without exactly one of samples and stats or
+// more than 8 series, a class name that is not a letter followed by
+// letters, digits, '-' and '_', is longer than 64 bytes, or is hp or
+// hp-* in any case, a box without exactly one of samples and stats or
 // with one entry too many or too few, a candle's x value twice, a second
 // candle or a mark other than a line beside one), as in the Go renderer.
 //
@@ -283,7 +289,7 @@ function markList(chart) {
     }
     const xs = kind === 'band' ? raw.map((c) => (c == null ? '' : String(c))) : raw.map((v) => (finite(v) ? v : null))
     if (banded && new Set(xs).size !== xs.length) throw new RangeError(`render: mark ${mi} (${m.type}) lists a category twice`)
-    const s = { type: m.type, mark: mi, index: series.length, name: m.name || `Series ${series.length + 1}`, keyInput: m.name || `#${series.length}`, pin: m.slot, xs, ys, base: m.base, labels: m.labels, totals }
+    const s = { type: m.type, mark: mi, index: series.length, name: m.name || `Series ${series.length + 1}`, keyInput: m.name || `#${series.length}`, pin: m.slot, css: authorClass(m, mi), xs, ys, base: m.base, labels: m.labels, totals }
     if (m.type === 'box') Object.assign(s, { samples: m.samples ?? undefined, stats: m.stats ?? undefined, minMax: Boolean(m.minMax) })
     if (m.type === 'candle') {
       Object.assign(s, { xKind: kind, open: m.open ?? [], high: m.high ?? [], low: m.low ?? [] })
@@ -376,6 +382,35 @@ function candleRowKeys(s, kind, mi) {
   let j = 0
   s.idKeys = s.rowKeys.map((k) => (k === null ? null : ids[j++]))
 }
+
+const CLASS_NAME = /^[A-Za-z][A-Za-z0-9_-]*$/
+const MAX_CLASS_NAME = 64 // bytes; a valid name is ASCII, so its length is its bytes
+
+// authorClass returns a data mark's class, normalised as Go's Class is:
+// split on spaces, empty names dropped, rejoined with single spaces ('' for
+// none). Each name must be an ASCII letter followed by letters, digits, '-'
+// and '_', at most 64 bytes, and neither hp nor hp-* in any letter case:
+// those are hyperplot's (spec §9.1), and a second hp-sN would give the
+// group two slots. A bad name throws, naming the mark as Go does.
+export function authorClass(m, mi) {
+  if (m.class == null) return ''
+  const desc = m.name ? `mark ${mi} (${m.type} ${JSON.stringify(m.name)})` : `mark ${mi} (${m.type})`
+  if (typeof m.class !== 'string') throw new RangeError(`render: ${desc}: class must be a string`)
+  const names = m.class.split(' ').filter(Boolean)
+  for (const n of names) {
+    if (!CLASS_NAME.test(n)) {
+      throw new RangeError(`render: ${desc}: class ${JSON.stringify(m.class)} has an invalid name ${JSON.stringify(n)}: use ASCII letters, digits, '-' and '_', starting with a letter`)
+    }
+    if (n.length > MAX_CLASS_NAME) throw new RangeError(`render: ${desc}: class name ${JSON.stringify(n)} is longer than ${MAX_CLASS_NAME} bytes`)
+    if (/^hp(-|$)/i.test(n)) throw new RangeError(`render: ${desc}: class name ${JSON.stringify(n)} is reserved (hp and hp-* are hyperplot's)`)
+  }
+  return names.join(' ')
+}
+
+// slotClass is the classes of every element a series' hp-sN marks (its
+// group, legend keys and end dot): hp-sN, any further hp-* classes (more),
+// then its author classes.
+const slotClass = (s, more = '') => [`hp-s${s.slot}`, more, s.css].filter(Boolean).join(' ')
 
 // assignSlots gives each series its colour slot, 1 to 8: the one a mark
 // pins (slot), else the next free one in series order (spec §3.3).
@@ -820,8 +855,10 @@ const plotted = (s, i) => finite(s.px[i]) && finite(s.pyHi[i])
 
 // seriesGroup is one g.hp-series: id {id}-s-{key}, colour slot hp-sN, and
 // the full name in data-hp-series, which a select sends back as hp-series.
+// Author classes follow hp-sN; the id key leaves them out, so restyling a
+// series does not change its id.
 function seriesGroup(id, s, content) {
-  return `<g id="${xmlAttr(id)}-s-${s.key}" class="hp-series hp-s${s.slot}" data-hp-series="${xmlAttr(s.name)}">${content}</g>`
+  return `<g id="${xmlAttr(id)}-s-${s.key}" class="hp-series ${slotClass(s)}" data-hp-series="${xmlAttr(s.name)}">${content}</g>`
 }
 
 // linePath joins (xs[i], ys[i]), broken at missing points. A point alone
@@ -1185,7 +1222,7 @@ function labelsSvg(ctx) {
   for (const s of ctx.series) {
     if (s.type !== 'line' && s.type !== 'area') continue
     const j = s.xs.findLastIndex((xv, j) => plotted(s, j) && ctx.x.inDomain(xv))
-    if (j >= 0) out.push(`<circle class="hp-end hp-s${s.slot}" cx="${num(s.px[j])}" cy="${num(s.pyHi[j])}" r="${DOT_R}" fill="currentColor" stroke="#fff" stroke-width="2"/>`)
+    if (j >= 0) out.push(`<circle class="hp-end ${slotClass(s)}" cx="${num(s.px[j])}" cy="${num(s.pyHi[j])}" r="${DOT_R}" fill="currentColor" stroke="#fff" stroke-width="2"/>`)
   }
   for (const l of placeDotLabels(ctx)) {
     out.push(`<text class="hp-label hp-dot-label" x="${num(l.x)}" y="${num(l.y)}" dy="0.32em" text-anchor="${l.anchor}" fill="currentColor" fill-opacity="0.7">${xmlText(l.text)}</text>`)
@@ -1240,7 +1277,9 @@ function placeDotLabels(ctx) {
 // legendSvg writes one key and label per series, in series order. A
 // candle's entry is its encoding, as Go's is, not its name (the title and
 // tooltips carry that): a hollow "Up" key and a filled "Down" key in the
-// series' colour, classed hp-up and hp-down as its candles are.
+// series' colour, classed hp-up and hp-down as its candles are. A key
+// carries its series' author classes last. A waterfall, the only series
+// of its chart, has no legend, so no Total key to leave them off.
 function legendSvg(series) {
   let x = 0
   const items = []
@@ -1255,10 +1294,10 @@ function legendSvg(series) {
   }
   for (const s of series) {
     if (s.type === 'candle') {
-      add(`hp-s${s.slot} hp-up`, 'Up', true)
-      add(`hp-s${s.slot} hp-down`, 'Down', false)
+      add(slotClass(s, 'hp-up'), 'Up', true)
+      add(slotClass(s, 'hp-down'), 'Down', false)
     } else {
-      add(`hp-s${s.slot}`, s.name, false)
+      add(slotClass(s), s.name, false)
     }
   }
   return `<g class="hp-legend" aria-hidden="true">${items.join('')}</g>`

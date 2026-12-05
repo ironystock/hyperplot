@@ -27,7 +27,7 @@ func (p *plan) writeLabels(w *svg.Writer) {
 		if s.kind == kindArea || s.kind == kindLine && !s.points {
 			i := lastValid(s.pyHi)
 			if i >= 0 && p.inPlot(s.px[i], s.pyHi[i]) {
-				w.Void("circle", dotAttrs("hp-end hp-s"+strconv.Itoa(s.slot), s.px[i], s.pyHi[i])...)
+				w.Void("circle", dotAttrs(s.withCSS("hp-end hp-s"+strconv.Itoa(s.slot)), s.px[i], s.pyHi[i])...)
 			}
 		}
 	}

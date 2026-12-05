@@ -147,7 +147,7 @@ cd examples/node && node --test
 server case of [`params.json`](../../spec/conformance/params.json).
 `render.test.mjs` renders every fixture (`line-time`, `empty`,
 `bars-band`, `escaping`, `collisions`, `scatter-xy`, `slide`,
-`waterfall-band`, `box-band` and `candle-time`) and runs
+`waterfall-band`, `box-band`, `candle-time` and `series-class`) and runs
 their `checks.json` assertions, `should` ones included, with a small XML
 parser and selector matcher in `testing.mjs` (Node has no XML parser built
 in). It also tests each stage of the pipeline: every drawer, the mode
@@ -167,7 +167,10 @@ candle, overscan included) and OHLC bars below 5 px, the automatic x
 domain widened by half the smallest gap between drawn candles (time and
 linear x; a fixed domain as given), linear x and categories (mode band),
 a moving average beside it (the legend's Up and Down keys, part columns
-and a plain column), the parts' formatting, and the structure errors.
+and a plain column), the parts' formatting, and the structure errors; and
+a mark's author `class`: on its series group, legend keys and end dot
+after the `hp-*` classes, for every kind of mark, normalised, left out of
+the ids, and validated as Go validates `Class`.
 `server.test.mjs` starts the server on a free port with a clock the tests
 control, and checks the page's CSP, that every chart in every response
 parses, the `304`s, zoom, drill-down, the stream, `hp-w`, and that no
@@ -181,7 +184,7 @@ the server (`--spawn` starts it on a free port and stops it afterwards):
 ```sh
 out=$(mktemp -d)
 node examples/node/render-fixtures.mjs "$out"
-python3 spec/hpcheck/hpcheck.py fixtures --out "$out" --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time
+python3 spec/hpcheck/hpcheck.py fixtures --out "$out" --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class
 python3 spec/hpcheck/hpcheck.py server http://127.0.0.1:8080 --config examples/node/hpcheck.json \
     --spawn "node examples/node/server.mjs --addr 127.0.0.1:{port}"
 ```

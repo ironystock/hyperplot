@@ -1,0 +1,72 @@
+{
+  "fixture": "series-class",
+  "about": "Two time-x line series with author classes (spec §3.3), one with a single class and one with two: the classes follow hp-series and hp-s{N} on each series group, and the reference repeats them, after the hp-* classes, on that series' legend key and end dot (a SHOULD) but not on its direct label. The client copies them onto the tooltip's keys (§6.5).",
+  "level": 1,
+  "input": "input.json",
+  "reference": { "chart": "chart.svg", "table": "table.html" },
+  "forbid": {
+    "elements": ["script", "foreignObject"], "attrs": ["style"], "attrPrefixes": ["on"],
+    "where": [
+      { "sel": "svg", "attrs": ["transform"] },
+      { "sel": "g.hp-marks", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-labels", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-axis-x", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-hover", "attrs": ["transform"], "deep": true },
+      { "sel": "rect.hp-band-hl", "attrs": ["transform"] }
+    ]
+  },
+  "server": [
+    {
+      "sel": "svg", "count": 1, "classes": ["hp"],
+      "attrs": { "id": "sc", "role": "img", "tabindex": "0", "aria-labelledby": "sc-title", "aria-describedby": "sc-desc", "data-hp": "1" }
+    },
+    { "sel": "svg > title", "count": 1, "attrs": { "id": "sc-title" }, "text": "Goals" },
+    { "sel": "svg > desc", "count": 1, "attrs": { "id": "sc-desc" } },
+    { "sel": "g.hp-marks > g.hp-series", "count": 2 },
+    { "sel": "g.hp-series[data-hp-series=\"Toronto\"]", "count": 1 },
+    { "sel": "g.hp-series[data-hp-series=\"Boston\"]", "count": 1 },
+    { "sel": "g.hp-series.hp-s1", "count": 1, "attrs": { "data-hp-series": "Toronto" }, "should": true },
+    { "sel": "g.hp-series.hp-s2", "count": 1, "attrs": { "data-hp-series": "Boston" }, "should": true },
+    { "sel": "g.hp-series.hp-s1", "count": 1, "classes": ["team-tor"], "should": true, "note": "author classes on a series group are a MAY (spec §3.3)" },
+    { "sel": "g.hp-series.hp-s2", "count": 1, "classes": ["team-bos", "rival"], "should": true },
+    { "sel": "g.hp-series > path.hp-line", "count": 2, "should": true },
+    { "sel": "g.hp-legend .hp-key.hp-s1", "count": 1, "classes": ["team-tor"], "should": true, "note": "a series' legend key repeats its author classes (spec §3.3)" },
+    { "sel": "g.hp-legend .hp-key.hp-s2", "count": 1, "classes": ["team-bos", "rival"], "should": true },
+    { "sel": "circle.hp-end.hp-s1", "count": 1, "classes": ["team-tor"], "should": true, "note": "so does its end dot" },
+    { "sel": "circle.hp-end.hp-s2", "count": 1, "classes": ["team-bos", "rival"], "should": true },
+    { "sel": ".hp-label.team-tor", "count": 0, "should": true, "note": "labels are muted text, never series-coloured (spec §3.4)" },
+    { "sel": ".hp-label.team-bos", "count": 0, "should": true },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1,
+      "tips": {
+        "mode": "x", "count": 4,
+        "k": ["2026-03-03T14:00:00Z", "2026-03-03T14:10:00Z", "2026-03-03T14:20:00Z", "2026-03-03T14:30:00Z"],
+        "names": ["Toronto", "Boston"]
+      }
+    },
+    { "sel": "g.hp-hover > metadata.hp-tips", "count": 1, "tips": { "slots": [[1, "Toronto"], [2, "Boston"]] }, "should": true },
+    { "in": "table", "sel": "table.hp-table", "count": 1, "attrs": { "id": "sc-table" } },
+    { "in": "table", "sel": "table > caption", "count": 1, "text": "Goals" },
+    { "in": "table", "sel": "tbody > tr", "count": 4 }
+  ],
+  "client": {
+    "geometry": { "plot": [24, 26, 182.99, 98], "x": ["time", 1772546400000, 1772548200000], "y": ["linear", 2, 6] },
+    "tips": { "mode": "x", "n": 4, "ord": [0, 1, 2, 3], "k": ["2026-03-03T14:00:00Z", "2026-03-03T14:10:00Z", "2026-03-03T14:20:00Z", "2026-03-03T14:30:00Z"] },
+    "hover": [
+      { "at": [77, 60], "index": 1 },
+      { "at": [183, 60], "index": 3 },
+      { "at": [77, 105], "index": -1, "note": "below the plot (bottom 98)" }
+    ],
+    "tooltip": [
+      {
+        "at": [77, 60], "heading": "Mar 3, 2026 2:10 PM", "rows": [[1, "Toronto", "5"], [2, "Boston", "4"]],
+        "keys": ["hp-key hp-s1 team-tor", "hp-key hp-s2 team-bos rival"],
+        "note": "each key carries its series group's author classes, after hp-key and hp-s{slot}"
+      },
+      {
+        "at": [183, 60], "heading": "Mar 3, 2026 2:30 PM", "rows": [[1, "Toronto", "6"], [2, "Boston", "5"]],
+        "keys": ["hp-key hp-s1 team-tor", "hp-key hp-s2 team-bos rival"]
+      }
+    ]
+  }
+}

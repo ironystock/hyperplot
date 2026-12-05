@@ -13,7 +13,16 @@ const (
 	dotRadius = 4
 )
 
-func (s *series) class() string { return "hp-series hp-s" + strconv.Itoa(s.slot) }
+func (s *series) class() string { return s.withCSS("hp-series hp-s" + strconv.Itoa(s.slot)) }
+
+// withCSS returns the class attribute cls, of an element marked with the
+// series' hp-s{slot}, followed by the series' author classes (Class).
+func (s *series) withCSS(cls string) string {
+	if s.css == "" {
+		return cls
+	}
+	return cls + " " + s.css
+}
 
 func (p *plan) writeMarks(w *svg.Writer) {
 	w.Open("g", svg.A("class", "hp-marks"), svg.A("clip-path", "url(#"+p.id+"-clip)"))
