@@ -9,6 +9,16 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-04
+
+Wave W13 of [ADR 0007](docs/adr/0007-new-chart-types.md), ahead of the
+waves before it because Puckdelta asked for it: `plot.RuleX`,
+`plot.SpanX` and `plot.SpanY`, vertical rules and shaded ranges with
+`Class`, drawn by the Go, Python and Node servers. The spec stays at
+version 1: the additions are additive (spec.md §2.3). The extension
+moves to 0.5.0 with the module: its scripts are unchanged apart from the
+version, and `hx-plot.css` gains the `.hp-span` rules.
+
 ### Added
 
 - `plot.RuleX`, `plot.SpanX` and `plot.SpanY`: vertical rules (deploys,
@@ -570,7 +580,8 @@ published.
 - The client README's jsDelivr URLs for `htmx-ext-plot` are marked as not
   working until the package is published.
 
-[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/ironystock/hyperplot/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/ironystock/hyperplot/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/ironystock/hyperplot/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/ironystock/hyperplot/releases/tag/v0.2.0
