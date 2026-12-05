@@ -90,10 +90,9 @@ promoted later without breaking anything.
 
 v0 (everything below) is implemented, documented and tested against this
 document. The first module version was `v0.2.0` (2026-11-29); the latest
-is `v0.4.0` (2026-12-04, ADR 0007 wave W3 and `Class`), shared with the
-extension's 0.4.0; the npm package is not published yet. ADR 0007
-wave W13 (vertical rules and shaded ranges) is built since, for the next
-release. Known gaps
+is `v0.5.0` (2026-12-04, ADR 0007 wave W13: vertical rules and shaded
+ranges), shared with the extension's 0.5.0; the npm package is not
+published yet. Known gaps
 and planned work are listed under [Roadmap](#roadmap).
 
 **Rev 2 (spec 1) is built and released as v0.2.0, and the two reported
@@ -228,7 +227,7 @@ budget").
   JavaScript original. `TestStreamOutlivesWriteTimeout` and
   `TestStreamDisconnectOverHTTP` depend on timing (about 360 ms of sleeps,
   with a 15 s safety timeout) and could be slow on a heavily loaded machine.
-- `client/`: `hx-plot.js` 0.4.0 (npm `htmx-ext-plot`), its companions
+- `client/`: `hx-plot.js` 0.5.0 (npm `htmx-ext-plot`), its companions
   `hx-plot-brush.js` and `hx-plot-tween.js`, and the Go package that embeds
   and serves all three. `node --test` covers the pure helpers, the
   conformance fixtures' client expectations and, through `fakedom.mjs`, the
@@ -2099,7 +2098,7 @@ while building:
   (still the double-load guard, and the documented exception to htmx's
   no-globals pattern). Events `htmx:plot:resize`, `htmx:plot:select`,
   `htmx:plot:brush`. `client/package.json`: name `htmx-ext-plot`, version
-  0.4.0 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
+  0.5.0 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
   `files` `hx-plot.js`, `hx-plot.min.js`, `hx-plot.min.js.map`,
   `hx-plot.css`, `README.md`, `peerDependencies`
   `{"htmx.org": ">=4.0.2 <5"}` (4.0.2 is the only release the tests run
@@ -2839,6 +2838,10 @@ open" below.
   series' author classes onto its tooltip keys, the companions are
   unchanged apart from the version, and the stylesheet gained the box and
   candle rules.
+- **Done:** `v0.5.0` (2026-12-04), after ADR 0007 wave W13 (`RuleX`,
+  `SpanX` and `SpanY`, with `Class`, drawn by all three servers). The
+  extension moved to 0.5.0 with it: its scripts are unchanged apart from
+  the version, and its stylesheet gained the `.hp-span` rules.
 - Publish `client/` to npm as `htmx-ext-plot`, then add SRI hashes to the
   pinned jsDelivr URLs in `client/README.md` and remove the notes there,
   in the examples and in `README.md` that say the package is not
@@ -2958,7 +2961,7 @@ open" below.
   a classed series still takes a slot, because the hover payload and the
   tooltip keys identify a series by its slot.
 - **Annotations (W13, ADR 0007's plan §5.8): done**, ahead of the
-  waves before it, for the release after v0.4.0. `RuleX`, `SpanX` and
+  waves before it, released in v0.5.0. `RuleX`, `SpanX` and
   `SpanY` (see "Public API", "Layout", "Visual spec", "CSS" and their
   entry under "Output structure"): `g.hp-annot` and its order and
   transforms (spec.md §3.3), `{id}-a-{annKey}` ids and the annotation key
