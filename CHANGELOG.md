@@ -9,6 +9,16 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-04
+
+Wave W3 of [ADR 0007](docs/adr/0007-new-chart-types.md): `plot.Box` and
+`plot.Candle`, drawn by the Go, Python and Node servers, and `Class`, so
+a page can colour a series from its own stylesheet. The spec stays at
+version 1: the additions are additive (spec.md §2.3). The extension moves
+to 0.4.0 with the module: `hx-plot.js` copies author classes onto tooltip
+keys, the companions are unchanged apart from the version, and
+`hx-plot.css` gains the box and candle rules.
+
 ### Added
 
 - `plot.Box`, a box plot over categories, side by side at grouped-bar
@@ -88,6 +98,15 @@ under **Changed** and marked **Breaking**.
 - The Python and Node example renderers write `Class` (`class` in the
   fixture input) and pass `series-class`; `make conformance` requires it
   from each.
+
+### Changed
+
+- `make check` now runs what CI runs on one machine more closely: `make
+  py-oldest` runs both Python suites on `PYTHON_OLDEST` (Python 3.10, the
+  oldest in CI's matrix), and `make lint` and `make fmt` build gofumpt,
+  staticcheck and golangci-lint at `ci.yml`'s pinned versions with `go
+  run`. An optional, git-ignored `local.mk` holds per-machine settings,
+  and `TestLocalToolsMatchCI` fails when the Makefile and CI drift.
 
 ### Fixed
 
@@ -499,6 +518,7 @@ published.
 - The client README's jsDelivr URLs for `htmx-ext-plot` are marked as not
   working until the package is published.
 
-[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/ironystock/hyperplot/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/ironystock/hyperplot/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/ironystock/hyperplot/releases/tag/v0.2.0
