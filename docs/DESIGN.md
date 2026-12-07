@@ -92,9 +92,8 @@ promoted later without breaking anything.
 
 v0 (everything below) is implemented, documented and tested against this
 document. The first module version was `v0.2.0` (2026-11-29); the latest
-is `v0.6.0` (2026-12-06, layout controls: per-role type sizes, bar
-radius, direct-label mode and span height), shared with the extension's
-0.6.0; the npm package is not published yet. Known gaps
+is `v0.7.0` (2026-12-07, ADR 0007 wave W4: bubble charts), shared with
+the extension's 0.7.0; the npm package is not published yet. Known gaps
 and planned work are listed under [Roadmap](#roadmap).
 
 **Rev 2 (spec 1) is built and released as v0.2.0, and the two reported
@@ -231,7 +230,7 @@ budget").
   JavaScript original. `TestStreamOutlivesWriteTimeout` and
   `TestStreamDisconnectOverHTTP` depend on timing (about 360 ms of sleeps,
   with a 15 s safety timeout) and could be slow on a heavily loaded machine.
-- `client/`: `hx-plot.js` 0.6.0 (npm `htmx-ext-plot`), its companions
+- `client/`: `hx-plot.js` 0.7.0 (npm `htmx-ext-plot`), its companions
   `hx-plot-brush.js` and `hx-plot-tween.js`, and the Go package that embeds
   and serves all three. `node --test` covers the pure helpers, the
   conformance fixtures' client expectations and, through `fakedom.mjs`, the
@@ -2350,7 +2349,7 @@ while building:
   (still the double-load guard, and the documented exception to htmx's
   no-globals pattern). Events `htmx:plot:resize`, `htmx:plot:select`,
   `htmx:plot:brush`. `client/package.json`: name `htmx-ext-plot`, version
-  0.6.0 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
+  0.7.0 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
   `files` `hx-plot.js`, `hx-plot.min.js`, `hx-plot.min.js.map`,
   `hx-plot.css`, `README.md`, `peerDependencies`
   `{"htmx.org": ">=4.0.2 <5"}` (4.0.2 is the only release the tests run
@@ -3121,6 +3120,11 @@ open" below.
   design. Go only and off the wire: the extension moved to 0.6.0 with it,
   but its scripts are unchanged apart from the version and its
   stylesheet is unchanged.
+- **Done:** `v0.7.0` (2026-12-07), after ADR 0007 wave W4 (bubbles:
+  `Dot.Size` and `Chart.Bubble`, drawn by all three servers) and the
+  README's chart-type thumbnails. The extension moved to 0.7.0 with it:
+  its scripts are unchanged apart from the version, and its stylesheet
+  gained the `.hp-bubble` rule.
 - Publish `client/` to npm as `htmx-ext-plot`, then add SRI hashes to the
   pinned jsDelivr URLs in `client/README.md` and remove the notes there,
   in the examples and in `README.md` that say the package is not
@@ -3225,8 +3229,8 @@ open" below.
   radius-aware hit, so mode `xy` keeps the 12 CSS px nearest-centre
   rule, with no `rs` field and no client change, and the known limit is
   documented (below, and one informative sentence in spec.md); W4 is
-  one pull request with the Python and Node ports, to be released as
-  v0.7.0 after it merges. Settled in the W4 design: a sized `Dot` turns the point
+  one pull request with the Python and Node ports, released as
+  v0.7.0. Settled in the W4 design: a sized `Dot` turns the point
   table's Y column into two part columns shared by every series, and
   automatic domains are padded for the largest bubble once, without
   iterating (see "Layout", "Bubble padding").
