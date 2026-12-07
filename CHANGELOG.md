@@ -9,13 +9,16 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-06
+
 Layout controls for the Go reference server, requested by Puckdelta's
 design: per-role type sizes, a bar corner radius, a way to turn direct
 labels off and floor-band spans. None of them touches the wire: they
 change geometry and presentation attributes only, so the spec stays at
 version 1 with no fixture change, the Python and Node examples are
-unchanged, and the scripts and `hx-plot.css` are unchanged. With none of
-them set, every chart is drawn byte for byte as before.
+unchanged, and `hx-plot.css` is unchanged. The extension moves to 0.6.0
+with the module; its scripts are unchanged apart from the version. With
+none of them set, every chart is drawn byte for byte as before.
 
 ### Added
 
@@ -628,7 +631,8 @@ published.
 - The client README's jsDelivr URLs for `htmx-ext-plot` are marked as not
   working until the package is published.
 
-[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/ironystock/hyperplot/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/ironystock/hyperplot/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/ironystock/hyperplot/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/ironystock/hyperplot/compare/v0.2.0...v0.3.0

@@ -90,9 +90,9 @@ promoted later without breaking anything.
 
 v0 (everything below) is implemented, documented and tested against this
 document. The first module version was `v0.2.0` (2026-11-29); the latest
-is `v0.5.0` (2026-12-04, ADR 0007 wave W13: vertical rules and shaded
-ranges), shared with the extension's 0.5.0; the npm package is not
-published yet. Known gaps
+is `v0.6.0` (2026-12-06, layout controls: per-role type sizes, bar
+radius, direct-label mode and span height), shared with the extension's
+0.6.0; the npm package is not published yet. Known gaps
 and planned work are listed under [Roadmap](#roadmap).
 
 **Rev 2 (spec 1) is built and released as v0.2.0, and the two reported
@@ -227,7 +227,7 @@ budget").
   JavaScript original. `TestStreamOutlivesWriteTimeout` and
   `TestStreamDisconnectOverHTTP` depend on timing (about 360 ms of sleeps,
   with a 15 s safety timeout) and could be slow on a heavily loaded machine.
-- `client/`: `hx-plot.js` 0.5.0 (npm `htmx-ext-plot`), its companions
+- `client/`: `hx-plot.js` 0.6.0 (npm `htmx-ext-plot`), its companions
   `hx-plot-brush.js` and `hx-plot-tween.js`, and the Go package that embeds
   and serves all three. `node --test` covers the pure helpers, the
   conformance fixtures' client expectations and, through `fakedom.mjs`, the
@@ -2197,7 +2197,7 @@ while building:
   (still the double-load guard, and the documented exception to htmx's
   no-globals pattern). Events `htmx:plot:resize`, `htmx:plot:select`,
   `htmx:plot:brush`. `client/package.json`: name `htmx-ext-plot`, version
-  0.5.0 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
+  0.6.0 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
   `files` `hx-plot.js`, `hx-plot.min.js`, `hx-plot.min.js.map`,
   `hx-plot.css`, `README.md`, `peerDependencies`
   `{"htmx.org": ">=4.0.2 <5"}` (4.0.2 is the only release the tests run
@@ -2940,7 +2940,8 @@ open" below.
   Go module and the extension (`htmx-ext-plot` 0.2.0) share their first
   release number; there is no `v0.1.0` (the unpublished v0 client was
   `hyperplot.js` 0.1.0). Later releases move the changelog's Unreleased
-  section under the new version and tag the merged `main` commit.
+  section under the new version, tag the merged `main` commit and publish
+  a GitHub Release from that section (every tag from v0.2.0 on has one).
 - **Done:** `v0.3.0` (2026-12-02), after ADR 0007 wave W2 (parts and
   `plot.Waterfall`, drawn by all three servers). The extension moved to
   0.3.0 with it, keeping the shared number: its scripts are unchanged
@@ -2955,6 +2956,12 @@ open" below.
   `SpanX` and `SpanY`, with `Class`, drawn by all three servers). The
   extension moved to 0.5.0 with it: its scripts are unchanged apart from
   the version, and its stylesheet gained the `.hp-span` rules.
+- **Done:** `v0.6.0` (2026-12-06), after the layout controls
+  (`Chart.TypeSizes`, `Chart.BarRadius` with `SquareCorners`,
+  `Chart.DirectLabels` and `SpanX.Height`), requested by Puckdelta's
+  design. Go only and off the wire: the extension moved to 0.6.0 with it,
+  but its scripts are unchanged apart from the version and its
+  stylesheet is unchanged.
 - Publish `client/` to npm as `htmx-ext-plot`, then add SRI hashes to the
   pinned jsDelivr URLs in `client/README.md` and remove the notes there,
   in the examples and in `README.md` that say the package is not
@@ -3104,7 +3111,7 @@ open" below.
   annotations turn on a horizontal chart (plan §5.8, a `RuleX` at a
   category drawn across) is left for W6. Labeled points are still open
   (below).
-- **Layout controls: done** (planned for v0.6.0). `Chart.TypeSizes`,
+- **Layout controls: done**, released in v0.6.0. `Chart.TypeSizes`,
   `Chart.BarRadius` (with `SquareCorners`), `Chart.DirectLabels`
   (`DirectLabelsHide`) and `SpanX.Height` (see "Public API", "Output
   structure", "Layout" and "Visual spec"), and a test that keeps
