@@ -295,6 +295,47 @@ var goldenCases = []goldenCase{
 			},
 		}
 	}},
+	{"bubble", true, func() *Chart {
+		// A bubble chart (W4): two sized series on automatic linear
+		// domains, padded so the largest bubble fits, the big bubbles
+		// first so small ones sit over them, a missing size (not drawn),
+		// a size of 0 (r 0) and labeled points that clear their bubbles.
+		return &Chart{
+			ID: "load", Title: "Latency and load by service",
+			X:      Axis{Label: "CPU", Unit: "%"},
+			Y:      Axis{Label: "p95 latency (ms)", Unit: " ms"},
+			Bubble: BubbleScale{Label: "Requests", Unit: "/s"},
+			Marks: []Mark{
+				Dot{
+					Name: "eu-west", X: Floats{62, 35, 48, 80, 22, 55}, Y: []float64{140, 85, 110, 210, 60, nan},
+					Size:   []float64{4800, 2100, 1300, 900, 0, 700},
+					Labels: []string{"api", "auth", "", "search", "", ""},
+				},
+				Dot{
+					Name: "us-east", X: Floats{70, 41, 28, 90}, Y: []float64{160, 95, 70, 240},
+					Size: []float64{3900, 1700, nan, 12},
+				},
+			},
+		}
+	}},
+	{"bubble_mixed", false, func() *Chart {
+		// Bubbles beside a line and plain dots on time x (mode x): a fixed
+		// Max, so one size above it is held to a quarter of the plot; the
+		// automatic time domain is padded, the fixed y domain is not (the
+		// clip cuts the big bubble); the series table gives the sized
+		// series two part columns.
+		x := minutes(8, 15)
+		return &Chart{
+			ID: "queue", Title: "Queue depth", Width: 480, Height: 240,
+			Y:      Axis{Label: "Jobs", Domain: [2]float64{0, 40}},
+			Bubble: BubbleScale{Max: 400, Radius: 18, Label: "Workers"},
+			Marks: []Mark{
+				Line{Name: "Depth", X: x, Y: []float64{12, 18, 25, 31, 28, 22, 15, 10}},
+				Dot{Name: "Scale-ups", X: Times{x[2], x[3], x[5]}, Y: []float64{25, 31, 22}, Size: []float64{100, 400, 4000}},
+				Dot{Name: "Alerts", X: Times{x[3], x[4]}, Y: []float64{31, 28}},
+			},
+		}
+	}},
 	{"band_area_negative", false, func() *Chart {
 		return &Chart{
 			ID: "band", Title: "Temperature range",

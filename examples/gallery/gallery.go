@@ -161,6 +161,16 @@ var sections = []section{
 				Chart: scatterLabels,
 				Note:  "Labels go where they fit. In the crowd at the lower right there is no room for \"catalog\", so it is only in the tooltip and the table.",
 			},
+			{
+				Title: "Bubbles",
+				Chart: bubbles,
+				Note:  "Each bubble's area is a service's traffic: four times the requests, twice the radius. The tooltip, the table and the description read the size as its own part, \"Requests 48K/min\", and labels keep clear of the bubbles.",
+			},
+			{
+				Title: "Bubbles and plain dots",
+				Chart: bubblesAndDots,
+				Note:  "Sized and plain dots share one chart. The incidents still being assessed have no size, so they are plain dots in a series of their own, and their size cells in the table are empty.",
+			},
 		},
 	},
 	{

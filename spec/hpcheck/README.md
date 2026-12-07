@@ -20,7 +20,7 @@ python3 spec/hpcheck/hpcheck.py fixtures
 
 # Your renderer's output for the fixtures: OUT/<fixture>/chart.svg,
 # table.html, or frame-a.svg and frame-b.svg for slide and annotations-time.
-python3 spec/hpcheck/hpcheck.py fixtures --out OUT --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear
+python3 spec/hpcheck/hpcheck.py fixtures --out OUT --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy
 
 # Charts saved as files, or HTML pages and fragments that hold charts.
 # A .svg file, or a file that is one <svg> element, is one chart; anything
@@ -107,7 +107,8 @@ text, its JSON, its mode, its rows and their keys, and that each key mapped
 through the geometry lands where its row is drawn (§3.5, §4.2, §4.3); and,
 with the table, its caption, headers (part columns under one header row
 or two, with colgroups), row ids, and rows that match the metadata row for
-row, a series' part cells joined into its value (§3.5, §3.8). `go test
+row, a series' part cells joined into its value (§3.5, §3.8; in a chart
+of only dots, a point's part cells, such as a bubble's y and size). `go test
 ./plot -run CheckersAgree` runs these checks and Go's own on one corpus and
 requires the same verdicts.
 

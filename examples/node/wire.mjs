@@ -138,10 +138,12 @@ export function parseNumber(s) {
 
 // ---- Escaping (spec §3.6) -------------------------------------------------
 
-// xmlChars drops what XML 1.0 cannot carry: C0 controls other than TAB,
-// LF and CR, lone surrogates, U+FFFE and U+FFFF. Iterating a string with
-// for...of walks code points, so a lone surrogate arrives on its own.
-function xmlChars(s) {
+/**
+ * xmlChars drops what XML 1.0 cannot carry: C0 controls other than TAB,
+ * LF and CR, lone surrogates, U+FFFE and U+FFFF. Iterating a string with
+ * for...of walks code points, so a lone surrogate arrives on its own.
+ */
+export function xmlChars(s) {
   let out = ''
   for (const c of s) {
     const o = c.codePointAt(0)

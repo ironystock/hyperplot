@@ -30,6 +30,7 @@ const CHARTS = [
   'candle-time',
   'series-class',
   'annotations-linear',
+  'bubble-xy',
 ]
 
 // SLIDES are the fixtures drawn as frames of a sliding window: their client
@@ -377,6 +378,26 @@ test('annotations slide with the data: spans take the affine map, rules and labe
   assert.equal(r.outcome, 'slide')
   assert.equal(checkAnnotations(env, svg, a, r), 3, 'the span, the rule and its label')
   assert.equal(svg.querySelector('#sl-a-2').animations.length, 0, 'a SpanY stays put')
+})
+
+// Bubbles (spec §3.7) are hovered by their centres, as dots are: in the
+// bubble-xy reference a small us-east bubble sits inside a big eu-west one,
+// and a pointer on each bubble's centre activates that bubble's own row,
+// so the small one stays reachable under the big one's area. The centres
+// come from the reference's pts, so this holds whatever the layout.
+test('bubble-xy: a pointer on each bubble centre activates its own row, the small bubble inside the big one too', () => {
+  const file = 'bubble-xy/chart.svg'
+  const t = parseTips(page(file).svg.querySelector('metadata.hp-tips').textContent)
+  const series = t.rows.map((r) => r.v[0][1])
+  assert.deepEqual(series, ['eu-west', 'eu-west', 'us-east', 'us-east'])
+  const [big, small] = [t.pts[0], t.pts[2]]
+  assert.ok(Math.hypot(small[0] - big[0], small[1] - big[1]) < 16, 'the small bubble lies inside the big one (r 16)')
+  for (const [i, [x, y]] of t.pts.entries()) {
+    const { env, svg } = page(file)
+    env.fire('pointermove', { target: svg, clientX: x, clientY: y, pointerType: 'mouse' })
+    env.frame()
+    assert.equal(env.internal.cur()?.i, i, `${series[i]} at ${t.rows[i].k}`)
+  }
 })
 
 const params = json('params.json')

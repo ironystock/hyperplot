@@ -100,7 +100,11 @@ attributes, ids and geometry that the extension reads
 [§4.2](../../spec/spec.md#42-geometry-attributes)), and the table equivalent
 ([§3.8](../../spec/spec.md#38-the-table-equivalent)). The page draws
 lines on a time axis and grouped bars, but `render.py` also draws areas,
-dots, waterfalls (a running total, its values in parts, with a table column
+dots, bubbles (dots with a `size`, on the chart's one `Bubble` scale: the
+radius grows with the square root of the size, clamped to a quarter of
+the plot's shorter side, with automatic domains padded so the largest
+fits, and values in parts, `40; Requests 5K`, with a Y and a size column
+in the point table), waterfalls (a running total, its values in parts, with a table column
 per part), box plots (R-7 quartiles and Tukey's fences, as the
 [conformance README](../../spec/conformance/README.md) defines them, side
 by side, with a colgroup of part columns per series), candlesticks (hollow
@@ -173,8 +177,12 @@ python3 -m unittest discover examples/python
   their own (the mode rule, stacking, the linear x mapper), the box
   summary on a hand-checked table (the same rows as Go's), and each drawer
   on charts no fixture covers (areas, rules, stacking, mixed marks,
-  waterfall, box and candle edge cases, annotations), which also pass the
-  checker's universal spec checks. The annotations' tests cover
+  waterfall, box, candle and bubble edge cases, annotations), which also
+  pass the checker's universal spec checks. The bubbles' tests cover the
+  sqrt scale and the clamp, missing and zero sizes, the padding of
+  automatic linear, time and y domains (and none on categories or given
+  domains), parts in the payload, titles and table, the description, label
+  offsets, mixed plain dots and the errors. The annotations' tests cover
   `g.hp-annot`'s place, the `-a-` ids (one key set over the key texts,
   without the class), the 1 px minimum, ranges to the domain's end,
   reversed and missing ones, a rule on the domain's edge, those outside a
@@ -194,7 +202,7 @@ outside the repository:
 out=$(mktemp -d)
 python3 examples/python/render_fixtures.py "$out"
 python3 spec/hpcheck/hpcheck.py fixtures --out "$out" \
-    --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear
+    --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy
 python3 spec/hpcheck/hpcheck.py server http://127.0.0.1:8080 \
     --config examples/python/hpcheck.json \
     --spawn "python3 examples/python/server.py --addr 127.0.0.1:{port}"
@@ -203,6 +211,6 @@ python3 spec/hpcheck/hpcheck.py server http://127.0.0.1:8080 \
 `render_fixtures.py` draws the fixtures `line-time`, `empty`,
 `bars-band`, `scatter-xy`, `escaping`, `collisions`, `slide`,
 `waterfall-band`, `box-band`, `candle-time`, `series-class`,
-`annotations-time` and `annotations-linear`, and skips, with a note, one whose marks
+`annotations-time`, `annotations-linear` and `bubble-xy`, and skips, with a note, one whose marks
 it does not draw.
 [`hpcheck.json`](hpcheck.json) tells the checker which URLs to exercise.

@@ -115,7 +115,7 @@ func (p *plan) placeDotLabels() ([]dotLabel, *boxGrid) {
 		}
 		for i, x := range s.px {
 			if y := s.pyHi[i]; !math.IsNaN(y) && p.inPlot(x, y) {
-				const r = dotRadius + 0.5
+				r := s.dotR(i) + 0.5
 				cx, cy := math.Round(x), math.Round(y)
 				b := box{cx - r, cy - r, cx + r, cy + r}
 				if _, dup := seen[b]; !dup {
@@ -138,8 +138,9 @@ func (p *plan) placeDotLabels() ([]dotLabel, *boxGrid) {
 			}
 			text := textwidth.Truncate(label, f, maxW)
 			tw := textwidth.Width(text, f)
-			gap := float64(dotRadius + 3)
-			vgap := float64(dotRadius+2) + f/2 // center offset above or below
+			r := s.dotR(i)
+			gap := r + 3
+			vgap := r + 2 + f/2 // center offset above or below
 			// Candidates in order of preference: right, left, above,
 			// below. The first that stays inside the plot (so it never
 			// runs into the tick labels or the margins) and overlaps no
@@ -166,6 +167,16 @@ func (p *plan) placeDotLabels() ([]dotLabel, *boxGrid) {
 		}
 	}
 	return out, placed
+}
+
+// dotR returns the radius of point i of a Dot: its bubble's radius, or
+// dotRadius for a plain dot, so that labels clear a bubble as they clear
+// a dot (W4).
+func (s *series) dotR(i int) float64 {
+	if s.rad != nil {
+		return s.rad[i]
+	}
+	return dotRadius
 }
 
 // boxGrid holds placed boxes in a uniform grid of square cells over an

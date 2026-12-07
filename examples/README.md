@@ -54,8 +54,8 @@ clock that starts at a fixed instant and draws in UTC
 
 | Example | Shows | Run |
 |---|---|---|
-| [gallery](gallery/) | every mark and variant the Go renderer draws (lines, areas, bars, a waterfall, a box plot, candlesticks, scatter, rules, vertical rules, shaded ranges, fixed domains, formats, type sizes, square bars and floor bands, edge cases, sparklines, a data table), each card beside the Go function that drew it, in light and dark | `go run ./examples/gallery` |
-| [variants](variants/) | a live gallery: one page per chart type (line, area, bar, waterfall, box, candle, scatter, annotations, compact), each card beside the Go function that drew it and the modes it supports (static, a sliding window over SSE, polling with content tags, select, brush, autosize, themes), with an index matrix of chart type × mode | `go run ./examples/variants` |
+| [gallery](gallery/) | every mark and variant the Go renderer draws (lines, areas, bars, a waterfall, a box plot, candlesticks, scatter, bubbles, rules, vertical rules, shaded ranges, fixed domains, formats, type sizes, square bars and floor bands, edge cases, sparklines, a data table), each card beside the Go function that drew it, in light and dark | `go run ./examples/gallery` |
+| [variants](variants/) | a live gallery: one page per chart type (line, area, bar, waterfall, box, candle, scatter (with bubbles), annotations, compact), each card beside the Go function that drew it and the modes it supports (static, a sliding window over SSE, polling with content tags, select, brush, autosize, themes), with an index matrix of chart type × mode | `go run ./examples/variants` |
 | [charttypes](charttypes/) | the chart-type thumbnails at the top of the repository README: one small standalone SVG per type, light and dark, kept current by its test and `make golden` | `go run ./examples/charttypes -out DIR` |
 
 `go run ./examples/gallery -out out/gallery` writes the same pages as

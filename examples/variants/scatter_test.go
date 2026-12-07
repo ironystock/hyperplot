@@ -46,6 +46,70 @@ func TestScatterXY(t *testing.T) {
 	}
 }
 
+// scatterBubbleRE reads a drawn bubble's radius and native title.
+var scatterBubbleRE = regexp.MustCompile(`<circle class="hp-dot hp-bubble"[^>]* r="([^"]+)"[^>]*><title>([^<]+)</title>`)
+
+// TestScatterBubbles checks the bubble cards: still mode xy, every point
+// a bubble with its size in the title and the table's size column; and
+// on the live card, whose Bubble.Max is fixed, a bubble keeps its radius
+// from one frame to the next.
+func TestScatterBubbles(t *testing.T) {
+	chart := scatterBubbles(sample)
+	svg := string(scatterRender(t, chart.Render))
+	if !strings.Contains(svg, `"mode":"xy"`) {
+		t.Error("scatter-bubbles: not mode xy")
+	}
+	if n := len(scatterBubbleRE.FindAllStringSubmatch(svg, -1)); n != 20 {
+		t.Errorf("scatter-bubbles draws %d bubbles, want 20", n)
+	}
+	if !strings.Contains(svg, "; Nodes ") {
+		t.Error("scatter-bubbles: no title reads the size")
+	}
+	checkMarkup(t, "scatter-bubbles", svg, 1)
+	table, err := chart.Table()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(table), `<th scope="col" data-hp-part="Nodes">Nodes</th>`) {
+		t.Error("scatter-bubbles: the table has no Nodes column")
+	}
+
+	radii := func(f Frame) map[string]string {
+		c := scatterBubbleStream(f)
+		for _, m := range c.Marks {
+			for _, s := range m.(plot.Dot).Size {
+				if s <= 0 || s > c.Bubble.Max {
+					t.Errorf("size %v: want it in (0, Max], so every bubble shows unclamped", s)
+				}
+			}
+		}
+		svg := string(scatterRender(t, c.Render))
+		if !strings.Contains(svg, `class="hp hp-anim"`) || !strings.Contains(svg, `"mode":"xy"`) {
+			t.Error("scatter-bubble-stream: not animated, or not mode xy")
+		}
+		checkMarkup(t, "scatter-bubble-stream", svg, 1)
+		r := map[string]string{}
+		for _, m := range scatterBubbleRE.FindAllStringSubmatch(svg, -1) {
+			r[m[2]] = m[1]
+		}
+		return r
+	}
+	a := radii(Frame{Now: epoch, Loc: time.UTC, Width: 500})
+	b := radii(Frame{Now: epoch.Add(time.Second), Loc: time.UTC, Width: 500})
+	shared := 0
+	for title, r := range a {
+		if rb, ok := b[title]; ok {
+			shared++
+			if rb != r {
+				t.Errorf("%s: radius %s, then %s a second later", title, r, rb)
+			}
+		}
+	}
+	if shared < 20 {
+		t.Errorf("frames a second apart share %d bubbles, want most of their %d", shared, len(a))
+	}
+}
+
 func scatterRender(t *testing.T, render func() ([]byte, error)) []byte {
 	t.Helper()
 	b, err := render()

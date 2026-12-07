@@ -49,6 +49,13 @@ type confChart struct {
 		Domain []float64 `json:"domain"`
 		Unit   string    `json:"unit"`
 	} `json:"y"`
+	// Bubble is the chart's bubble scale (W4), every key optional.
+	Bubble struct {
+		Max    float64 `json:"max"`
+		Radius float64 `json:"radius"`
+		Label  string  `json:"label"`
+		Unit   string  `json:"unit"`
+	} `json:"bubble"`
 	Marks []confMark `json:"marks"`
 }
 
@@ -107,6 +114,8 @@ type confMark struct {
 	High  []*float64 `json:"high"`
 	Low   []*float64 `json:"low"`
 	Close []*float64 `json:"close"`
+	// A dot's sizes (W4), one per x value, null for a missing one.
+	Size []*float64 `json:"size"`
 }
 
 // numbers maps a fixture's numbers to floats, null to NaN.
@@ -214,6 +223,8 @@ func (m *confMark) annotation(mi int) (Mark, error) {
 func (in *confChart) chart() (*Chart, error) {
 	c := &Chart{ID: in.ID, Title: in.Title, Width: in.Width, Height: in.Height, Animate: in.Animate}
 	c.Y.Unit = in.Y.Unit
+	b := in.Bubble
+	c.Bubble = BubbleScale{Max: b.Max, Radius: b.Radius, Label: b.Label, Unit: b.Unit}
 	parseTime := func(s string) (time.Time, error) { return time.Parse(time.RFC3339Nano, s) }
 	if d := in.X.TimeDomain; d != nil {
 		if len(d) != 2 {
@@ -279,13 +290,20 @@ func (in *confChart) chart() (*Chart, error) {
 		if (m.Open != nil || m.High != nil || m.Low != nil || m.Close != nil) && m.Type != "candle" {
 			return nil, fmt.Errorf("mark %d: open, high, low and close belong to a candle, not a %s", mi, m.Type)
 		}
+		if m.Size != nil && m.Type != "dot" {
+			return nil, fmt.Errorf("mark %d: size belongs to a dot, not a %s", mi, m.Type)
+		}
 		switch m.Type {
 		case "line":
 			c.Marks = append(c.Marks, Line{Name: name, X: x, Y: y, Class: m.Class})
 		case "area":
 			c.Marks = append(c.Marks, Area{Name: name, X: x, Y: y, Class: m.Class})
 		case "dot":
-			c.Marks = append(c.Marks, Dot{Name: name, X: x, Y: y, Labels: m.Labels, Class: m.Class})
+			d := Dot{Name: name, X: x, Y: y, Labels: m.Labels, Class: m.Class}
+			if m.Size != nil {
+				d.Size = numbers(m.Size)
+			}
+			c.Marks = append(c.Marks, d)
 		case "bar":
 			cats, ok := x.(Categories)
 			if !ok {

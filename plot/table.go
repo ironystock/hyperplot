@@ -20,7 +20,8 @@ import (
 // Waterfall's change and running total, a [Box]'s quartiles, a
 // [Candle]'s prices) has one column per part, headed with data-hp-part,
 // whose cells join back to the tooltip's value. A chart of only dots
-// lists one row per point instead. Points outside the x domain (the
+// lists one row per point instead; when a [Dot] has Size, its Y column is
+// two part columns, the y value and the size. Points outside the x domain (the
 // overscan point of a sliding window) have no row.
 //
 // The table's id is the chart's id plus "-table", and each body row has a
@@ -151,7 +152,7 @@ func (p *plan) seriesTable(t *tableWriter, xHead string) {
 				continue
 			}
 			// One cell per part, which joins back to e.value (§3.8).
-			for _, v := range p.parts(s, idx[s.index].at(r.k)) {
+			for _, v := range p.partsAt(s, idx[s.index], idx[s.index].at(r.k)) {
 				if v == "" {
 					v = missing
 				}
@@ -219,7 +220,11 @@ func (p *plan) seriesHead(t *tableWriter, xHead string, hasLabels bool) {
 	t.raw("</thead>")
 }
 
-// pointTable writes one row per point, for charts of only dots.
+// pointTable writes one row per point, for charts of only dots. When any
+// Dot has Size, the head stays one row and the Y column becomes one run of
+// two part columns shared by every series (spec/spec.md §3.8): the y
+// value, unlabelled, then the size under its label. A plain dot's size
+// cell is missing, so each row's part cells join back to its value.
 func (p *plan) pointTable(t *tableWriter, xHead string) {
 	hasLabels, multi := false, len(p.series) > 1
 	for _, s := range p.series {
@@ -237,7 +242,12 @@ func (p *plan) pointTable(t *tableWriter, xHead string) {
 		t.cell("th", "col", "Series")
 	}
 	t.cell("th", "col", xHead)
-	t.cell("th", "col", yHead)
+	if p.sized {
+		t.raw(`<th scope="col" data-hp-part="">` + svg.Escape(yHead) + "</th>")
+		t.raw(`<th scope="col" data-hp-part="` + svg.Escape(p.sizeLabel) + `">` + svg.Escape(p.sizeLabel) + "</th>")
+	} else {
+		t.cell("th", "col", yHead)
+	}
 	t.raw("</tr></thead><tbody>")
 	for _, s := range p.series {
 		// Row ids are {seriesKey}-{key}, with keys unique per series.
@@ -259,7 +269,20 @@ func (p *plan) pointTable(t *tableWriter, xHead string) {
 				t.cell("td", "", s.label)
 			}
 			t.cell("th", "row", p.xValue(s, i))
-			t.value(p.yValue(s.y[i]))
+			switch {
+			case s.size != nil:
+				for _, v := range p.parts(s, i) {
+					if v == "" {
+						v = missing
+					}
+					t.value(v)
+				}
+			case p.sized:
+				t.value(p.yValue(s.y[i]))
+				t.value(missing) // a plain dot has no size
+			default:
+				t.value(p.yValue(s.y[i]))
+			}
 			t.raw("</tr>")
 		}
 	}

@@ -103,6 +103,16 @@ func FuzzRender(f *testing.F) {
 	f.Add("p50", "lbl", 10.0, 20.0, 30.0, uint8(0), uint32(3+8*6+96*(0b1111<<16)))
 	f.Add("q", "cat", -5.0, 12.0, -3.0, uint8(5), uint32(2+8*4+96*(0b1111<<16|0b100)))
 	f.Add("cash", "step", 100.0, 1e6+7, -20.0, uint8(20), uint32(5*8+96*(0b1011<<16)))
+	// Bubbles: sized dots on numeric x with automatic domains (padded), on
+	// time x with a fixed Max and Radius, on categories with a format, and
+	// with missing, negative and huge sizes beside plain dots and lines.
+	f.Add("eu", "Requests", 3.0, 40.0, 7.0, uint8(6), uint32(3+8*7+96*(1<<20)))
+	f.Add("us", "n", 1.7e9, 1.7e9+600, 1.7e9+1200, uint8(7), uint32(2+8*6+96*(1<<20|1<<21|1<<22)))
+	f.Add("x", "cat", 2.0, -1.0, 9.0, uint8(8), uint32(4+8*5+96*(1<<20|1<<23|0b100001)))
+	f.Add("y", "", math.NaN(), 1e300, -4.0, uint8(0), uint32(5+8*11+96*(1<<20|1<<21)))
+	// A size label of a control character, which XML drops: the part
+	// label falls back to "Size", so the table's part column still joins.
+	f.Add("0", "\x10", -17.0, -134.57142857142858, 98.0, uint8(6), uint32(100663312))
 	f.Fuzz(func(t *testing.T, name, cat string, a, b, c float64, flags uint8, shape uint32) {
 		vals := [3]float64{a, b, c}
 		at := func(i int) float64 { return vals[i%3] + float64(i/3) }
@@ -174,7 +184,19 @@ func FuzzRender(f *testing.F) {
 						labels[i] = []string{name, cat, ""}[i%3]
 					}
 				}
-				marks = append(marks, Dot{Name: sname, X: x, Y: y, Labels: labels, Slot: slot})
+				// Bubbles (W4): sizes from the values, so some are missing,
+				// negative, huge or 0, every fourth 0, and the fourth
+				// series plain beside them.
+				var size []float64
+				if opt&(1<<20) != 0 && s != 3 {
+					size = make([]float64, nPts)
+					for i := range size {
+						if size[i] = at(i + s + 1); i%4 == 3 {
+							size[i] = 0
+						}
+					}
+				}
+				marks = append(marks, Dot{Name: sname, X: x, Y: y, Labels: labels, Slot: slot, Size: size})
 			default:
 				marks = append(marks, Bar{Name: sname, X: x.(Categories), Y: y, Slot: slot})
 			}
@@ -363,6 +385,21 @@ func FuzzRender(f *testing.F) {
 		}
 		if opt&(1<<18) != 0 {
 			ch.DirectLabels = DirectLabelsHide
+		}
+		// The bubble scale (W4): a label and unit from the text, and a Max
+		// and Radius from the values, some of them rejected (negative,
+		// NaN, ±Inf, a radius past 1000).
+		if opt&(1<<20) != 0 {
+			ch.Bubble = BubbleScale{Label: cat, Unit: name}
+			if opt&(1<<21) != 0 {
+				ch.Bubble.Max = math.Abs(a) / 3
+			}
+			if opt&(1<<22) != 0 {
+				ch.Bubble.Radius = math.Mod(math.Abs(c), 1100)
+			}
+			if opt&(1<<23) != 0 {
+				ch.Bubble.Format = func(v float64) string { return name + strconv.FormatFloat(v, 'g', 3, 64) }
+			}
 		}
 		if opt&64 != 0 {
 			ch.X.Ticks, ch.Y.Ticks = int(shape>>20%30), int(shape>>25%30)

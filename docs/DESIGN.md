@@ -137,7 +137,7 @@ budget").
   (validation, slots, keys, stacking, extents), `layout.go`, `legend.go`,
   `axes.go`, `axisscale.go`, `curve.go`, `marks_render.go`, `annot.go`, `labels.go`, `hover.go` +
   `tipsjson.go`, `desc.go`, `format.go`, `theme.go`, `table.go`,
-  `sparkline.go`, `render.go`. Covered by 30 golden files (plus 12 standalone
+  `sparkline.go`, `render.go`. Covered by 32 golden files (plus 13 standalone
   previews), unit and robustness tests, the well-formedness fuzz test,
   `Example*` functions and benchmarks (see "Testing standards").
   - **Internals that new marks build on** (wave W0 of ADR 0007's plan,
@@ -168,11 +168,12 @@ budget").
     steps) can reuse it; `seriesLegend` makes the entries of a chart's
     series. The two casts of a bar's x to `Categories` (rounding in
     `computeEdges`, and `writeBars`) are checked, so a bar-like mark on a
-    time or numeric axis is skipped there instead of panicking. The
-    internal `series` has no fields yet for the channels later marks
+    time or numeric axis is skipped there instead of panicking. W0 left
+    the internal `series` without fields for the channels later marks
     need (size, open and close, box statistics, bin edges, totals):
     fields nothing reads fail `unused` in `make lint`, so each wave adds
-    the ones it reads.
+    the ones it reads (W2 totals, W3 box statistics and prices, W4
+    sizes).
 - `scale/`: done and tested. `Linear` (Map/Invert/Ticks/TickStep/Nice), `Ticks`,
   `TickStep`, `Time` (Map/Invert/Ticks/TickFormat/TickFormatFor/Format/Formatter/FormatterFor,
   US calendar: Sunday weeks, 12-hour clock), `Band` (Map/MapIndex/Index/Bandwidth/Step), `FormatNumber`,
@@ -219,7 +220,8 @@ budget").
   `valid()`. A value is missing when it is NaN, ±Inf, or beyond ±1e300 (scale
   arithmetic on spans near ±MaxFloat64 overflows).
 - `marks.go`: `Mark` (sealed; pointers such as `*Line` are accepted too), `Curve`
-  (Linear/Monotone/Step), `Line`, `Area`, `Bar`, `Dot`, `Waterfall` (wave W2
+  (Linear/Monotone/Step), `Line`, `Area`, `Bar`, `Dot` (with `Size`, bubbles,
+  wave W4; `BubbleScale` is beside `Chart`), `Waterfall` (wave W2
   of ADR 0007's plan), `Box`, `BoxStats` and `Candle` (W3), `RuleY`, the
   annotations `RuleX`, `SpanX` and `SpanY` (W13), and the internal
   `series` view.
@@ -254,7 +256,7 @@ budget").
   alerts table) and `examples/builds/` (polling with `hx-ptag`, a scatter
   with brush, stacked bars with select, a filter form): done, each with a
   `main_test.go` in the dashboard's style. `examples/gallery/` shows every
-  mark and variant (31 cards) beside the source of the function that drew
+  mark and variant (33 cards) beside the source of the function that drew
   it, parsed from the embedded `charts.go` with `go/parser` at startup and
   looked up by the function actually called, so code and chart cannot
   drift; `-out DIR` writes it as static files with a `<meta>` CSP.
@@ -352,6 +354,15 @@ type Chart struct {
     BarWidth    float64 // max bar thickness in px; default 24
     BarRadius   float64 // corner radius of a bar's data end in px; 0 = default 4, negative (SquareCorners) = square
     DirectLabels DirectLabelMode // DirectLabelsAuto (default), DirectLabelsHide
+    Bubble      BubbleScale // the size scale shared by every Dot with Size (W4); ignored without one
+}
+
+type BubbleScale struct {   // the bubble scale shared by every Dot with Size (W4)
+    Label  string               // names the size in values, titles, the table and the description; "Size" when empty
+    Unit   string               // appended to formatted sizes, as Y.Unit is to y values
+    Format func(float64) string // size formatter; nil = the compact value format (`1.2K`)
+    Max    float64              // the size drawn at Radius; 0 = the largest drawn size (fix it for live charts)
+    Radius float64              // px of a bubble of size Max; 0 = 20, otherwise in [1, 1000]
 }
 
 type TypeSizes struct {     // font size of each kind of chart text, in px; a zero field means Chart.FontSize
@@ -400,7 +411,16 @@ type Mark interface{ /* sealed */ }    // Line, Area, Bar, Dot, Waterfall, Box, 
 type Line struct { Name string; X Values; Y []float64; Curve Curve; Slot int; Points bool; Class string }
 type Area struct { Name string; X Values; Y []float64; Curve Curve; Slot int; Class string; Base []float64 }
 type Bar struct { Name string; X Categories; Y []float64; Slot int; Class string }
-type Dot struct { Name string; X Values; Y []float64; Slot int; Class string; Labels []string }
+type Dot struct {            // one point per value: a scatter plot, or with Size a bubble chart (W4)
+    Name   string
+    X      Values
+    Y      []float64
+    Slot   int
+    Class  string
+    Labels []string
+    Size   []float64         // one size per point, drawn as the area on Chart.Bubble's scale; nil = plain dots;
+                             // a missing or negative size leaves the point out; drawn in data order (large first)
+}
 type Waterfall struct {      // a running total as floating bars (W2); the chart's only data mark
     Name   string
     X      Categories        // the steps, in order, each at most once
@@ -455,8 +475,9 @@ type Component interface{ Render(ctx context.Context, w io.Writer) error }
 ```
 
 `Render` returns errors, never panics, for: mismatched X/Y lengths (also `Area.Base`
-and `Dot.Labels` against `Y`, `Waterfall.Totals` against `X`, and a nil `X` with
-values), X kinds mixed across marks,
+and `Dot.Labels` against `Y`, `Waterfall.Totals` against `X`, a non-nil `Dot.Size`
+against `X` (`hyperplot: mark 0 (Dot "eu-west"): Size has 11 values but X has
+12`), and a nil `X` with values), X kinds mixed across marks,
 a `Bar` with an empty `X`, a `Bar` or `Waterfall` with a repeated category (it would
 need two ids), a `Waterfall` beside another data mark or a second `Waterfall` (only the
 annotations `RuleY`, `RuleX`, `SpanX` and `SpanY` may join it; an empty `Waterfall`, or one whose every `Y` is missing, totals
@@ -487,10 +508,14 @@ sizes out of range: `Width`/`Height` in [50, 32768], `FontSize` in [4, 96],
 (the message names the field, in `FontSize`'s style: `hyperplot:
 TypeSizes.Tick 2 is out of range [4, 96]`), a `BarRadius` that is NaN,
 ±Inf or a positive value above 96 (any finite negative value is
-`SquareCorners`), an unknown `DirectLabels` mode, and a `SpanX` whose
+`SquareCorners`), an unknown `DirectLabels` mode, a `SpanX` whose
 `Height` is negative, NaN or ±Inf (named by index and name like the other
 mark errors; `Height` is configuration, not data, so a non-finite one is
-an error rather than missing). An explicit `ID` may
+an error rather than missing), and (W4) a `Bubble.Max` that is negative,
+NaN or ±Inf (`hyperplot: Bubble.Max -3 is not a positive finite number`;
+0 means automatic) or a non-zero `Bubble.Radius` outside [1, 1000], NaN
+and ±Inf included (`hyperplot: Bubble.Radius 900 is out of range (1 to
+1000)`). An explicit `ID` may
 contain only ASCII letters, digits, `-`, `_`, `:` and `.`, because it is used in
 `url(#…)` references. Validation messages name the mark by index and name.
 Data values never cause an error: NaN, ±Inf and values beyond ±1e300 are
@@ -504,13 +529,19 @@ missing field (no data, not counted) or whose fields are not in order
 below its open or close, or whose low is above them (counted; a candle
 with a missing price is simply missing). An annotation range whose end
 is missing or non-finite, or whose `To` comes before its `From`, is not
-drawn and not counted (W13). A `Chart` field that
+drawn and not counted (W13). A bubble's size that is missing or negative
+makes its point missing, exactly as a missing y does: no circle, no `pts`
+entry, no payload row and no table row (W4). A `Chart` field that
 does not apply to a mark is ignored, not an error: `Stack` and the grouping of `BarWidth` on a
 `Waterfall`, whose steps take a single bar's width (at most `BarWidth`),
 and `Stack` on `Box` and `Candle`. `BarWidth` still caps a box, as it caps
 a waterfall step and a candle's body. `BarRadius` shapes `Bar` marks only
 (waterfall steps, boxes, candles and legend keys keep their shapes), and
 `DirectLabels` matters only where direct labels could be drawn.
+`Chart.Bubble` without a sized `Dot` is ignored, though its `Max` and
+`Radius` are still validated, so a live chart keeps its scale while its
+data is empty (W4). Sized and plain dots may mix in
+one chart, and in one with lines or bars.
 A category's bytes that are not valid UTF-8 each become U+FFFD before
 anything else sees them (copying, never modifying, the caller's slice), so
 categories are told apart, keyed and checked for repeats by the text the
@@ -613,6 +644,7 @@ the Go renderer's exact output, which meets Level 3.
     <g id="{ID}-s-{key}" class="hp-series hp-s{slot} [{Class}]" data-hp-series="{name}">
       <path class="hp-area" …/> <path class="hp-line" …/> <path class="hp-bar" id="{ID}-b-{key}-{catkey}" …><title>…</title></path>
       <circle class="hp-dot" …><title>…</title></circle>
+      <circle class="hp-dot hp-bubble" cx cy r fill-opacity="0.55"><title>…</title></circle>  (Dot with Size: a bubble, no id; W4)
       <path class="hp-link" id="{ID}-l-{catkey}" …/>                                                   (Waterfall links, first)
       <path class="hp-bar hp-up|hp-down|hp-total" id="{ID}-b-{key}-{catkey}" …><title>…</title></path>   (Waterfall steps)
       <path class="hp-box" id="{ID}-b-{key}-{catkey}" …><title>…</title></path>                       (Box: box, whiskers and caps)
@@ -656,7 +688,8 @@ the Go renderer's exact output, which meets Level 3.
   x axis and hover groups. The table has exactly one body row per payload
   row (spec.md §3.8): a line on a band axis (mode `x`) lists only the
   categories where some series has a value, as its payload does, and a
-  point table leaves out points with a missing y, which are not plotted.
+  point table leaves out points with a missing y (or, W4, a missing or
+  negative size), which are not plotted.
   `scale.Linear.Nice` never returns a domain that leaves out part of the
   original one (float rounding in the step arithmetic could nice
   `-0.19999999999999998` to `-0.2`, which put the largest point outside
@@ -707,8 +740,9 @@ the Go renderer's exact output, which meets Level 3.
   (crosshair snaps to the nearest x). Mode `band`
   covers charts with bars, boxes, a waterfall or candles over categories
   (the band under the pointer is
-  highlighted and every series is listed). Mode `xy` covers dot-only charts (nearest point in 2-D,
-  hit radius ≥ 12 px). Row `v` lists **every** series at that x, in series order,
+  highlighted and every series is listed). Mode `xy` covers dot-only charts, bubbles
+  included (nearest point in 2-D, hit radius ≥ 12 px; a bubble's `pts`
+  entry is its centre, see "Bubble" below for what that leaves out). Row `v` lists **every** series at that x, in series order,
   with `"–"` for missing values. A series with several points at one x (repeated
   observations in a scatter beside a line) lists every value in data order, joined
   by `", "` (`"8, 10, 12"`), here and in the table. The series name in `v` (and in
@@ -724,8 +758,9 @@ the Go renderer's exact output, which meets Level 3.
   (`0.01235`, `12.35`, `123.5`, `1,235`, `12,345`, `575.4K`, `1.25M`). From
   100,000 up every value is compact at four significant digits, so values of
   different sizes in one tooltip read alike (`1.104M`, `575.4K`) rather than
-  mixing `1.1M` with `575,359`. From 1e15 up and under 1e-4 values use scientific
-  notation like the ticks (`3.142×10¹⁸`, `1.23×10⁻⁵`). Mode `x` lists only x values
+  mixing `1.1M` with `575,359`. From 1e15 up (and from 9.9995e14, which
+  rounds to it) and under 1e-4 values use scientific
+  notation like the ticks (`3.142×10¹⁸`, `1×10¹⁵`, `1.23×10⁻⁵`). Mode `x` lists only x values
   where at least one series has a value, sorted along the axis; a line over a
   band axis uses mode `x` with band centers. Full time labels (tooltip `t`,
   table rows) use the tick interval's precision, made finer when the data
@@ -745,7 +780,8 @@ the Go renderer's exact output, which meets Level 3.
   (native browser tooltip): `"{series} · {x label}: {value}"`, where a labeled
   Dot reads `"{series} · {label} · {x label}: {value}"` and a waterfall step's
   value has its parts (`"Cash flow · Q2: Change −30; Total 110"`), as do a
-  box's (`"Latency · eu: Low 2 ms; …; n 40"`) and a candle's; an outlier
+  box's (`"Latency · eu: Low 2 ms; …; n 40"`), a candle's and a bubble's
+  (`"eu-west · 2: 40; Requests 5K"`, W4); an outlier
   reads `"Latency · eu: outlier 40 ms"`.
 - **Waterfall (W2).** One `g.hp-series`; each drawn step is a
   `path.hp-bar` with `hp-up` (an increase or no change), `hp-down` (a
@@ -805,6 +841,47 @@ the Go renderer's exact output, which meets Level 3.
   §6.8.3), and the overscan candle is drawn clipped, with its id but
   without a row; select works on every axis and the brush on time and
   linear axes.
+- **Bubble (W4).** A `Dot` with `Size` draws each point as
+  `circle.hp-dot.hp-bubble` (the series' `Class` stays on its group, as
+  for every dot), in data order within the series and series in mark
+  order, so a later small bubble sits over an earlier large one; the
+  godoc says to put large ones first. `r` is `Radius·sqrt(size/max)`
+  through `svg.Num` (see "Visual spec"), `fill-opacity="0.55"` is a
+  presentation attribute, and the existing dot `<title>` is kept, its
+  value with parts. Bubbles have no ids, as dots have none (matched by
+  position). A `Dot` without `Size` is byte for byte what it was (r 4),
+  and sized and plain dots may share a chart. A point whose y or size is
+  missing (NaN, ±Inf, beyond ±1e300) or whose size is negative is not
+  drawn and has no `pts` entry, no payload row and no table row; a size
+  of 0 draws a circle of `r="0"`. The mode is unchanged by sizes: only
+  dots give `xy`, with bars `band`, with lines `x`. In mode `xy` `pts`
+  holds the centres and the client's hit stays the 12 CSS px (24 for
+  touch) nearest-centre rule (ADR 0007's plan §11, question 18, decided
+  2026-12-07): **known limit**, the outer part of a bubble wider than
+  12 CSS px activates nothing, or a nearer centre, though its native
+  title still reads there (see "Roadmap"). The value has parts: the y
+  value first, unlabelled, as a dot's y is written today (with `Y.Unit`),
+  then `{Label} {size}`, the size formatted by `Bubble.Format` or the
+  compact value format (four significant digits, with K, M, B or T from
+  1,000: `200`, `1.2K`, `5K`, `12.35K`; scientific under 1e-4 and from
+  1e15, as values are), plus `Bubble.Unit` as the y unit is appended
+  (`"41 ms; Requests 1.2K"`; `Label` defaults to `Size`); the payload
+  entry, the native title and the table carry the same string.
+  - **Point table.** A chart of only dots writes the point table (one
+    row per point, `[Label] [Series] {X} {Y}`, one head row). When any
+    `Dot` is sized, the head stays one row and the Y column becomes one
+    run of two part columns shared by every series: `<th
+    scope="col">{X}</th><th scope="col" data-hp-part="">{Y head}</th><th
+    scope="col" data-hp-part="{Label}">{Label}</th>`. A row's Y cell
+    holds the y value and its size cell the formatted size, or, for a
+    point of a plain `Dot`, the missing-value form. Joining a row's part
+    cells (spec.md §3.8: labels from `data-hp-part`, missing parts left
+    out, all missing giving `"–"`) gives its payload value exactly:
+    `40; Requests 5K` for a bubble, `40` for a plain dot. Without a
+    sized `Dot` the point table is unchanged byte for byte. A chart that
+    mixes bubbles with lines or bars keeps its own table (modes `x` and
+    `band`) and gives the sized series W2's part columns there, one
+    colgroup per series with parts.
 - **Annotations (W13).** `RuleX`, `SpanX` and `SpanY` are drawn in
   `g.hp-annot`, after `g.hp-grid` and before `rect.hp-band-hl` and
   `g.hp-marks`, clipped by `#{ID}-clip` and `aria-hidden`, in mark order
@@ -963,11 +1040,11 @@ stays at f; neither has a role.
   `Waterfall` every running total, for a `Box` its whisker ends and
   outliers, and for a `Candle` its lows and highs. Include 0 if any bar,
   waterfall or area is present or if `Y.Zero` is set (boxes and candles
-  do not force it); then `Nice()`. A fixed `Domain` overrides
-  this. With no finite data the domain is [0, 1].
+  do not force it); bubbles pad it (see "Bubble padding"); then
+  `Nice()`. A fixed `Domain` overrides this. With no finite data the domain is [0, 1].
 - **X:** linear → extent then `Nice`; time → exact extent (or `TimeDomain`;
   a `Candle` widens an automatic domain of either kind, see "Candle
-  width"), then drawn through its ends as float64 epoch ms, rounded outward to the
+  width", and bubbles pad one, see "Bubble padding"), then drawn through its ends as float64 epoch ms, rounded outward to the
   nearest representable numbers (`timeWire`), which is what `data-hp-x`
   writes, so the attribute describes the drawing exactly (spec.md §4.2). Ends
   at whole milliseconds are exact and unchanged; a domain a few µs wide
@@ -1018,6 +1095,30 @@ stays at f; neither has a role.
   is clipped, not drawn wider, and has no label (see "Annotations" under
   "Output structure"). A live sliding window, which sets
   `X.TimeDomain`, keeps its domain however its rules move.
+- **Bubble padding (W4, pinned; the Python and Node examples use the same
+  formula):** automatic domains are padded so the largest bubble fits:
+  x when it is time or linear, and y. `Categories` are never padded, and a
+  fixed `X.Domain`, `X.TimeDomain` or `Y.Domain` is kept exactly (the clip
+  cuts what is outside). Non-iterative:
+  1. Lay out once with the unpadded automatic domains to get the plot box;
+     `P` is its length along the axis being padded (the plot width for x,
+     the plot height for y).
+  2. `R` is the largest bubble radius in px over all drawn bubbles,
+     computed against that first box (with the quarter-of-the-shorter-side
+     clamp). With no bubble drawn, or `R` 0, nothing is padded.
+  3. Each end of the domain moves out by `span · R / (P − 2R)` in data
+     units (`P − 2R ≥ P/2 > 0` because of the clamp). On a linear axis
+     (x or y) a zero span (one point) first gets the usual one-point
+     widening, then this pad; a time axis has no one-point widening, so
+     one instant is not padded. On a time axis the pad is a duration,
+     computed exactly and rounded down to the nanosecond (Python's to the
+     microsecond, rounding down, and Node's to the millisecond, as for
+     candles).
+  4. Then the usual automatic processing (a linear domain's `Nice`
+     widening to whole tick steps), and the chart is laid out again with
+     the padded domain. There is no further iteration: the final radii use
+     the final plot box and its clamp, so a bubble may sit a pixel or two
+     off the exact edge, which the clip's 6 px padding covers.
 - **Crisp lines:** 1 px gridlines and baselines sit on half-pixels (`round(y)+0.5`).
 - **Baseline:** draw a 1 px axis-color line at y=0 if 0 is in the domain and any bar,
   waterfall or area exists, otherwise at the plot bottom. The gridline it covers is skipped.
@@ -1115,7 +1216,11 @@ Details settled during implementation:
 - **Dot labels:** tried right of the point (x + 7), then left, then centered
   above, then centered below; the first position that stays inside the plot
   (horizontally; vertically within the clip padding) and overlaps no placed
-  label and no dot (r = 4) wins. A label that fits nowhere is skipped (greedy,
+  label and no dot (r = 4) wins. Since W4 the offset and the obstacle are
+  per point: a label sits `r + 3` px from its point and each dot's
+  obstacle is `r + 0.5`, where r is 4 for a plain dot (so placement
+  among plain dots is unchanged) and the bubble's radius for a bubble,
+  so a label never sits on a large bubble. A label that fits nowhere is skipped (greedy,
   in mark order). Its full text stays in the tooltip and table. Label boxes
   and gaps are measured at the dot-label size (`TypeSizes.DotLabel` or
   `FontSize`). Staying inside
@@ -1192,6 +1297,23 @@ Details settled during implementation:
   lone candle shows no legend; a candle with a moving average shows Up,
   Down and the average. The keys stay hollow and filled in the OHLC
   form. No new CSS rule: `.hp-up` and `.hp-down` already style them.
+- **Bubble (W4): size as area.** A sized `Dot` is drawn as a circle
+  whose area, not radius, follows the size: `r = Radius·sqrt(size/max)`,
+  where `max` is `Bubble.Max` or, when that is 0, the largest drawn size
+  across every sized `Dot` of the chart, so bubbles in different series
+  compare, and `Radius` is `Bubble.Radius` (default 20 px). A live chart
+  should fix `Max`, or every bubble resizes when the largest one changes.
+  A size of 0 draws `r` 0; when every size is 0 (`max` 0) every `r` is 0
+  and the description says the sizes are all zero. A radius is clamped to
+  a quarter of the plot's shorter side (a size above a fixed `Max` can
+  exceed `Radius`), and the description counts the clamped bubbles. The
+  fill is the series colour at 55% opacity (`fill-opacity="0.55"` as a
+  presentation attribute, and in the stylesheet) with a 1 px ring in the
+  surface colour, so overlapping bubbles stay readable and each edge
+  shows. A sized series keeps the dot legend key; a size key (two
+  reference circles in the legend row) is later work (see "Roadmap").
+  Live, `cx`, `cy` and `r` transition (`.hp-anim` already lists `r`),
+  and on a time or linear x the bubbles slide like dots.
 - **RuleY:** 1 px solid line in primary ink at 50% opacity, with its label above the
   right end in secondary ink, at the rule-label size (as every annotation label).
 - **Annotations (W13): neutral, behind the data.** A `RuleX` looks like a
@@ -1432,6 +1554,15 @@ Rules:
   { fill: none; stroke-width: 1.5px }`; a candle's direction uses the
   waterfall's `.hp-up` and `.hp-down`. In the forced-colours block `.hp
   .hp-outlier { fill: Canvas }` keeps an outlier hollow.
+- Bubble (W4): `.hp .hp-bubble { fill-opacity: .55; stroke-width: 1px }`
+  beside the existing `.hp .hp-dot { stroke: var(--hp-surface) }`, which
+  already gives a bubble its surface ring (a bubble is also `hp-dot`), so
+  the rule repeats nothing `.hp-dot` sets. Without the stylesheet the
+  `fill-opacity="0.55"` presentation attribute keeps bubbles translucent.
+  The forced-colours block's `.hp .hp-dot { stroke: Canvas }` covers
+  bubbles, and `.hp-marks` is exempt from forcing, so they keep the
+  series colour. No transition change: `.hp-anim circle` already
+  transitions `r`.
 - Annotations (W13): `.hp .hp-span { fill: var(--hp-text); fill-opacity:
   .06; pointer-events: none }`; a `RuleX` line carries `hp-rule`, so the
   existing `.hp .hp-rule` styles it as a `RuleY`. Without the stylesheet
@@ -1510,7 +1641,17 @@ Rules:
   to 200 USD. 12 candles closed up (hollow) and 8 down (filled).", or
   "… closed up and 8 down, drawn as OHLC bars." when they are narrow,
   adding "1 candle is out of order and not shown." when one is skipped
-  (candles inside the x domain only, as in the table). Annotations (W13)
+  (candles inside the x domain only, as in the table). A bubble chart's
+  description (W4), when every data mark is a sized `Dot`, opens "Bubble
+  chart with 2 series: eu-west, us-east." and after the axes adds the
+  size: "Size, Requests, 12 to 4,800 (shown as area)." (the label, then
+  the range of the drawn sizes); a chart mixing bubbles with other marks
+  keeps its own opening and adds the same size sentence. The range
+  covers the bubbles with rows (drawn, inside the x domain). Notes
+  follow when every size is zero ("Every size is zero, so no bubble
+  shows.") and when bubbles were clamped to a quarter of the plot ("2
+  bubbles are drawn smaller than their sizes, to fit the plot."; none
+  when no bubble is). Annotations (W13)
   add a sentence per kind after the `RuleY` sentences ("Reference line …
   at …."): "Marked: Deploy v2.1 at 2:10 PM; at 2:40 PM; 2 more marks."
   for vertical rules, "Shaded: Maintenance from 2:30 PM to 2:45 PM." for
@@ -1526,7 +1667,8 @@ Rules:
   when that is empty. Values
   use the same formatter plus unit. Dot labels become the first column when present.
   A chart of only dots lists one row per point instead (Label, Series when there
-  are several, X, Y). Put it in `<details>` or a toggle so it stays reachable
+  are several, X, Y); with a sized `Dot` (W4) the Y column is two part
+  columns, Y and the size label (see "Bubble" under "Output structure"). Put it in `<details>` or a toggle so it stays reachable
   without hovering.
 - **Table ids (rev 2).** The table is `<table class="hp-table" id="{ID}-table">`
   and every body row has an id: `{ID}-r-{rowkey}`, where `{rowkey}` is the
@@ -1557,6 +1699,9 @@ Rules:
   and `"Open 10.2; High 12; Low 9.8; Close 11.5; Change +1.3"`, each part
   a column of the table; a candle's change states its sign, so direction
   never depends on the hollow or filled body (nor on the OHLC ticks).
+  A bubble (W4) reads `"41 ms; Requests 1.2K"`, so its size is said in
+  words, never left to the circle's area; in the point table the y value
+  and the size are two part columns.
 - **Missing values** show an en dash, which NVDA and JAWS skip at their default
   punctuation level, so the dash alone would read as a blank cell or a name
   with no value. A table cell holds `<span aria-hidden="true">–</span><span
@@ -2452,8 +2597,9 @@ Python.
   (0–11), fixed X/Y/time domains, font size, bar width, legend mode, slots, tick
   counts and time zone, and (W13) adds `RuleX`, `SpanX` and `SpanY` marks
   from the fuzz bytes (reversed, missing and out-of-domain ranges
-  included), and the layout controls (`TypeSizes` fields, `BarRadius`
-  and `SpanX.Height`), and rejects `NaN`/`Inf` in the output, x ticks
+  included), the layout controls (`TypeSizes` fields, `BarRadius`
+  and `SpanX.Height`), and (W4) dot sizes and a `BubbleScale` (missing,
+  negative and zero sizes included), and rejects `NaN`/`Inf` in the output, x ticks
   outside the plot, and any spec violation `checkSpec` finds (see the spec
   checks below). The zones include ones whose clocks change
   (America/New_York, and Australia/Lord_Howe's 30-minute shift), seeded in
@@ -2528,7 +2674,7 @@ Python.
   `make conformance` (in `make test`, `make check` and a CI job) runs the
   checker on what those tests never read: the files the Python and Node
   fixture renderers write (`hpcheck fixtures --out DIR --require
-  line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear`), the
+  line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy`), the
   gallery's and the variants' `-out` exports (`hpcheck file`, every chart
   kind against the universal rules), and the dashboard, variants, Python
   and Node servers through their configs (`spec/hpcheck/targets/` and
@@ -2701,7 +2847,9 @@ Python.
   values spelled out, and each row compared in order with its payload row:
   in modes `x` and `band` the `th[scope=row]` is the row's `t` and the
   cells after it are its values in series order; in a chart of only dots
-  a cell holds the value and the row header is part of `t`), and (W13)
+  a cell holds the value and the row header is part of `t`, and since W4,
+  when the head has part columns, the row's one payload value must equal
+  the join of its part cells), and (W13)
   `g.hp-annot` after `g.hp-grid` and before `g.hp-marks` with the clip,
   `{id}-a-` ids unique, and no `transform` on `g.hp-annot`, anything
   inside it, or any `hp-xa` element or its ancestors. `FuzzRender`
@@ -2717,14 +2865,17 @@ Python.
   "Rev 2: open", item 2). `TestCheckersAgree` (`crosscheck_test.go`,
   W2) keeps the two checkers from drifting: it runs both on one corpus
   (every golden, every conformance reference, and mutations of a
-  waterfall's chart and table and of a two-series part-column table) and
+  waterfall's chart and table, of a two-series part-column table and,
+  W4, of a bubble chart's point table with part columns) and
   requires the same verdict, and the expected one, on each; with
   `HP_CROSSCHECK_DIR` it adds charts taken from pages (the gallery and
   variants exports). It needs Python and is skipped under `-short`. The
   part-column rules both apply: part columns are read only when a head
   cell has `data-hp-part`; under one head row they are one adjacent run;
   only a cell in the missing form is a missing part (an empty cell is an
-  empty part); and a part written as `"–"` never joins. The server guide's Python
+  empty part); a part written as `"–"` never joins; and in mode `xy`
+  (W4), when any head cell is a part column, the row's value must be
+  the join of its part cells instead of appearing in some cell. The server guide's Python
   (`docs/implementing-a-server.md`) was run through the assertions of
   `line-time` and `empty`; `docs/wire_test.go` runs its helpers on edge
   cases (Appendix B's `join_parts` too: the unlabelled main value first,
@@ -2895,8 +3046,8 @@ open" below.
    stacking (bars by category, positive and negative apart; areas on
    earlier areas by x). They draw lines, areas, bars, dots and horizontal
    rules on a time, linear or band x axis, grouped or stacked, and mixed
-   marks on one kind of x, and (W2, W3, W13) waterfalls, box plots,
-   candlesticks, vertical rules and shaded ranges. The checker is its own tool,
+   marks on one kind of x, and (W2, W3, W13, W4) waterfalls, box plots,
+   candlesticks, vertical rules and shaded ranges, and bubbles. The checker is its own tool,
    `spec/hpcheck/` (one standard-library Python file), rather than a
    script in the example's directory: it runs every fixture's
    `checks.json` and the universal checks of `checkSpec` on any renderer's
@@ -2905,8 +3056,8 @@ open" below.
    `escaping`, `collisions`, `scatter-xy` (required since the
    pipelines, wave W1 of ADR 0007's plan, drew dots on a linear axis),
    `waterfall-band` (W2), `box-band` and `candle-time` (W3),
-   `series-class` (author classes, v0.4.0), and `annotations-time` and
-   `annotations-linear` (W13), and both servers, like the dashboard, pass the server checks (`make
+   `series-class` (author classes, v0.4.0), `annotations-time` and
+   `annotations-linear` (W13), and `bubble-xy` (W4), and both servers, like the dashboard, pass the server checks (`make
    conformance`, also a CI job that has not run on GitHub yet). ADR 0005's
    confirmation names this item.
 3. **Stable right margin.** Reserve half the widest x tick label on time
@@ -3058,6 +3209,38 @@ open" below.
   `writeBars` skip a series whose x is not `Categories` without a sound
   (`TestBarOnNonCategoryX`), so that wave gives bins their own
   rounding and writer, or a validation error, and the skip never ships.
+  **W4 (bubbles)**: done. `Dot.Size`, `BubbleScale` and `Chart.Bubble`
+  (see "Public API", "Layout", "Visual spec", "CSS" and the Bubble entry
+  under "Output structure"): `circle.hp-dot.hp-bubble` (spec.md §3.3,
+  Appendix C), a bubble's value with parts (§3.5), the bubble in the
+  native-title rule with an informative note on the centre hit (§3.7),
+  and the point table's part columns in mode `xy` (§3.8), checked by both
+  validators (`TestCheckersAgree`), the `.hp-bubble` rule in
+  `hx-plot.css`, and the `bubble-xy` fixture. All additive, so the spec
+  stays version 1, and the client is unchanged. The Python and Node
+  examples draw bubbles too (`bubble-xy` is in `HPREQUIRE`): the size
+  channel, the sqrt scale and its clamp, the padding formula, the parts
+  and part columns, and missing sizes. Decided with the maintainer
+  (2026-12-07; ADR 0007's plan, §11 question 18): bubbles ship without a
+  radius-aware hit, so mode `xy` keeps the 12 CSS px nearest-centre
+  rule, with no `rs` field and no client change, and the known limit is
+  documented (below, and one informative sentence in spec.md); W4 is
+  one pull request with the Python and Node ports, to be released as
+  v0.7.0 after it merges. Settled in the W4 design: a sized `Dot` turns the point
+  table's Y column into two part columns shared by every series, and
+  automatic domains are padded for the largest bubble once, without
+  iterating (see "Layout", "Bubble padding").
+- Bubble hits and keys, left open after W4: the hit in mode `xy` is by
+  centre within 12 CSS px (24 for touch), so on a bubble larger than
+  that the pointer over its outer part activates nothing, or a nearer
+  centre; the circle's native title still reads there, and the
+  keyboard, the payload and the table reach every bubble. A radius field (`rs`,
+  parallel to `pts`, which a v1 client ignores) and a radius-aware hit
+  are later, additive work, estimated at about +120 bytes minified and
+  +60 gzipped of the core script (ADR 0007's plan, §5.4). A size
+  key (two reference circles in the legend row) is later work too: a
+  sized series keeps the dot legend key, and the description states the
+  size range.
 - Candle x edges, left open after W3's follow-ups (2026-12-03): a single
   drawn candle has no gap and so no padding, so one candle at the end of
   a longer line sits on the plot's edge with half its body clipped (a
@@ -3346,7 +3529,36 @@ open" below.
   the first and last rows rather than the domain, and a time no row key
   can write (outside years 1 to 9999) is a missing x value rather than
   Go's error. Box outliers match Go in both: every one is drawn, with at
-  most 50 native titles and 10 listed values per box.
+  most 50 native titles and 10 listed values per box. Bubbles (W4): both
+  examples draw `circle.hp-dot.hp-bubble` with Go's attributes, scale,
+  clamp, missing sizes, parts and point-table part columns, and
+  `bubble-xy`'s table is the same bytes in all three; its plot is Go's
+  28.82 26 228 98, Python's 33 26 216 98 and Node's 33.8 26 228 98 (their
+  own margins), so its circles' `cx` differ while their `r` (16, 8, 3.2,
+  0) agree. Sizes are written in Go's `formatSize` form in all three
+  (`200`, `5K`, `1.25K`, `12.35K`; `1.5×10⁻⁹` under 1e-4; `1.234×10¹⁵`
+  from 1e15, and from 9.9995e14, which rounds to it): the examples
+  divide out the mantissa as Go does and round it half to even, and the
+  Go, Python and Node tests share one table of edge cases. Subnormal
+  sizes (under 2.2e-308) are the exception: Go's `math.Log10` puts them
+  near 10⁻³⁰⁸ (5e-324 reads `0×10⁻³⁰⁸`), where the examples write
+  `4.94×10⁻³²⁴`.
+  The description's size range uses that compact form in the examples
+  (`0 to 5K`) and Go's value form (`0 to 5,000`), and Node keeps its
+  existing "4 points." sentence. Both pad automatic domains by the
+  pinned formula after their own one-point widening and before their
+  own whole-step widening (a tick per 70 px), so padded linear domains
+  can differ from Go's; a time pad is rounded down to the microsecond in
+  Python and the millisecond in Node (Go: exact to the nanosecond). One
+  instant on a time axis is widened by 30 s each side and then padded in
+  both, where Go neither widens nor pads it. Node offsets a bubble's
+  label by r + 4 to the side and r + 10 above or below (its plain-dot 8
+  and 14), where Go and Python use r + 3. Errors keep each
+  example's style (`render: bubble.max …` in Node, `bubble.max …` and
+  `mark 0 (dot 'a'): size has …` in Python); Python also refuses a
+  `size` on another mark (Node ignores it; Go's types have no such
+  field) and treats a `bubble.max` or `bubble.radius` beyond 1e300 as
+  invalid, where Go accepts such a `Max`.
 - The Node example's zoom URL (`HX-Push-Url: /?from=…&to=…`) drops the
   `theme` parameter, so reloading a zoomed page returns to the system
   theme.

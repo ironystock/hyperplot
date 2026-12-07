@@ -42,6 +42,8 @@
     {"url": "/scatter/chart/scatter-brush", "ptag": false, "autosize": false, "table": true, "brush": "/scatter/chart/scatter-brush", "select": null},
     {"url": "/scatter/chart/scatter-select", "ptag": false, "autosize": false, "table": true, "brush": null, "select": "/scatter/detail/scatter-select"},
     {"url": "/scatter/live/scatter-stream", "ptag": false, "autosize": true, "table": true, "brush": null, "select": null},
+    {"url": "/scatter/chart/scatter-bubbles", "ptag": false, "autosize": false, "table": true, "brush": null, "select": null},
+    {"url": "/scatter/live/scatter-bubble-stream", "ptag": false, "autosize": true, "table": true, "brush": null, "select": null},
     {"url": "/annotations/chart/annotations-poll", "ptag": true, "autosize": false, "table": true, "brush": null, "select": null},
     {"url": "/annotations/chart/annotations-autosize", "ptag": false, "autosize": true, "table": true, "brush": null, "select": null},
     {"url": "/annotations/chart/annotations-autosize-both", "ptag": false, "autosize": true, "table": false, "brush": null, "select": null},
@@ -57,6 +59,7 @@
     {"url": "/area/stream/area-stream", "frames": 2, "timeout": 10},
     {"url": "/candle/stream/candle-stream", "frames": 2, "timeout": 10},
     {"url": "/scatter/stream/scatter-stream", "frames": 2, "timeout": 10},
+    {"url": "/scatter/stream/scatter-bubble-stream", "frames": 2, "timeout": 10},
     {"url": "/annotations/stream/annotations-stream", "frames": 2, "timeout": 10},
     {"url": "/annotations/stream/annotations-releases", "frames": 2, "timeout": 10}
   ]

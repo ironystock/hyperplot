@@ -97,7 +97,7 @@ from npm or loads it from a CDN.
 | [server.mjs](server.mjs) | the `node:http` server: routes, polling tags, the stream, gesture parameters, flags |
 | [page.mjs](page.mjs) | the page and its fragments, written with an `html` tagged template that escapes everything it interpolates |
 | [charts.mjs](charts.mjs) | the four charts as data for a time window, and the bounds on zooms and selects |
-| [render.mjs](render.mjs) | one frame of a chart as SVG, and its table: lines, areas, bars, dots and rules on a time, linear or band x axis, grouped or stacked, waterfalls (a running total as floating bars, whose values have parts: `Change +30; Total 130`), and box plots (from samples by R-7 quartiles and Tukey's 1.5 IQR fences, with outliers, or from precomputed stats; values in parts: `Low 1; Q1 3.25; Median 5.5; Q3 7.75; High 9; Outliers 1 (40); n 10`), and candlesticks on a time, linear or band x axis (hollow when the candle closes at or above its open, filled when below, OHLC bars when the bodies would be under 5 px; an automatic time or linear x domain widened by half the smallest gap between drawn candles, so that the first and last bodies are whole; in a legend, a hollow "Up" and a filled "Down" key in place of the name; values in parts: `Open 10; High 12; Low 9.5; Close 11.5; Change +1.5`), and annotations: vertical rules (`rulex`), shaded x ranges (`spanx`, at least 1 px wide) and a shaded y range (`spany`) in a clipped `g.hp-annot` with ids `{id}-a-{annKey}`, sliding with the data, joining the automatic domains, labelled where they fit and named in the description. It is a pipeline of seven stages, numbered and named as in the [Python example's](../python/render.py) (in camel case): (1) x mappers (time, linear, band), (2) y mappers (linear), (3) the mark list with one drawer per kind of mark and the annotation layer, (4) the mode chooser and one tips writer per mode, (5) the table writers (flat, with a column per part for a waterfall, a box or a candle, under a colgroup per series when several series have parts, and point), (6) the key-set helper and (7) stacking |
+| [render.mjs](render.mjs) | one frame of a chart as SVG, and its table: lines, areas, bars, dots and rules on a time, linear or band x axis, grouped or stacked, waterfalls (a running total as floating bars, whose values have parts: `Change +30; Total 130`), and box plots (from samples by R-7 quartiles and Tukey's 1.5 IQR fences, with outliers, or from precomputed stats; values in parts: `Low 1; Q1 3.25; Median 5.5; Q3 7.75; High 9; Outliers 1 (40); n 10`), and candlesticks on a time, linear or band x axis (hollow when the candle closes at or above its open, filled when below, OHLC bars when the bodies would be under 5 px; an automatic time or linear x domain widened by half the smallest gap between drawn candles, so that the first and last bodies are whole; in a legend, a hollow "Up" and a filled "Down" key in place of the name; values in parts: `Open 10; High 12; Low 9.5; Close 11.5; Change +1.5`), and annotations: vertical rules (`rulex`), shaded x ranges (`spanx`, at least 1 px wide) and a shaded y range (`spany`) in a clipped `g.hp-annot` with ids `{id}-a-{annKey}`, sliding with the data, joining the automatic domains, labelled where they fit and named in the description, and bubbles: dots with a `size` (`circle.hp-dot.hp-bubble`, the area following the size on one scale for the chart, `bubble: { max, radius, label, unit }`, at most a quarter of the plot's shorter side; a missing or negative size is a missing point; the automatic domains padded so the largest bubble fits; values in parts, `42; Requests 200`, with a y and a size part column in the point table). It is a pipeline of seven stages, numbered and named as in the [Python example's](../python/render.py) (in camel case): (1) x mappers (time, linear, band), (2) y mappers (linear), (3) the mark list with one drawer per kind of mark and the annotation layer, (4) the mode chooser and one tips writer per mode, (5) the table writers (flat, with a column per part for a waterfall, a box, a candle or a bubble series, under a colgroup per series when several series have parts, and point, with a y and a size part column when a series is a bubble series), (6) the key-set helper and (7) stacking |
 | [wire.mjs](wire.mjs) | a port of the spec's [Appendix B](../../spec/spec.md#appendix-b-an-exchange-and-helpers-in-python) helpers (`number`, `timeValue`, `parseTimeValue`, `xmlText`, `tipsJson`, `joinParts`, `sseMessage`, …), the [FNV-1a keys](../../spec/spec.md#appendix-a-fnv-1a-keys), and readers for the `hp-*` parameters |
 | [data.mjs](data.mjs) | stand-in data: each value a pure function of its series and time bucket |
 
@@ -148,7 +148,7 @@ server case of [`params.json`](../../spec/conformance/params.json).
 `render.test.mjs` renders every fixture (`line-time`, `empty`,
 `bars-band`, `escaping`, `collisions`, `scatter-xy`, `slide`,
 `waterfall-band`, `box-band`, `candle-time`, `series-class`,
-`annotations-time` and `annotations-linear`) and runs
+`annotations-time`, `annotations-linear` and `bubble-xy`) and runs
 their `checks.json` assertions, `should` ones included, with a small XML
 parser and selector matcher in `testing.mjs` (Node has no XML parser built
 in). It also tests each stage of the pipeline: every drawer, the mode
@@ -180,7 +180,17 @@ overlapping ranges each drawn and reversed ones not, one outside a fixed
 domain drawn and clipped with no label and no description, the labels'
 greedy placement, the automatic domains they join, a y span on a bar
 chart beside a RuleY (which keeps its id-less output), whole bands on
-categories, ids stable while a window slides, and the structure errors.
+categories, ids stable while a window slides, and the structure errors;
+and bubbles: the fixture's radii (r = radius·sqrt(size/max)), parts in
+tips, titles and the point table's two part columns joined back to each
+value, missing sizes and y values (no circle, no row), the scale's
+defaults and validation, an automatic or fixed max, all sizes zero, the
+clamp to a quarter of the plot and its description, the pinned padding
+of automatic linear, time and y domains (none on fixed domains or
+categories), plain dots beside bubbles (r 4, a missing size cell), a
+bubble series beside a line in mode x (part columns, a repeated x
+joined), labels clear of a big bubble, the compact size format, and
+unsized output unchanged.
 `server.test.mjs` starts the server on a free port with a clock the tests
 control, and checks the page's CSP, that every chart in every response
 parses, the `304`s, zoom, drill-down, the stream, `hp-w`, and that no
@@ -194,7 +204,7 @@ the server (`--spawn` starts it on a free port and stops it afterwards):
 ```sh
 out=$(mktemp -d)
 node examples/node/render-fixtures.mjs "$out"
-python3 spec/hpcheck/hpcheck.py fixtures --out "$out" --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear
+python3 spec/hpcheck/hpcheck.py fixtures --out "$out" --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy
 python3 spec/hpcheck/hpcheck.py server http://127.0.0.1:8080 --config examples/node/hpcheck.json \
     --spawn "node examples/node/server.mjs --addr 127.0.0.1:{port}"
 ```

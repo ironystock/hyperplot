@@ -942,7 +942,7 @@ def _check_table(r: list[str], b: bytes, cid: str, tips: dict):
         r.append('§3.8: the table has no leading <caption>')
     if not query(root, 'table > thead > tr > th[scope="col"]'):
         r.append('§3.8: no thead row of th[scope=col]')
-    cols = _table_columns(r, root) if tips.get('mode') != 'xy' else None
+    cols = _table_columns(r, root)
     rows = query(root, 'table > tbody > tr')
     meta = tips.get('rows', [])
     if len(rows) != len(meta):
@@ -1074,37 +1074,55 @@ def _check_table_row(r: list[str], tr: Node, rid: str, mode: str, row: dict,
     if mode == 'xy':
         if len(heads) == 1 and heads[0].text() not in heading:
             r.append(f'§3.8: row {rid} is headed {heads[0].text()!r}, which its metadata heading {heading!r} lacks')
-        if len(values) == 1 and values[0] not in _cell_values(tr.elements()):
-            r.append(f'§3.8: row {rid} does not hold its metadata value {values[0]!r}')
-        return
-    if len(heads) != 1:
-        return
-    if heads[0].text() != heading:
-        r.append(f'§3.8: row {rid} is headed {heads[0].text()!r}, but its metadata row reads {heading!r}')
-    cells = tr.elements()
-    at = cells.index(heads[0])
-    if cols is None:
-        got = _cell_values(cells[at + 1:])
+        if cols is None:
+            if len(values) == 1 and values[0] not in _cell_values(tr.elements()):
+                r.append(f'§3.8: row {rid} does not hold its metadata value {values[0]!r}')
+            return
+        # A point table with part columns (a bubble's y and size, W4): the
+        # columns are the server's choice, but joining the row's part cells
+        # MUST give its value, as in modes x and band.
+        cells = tr.elements()
+        if len(cells) != len(cols):
+            r.append(f'§3.8: row {rid} has {len(cells)} cells, but the header has {len(cols)} columns')
+            return
+        picked = [i for i, (_, label) in enumerate(cols) if label is not None]
+        part_cols = [cols[i] for i in picked]
+        got = _joined_values(r, rid, [cells[i] for i in picked], part_cols)
+        _check_dashed_parts(r, rid, part_cols, values)
     else:
-        got = _joined_values(r, rid, cells[at + 1:], cols[at + 1:])
-        # A missing part is left out, never written as "–" (§3.5): a part
-        # "{label} –" (or "–" for the unlabelled part) of a series' labels
-        # is reported, beside the mismatch it always causes. A dash inside
-        # a part's value ("–5", "Jan–Mar") is the server's formatting.
-        groups = list(dict.fromkeys(g for g, _ in cols[at + 1:]))  # one per value, in order
-        labels: dict[int, set[str]] = {}
-        for g, label in cols:
-            if label is not None:
-                labels.setdefault(g, set()).add(label)
-        for g, v in zip(groups, values):
-            if g not in labels or v == MISSING:
-                continue
-            dashed = {(label + ' ' if label else '') + MISSING for label in labels[g]}
-            if dashed & set(v.split('; ')):
-                r.append(f'§3.5: row {rid} value {v!r} writes a missing part as {MISSING!r}; '
-                         'it is left out, and only a value with every part missing is ' + repr(MISSING))
+        if len(heads) != 1:
+            return
+        if heads[0].text() != heading:
+            r.append(f'§3.8: row {rid} is headed {heads[0].text()!r}, but its metadata row reads {heading!r}')
+        cells = tr.elements()
+        at = cells.index(heads[0])
+        if cols is None:
+            got = _cell_values(cells[at + 1:])
+        else:
+            got = _joined_values(r, rid, cells[at + 1:], cols[at + 1:])
+            _check_dashed_parts(r, rid, cols[at + 1:], values)
     if got != values:
         r.append(f'§3.8: row {rid} holds {got!r}, but its metadata row {values!r}')
+
+
+def _check_dashed_parts(r: list[str], rid: str, cols: list[tuple[int, str | None]], values: list[str]):
+    """A missing part is left out, never written as "–" (§3.5): a part
+    "{label} –" (or "–" for the unlabelled part) of a series' labels is
+    reported, beside the mismatch it always causes. cols are the columns
+    the row's values come from, one value per group, in order. A dash
+    inside a part's value ("–5", "Jan–Mar") is the server's formatting."""
+    groups = list(dict.fromkeys(g for g, _ in cols))  # one per value, in order
+    labels: dict[int, set[str]] = {}
+    for g, label in cols:
+        if label is not None:
+            labels.setdefault(g, set()).add(label)
+    for g, v in zip(groups, values):
+        if g not in labels or v == MISSING:
+            continue
+        dashed = {(label + ' ' if label else '') + MISSING for label in labels[g]}
+        if dashed & set(v.split('; ')):
+            r.append(f'§3.5: row {rid} value {v!r} writes a missing part as {MISSING!r}; '
+                     'it is left out, and only a value with every part missing is ' + repr(MISSING))
 
 
 # ---- Fixture assertions (checks.json) ---------------------------------------------

@@ -5,14 +5,14 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { chartFromInput, supported } from './render-fixtures.mjs'
-import { boxEdges, boxSummary, candleEdges, candleState, chooseMode, quantile7, render, stack, statsSummary, waterfallEdges } from './render.mjs'
+import { boxEdges, boxSummary, bubblePad, bubbleRadii, bubbleScale, candleEdges, candleState, chooseMode, compact, quantile7, render, stack, statsSummary, waterfallEdges } from './render.mjs'
 import { elements, fixture, fixtureProblems, parseXml, select, text } from './testing.mjs'
 
 const NUMBER = /^-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$/
 
-// Every fixture of spec 1: the twelve this example must pass (the
+// Every fixture of spec 1: the thirteen this example must pass (the
 // Makefile's HPREQUIRE), and slide.
-for (const name of ['line-time', 'empty', 'bars-band', 'escaping', 'collisions', 'scatter-xy', 'slide', 'waterfall-band', 'box-band', 'candle-time', 'series-class', 'annotations-time', 'annotations-linear']) {
+for (const name of ['line-time', 'empty', 'bars-band', 'escaping', 'collisions', 'scatter-xy', 'slide', 'waterfall-band', 'box-band', 'candle-time', 'series-class', 'annotations-time', 'annotations-linear', 'bubble-xy']) {
   test(`fixture ${name}: every server assertion passes, should included`, () => {
     const input = JSON.parse(fixture(`${name}/input.json`))
     const docs = {}
@@ -1459,4 +1459,288 @@ test('annotations: structure errors and class names, as in Go', () => {
   assert.equal(text(select(alone.root, 'desc')[0]), 'Empty chart.')
   // No annotation marks, no group.
   assert.equal(select(frame({ id: 'p', title: '', marks: [{ type: 'line', name: 'a', x: { times: [T0] }, y: [1] }] }).root, 'g.hp-annot').length, 0)
+})
+
+// ---- Bubbles: the size channel on dots ------------------------------------------
+
+// The bubble-xy fixture's chart (spec/conformance/bubble-xy/input.json).
+const BUBBLES = {
+  id: 'bx',
+  title: 'Latency and load',
+  width: 240,
+  height: 120,
+  x: { domain: [0, 10] },
+  y: { domain: [0, 100] },
+  bubble: { max: 5000, radius: 16, label: 'Requests' },
+  marks: [
+    { type: 'dot', name: 'eu-west', x: { floats: [2, 5, 8] }, y: [40, 60, 30], size: [5000, 1250, null] },
+    { type: 'dot', name: 'us-east', x: { floats: [2.3, 7] }, y: [42, 70], size: [200, 0] },
+  ],
+}
+
+// bubble returns a one-series bubble chart on floats, with over merged in.
+const bubble = (xs, ys, size, over = {}) => ({ id: 'b', title: '', width: 640, height: 320, ...over, marks: [{ type: 'dot', name: 'a', x: { floats: xs }, y: ys, size }] })
+
+// pointJoin joins each point-table row's part cells under their
+// data-hp-part labels, as spec/hpcheck does (§3.8): an unlabelled part is
+// its value alone, a missing one is left out, all missing give "–".
+function pointJoin(table) {
+  const labels = select(table, 'thead th[data-hp-part]').map((th) => th.attrs['data-hp-part'])
+  return select(table, 'tbody > tr').map((tr) => {
+    const cells = select(tr, 'td').slice(-labels.length)
+    const parts = cells.map((td, j) => (select(td, 'span.hp-sr').length ? null : labels[j] ? `${labels[j]} ${text(td)}` : text(td))).filter((p) => p !== null)
+    return parts.length ? parts.join('; ') : '–'
+  })
+}
+
+const values = (tips) => tips.rows.map((r) => r.v[0][2])
+const radii = (f) => select(f.root, 'circle.hp-bubble').map((el) => el.attrs.r)
+
+test('bubble drawer: the fixture\'s radii, parts in tips, titles and the table', () => {
+  const f = frame(BUBBLES)
+  assert.deepEqual(specProblems(f), [])
+  // r = 16·sqrt(size/5000), in data order, series in mark order: the small
+  // us-east bubble is drawn after, so over, the big eu-west one. The null
+  // size has no circle.
+  const circles = select(f.root, 'g.hp-series > circle.hp-bubble')
+  assert.deepEqual(circles.map((el) => el.attrs.r), ['16', '8', '3.2', '0'])
+  for (const el of circles) {
+    assert.equal(el.attrs.class, 'hp-dot hp-bubble')
+    assert.equal(el.attrs['fill-opacity'], '0.55')
+  }
+  assert.equal(f.root.attrs['data-hp-x'], 'linear 0 10') // fixed domains are kept
+  assert.equal(f.root.attrs['data-hp-y'], 'linear 0 100')
+  // Mode xy, pts at the centres, no row for the missing size.
+  assert.equal(f.tips.mode, 'xy')
+  assert.deepEqual(f.tips.pts, circles.map((el) => [Number(el.attrs.cx), Number(el.attrs.cy)]))
+  assert.deepEqual(f.tips.rows.map((r) => r.k), ['2', '5', '2.3', '7'])
+  assert.deepEqual(values(f.tips), ['40; Requests 5K', '60; Requests 1.25K', '42; Requests 200', '70; Requests 0'])
+  assert.equal(text(select(circles[2], 'title')[0]), 'us-east · 2.3: 42; Requests 200')
+  // The point table: one head row, the y column as two part columns.
+  assert.deepEqual(select(f.table, 'thead th').map((th) => [text(th), th.attrs['data-hp-part'] ?? null]),
+    [['Series', null], ['X', null], ['Y', ''], ['Requests', 'Requests']])
+  assert.equal(select(f.table, 'thead tr').length, 1)
+  assert.deepEqual(pointJoin(f.table), values(f.tips))
+  assert.equal(text(select(f.root, 'desc')[0]),
+    'Bubble chart with 2 series: eu-west, us-east. X axis 0 to 10. 4 points. Y axis 0 to 100. Size, Requests, 0 to 5K (shown as area).')
+})
+
+test('bubbles: a label is cleaned as Go cleans it, "Size" when nothing is left', () => {
+  for (const [label, part, desc] of [['\x10', 'Size', ' Size, 1 to 2 (shown as area).'], ['Lo\x10ad', 'Load', ' Size, Load, 1 to 2 (shown as area).'],
+    ['Size', 'Size', ' Size, 1 to 2 (shown as area).'], ['\ud800', '\ufffd', ' Size, \ufffd, 1 to 2 (shown as area).']]) {
+    const f = frame(bubble([1, 2], [3, 4], [1, 2], { bubble: { label } }))
+    assert.deepEqual(specProblems(f), [])
+    assert.deepEqual(values(f.tips), [`3; ${part} 1`, `4; ${part} 2`])
+    assert.deepEqual(select(f.table, 'thead th[data-hp-part]').map((th) => th.attrs['data-hp-part']), ['', part])
+    assert.deepEqual(pointJoin(f.table), values(f.tips))
+    assert.ok(text(select(f.root, 'desc')[0]).endsWith(desc), label)
+  }
+})
+
+test('bubbles: a missing size or y is a missing point: no circle, no row', () => {
+  const sizes = [1, null, NaN, -1, Infinity, 1e301, 4, 9]
+  const f = frame(bubble([1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, null, 8], sizes))
+  assert.deepEqual(specProblems(f), [])
+  assert.equal(select(f.root, 'circle.hp-bubble').length, 2)
+  assert.deepEqual(f.tips.rows.map((r) => r.k), ['1', '8'])
+  assert.equal(select(f.table, 'tbody > tr').length, 2)
+  // The automatic max is the largest drawn size (9), not the missing
+  // point's (4) or the one beyond 1e300.
+  assert.deepEqual(radii(f), ['6.67', '20'])
+  // A missing size keeps its x in the x extent, as a missing y does.
+  assert.equal(f.root.attrs['data-hp-x'].split(' ')[0], 'linear')
+})
+
+test('bubbleScale: defaults and validation, as Go validates Chart.Bubble', () => {
+  const defaults = { label: 'Size', named: false, unit: '', format: undefined, max: 0, radius: 20 }
+  assert.deepEqual(bubbleScale({}), defaults)
+  assert.deepEqual(bubbleScale({ bubble: { max: 0, radius: 0, label: '' } }), defaults)
+  assert.deepEqual(bubbleScale({ bubble: { max: 5, radius: 3, label: 'Load', unit: ' rps' } }), { ...defaults, label: 'Load', named: true, unit: ' rps', max: 5, radius: 3 })
+  assert.equal(bubbleScale({ bubble: { radius: 1 } }).radius, 1)
+  assert.equal(bubbleScale({ bubble: { radius: 1000 } }).radius, 1000)
+  for (const max of [-3, NaN, Infinity, -Infinity, '5']) {
+    assert.throws(() => render({ ...BUBBLES, bubble: { max } }), new RegExp(`^RangeError: render: bubble.max ${max} is not a positive finite number$`))
+  }
+  for (const radius of [1000.5, 0.5, -1, NaN, Infinity]) {
+    assert.throws(() => render({ ...BUBBLES, bubble: { radius } }), (e) => e.message === `render: bubble.radius ${radius} is out of range (1 to 1000)`)
+  }
+  assert.throws(() => render(bubble([1, 2], [1, 2], [1])), /^RangeError: render: mark 0 \(dot\): size has 1 values but x has 2$/)
+  // A scale without a bubble series is ignored, not an error, so a live
+  // chart keeps it while its data is empty.
+  const plain = { id: 'p', title: '', marks: [{ type: 'dot', name: 'a', x: { floats: [1, 2] }, y: [1, 2] }] }
+  assert.deepEqual(render({ ...plain, bubble: { max: 5, radius: 30, label: 'Load' } }), render(plain))
+  assert.deepEqual(specProblems(frame({ ...BUBBLES, marks: [{ type: 'dot', name: 'a', x: { floats: [] }, y: [], size: [] }] })), [])
+})
+
+test('bubbles: the scale: an automatic or fixed max, all sizes zero, the clamp', () => {
+  // The largest drawn size draws at the radius (20 by default); the area
+  // grows with the size.
+  assert.deepEqual(radii(frame(bubble([1, 2], [1, 2], [100, 25]))), ['20', '10'])
+  // A fixed max: a size above it is larger than the radius.
+  assert.deepEqual(radii(frame(bubble([1, 2], [1, 2], [400, 100], { bubble: { max: 100, radius: 10 } }))), ['20', '10'])
+  // All zero: every radius 0, and the description says why nothing shows.
+  const zero = frame(bubble([1, 2], [1, 2], [0, 0]))
+  assert.deepEqual(radii(zero), ['0', '0'])
+  assert.match(text(select(zero.root, 'desc')[0]), /^Bubble chart of a\. .* Size, 0 \(shown as area\)\. Every size is zero, so no bubble shows\.$/)
+  // The clamp: a quarter of the plot's shorter side, 90 px high here.
+  const big = frame(bubble([1, 2, 3], [1, 2, 3], [1, 1, 0.0001], { width: 240, height: 120, bubble: { radius: 1000 } }))
+  assert.deepEqual(radii(big), ['22.5', '22.5', '10'])
+  assert.equal(big.plot.B - big.plot.T, 90)
+  assert.match(text(select(big.root, 'desc')[0]), / 2 bubbles are drawn smaller than their sizes, to fit the plot\.$/)
+  const one = frame(bubble([1, 2], [1, 2], [1, 0.0001], { width: 240, height: 120, bubble: { radius: 1000 } }))
+  assert.match(text(select(one.root, 'desc')[0]), / 1 bubble is drawn smaller than its size, to fit the plot\.$/)
+})
+
+test('bubbles pad the automatic domains by span·R/(P − 2R), from the first layout', () => {
+  // The first layout is the plain dots' (unpadded domains); R is 20.
+  const plainOf = (c) => frame({ ...c, marks: c.marks.map(({ size, ...m }) => m) })
+  const lin = bubble([0, 10], [0, 100], [1, 1])
+  const p = plainOf(lin)
+  assert.equal(p.root.attrs['data-hp-x'], 'linear 0 10')
+  assert.deepEqual([p.y0, p.y1], [0, 100])
+  const fx = 20 / (p.plot.R - p.plot.L - 40)
+  const fy = 20 / (p.plot.B - p.plot.T - 40)
+  const f = frame(lin)
+  assert.deepEqual(specProblems(f), [])
+  const [, d0, d1] = f.root.attrs['data-hp-x'].split(' ').map(Number)
+  assert.ok(d0 <= -10 * fx && d1 >= 10 + 10 * fx, `x ${d0} ${d1}`)
+  assert.ok(f.y0 <= -100 * fy && f.y1 >= 100 + 100 * fy, `y ${f.y0} ${f.y1}`)
+  // ...and only to the next whole step past the padded extent.
+  const step = (axis) => {
+    const t = select(f.root, `g.hp-axis-${axis} > text.hp-tick`).map((el) => Number(text(el)))
+    return t[1] - t[0]
+  }
+  assert.ok(d0 > -10 * fx - step('x') && d1 < 10 + 10 * fx + step('x'), `x ${d0} ${d1} step ${step('x')}`)
+  assert.ok(f.y0 > -100 * fy - step('y') && f.y1 < 100 + 100 * fy + step('y'), `y ${f.y0} ${f.y1} step ${step('y')}`)
+  assert.ok(fx > 0.03 && fy >= 0.08, `${fx} ${fy}`) // the padding is more than float noise
+  // The nice steps widen past the padding; every bubble is inside the plot.
+  for (const el of select(f.root, 'circle.hp-bubble')) {
+    const [cx, cy, r] = ['cx', 'cy', 'r'].map((a) => Number(el.attrs[a]))
+    assert.ok(cx - r >= f.plot.L - 1 && cx + r <= f.plot.R + 1 && cy - r >= f.plot.T - 1 && cy + r <= f.plot.B + 1)
+  }
+  // Time x is not rounded: the pad is exact, in whole ms (floored).
+  const time = { id: 't', title: '', width: 640, height: 320, marks: [{ type: 'dot', name: 'a', x: { times: [T0, T0 + 10 * MIN] }, y: [1, 2], size: [1, 1] }] }
+  const tp = plainOf(time)
+  const pad = Math.floor(10 * MIN * (20 / (tp.plot.R - tp.plot.L - 40)))
+  assert.ok(pad > 0)
+  assert.equal(frame(time).root.attrs['data-hp-x'], `time ${T0 - pad} ${T0 + 10 * MIN + pad}`)
+  // One point: first the one-point widening, then the padding.
+  // x [4.5, 5.5] and y [49, 51] are the widened domains.
+  const one = bubble([5], [50], [3])
+  const op = plainOf(one)
+  const [ox, oy] = [20 / (op.plot.R - op.plot.L - 40), 20 / (op.plot.B - op.plot.T - 40)]
+  const single = frame(one)
+  const [, s0, s1] = single.root.attrs['data-hp-x'].split(' ').map(Number)
+  assert.ok(s0 <= 4.5 - ox && s1 >= 5.5 + ox, `${s0} ${s1}`)
+  assert.ok(single.y0 <= 49 - 2 * oy && single.y1 >= 51 + 2 * oy, `${single.y0} ${single.y1}`)
+  assert.deepEqual([single.y0, single.y1], [48.5, 51.5]) // [48.84, 51.16] on whole steps of 0.5
+  // No bubble drawn, or all of radius 0: nothing is padded.
+  assert.deepEqual(frame(bubble([0, 10], [0, 100], [0, 0])).root.attrs, p.root.attrs)
+})
+
+test('bubbles: fixed domains and categories are not padded', () => {
+  const fixed = frame(bubble([0, 10], [0, 100], [1, 1], { x: { domain: [0, 10] }, y: { domain: [0, 100] } }))
+  assert.equal(fixed.root.attrs['data-hp-x'], 'linear 0 10')
+  assert.deepEqual([fixed.y0, fixed.y1], [0, 100])
+  const tf = frame({ id: 't', title: '', x: { timeDomain: [T0, T0 + 10 * MIN] }, marks: [{ type: 'dot', name: 'a', x: { times: [T0, T0 + 10 * MIN] }, y: [1, 2], size: [1, 1] }] })
+  assert.equal(tf.root.attrs['data-hp-x'], `time ${T0} ${T0 + 10 * MIN}`)
+  // Categories keep their bands; the automatic y is still padded.
+  const cats = frame({ id: 'c', title: '', marks: [{ type: 'dot', name: 'a', x: { categories: ['a', 'b'] }, y: [0, 10], size: [1, 1] }] })
+  assert.equal(cats.root.attrs['data-hp-x'], 'band')
+  const bw = (cats.plot.R - cats.plot.L) / 2
+  assert.deepEqual(select(cats.root, 'circle.hp-bubble').map((el) => Number(el.attrs.cx)), [cats.plot.L + bw / 2, cats.plot.L + 1.5 * bw].map((v) => Math.round(v * 100) / 100))
+  assert.ok(cats.y0 < 0 && cats.y1 > 10)
+})
+
+test('bubbles beside plain dots: a dot keeps r 4, its size cell is missing', () => {
+  const f = frame({ id: 'm', title: '', bubble: { label: 'Load', unit: ' rps' }, marks: [
+    { type: 'dot', name: 'sized', x: { floats: [1, 2] }, y: [10, 20], size: [4, 1] },
+    { type: 'dot', name: 'plain', x: { floats: [3] }, y: [7] },
+  ] })
+  assert.deepEqual(specProblems(f), [])
+  const plain = select(f.root, 'g.hp-series.hp-s2 > circle')[0]
+  assert.deepEqual([plain.attrs.class, plain.attrs.r, plain.attrs['stroke-width']], ['hp-dot', '4', '2'])
+  assert.deepEqual(values(f.tips), ['10; Load 4 rps', '20; Load 1 rps', '7'])
+  const last = select(f.table, 'tbody > tr').at(-1)
+  assert.equal(select(select(last, 'td').at(-1), 'span.hp-sr').length, 1)
+  assert.deepEqual(pointJoin(f.table), values(f.tips))
+  // Not every series is sized: a scatter plot that says what the sizes are.
+  assert.match(text(select(f.root, 'desc')[0]), /^Scatter plot of sized, plain\. .* Size, Load, 1 to 4 rps \(shown as area\)\.$/)
+})
+
+test('bubbles beside a line: mode x, part columns for the bubble series, a repeated x joined', () => {
+  const f = frame({ id: 'l', title: '', bubble: { format: (v) => v.toFixed(1) }, marks: [
+    { type: 'line', name: 'p50', x: { floats: [1, 2, 3] }, y: [5, 6, 7] },
+    { type: 'dot', name: 'load', x: { floats: [1, 1, 3] }, y: [10, 20, 30], size: [1, 4, 9] },
+  ] })
+  assert.deepEqual(specProblems(f), [])
+  assert.equal(f.tips.mode, 'x')
+  assert.deepEqual(f.tips.rows.map((r) => r.v[1][2]), ['10, 20; Size 1.0, 4.0', '–', '30; Size 9.0'])
+  assert.deepEqual(select(f.table, 'thead th').map((th) => [text(th), th.attrs['data-hp-part'] ?? null]),
+    [['X', null], ['p50', null], ['load', ''], ['Size', 'Size']])
+  assert.deepEqual(pointJoin(f.table), f.tips.rows.map((r) => r.v[1][2]))
+  assert.match(text(select(f.root, 'desc')[0]), /^Chart of p50, load\. .* Size, 1\.0 to 9\.0 \(shown as area\)\.$/)
+})
+
+test('bubbles: a label keeps clear of its bubble', () => {
+  const c = bubble([0, 10], [0, 10], [1, 0.01], { width: 400, height: 200 })
+  c.marks[0].labels = ['big', 'small']
+  const f = frame(c)
+  const circles = select(f.root, 'circle.hp-bubble')
+  const labels = select(f.root, 'text.hp-dot-label')
+  assert.equal(labels.length, 2)
+  // Each label right of its bubble, its radius plus 4 px from the centre
+  // (the padded domain leaves room at the right edge).
+  const [cx, r] = ['cx', 'r'].map((a) => circles.map((el) => Number(el.attrs[a])))
+  assert.deepEqual(r, [20, 2])
+  assert.deepEqual(labels.map((l) => l.attrs['text-anchor']), ['start', 'start'])
+  labels.forEach((l, j) => assert.ok(Math.abs(Number(l.attrs.x) - (cx[j] + r[j] + 4)) <= 0.02))
+  // A big bubble is an obstacle of its own radius: a tiny bubble's label
+  // beside it fits next to a small one (r 2), and nowhere next to a big
+  // one (r 20), whose every try it would cover.
+  const near = (size) => {
+    const c = bubble([0, 0.2], [0, 0], [size, 0.01], { width: 400, height: 200, x: { domain: [-5, 5] }, y: { domain: [-5, 5] }, bubble: { max: 100 } })
+    c.marks[0].labels = ['', 'n']
+    return select(frame(c).root, 'text.hp-dot-label').length
+  }
+  assert.equal(near(1), 1)
+  assert.equal(near(100), 0)
+})
+
+test('bubbles: compact sizes, a unit and a custom format', () => {
+  // Go's formatSize, as test_render.py's table: never "0" for a positive
+  // size, the suffix chosen after rounding, scientific from 1e15 and under 1e-4.
+  const cases = [[0, '0'], [12, '12'], [0.25, '0.25'], [200, '200'], [12.345, '12.35'], [999.9, '999.9'], [999.96, '1K'], [1234, '1.234K'], [12345, '12.35K'],
+    [1250, '1.25K'], [5000, '5K'], [4.8e6, '4.8M'], [999_960, '1M'], [999_940, '999.9K'], [2.5e9, '2.5B'], [7e12, '7T'],
+    [9.9994e14, '999.9T'], [9.9995e14, '1×10¹⁵'], [9.9996e14, '1×10¹⁵'], [1.234e15, '1.234×10¹⁵'], [1.0625e15, '1.062×10¹⁵'],
+    [5e21, '5×10²¹'], [3.14159e18, '3.142×10¹⁸'], [1e-4, '0.0001'], [9.9996e-5, '1×10⁻⁴'], [1.5e-5, '1.5×10⁻⁵'], [1.125e-5, '1.12×10⁻⁵'],
+    [1.234e-7, '1.23×10⁻⁷'], [1.5e-9, '1.5×10⁻⁹'], [999.9499999999999, '1,000'],
+    [5e-324, '4.94×10⁻³²⁴']] // subnormal: a correct form (Go writes "0×10⁻³⁰⁸")
+  for (const [v, want] of cases) assert.equal(compact(v), want, String(v))
+  const f = frame(bubble([1], [42], [1200], { y: { unit: ' ms' }, bubble: { label: 'Requests', unit: ' req' } }))
+  assert.deepEqual(values(f.tips), ['42 ms; Requests 1.2K req'])
+  const g = frame(bubble([1], [42], [1200], { bubble: { format: (v) => `${v / 1000}k` } }))
+  assert.deepEqual(values(g.tips), ['42; Size 1.2k'])
+})
+
+test('bubbles: unsized output is unchanged; render does not mutate its input', () => {
+  const input = JSON.parse(fixture('scatter-xy/input.json'))
+  const plain = chartFromInput(input.chart)
+  assert.deepEqual(render({ ...plain, bubble: { max: 9, radius: 7 } }), render(plain))
+  const before = JSON.stringify(BUBBLES)
+  render(BUBBLES)
+  assert.equal(JSON.stringify(BUBBLES), before)
+  assert.equal(render(BUBBLES).svg, render(BUBBLES).svg)
+})
+
+test('bubblePad and bubbleRadii: the pinned formula and the clamp', () => {
+  assert.equal(bubblePad(10, 20, 240), 1) // 10·20 / (240 − 40)
+  assert.equal(bubblePad(10, 20, 140), 2)
+  assert.equal(bubblePad(0.3, 7, 100), (0.3 * 7) / 86) // span·r first, as Go and Python evaluate it
+  assert.equal(bubblePad(0, 20, 240), 0)
+  const s = { size: [4, 1, null], xs: [1, 2, 3], hi: [1, 2, NaN] }
+  assert.deepEqual(bubbleRadii([s], { top: 4, radius: 10 }, 0, 400, 0, 200), { rMax: 10, clamped: 0 })
+  assert.deepEqual(s.r.slice(0, 2), [10, 5])
+  assert.ok(Number.isNaN(s.r[2]))
+  assert.deepEqual(bubbleRadii([s], { top: 4, radius: 100 }, 0, 400, 0, 160), { rMax: 40, clamped: 2 })
 })

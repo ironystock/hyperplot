@@ -43,6 +43,9 @@ func TestFormatValue(t *testing.T) {
 		{0.00001234, "1.23×10⁻⁵"},
 		{-0.00005, "−5×10⁻⁵"},
 		{999e12, "999T"},
+		{9.9994e14, "999.9T"},
+		{9.9995e14, "1×10¹⁵"}, // rounds to 1e15: not "1,000T", nor "1.0×1¹⁵"
+		{-9.9996e14, "−1×10¹⁵"},
 		{1e15, "1×10¹⁵"},
 		{3e18, "3×10¹⁸"},
 		{-3.14159e18, "−3.142×10¹⁸"},
@@ -698,6 +701,9 @@ func TestThemeCSS(t *testing.T) {
 		// stroked only.
 		".hp-candle{stroke:currentColor;stroke-width:1px}",
 		".hp-ohlc{fill:none;stroke-width:1.5px}",
+		// Bubbles (W4): translucent, with a 1 px ring in the surface color
+		// that .hp .hp-dot gives them.
+		".hp .hp-bubble{fill-opacity:.55;stroke-width:1px}",
 		// Shaded ranges (W13): a neutral wash the pointer passes through,
 		// at (0,2,0), which a page's .hp .hp-span.{class} beats in any
 		// order. Vertical rules are .hp-rule.
