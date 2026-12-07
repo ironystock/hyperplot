@@ -100,6 +100,15 @@ func TestRenderErrors(t *testing.T) {
 		{"class on area", Chart{Marks: []Mark{Area{Class: "a b.c"}}}, `mark 0 (Area): Class "a b.c" has an invalid name "b.c"`},
 		{"class on bar", Chart{Marks: []Mark{Bar{X: cats, Y: []float64{1, 2}, Class: "1st"}}}, `mark 0 (Bar): Class "1st" has an invalid name "1st"`},
 		{"class on dot", Chart{Marks: []Mark{Dot{Class: "hp-x"}}}, `mark 0 (Dot): Class name "hp-x" is reserved`},
+		// Bubbles (W4).
+		{"size mismatch", Chart{Marks: []Mark{RuleY{}, Dot{Name: "eu", X: Floats{1, 2}, Y: []float64{1, 2}, Size: []float64{1}}}}, `hyperplot: mark 1 (Dot "eu"): Size has 1 values but X has 2`},
+		{"bubble max negative", Chart{Bubble: BubbleScale{Max: -3}}, "hyperplot: Bubble.Max -3 is not a positive finite number"},
+		{"bubble max NaN", Chart{Bubble: BubbleScale{Max: math.NaN()}}, "hyperplot: Bubble.Max NaN is not a positive finite number"},
+		{"bubble max +Inf", Chart{Bubble: BubbleScale{Max: math.Inf(1)}}, "hyperplot: Bubble.Max +Inf is not a positive finite number"},
+		{"bubble radius too big", Chart{Bubble: BubbleScale{Radius: 1000.5}}, "hyperplot: Bubble.Radius 1000.5 is out of range (1 to 1000)"},
+		{"bubble radius too small", Chart{Bubble: BubbleScale{Radius: 0.5}}, "hyperplot: Bubble.Radius 0.5 is out of range (1 to 1000)"},
+		{"bubble radius NaN", Chart{Bubble: BubbleScale{Radius: math.NaN()}}, "hyperplot: Bubble.Radius NaN is out of range (1 to 1000)"},
+		{"bubble radius -Inf", Chart{Bubble: BubbleScale{Radius: math.Inf(-1)}}, "hyperplot: Bubble.Radius -Inf is out of range (1 to 1000)"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -346,7 +355,13 @@ func TestNoMutation(t *testing.T) {
 		Line{X: Floats{3, 1, 2}, Y: y},
 	}}
 	catCandles := &Chart{Marks: []Mark{Candle{X: cats, Open: []float64{1, 3}, High: []float64{4, 4}, Low: []float64{0, 1}, Close: []float64{2, 1}}}}
-	for _, ch := range []*Chart{c, bars, wf, boxes, candles, catCandles} {
+	// Bubbles, sized and plain, padded on both axes, with a label each.
+	bubbles := &Chart{Bubble: BubbleScale{Label: "n"}, Marks: []Mark{
+		Dot{X: x, Y: y, Size: []float64{4, 1, 9}, Labels: []string{"a", "b", "c"}},
+		&Dot{X: x, Y: y, Size: []float64{-1, 0, 2}},
+		Dot{X: x, Y: y},
+	}}
+	for _, ch := range []*Chart{c, bars, wf, boxes, candles, catCandles, bubbles} {
 		before := *ch
 		marks := append([]Mark(nil), ch.Marks...)
 		snapshot := func() []any {
@@ -407,6 +422,13 @@ func deepCopyMark(m Mark) any {
 		}
 		return m
 	case *Candle:
+		return deepCopyMark(*m)
+	case Dot:
+		m.Y, m.Size = cp(m.Y), cp(m.Size)
+		m.X = append(Floats(nil), m.X.(Floats)...)
+		m.Labels = append([]string(nil), m.Labels...)
+		return m
+	case *Dot:
 		return deepCopyMark(*m)
 	}
 	return m

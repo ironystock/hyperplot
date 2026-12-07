@@ -18,6 +18,9 @@ func (p *plan) chartType() string {
 	if p.has(kindCandle) {
 		return "Candlestick chart" // drawn only with lines (checkSharing)
 	}
+	if p.allBubbles() {
+		return "Bubble chart"
+	}
 	var kinds []string
 	if p.has(kindBar) {
 		if p.c.Stack {
@@ -88,6 +91,9 @@ func (p *plan) description() string {
 			b.WriteString(" " + x)
 		}
 		b.WriteString(" " + p.describeY())
+		if p.sized {
+			b.WriteString(p.describeBubbles())
+		}
 	} else {
 		// The plot says "No data", and so does the description. Its axis
 		// ranges would be fallbacks, except for x values that exist.

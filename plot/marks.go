@@ -102,11 +102,19 @@ type Bar struct {
 }
 
 // Dot draws one 8px point per value, for scatter plots or to emphasize
-// individual observations.
+// individual observations. With Size it draws a bubble chart: each point's
+// area shows a third number, on the scale Chart.Bubble sets.
 //
 // Color alone separates at most three scatter series reliably for readers
 // with color-vision deficiencies; beyond that, use small multiples or
 // label the points.
+//
+// A bubble reads as parts in tooltips, native titles and the data table:
+// the y value, then the size under its label ("41 ms; Requests 1.2K").
+// Automatic x (time or linear) and y domains are widened so that the
+// largest bubble fits; fixed domains are kept, and the plot's edge cuts a
+// bubble that reaches past it. The pointer activates a bubble near its
+// center, as it does a dot; its native title reads anywhere over it.
 type Dot struct {
 	// Name identifies the series in the legend, tooltips and data table.
 	Name string
@@ -125,6 +133,14 @@ type Dot struct {
 	// only dots, and follows the series name in charts with lines, areas
 	// or bars. If set, it must have one entry per point.
 	Labels []string
+	// Size makes the dots bubbles: one value per point, drawn as the dot's
+	// area (the radius grows with the square root of the size) on the
+	// scale Chart.Bubble sets for every Dot, so bubbles in different series
+	// compare. A point whose size is missing (NaN, ±Inf or beyond ±1e300)
+	// or negative is not plotted, as a missing y is not. Bubbles are drawn
+	// in data order: put large ones first. nil draws ordinary dots. If set,
+	// it must have one entry per point.
+	Size []float64
 }
 
 // Waterfall draws a running total as floating bars: each step's bar spans
@@ -391,9 +407,17 @@ type series struct {
 	minMax  bool
 	// kindCandle: Candle.Open, High and Low; y is Candle.Close.
 	open, high, low []float64
-	kind            seriesKind
-	points          bool
-	key             string // stable id fragment
+	// size is a kindDot's Dot.Size, or nil for plain dots, and sizeParts
+	// its part labels: the unlabelled y value, then the size's label
+	// (Bubble.Label, or "Size").
+	size      []float64
+	sizeParts []string
+	// rad is a bubble's radius in px per point, owned by the renderer: set
+	// by bubbleRadii, NaN where no bubble is drawn. nil for plain dots.
+	rad    []float64
+	kind   seriesKind
+	points bool
+	key    string // stable id fragment
 	// css is the mark's Class, normalised by checkSeries: author classes
 	// written after the hp-* classes wherever the series' hp-s{slot} goes
 	// (see withCSS). Not part of the id key.

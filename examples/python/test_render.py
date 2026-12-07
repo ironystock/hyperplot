@@ -1,7 +1,7 @@
 """Tests of render.py against the conformance fixtures in
 spec/conformance/, and of its pipeline stages on charts no fixture has
-(areas, rules, stacking, mixed marks, every x kind, waterfall, box and
-candle edge cases, author classes), and the box summary (R-7 quartiles, Tukey's fences) on
+(areas, rules, stacking, mixed marks, every x kind, waterfall, box,
+candle and bubble edge cases, author classes), and the box summary (R-7 quartiles, Tukey's fences) on
 a hand-checked table.
 This is not the
 checker (spec/hpcheck runs every assertion of every checks.json); it
@@ -20,13 +20,14 @@ import statistics
 import sys
 import unittest
 import xml.etree.ElementTree as ET
+from fractions import Fraction
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from hp_wire import parse_time_value
 from hp_wire import epoch_ms, number, time_value
-from render import (MINUS, Chart, Mark, Rule, RuleX, SpanX, SpanY, candle_prices, choose_mode, fnv1a, keys, mark_list, quantile7, render,
-                    stack, stats_summary, summarize, x_band, x_linear, x_time)
+from render import (MINUS, Bubble, Chart, Mark, Rule, RuleX, SpanX, SpanY, candle_prices, choose_mode, compact, fnv1a, keys,
+                    mark_list, quantile7, render, stack, stats_summary, summarize, x_band, x_linear, x_time, y_linear)
 from render_fixtures import FIXTURES, HERE, chart_from_input
 
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'spec', 'hpcheck'))
@@ -35,7 +36,7 @@ import hpcheck  # noqa: E402  (the language-neutral checker, standard library on
 SVG = '{http://www.w3.org/2000/svg}'
 NUMBER = r'-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?'  # spec §1.1
 SUPPORTED = ['line-time', 'bars-band', 'empty', 'escaping', 'collisions', 'scatter-xy', 'waterfall-band', 'box-band',
-             'candle-time', 'series-class', 'annotations-time', 'annotations-linear']
+             'candle-time', 'series-class', 'annotations-time', 'annotations-linear', 'bubble-xy']
 T0 = parse_time_value('2026-03-03T14:00:00Z')
 
 
@@ -434,6 +435,24 @@ def corpus() -> dict[str, Chart]:
         'annot-auto': Chart('aa', 'Auto', [Mark('line', 'f', [0, 10], [1, 2]), RuleX([-5, 25]),
                                            SpanX([12, 8], [14, 1]), SpanY(-3, 0.5, css='zone low')]),
         'annot-only': Chart('ao', 'Only', [RuleX([1]), SpanY(1, 2, 'z')]),
+        # Bubbles: on a sliding time window with a missing, a negative and a
+        # NaN size; beside plain dots, labelled; beside a line (mode x,
+        # part columns in the flat table) and beside bars (mode band); all
+        # sizes zero; and clamped by a fixed max below the sizes.
+        'bubbles-time': Chart('bt2', 'Load', [Mark('dot', 'req', t, [10, 40, 30, 60, 50],
+                                                   size=[100, None, -5, float('nan'), 400])],
+                              x_domain=(t[1], t[4]), animate=True, unit=' ms',
+                              bubble=Bubble(max=400, label='Requests', unit=' req')),
+        'bubbles-mixed': Chart('bm2', 'Mixed', [Mark('dot', 'big', [1, 2, 3], [1, 2, 3], size=[9, 4, 1],
+                                                     labels=['a', '', 'c<']),
+                                                Mark('dot', 'plain', [1.5, 2.5], [2, 1])]),
+        'bubbles-line': Chart('bl', 'With a line', [Mark('line', 'trend', [0, 1, 2], [1, 2, 3]),
+                                                    Mark('dot', 'obs', [0, 2], [1.5, 2.5], size=[10, 40])]),
+        'bubbles-bars': Chart('bb', 'With bars', [Mark('bar', 'n', cats, [3, 1, 2]),
+                                                  Mark('dot', 's', cats, [2, None, 1], size=[1, 2, 3])]),
+        'bubbles-zero': Chart('bz', 'Zero', [Mark('dot', 'z', [1, 2], [1, 2], size=[0, 0])]),
+        'bubbles-clamped': Chart('bc', 'Clamped', [Mark('dot', 'c', [1, 2, 3], [1, 2, 3], size=[1, 100, 400])],
+                                 width=240, height=120, bubble=Bubble(max=1, radius=10)),
     }
 
 
@@ -1959,6 +1978,309 @@ class Annotations(unittest.TestCase):
         self.assertEqual(t.marks, [RuleX([T0]), SpanX(['a'], ['b'])])
         with self.assertRaisesRegex(ValueError, 'one label, not 2'):
             chart_from_input({'id': 'y', 'marks': [{'type': 'spany', 'from': 0, 'to': 1, 'labels': ['a', 'b']}]})
+
+
+
+def circles(root: ET.Element) -> list[ET.Element]:
+    """The bubbles (circle.hp-bubble), in document order."""
+    return [el for el in root.iter(SVG + 'circle') if 'hp-bubble' in (el.get('class') or '').split()]
+
+
+def plot_box(root: ET.Element) -> tuple[float, float, float, float]:
+    return tuple(map(float, root.get('data-hp-plot').split()))
+
+
+class Bubbles(unittest.TestCase):
+    """Dots with sizes: the sqrt scale and its clamp, missing sizes, the
+    padding of automatic domains (two layouts, as the brief pins it), parts
+    in the payload, titles and tables, the description, labels and the
+    errors. The bubbles-* charts of the corpus also pass the checker's spec
+    checks (test_spec_checks), the part-column join rule among them."""
+
+    def test_fixture(self):
+        """bubble-xy: radii 16, 8, 3.2 and 0 on a fixed max; the null size
+        has no circle, point or row; values, titles and the point table's
+        two part columns."""
+        svg, table = rendered('bubble-xy')['chart']
+        root = ET.fromstring(svg)
+        self.assertEqual([el.get('r') for el in circles(root)], ['16', '8', '3.2', '0'])
+        self.assertTrue(all(el.get('class') == 'hp-dot hp-bubble' and el.get('fill-opacity') == '0.55'
+                            for el in circles(root)))
+        t = tips(root)
+        self.assertEqual(t['mode'], 'xy')
+        self.assertEqual(len(t['pts']), 4)
+        self.assertEqual([r['v'][0][2] for r in t['rows']],
+                         ['40; Requests 5K', '60; Requests 1.25K', '42; Requests 200', '70; Requests 0'])
+        self.assertEqual([el.find(SVG + 'title').text for el in circles(root)][2], 'us-east · 2.3: 42; Requests 200')
+        self.assertIn('<th scope="col">Series</th><th scope="col">X</th><th scope="col" data-hp-part="">Y</th>'
+                      '<th scope="col" data-hp-part="Requests">Requests</th></tr></thead>', table)
+        self.assertEqual(cells(table), [['eu-west', '40', '5K'], ['eu-west', '60', '1.25K'],
+                                        ['us-east', '42', '200'], ['us-east', '70', '0']])
+        self.assertEqual(hpcheck.check_spec(svg.encode(), table.encode()), [])
+
+    def test_scale(self):
+        """r = radius·sqrt(size/max), max automatic (the largest drawn size,
+        across series) or fixed; a size above a fixed max draws past the
+        radius; plain dots keep r 4."""
+        auto = Chart('sc', 'Scale', [Mark('dot', 'a', [1, 2], [1, 2], size=[100, 25]),
+                                     Mark('dot', 'b', [3], [3], size=[4]), Mark('dot', 'c', [4], [4])],
+                     x_domain=(0, 5), y_domain=(0, 5))
+        root = ET.fromstring(render(auto)[0])
+        self.assertEqual([el.get('r') for el in circles(root)], ['20', '10', '4'])
+        plain = [el for el in root.iter(SVG + 'circle') if el.get('class') == 'hp-dot']
+        self.assertEqual([el.get('r') for el in plain], ['4'])
+        fixed = Chart('sf', 'Fixed', [Mark('dot', 'a', [1, 2], [1, 2], size=[100, 400])], x_domain=(0, 5),
+                      y_domain=(0, 5), bubble=Bubble(max=100, radius=12))
+        self.assertEqual([el.get('r') for el in circles(ET.fromstring(render(fixed)[0]))], ['12', '24'])
+
+    def test_clamp(self):
+        """A radius is clamped to a quarter of the plot's shorter side, and
+        the description counts the clamped bubbles."""
+        svg, _ = render(corpus()['bubbles-clamped'])
+        root = ET.fromstring(svg)
+        l, t, r, b = plot_box(root)
+        most = min(r - l, b - t) / 4
+        self.assertEqual([float(el.get('r')) for el in circles(root)], [10, most, most])
+        self.assertIn('Size, 1 to 400 (shown as area). 2 bubbles are drawn smaller than their sizes, to fit the plot.',
+                      root.find(SVG + 'desc').text)
+        one = Chart('c1', 'One', [Mark('dot', 'c', [1, 2], [1, 2], size=[1, 9])], width=240, height=120,
+                    bubble=Bubble(max=1, radius=15))
+        self.assertIn(' 1 bubble is drawn smaller than its size, to fit the plot.',
+                      ET.fromstring(render(one)[0]).find(SVG + 'desc').text)
+
+    def test_missing_sizes(self):
+        """A missing, NaN, infinite, negative or too large size, like a
+        missing y, is a point not plotted: no circle, point, row or table
+        row, and its y does not join the domain. A size of 0 is drawn."""
+        c = Chart('ms', 'Missing', [Mark('dot', 'a', [1, 2, 3, 4, 5, 6, 7, 8],
+                                         [1, 2, 3, 4, 5, 6, None, 1000],
+                                         size=[1, None, float('nan'), float('inf'), -1, 1e301, 1, 0])])
+        svg, table = render(c)
+        root = ET.fromstring(svg)
+        self.assertEqual(len(circles(root)), 2)
+        self.assertEqual([r['k'] for r in tips(root)['rows']], ['1', '8'])
+        self.assertEqual(table.count('<tr id='), 2)
+        self.assertEqual(circles(root)[1].get('r'), '0')
+        self.assertEqual(hpcheck.check_spec(svg.encode(), table.encode()), [])
+        none = Chart('mn', 'None', [Mark('dot', 'a', [1, 2], [1, 2], size=[None, -3])])
+        root = ET.fromstring(render(none)[0])
+        self.assertEqual((circles(root), tips(root)['rows']), ([], []))
+        self.assertEqual(root.find(SVG + 'desc').text, 'Bubble chart of a. X axis 1 to 2. Y axis 0 to 1.')
+
+    def test_all_zero(self):
+        """Every size 0 with an automatic max: every radius 0, a note in the
+        description, and no padding (the domains of plain dots)."""
+        svg, _ = render(corpus()['bubbles-zero'])
+        root = ET.fromstring(svg)
+        self.assertEqual([el.get('r') for el in circles(root)], ['0', '0'])
+        self.assertTrue(root.find(SVG + 'desc').text.endswith(
+            'Size, 0 (shown as area). Every size is zero, so no bubble shows.'))
+        plain = ET.fromstring(render(Chart('bz', 'Zero', [Mark('dot', 'z', [1, 2], [1, 2])]))[0])
+        for attr in ('data-hp-x', 'data-hp-y', 'data-hp-plot'):
+            self.assertEqual(root.get(attr), plain.get(attr), attr)
+
+    def unpadded(self, c: Chart) -> ET.Element:
+        """The chart's first layout: the same chart with plain dots."""
+        marks = [Mark(m.kind, m.name, m.xs, m.ys) for m in c.marks]
+        return ET.fromstring(render(Chart(c.id, c.title, marks, width=c.width, height=c.height,
+                                          x_domain=c.x_domain, y_domain=c.y_domain))[0])
+
+    def test_padding_linear(self):
+        """Automatic linear x and y domains: each end padded by
+        span·R / (P − 2R), R the largest radius against the unpadded plot,
+        then widened to whole steps as usual, and the plot laid out again."""
+        c = Chart('pl', 'Pad', [Mark('dot', 'a', [0, 3, 10], [0, 37, 100], size=[4, 1, 0])], width=400, height=200)
+        l1, t1, r1, b1 = plot_box(self.unpadded(c))
+        rmax = min(20, min(r1 - l1, b1 - t1) / 4)
+        y = y_linear(None, [0, 37, 100], False, fit=(rmax, b1 - t1))
+        root = ET.fromstring(render(c)[0])
+        self.assertEqual(root.get('data-hp-y'), y.attr())
+        l2, _, r2, _ = plot_box(root)
+        x = x_linear((0, 10), fixed=False, fit=(rmax, r1 - l1))
+        x.bind(l2, r2)
+        self.assertEqual(root.get('data-hp-x'), x.attr())
+        self.assertLess(x.domain[0], 0)
+        self.assertLess(y.y0, 0)
+        # x: 10·20/(343 − 40) = 0.66 at each end, then whole steps of 5;
+        # y: 100·20/(170 − 40) = 15.38 at each end, then steps of 50.
+        self.assertEqual(x.domain, (-5, 15))
+        self.assertEqual((y.y0, y.y1), (-50, 150))
+        big = circles(root)[0]  # size 4 at (0, 0): the largest, in the corner
+        self.assertGreaterEqual(float(big.get('cx')) - float(big.get('r')), l2 - 6)
+
+    def test_padding_time(self):
+        """An automatic time domain is padded by a duration rounded down to
+        the microsecond; one point first gets the one-point widening (±30 s),
+        then the padding."""
+        for xs in ([T0, T0 + timedelta(seconds=7)], [T0]):
+            with self.subTest(points=len(xs)):
+                c = Chart('pt', 'Time', [Mark('dot', 'a', xs, [5] * len(xs), size=[1] * len(xs))], width=300, height=150)
+                l1, t1, r1, b1 = plot_box(self.unpadded(c))
+                rmax = min(20, min(r1 - l1, b1 - t1) / 4)
+                lo, hi = xs[0], xs[-1]
+                if lo == hi:
+                    lo, hi = lo - timedelta(seconds=30), hi + timedelta(seconds=30)
+                by = timedelta(microseconds=math.floor(Fraction((hi - lo) // timedelta(microseconds=1))
+                                                       * Fraction(rmax) / Fraction(r1 - l1 - 2 * rmax)))
+                root = ET.fromstring(render(c)[0])
+                self.assertEqual(root.get('data-hp-x'), f'time {epoch_ms(lo - by)} {epoch_ms(hi + by)}')
+                self.assertGreater(by, timedelta(0))
+
+    def test_no_padding(self):
+        """A band x and given domains are never padded (the clip cuts); the
+        automatic y beside a given x still is."""
+        band = Chart('nb', 'Bands', [Mark('dot', 'a', ['p', 'q'], [1, 2], size=[1, 2])])
+        root = ET.fromstring(render(band)[0])
+        self.assertEqual(root.get('data-hp-x'), 'band')
+        self.assertNotEqual(root.get('data-hp-y'), self.unpadded(band).get('data-hp-y'))
+        fx = Chart('nx', 'Fixed x', [Mark('dot', 'a', [0, 10], [0, 10], size=[1, 2])], x_domain=(0, 10))
+        root = ET.fromstring(render(fx)[0])
+        self.assertEqual(root.get('data-hp-x'), 'linear 0 10')
+        self.assertNotEqual(root.get('data-hp-y'), self.unpadded(fx).get('data-hp-y'))
+        both = Chart('nf', 'Fixed', [Mark('dot', 'a', [0, 10], [0, 10], size=[1, 2])], x_domain=(0, 10),
+                     y_domain=(0, 10))
+        root = ET.fromstring(render(both)[0])
+        self.assertEqual((root.get('data-hp-x'), root.get('data-hp-y')), ('linear 0 10', 'linear 0 10'))
+        tw = corpus()['bubbles-time']  # a fixed window slides: kept exactly
+        self.assertEqual(ET.fromstring(render(tw)[0]).get('data-hp-x'), f'time {epoch_ms(tw.x_domain[0])} '
+                         f'{epoch_ms(tw.x_domain[1])}')
+
+    def test_mixed_and_parts(self):
+        """Bubbles beside plain dots: plain values have no parts and their
+        size cell is the missing form; beside a line or bars the flat
+        table gives the bubble series a Y and a size column (headed by the
+        series name and the label), and the description adds the sizes."""
+        svg, table = render(corpus()['bubbles-mixed'])
+        root = ET.fromstring(svg)
+        self.assertEqual([r['v'][0][2] for r in tips(root)['rows']], ['1; Size 9', '2; Size 4', '3; Size 1', '2', '1'])
+        self.assertEqual(cells(table)[3:], [[None, 'plain', '2', None], [None, 'plain', '1', None]])
+        self.assertTrue(root.find(SVG + 'desc').text.startswith('Scatter plot of big, plain.'))
+        svg, table = render(corpus()['bubbles-line'])
+        root = ET.fromstring(svg)
+        self.assertEqual(tips(root)['mode'], 'x')
+        self.assertEqual(tips(root)['rows'][1]['v'][1], [2, 'obs', chr(0x2013)])
+        self.assertIn('<th scope="col" data-hp-part="">obs</th><th scope="col" data-hp-part="Size">Size</th>', table)
+        self.assertEqual(cells(table)[0], ['1', '1.5', '10'])
+        self.assertEqual(root.find(SVG + 'desc').text,
+                         'Line chart of trend, obs. X axis -0.5 to 2.5. Y axis 0 to 4. Size, 10 to 40 (shown as area).')
+        root = ET.fromstring(render(corpus()['bubbles-bars'])[0])
+        self.assertEqual(tips(root)['mode'], 'band')
+        self.assertEqual(tips(root)['rows'][0]['v'][1], [2, 's', '2; Size 1'])
+
+    def test_repeated_x(self):
+        """Bubbles at one x beside a line or bars merge part by part, as in
+        Go, so the table's part cells still join to the row's value."""
+        for c in (Chart('rb', 'Bars', [Mark('bar', 'n', ['a', 'b'], [3, 1]),
+                                       Mark('dot', 's', ['a', 'a', 'b'], [2, 1, 4], size=[1, 2, None])]),
+                  Chart('rl', 'Line', [Mark('line', 'n', [0, 1], [3, 1]),
+                                       Mark('dot', 's', [0, 0], [2, 1], size=[1, 2])])):
+            with self.subTest(chart=c.id):
+                svg, table = render(c)
+                self.assertEqual(tips(ET.fromstring(svg))['rows'][0]['v'][1], [2, 's', '2, 1; Size 1, 2'])
+                self.assertEqual(cells(table)[0], ['3', '2, 1', '1, 2'])
+                self.assertEqual(hpcheck.check_spec(svg.encode(), table.encode()), [])
+
+    def test_format_unit_and_label(self):
+        """bubble.format and bubble.unit write the size, as the chart's unit
+        the y; the label names the part, the column and the description."""
+        c = Chart('fu', 'Format', [Mark('dot', 'a', [1, 2], [3, 4], size=[1500, 3000])], unit=' ms',
+                  bubble=Bubble(label='Load <x>', unit=' req', format=lambda v: f'{v:.0f}'))
+        svg, table = render(c)
+        root = ET.fromstring(svg)
+        self.assertEqual(tips(root)['rows'][1]['v'][0][2], '4 ms; Load <x> 3000 req')
+        self.assertIn('data-hp-part="Load &lt;x&gt;">Load &lt;x&gt;</th>', table)
+        self.assertTrue(root.find(SVG + 'desc').text.endswith(' Size, Load <x>, 1500 to 3000 req (shown as area).'))
+        self.assertEqual(hpcheck.check_spec(svg.encode(), table.encode()), [])
+        timed = corpus()['bubbles-time']
+        self.assertTrue(ET.fromstring(render(timed)[0]).find(SVG + 'desc').text.endswith(
+            ' Size, Requests, 400 req (shown as area).'))  # inside the window only
+
+    def test_compact(self):
+        """The compact size form, as Go's formatSize and the Node example's
+        (the same table as render.test.mjs, written by Go): never "0" for a
+        positive size, the suffix chosen after rounding, scientific from
+        1e15 and under 1e-4."""
+        for v, want in ((0, '0'), (12, '12'), (0.25, '0.25'), (200, '200'), (12.345, '12.35'), (999.9, '999.9'), (999.96, '1K'),
+                        (1250, '1.25K'), (5000, '5K'), (12345, '12.35K'), (1234, '1.234K'), (999960, '1M'), (999940, '999.9K'), (4.8e6, '4.8M'),
+                        (2.5e9, '2.5B'), (7e12, '7T'), (9.9994e14, '999.9T'), (9.9995e14, '1×10¹⁵'), (9.9996e14, '1×10¹⁵'),
+                        (1.234e15, '1.234×10¹⁵'), (1.0625e15, '1.062×10¹⁵'), (5e21, '5×10²¹'), (3.14159e18, '3.142×10¹⁸'),
+                        (1e-4, '0.0001'), (9.9996e-5, '1×10⁻⁴'), (1.5e-5, '1.5×10⁻⁵'), (1.125e-5, '1.12×10⁻⁵'),
+                        (1.234e-7, '1.23×10⁻⁷'), (1.5e-9, '1.5×10⁻⁹'), (999.9499999999999, '1,000')):
+            with self.subTest(v=v):
+                self.assertEqual(compact(v), want)
+        self.assertEqual(compact(5e-324), '4.94×10⁻³²⁴')  # subnormal: a correct form (Go writes "0×10⁻³⁰⁸")
+
+    def test_label_sanitised(self):
+        """A bubble label is cleaned as Go's sizeLabel cleans it: the
+        characters XML cannot carry dropped, "Size" when nothing is left,
+        so the payload's parts, the table's data-hp-part and the
+        description agree."""
+        for label, part, desc in (('\x10', 'Size', ' Size, 1 to 2 (shown as area).'),
+                                  ('Lo\x10ad', 'Load', ' Size, Load, 1 to 2 (shown as area).'),
+                                  ('Size', 'Size', ' Size, 1 to 2 (shown as area).')):
+            with self.subTest(label=label):
+                c = Chart('sl', 'Label', [Mark('dot', 'a', [1, 2], [3, 4], size=[1, 2])], bubble=Bubble(label=label))
+                svg, table = render(c)
+                root = ET.fromstring(svg)
+                self.assertEqual(tips(root)['rows'][0]['v'][0][2], f'3; {part} 1')
+                self.assertIn(f'data-hp-part="{part}">{part}</th>', table)
+                self.assertTrue(root.find(SVG + 'desc').text.endswith(desc), root.find(SVG + 'desc').text)
+                self.assertEqual(hpcheck.check_spec(svg.encode(), table.encode()), [])
+
+    def test_labels(self):
+        """A labelled bubble's label starts 3 px past its edge; a plain
+        dot's 7 px right of its centre, as before."""
+        root = ET.fromstring(render(corpus()['bubbles-mixed'])[0])
+        labels = [el for el in root.iter(SVG + 'text') if el.get('class') == 'hp-label hp-dot-label']
+        self.assertEqual([el.text for el in labels], ['a', 'c<'])
+        for el, b in zip(labels, (circles(root)[0], circles(root)[2])):
+            self.assertAlmostEqual(float(el.get('x')), float(b.get('cx')) + float(b.get('r')) + 3, delta=0.011)
+
+    def test_unchanged_without_sizes(self):
+        """A bubble scale with no sized dot is ignored: the same bytes."""
+        c = corpus()['line-linear']
+        with_scale = Chart(c.id, c.title, c.marks, bubble=Bubble(max=10, radius=30, label='x', unit='u'))
+        self.assertEqual(render(with_scale), render(c))
+
+    def test_does_not_modify_the_chart(self):
+        c = corpus()['bubbles-time']
+        sizes = list(c.marks[0].size)
+        first = render(c)
+        self.assertEqual(c.marks[0].size[:1] + c.marks[0].size[4:], sizes[:1] + sizes[4:])
+        self.assertEqual(render(c), first)
+
+    def test_rejects(self):
+        mk = [Mark('dot', 'a', [1, 2], [1, 2], size=[1, 2])]
+        for bad, msg in (
+                (Chart('r1', 'x', [Mark('dot', 'a', [1, 2], [1, 2], size=[1])]),
+                 r"mark 0 \(dot 'a'\): size has 1 values but xs has 2"),
+                (Chart('r2', 'x', [Mark('line', 'l', [1], [1], size=[1])]), r"mark 0 \(line 'l'\): size is for dots only"),
+                (Chart('r3', 'x', [Mark('box', 'b', ['a'], samples=[[1]], size=[1])]), 'size is for dots only'),
+                (Chart('r4', 'x', mk, bubble=Bubble(max=-3)), 'bubble.max -3 is not a positive finite number'),
+                (Chart('r5', 'x', mk, bubble=Bubble(max=float('nan'))), 'bubble.max nan is not'),
+                (Chart('r6', 'x', mk, bubble=Bubble(max=float('inf'))), 'bubble.max inf is not'),
+                (Chart('r7', 'x', mk, bubble=Bubble(radius=1001)), r'bubble.radius 1001 is out of range \(1 to 1000\)'),
+                (Chart('r8', 'x', mk, bubble=Bubble(radius=0.5)), 'bubble.radius 0.5 is out of range'),
+                (Chart('r9', 'x', mk, bubble=Bubble(radius=-1)), 'bubble.radius -1 is out of range'),
+                (Chart('ra', 'x', [], bubble=Bubble(radius=float('nan'))), 'bubble.radius nan is out of range')):
+            with self.subTest(chart=bad.id):
+                with self.assertRaisesRegex(ValueError, msg):
+                    render(bad)
+        for ok in (Bubble(max=0, radius=0), Bubble(max=1e-9, radius=1), Bubble(radius=1000)):
+            render(Chart('ok', 'x', mk, bubble=ok))
+
+    def test_fixture_reader(self):
+        """A dot's size (null: missing) and the chart's bubble object, all
+        of its fields optional."""
+        c = chart_from_input({'id': 'fb', 'bubble': {'max': 10, 'radius': 12, 'label': 'Load', 'unit': ' u'},
+                              'marks': [{'type': 'dot', 'name': 'a', 'x': {'floats': [1, 2]}, 'y': [1, 2],
+                                         'size': [3, None]}]})
+        self.assertEqual(c.marks[0].size, [3, None])
+        self.assertEqual(c.bubble, Bubble(max=10, radius=12, label='Load', unit=' u'))
+        self.assertEqual(chart_from_input({'id': 'fe', 'marks': []}).bubble, Bubble())
+        self.assertEqual(chart_from_input({'id': 'fp', 'bubble': {'label': 'L'}, 'marks': []}).bubble, Bubble(label='L'))
+        with self.assertRaisesRegex(ValueError, 'bubble is an object'):
+            chart_from_input({'id': 'fx', 'bubble': [1], 'marks': []})
 
 
 if __name__ == '__main__':

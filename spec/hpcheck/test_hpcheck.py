@@ -649,6 +649,126 @@ class BoxCandleTest(unittest.TestCase):
         self.assertTrue(any(m.startswith('§3.8: row ck-r-k1 holds') for m in v), v)
 
 
+# Bubbles (W4) in mode xy on a linear x from 0 to 10 and y from 0 to 100:
+# two sized series and a plain dot series. Points are (series key, slot,
+# name, x, y, size cell), the size None for a plain dot; a point's value is
+# its y, then "Requests {size}" when it has one. The point table's head is
+# one row: Series, X (the row heading), then the Y and size part columns.
+BUBBLE_POINTS = [('e1', 1, 'eu-west', '2', '40', '5K'), ('e1', 1, 'eu-west', '5', '60', '1.3K'),
+                 ('u2', 2, 'us-east', '2.3', '42', '200'), ('u2', 2, 'us-east', '7', '70', '0'),
+                 ('p3', 3, 'plain', '8', '30', None)]
+BUBBLE_HEAD = ('<tr><th scope="col">Series</th><th scope="col">X</th><th scope="col" data-hp-part="">Y</th>'
+               '<th scope="col" data-hp-part="Requests">Requests</th></tr>')
+
+
+def bubble_value(y: str, size: str | None) -> str:
+    return y if size is None else f'{y}; Requests {size}'
+
+
+def bubble_chart(points=BUBBLE_POINTS, values: dict[int, str] | None = None) -> bytes:
+    """points drawn as circle.hp-dot (sized ones also hp-bubble) in their
+    series groups, with pts at the keys mapped through the geometry; values
+    overrides the value of the point at an index."""
+    values = values or {}
+    tips = {'mode': 'xy', 'pts': [[20 + 20 * float(x), 90 - 0.8 * float(y)] for _, _, _, x, y, _ in points],
+            'rows': [{'t': x, 'k': x, 'v': [[slot, name, values.get(i, bubble_value(y, size))]]}
+                     for i, (_, slot, name, x, y, size) in enumerate(points)]}
+    marks = ''
+    for key, slot, name in dict.fromkeys((k, s, n) for k, s, n, *_ in points):
+        marks += f'<g id="bb-s-{key}" class="hp-series hp-s{slot}" data-hp-series="{name}">'
+        for k, _, _, x, y, size in points:
+            if k == key:
+                kind = 'hp-dot' if size is None else 'hp-dot hp-bubble'
+                marks += (f'<circle class="{kind}" cx="{20 + 20 * float(x)}" cy="{90 - 0.8 * float(y)}" r="4">'
+                          f'<title>{name} · {x}: {bubble_value(y, size)}</title></circle>')
+        marks += '</g>'
+    return hp_chart('bb', 'linear 0 10', 'linear 0 100', marks, '', tips)
+
+
+def bubble_table(points=BUBBLE_POINTS, head: str = BUBBLE_HEAD, cells: dict[int, list[str | None]] | None = None,
+                 parts: bool = True) -> bytes:
+    """The point table: per point its series, its x as the row heading,
+    and its y and size cells (only y, under a head without part columns,
+    when not parts); cells overrides the cells after the heading of the
+    point at an index."""
+    cells = cells or {}
+    body = ''
+    for i, (key, _, name, x, y, size) in enumerate(points):
+        after = cells.get(i, [y, size] if parts else [y])
+        body += (f'<tr id="bb-r-{key}-{x}"><td>{name}</td><th scope="row">{x}</th>'
+                 + ''.join(cell(v) for v in after) + '</tr>')
+    return (f'<table class="hp-table" id="bb-table"><caption>Chart</caption><thead>{head}</thead>'
+            f'<tbody>{body}</tbody></table>').encode()
+
+
+class BubbleTest(unittest.TestCase):
+    """W4: a point table (mode xy) with part columns, a bubble's y and
+    size: joining a row's part cells (spec §3.5, §3.8) MUST give the point's
+    value, as in modes x and band; without part columns the mode xy rule is
+    unchanged (some cell holds the value). Go's checkTable does the same
+    (TestCheckersAgree)."""
+
+    def assertOnly(self, v: list[str], want: str, prefixes=('§3.8: ',)):
+        self.assertTrue(any(want in m for m in v), f'want {want!r} in {v}')
+        self.assertEqual([m for m in v if not m.startswith(prefixes)], [], v)
+
+    def test_valid(self):
+        plain_head = '<tr><th scope="col">Series</th><th scope="col">X</th><th scope="col">Y</th></tr>'
+        plain = [p[:5] + (None,) for p in BUBBLE_POINTS]
+        for name, chart, table in [
+            ('bubbles and a plain series, part columns', bubble_chart(), bubble_table()),
+            ('bubbles only', bubble_chart(BUBBLE_POINTS[:4]), bubble_table(BUBBLE_POINTS[:4])),
+            ('plain dots, part columns', bubble_chart(plain), bubble_table(plain)),
+            ('plain dots, no part columns', bubble_chart(plain), bubble_table(plain, plain_head, parts=False)),
+            ('a size of zero', bubble_chart(BUBBLE_POINTS[3:4]), bubble_table(BUBBLE_POINTS[3:4])),
+            ('chart alone', bubble_chart(), None),
+        ]:
+            with self.subTest(name=name):
+                self.assertEqual(hpcheck.check_spec(chart, table), [])
+
+    def test_part_cells_do_not_join(self):
+        for name, i, after, want in [
+            ('a wrong size cell', 0, ['40', '6K'], "§3.8: row bb-r-e1-2 holds ['40; Requests 6K'], but its metadata row "
+                                                   "['40; Requests 5K']"),
+            ('a wrong y cell', 2, ['41', '200'], "§3.8: row bb-r-u2-2.3 holds ['41; Requests 200']"),
+            ('a sized point with its size cell missing', 1, ['60', None], "§3.8: row bb-r-e1-5 holds ['60']"),
+            ('a plain point with a size', 4, ['30', '1K'], "§3.8: row bb-r-p3-8 holds ['30; Requests 1K']"),
+            ('a size cell written as "Requests –"', 0, ['40', f'Requests {hpcheck.MISSING}'],
+             f"§3.8: row bb-r-e1-2 holds ['40; Requests Requests {hpcheck.MISSING}']"),
+            ('every part missing', 3, [None, None], f"§3.8: row bb-r-u2-7 holds ['{hpcheck.MISSING}']"),
+            ('a cell short', 2, ['42'], 'row bb-r-u2-2.3 has 3 cells, but the header has 4 columns'),
+            ('a cell too many', 2, ['42', '200', '9'], 'row bb-r-u2-2.3 has 5 cells, but the header has 4 columns'),
+        ]:
+            with self.subTest(name=name):
+                self.assertOnly(hpcheck.check_spec(bubble_chart(), bubble_table(cells={i: after})), want)
+
+    def test_missing_size_written_as_dash(self):
+        """A plain point (or one whose size is missing) whose value writes
+        the missing size as "Requests –": the part is left out (§3.5), so
+        the join of its cells, "30", does not give it."""
+        v = hpcheck.check_spec(bubble_chart(values={4: f'30; Requests {hpcheck.MISSING}'}), bubble_table())
+        self.assertOnly(v, "§3.5: row bb-r-p3-8 value '30; Requests –' writes a missing part", ('§3.8: ', '§3.5: '))
+        self.assertTrue(any(m.startswith("§3.8: row bb-r-p3-8 holds ['30']") for m in v), v)
+
+    def test_dash_inside_a_size(self):
+        """A dash inside a real value is the server's formatting: its cell
+        produces it."""
+        points = BUBBLE_POINTS[:1] + [('e1', 1, 'eu-west', '5', '60', f'{hpcheck.MISSING}5')]
+        self.assertEqual(hpcheck.check_spec(bubble_chart(points), bubble_table(points)), [])
+
+    def test_without_parts_the_rule_is_unchanged(self):
+        """Without part columns a cell must hold the whole value, so a
+        bubble's value split over two plain columns is reported."""
+        head = BUBBLE_HEAD.replace(' data-hp-part=""', '').replace(' data-hp-part="Requests"', '')
+        v = hpcheck.check_spec(bubble_chart(), bubble_table(head=head))
+        self.assertOnly(v, "§3.8: row bb-r-e1-2 does not hold its metadata value '40; Requests 5K'")
+
+    def test_row_heading_rule_unchanged(self):
+        table = bubble_table().replace(b'<th scope="row">2.3</th>', b'<th scope="row">9</th>')
+        self.assertOnly(hpcheck.check_spec(bubble_chart(), table),
+                        "§3.8: row bb-r-u2-2.3 is headed '9', which its metadata heading '2.3' lacks")
+
+
 # Annotations (W13) on a linear x from 0 to 65: an x range with an author
 # class, a y range, a vertical rule with its label and one outside the
 # plot (drawn, clipped, unlabelled), beside an id-less horizontal rule in

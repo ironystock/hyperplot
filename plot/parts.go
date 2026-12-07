@@ -1,11 +1,13 @@
 package plot
 
 import (
+	"math"
 	"strings"
 )
 
 // A value that holds several numbers at one x (a waterfall step's change
-// and running total, a box's quartiles, a candle's prices) is written as parts (docs/design/new-marks.md §4.2,
+// and running total, a box's quartiles, a candle's prices, a bubble's y
+// and size) is written as parts (docs/design/new-marks.md §4.2,
 // spec/spec.md §3.5): "{label} {value}", or "{value}" alone for an
 // unlabelled main value, which comes first, joined by "; " in a fixed
 // order per mark. A part with no value is left out; a value whose parts
@@ -31,6 +33,8 @@ func (s *series) partLabels() []string {
 		return s.boxPartLabels()
 	case kindCandle:
 		return candleParts
+	case kindDot:
+		return s.sizeParts // nil for plain dots
 	}
 	return nil
 }
@@ -48,6 +52,12 @@ func (p *plan) parts(s *series, i int) []string {
 		p.boxParts(s, i, out)
 	case kindCandle:
 		p.candleParts(s, i, out)
+	case kindDot:
+		// A bubble: its y value, then its size. A point that is not
+		// plotted (a missing y, size or x) has no parts.
+		if !math.IsNaN(s.hi[i]) {
+			out[0], out[1] = p.yValue(s.y[i]), p.sizeValue(s.size[i])
+		}
 	case kindWaterfall:
 		if !valid(s.total[i]) {
 			return out // a skipped step
@@ -61,6 +71,37 @@ func (p *plan) parts(s *series, i int) []string {
 		if v == missing {
 			out[k] = "" // a formatter's dash is no value: the table writes it as missing
 		}
+	}
+	return out
+}
+
+// partsAt returns the parts of a series' points at one x value, where i is
+// the first of them in pi (see pointIdx) or -1 for none: parts(s, i) for a
+// single point. Only bubbles can repeat an x value among marks with parts:
+// then each part holds that part's values of every point, in data order,
+// joined by ", " (parts with no value left out), so that the series'
+// entry value (see entries) and its table cells join alike:
+// "40, 42; Size 5,000, 200".
+func (p *plan) partsAt(s *series, pi pointIdx, i int) []string {
+	out := p.parts(s, i)
+	if i < 0 || pi.after(i) < 0 {
+		return out
+	}
+	vals := make([][]string, len(out))
+	for k, v := range out {
+		if v != "" {
+			vals[k] = append(vals[k], v)
+		}
+	}
+	for j := pi.after(i); j >= 0; j = pi.after(j) {
+		for k, v := range p.parts(s, j) {
+			if v != "" {
+				vals[k] = append(vals[k], v)
+			}
+		}
+	}
+	for k := range out {
+		out[k] = strings.Join(vals[k], ", ")
 	}
 	return out
 }

@@ -94,6 +94,12 @@ func (p *plan) writeDots(w *svg.Writer, s *series) {
 		if math.IsNaN(s.pyHi[i]) {
 			continue
 		}
+		if s.rad != nil {
+			w.Open("circle", bubbleAttrs(s.px[i], s.pyHi[i], s.rad[i])...)
+			w.Elem("title", p.pointTitle(s, i))
+			w.Close("circle")
+			continue
+		}
 		w.Open("circle", dotAttrs("hp-dot", s.px[i], s.pyHi[i])...)
 		w.Elem("title", p.pointTitle(s, i))
 		w.Close("circle")

@@ -288,6 +288,57 @@ func crossCorpus(t *testing.T) map[string]crossInput {
 		add("candle/table/"+m.name, candles, []byte(strings.Replace(candleTable, m.from, m.to, 1)), true)
 	}
 
+	// Bubbles (W4): the bubble-xy fixture's chart plus a plain dot, whose
+	// point table has a run of two part columns (the y value and the
+	// size) shared by every series, a plain dot's size cell missing. Then
+	// mutations of its cells, its head and its values.
+	bub := bubbleChart()
+	bub.Marks = append(bub.Marks, Dot{Name: "plain", X: Floats{9}, Y: []float64{20}})
+	bubbles := mustRender(t, bub)
+	bubT, err := bub.Table()
+	if err != nil {
+		t.Fatal(err)
+	}
+	bubTable := string(bubT)
+	add("bubble", bubbles, []byte(bubTable), false)
+	add("bubble/no table", bubbles, nil, false)
+	for _, m := range []struct {
+		name, from, to string
+		bad            bool
+	}{
+		{"size cell differs", `<td>200</td>`, `<td>201</td>`, true},
+		{"y cell differs", `<td>42</td>`, `<td>43</td>`, true},
+		{"size cell missing", `<td>200</td>`, `<td>` + missingCell + `</td>`, true},
+		{"size cell a bare dash", `<td>200</td>`, `<td>–</td>`, true},
+		{"plain size cell filled", `<td>20</td><td>` + missingCell + `</td>`, `<td>20</td><td>0</td>`, true},
+		{"size label differs", `data-hp-part="Requests">`, `data-hp-part="Load">`, true},
+		{"y part given a label", `data-hp-part="">Y`, `data-hp-part="Y">Y`, true},
+		{"lost size part column", `<th scope="col" data-hp-part="Requests">`, `<th scope="col">`, true},
+		{"extra cell", `<td>200</td>`, `<td>200</td><td>1</td>`, true},
+		// Labels come from data-hp-part, not the head's text.
+		{"size head text differs", `>Requests</th>`, `>Load</th>`, false},
+	} {
+		if !strings.Contains(bubTable, m.from) {
+			t.Fatalf("%s: %q not in the table:\n%s", m.name, m.from, bubTable)
+		}
+		add("bubble/table/"+m.name, bubbles, []byte(strings.Replace(bubTable, m.from, m.to, 1)), m.bad)
+	}
+	for _, m := range []struct{ name, from, to string }{
+		{"value differs", `"42; Requests 200"`, `"42; Requests 201"`},
+		{"missing size written as a dash", `"42; Requests 200"`, `"42; Requests –"`},
+		{"size part dropped", `"42; Requests 200"`, `"42"`},
+	} {
+		if !bytes.Contains(bubbles, []byte(m.from)) {
+			t.Fatalf("%s: %q not in the chart", m.name, m.from)
+		}
+		add("bubble/chart/"+m.name, bytes.Replace(bubbles, []byte(m.from), []byte(m.to), 1), []byte(bubTable), true)
+	}
+	// A size written "Requests –" in both the value and its cell: the cell
+	// joins back, but a missing part is left out, never a dash (§3.5).
+	add("bubble/size written as Requests –",
+		bytes.Replace(bubbles, []byte(`"42; Requests 200"`), []byte(`"42; Requests –"`), 1),
+		[]byte(strings.Replace(bubTable, `<td>200</td>`, `<td>`+missingCell+`</td>`, 1)), true)
+
 	// Annotations (W13): mutations of the annotations-linear reference that
 	// break the g.hp-annot rule (§3.3: a child of the root, before
 	// g.hp-marks, clipped by the plot clip, no transform on it, in it or

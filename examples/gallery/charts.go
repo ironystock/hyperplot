@@ -407,6 +407,64 @@ func scatterLabels() *plot.Chart {
 	}
 }
 
+// bubbles sizes each point (Dot.Size). A bubble's area, not its radius,
+// grows with its size, on one scale for every Dot (Chart.Bubble), so the
+// two tiers compare. With no Max, the largest bubble is drawn at Radius
+// (20 px), and the automatic domains widen to fit it. Large bubbles come
+// first in each series, so small ones are drawn over them.
+func bubbles() *plot.Chart {
+	return &plot.Chart{
+		ID:     "bubbles",
+		Title:  "Services by CPU, latency and traffic",
+		X:      plot.Axis{Label: "CPU", Unit: "%"},
+		Y:      plot.Axis{Label: "p95", Unit: " ms"},
+		Bubble: plot.BubbleScale{Label: "Requests", Unit: "/min"},
+		Marks: []plot.Mark{
+			plot.Dot{
+				Name:   "web",
+				X:      plot.Floats{62, 41, 35, 28, 22},
+				Y:      []float64{180, 320, 95, 140, 210},
+				Size:   []float64{48000, 21000, 15500, 9200, 6400},
+				Labels: []string{"search", "checkout", "images", "login", "cart"},
+			},
+			plot.Dot{
+				Name:   "batch",
+				X:      plot.Floats{74, 55, 18},
+				Y:      []float64{950, 610, 420},
+				Size:   []float64{4000, 3100, 2400},
+				Labels: []string{"reports", "indexer", "mailer"},
+			},
+		},
+	}
+}
+
+// bubblesAndDots mixes sized and plain dots. A missing size leaves its
+// point out, so the incidents whose impact is still being assessed are
+// a plain Dot of their own: drawn at the usual 4 px, with no size in
+// their tooltips and an empty size cell in the table.
+func bubblesAndDots() *plot.Chart {
+	return &plot.Chart{
+		ID:     "bubbles-and-dots",
+		Title:  "Incidents this quarter, by time to detect and to resolve",
+		X:      plot.Axis{Label: "minutes to detect", Unit: " min"},
+		Y:      plot.Axis{Label: "minutes to resolve", Unit: " min"},
+		Bubble: plot.BubbleScale{Label: "Customers affected", Radius: 24},
+		Marks: []plot.Mark{
+			plot.Dot{
+				Name: "impact known",
+				X:    plot.Floats{38, 12, 25, 6, 18, 4, 30},
+				Y:    []float64{240, 95, 160, 45, 130, 30, 70},
+				Size: []float64{12000, 4800, 3100, 1500, 900, 350, 120},
+			},
+			plot.Dot{
+				Name: "being assessed",
+				X:    plot.Floats{9, 22, 15},
+				Y:    []float64{60, 110, 200},
+			},
+		},
+	}
+}
+
 // ---- Rules, domains and formats ---------------------------------------------
 
 // rules adds RuleY marks: reference lines for targets and thresholds.

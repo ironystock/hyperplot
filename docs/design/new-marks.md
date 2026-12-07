@@ -2928,7 +2928,7 @@ both validators, the conformance README and the documents of §4.9 item 8.
 | **G1** element hit spike | **done** (PR #15, closed unmerged; [g1-findings.md](g1-findings.md)): minimal's prototype rebuilt on a spike branch and committed with its `npm run size` output; `client/browser/` tests of real `elementsFromPoint`: labels over targets, `fill="none" pointer-events="all"`, the clip, a sideways scrub under implicit touch capture and a vertical one that pans, a swap under a resting pointer, a view-transition swap, frame time at the heatmap cap, the cost of moving a title aside; all pass in Chrome, W5 measures 8,260 gz under the 8,429 gate | none (not merged as spec) | none | | 1 | | | | 1 |
 | **W2** parts + waterfall | §4.2 parts; part columns; `hp-up`/`hp-down`/`hp-total`; `-l-` ids | §1, §2.1, §3.5 parts, §3.7, §3.8 parts, §4.1 links, Appendix B join | `waterfall-band` | 1 | | 1 | 0.4 | 0.4 | 2.8 |
 | **W3** box + candle | `Box`, `BoxStats`, `Candle` (with OHLC below 5 px); the bar rounding skips non-Categories x without an error (`TestBarOnNonCategoryX`), so this wave gives the candle its own rounding and writer, or a validation error | §3.5 mode rule (boxes, candles), §4.1 `-m-` | `box-band`, `candle-time` | 2 | | 0.4 | 2 | 2 | 6.4 |
-| **W4** bubble | `Dot.Size`, `BubbleScale`; no client change | §3.7 bubbles | `bubble-xy` | 1 | | 0.4 | 1 | 1 | 3.4 |
+| **W4** bubble | **done** (2026-12-07, with the ports; §5.4, §11 item 18): `Dot.Size`, `BubbleScale`, `Chart.Bubble`, `circle.hp-bubble`, the point table's part columns; no client change | §3.7 bubbles | `bubble-xy` | 1 | | 0.4 | 1 | 1 | 3.4 |
 | **W5** mode `el` + pie and donut | the element pipeline, `Pie`, `Fold`; mode `el` in the core (without `cols` and `ky`); text-width ports; the slice-ring colour check | §1, §1.1, §2.2 mode, §2.3, §3.2, §3.3, §3.5 `el`, §3.5.1, §3.7, §3.8 flat and `tfoot`, §4.1 `-e-` and series, §4.2, §4.3, §6.5, §6.6, §6.8.4, §6.8.8, §8, Appendix B row keys | `pie-el` | 2 | 1.4 | 1.4 | 1.4 | 1.4 | 7.6 |
 | **W6** horizontal + funnel | `Chart.Horizontal` (Bar, Box, Dot), row bands, `Funnel` | §3.5.1 row bands | `hbar-el`, `funnel-el` | 2.7 | | 0.4 | 1.4 | 1.4 | 5.9 |
 | **W7** bullet + gauge | `Bullet`, `Range`, `Gauge`; `g.hp-ranges` | §3.3 order, §4.1 `-t-` | `bullet-band`, `bullet-el`, `gauge-el` | 1.4 | | 0.4 | 1.4 | 1.4 | 4.6 |
@@ -3015,6 +3015,15 @@ explicit domain kept exactly; `Class` on `RuleX`, `SpanX` and `SpanY`
 with v0.4.0's rules, per mark; a span at least 1 px wide; no
 `Chart.Horizontal` until W6 (§5.8, "W13 status").
 
+**Decided on 2026-12-07** (W4): item 18 below, bubbles ship without a
+radius-aware hit; W4 is one pull request with the Python and Node ports
+(`bubble-xy` required of both), released as v0.7.0 after it merges.
+Settled in the W4 design alongside them (not maintainer decisions): a sized Dot makes the point table's Y column a run of
+two part columns (the y value, then the size label) shared by every
+series, which both validators check in mode `xy`; automatic x (time or
+linear) and y domains are padded once for the largest bubble, `span · R
+/ (P − 2R)` per end before the nice widening, without iterating (§5.4).
+
 1. **Confirmed with the 2026-11-30 revision**: the widened scope and the
    order. **Scope and priority.** The relayed request did not list log scale,
    annotations, bins, horizontal bars or small multiples; the brief
@@ -3077,7 +3086,10 @@ with v0.4.0's rules, per mark; a span at least 1 px wide; no
     that meet the scope?
 17. **Public `Axis.Categories` and `Chart.MinMargins`**, which `Align` needs
     and filtered charts would like. Names and W15 timing?
-18. **Bubbles without a radius-aware hit** in the first cut (§5.4): the
+18. **Decided: ship without it** (2026-12-07; mode `xy` keeps the 12 CSS
+    px nearest-centre hit, no `rs` field and no client change; the limit
+    is documented, and `rs` with a radius-aware hit stays later, additive
+    work). **Bubbles without a radius-aware hit** in the first cut (§5.4): the
     outer part of a large bubble does not activate the tooltip until `rs`
     lands. Acceptable?
 19. **Horizontal auto height** (`Height == 0` sizes the chart from its

@@ -17,6 +17,53 @@ under **Changed** and marked **Breaking**.
   charts. `examples/charttypes` draws the thumbnails as standalone SVG
   files in `preview/`, which its test keeps current (`make golden`
   rewrites them) and checks the README's grid against.
+- Bubble charts: `Dot.Size` and `Chart.Bubble` (`plot.BubbleScale`:
+  `Label`, `Unit`, `Format`, `Max`, `Radius`). A sized `Dot` draws each
+  point as `circle.hp-dot.hp-bubble` whose area follows the size,
+  `r = Radius·sqrt(size/Max)` (`Radius` 20 px by default; `Max` 0 takes
+  the largest drawn size), on one scale for every sized `Dot`, clamped to
+  a quarter of the plot's shorter side, at 55% fill opacity, in data
+  order. A missing or negative size leaves the point out (no circle, no
+  row), as a missing y does. Its reading is in parts, `41 ms; Requests
+  1.2K`, in the tooltip, the native title and the table. Automatic x
+  (time or linear) and y domains are padded once so the largest bubble
+  fits; categories and fixed domains are not. The description says
+  "Bubble chart" and gives the size range ("Requests, 12 to 4,800 (shown
+  as area)"), with notes for all-zero sizes and clamped bubbles. A
+  `Bubble.Max` that is negative or not finite, or a `Bubble.Radius`
+  outside [1, 1000], is an error, as is a `Size` whose length differs
+  from `X`. A `Dot` without `Size` is drawn byte for byte as before, and
+  sized and plain dots may share a chart. Known limit (ADR 0007's plan,
+  question 18, decided 2026-12-07): the pointer finds a bubble by its
+  centre within 12 CSS px (24 for touch), so the outer part of a large bubble activates
+  nothing, or a nearer centre; its native title still reads there. (ADR
+  0007, wave W4.)
+- Spec 1 (additive) gains bubbles: `hp-bubble` (§3.3, Appendix C), a
+  bubble's value with parts (§3.5), bubbles in the native-title rule with
+  an informative note on the centre hit (§3.7), and part columns in the
+  point table of
+  mode `xy` (§3.8): with a sized dot the Y column becomes the y value and
+  the size label, whose cells join to the row's value. Both validators
+  check the new table rule (`TestCheckersAgree`). `hx-plot.css` gains the
+  `.hp-bubble` rule; the scripts are unchanged.
+- New fixture `bubble-xy` (two series on a fixed linear domain, a fixed
+  `bubble.max`, a big bubble under a small one, a zero size and a
+  missing size), with the fixture input keys `size` on a dot and
+  `bubble` on the chart, and a client expectation that a pointer on the
+  small bubble's centre reads the small one.
+- The Python and Node example renderers draw bubbles (the sqrt scale,
+  the clamp, the padding, the parts and part columns) and pass
+  `bubble-xy`; `make conformance` requires it from each.
+- Bubbles in the gallery (two tiers with a unit, and bubbles beside
+  plain dots), and two cards on the variants' scatter page: a static one
+  with automatic domains and a live one sliding on a time axis with a
+  fixed `Max`.
+
+### Fixed
+
+- A tooltip, table or description value from 999,950,000,000,000 up to
+  1e15, which rounds to 1e15, read "1.0×1¹⁵"; it now reads "1×10¹⁵",
+  as 1e15 itself does.
 
 ## [0.6.0] - 2026-12-06
 

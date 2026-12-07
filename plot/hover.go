@@ -93,7 +93,8 @@ func (p *plan) tipsJSON(dst []byte) []byte {
 // key k, or "–" when a series has none there. A series with several
 // points at k (a scatter of repeated observations) lists every value, in
 // data order, joined by ", ", so tooltips and the table show all the data
-// the chart draws. A labeled Dot's labels at k follow its series name
+// the chart draws; repeated bubbles join each part's values instead (see
+// partsAt). A labeled Dot's labels at k follow its series name
 // ("deploys · v2.1 rollout"), so the tooltip and keyboard reading carry
 // them in charts where the heading is the x value.
 func (p *plan) entries(idx []pointIdx, k xkey) []tipEntry {
@@ -103,7 +104,14 @@ func (p *plan) entries(idx []pointIdx, k xkey) []tipEntry {
 		if i := idx[s.index].at(k); i >= 0 {
 			val = p.pointValue(s, i)
 			labels := s.pointLabels(i, nil)
-			if j := idx[s.index].after(i); j >= 0 {
+			if j := idx[s.index].after(i); j >= 0 && s.partLabels() != nil {
+				// Repeated bubbles: the parts of every point, part by
+				// part, as the table's part cells hold them.
+				val = joinParts(s.partLabels(), p.partsAt(s, idx[s.index], i))
+				for ; j >= 0; j = idx[s.index].after(j) {
+					labels = s.pointLabels(j, labels)
+				}
+			} else if j >= 0 {
 				vals := []string{val}
 				for ; j >= 0; j = idx[s.index].after(j) {
 					vals = append(vals, p.pointValue(s, j))
@@ -285,7 +293,7 @@ func (p *plan) tipsXY() tipsXY {
 				head = s.labels[i] + " · " + head
 			}
 			t.pts = append(t.pts, [2]float64{r2(s.px[i]), r2(s.pyHi[i])})
-			t.rows = append(t.rows, tipRow{head, k.rowKey(p.xk), []tipEntry{{s.slot, tipName(s.label), p.yValue(s.y[i])}}})
+			t.rows = append(t.rows, tipRow{head, k.rowKey(p.xk), []tipEntry{{s.slot, tipName(s.label), p.pointValue(s, i)}}})
 		}
 	}
 	return t

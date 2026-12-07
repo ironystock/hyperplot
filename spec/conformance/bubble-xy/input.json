@@ -1,0 +1,17 @@
+{
+  "spec": 1,
+  "chart": {
+    "id": "bx",
+    "title": "Latency and load",
+    "width": 240,
+    "height": 120,
+    "x": { "domain": [0, 10] },
+    "y": { "domain": [0, 100] },
+    "bubble": { "max": 5000, "radius": 16, "label": "Requests" },
+    "marks": [
+      { "type": "dot", "name": "eu-west", "x": { "floats": [2, 5, 8] }, "y": [40, 60, 30], "size": [5000, 1250, null] },
+      { "type": "dot", "name": "us-east", "x": { "floats": [2.3, 7] }, "y": [42, 70], "size": [200, 0] }
+    ]
+  },
+  "table": true
+}

@@ -256,7 +256,8 @@ instead. Elsewhere (the legend, the y axis) `transform` is allowed.
 
 What the stylesheet and the slide (§6.8.3) rely on, and so what a server
 SHOULD use when it draws these things: `path.hp-line`, `path.hp-area`,
-`path.hp-bar`, `circle.hp-dot` inside series groups; a waterfall's steps as
+`path.hp-bar`, `circle.hp-dot` inside series groups, with `hp-bubble` on a
+dot drawn with a size (a bubble); a waterfall's steps as
 `path.hp-bar` with one of `hp-up`, `hp-down` or `hp-total`, and its
 connectors as `path.hp-link`; a box as `path.hp-box`, its median as
 `path.hp-median` and its outliers as `circle.hp-outlier`; a candle as
@@ -325,8 +326,8 @@ ROW = {"t":"Mar 3, 2026 2:10 PM", "k":"2026-03-03T14:10:00Z", "v":[[1,"p50","45 
 The mode follows from the chart's data marks: **`band`** if it has any
 mark drawn per category band (bars, boxes, waterfall steps, candles over
 categories); otherwise **`x`** if it has any line or area, any candle
-over a time or linear axis, or no data marks at all; otherwise (only dots)
-**`xy`**.
+over a time or linear axis, or no data marks at all; otherwise (only dots,
+with sizes or without) **`xy`**.
 
 | Field | Mode | Type | Meaning |
 |---|---|---|---|
@@ -367,8 +368,9 @@ Rules:
   every formatted value. A waterfall step reads `"Change +12; Total 140"`,
   a total step `"Total 140"`, and a skipped step `"–"`; a box
   `"Low 2; Q1 4; Median 5; Q3 7; High 9; Outliers 2 (21, 40); n 40"`; a
-  candle `"Open 10.2; High 12; Low 9.8; Close 11.5; Change +1.3"`.
-  Appendix B's `join_parts` writes the form.
+  candle `"Open 10.2; High 12; Low 9.8; Close 11.5; Change +1.3"`; a
+  bubble (a dot drawn with a size) its y, then its size,
+  `"41 ms; Requests 1.2K"`. Appendix B's `join_parts` writes the form.
 - The JSON MUST be written with `<`, `>` and `&` escaped as `\u003c`,
   `\u003e` and `\u0026`, and MUST escape the characters XML forbids
   (C0 controls other than tab, LF and CR, and U+FFFE, U+FFFF) as `\uXXXX`.
@@ -416,13 +418,19 @@ every channel. Appendix B has `xml_text` and `xml_attr` in Python.
 ### 3.7 Native fallback
 
 Each data element that reads one x (a bar, box, candle, waterfall step,
-dot or outlier) SHOULD have a `<title>` child,
+dot, bubble or outlier) SHOULD have a `<title>` child,
 `"{series} · {x label}: {value}"`, with the value's parts (§3.5), so
 browsers show a native tooltip with no script, in
 standalone files and through `<img>`. A browser may show a title's own
 tooltip beside the client's; that is expected. Lines and areas have no
 native tooltip, so for a line chart without the client the table (§3.8) is
 the only way to read values.
+
+A bubble's hover row is its centre in `pts`, like any dot's: mode `xy`
+hits the nearest centre within 12 CSS px, or 24 for touch (§6.5), and
+spec 1 has no field for a radius. Over the outer part of a bubble larger
+than that, the pointer therefore activates nothing, or a nearer centre;
+the bubble's native title still reads there (informative).
 
 ### 3.8 The table equivalent
 
@@ -433,16 +441,21 @@ table:
 
 - MUST be `<table class="hp-table">` with a `<caption>` (the chart title),
   a `<thead>` and a `<tbody>`; the `<thead>` holds a row of
-  `<th scope="col">`, or, when more than one series has parts (below),
-  two rows, the first holding `<th scope="colgroup">` cells and the cells
-  that span both rows;
+  `<th scope="col">`, or, when more than one series has its own part
+  columns (below), two rows, the first holding `<th scope="colgroup">`
+  cells and the cells that span both rows;
 - in a chart with modes `x` or `band`, MUST have one row per entry of the
   metadata's `rows`, in the same (axis) order, each headed by
   `<th scope="row">` with the x label, and SHOULD have one column per
   series in series order (or, for a series with parts, its part columns);
 - in a chart of only dots, MUST have one row per point, in the metadata's
   order (series by series, data order); its columns and where its
-  `<th scope="row">` sits are the server's choice;
+  `<th scope="row">` sits are the server's choice. When the points' values
+  have parts (bubbles: the y, then the size), it MAY give them part
+  columns (below) under a head of one row, one run of part columns that
+  every series shares; joining a row's part cells then MUST give that
+  point's value (a plain dot's size cell holds the missing form, so its
+  row joins to its y alone);
 - MUST NOT have rows for points outside the x domain (§3.5);
 - MUST write a missing value as
   `<td><span aria-hidden="true">–</span><span class="hp-sr"> no data</span></td>`,
@@ -452,13 +465,15 @@ table:
   headed `<th scope="col" data-hp-part="{label}">` (an empty label for
   the unlabelled part), whose text is the label, or a name for the value
   when the label is empty, and each of its cells holds that part's value
-  or the missing form. When more than one series has parts, the header is
-  two rows: the row heading and the series without parts span both
+  or the missing form. When more than one series has its own part
+  columns, the header is two rows: the row heading and the series without parts span both
   (`rowspan="2"`), each series with parts heads its part columns with
   `<th scope="colgroup" colspan="n">` holding the series name. Joining a
   series' part cells by the rule of §3.5 (labels from `data-hp-part`,
   missing parts left out, all missing giving `"–"`) MUST give its value;
-  a waterfall's series, for example, gets a Change and a Total column;
+  a waterfall's series, for example, gets a Change and a Total column,
+  and a bubble chart's point table a column for the y and one for the
+  size;
 - at Level 2, MUST carry the ids of §4.1.
 
 ## 4. Live updates (Level 2)
@@ -1629,6 +1644,7 @@ pages may style them.
 | `hp-marks` † | `g` | the clipped data group |
 | `hp-series` † | `g` | one series |
 | `hp-line`, `hp-area`, `hp-bar`, `hp-dot` | `path`, `path`, `path`, `circle` | data marks |
+| `hp-bubble` | `circle` (with `hp-dot`) | a dot drawn with a size, a bubble: its area shows the size; hovered by its centre like any dot (§3.7) |
 | `hp-up`, `hp-down`, `hp-total` | bar-like `path` (with `hp-bar` or `hp-candle`), and the legend keys (`rect.hp-key`) that show them | direction without hue: an increase drawn hollow, a decrease filled, a total in neutral ink (waterfall steps; candles use `hp-up` and `hp-down`) |
 | `hp-link` | `path` | a connector between marks (a waterfall's step links) |
 | `hp-box`, `hp-median`, `hp-outlier` | `path`, `path`, `circle` | a box plot: the box with its whiskers and caps, the median line, an outlier |

@@ -18,8 +18,9 @@ const missing = "–"
 // From 100,000 up every value is compact at four significant digits, so
 // that values of different sizes read alike side by side in a tooltip
 // ("1.102M", "575.4K") instead of mixing "1.1M" with "575,359". Values
-// from 1e15 up and under 1e-4 use scientific notation like the tick
-// labels ("3.142×10¹⁸", "1.23×10⁻⁵"), so they stay short.
+// from 1e15 up (or that round to it) and under 1e-4 use scientific
+// notation like the tick labels ("3.142×10¹⁸", "1.23×10⁻⁵"), so they stay
+// short.
 func formatValue(v float64) string {
 	a := math.Abs(v)
 	switch {
@@ -36,6 +37,11 @@ func formatValue(v float64) string {
 		// "1M" rather than "1,000K".
 		p := math.Pow10(int(math.Floor(math.Log10(a))) - 3)
 		r := math.Round(a/p) * p
+		if r >= 1e15 {
+			// 999,950,000,000,000 and up round to 1e15: scientific
+			// notation, as from 1e15 ("1×10¹⁵", not "1,000T").
+			return trimMantissa(scale.FormatExponent(math.Copysign(r, v), 3))
+		}
 		decimals := 3 - int(math.Floor(math.Log10(r)))%3
 		s := scale.FormatCompact(math.Copysign(r, v), decimals)
 		i := strings.LastIndexAny(s, "0123456789")

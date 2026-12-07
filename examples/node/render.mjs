@@ -6,9 +6,11 @@
 //   { id, title, width, height, animate, stack,
 //     x: { timeDomain: [t0, t1], domain: [x0, x1], label },  // optional: the exact x window
 //     y: { unit: ' ms', domain: [lo, hi], zero: true, label },
+//     bubble: { max: 5000, radius: 16, label: 'Requests', unit: '' },  // optional: the bubbles' scale
 //     marks: [{ type: 'line', name: 'p50', x: { times: [...] }, y: [42, null, ...] },
 //             { type: 'bar', name: '2026', x: { categories: ['Q1', ...] }, y: [...], slot: 2 },
 //             { type: 'dot', name: 'GET', x: { floats: [1, 2] }, y: [10, 30], labels: ['a', ''] },
+//             { type: 'dot', name: 'eu', x: { floats: [1, 2] }, y: [40, 60], size: [5000, null] },
 //             { type: 'area', name: 'cpu', x: { times: [...] }, y: [...], base: [...] },
 //             { type: 'rule', y: 50, label: 'target' },
 //             { type: 'waterfall', name: 'Cash', x: { categories: ['Opening', 'Sales', ...] },
@@ -61,6 +63,20 @@
 // x.domain is used as given. In a legend a candle shows its encoding, a
 // hollow "Up" key and a filled "Down" key, in place of its name. It hovers
 // in mode x on times or floats and band on categories.
+// A dot with size is a bubble series: each point a circle.hp-dot.hp-bubble
+// whose area follows its size (r = radius·sqrt(size/max)), on one scale
+// shared by every bubble of the chart, bubble: max (0 or absent: the
+// largest drawn size), radius (px at max, 20 by default, 1 to 1000), label
+// (the size's name, "Size" by default), unit and format (a function; the
+// compact format "1.25K" by default). A radius is at most a quarter of the
+// plot's shorter side. A point whose size is missing or negative is not
+// drawn and has no row. Its value has parts, the y then the size ("41 ms;
+// Requests 1.2K"), and the point table gives them two part columns. Bubbles
+// pad the automatic x (time or linear) and y domains so the largest fits:
+// each end moves out by span·R/(P − 2R), R the largest radius and P the
+// plot's length in a first layout with unpadded domains, before a linear
+// domain is rounded to whole steps (on time x, floored to whole ms); a
+// fixed domain is kept and the clip cuts.
 //
 // Three marks annotate the plot without being data (no slot, legend, tips
 // or table), as Go's RuleX, SpanX and SpanY do:
@@ -90,7 +106,9 @@
 // beyond 1e300 are missing.
 // Structure does (mixed x kinds, lengths that disagree, a category twice
 // in one bar or waterfall series, a waterfall beside another data mark,
-// more than 8 series, a class name that is not a letter followed by
+// more than 8 series, a dot's size whose length is not its x's, a
+// bubble.max that is not 0 or positive and finite, a bubble.radius that is
+// not 0 or from 1 to 1000, a class name that is not a letter followed by
 // letters, digits, '-' and '_', is longer than 64 bytes, or is hp or
 // hp-* in any case, a box without exactly one of samples and stats or
 // with one entry too many or too few, a candle's x value twice, a second
@@ -108,12 +126,13 @@
 //      kind (3b, drawers): line, area, bar, dot, waterfall, box, candle,
 //      rule, and the annotation layer (3c, annotations);
 //   4. the mode chooser (chooseMode, spec §3.5) and one tips writer per
-//      mode (tipsWriters): x, band, xy; a waterfall step's, a box's and a
-//      candle's value has parts (pointValue, joined by joinParts in
-//      wire.mjs);
+//      mode (tipsWriters): x, band, xy; a waterfall step's, a box's, a
+//      candle's and a bubble's value has parts (pointValue, joined by
+//      joinParts in wire.mjs);
 //   5. table writers (tableWriters): flat (modes x and band, with a
 //      column per part for a series with parts, under a colgroup per
-//      series when several have parts) and point (charts of only dots),
+//      series when several have parts) and point (charts of only dots,
+//      with a y and a size part column when one is a bubble series),
 //      spec §3.8;
 //   6. the key-set helper of spec §4.1 (keys, in wire.mjs), which every id
 //      and row id goes through;
@@ -122,14 +141,16 @@
 //      extents (candleEdges).
 //
 // render() runs markList, stack, chooseMode, the y mapper, the x mapper
-// (whose plot width depends on the y tick labels), the drawers, the tips
-// writer and the table writer, in that order.
+// (whose plot width depends on the y tick labels), the bubbles' radii
+// (bubbleRadii; with bubbles, the two mappers again on padded domains,
+// then the radii again), the drawers, the tips writer and the table
+// writer, in that order.
 //
 // Everything the extension reads is here: the root attributes and geometry
 // (spec §3.2, §4.2), stable ids (§4.1), the hover JSON (§3.5) and the table
 // equivalent (§3.8). The visual layout is this file's own choice; the spec
 // only fixes what the client reads.
-import { joinParts, keys, number, timeValue, tipsJson, xmlAttr, xmlText } from './wire.mjs'
+import { joinParts, keys, number, timeValue, tipsJson, wireText, xmlAttr, xmlChars, xmlText } from './wire.mjs'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const DASH = '–' // U+2013: a missing value (spec §3.5)
@@ -149,6 +170,8 @@ const CANDLE_SHARE = 0.6 // a candle body's share of the smallest gap between ca
 const MIN_CANDLE_BODY = 5 // narrower bodies have no readable hollow, so every candle becomes an OHLC bar
 const OHLC_TICK = 3 // an OHLC bar's open and close ticks
 const OHLC_STROKE = 1.5
+const BUBBLE_RADIUS = 20 // px of a bubble of size bubble.max, by default
+const BUBBLE_OPACITY = '0.55'
 
 const pad = (n) => String(n).padStart(2, '0')
 
@@ -175,6 +198,10 @@ const textWidth = (s) => [...s].length * 6.6
 // finite reports whether v can be drawn: a number within ±1e300, as in the
 // Go renderer, so that spans and stacked totals stay finite.
 const finite = (v) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 1e300
+// validSize reports whether a bubble's size can be drawn: a number from 0
+// to 1e300. Any other size (null, NaN, the infinities, a negative one)
+// makes its point missing.
+const validSize = (v) => finite(v) && v >= 0
 
 // nice returns a 1, 2 or 5 step that cuts span into about count intervals.
 function nice(span, count) {
@@ -207,8 +234,11 @@ export function render(chart) {
   const unit = chart.y?.unit ?? ''
   const fmt = chart.y?.format ?? ((v) => number(Math.round(v * 10) / 10) + unit)
 
+  const bubble = bubbleScale(chart)
   const { series, rules, annots, hasAnnots, xKind } = markList(chart)
   stack(series, Boolean(chart.stack))
+  bubble.top = bubbleTop(series, bubble)
+  for (const s of series) if (s.size) s.parts = ['', bubble.label]
   const mode = chooseMode(series)
 
   // Layout: a legend row when there are several series, one row of x
@@ -216,15 +246,23 @@ export function render(chart) {
   const legend = series.length > 1
   const T = legend ? 26 : 8
   const B = height - 22
-  const y = yMappers.linear(series, rules, chart.y ?? {}, T, B, annotExtent(annots, 'y'))
-  // At most 40% of the width, so the plot stays a real rectangle (spec
-  // §4.2: left < right) even at the smallest hp-w, 50 px (spec §4.6).
-  const L = round2(Math.min(Math.max(24, Math.max(...y.ticks.map((v) => textWidth(number(v)))) + 14), width * 0.4))
   const R = width - 12
-  const x = xMappers[xKind](series, chart, L, R, annotExtent(annots, 'x'))
+  const layout = (fit) => {
+    const y = yMappers.linear(series, rules, chart.y ?? {}, T, B, annotExtent(annots, 'y'), fit?.y)
+    // At most 40% of the width, so the plot stays a real rectangle (spec
+    // §4.2: left < right) even at the smallest hp-w, 50 px (spec §4.6).
+    const L = round2(Math.min(Math.max(24, Math.max(...y.ticks.map((v) => textWidth(number(v)))) + 14), width * 0.4))
+    return { y, L, x: xMappers[xKind](series, chart, L, R, annotExtent(annots, 'x'), fit?.x) }
+  }
+  let { y, L, x } = layout(null)
+  // Bubbles pad the automatic domains so the largest fits (bubblePad): a
+  // second layout with the padded domains, then the radii on its plot.
+  const first = bubbleRadii(series, bubble, L, R, T, B)
+  if (first.rMax > 0) ({ y, L, x } = layout({ x: { r: first.rMax, len: R - L }, y: { r: first.rMax, len: B - T } }))
+  bubbleRadii(series, bubble, L, R, T, B)
   for (const s of series) project(s, x, y)
 
-  const ctx = { id, chart, series, rules, annots, mode, x, y, T, B, L, R, fmt, stacked: Boolean(chart.stack) }
+  const ctx = { id, chart, series, rules, annots, mode, x, y, T, B, L, R, fmt, bubble, stacked: Boolean(chart.stack) }
   ctx.bars = series.filter((s) => s.type === 'bar')
   ctx.boxes = series.filter((s) => s.type === 'box')
   ctx.columns = mode === 'band' ? x.cats : mode === 'x' ? xColumns(ctx) : []
@@ -330,6 +368,13 @@ function markList(chart) {
     const xs = kind === 'band' ? raw.map((c) => (c == null ? '' : String(c))) : raw.map((v) => (finite(v) ? v : null))
     if (banded && new Set(xs).size !== xs.length) throw new RangeError(`render: mark ${mi} (${m.type}) lists a category twice`)
     const s = { type: m.type, mark: mi, index: series.length, name: m.name || `Series ${series.length + 1}`, keyInput: m.name || `#${series.length}`, pin: m.slot, css: authorClass(m, mi), xs, ys, base: m.base, labels: m.labels, totals }
+    // A dot with size (even an empty one) is a bubble series.
+    if (m.type === 'dot' && m.size != null) {
+      if (!Array.isArray(m.size) || m.size.length !== raw.length) {
+        throw new RangeError(`render: mark ${mi} (dot): size has ${Array.isArray(m.size) ? m.size.length : 0} values but x has ${raw.length}`)
+      }
+      s.size = m.size
+    }
     if (m.type === 'box') Object.assign(s, { samples: m.samples ?? undefined, stats: m.stats ?? undefined, minMax: Boolean(m.minMax) })
     if (m.type === 'candle') {
       Object.assign(s, { xKind: kind, open: m.open ?? [], high: m.high ?? [], low: m.low ?? [] })
@@ -567,6 +612,8 @@ function assignSlots(series) {
  * at the same x, in mark order, ignoring base; within one series a
  * repeated x does not stack on itself (the last value wins). Lines and
  * dots never stack. Values shown (tips, table, titles) stay the raw ones.
+ * A bubble (a dot of a series with size) whose size is missing (validSize)
+ * is missing, as a missing y is.
  * A waterfall's edges are its running total (waterfallEdges), stacked or
  * not, a box's its whiskers and outliers (boxEdges) and a candle's its low
  * and high (candleEdges), never stacked.
@@ -597,6 +644,7 @@ export function stack(series, stacked) {
       if (xv === null || !finite(v)) continue
       let lo = NaN
       let hi = NaN
+      if (s.type === 'dot' && s.size && !validSize(s.size[i])) continue // a bubble with no size is missing
       if (s.type === 'line' || s.type === 'dot') {
         hi = v
       } else if (s.type === 'area' && stacked) {
@@ -799,14 +847,22 @@ const MAX_DOMAIN_MS = 253_402_300_800_000 // 9999-12-31T23:59:59.999999999Z as a
 
 const xMappers = {
   // extra holds the annotations' x values (annotExtent), which join an
-  // automatic domain as the data's do.
-  time(series, chart, L, R, extra = []) {
+  // automatic domain as the data's do. fit ({ r, len }, or none) is the
+  // largest bubble radius and the plot width of the first layout: each end
+  // of an automatic time or linear domain moves out by bubblePad of its
+  // span, after a one-point widening and before a linear domain is rounded
+  // to whole steps; a fixed domain is kept.
+  time(series, chart, L, R, extra = [], fit = null) {
     let [d0, d1] = chart.x?.timeDomain ?? extent([...series.flatMap((s) => s.xs), ...extra])
     // An automatic domain with a candle is the extent of every x value,
     // widened by candlePad on each side (exactly: never rounded).
     const tPad = chart.x?.timeDomain || d0 === null ? 0 : candlePad(series)
     if (tPad > 0) [d0, d1] = [Math.max(d0 - tPad, MIN_DOMAIN_MS), Math.min(d1 + tPad, MAX_DOMAIN_MS)]
     if (d0 !== null && d0 === d1) [d0, d1] = [d0 - 30_000, d1 + 30_000]
+    if (fit && d0 !== null && !chart.x?.timeDomain) {
+      const p = Math.floor(bubblePad(d1 - d0, fit.r, fit.len)) // whole ms, as candlePad's domain is
+      ;[d0, d1] = [Math.max(d0 - p, MIN_DOMAIN_MS), Math.min(d1 + p, MAX_DOMAIN_MS)]
+    }
     const map = (t) => L + ((t - d0) / (d1 - d0)) * (R - L)
     const ticks = timeTicks(d0, d1, R - L)
     return {
@@ -824,7 +880,7 @@ const xMappers = {
     }
   },
 
-  linear(series, chart, L, R, extra = []) {
+  linear(series, chart, L, R, extra = [], fit = null) {
     const count = Math.max(2, Math.floor((R - L) / 70))
     const fixed = chart.x?.domain
     let d0 = null
@@ -836,7 +892,9 @@ const xMappers = {
     } else {
       const [lo, hi] = extent([...series.flatMap((s) => s.xs), ...extra])
       if (lo !== null) {
-        const [a, b] = widen(lo, hi)
+        let [a, b] = widen(lo, hi)
+        const by = fit ? bubblePad(b - a, fit.r, fit.len) : 0
+        if (by > 0) [a, b] = [a - by, b + by]
         step = nice(b - a, count)
         d0 = Math.min(clean(Math.floor(a / step) * step), a)
         d1 = Math.max(clean(Math.ceil(b / step) * step), b)
@@ -935,7 +993,11 @@ const yMappers = {
   // waterfalls and y.zero. A waterfall's edges are its running totals, so
   // every one is in the domain.
   // extra holds the ends of the y spans (annotExtent), which join as rules do.
-  linear(series, rules, axis, T, B, extra = []) {
+  // fit ({ r, len }, or none) is the largest bubble radius and the plot
+  // height of the first layout: each end of an automatic domain moves out
+  // by bubblePad of its span, after a degenerate domain is widened and
+  // before it is rounded to whole steps.
+  linear(series, rules, axis, T, B, extra = [], fit = null) {
     let lo = Infinity
     let hi = -Infinity
     const take = (v) => {
@@ -952,6 +1014,8 @@ const yMappers = {
     if (lo > hi) [lo, hi] = [0, 1]
     if (axis.zero || series.some((s) => s.type === 'bar' || s.type === 'area' || s.type === 'waterfall')) [lo, hi] = [Math.min(lo, 0), Math.max(hi, 0)]
     if (lo === hi) [lo, hi] = [lo - 1, hi + 1] // a degenerate domain is widened (spec §4.2)
+    const by = fit && !axis.domain ? bubblePad(hi - lo, fit.r, fit.len) : 0
+    if (by > 0) [lo, hi] = [lo - by, hi + by]
     const count = Math.max(2, Math.floor((B - T) / 32))
     let y0, y1, step
     if (axis.domain) {
@@ -985,6 +1049,171 @@ function project(s, x, y) {
 }
 
 const plotted = (s, i) => finite(s.px[i]) && finite(s.pyHi[i])
+
+// ---- Bubbles: the size channel on dots --------------------------------------------
+//
+// A dot with size is a bubble series: one size per point, drawn as the
+// circle's area on one scale shared by every bubble in the chart
+// (chart.bubble), so bubbles of different series compare. A point whose
+// size is missing (validSize) is not drawn and has no row.
+
+/**
+ * bubbleScale checks chart.bubble, as Go checks Chart.Bubble, and returns
+ * it with its defaults: { label (without the characters XML cannot carry;
+ * 'Size' when empty), named (label is not 'Size'), unit (''), format
+ * (a function, or undefined for the compact format), max (0: the largest
+ * drawn size), radius (px of a bubble of size max, 20 when 0) }. max must
+ * be 0 or positive and finite, radius 0 or from 1 to 1000. A chart.bubble
+ * with no bubble series is ignored, not an error.
+ */
+export function bubbleScale(chart) {
+  const b = chart.bubble ?? {}
+  const max = b.max ?? 0
+  if (max !== 0 && !(typeof max === 'number' && Number.isFinite(max) && max > 0)) {
+    throw new RangeError(`render: bubble.max ${max} is not a positive finite number`)
+  }
+  const radius = b.radius ?? 0
+  if (radius !== 0 && !(typeof radius === 'number' && radius >= 1 && radius <= 1000)) {
+    throw new RangeError(`render: bubble.radius ${radius} is out of range (1 to 1000)`)
+  }
+  // As Go's sizeLabel: lone surrogates replaced and what XML cannot carry
+  // dropped (as the markup drops it), so the table's data-hp-part reads
+  // the label the payload holds; 'Size' when nothing is left.
+  const label = xmlChars(wireText(b.label ?? '')) || 'Size'
+  return { label, named: label !== 'Size', unit: b.unit ?? '', format: b.format, max, radius: radius || BUBBLE_RADIUS }
+}
+
+// drawnBubble reports whether point i of the bubble series s is drawn:
+// its x is present and stack() gave it a value (its y and size are valid).
+const drawnBubble = (s, i) => s.xs[i] !== null && finite(s.hi[i])
+
+// bubbleTop returns the size drawn at the scale's radius: bubble.max, or
+// when 0 the largest drawn size of every bubble series (0 when every size
+// is 0, or none is drawn).
+function bubbleTop(series, b) {
+  if (b.max > 0) return b.max
+  let top = 0
+  for (const s of series) {
+    if (s.size) s.size.forEach((v, i) => { if (drawnBubble(s, i) && v > top) top = v })
+  }
+  return top
+}
+
+/**
+ * bubbleRadii sets each bubble series' radii (s.r, NaN where a point is not
+ * drawn) for the plot L, R, T, B: radius·sqrt(size/top), the area growing
+ * with the size, 0 for every bubble when top is 0, and at most a quarter
+ * of the plot's shorter side (s.clamped[i] true where it holds one). It
+ * returns the largest radius drawn (rMax) and how many bubbles the quarter
+ * clamped.
+ */
+export function bubbleRadii(series, b, L, R, T, B) {
+  const limit = Math.max(0, Math.min(R - L, B - T) / 4)
+  let rMax = 0
+  let clamped = 0
+  for (const s of series) {
+    if (!s.size) continue
+    s.clamped = s.size.map(() => false)
+    s.r = s.size.map((v, i) => {
+      if (!drawnBubble(s, i)) return NaN
+      const r = b.top > 0 ? b.radius * Math.sqrt(v / b.top) : 0
+      if (r > limit) [clamped, s.clamped[i]] = [clamped + 1, true]
+      const c = Math.min(r, limit)
+      if (c > rMax) rMax = c
+      return c
+    })
+  }
+  return { rMax, clamped }
+}
+
+/**
+ * bubblePad returns how far each end of an automatic domain of width span
+ * moves out, in data units, so a bubble of radius r px at its end fits in
+ * a plot length px long: span·r / (length − 2r), evaluated left to right
+ * as in Go and Python; 0 when that is not a finite positive number. r and
+ * length are the first layout's, with unpadded domains; the padded layout
+ * is not iterated, so a bubble may sit a pixel past the plot's edge,
+ * inside the clip's 6 px. r is at most a quarter of the shorter side, so
+ * length − 2r ≥ length/2.
+ */
+export function bubblePad(span, r, length) {
+  const pad = (span * r) / (length - 2 * r)
+  return Number.isFinite(pad) && pad > 0 ? pad : 0
+}
+
+const COMPACT = [[1e12, 'T'], [1e9, 'B'], [1e6, 'M'], [1e3, 'K']]
+
+// pow10 is 10**n as Go's math.Pow10 computes it (a product or quotient of
+// two correctly rounded powers), so mantissas divide out as in Go.
+const pow10 = (n) => (n >= 0
+  ? Number(`1e${Math.floor(n / 32) * 32}`) * Number(`1e${n % 32}`)
+  : Number(`1e-${Math.floor(-n / 32) * 32}`) / Number(`1e${-n % 32}`))
+
+const SUPERSCRIPTS = { '-': '⁻', 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹' }
+const superscript = (e) => [...String(e)].map((c) => SUPERSCRIPTS[c]).join('')
+const trim = (s) => (s.includes('.') ? s.replace(/0+$/, '').replace(/\.$/, '') : s)
+
+// fixedEven is m.toFixed(d) for 0 < m < 1e21, but rounding an exact tie
+// (1.0625 to "1.062") half to even, as Go's strconv does; toFixed rounds
+// it up. toFixed(60) writes m's binary value exactly here (m < 16).
+function fixedEven(m, d) {
+  const exact = m.toFixed(60)
+  const at = exact.indexOf('.') + d + 1
+  if (/^50*$/.test(exact.slice(at))) {
+    const down = exact.slice(0, d ? at : at - 1)
+    if (Number(down.at(-1)) % 2 === 0) return down
+  }
+  return m.toFixed(d)
+}
+
+// exponent writes a > 0 in Go's scientific notation, trailing zeros
+// dropped: a mantissa of d decimals and a superscript power of ten
+// ("1.5×10⁻⁹", "1.234×10¹⁵"). The mantissa is a divided by the power, as
+// Go divides it. A subnormal a (under 2.2e-308) takes its mantissa from
+// toExponential, where Go misreads its power of ten.
+function exponent(a, d) {
+  if (a < 2.2250738585072014e-308) {
+    const [m, e] = a.toExponential(d).split('e')
+    return `${trim(m)}×10${superscript(Number(e))}`
+  }
+  let e = Math.floor(Math.log10(a))
+  if (fixedEven(a / pow10(e), d).startsWith('10')) e++ // 9.9996 rounds to "10.000"
+  return `${trim(fixedEven(a / pow10(e), d))}×10${superscript(e)}`
+}
+
+/**
+ * compact formats a size without a unit as Go's formatSize does: under
+ * 1,000 (after rounding to four significant digits) the value form ("12",
+ * "0.25", "200", "999.9"; under 1e-4 scientific with three significant
+ * digits, "1.5×10⁻⁹"), from 1,000 four significant digits with a K, M, B
+ * or T suffix chosen after the rounding ("1.25K", "5K", "12.35K", "4.8M";
+ * 999.96 is "1K"), and from 1e15 scientific with four ("1.234×10¹⁵";
+ * 9.9996e14 is "1×10¹⁵"). Sizes are never negative.
+ */
+export function compact(v) {
+  const a = Math.abs(v)
+  if (a === 0) return '0'
+  if (a >= 1e15) return exponent(a, 3)
+  if (a < 1e-4) return exponent(a, 2) // Go's value form, as it rounds below 1,000
+  const p = pow10(Math.floor(Math.log10(a)) - 3)
+  const r = Math.round(a / p) * p // 999,960 is "1M", not "1000K"
+  if (r >= 1e15) return exponent(r, 3)
+  if (r < 1000) {
+    const d = Math.max(0, Math.min(3 - Math.floor(Math.log10(a)), 8))
+    const t = Math.round(a * 10 ** d) / 10 ** d
+    return t < 1000 ? number(t) : '1,000' // 999.9499999999999 rounds up here only, as in Go
+  }
+  const [div, suffix] = COMPACT.find(([d]) => r >= d) ?? [1, '']
+  return number(clean(r / div)) + suffix
+}
+
+// sizeValue formats a bubble's size as its part reads it: bubble.format,
+// or the compact format, then bubble.unit, as a y value takes its unit.
+function sizeValue(ctx, v) {
+  const b = ctx.bubble
+  const t = b.format ? b.format(v) : compact(v)
+  return t === DASH ? DASH : t + b.unit
+}
 
 // ---- Stage 3b: drawers ----------------------------------------------------------
 
@@ -1038,9 +1267,11 @@ const PART_LABELS = {
 }
 
 // partLabels returns the labels of s's parts, or undefined when its values
-// are plain numbers.
+// are plain numbers. A bubble series' are the y value, unlabelled, and
+// the size under bubble.label (s.parts, set by render).
 function partLabels(s) {
-  if (s.type !== 'box') return PART_LABELS[s.type] // undefined for a line, area, bar or dot
+  if (s.type === 'dot') return s.parts // undefined for a dot without size
+  if (s.type !== 'box') return PART_LABELS[s.type] // undefined for a line, area or bar
   return PART_LABELS[s.stats ? 'boxStats' : s.minMax ? 'boxMinMax' : 'boxTukey']
 }
 
@@ -1076,11 +1307,33 @@ function signed(ctx, v) {
 // with no value; i undefined is a point with no data, and every part is
 // missing. A total step has no change, and a skipped step neither.
 function parts(ctx, s, i) {
+  if (s.type === 'dot') return bubbleParts(ctx, s, i)
   if (s.type === 'box') return boxParts(ctx, s, i)
   if (s.type === 'candle') return candleParts(ctx, s, i)
   if (i === undefined || !finite(s.total?.[i])) return [null, null]
   const out = [s.totals?.[i] ? null : signed(ctx, s.ys[i]), waterfallValue(ctx, s.total[i])]
   return out.map((t) => (t === DASH ? null : t)) // a formatter's dash is no value
+}
+
+// bubbleParts returns bubble i of s as its parts (partLabels): its y value
+// as a dot's reads, then its size (sizeValue). A bubble not drawn has
+// every part missing.
+function bubbleParts(ctx, s, i) {
+  if (i === undefined || !plotted(s, i)) return [null, null]
+  return [ctx.fmt(s.ys[i]), sizeValue(ctx, s.size[i])].map((t) => (t === DASH ? null : t)) // a formatter's dash is no value
+}
+
+// partsAt returns the parts of s at one x value, from the indexes of its
+// points there (at, undefined when it has none): one point's parts, or
+// with several each part's values joined by ", " (a bubble series may
+// repeat an x). The table's part cells and the entry's value both come
+// from here, so the cells join back to the value.
+function partsAt(ctx, s, at) {
+  const each = (at ?? [undefined]).map((i) => parts(ctx, s, i))
+  return each[0].map((_, j) => {
+    const vs = each.map((p) => p[j]).filter((v) => v !== null)
+    return vs.length ? vs.join(', ') : null
+  })
 }
 
 // candleParts returns candle i of s as its parts (partLabels): open, high,
@@ -1128,10 +1381,10 @@ function pointValue(ctx, s, i) {
 }
 
 // pointTitle is a dot's native tooltip, "{series} · {x}: {value}" (spec
-// §3.7), with its label before the x value.
+// §3.7), with its label before the x value; a bubble's value has parts.
 function pointTitle(ctx, s, i) {
   const label = s.labels?.[i]
-  return `${s.name} · ${label ? `${label} · ` : ''}${ctx.x.text(s.xs[i])}: ${ctx.fmt(s.ys[i])}`
+  return `${s.name} · ${label ? `${label} · ` : ''}${ctx.x.text(s.xs[i])}: ${pointValue(ctx, s, i)}`
 }
 
 /**
@@ -1328,11 +1581,19 @@ const drawers = {
     }).join('')
   },
 
+  // dot draws a circle per plotted point, in data order, with a native
+  // title. A bubble (a series with size) is circle.hp-dot.hp-bubble, its
+  // radius from bubbleRadii, translucent so overlaps show, and outlined
+  // thinner than a dot.
   dot(ctx, s) {
-    return s.xs.map((xv, i) => (plotted(s, i)
-      ? `<circle class="hp-dot" cx="${num(s.px[i])}" cy="${num(s.pyHi[i])}" r="${DOT_R}" fill="currentColor" stroke="#fff" stroke-width="2">` +
-        `<title>${xmlText(pointTitle(ctx, s, i))}</title></circle>`
-      : '')).join('')
+    return s.xs.map((xv, i) => {
+      if (!plotted(s, i)) return ''
+      const at = `cx="${num(s.px[i])}" cy="${num(s.pyHi[i])}"`
+      const circle = s.size
+        ? `<circle class="hp-dot hp-bubble" ${at} r="${num(s.r[i])}" fill="currentColor" fill-opacity="${BUBBLE_OPACITY}" stroke="#fff" stroke-width="1">`
+        : `<circle class="hp-dot" ${at} r="${DOT_R}" fill="currentColor" stroke="#fff" stroke-width="2">`
+      return `${circle}<title>${xmlText(pointTitle(ctx, s, i))}</title></circle>`
+    }).join('')
   },
 
   // rule is a horizontal reference line across the plot, labelled at its
@@ -1499,15 +1760,17 @@ function labelsSvg(ctx) {
 
 // placeDotLabels puts each dot label beside its point: right, else left,
 // above or below, skipping one that would leave the plot or cover a dot
-// or a label already placed.
+// or a label already placed. A bubble's own radius takes the dot's in
+// both the obstacle and the label's offsets.
 function placeDotLabels(ctx) {
   const { L, R, T, B } = ctx
   const dots = ctx.series.filter((s) => s.type === 'dot')
   if (!dots.some((s) => s.labels)) return []
-  const r = DOT_R + 0.5
+  const radius = (s, i) => (s.size ? s.r[i] : DOT_R)
   const boxes = []
   for (const s of dots) {
     s.px.forEach((px, i) => {
+      const r = radius(s, i) + 0.5
       if (plotted(s, i)) boxes.push([px - r, s.pyHi[i] - r, px + r, s.pyHi[i] + r])
     })
   }
@@ -1519,12 +1782,13 @@ function placeDotLabels(ctx) {
       if (!text || !plotted(s, i) || !ctx.x.inDomain(s.xs[i])) continue
       const [px, py] = [s.px[i], s.pyHi[i]]
       const w = textWidth(text)
-      const gap = DOT_R + 4
+      const gap = radius(s, i) + 4
+      const vgap = radius(s, i) + 10
       const tries = [
         [px + gap, py, 'start', px + gap, px + gap + w],
         [px - gap, py, 'end', px - gap - w, px - gap],
-        [px, py - 14, 'middle', px - w / 2, px + w / 2],
-        [px, py + 14, 'middle', px - w / 2, px + w / 2],
+        [px, py - vgap, 'middle', px - w / 2, px + w / 2],
+        [px, py + vgap, 'middle', px - w / 2, px + w / 2],
       ]
       for (const [lx, ly, anchor, x0, x1] of tries) {
         const b = [x0, ly - 6, x1, ly + 6]
@@ -1596,13 +1860,16 @@ function xColumns(ctx) {
 // entries is one [slot, name, value] per series at x value xv, "–" where
 // a series has none. Several points of a series at one x list every
 // value, joined by ", "; a dot's labels there follow the series name. A
-// value with parts (a waterfall step) is its parts joined (pointValue).
+// value with parts (a waterfall step, a bubble) is its parts joined, each
+// part listing every point's (partsAt), so the table's cells join back.
 function entries(ctx, xv) {
   return ctx.series.map((s) => {
     const at = s.at.get(xv)
     if (!at) return [s.slot, s.name, DASH]
     const labels = at.map((i) => s.labels?.[i]).filter(Boolean)
-    return [s.slot, labels.length ? `${s.name} · ${labels.join(', ')}` : s.name, at.map((i) => pointValue(ctx, s, i)).join(', ')]
+    const pl = partLabels(s)
+    const value = pl ? joinParts(partsAt(ctx, s, at).map((v, j) => [pl[j], v])) : at.map((i) => pointValue(ctx, s, i)).join(', ')
+    return [s.slot, labels.length ? `${s.name} · ${labels.join(', ')}` : s.name, value]
   })
 }
 
@@ -1634,7 +1901,7 @@ const tipsWriters = {
         const label = s.labels?.[i]
         const xText = ctx.x.text(s.xs[i])
         pts.push([round2(s.px[i]), round2(s.pyHi[i])])
-        rows.push({ t: label ? `${label} · ${xText}` : xText, k: ctx.x.key(s.xs[i]), v: [[s.slot, s.name, ctx.fmt(s.ys[i])]] })
+        rows.push({ t: label ? `${label} · ${xText}` : xText, k: ctx.x.key(s.xs[i]), v: [[s.slot, s.name, pointValue(ctx, s, i)]] })
       }
     }
     return { mode: 'xy', pts, rows }
@@ -1665,8 +1932,38 @@ function describeData(ctx, rows, unit) {
   if (candle) return `Candlestick chart of ${list}. ${x.describe(rows)} Y axis ${number(y.y0)} to ${number(y.y1)}${unit}.${describeCandles(ctx, candle)}`
   const types = new Set(series.map((s) => s.type))
   const kind = types.size > 1 ? 'Chart' : { line: 'Line chart', area: 'Area chart', bar: 'Bar chart', dot: 'Scatter plot' }[series[0].type]
+  // A chart of only bubbles is a bubble chart; one where bubbles join other
+  // marks keeps its opening, and both say what the sizes are.
+  const opening = !series.every((s) => s.size) ? `${kind} of ${list}.`
+    : series.length === 1 ? `Bubble chart of ${list}.` : `Bubble chart with ${series.length} series: ${list}.`
   const axis = mode === 'xy' ? `${x.describe([])} ${rows.length} points.` : x.describe(rows)
-  return `${kind} of ${list}. ${axis} Y axis ${number(y.y0)} to ${number(y.y1)}${unit}.`
+  return `${opening} ${axis} Y axis ${number(y.y0)} to ${number(y.y1)}${unit}.${describeBubbles(ctx)}`
+}
+
+// describeBubbles says, as Go's describeBubbles does, what the sizes of
+// the bubbles with rows (drawn, in the x domain) are: "Size", the size's
+// label when one is set, their range and that they are shown as area
+// (" Size, Requests, 12 to 4.8K (shown as area)."); then whether every
+// size is zero (nothing shows) and how many of them were clamped to a
+// quarter of the plot. Nothing without such a bubble.
+function describeBubbles(ctx) {
+  const b = ctx.bubble
+  let [lo, hi, clamped] = [Infinity, -Infinity, 0]
+  for (const s of ctx.series) {
+    if (!s.size) continue
+    s.size.forEach((v, i) => {
+      if (!plotted(s, i) || !ctx.x.inDomain(s.xs[i])) return
+      ;[lo, hi] = [Math.min(lo, v), Math.max(hi, v)]
+      if (s.clamped[i]) clamped++
+    })
+  }
+  if (lo > hi) return ''
+  const f = (v) => (b.format ? b.format(v) : compact(v))
+  let out = ` Size, ${b.named ? `${b.label}, ` : ''}${lo === hi ? f(lo) : `${f(lo)} to ${f(hi)}`}${b.unit} (shown as area).`
+  if (b.top === 0) out += ' Every size is zero, so no bubble shows.'
+  if (clamped === 1) out += ' 1 bubble is drawn smaller than its size, to fit the plot.'
+  else if (clamped > 1) out += ` ${clamped} bubbles are drawn smaller than their sizes, to fit the plot.`
+  return out
 }
 
 // describeWaterfall describes a waterfall chart as Go does: the series,
@@ -1783,7 +2080,7 @@ const tableWriters = {
     const labels = (xv) => ctx.series.flatMap((s) => (s.at.get(xv) ?? []).map((n) => s.labels?.[n]).filter(Boolean)).join(', ')
     const partHeads = (s) => partLabels(s).map((l) => `<th scope="col" data-hp-part="${xmlAttr(l)}">${xmlText(l || s.name)}</th>`).join('')
     const cells = (r, xv) => ctx.series.map((s, si) => (partLabels(s)
-      ? parts(ctx, s, s.at.get(xv)?.[0]).map((v) => cell(v ?? DASH)).join('')
+      ? partsAt(ctx, s, s.at.get(xv)).map((v) => cell(v ?? DASH)).join('')
       : cell(r.v[si][2]))).join('')
     let head
     if (ctx.series.filter(partLabels).length > 1) {
@@ -1803,21 +2100,32 @@ const tableWriters = {
 
   // point is the table of a chart of only dots: one row per point, in the
   // metadata's order. Row ids are {id}-r-{seriesKey}-{key}, with one key
-  // set per series (spec §4.1).
+  // set per series (spec §4.1). With a bubble series the head stays one
+  // row and the y column becomes two part columns shared by every series,
+  // the y value (data-hp-part="") and the size (data-hp-part="{label}"); a
+  // dot without size has the missing form in the size column, so every
+  // row's cells join back to its value.
   point(ctx) {
     const i = xmlAttr(ctx.id)
     const labelled = ctx.series.some((s) => s.labels)
     const multi = ctx.series.length > 1
+    const sized = ctx.series.some((s) => s.size)
+    const values = (s, n) => (s.size ? bubbleParts(ctx, s, n) : sized ? [ctx.fmt(s.ys[n]), null] : [ctx.fmt(s.ys[n])])
     let body = ''
     for (const { s, points } of pointList(ctx)) {
       const rowKeys = keys(points.map((n) => ctx.x.key(s.xs[n])))
       points.forEach((n, j) => {
         body += `<tr id="${i}-r-${s.key}-${rowKeys[j]}">${labelled ? `<td>${xmlText(s.labels?.[n] ?? '')}</td>` : ''}` +
-          `${multi ? `<td>${xmlText(s.name)}</td>` : ''}<th scope="row">${xmlText(ctx.x.text(s.xs[n]))}</th>${cell(ctx.fmt(s.ys[n]))}</tr>`
+          `${multi ? `<td>${xmlText(s.name)}</td>` : ''}<th scope="row">${xmlText(ctx.x.text(s.xs[n]))}</th>${values(s, n).map((v) => cell(v ?? DASH)).join('')}</tr>`
       })
     }
+    const yHead = ctx.chart.y?.label ?? 'Y'
+    const size = ctx.bubble.label
+    const valueHeads = sized
+      ? `<th scope="col" data-hp-part="">${xmlText(yHead)}</th><th scope="col" data-hp-part="${xmlAttr(size)}">${xmlText(size)}</th>`
+      : th(yHead)
     return tableStart(ctx) +
-      `<thead><tr>${labelled ? th('Label') : ''}${multi ? th('Series') : ''}${th(xHead(ctx))}${th(ctx.chart.y?.label ?? 'Y')}</tr></thead><tbody>` +
+      `<thead><tr>${labelled ? th('Label') : ''}${multi ? th('Series') : ''}${th(xHead(ctx))}${valueHeads}</tr></thead><tbody>` +
       body + '</tbody></table>'
   },
 }

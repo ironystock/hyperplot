@@ -74,6 +74,18 @@ type plan struct {
 	// on a time axis. Zero for none.
 	xPad float64
 	tPad xGap
+	// Bubbles (see bubble.go): sized is whether any Dot has Size, bubR
+	// the radius of a bubble of size bubMax (the scale's largest size; 0
+	// when every size is 0), sizeLabel and sizeUnit the size's part label
+	// and its unit as appended to each size. padY, padX and padT widen
+	// each end of an automatic y, linear x or time x domain so that the
+	// largest bubble fits (layoutAll); zero for none.
+	sized        bool
+	bubR, bubMax float64
+	sizeLabel    string
+	sizeUnit     string
+	padY, padX   float64
+	padT         xGap
 
 	// Units as appended to each value, shortened (see maxUnit).
 	xUnit, yUnit string
@@ -167,6 +179,10 @@ func newPlan(c *Chart) (*plan, error) {
 	default:
 		return nil, fmt.Errorf("hyperplot: BarWidth %v is out of range (0, %d]", bw, maxSize)
 	}
+	if p.bubR, err = checkBubble(c.Bubble); err != nil {
+		return nil, err
+	}
+	p.sizeLabel, p.sizeUnit = sizeLabel(c.Bubble.Label), shorten(c.Bubble.Unit, maxUnit)
 	if p.id, err = chartID(c); err != nil {
 		return nil, err
 	}
@@ -188,7 +204,8 @@ func newPlan(c *Chart) (*plan, error) {
 	}
 	p.computeEdges()
 	p.extents()
-	p.layout()
+	p.bubMax = p.bubbleMax()
+	p.layoutAll()
 	p.annotLayout()
 	return p, nil
 }
@@ -361,7 +378,7 @@ var markTypes = []func(Mark) (markView, bool){
 		return markView{s: &series{kind: kindBar, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, css: m.Class}}
 	}),
 	viewAs(func(m Dot) markView {
-		return markView{s: &series{kind: kindDot, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, labels: m.Labels, css: m.Class}}
+		return markView{s: &series{kind: kindDot, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, labels: m.Labels, size: m.Size, css: m.Class}}
 	}),
 	viewAs(func(m Waterfall) markView {
 		return markView{s: &series{kind: kindWaterfall, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, totals: m.Totals, css: m.Class}}
@@ -478,6 +495,10 @@ func (p *plan) buildSeries() error {
 					markDesc(i, s.kind.String(), s.name), k, markDesc(firstX, first.kind, first.name()), p.xk)
 			}
 		}
+		if s.size != nil {
+			p.sized = true
+			s.sizeParts = []string{"", p.sizeLabel}
+		}
 		p.series = append(p.series, s)
 		p.kinds = p.kinds.with(s.kind)
 	}
@@ -561,6 +582,9 @@ func (p *plan) checkSeries(s *series) error {
 	}
 	if s.labels != nil && len(s.labels) != len(s.y) {
 		return fmt.Errorf("hyperplot: %s: Labels has %d values but Y has %d", desc(), len(s.labels), len(s.y))
+	}
+	if s.size != nil && len(s.size) != n {
+		return fmt.Errorf("hyperplot: %s: Size has %d values but X has %d", desc(), len(s.size), n)
 	}
 	if ts, ok := s.x.(Times); ok {
 		for i, t := range ts {
@@ -842,8 +866,15 @@ func (p *plan) computeEdges() {
 			lo, hi := nan, nan
 			if ok && valid(y) {
 				switch s.kind {
-				case kindLine, kindDot:
+				case kindLine:
 					hi = y
+				case kindDot:
+					// A bubble with a missing or negative size is not
+					// plotted, as a point with a missing y is not. Size
+					// has one value per point (checkSeries).
+					if !s.missingSize(i) {
+						hi = y
+					}
 				case kindArea:
 					switch {
 					case stack:
@@ -1012,11 +1043,12 @@ func (p *plan) yDomain() (lo, hi float64, fixed bool) {
 	if p.has(kindBar, kindArea, kindWaterfall) || p.c.Y.Zero {
 		lo, hi = math.Min(lo, 0), math.Max(hi, 0)
 		if lo == 0 && hi == 0 {
-			return 0, 1, false // all zeros: keep the baseline at the bottom
+			// All zeros: keep the baseline at the bottom (bubbles pad it).
+			return 0 - p.padY, 1 + p.padY, false // 0 - 0 is +0, not -0
 		}
 	}
 	lo, hi = padDegenerate(lo, hi)
-	return lo, hi, false
+	return lo - p.padY, hi + p.padY, false // padY: see layoutAll
 }
 
 // xDomain returns the linear X domain before Nice, and whether it is fixed.
@@ -1032,7 +1064,7 @@ func (p *plan) xDomain() (lo, hi float64, fixed bool) {
 		lo, hi = math.Min(lo, 0), math.Max(hi, 0)
 	}
 	lo, hi = padDegenerate(lo, hi)
-	return lo, hi, false
+	return lo - p.padX, hi + p.padX, false // padX: see layoutAll
 }
 
 // padDegenerate widens an empty interval around its single value, so
@@ -1062,5 +1094,7 @@ func (p *plan) timeDomain() (time.Time, time.Time) {
 		t := time.Unix(0, 0)
 		return t, t.Add(time.Hour)
 	}
-	return p.tPad.before(p.tMin), p.tPad.after(p.tMax)
+	// tPad (a Candle's) and padT (bubbles', see layoutAll) never both
+	// apply: a Candle shares a chart with lines only.
+	return p.padT.before(p.tPad.before(p.tMin)), p.padT.after(p.tPad.after(p.tMax))
 }

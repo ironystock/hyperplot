@@ -2,15 +2,15 @@
 
     python3 examples/python/render_fixtures.py OUT [--fixtures spec/conformance]
 
-For every fixture in spec/conformance/ (its marks are lines, bars, dots,
-waterfalls, boxes and candles, on a time, linear or band axis, and the
+For every fixture in spec/conformance/ (its marks are lines, bars, dots
+and bubbles, waterfalls, boxes and candles, on a time, linear or band axis, and the
 annotations rulex, spanx and spany), it reads
 input.json and writes OUT/<fixture>/chart.svg and table.html, or one
 OUT/slide/<frame>.svg per frame. A fixture whose input it cannot read is skipped, with a note.
 The language-neutral checker then runs each fixture's checks.json against
 them:
 
-    python3 spec/hpcheck/hpcheck.py fixtures --out OUT --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear
+    python3 spec/hpcheck/hpcheck.py fixtures --out OUT --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ import os
 import sys
 
 from hp_wire import parse_time_value
-from render import Chart, Mark, Rule, RuleX, SpanX, SpanY, render
+from render import Bubble, Chart, Mark, Rule, RuleX, SpanX, SpanY, render
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIXTURES = os.path.join(HERE, '..', '..', 'spec', 'conformance')
@@ -43,6 +43,8 @@ def chart_from_input(c: dict) -> Chart:
     """A Chart from a fixture's language-neutral chart description (see
     spec/conformance/README.md). It reads the README's fields (type
     "waterfall" with totals, type "box" with samples or stats and minMax,
+    a dot's size (null: missing) and the chart's bubble scale (bubble:
+    max, radius, label and unit, all optional),
     type "candle" with open, high, low and close, any mark's class, which
     becomes Mark.css, and the annotations: type "rulex" with x, type
     "spanx" with from and to, x-value objects like a mark's x, and type
@@ -77,13 +79,16 @@ def chart_from_input(c: dict) -> Chart:
         marks.append(Mark(m['type'], m.get('name'), xs, m.get('y', []), labels=m.get('labels'), base=m.get('base'),
                           totals=m.get('totals'), samples=m.get('samples'), stats=m.get('stats'),
                           min_max=bool(m.get('minMax', False)), open=m.get('open'), high=m.get('high'),
-                          low=m.get('low'), close=m.get('close'), css=m.get('class') or ''))
+                          low=m.get('low'), close=m.get('close'), css=m.get('class') or '', size=m.get('size')))
     td, xd, yd = c.get('x', {}).get('timeDomain'), c.get('x', {}).get('domain'), c.get('y', {}).get('domain')
     for name, d in (('x.timeDomain', td), ('x.domain', xd), ('y.domain', yd)):
         if d is not None and len(d) != 2:
             raise ValueError(f'{name} needs two values')
     if td and xd:
         raise ValueError('x.timeDomain and x.domain: give one')
+    b = c.get('bubble') or {}
+    if not isinstance(b, dict):
+        raise ValueError('bubble is an object')
     return Chart(
         id=c['id'],
         title=c.get('title', ''),
@@ -95,6 +100,7 @@ def chart_from_input(c: dict) -> Chart:
         y_domain=tuple(yd) if yd else None,
         unit=c.get('y', {}).get('unit', ''),
         stack=bool(c.get('stack', False)),
+        bubble=Bubble(max=b.get('max', 0), radius=b.get('radius', 0), label=b.get('label', ''), unit=b.get('unit', '')),
     )
 
 

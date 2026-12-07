@@ -627,12 +627,9 @@ func checkTable(r *specReport, b []byte, id string, tips wireTipsPayload) {
 	if len(query(root, `table > thead > tr > th[scope="col"]`)) == 0 {
 		r.addf("§3.8: no thead row of th[scope=col]")
 	}
-	// Part columns are read in modes x and band only, as hpcheck does:
-	// mode xy tables have no parts in this wave.
-	var cols []tableColumn
-	if tips.Mode != "xy" {
-		cols = tableColumns(r, root)
-	}
+	// Part columns are read in every mode, as hpcheck does: a point table
+	// (mode xy) has them when it holds bubbles (W4).
+	cols := tableColumns(r, root)
 	rows := query(root, "table > tbody > tr")
 	if len(rows) != len(tips.Rows) {
 		r.addf("§3.8: %d table rows for %d metadata rows", len(rows), len(tips.Rows))
@@ -672,8 +669,10 @@ func checkTable(r *specReport, b []byte, id string, tips wireTipsPayload) {
 // heading t and the cells after it hold the row's values, one per series
 // in series order (the column layout §3.8 recommends, which the reference
 // follows); in a chart of only dots, whose columns are the server's
-// choice, a cell holds the point's value and the row header is part of
-// its heading (the reference heads a labeled point "label · x"). Since
+// choice, a cell holds the point's value, or, when the head has part
+// columns (bubbles, W4), the row's part cells join to it, and the row
+// header is part of its heading (the reference heads a labeled point
+// "label · x"). Since
 // rows are compared in order, this also checks the order §3.8 requires.
 // Text is compared as XML carries it: the controls §3.6 drops are dropped
 // from the metadata's strings too.
@@ -694,8 +693,29 @@ func checkTableRow(r *specReport, tr *xnode, rid, mode string, row wireTipsRow, 
 		if len(heads) == 1 && !strings.Contains(heading, heads[0].text()) {
 			r.addf("§3.8: row %s is headed %q, which its metadata heading %q lacks", rid, heads[0].text(), heading)
 		}
-		if len(values) == 1 && !slices.Contains(cellValues(tr.elements()), values[0]) {
-			r.addf("§3.8: row %s does not hold its metadata value %q", rid, values[0])
+		if !hasParts(cols) {
+			if len(values) == 1 && !slices.Contains(cellValues(tr.elements()), values[0]) {
+				r.addf("§3.8: row %s does not hold its metadata value %q", rid, values[0])
+			}
+			return
+		}
+		// A point table with part columns (a bubble's y and size, W4): the
+		// columns are the server's choice, but joining the row's part cells
+		// MUST give its value, as in modes x and band.
+		cells := tr.elements()
+		if len(cells) != len(cols) {
+			r.addf("§3.8: row %s has %d cells, but the head %d columns", rid, len(cells), len(cols))
+			return
+		}
+		var partCells []*xnode
+		var partCols []tableColumn
+		for i, c := range cols {
+			if c.part {
+				partCells, partCols = append(partCells, cells[i]), append(partCols, c)
+			}
+		}
+		if got := joinedValues(partCells, partCols); !slices.Equal(got, values) {
+			r.addf("§3.8: row %s's part cells join to %q, but its metadata row holds %q", rid, got, values)
 		}
 		return
 	}

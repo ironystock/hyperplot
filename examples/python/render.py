@@ -28,6 +28,13 @@ linear or band (category) x axis:
   last bodies are whole, and its legend entry is its encoding, a hollow
   "Up" key and a filled "Down" key, rather than its name;
 - a chart of only dots is a scatter plot (mode "xy");
+- dots with sizes (Mark.size) are bubbles, circle.hp-dot.hp-bubble on the
+  chart's one bubble scale (Chart.bubble: the radius grows with the
+  square root of the size, clamped to a quarter of the plot's shorter
+  side), their values in parts ("40; Requests 5000") and, in the point
+  table, two part columns (Y and the size); a missing or negative size is
+  a point not plotted. Automatic time, linear and y domains are padded so
+  the largest bubble fits (plan); sizes never change the mode;
 - annotations (RuleX, SpanX, SpanY, as Go's) are not series: they are
   drawn in g.hp-annot under the marks, with ids {chart}-a-{annKey} (spec
   §4.1), their labels in g.hp-labels, and x-anchored (hp-xa) so a sliding
@@ -98,11 +105,13 @@ from __future__ import annotations
 import bisect
 import math
 import re
+import sys
 from dataclasses import dataclass, field
+from fractions import Fraction
 from datetime import datetime, timedelta, timezone, tzinfo
 from typing import Callable, Iterable, Optional, Sequence, Union
 
-from hp_wire import epoch_ms, join_parts, number, time_value, tips_json, wire_text, xml_attr, xml_text
+from hp_wire import _xml_chars, epoch_ms, join_parts, number, time_value, tips_json, wire_text, xml_attr, xml_text
 
 FONT = "system-ui, -apple-system, 'Segoe UI', sans-serif"
 DASH = chr(0x2013)  # the en dash that stands for a missing value (spec §3.5)
@@ -182,6 +191,11 @@ class Mark:
     xs: Sequence
     ys: Sequence[Optional[float]] = ()
     labels: Optional[Sequence[str]] = None  # dots: one label per point, '' for none
+    # dots: one size per point makes them bubbles (Go's Dot.Size), drawn as
+    # the dot's area on the chart's Bubble scale; a missing, non-finite or
+    # negative size (or one beyond ±1e300) is a point not plotted. None:
+    # ordinary dots.
+    size: Optional[Sequence[Optional[float]]] = None
     base: Optional[Sequence[Optional[float]]] = None  # areas: the lower edge per point; None fills to zero; ignored when stacked
     totals: Optional[Sequence[bool]] = None  # waterfalls: one per step, True for a total step; None: none
     samples: Optional[Sequence[Optional[Sequence]]] = None  # boxes: the observations per category; not modified
@@ -255,6 +269,24 @@ class SpanY:
 
 ANNOTATIONS = (RuleX, SpanX, SpanY)
 LABEL_CHAR = 6.5  # the width estimate of one label character, as the legend's (no width table here)
+DOT_RADIUS = 4  # a plain dot's radius
+BUBBLE_RADIUS = 20  # a bubble of size Bubble.max, when Bubble.radius is 0
+BUBBLE_OPACITY = '0.55'  # a bubble's fill-opacity, so overlapping bubbles show through
+
+
+@dataclass
+class Bubble:
+    """The bubble scale shared by every dot mark with sizes (Go's
+    BubbleScale): a size s is drawn as a circle of radius
+    radius·sqrt(s / max), so its area is proportional to s and bubbles in
+    different series compare. Every radius is clamped to a quarter of the
+    plot's shorter side (the description counts the ones that are). It is
+    ignored when no dot has sizes."""
+    max: float = 0  # the size drawn at radius; 0 uses the largest drawn size (fix it for live charts)
+    radius: float = 0  # px of a bubble of size max: 0 means 20, else 1 to 1000
+    label: str = ''  # names the size in values, the table and the description; '' means "Size"
+    unit: str = ''  # appended to every formatted size, as Chart.unit to values
+    format: Optional[Callable[[float], str]] = None  # formats a size; None: the chart's value form
 
 
 @dataclass
@@ -275,6 +307,7 @@ class Chart:
     heading: str = '%H:%M:%S'  # strftime format of a row heading on a time axis
     x_label: str = ''  # the table's x column; default "Time", "X", "Category" or, for a waterfall, "Step"
     stack: bool = False  # stack bars (by category) and areas (by x) instead of grouping or overlapping them
+    bubble: Bubble = field(default_factory=Bubble)  # the scale of dots with sizes
 
 
 # ---- Stage 6: the key-set helper (spec §4.1, Appendix A) --------------------
@@ -475,7 +508,8 @@ class x_linear:
     kind = 'linear'
     room = 24
 
-    def __init__(self, domain: tuple[float, float], fixed: bool = True, pad: float = 0.0):
+    def __init__(self, domain: tuple[float, float], fixed: bool = True, pad: float = 0.0,
+                 fit: tuple[float, float] = (0.0, 0.0)):
         d0, d1 = finite(domain[0]), finite(domain[1])
         if d0 is None or d1 is None:
             raise ValueError(f'x domain {domain!r}: both ends must be finite numbers')
@@ -484,6 +518,10 @@ class x_linear:
             d0, d1 = d0 - pad0, d1 + pad0
         if not d0 < d1:
             raise ValueError('x domain: x0 must be below x1')
+        if not fixed and (by := bubble_pad(d1 - d0, *fit)):  # bubbles, before the widening to whole steps
+            g0, g1 = finite(d0 - by), finite(d1 + by)
+            if g0 is not None and g1 is not None:
+                d0, d1 = g0, g1
         self.domain, self.fixed, self.pad = (d0, d1), fixed, pad
 
     @staticmethod
@@ -646,7 +684,8 @@ def data_x_kind(marks: list[Mark]) -> Optional[str]:
     return next(iter(found), None)
 
 
-def x_mapper(c: Chart, marks: list[Mark], annots: Sequence[tuple[int, object]] = ()):
+def x_mapper(c: Chart, marks: list[Mark], annots: Sequence[tuple[int, object]] = (),
+             fit: tuple[float, float] = (0.0, 0.0)):
     """The x mapper the marks need (None when the chart has no x values):
     band for categories, and always when the chart has a bar, a waterfall
     or a box; time for datetimes; linear for numbers. c.x_domain fixes a
@@ -656,7 +695,10 @@ def x_mapper(c: Chart, marks: list[Mark], annots: Sequence[tuple[int, object]] =
     values join an automatic time or linear domain, and on a band axis they
     add no category. They never set the kind: as in Go, a chart whose data
     marks have no x values draws no x annotations (annot_list) and accepts
-    any kind for them, even with an x_domain."""
+    any kind for them, even with an x_domain. fit, a bubble radius and
+    the plot's width in px, pads an automatic time or linear domain so a
+    bubble that large fits (bubble_pad), on a time axis by a duration
+    rounded down to the microsecond (bubble_time_pad)."""
     kind = data_x_kind(marks)
     for i, a in annots:
         if (k := _x_kind(i, a, _annot_xs(a))) is not None and kind is not None and k != kind:
@@ -679,12 +721,18 @@ def x_mapper(c: Chart, marks: list[Mark], annots: Sequence[tuple[int, object]] =
         if not times:  # only ranges that are not drawn
             return None
         pad = candle_pad(marks, kind)
-        return X_MAPPERS['time']((_shift(min(times), -pad), _shift(max(times), pad)), c.tz, c.heading)
+        t0, t1 = _shift(min(times), -pad), _shift(max(times), pad)
+        if fit[0] > 0:
+            if t0 == t1:  # x_time's one-point widening, then the padding
+                t0, t1 = _shift(t0, -timedelta(seconds=30)), _shift(t1, timedelta(seconds=30))
+            by = bubble_time_pad(t1 - t0, *fit)
+            t0, t1 = _shift(t0, -by), _shift(t1, by)
+        return X_MAPPERS['time']((t0, t1), c.tz, c.heading)
     if kind == 'linear':
         if d is not None:
             return X_MAPPERS['linear'](d)
         v = [f for m in marks for x in m.xs if (f := finite(x)) is not None] + extra
-        return X_MAPPERS['linear']((min(v), max(v)), fixed=False, pad=candle_pad(marks, kind)) if v else None
+        return X_MAPPERS['linear']((min(v), max(v)), fixed=False, pad=candle_pad(marks, kind), fit=fit) if v else None
     return None
 
 
@@ -739,11 +787,16 @@ class Point:
     drawn), its median in v, and the extent of its whiskers and outliers in
     lo and hi. A candle's point has its (open, high, low, close) in ohlc
     (None: no candle drawn), its close in v, and its low and high in lo
-    and hi."""
+    and hi. A bubble's point has its size (None: missing, so not plotted)
+    and its radius in px, r, which plan() sets once the plot is laid out
+    (capped: clamped)."""
     x: object
     v: Optional[float]
     k: Optional[str]
     label: str = ''
+    size: Optional[float] = None
+    r: float = DOT_RADIUS
+    capped: bool = False  # a bubble drawn smaller than its size: clamped to a quarter of the plot
     base: Optional[float] = None
     lo: Optional[float] = None
     hi: Optional[float] = None
@@ -768,11 +821,17 @@ class Series:
     at: dict = field(default_factory=dict)  # row key -> the plotted Points there, in data order
     disorder: int = 0  # boxes: the summaries not drawn for being out of order
     css: str = ''  # the mark's author classes, normalised (author_classes)
+    size_label: str = 'Size'  # bubbles: the size's part label, size_label(bubble.label)
 
     def classes(self, hp: str) -> str:
         """A class attribute's value: the hp-* classes hp, then the series'
         author classes, if any (spec §3.3)."""
         return f'{hp} {self.css}' if self.css else hp
+
+    @property
+    def sized(self) -> bool:
+        """Whether s is a dot series with sizes: bubbles."""
+        return self.kind == 'dot' and self.mark.size is not None
 
     def plotted(self) -> list[Point]:
         """The plotted points, in data order."""
@@ -798,6 +857,8 @@ def mark_list(marks: list[Mark], x) -> list[Series]:
             pt = Point(xv, finite(yv), x.key(xv) if ok else None)
             if m.kind == 'dot' and m.labels is not None:
                 pt.label = m.labels[j] or ''
+            if m.kind == 'dot' and m.size is not None and (sz := finite(m.size[j])) is not None and sz >= 0:
+                pt.size = sz  # else missing: stack() leaves the point unplotted
             if m.kind == 'area' and m.base is not None:
                 pt.base = finite(m.base[j])  # used only when the chart does not stack
             if m.kind == 'waterfall' and m.totals is not None:
@@ -822,7 +883,8 @@ def stack(series: list[Series], on: bool) -> None:
     series never stacks on itself: an area's totals join the pile after its
     last point (a repeated x keeps the last). A missing value adds nothing
     to its pile, and a total beyond ±MAX_VALUE is not plotted and not
-    added. Lines and dots never stack. A waterfall is its running total
+    added. Lines and dots never stack; a bubble with a missing size is
+    not plotted. A waterfall is its running total
     (running_total), stacked or not, a box its summary (box_edges) and a
     candle its low and high (candle_edges), never stacked.
 
@@ -846,6 +908,8 @@ def stack(series: list[Series], on: bool) -> None:
             if pt.v is None or pt.k is None:
                 continue
             if s.kind in ('line', 'dot'):
+                if s.sized and pt.size is None:
+                    continue  # a bubble with no size is not plotted, as a missing y
                 pt.hi = pt.v
                 continue
             totals = None  # the pile this point adds to
@@ -1028,9 +1092,13 @@ def candle_edges(s: Series) -> None:
 
 class y_linear:
     """A linear y axis: the given domain exactly, or the data's extent
-    widened to nice ticks, with zero included when asked."""
+    widened to nice ticks, with zero included when asked. fit, a bubble
+    radius and the plot's height in px, pads the extent before the
+    widening so a bubble that large fits (bubble_pad). A given domain is
+    never padded."""
 
-    def __init__(self, fixed: Optional[tuple[float, float]], values: list[float], zero: bool):
+    def __init__(self, fixed: Optional[tuple[float, float]], values: list[float], zero: bool,
+                 fit: tuple[float, float] = (0.0, 0.0)):
         if fixed:
             y0, y1 = fixed
             if not (y0 < y1 and finite(y0) is not None and finite(y1) is not None and math.isfinite(y1 - y0)):
@@ -1043,6 +1111,10 @@ class y_linear:
             if lo == hi:  # widened by 1, or by a tenth when 1 is lost to rounding (1e300)
                 pad = 1.0 if lo - 1 != lo else abs(lo) * 0.1
                 lo, hi = (lo - pad, hi + pad) if lo else (0.0, 1.0)
+            if by := bubble_pad(hi - lo, *fit):
+                g0, g1 = lo - by, hi + by
+                if math.isfinite(g1 - g0):
+                    lo, hi = g0, g1
             step = nice(hi - lo, 4)
             y0, y1 = math.floor(lo / step) * step, math.ceil(hi / step) * step
             if not (y0 < y1 and math.isfinite(y0) and math.isfinite(y1)):
@@ -1141,6 +1213,7 @@ class Plan:
     fmt: Callable[[Optional[float]], str]
     annots: list[Annot] = field(default_factory=list)  # the drawn annotations, in mark order (annot_list)
     has_annots: bool = False  # the chart has RuleX, SpanX or SpanY marks: it writes g.hp-annot
+    bubble_max: float = 0.0  # the size drawn at the bubble radius (bubble_max): 0 when every size is 0
 
 
 def _check_box(i: int, m: Mark) -> None:
@@ -1191,6 +1264,76 @@ def _check_candle(i: int, m: Mark) -> None:
             raise ValueError(f'{_desc(i, m)}: {what} has {got} values but xs has {n}')
 
 
+def _show(v) -> str:
+    """A number in an error message: in the number form when finite."""
+    f = finite(v)
+    return number(f) if f is not None else repr(v)
+
+
+def _check_bubble(b: Bubble) -> None:
+    """The chart's bubble scale, as Go checks it (whether or not a dot has
+    sizes): max 0 (automatic) or a positive finite number, radius 0 (20) or
+    1 to 1000."""
+    mx, rd = finite(b.max), finite(b.radius)
+    if isinstance(b.max, bool) or mx is None or mx < 0:
+        raise ValueError(f'bubble.max {_show(b.max)} is not a positive finite number')
+    if isinstance(b.radius, bool) or rd is None or (rd != 0 and not 1 <= rd <= 1000):
+        raise ValueError(f'bubble.radius {_show(b.radius)} is out of range (1 to 1000)')
+    if not isinstance(b.label, str) or not isinstance(b.unit, str):
+        raise ValueError('bubble.label and bubble.unit are strings')
+
+
+def _layout(c: Chart, x, y: y_linear, n: int) -> tuple[float, float, float, float]:
+    """The plot rectangle (§4.2), as (left, top, right, bottom): room for
+    the y tick labels on the left, the x tick labels below and, with
+    several series (n), a legend above. A time or linear axis keeps room on
+    the right for a tick label centred on the edge."""
+    W, H = c.width, c.height
+    L = min(max(len(s) for s in y.labels) * 7 + 12, W * 0.4)
+    R = W - (x.room if x else 12)
+    T = 26 if n > 1 else 8
+    B = H - 22
+    if not (L < R and T < B):
+        raise ValueError(f'{W} x {H} is too small to draw a plot')
+    return L, T, R, B
+
+
+def bubble_max(c: Chart, series: list[Series]) -> float:
+    """The size drawn at the bubble radius: c.bubble.max, or when it is 0
+    the largest drawn size of every dot series with sizes (0 when there is
+    none, or every size is 0: then every radius is 0)."""
+    return c.bubble.max or max((pt.size for s in series if s.sized for pt in s.plotted()), default=0.0)
+
+
+def bubble_radius(c: Chart, mx: float, size: float) -> float:
+    """The radius in px of a bubble of size, before the clamp: the area
+    grows with the size, so the radius with its square root."""
+    return (c.bubble.radius or BUBBLE_RADIUS) * math.sqrt(size / mx) if mx > 0 else 0.0
+
+
+def bubble_pad(span: float, r: float, length: float) -> float:
+    """How far each end of an automatic domain of width span moves out, in
+    data units, so a bubble of radius r px fits a plot length px long:
+    span·r / (length − 2r), evaluated left to right as in Go; 0 when r is
+    0 or the result is not a finite positive number. The clamp keeps r at
+    most a quarter of the plot's shorter side, so length − 2r >= length / 2."""
+    if not r > 0:
+        return 0.0
+    by = span * r / (length - 2 * r)
+    return by if math.isfinite(by) and by > 0 else 0.0
+
+
+def bubble_time_pad(span: timedelta, r: float, length: float) -> timedelta:
+    """bubble_pad on a time axis: span·r / (length − 2r) of a duration,
+    computed exactly and rounded down to the microsecond (Go: to the
+    nanosecond)."""
+    den = length - 2 * r
+    if not (r > 0 and den > 0 and math.isfinite(den)):
+        return timedelta(0)
+    us = Fraction(span // timedelta(microseconds=1)) * Fraction(r) / Fraction(den)
+    return timedelta(microseconds=math.floor(us))
+
+
 def plan(c: Chart) -> Plan:
     """Validate c and lay it out: scales, series, plot rectangle and rows."""
     if not _ID.fullmatch(c.id):
@@ -1208,6 +1351,8 @@ def plan(c: Chart) -> Plan:
         if m.kind not in KINDS:
             raise ValueError(f'{_desc(i, m)}: the kind is one of {", ".join(KINDS)}')
         _check_css(i, m)
+        if m.size is not None and m.kind != 'dot':
+            raise ValueError(f'{_desc(i, m)}: size is for dots only')
         if m.kind == 'box':
             _check_box(i, m)
             continue
@@ -1219,6 +1364,9 @@ def plan(c: Chart) -> Plan:
         for extra in ('labels', 'base', 'totals'):
             if getattr(m, extra) is not None and len(getattr(m, extra)) != len(m.ys):
                 raise ValueError(f'{_desc(i, m)}: {len(getattr(m, extra))} {extra} but {len(m.ys)} y values')
+        if m.size is not None and len(m.size) != len(m.xs):
+            raise ValueError(f'{_desc(i, m)}: size has {len(m.size)} values but xs has {len(m.xs)}')
+    _check_bubble(c.bubble)
     # As in the Go renderer: a waterfall is its chart's only data mark (rules
     # may join it). The later of two marks that cannot share is named first.
     if (wf := next((i for i, m in enumerate(marks) if m.kind == 'waterfall'), None)) is not None:
@@ -1251,7 +1399,8 @@ def plan(c: Chart) -> Plan:
     def fmt(v: Optional[float]) -> str:
         return DASH if v is None else number(round(v, c.decimals)) + c.unit
 
-    x = x_mapper(c, marks, [(i, a) for i, a in annots if not isinstance(a, SpanY)])
+    xannots = [(i, a) for i, a in annots if not isinstance(a, SpanY)]
+    x = x_mapper(c, marks, xannots)
     band = x is not None and x.kind == 'band'
     mode = choose_mode({m.kind for m in marks}, band)
     for i, m in enumerate(marks):  # as in the Go renderer: one bar (or step, box, candle) per category and series
@@ -1271,6 +1420,8 @@ def plan(c: Chart) -> Plan:
                     raise ValueError(f'{_desc(i, m)}: x value {k} appears more than once')
                 seen.add(k)
     series = mark_list(marks, x)
+    for s in series:
+        s.size_label = size_label(c.bubble.label)
     stack(series, c.stack)
 
     # The y mapper, over every edge, rule and drawn SpanY. Bars, areas and
@@ -1278,19 +1429,32 @@ def plan(c: Chart) -> Plan:
     values = [v for s in series for p in s.points for v in (p.lo, p.hi) if v is not None]
     values += [y for r in rules if (y := finite(r.y)) is not None]
     values += [v for _, a in annots if isinstance(a, SpanY) and (ends := _span_y(a)) for v in ends]
-    y = Y_MAPPERS['linear'](c.y_domain, values, zero=any(s.kind in ('bar', 'area', 'waterfall') for s in series))
+    zero = any(s.kind in ('bar', 'area', 'waterfall') for s in series)
+    y = Y_MAPPERS['linear'](c.y_domain, values, zero=zero)
+    L, T, R, B = _layout(c, x, y, len(series))
 
-    # The plot rectangle (§4.2): room for the y tick labels on the left, the
-    # x tick labels below and, with several series, a legend above. A time
-    # or linear axis keeps room on the right for a tick label centred on the
-    # edge.
-    W, H = c.width, c.height
-    L = min(max(len(s) for s in y.labels) * 7 + 12, W * 0.4)
-    R = W - (x.room if x else 12)
-    T = 26 if len(series) > 1 else 8
-    B = H - 22
-    if not (L < R and T < B):
-        raise ValueError(f'{W} x {H} is too small to draw a plot')
+    # Bubbles: lay out once with the unpadded automatic domains, take the
+    # largest radius R0 against that plot (clamped), pad each automatic time
+    # or linear x domain and the automatic y domain by span·R0 / (length −
+    # 2·R0) at each end, then widen as usual and lay out again. No further
+    # pass: the final radii use the final plot, so a bubble may sit a pixel
+    # off the edge, which the clip's 6 px pad covers. A band x and a given
+    # domain are never padded (the clip cuts).
+    mx = bubble_max(c, series)
+    sizes = [pt.size for s in series if s.sized for pt in s.plotted()]
+    r0 = max((min(bubble_radius(c, mx, sz), min(R - L, B - T) / 4) for sz in sizes), default=0.0)
+    if r0 > 0:
+        if x is not None and x.kind != 'band' and c.x_domain is None:
+            x = x_mapper(c, marks, xannots, fit=(r0, R - L))
+        if c.y_domain is None:
+            y = Y_MAPPERS['linear'](None, values, zero=zero, fit=(r0, B - T))
+        L, T, R, B = _layout(c, x, y, len(series))
+    most = min(R - L, B - T) / 4
+    for s in series:
+        for pt in s.plotted() if s.sized else ():
+            pt.r = bubble_radius(c, mx, pt.size)
+            if pt.r > most:
+                pt.r, pt.capped = most, True
     y.bind(T, B)
     rows, points = [], []
     if x:
@@ -1307,6 +1471,7 @@ def plan(c: Chart) -> Plan:
             points = points_xy(series, x)
     p = Plan(c, series, rules, mode, x, y, L, T, R, B, rows, points, fmt)
     p.has_annots = bool(annots)
+    p.bubble_max = mx
     # As in Go, x annotations need data marks with x values.
     xa = data_x_kind(marks) is not None
     p.annots = annot_list(p, [a for _, a in annots if xa or isinstance(a, SpanY)])
@@ -1348,6 +1513,8 @@ def part_labels(s: Series) -> Optional[tuple[str, ...]]:
         return BOX_STATS_PARTS if s.mark.stats is not None else BOX_MINMAX_PARTS if s.mark.min_max else BOX_TUKEY_PARTS
     if s.kind == 'candle':
         return CANDLE_PARTS
+    if s.sized:
+        return ('', s.size_label)
     return None
 
 
@@ -1379,9 +1546,15 @@ def parts(p: Plan, s: Series, pt: Optional[Point]) -> list[tuple[str, Optional[s
     no change either); a box those of box_parts; a candle its four prices
     and its change from open to close, with a sign ("0" for none), all
     none when no candle is drawn. A change beyond ±1e300 (prices near the
-    limit) is missing, and so left out, as in Go."""
+    limit) is missing, and so left out, as in Go. A bubble's are its y
+    value, unlabelled, and its size labelled with the bubble scale's label
+    ("40 ms; Requests 5000")."""
     if s.kind == 'box':
         return list(zip(part_labels(s), box_parts(p, s, pt)))
+    if s.kind == 'dot':  # a bubble: its y, unlabelled, then its size
+        if pt is None or pt.hi is None:
+            return [('', None), (s.size_label, None)]
+        return [('', p.fmt(pt.v)), (s.size_label, size_text(p, pt.size))]
     if s.kind == 'candle':
         if pt is None or pt.ohlc is None:
             return [(label, None) for label in CANDLE_PARTS]
@@ -1392,6 +1565,104 @@ def parts(p: Plan, s: Series, pt: Optional[Point]) -> list[tuple[str, Optional[s
     if pt is None or pt.total is None:
         return [(label, None) for label in WATERFALL_PARTS]
     return [('Change', None if pt.is_total else signed(p, pt.v)), ('Total', wf_number(p, pt.total))]
+
+
+COMPACT = ((1e12, 'T'), (1e9, 'B'), (1e6, 'M'), (1e3, 'K'))
+
+
+def _round_half_up(v: float) -> float:
+    """v rounded to an integer, halves up, as ECMAScript's Math.round
+    (Python's round() rounds halves to even)."""
+    return float(math.floor(v + 0.5))
+
+
+def size_label(label: str) -> str:
+    """The size's part label, as Go's sizeLabel: bubble.label with lone
+    surrogates replaced (wire_text) and the characters XML 1.0 cannot
+    carry dropped (as the markup drops them), so the table's data-hp-part
+    reads exactly the label the payload's values hold; "Size" when that
+    leaves nothing, so a label never turns into the unlabelled part."""
+    return _xml_chars(wire_text(label)) or 'Size'
+
+
+def _pow10(n: int) -> float:
+    """10**n as Go's math.Pow10 computes it (a product or quotient of two
+    correctly rounded powers), so mantissas divide out as in Go."""
+    if n >= 0:
+        return float(f'1e{n // 32 * 32}') * float(f'1e{n % 32}')
+    return float(f'1e-{-n // 32 * 32}') / float(f'1e{-n % 32}')
+
+
+_SUPERSCRIPTS = str.maketrans('-0123456789', '⁻⁰¹²³⁴⁵⁶⁷⁸⁹')
+
+
+def _trim(s: str) -> str:
+    """s without trailing zeros after a decimal point, nor a bare point."""
+    return s.rstrip('0').rstrip('.') if '.' in s else s
+
+
+def _exponent(a: float, d: int) -> str:
+    """a > 0 in Go's scientific notation, trailing zeros dropped: a
+    mantissa of d decimals and a superscript power of ten ("1.5×10⁻⁹",
+    "1.234×10¹⁵"). The mantissa is a divided by the power, as Go divides
+    it, and rounded half to even, as Go's strconv rounds. A subnormal a
+    (under 2.2e-308) takes its mantissa straight from the e format, where
+    Go misreads its power of ten."""
+    if a < sys.float_info.min:
+        m, e = f'{a:.{d}e}'.split('e')
+        return f'{_trim(m)}×10{str(int(e)).translate(_SUPERSCRIPTS)}'
+    e = math.floor(math.log10(a))
+    if f'{a / _pow10(e):.{d}f}'.startswith('10'):  # 9.9996 rounds to "10.000"
+        e += 1
+    return f'{_trim(f"{a / _pow10(e):.{d}f}")}×10{str(e).translate(_SUPERSCRIPTS)}'
+
+
+def compact(v: float) -> str:
+    """A size without its unit, as Go's formatSize and the Node example
+    write it: under 1,000 (after rounding to four significant digits) the
+    value form ("12", "0.25", "200", "999.9"; under 1e-4 scientific with
+    three significant digits, "1.5×10⁻⁹"), from 1,000 four significant
+    digits with a K, M, B or T suffix chosen after the rounding ("1.25K",
+    "5K", "12.35K", "4.8M"; 999.96 is "1K"), and from 1e15 scientific with
+    four ("1.234×10¹⁵"; 9.9996e14 is "1×10¹⁵"). Sizes are never negative."""
+    a = abs(v)
+    if a == 0:
+        return '0'
+    if a >= 1e15:
+        return _exponent(a, 3)
+    if a < 1e-4:  # Go's value form, as it rounds below 1,000
+        return _exponent(a, 2)
+    q = _pow10(math.floor(math.log10(a)) - 3)
+    r = _round_half_up(a / q) * q  # 999,960 is "1M", not "1000K"
+    if r >= 1e15:
+        return _exponent(r, 3)
+    if r < 1000:
+        d = max(0, min(3 - math.floor(math.log10(a)), 8))
+        t = _round_half_up(a * 10 ** d) / 10 ** d
+        return number(t) if t < 1000 else '1,000'  # 999.9499999999999 rounds up here only, as in Go
+    div, suffix = next(((d, u) for d, u in COMPACT if r >= d), (1.0, ''))
+    return number(clean(r / div)) + suffix
+
+
+def size_text(p: Plan, v: float, unit: bool = True) -> str:
+    """A bubble's size as values and the description show it: through
+    bubble.format, or the compact format (compact), then bubble.unit,
+    appended as the chart's unit is to values (unit False leaves it off)."""
+    b = p.c.bubble
+    return (b.format(v) if b.format else compact(v)) + (b.unit if unit else '')
+
+
+def parts_at(p: Plan, s: Series, pts: list[Point]) -> list[tuple[str, Optional[str]]]:
+    """The parts of several points of s at one row key (bubbles at a
+    repeated x), as Go's partsAt merges them: each part's values in data
+    order joined by ", ", a part with none left out, so the row's value
+    and its table cells agree ("2, 1; Size 1, 2"). One point (or none) is
+    its own parts."""
+    if len(pts) < 2:
+        return parts(p, s, pts[0] if pts else None)
+    each = [parts(p, s, pt) for pt in pts]
+    return [(label, ', '.join(v for q in each if (v := q[k][1]) is not None) or None)
+            for k, (label, _) in enumerate(each[0])]
 
 
 def value(p: Plan, s: Series, pt: Point) -> str:
@@ -1469,13 +1740,21 @@ def draw_bar(p: Plan, s: Series) -> list[str]:
 
 def draw_dot(p: Plan, s: Series) -> list[str]:
     """One circle per plotted point, in data order, with a native <title>
-    (§3.7): "{series} · {label} · {x}: {value}"."""
+    (§3.7): "{series} · {label} · {x}: {value}". A bubble (a dot with a
+    size) is circle.hp-dot.hp-bubble, its radius from the bubble scale
+    (plan) and a translucent fill, so the ones beneath show through; its
+    value has parts ("40; Requests 5000")."""
     out = []
     for pt in s.plotted():
         what = f'{pt.label} · {p.x.heading(pt.x)}' if pt.label else p.x.heading(pt.x)
-        out.append(f'<circle class="hp-dot" cx="{num(pt.px)}" cy="{num(p.y.py(pt.hi))}" r="4" fill="currentColor" '
-                   f'stroke="#fff" stroke-width="2"><title>{xml_text(f"{s.name} · {what}: {p.fmt(pt.v)}")}</title>'
-                   '</circle>')
+        title = f'<title>{xml_text(f"{s.name} · {what}: {value(p, s, pt)}")}</title></circle>'
+        if s.sized:
+            out.append(f'<circle class="hp-dot hp-bubble" cx="{num(pt.px)}" cy="{num(p.y.py(pt.hi))}" '
+                       f'r="{num(pt.r)}" fill="currentColor" fill-opacity="{BUBBLE_OPACITY}" stroke="#fff" '
+                       f'stroke-width="1">{title}')
+            continue
+        out.append(f'<circle class="hp-dot" cx="{num(pt.px)}" cy="{num(p.y.py(pt.hi))}" r="{DOT_RADIUS}" '
+                   f'fill="currentColor" stroke="#fff" stroke-width="2">{title}')
     return out
 
 
@@ -1866,12 +2145,16 @@ def _entries(p: Plan, r: Row) -> list:
     DASH where a series has none. Several points of a series at one x list
     every value, joined by ", " (as in the Go and Node renderers); the
     labels of dots there follow the series name, joined the same way. A
-    value with parts (a waterfall step) is its parts joined (value)."""
+    value with parts (a waterfall step) is its parts joined (value), and
+    several bubbles at one x merge part by part (parts_at)."""
     out = []
     for s, pts in zip(p.series, r.points):
         labels = ', '.join(pt.label for pt in pts if pt.label)
-        out.append([s.slot, f'{s.name} · {labels}' if labels else s.name,
-                    ', '.join(value(p, s, pt) for pt in pts) if pts else DASH])
+        if part_labels(s):  # parts merged part by part (parts_at), as in Go
+            v = join_parts(parts_at(p, s, pts)) if pts else DASH
+        else:
+            v = ', '.join(value(p, s, pt) for pt in pts) if pts else DASH
+        out.append([s.slot, f'{s.name} · {labels}' if labels else s.name, v])
     return out
 
 
@@ -1887,10 +2170,11 @@ def tips_band(p: Plan) -> dict:
 
 def tips_xy(p: Plan) -> dict:
     """One point and one row per plotted point. A label heads the row,
-    ahead of the x value; the row lists the point's own series only."""
+    ahead of the x value; the row lists the point's own series only. pts
+    hold the centres, bubbles' too."""
     return {'mode': 'xy', 'pts': [[coord(pt.px), coord(p.y.py(pt.hi))] for _, pt in p.points],
             'rows': [{'t': f'{pt.label} · {p.x.heading(pt.x)}' if pt.label else p.x.heading(pt.x), 'k': pt.k,
-                      'v': [[s.slot, s.name, p.fmt(pt.v)]]} for s, pt in p.points]}
+                      'v': [[s.slot, s.name, value(p, s, pt)]]} for s, pt in p.points]}
 
 
 TIPS_WRITERS = {'x': tips_x, 'band': tips_band, 'xy': tips_xy}
@@ -1948,9 +2232,9 @@ def table_flat(p: Plan) -> str:
             lead = f'<td>{xml_text(", ".join(pt.label for pts in r.points for pt in pts if pt.label))}</td>'
         cells = ''
         for s, pts, (_, _, v) in zip(p.series, r.points, _entries(p, r)):
-            if part_labels(s):  # categories (and a candle's x values) are unique: at most one point
+            if part_labels(s):  # bubbles at a repeated x merge part by part, so the cells join to the value
                 cells += ''.join(MISSING_CELL if pv is None else f'<td>{xml_text(pv)}</td>'
-                                 for _, pv in parts(p, s, pts[0] if pts else None))
+                                 for _, pv in parts_at(p, s, pts))
             else:
                 cells += f'<td>{xml_text(v)}</td>' if pts else MISSING_CELL
         body.append(f'<tr id="{c.id}-r-{rk}">{lead}<th scope="row">{xml_text(r.t)}</th>{cells}</tr>')
@@ -1959,17 +2243,30 @@ def table_flat(p: Plan) -> str:
 
 def table_point(p: Plan) -> str:
     """Mode xy: one row per point, in the metadata's order, headed by its x.
-    Row ids are {seriesKey}-{key}, from one key set per series (§4.1)."""
+    Row ids are {seriesKey}-{key}, from one key set per series (§4.1).
+
+    When any dot has sizes (bubbles), the Y column becomes two part columns
+    shared by every series, still under one header row: the y value
+    (data-hp-part="") and the size (data-hp-part="{label}"). A plain dot's
+    size cell is the missing form, so joining a row's part cells gives its
+    value: "40; Requests 5000" for a bubble, "40" for a plain dot (§3.8)."""
     c, labelled, multi = p.c, _labelled(p), len(p.series) > 1
-    names = ['Label'] * labelled + ['Series'] * multi + [_x_head(p), 'Y']
+    sized = next((s for s in p.series if s.sized), None)
+    names = ['Label'] * labelled + ['Series'] * multi + [_x_head(p)] + ['Y'] * (sized is None)
     head = ''.join(f'<th scope="col">{xml_text(n)}</th>' for n in names)
+    if sized is not None:
+        head += (f'<th scope="col" data-hp-part="">Y</th><th scope="col" data-hp-part="{xml_attr(sized.size_label)}">'
+                 f'{xml_text(sized.size_label)}</th>')
     body = []
     for s in p.series:
         mine = [pt for t, pt in p.points if t is s]
         for rk, pt in zip(keys(pt.k for pt in mine), mine):
             cells = f'<td>{xml_text(pt.label)}</td>' * labelled + f'<td>{xml_text(s.name)}</td>' * multi
+            vals = f'<td>{xml_text(p.fmt(pt.v))}</td>'
+            if sized is not None:
+                vals += f'<td>{xml_text(size_text(p, pt.size))}</td>' if s.sized else MISSING_CELL
             body.append(f'<tr id="{c.id}-r-{s.key}-{rk}">{cells}<th scope="row">{xml_text(p.x.heading(pt.x))}</th>'
-                        f'<td>{xml_text(p.fmt(pt.v))}</td></tr>')
+                        f'{vals}</tr>')
     return _table(c, [head], body)
 
 
@@ -2088,7 +2385,8 @@ def _svg(p: Plan) -> str:
         out.append('</g>')
 
     # Direct labels: end dots on lines and areas, then dot labels beside
-    # their points (to the right; this renderer does not avoid overlaps).
+    # their points, 3 px right of the dot's or bubble's edge (this renderer
+    # does not avoid overlaps).
     out.append('<g class="hp-labels" aria-hidden="true">')
     for s in p.series:
         if s.kind in ('line', 'area') and (end := end_dot(p, s)):
@@ -2096,7 +2394,7 @@ def _svg(p: Plan) -> str:
                        'fill="currentColor" stroke="#fff" stroke-width="2"/>')
     for pt in (pt for s in p.series if s.kind == 'dot' for pt in s.plotted()):
         if pt.label and _in_plot(p, pt.px, py := p.y.py(pt.hi)):
-            out.append(f'<text class="hp-label hp-dot-label" x="{num(pt.px + 7)}" y="{num(py)}" dy="0.32em" '
+            out.append(f'<text class="hp-label hp-dot-label" x="{num(pt.px + (pt.r + 3))}" y="{num(py)}" dy="0.32em" '
                        f'text-anchor="start" fill="currentColor" fill-opacity="0.7">{xml_text(pt.label)}</text>')
     out += annot_labels(p)
     if not p.series or _nothing_drawn(p):
@@ -2244,7 +2542,38 @@ def _describe_data(p: Plan) -> str:
     if any(s.kind == 'candle' for s in p.series):  # with lines only (plan)
         return _describe_candles(p)
     kinds = {s.kind for s in p.series}
-    kind = {'band': 'Bar chart', 'xy': 'Scatter plot'}.get(p.mode)
-    kind = kind or ('Area chart' if 'line' not in kinds and 'area' in kinds else 'Line chart')
+    names = ", ".join(s.name for s in p.series)
+    if all(s.sized for s in p.series):
+        opening = (f'Bubble chart of {names}.' if len(p.series) == 1
+                   else f'Bubble chart with {len(p.series)} series: {names}.')
+    else:
+        kind = {'band': 'Bar chart', 'xy': 'Scatter plot'}.get(p.mode)
+        kind = kind or ('Area chart' if 'line' not in kinds and 'area' in kinds else 'Line chart')
+        opening = f'{kind} of {names}.'
     xrange = p.x.describe() if p.x else 'No x values.'
-    return f'{kind} of {", ".join(s.name for s in p.series)}. {xrange} {p.y.describe(p.c.unit)}'
+    return f'{opening} {xrange} {p.y.describe(p.c.unit)}{_describe_sizes(p)}'
+
+
+def _describe_sizes(p: Plan) -> str:
+    """The bubbles' sentences, as the Go renderer writes them: the range of
+    the sizes drawn inside the x domain, after the bubble label when it has
+    one ("Size, Requests, 12 to 4.8K (shown as area)."), then a note when
+    every size is zero (nothing shows) and one counting the bubbles there
+    that were clamped to a quarter of the plot. '' when no bubble is drawn
+    inside the domain."""
+    drawn = [pt for s in p.series if s.sized for pt in s.plotted() if p.x.inside(pt.x)]
+    if not drawn:
+        return ''
+    lo, hi = min(pt.size for pt in drawn), max(pt.size for pt in drawn)
+    name = size_label(p.c.bubble.label)
+    label = f'{name}, ' if name != 'Size' else ''
+    span = size_text(p, lo, False) if lo == hi else f'{size_text(p, lo, False)} to {size_text(p, hi, False)}'
+    out = f' Size, {label}{span}{p.c.bubble.unit} (shown as area).'
+    if p.bubble_max == 0:
+        out += ' Every size is zero, so no bubble shows.'
+    capped = sum(pt.capped for pt in drawn)
+    if capped == 1:
+        out += ' 1 bubble is drawn smaller than its size, to fit the plot.'
+    elif capped:
+        out += f' {capped} bubbles are drawn smaller than their sizes, to fit the plot.'
+    return out

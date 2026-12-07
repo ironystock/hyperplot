@@ -5,8 +5,9 @@
 // htmx-ext-plot).
 //
 // A [Chart] is plain data: a size, two axes and a list of marks ([Line],
-// [Area], [Bar], [Dot], [Waterfall], [Box] and [Candle], and the
-// annotations [RuleY], [RuleX], [SpanX] and [SpanY]).
+// [Area], [Bar], [Dot] (with Size, a bubble chart), [Waterfall], [Box]
+// and [Candle], and the annotations [RuleY], [RuleX], [SpanX] and
+// [SpanY]).
 // [Chart.Render] turns it into a self-describing, accessible SVG element
 // whose output is deterministic, so the same data always yields the same
 // bytes. That makes charts cheap to cache, hash (for htmx's hx-ptag) and
@@ -115,6 +116,38 @@ type Chart struct {
 	// DirectLabels controls the series names drawn at the last points of
 	// lines and areas; see [DirectLabelMode].
 	DirectLabels DirectLabelMode
+	// Bubble sets the size scale shared by every [Dot] with Size; see
+	// [BubbleScale]. It is ignored when no Dot has Size, so a live chart
+	// may keep its scale while its data is empty.
+	Bubble BubbleScale
+}
+
+// BubbleScale configures the bubble scale shared by every [Dot] with Size:
+// a bubble of size Max has radius Radius, and the area of every bubble is
+// in proportion to its size, so its radius is Radius·sqrt(size/Max). A
+// radius is at most a quarter of the plot's shorter side; the
+// description counts the bubbles held to that limit. The zero value
+// scales to the data with a 20 px largest bubble.
+type BubbleScale struct {
+	// Label names the size in tooltips, native titles, the data table and
+	// the description: "Size" when empty.
+	Label string
+	// Unit is appended to each formatted size, as Axis.Unit is to y
+	// values (shortened past 32 runes where it repeats per value).
+	Unit string
+	// Format formats a size. nil uses a compact format: about four
+	// significant digits, with a K, M, B or T suffix from 1,000 ("200",
+	// "1.25K", "4.8M"); the description writes its range of sizes in full
+	// ("12 to 4,800"), as it writes the axis ranges.
+	Format func(float64) string
+	// Max is the size drawn at Radius. 0 uses the largest size drawn in
+	// the chart, across every Dot; fix it for live charts, or every
+	// bubble resizes when the largest one changes. Otherwise it must be
+	// positive and finite.
+	Max float64
+	// Radius is the radius in px of a bubble of size Max: 20 when 0,
+	// otherwise at least 1 and at most 1000.
+	Radius float64
 }
 
 // TypeSizes sets the font size of each kind of chart text, in pixels.
@@ -246,8 +279,9 @@ var errNilChart = errors.New("hyperplot: nil *Chart")
 // value, a second Candle or a mark other than a Line beside it, an
 // invalid or doubly pinned Slot, more than eight series
 // ([ErrTooManySeries]), an invalid ID, a size, font size (FontSize,
-// TypeSizes) or BarRadius out of range, an unknown DirectLabels mode, or
-// a SpanX Height that is negative or not finite.
+// TypeSizes) or BarRadius out of range, an unknown DirectLabels mode, a
+// SpanX Height that is negative or not finite, a Dot whose Size has the
+// wrong length, or a Bubble.Max or Bubble.Radius out of range.
 //
 // The output meets Level 3 of the hx-plot wire spec (spec/spec.md), which
 // the hx-plot htmx extension reads. The root carries data-hp="1" (the

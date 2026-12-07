@@ -326,6 +326,10 @@ func (t Theme) CSS() string {
 	// its ticks giving the direction by position.
 	w(".hp-candle{stroke:currentColor;stroke-width:1px}")
 	w(".hp-ohlc{fill:none;stroke-width:1.5px}")
+	// Bubbles (a Dot with Size): a translucent fill, so overlapping bubbles
+	// stay readable, inside a 1 px ring; the ring's surface color is
+	// .hp .hp-dot's, here and in forced colors (Canvas).
+	w(".hp .hp-bubble{fill-opacity:.55;stroke-width:1px}")
 
 	// Motion: animate morph updates only for readers who allow motion.
 	w("@media (prefers-reduced-motion:no-preference){",

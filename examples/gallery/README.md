@@ -35,7 +35,8 @@ exported pages carry their Content Security Policy in a `<meta>` tag
    cash-flow waterfall (hollow rises, filled falls, totals and a skipped
    step); a box plot of latency by region, from raw samples, with
    outliers; daily candlesticks (hollow rises, filled falls) with a
-   moving average; scatter plots with and without point labels; reference lines,
+   moving average; scatter plots with and without point labels; bubbles
+   (`Dot.Size`, `Chart.Bubble`), alone and beside plain dots; reference lines,
    vertical rules at deploys (`RuleX`), shaded time ranges (`SpanX`) and a
    shaded target band (`SpanY`), fixed domains and custom formats; a
    hockey game drawn with the layout controls (per-role `TypeSizes`,

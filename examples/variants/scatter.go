@@ -1,7 +1,7 @@
 // The scatter page: dots on a numeric or time x, with and without labels,
-// and every mode the extension gives a chart of dots. A chart of only dots
-// hovers in two dimensions (mode xy, spec/spec.md §3.5); add a line and it
-// hovers by x, like a line chart. Each card names one func of this file,
+// sized as bubbles, and every mode the extension gives a chart of dots. A
+// chart of only dots hovers in two dimensions (mode xy, spec/spec.md
+// §3.5); add a line and it hovers by x, like a line chart. Each card names one func of this file,
 // which the page shows beside the chart it returns (source.go).
 package main
 
@@ -19,8 +19,8 @@ import (
 var scatterPage = Page{
 	Slug:  "scatter",
 	Title: "Scatter",
-	Lede: "Dots on a numeric or time axis, with and without labels; streamed, " +
-		"polled, selected, brushed, sized to their box and themed.",
+	Lede: "Dots on a numeric or time axis, with and without labels, and sized as " +
+		"bubbles; streamed, polled, selected, brushed, sized to their box and themed.",
 	File: "scatter.go",
 	Sections: []Section{
 		{Title: "Static", Cards: []Card{
@@ -36,6 +36,10 @@ var scatterPage = Page{
 				Title: "Dots and a fitted line", Modes: []Mode{Static}, Chart: scatterFit,
 				Note: "With a line in the chart, the hover snaps by x and lists every series, as a line chart's does.",
 			},
+			{
+				Title: "Bubbles", Modes: []Mode{Static}, Chart: scatterBubbles,
+				Note: "Size makes the dots bubbles: each one's area is a cluster's node count, on one scale for both series. The automatic domains widen so the largest bubble fits, and the tooltip and the table read the size as its own part.",
+			},
 		}},
 		{Title: "Live", Cards: []Card{
 			{
@@ -45,6 +49,10 @@ var scatterPage = Page{
 			{
 				Title: "Polling with content tags", Modes: []Mode{Poll}, Chart: scatterPoll,
 				Note: "Polls every 2 s. The queries change every 10 s and the dots move to their new places; the other polls are a bodiless 304.",
+			},
+			{
+				Title: "Bubbles sliding over SSE", Modes: []Mode{Slide}, Chart: scatterBubbleStream,
+				Note: "A bubble per region every 5 s, sliding with its time axis. Bubble.Max is fixed, so a bubble keeps its size as the window moves; the domains are fixed too, so the clip cuts a bubble at the edge.",
 			},
 		}},
 		{Title: "Interactive", Cards: []Card{
@@ -162,6 +170,32 @@ func scatterFit(Frame) *plot.Chart {
 	}
 }
 
+// scatterBubbles sizes the dots (Dot.Size): each bubble's area is a
+// cluster's node count, on the one scale Chart.Bubble sets for every Dot,
+// so the two regions compare. Max is 0, so the largest cluster is drawn
+// at Radius, and the automatic domains widen to fit it. The node counts
+// fall with the index (96, 48, 32, …), so the large bubbles are drawn
+// first and the small ones over them.
+func scatterBubbles(Frame) *plot.Chart {
+	var marks []plot.Mark
+	for _, region := range []string{"eu-west", "us-east"} {
+		cpu, p95 := scatterCloud(region, 10, 15, 85, 60, 2.5, 120)
+		nodes := make([]float64, len(cpu))
+		for i := range nodes {
+			nodes[i] = float64(96/(i+1) + int(4*noise(region+"/nodes", int64(i))))
+		}
+		marks = append(marks, plot.Dot{Name: region, X: cpu, Y: p95, Size: nodes})
+	}
+	return &plot.Chart{
+		ID:     "scatter-bubbles",
+		Title:  "Clusters by CPU and latency, sized by nodes",
+		X:      plot.Axis{Label: "CPU", Unit: "%"},
+		Y:      plot.Axis{Label: "p95", Unit: " ms"},
+		Bubble: plot.BubbleScale{Label: "Nodes", Radius: 18},
+		Marks:  marks,
+	}
+}
+
 // ---- Live -------------------------------------------------------------------
 
 // scatterStream is each slow request of the last minute, by when it
@@ -219,6 +253,39 @@ func scatterPoll(f Frame) *plot.Chart {
 		Marks: []plot.Mark{
 			plot.Dot{Name: "queries", X: rows, Y: ms},
 		},
+	}
+}
+
+// scatterBubbleStream is each region's requests in 5-second buckets over
+// the last minute: x is the bucket, y its p95 latency and the bubble its
+// request count. Bubble.Max is fixed, as BubbleScale's doc advises for a
+// live chart: with Max 0 every bubble would resize whenever the largest
+// one left the window. A bucket is a function of its instant alone, so a
+// bubble never changes once drawn, and Animate slides it with the axis.
+func scatterBubbleStream(f Frame) *plot.Chart {
+	end := f.Now.Truncate(time.Second)
+	const step = 5 * time.Second
+	ts := window(end, time.Minute, step)
+	var marks []plot.Mark
+	for _, region := range []string{"eu-west", "us-east"} {
+		marks = append(marks, plot.Dot{
+			Name: region,
+			X:    ts,
+			Y:    liveWave(region+"/p95", ts, step, 220, 140),
+			Size: liveWave(region+"/requests", ts, step, 900, 800),
+		})
+	}
+	return &plot.Chart{
+		ID:       "scatter-bubble-stream", // stable, so frames morph it in place
+		Title:    "Requests by region, last minute",
+		Animate:  true,    // slide when the window moves
+		Width:    f.Width, // the stream box's width (hp-w); 0 is the default
+		Height:   300,
+		Location: f.Loc,
+		X:        plot.Axis{TimeDomain: [2]time.Time{end.Add(-time.Minute), end}},
+		Y:        plot.Axis{Label: "p95", Unit: " ms", Domain: [2]float64{0, 400}},
+		Bubble:   plot.BubbleScale{Label: "Requests", Max: 2000, Radius: 16},
+		Marks:    marks,
 	}
 }
 

@@ -1,0 +1,80 @@
+{
+  "fixture": "bubble-xy",
+  "about": "A two-series bubble chart on a linear x axis with both domains fixed (so no bubble padding applies): dots with sizes on one fixed scale (bubble.max 5000 drawn at radius 16, r = 16·sqrt(size/5000)), a big bubble with a small one of the other series drawn over it, a size of zero (drawn at r 0, still a point), and a null size (not plotted: no circle, no point, no row). Mode xy metadata with values in parts (the y, then the size), native titles, the point table with a part column for the y and one for the size that join back to each value, hover and keyboard order where a small bubble sits inside a big one, and select of a point.",
+  "level": 3,
+  "input": "input.json",
+  "reference": { "chart": "chart.svg", "table": "table.html" },
+  "forbid": {
+    "elements": ["script", "foreignObject"], "attrs": ["style"], "attrPrefixes": ["on"],
+    "where": [
+      { "sel": "svg", "attrs": ["transform"] },
+      { "sel": "g.hp-marks", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-labels", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-axis-x", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-hover", "attrs": ["transform"], "deep": true },
+      { "sel": "rect.hp-band-hl", "attrs": ["transform"] }
+    ]
+  },
+  "server": [
+    {
+      "sel": "svg", "count": 1, "classes": ["hp"],
+      "attrs": { "id": "bx", "role": "img", "tabindex": "0", "aria-labelledby": "bx-title", "aria-describedby": "bx-desc", "data-hp": "1", "data-hp-x": "linear 0 10", "data-hp-y": "linear 0 100" },
+      "match": {
+        "data-hp-plot": "^-?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$"
+      },
+      "note": "both domains are fixed, so they are kept exactly: bubbles are never padded into a fixed domain (the plot's clip cuts them)"
+    },
+    { "sel": "g.hp-marks > g.hp-series", "count": 2 },
+    { "sel": "g.hp-series[data-hp-series=\"eu-west\"]", "count": 1 },
+    { "sel": "g.hp-series[data-hp-series=\"us-east\"]", "count": 1 },
+    { "sel": "g.hp-series.hp-s1", "count": 1, "attrs": { "data-hp-series": "eu-west" }, "should": true },
+    { "sel": "g.hp-series.hp-s2", "count": 1, "attrs": { "data-hp-series": "us-east" }, "should": true },
+    { "sel": "circle.hp-bubble", "count": 4, "classes": ["hp-dot"], "should": true, "note": "a sized dot is circle.hp-dot.hp-bubble (Appendix C); the null size draws nothing" },
+    { "sel": "g.hp-series[data-hp-series=\"eu-west\"] > circle.hp-bubble", "count": 2, "should": true },
+    { "sel": "g.hp-series[data-hp-series=\"us-east\"] > circle.hp-bubble", "count": 2, "should": true },
+    { "sel": "g.hp-series[data-hp-series=\"eu-west\"] > circle.hp-bubble[r=\"16\"]", "count": 1, "should": true, "note": "size 5000 = bubble.max: the radius, 16" },
+    { "sel": "g.hp-series[data-hp-series=\"eu-west\"] > circle.hp-bubble[r=\"8\"]", "count": 1, "should": true, "note": "size 1250: 16·sqrt(0.25)" },
+    { "sel": "g.hp-series[data-hp-series=\"us-east\"] > circle.hp-bubble[r=\"3.2\"]", "count": 1, "should": true, "note": "size 200: 16·sqrt(0.04), rounded to 2 decimals as coordinates are (spec §3.5)" },
+    { "sel": "g.hp-series[data-hp-series=\"us-east\"] > circle.hp-bubble[r=\"0\"]", "count": 1, "should": true, "note": "size 0: r 0, still a point with a row" },
+    { "sel": "circle.hp-bubble", "count": 4, "attrs": { "fill-opacity": "0.55" }, "should": true, "note": "presentation fallback: a bubble is translucent, so one drawn over another leaves it visible" },
+    { "sel": "circle.hp-bubble > title", "count": 4, "should": true },
+    { "sel": "g.hp-series[data-hp-series=\"us-east\"] > circle.hp-bubble[r=\"3.2\"] > title", "count": 1, "text": "us-east · 2.3: 42; Requests 200", "should": true, "note": "the value's parts: the y unlabelled, then the size under bubble.label" },
+    { "sel": "g.hp-series[data-hp-series=\"eu-west\"] > circle.hp-bubble[r=\"16\"] > title", "count": 1, "text": "eu-west · 2: 40; Requests 5K", "should": true },
+    { "sel": "g.hp-series[data-hp-series=\"us-east\"] > circle.hp-bubble[r=\"0\"] > title", "count": 1, "text": "us-east · 7: 70; Requests 0", "should": true },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1,
+      "tips": { "mode": "xy", "count": 4, "k": ["2", "5", "2.3", "7"], "names": ["eu-west", "us-east"] },
+      "note": "the point at x 8 has a null size: not plotted, so no point and no row"
+    },
+    { "sel": "g.hp-hover > metadata.hp-tips", "count": 1, "tips": { "slots": [[1, "eu-west"], [2, "us-east"]] }, "should": true },
+    { "in": "table", "sel": "table.hp-table", "count": 1, "attrs": { "id": "bx-table" } },
+    { "in": "table", "sel": "tbody > tr", "count": 4 },
+    { "in": "table", "sel": "thead > tr", "count": 1, "should": true, "note": "a point table's head stays one row: its two part columns are shared by every series" },
+    { "in": "table", "sel": "thead th[data-hp-part]", "count": 2, "attrs": { "scope": "col" }, "should": true, "note": "part columns are a MAY (spec §3.8)" },
+    { "in": "table", "sel": "th[data-hp-part=\"\"]", "count": 1, "should": true, "note": "the y: the unlabelled part" },
+    { "in": "table", "sel": "th[data-hp-part=\"Requests\"]", "count": 1, "text": "Requests", "should": true },
+    { "in": "table", "sel": "tbody > tr#bx-r-ae8e56a9-291e1056", "count": 1, "should": true, "note": "us-east at 2.3" },
+    { "in": "table", "sel": "tbody > tr#bx-r-ae8e56a9-291e1056 > td", "count": 3, "should": true, "note": "the series, then the y and size part cells" },
+    { "in": "table", "sel": "td > span.hp-sr", "count": 0, "note": "every plotted point has a size: no missing cell" }
+  ],
+  "client": {
+    "geometry": { "plot": [28.82, 26, 228, 98], "x": ["linear", 0, 10], "y": ["linear", 0, 100] },
+    "tips": { "mode": "xy", "n": 4, "ord": [0, 2, 1, 3], "k": ["2", "5", "2.3", "7"] },
+    "hover": [
+      { "at": [74.63, 67.76], "index": 2, "note": "the small bubble's centre (us-east at 2.3, r 3.2), inside the big one (eu-west at 2, r 16) 6.15 px from its centre: the nearest centre wins" },
+      { "at": [66, 70], "index": 0, "note": "inside the big bubble, nearer its centre than the small one's" },
+      { "at": [68.65, 82], "index": -1, "note": "inside the big bubble (12.8 px below its centre, r 16) but more than 12 px from every centre: the known limit of spec §3.7, where the circle's native title still reads" }
+    ],
+    "tooltip": [
+      { "at": [74.63, 67.76], "heading": "2.3", "rows": [[2, "us-east", "42; Requests 200"]] }
+    ],
+    "select": [
+      {
+        "click": [74.63, 67.76], "target": "svg",
+        "detail": { "chart": "bx", "x": "2.3", "series": "us-east", "index": 2 },
+        "params": { "hp-chart": "bx", "hp-x": "2.3", "hp-series": "us-east" },
+        "note": "a click on the small bubble selects its point, not the big bubble's under it"
+      }
+    ]
+  }
+}

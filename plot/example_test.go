@@ -166,6 +166,40 @@ func ExampleBox() {
 	// true
 }
 
+func ExampleBubbleScale() {
+	chart := &plot.Chart{
+		ID:    "load",
+		Title: "Latency and load",
+		Y:     plot.Axis{Unit: " ms"},
+		// A fixed Max keeps the bubbles' sizes steady as live data changes:
+		// a bubble of 5,000 requests has a radius of 16 px.
+		Bubble: plot.BubbleScale{Label: "Requests", Max: 5000, Radius: 16},
+		Marks: []plot.Mark{
+			// Large bubbles first, so the small ones are drawn over them.
+			plot.Dot{Name: "eu-west", X: plot.Floats{2, 5}, Y: []float64{40, 60}, Size: []float64{5000, 1250}},
+			plot.Dot{Name: "us-east", X: plot.Floats{2.3}, Y: []float64{41}, Size: []float64{200}},
+		},
+	}
+	svg, err := chart.Render()
+	if err != nil {
+		log.Fatal(err)
+	}
+	s := string(svg)
+	fmt.Println(strings.Count(s, `class="hp-dot hp-bubble"`), "bubbles")
+	fmt.Println(strings.Contains(s, `r="16"`), strings.Contains(s, `r="8"`), strings.Contains(s, `r="3.2"`))
+	fmt.Println(strings.Contains(s, "<title>us-east · 2.3: 41 ms; Requests 200</title>"))
+	table, err := chart.Table()
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(strings.Contains(string(table), `<th scope="col" data-hp-part="">Y</th><th scope="col" data-hp-part="Requests">Requests</th>`))
+	// Output:
+	// 3 bubbles
+	// true true true
+	// true
+	// true
+}
+
 func ExampleCandle() {
 	day := func(d int) time.Time { return time.Date(2026, time.March, d, 0, 0, 0, 0, time.UTC) }
 	chart := &plot.Chart{
