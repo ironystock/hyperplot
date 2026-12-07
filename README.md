@@ -124,8 +124,8 @@ charts; [Chart types](#chart-types) lists the marks in detail.
 </tr>
 </table>
 
-> **Status: early release.** The extension (0.6.0) and spec version 1 are
-> complete and tested. The Go module is tagged v0.6.0, but nothing is on
+> **Status: early release.** The extension (0.7.0) and spec version 1 are
+> complete and tested. The Go module is tagged v0.7.0, but nothing is on
 > npm yet, and names may still change before the first npm publish. Feedback is very welcome. See
 > [Status](#status).
 
@@ -323,7 +323,7 @@ go get github.com/ironystock/hyperplot/plot
 ```
 
 It requires Go 1.24 or later, and fetches the latest tagged version
-(v0.6.0 or later).
+(v0.7.0 or later).
 
 ### Quick start
 
@@ -673,12 +673,12 @@ a strict Content Security Policy.
 
 ## Status
 
-Pre-release. Built and tested: the extension (`hx-plot.js` 0.6.0 and its
+Pre-release. Built and tested: the extension (`hx-plot.js` 0.7.0 and its
 brush and tween companions), spec version 1 with its fixtures and the
 `hpcheck` checker, the Go reference server at Level 3 (renderer, `scale`,
 `hx`, the `client` package), and the [examples](examples/README.md),
 including Level 3 servers in Python and Node that pass the checker.
-The Go module is tagged v0.6.0; nothing is on npm yet.
+The Go module is tagged v0.7.0; nothing is on npm yet.
 
 Known gaps, all on the [roadmap](docs/DESIGN.md#roadmap):
 

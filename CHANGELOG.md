@@ -9,6 +9,18 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-07
+
+Bubble charts (ADR 0007, wave W4), drawn by the Go reference server and
+the Python and Node examples, and a chart-type index in the README.
+Bubbles are an additive change to spec version 1: a new class, a value
+with parts and part columns in the point table, pinned by the new
+`bubble-xy` fixture. The extension moves to 0.7.0 with the module; its
+scripts are unchanged apart from the version, and `hx-plot.css` gains
+the `.hp-bubble` rule, so every standalone SVG that embeds the
+stylesheet changes by that one line. A `Dot` without `Size` is drawn
+as before.
+
 ### Added
 
 - README: "What it draws", a 3 × 3 grid of every chart type (line, area,
@@ -687,7 +699,8 @@ published.
 - The client README's jsDelivr URLs for `htmx-ext-plot` are marked as not
   working until the package is published.
 
-[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/ironystock/hyperplot/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/ironystock/hyperplot/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/ironystock/hyperplot/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/ironystock/hyperplot/compare/v0.3.0...v0.4.0
