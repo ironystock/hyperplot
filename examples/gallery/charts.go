@@ -520,6 +520,57 @@ func customFormats() *plot.Chart {
 	}
 }
 
+// ---- Type sizes, square bars, floor bands -----------------------------------
+
+// gameShots follows a hockey game's shots on goal. TypeSizes draws the
+// chart's text at 15–16 px while FontSize stays 12; DirectLabelsHide
+// leaves the naming to the legend; and each power play is a 10 px SpanX
+// band along the plot's floor instead of a full-height shade.
+func gameShots() *plot.Chart {
+	minute := plot.Floats{0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60}
+	harbor := []float64{0, 2, 5, 7, 10, 13, 15, 18, 22, 24, 27, 31, 33}
+	ridge := []float64{0, 3, 4, 6, 9, 11, 12, 14, 15, 18, 20, 21, 24}
+	return &plot.Chart{
+		ID:    "game-shots",
+		Title: "Shots on goal through the game",
+		TypeSizes: plot.TypeSizes{
+			Tick: 16, AxisLabel: 15, RuleLabel: 16, Legend: 16,
+		},
+		DirectLabels: plot.DirectLabelsHide, // the legend names the teams
+		X:            plot.Axis{Label: "minute", Domain: [2]float64{0, 60}},
+		Y:            plot.Axis{Label: "shots", Zero: true},
+		Marks: []plot.Mark{
+			plot.Line{Name: "Harbor", X: minute, Y: harbor, Curve: plot.CurveStep},
+			plot.Line{Name: "Ridge", X: minute, Y: ridge, Curve: plot.CurveStep},
+			plot.RuleX{X: plot.Floats{20, 40}, Labels: []string{"2nd", "3rd"}},
+			// Power plays, in minutes: Height is in pixels up from the floor.
+			plot.SpanX{
+				From:   plot.Floats{6, 23.5, 41, 51},
+				To:     plot.Floats{8, 25.5, 43, 53},
+				Height: 10,
+			},
+		},
+	}
+}
+
+// periodShots counts the same game's shots by period. BarRadius set to
+// SquareCorners squares the bars' data ends, which are otherwise rounded
+// by 4 px; the type sizes match the chart above.
+func periodShots() *plot.Chart {
+	periods := plot.Categories{"1st", "2nd", "3rd"}
+	return &plot.Chart{
+		ID:        "period-shots",
+		Title:     "Shots on goal by period",
+		BarRadius: plot.SquareCorners,
+		TypeSizes: plot.TypeSizes{Tick: 16, AxisLabel: 15, Legend: 16},
+		Y:         plot.Axis{Label: "shots"},
+		Marks: []plot.Mark{
+			plot.Bar{Name: "Harbor", X: periods, Y: []float64{10, 12, 11}},
+			plot.Bar{Name: "Ridge", X: periods, Y: []float64{9, 6, 9}},
+		},
+	}
+}
+
 // ---- Long text, no data, untrusted text -------------------------------------
 
 // longNames has a title, series names and categories too long for their

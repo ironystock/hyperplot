@@ -44,6 +44,16 @@ func (p *plan) writeGrid(w *svg.Writer) {
 	p.writeAnnot(w)
 }
 
+// fontSize returns the font-size attribute of text whose role draws it at
+// size px inside an element that gives it inherited px, or nothing when
+// the two are equal: with TypeSizes unset, no text carries one.
+func fontSize(size, inherited float64) []svg.Attr {
+	if size == inherited {
+		return nil
+	}
+	return []svg.Attr{svg.N("font-size", size)}
+}
+
 // mutedText returns the attributes of secondary-ink text.
 func mutedText(class string, x, y float64, extra ...svg.Attr) []svg.Attr {
 	a := []svg.Attr{svg.A("class", class), svg.N("x", x), svg.N("y", y)}
@@ -56,17 +66,20 @@ func (p *plan) writeXAxis(w *svg.Writer) {
 	y := p.baselineY()
 	w.Void("line", svg.A("class", "hp-baseline"), svg.N("x1", p.l), svg.N("x2", p.r), svg.N("y1", y), svg.N("y2", y),
 		svg.A("stroke", "currentColor"), svg.A("stroke-opacity", "0.3"))
+	// The group holds two roles, so each text carries its own size.
+	size := fontSize(p.fTick, p.f)
 	for _, t := range p.xTicks {
-		w.Elem("text", t.text, mutedText("hp-tick", t.v, p.xTickY, svg.A("text-anchor", t.anchor))...)
+		w.Elem("text", t.text, mutedText("hp-tick", t.v, p.xTickY, append([]svg.Attr{svg.A("text-anchor", t.anchor)}, size...)...)...)
 	}
 	if p.xLabel != "" {
-		w.Elem("text", p.xLabel, mutedText("hp-axis-label hp-xlabel", p.r, p.xLabelY, svg.A("text-anchor", "end"))...)
+		extra := append([]svg.Attr{svg.A("text-anchor", "end")}, fontSize(p.fAxis, p.f)...)
+		w.Elem("text", p.xLabel, mutedText("hp-axis-label hp-xlabel", p.r, p.xLabelY, extra...)...)
 	}
 	w.Close("g")
 }
 
 func (p *plan) writeYAxis(w *svg.Writer) {
-	w.Open("g", svg.A("class", "hp-axis hp-axis-y"), svg.A("aria-hidden", "true"))
+	w.Open("g", append([]svg.Attr{svg.A("class", "hp-axis hp-axis-y"), svg.A("aria-hidden", "true")}, fontSize(p.fTick, p.f)...)...)
 	if !p.c.Y.Hide {
 		for _, t := range p.yTicks {
 			w.Elem("text", t.text, mutedText("hp-tick", p.l-tickGap, t.v, svg.A("dy", "0.32em"), svg.A("text-anchor", "end"))...)
@@ -79,7 +92,8 @@ func (p *plan) writeYLabel(w *svg.Writer) {
 	if p.yLabel == "" {
 		return
 	}
-	w.Elem("text", p.yLabel, mutedText("hp-axis-label hp-ylabel", p.cl, p.yLabelY, svg.A("dy", "0.32em"))...)
+	extra := append([]svg.Attr{svg.A("dy", "0.32em")}, fontSize(p.fAxis, p.f)...)
+	w.Elem("text", p.yLabel, mutedText("hp-axis-label hp-ylabel", p.cl, p.yLabelY, extra...)...)
 }
 
 // visibleRules returns the rules inside the Y domain, with their y.
@@ -102,7 +116,7 @@ func (p *plan) writeRules(w *svg.Writer) {
 	if len(rules) == 0 {
 		return
 	}
-	w.Open("g", svg.A("class", "hp-rules"), svg.A("aria-hidden", "true"))
+	w.Open("g", append([]svg.Attr{svg.A("class", "hp-rules"), svg.A("aria-hidden", "true")}, fontSize(p.fRule, p.f)...)...)
 	for i, r := range rules {
 		y := ys[i]
 		w.Void("line", svg.A("class", "hp-rule"), svg.N("x1", p.l), svg.N("x2", p.r), svg.N("y1", y), svg.N("y2", y),
@@ -110,10 +124,11 @@ func (p *plan) writeRules(w *svg.Writer) {
 		if r.Label == "" {
 			continue
 		}
-		text := textwidth.Truncate(r.Label, p.f, math.Max(40, (p.r-p.l)/2))
+		f := p.fRule
+		text := textwidth.Truncate(r.Label, f, math.Max(40, (p.r-p.l)/2))
 		ly := y - 5 // above the line, at its right end
-		if ly-p.f < p.ct {
-			ly = y + p.f + 3 // no room above: hang below
+		if ly-f < p.ct {
+			ly = y + f + 3 // no room above: hang below
 		}
 		w.Elem("text", text, mutedText("hp-rule-label", p.r, ly, svg.A("text-anchor", "end"))...)
 	}

@@ -72,8 +72,12 @@ type Chart struct {
 	// must be at least 50 and at most 32768.
 	Width, Height float64
 	// FontSize is the base font size in pixels, 12 by default, between 4
-	// and 96.
+	// and 96. It sizes every kind of chart text that TypeSizes leaves at
+	// zero; the visible title is 1.25 times it, rounded.
 	FontSize float64
+	// TypeSizes sets the font size of each kind of chart text; see
+	// [TypeSizes]. The zero value draws all of them at FontSize.
+	TypeSizes TypeSizes
 	// X and Y configure the axes.
 	X, Y Axis
 	// Marks are the chart's layers, drawn in order.
@@ -101,7 +105,62 @@ type Chart struct {
 	Location *time.Location
 	// BarWidth is the maximum bar thickness in pixels, 24 by default.
 	BarWidth float64
+	// BarRadius is the corner radius of a [Bar]'s data end in pixels: 0
+	// means the default, 4; a positive value, at most 96, sets it; and
+	// any finite negative value, such as [SquareCorners], draws square
+	// corners. NaN and ±Inf are errors. A bar's radius never exceeds half its thickness or its length.
+	// Inner segments of stacked bars are always square. Waterfalls,
+	// boxes, candles and legend keys are not affected.
+	BarRadius float64
+	// DirectLabels controls the series names drawn at the last points of
+	// lines and areas; see [DirectLabelMode].
+	DirectLabels DirectLabelMode
 }
+
+// TypeSizes sets the font size of each kind of chart text, in pixels.
+// A zero field means Chart.FontSize. A non-zero field must be between 4
+// and 96, as FontSize must. Every measurement of a kind of text (label
+// widths, row heights, margins and collision tests) uses that kind's
+// size, so a larger size makes room for itself. The visible title stays
+// at 1.25 times FontSize and the "No data" message at FontSize.
+type TypeSizes struct {
+	// Tick sizes the tick labels on both axes (text.hp-tick).
+	Tick float64
+	// AxisLabel sizes the axis titles (hp-xlabel, hp-ylabel).
+	AxisLabel float64
+	// RuleLabel sizes the labels of RuleY, RuleX, SpanX and SpanY marks
+	// (hp-rule-label).
+	RuleLabel float64
+	// DotLabel sizes the labels on data points and bars: Dot labels
+	// (hp-dot-label) and a Waterfall's value labels.
+	DotLabel float64
+	// DirectLabel sizes the series names at line ends (hp-direct).
+	DirectLabel float64
+	// Legend sizes the legend labels (hp-legend-label).
+	Legend float64
+}
+
+// SquareCorners draws bars with square corners when it is set as
+// Chart.BarRadius (as any finite negative radius does).
+const SquareCorners = -1
+
+// DirectLabelMode controls whether a chart labels its series at their
+// last points.
+type DirectLabelMode int
+
+const (
+	// DirectLabelsAuto is the default: it labels two to four line and
+	// area series at their last points, unless two labels would
+	// collide, the chart has other kinds of series, or a last point
+	// lies outside a fixed domain; then none are drawn.
+	DirectLabelsAuto DirectLabelMode = iota
+	// DirectLabelsHide never draws direct labels, and keeps no right
+	// margin for them, so labels coming and going never move the plot's
+	// right edge. End dots are still drawn,
+	// and the legend's rules are unchanged: [LegendAuto] already names
+	// two or more series.
+	DirectLabelsHide
+)
 
 // Axis configures one axis of a [Chart].
 type Axis struct {
@@ -186,7 +245,9 @@ var errNilChart = errors.New("hyperplot: nil *Chart")
 // Box beside it, a Candle with prices of the wrong length, a repeated x
 // value, a second Candle or a mark other than a Line beside it, an
 // invalid or doubly pinned Slot, more than eight series
-// ([ErrTooManySeries]), an invalid ID, or a size out of range.
+// ([ErrTooManySeries]), an invalid ID, a size, font size (FontSize,
+// TypeSizes) or BarRadius out of range, an unknown DirectLabels mode, or
+// a SpanX Height that is negative or not finite.
 //
 // The output meets Level 3 of the hx-plot wire spec (spec/spec.md), which
 // the hx-plot htmx extension reads. The root carries data-hp="1" (the

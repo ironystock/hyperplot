@@ -31,12 +31,15 @@ func (p *plan) writeLabels(w *svg.Writer) {
 			}
 		}
 	}
+	// The group holds several roles (and the "No data" message, at
+	// FontSize), so each label carries its own size.
+	direct := append([]svg.Attr{svg.A("dy", "0.32em")}, fontSize(p.fDirect, p.f)...)
 	for _, d := range p.direct {
 		s := d.s
 		if math.IsNaN(s.pyHi[d.i]) {
 			continue
 		}
-		w.Elem("text", d.text, mutedText("hp-label hp-direct", s.px[d.i]+directOffset, s.pyHi[d.i], svg.A("dy", "0.32em"))...)
+		w.Elem("text", d.text, mutedText("hp-label hp-direct", s.px[d.i]+directOffset, s.pyHi[d.i], direct...)...)
 	}
 	p.writeDotLabels(w)
 	p.writeWaterfallLabels(w)
@@ -71,8 +74,10 @@ type dotLabel struct {
 // writeDotLabels draws Dot labels beside their points.
 func (p *plan) writeDotLabels(w *svg.Writer) {
 	labels, _ := p.placeDotLabels()
+	size := fontSize(p.fDot, p.f)
 	for _, l := range labels {
-		w.Elem("text", l.text, mutedText("hp-label hp-dot-label", l.x, l.y, svg.A("dy", "0.32em"), svg.A("text-anchor", l.anchor))...)
+		extra := append([]svg.Attr{svg.A("dy", "0.32em"), svg.A("text-anchor", l.anchor)}, size...)
+		w.Elem("text", l.text, mutedText("hp-label hp-dot-label", l.x, l.y, extra...)...)
 	}
 }
 
@@ -82,7 +87,7 @@ func (p *plan) writeDotLabels(w *svg.Writer) {
 // grid it used (nil when no Dot has labels), so tests can measure the
 // work placement did.
 func (p *plan) placeDotLabels() ([]dotLabel, *boxGrid) {
-	f := p.f
+	f := p.fDot
 	// Every dot is an obstacle, so that no label covers another point
 	// (its surface-colored ring may be touched). A label's own dot is
 	// never hit: the gap clears it.

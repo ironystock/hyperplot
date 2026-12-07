@@ -92,7 +92,7 @@ type valueLabel struct {
 // one is wider than its band step less 4 px or would leave the plot.
 func (p *plan) waterfallLabels(s *series) []valueLabel {
 	cats, _ := s.x.(Categories)
-	step := p.x.band.Step()
+	step, f := p.x.band.Step(), p.fDot
 	var out []valueLabel
 	for i, cat := range cats {
 		if math.IsNaN(s.pyHi[i]) {
@@ -107,16 +107,16 @@ func (p *plan) waterfallLabels(s *series) []valueLabel {
 			text = p.signedNumber(s.y[i])
 			up = s.y[i] >= 0
 		}
-		if textwidth.Width(text, p.f) > step-4 {
+		if textwidth.Width(text, f) > step-4 {
 			return nil
 		}
 		top, bot := math.Min(s.pyLo[i], s.pyHi[i]), math.Max(s.pyLo[i], s.pyHi[i])
-		off := 4 + p.f/2 // from the bar's end to the label's middle
+		off := 4 + f/2 // from the bar's end to the label's middle
 		y := top - off
 		if !up {
 			y = bot + off
 		}
-		if y-p.f/2 < p.t || y+p.f/2 > p.b {
+		if y-f/2 < p.t || y+f/2 > p.b {
 			return nil
 		}
 		out = append(out, valueLabel{text, p.bandCenter(p.catIdx[cat]), y})
@@ -130,8 +130,9 @@ func (p *plan) writeWaterfallLabels(w *svg.Writer) {
 		if s.kind != kindWaterfall {
 			continue
 		}
+		extra := append([]svg.Attr{svg.A("dy", "0.32em"), svg.A("text-anchor", "middle")}, fontSize(p.fDot, p.f)...)
 		for _, l := range p.waterfallLabels(s) {
-			w.Elem("text", l.text, mutedText("hp-label", l.x, l.y, svg.A("dy", "0.32em"), svg.A("text-anchor", "middle"))...)
+			w.Elem("text", l.text, mutedText("hp-label", l.x, l.y, extra...)...)
 		}
 	}
 }

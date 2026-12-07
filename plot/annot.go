@@ -49,6 +49,7 @@ type annot struct {
 	label      string
 	labels     []string // RuleX's and SpanX's Labels, or nil
 	css        string   // Class, normalised by checkAnnot
+	height     float64  // SpanX's Height, 0 for the full plot height
 }
 
 // annotGap is the space between a rule (or a span's left edge) and its
@@ -154,6 +155,9 @@ func checkAnnot(a *annot) error {
 		}
 		a.x = norm(a.x)
 	case annSpanX:
+		if h := a.height; !(h >= 0) || math.IsInf(h, 1) { // also rejects NaN
+			return fmt.Errorf("hyperplot: %s: Height %v must be finite and not negative", desc, h)
+		}
 		n, nt := valuesLen(a.from), valuesLen(a.to)
 		if nt != n {
 			return fmt.Errorf("hyperplot: %s: To has %d values but From has %d", desc, nt, n)
@@ -392,8 +396,14 @@ func (p *plan) annotLayout() {
 				if !ok {
 					continue
 				}
+				// A Height makes a band along the plot's floor, clamped to
+				// the plot's full height.
+				top := p.t
+				if a.height > 0 {
+					top = math.Max(p.t, p.b-a.height)
+				}
 				fp = svg.Path{}
-				fp.M(x0, p.t).H(x1).V(p.b).H(x0).Z()
+				fp.M(x0, top).H(x1).V(p.b).H(x0).Z()
 				add(annotItem{
 					a: a, d: fp.String(), in: p.xIn(a.from, a.to, i), label: label(a, i),
 					x: x0, x1: x1, v0: p.annotText(a.from, i), v1: p.annotText(a.to, i),
@@ -476,7 +486,7 @@ func (p *plan) spanX(a *annot, i int) (x0, x1 float64, ok bool) {
 // is not drawn. A SpanY label sits above the right end of the range's top
 // edge, as RuleY's does, or below it where there is no room above.
 func (p *plan) placeAnnotLabels() {
-	f := p.f
+	f := p.fRule
 	var placed *boxGrid
 	maxW := math.Max(40, (p.r-p.l)/3)
 	ly := p.t + f // the baseline of the top row
@@ -566,7 +576,11 @@ func (a *annot) withCSS(cls string) string {
 
 // writeAnnotLabels writes the placed annotation labels in g.hp-labels.
 // RuleX and SpanX labels are anchored to x (hp-xa); a SpanY label is not.
+// g.hp-labels holds several roles, so each label carries its own
+// font-size when TypeSizes.RuleLabel sets one (the client's slide moves
+// hp-xa labels but never reads their size).
 func (p *plan) writeAnnotLabels(w *svg.Writer) {
+	size := fontSize(p.fRule, p.f)
 	for i := range p.annItems {
 		it := &p.annItems[i]
 		if it.text == "" {
@@ -577,7 +591,7 @@ func (p *plan) writeAnnotLabels(w *svg.Writer) {
 			class = "hp-label hp-rule-label"
 		}
 		attrs := append([]svg.Attr{svg.A("id", it.id+"-l")},
-			mutedText(class, it.lx, it.ly, svg.A("text-anchor", it.anchor))...)
+			mutedText(class, it.lx, it.ly, append([]svg.Attr{svg.A("text-anchor", it.anchor)}, size...)...)...)
 		w.Elem("text", it.text, attrs...)
 	}
 }

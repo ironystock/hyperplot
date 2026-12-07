@@ -480,6 +480,34 @@ forced colours to the stylesheet:
 }
 ```
 
+A few layout controls fit a chart to a page's design without CSS.
+`TypeSizes` sizes each kind of text apart from `FontSize` (a zero field
+keeps `FontSize`), and the layout measures every text at its own size;
+`BarRadius` rounds bars' data ends by that many pixels, or squares them
+with `plot.SquareCorners`:
+
+```go
+chart := plot.Chart{
+	ID:       "shots",
+	FontSize: 12,
+	TypeSizes: plot.TypeSizes{
+		Tick:      16,
+		AxisLabel: 15,
+		Legend:    16,
+	},
+	BarRadius: plot.SquareCorners,
+	Marks: []plot.Mark{
+		plot.Bar{Name: "Home", X: plot.Categories{"P1", "P2", "P3"}, Y: []float64{9, 12, 7}},
+		plot.Bar{Name: "Away", X: plot.Categories{"P1", "P2", "P3"}, Y: []float64{11, 6, 10}},
+	},
+}
+```
+
+`DirectLabels: plot.DirectLabelsHide` drops the series names at line
+ends (the legend and end dots stay), and `SpanX.Height` draws a span as a
+band that many pixels tall on the plot's floor. With none of them set, a
+chart is drawn exactly as before.
+
 Deliberately not included: pie charts, dual y-axes, 3D, maps and canvas
 output. See the goals and non-goals in the [design document](docs/DESIGN.md).
 

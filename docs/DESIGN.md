@@ -135,7 +135,7 @@ budget").
   (validation, slots, keys, stacking, extents), `layout.go`, `legend.go`,
   `axes.go`, `axisscale.go`, `curve.go`, `marks_render.go`, `annot.go`, `labels.go`, `hover.go` +
   `tipsjson.go`, `desc.go`, `format.go`, `theme.go`, `table.go`,
-  `sparkline.go`, `render.go`. Covered by 26 golden files (plus 10 standalone
+  `sparkline.go`, `render.go`. Covered by 30 golden files (plus 12 standalone
   previews), unit and robustness tests, the well-formedness fuzz test,
   `Example*` functions and benchmarks (see "Testing standards").
   - **Internals that new marks build on** (wave W0 of ADR 0007's plan,
@@ -252,7 +252,7 @@ budget").
   alerts table) and `examples/builds/` (polling with `hx-ptag`, a scatter
   with brush, stacked bars with select, a filter form): done, each with a
   `main_test.go` in the dashboard's style. `examples/gallery/` shows every
-  mark and variant (29 cards) beside the source of the function that drew
+  mark and variant (31 cards) beside the source of the function that drew
   it, parsed from the embedded `charts.go` with `go/parser` at startup and
   looked up by the function actually called, so code and chart cannot
   drift; `-out DIR` writes it as static files with a `<meta>` CSP.
@@ -331,6 +331,7 @@ type Chart struct {
     Description string  // accessible description (<desc>); auto-generated summary if empty
     Width, Height float64 // default 640 × 320; minimum 50 each (smaller → error)
     FontSize    float64 // default 12
+    TypeSizes   TypeSizes // per-role text sizes; a zero field means FontSize (see "Layout")
     X, Y        Axis
     Marks       []Mark
     Stack       bool    // stack Bars (and Areas) instead of grouping/overlapping
@@ -341,7 +342,19 @@ type Chart struct {
     Theme       *Theme  // used only when Standalone; nil means DefaultTheme()
     Location    *time.Location // time axis zone; nil = UTC
     BarWidth    float64 // max bar thickness in px; default 24
+    BarRadius   float64 // corner radius of a bar's data end in px; 0 = default 4, negative (SquareCorners) = square
+    DirectLabels DirectLabelMode // DirectLabelsAuto (default), DirectLabelsHide
 }
+
+type TypeSizes struct {     // font size of each kind of chart text, in px; a zero field means Chart.FontSize
+    Tick        float64      // tick labels on both axes (text.hp-tick)
+    AxisLabel   float64      // axis titles (hp-xlabel, hp-ylabel)
+    RuleLabel   float64      // RuleY labels and RuleX/SpanX/SpanY labels (hp-rule-label)
+    DotLabel    float64      // labels on data points and bars: hp-dot-label, and waterfall value labels
+    DirectLabel float64      // series names at line ends (hp-direct)
+    Legend      float64      // legend labels (hp-legend-label)
+}
+const SquareCorners = -1    // as Chart.BarRadius: bars with square corners
 
 type Axis struct {
     Label  string                 // axis title. Y label is drawn horizontally above the plot, top-left.
@@ -417,6 +430,7 @@ type SpanX struct {          // shaded x ranges From[i] to To[i] (W13): maintena
     From, To Values          // the chart's x kind, the same length; on Categories whole bands, From's through To's
     Labels   []string        // optional, one per range ("" for none), inside the span's left edge where it fits
     Class    string          // author classes on each span's path, not on its label
+    Height   float64         // px up from the plot floor (a floor band); 0 = the full plot height
 }
 type SpanY struct {          // a shaded y range across the plot (W13): a target zone
     From, To float64
@@ -425,6 +439,7 @@ type SpanY struct {          // a shaded y range across the plot (W13): a target
 }
 type Curve int        // CurveLinear (default), CurveMonotone, CurveStep
 type LegendMode int   // LegendAuto (default), LegendShow, LegendHide
+type DirectLabelMode int // DirectLabelsAuto (default: the rules under "Visual spec"), DirectLabelsHide
 type Values interface{ Len() int /* sealed */ } // Floats, Times, Categories
 type Floats []float64; type Times []time.Time; type Categories []string
 func Map[T, V any](data []T, fn func(T) V) []V  // row-oriented records → a column
@@ -459,7 +474,15 @@ time in `Times` or a used `TimeDomain` outside years 1 to 9999 in UTC (its row k
 or `data-hp-x` end could not be an RFC 3339 time value, spec.md §1.1, nor parsed
 back by `hx.Selection.Time` or Python's `datetime`), and
 sizes out of range: `Width`/`Height` in [50, 32768], `FontSize` in [4, 96],
-`BarWidth` in (0, 32768] (0 means the default everywhere). An explicit `ID` may
+`BarWidth` in (0, 32768] (0 means the default everywhere), a non-zero
+`TypeSizes` field that is not finite or outside `FontSize`'s range [4, 96]
+(the message names the field, in `FontSize`'s style: `hyperplot:
+TypeSizes.Tick 2 is out of range [4, 96]`), a `BarRadius` that is NaN,
+±Inf or a positive value above 96 (any finite negative value is
+`SquareCorners`), an unknown `DirectLabels` mode, and a `SpanX` whose
+`Height` is negative, NaN or ±Inf (named by index and name like the other
+mark errors; `Height` is configuration, not data, so a non-finite one is
+an error rather than missing). An explicit `ID` may
 contain only ASCII letters, digits, `-`, `_`, `:` and `.`, because it is used in
 `url(#…)` references. Validation messages name the mark by index and name.
 Data values never cause an error: NaN, ±Inf and values beyond ±1e300 are
@@ -477,7 +500,9 @@ drawn and not counted (W13). A `Chart` field that
 does not apply to a mark is ignored, not an error: `Stack` and the grouping of `BarWidth` on a
 `Waterfall`, whose steps take a single bar's width (at most `BarWidth`),
 and `Stack` on `Box` and `Candle`. `BarWidth` still caps a box, as it caps
-a waterfall step and a candle's body.
+a waterfall step and a candle's body. `BarRadius` shapes `Bar` marks only
+(waterfall steps, boxes, candles and legend keys keep their shapes), and
+`DirectLabels` matters only where direct labels could be drawn.
 A category's bytes that are not valid UTF-8 each become U+FFFD before
 anything else sees them (copying, never modifying, the caller's slice), so
 categories are told apart, keyed and checked for repeats by the text the
@@ -779,7 +804,8 @@ the Go renderer's exact output, which meets Level 3.
   `line.hp-rule.hp-rule-x.hp-xa` per value, from the plot's top to its
   bottom on a half pixel (`round(x)+0.5`), at the band centre over
   `Categories`. A `SpanX` is one `path.hp-span.hp-xa` per drawn range,
-  a rectangle from the plot's top to its bottom; a `SpanY` is one
+  a rectangle from the plot's top to its bottom, or with `Height` a floor
+  band from the plot's bottom up; a `SpanY` is one
   `path.hp-span` (not `hp-xa`) across the plot's width from `From` to
   `To`. Spans are paths, not rects, so `d` transitions and the slide's
   `scaleX` apply. Each carries the mark's `Class` after its `hp-*`
@@ -797,7 +823,15 @@ the Go renderer's exact output, which meets Level 3.
   - **Geometry.** A `SpanX` is drawn from x(From), `max(x(To) − x(From),
     1)` px wide, so a span shorter than a pixel (or with `From` equal to
     `To`) is still 1 px wide and never vanishes. On `Categories` it
-    covers whole bands, from `From`'s band start to `To`'s band end. A
+    covers whole bands, from `From`'s band start to `To`'s band end.
+    Vertically it covers the plot, unless `SpanX.Height` is set: then it
+    is `Height` px tall, measured up from the plot's floor (its bottom
+    edge, not the zero baseline) and clamped to the plot's height, so
+    the path is `M x0,max(top, bottom − Height) H x1 V bottom H x0 Z`,
+    the same commands as the full-height span (`d` still transitions).
+    `Height` 0 is the full height, byte for byte as before. It changes
+    neither the id key nor where the span's label goes (the plot's top
+    row, as for every `SpanX`). A
     range whose `To` comes before its `From` (on `Categories`, whose
     `To` band comes before its `From` band), or whose ends are missing or
     non-finite, is not drawn and not an error; nor is a rule or range at
@@ -844,6 +878,20 @@ the Go renderer's exact output, which meets Level 3.
   `text.hp-legend-label` and, when the name was truncated, a `<title>` with the
   full name. Rules are `line.hp-rule` plus `text.hp-rule-label`, and the baseline
   is `line.hp-baseline` inside `hp-axis-x`.
+- **Type sizes (`TypeSizes`).** The root `<svg>` always carries
+  `font-size="{FontSize}"`. A text whose role's size (see "Layout")
+  differs from `FontSize` gets a `font-size` attribute, written through
+  `svg.Num`, once on a group whose texts are all of that role
+  (`g.hp-axis-y` for y ticks, `g.hp-rules` for `RuleY` labels,
+  `g.hp-legend` for legend labels; their lines and keys ignore it), and
+  otherwise on each text: x tick labels (`g.hp-axis-x` also holds the x
+  axis label), axis labels, and the direct, dot, waterfall value and
+  annotation labels in the mixed `g.hp-labels`. A text whose
+  role's size equals `FontSize` gets none, so a chart
+  without `TypeSizes` is byte for byte what it was. It is a presentation
+  attribute, never `style=`; the title's `font-size` (`round(1.25 ×
+  FontSize)`) is unchanged, and the client never reads font sizes, so a
+  group-level attribute does not affect sliding `hp-xa` labels.
 - **Author classes (`Class`, v0.4.0).** The normalised `Class` goes wherever
   that series' `hp-s{slot}` goes, after the `hp-*` classes (spec.md §3.3):
   the series group (`hp-series hp-s2 team-tor`), its legend keys
@@ -863,19 +911,44 @@ the Go renderer's exact output, which meets Level 3.
 
 All in viewBox pixels. FontSize f = 12 by default.
 
-- **Top:** visible title row (if shown), then legend rows (each f+6 px, wrapped to
+**Type sizes.** Each kind of chart text has a role size: `TypeSizes`' field
+for that role, or f when the field is zero. Every measurement of a text
+(its width through `internal/textwidth`, its height and the gaps derived
+from it) uses its own role's size, so a chart without a visible title
+whose roles are all 16 at f = 12 has the same geometry as one at f = 16
+with no `TypeSizes`; only the `font-size` attributes differ (a visible
+title, sized from f, would also move the plot's top). The roles and what
+each size drives:
+
+| Role (field) | Texts | Measurements |
+|---|---|---|
+| tick (`Tick`) | `text.hp-tick`, both axes | x tick widths and thinning gap `max(6, size)`, the bottom row `size + 10`, the x tick baseline, the y tick column's width, the right margin's tick overflow |
+| axis label (`AxisLabel`) | `hp-xlabel`, `hp-ylabel` | the x label row `size + 8` and its baseline, the y label's row, placement and width |
+| legend (`Legend`) | `text.hp-legend-label` | label widths and wrapping, the row height `size + 6` |
+| direct label (`DirectLabel`) | `text.hp-direct` | label widths, the collision threshold `size + 2`, the right margin |
+| dot label (`DotLabel`) | `text.hp-dot-label`, waterfall value labels | label box height, vertical gap, placement grid cell; whether a waterfall's value labels fit |
+| rule label (`RuleLabel`) | `text.hp-rule-label` of `RuleY`, `RuleX`, `SpanX` and `SpanY` | label widths and heights, the annotation labels' top row (baseline at the plot top + size) and their collision boxes |
+
+The title stays `round(1.25 · f)` and the "No data" message (`hp-empty`)
+stays at f; neither has a role.
+
+- **Top:** visible title row (if shown), then legend rows (each the legend
+  size plus 6 px, wrapped to
   width), then the Y-label row (if set), then 8 px of padding. These header rows
   may take at most half of the height left after the X-axis rows (less the
   padding), so a short or narrow chart with many series keeps a plot. Rows that do
   not fit are dropped whole: first the legend (after retrying with names
   truncated to 60 px), then the Y label, then the visible title. The tooltip,
   table and description still name every series.
-- **Left:** the widest Y tick label (textwidth estimate) + 8 px, at least 24 px.
+- **Left:** the widest Y tick label (textwidth estimate at the tick size) + 8 px,
+  at least 24 px.
   Y tick labels are right-aligned, `dy="0.32em"`, in muted ink.
-- **Bottom:** f + 10 for X tick labels, plus f + 8 for an X label (right-aligned
-  under the plot end).
-- **Right:** if direct end labels are drawn, the widest label + 14; otherwise enough
-  room for the last X tick label's half-width overflow, at least 12.
+- **Bottom:** tick size + 10 for X tick labels, plus axis-label size + 8 for an
+  X label (right-aligned under the plot end).
+- **Right:** if direct end labels are drawn, the widest label (at the direct-label
+  size) + 14; otherwise enough room for the last X tick label's half-width
+  overflow, at least 12. With `DirectLabels: DirectLabelsHide` no direct labels
+  are planned, so the margin is always the second kind.
 - **Y ticks:** `Ticks` or `max(2, round(plotH/50))`. The linear Y domain is the
   extent of every y, base, stacked total, RuleY value and drawable SpanY
   end (W13), and for a
@@ -962,7 +1035,8 @@ Details settled during implementation:
 - **Hidden Y labels** leave an 8 px left margin. The left margin is capped at half
   the width and the right margin at a third, so tiny charts still have a plot.
 - **X label thinning** applies to every x kind, not only bands: keep every k-th
-  label for the smallest k at which kept labels are at least `max(6, f)` px apart.
+  label for the smallest k at which kept labels are at least `max(6, f)` px apart
+  (f being the tick size).
   Edge labels whose centered box would leave the chart are anchored `start`/`end`.
   The right margin is measured in a first pass and widened (up to a quarter of the
   width) so the last tick label usually fits centered.
@@ -979,9 +1053,14 @@ Details settled during implementation:
 ## Visual spec (from data-viz practice; non-negotiable defaults)
 
 - **Marks:** lines 2 px with round joins and caps. Bars are at most `BarWidth`
-  (24 px) thick, never filling the band, with a 4 px rounded data end and a square
-  end at the baseline (a path with arcs; for negative values the rounded end points
-  down). Grouped bars have a 2 px gap; stacked segments have a 2 px surface gap and
+  (24 px) thick, never filling the band, with a rounded data end of radius
+  `BarRadius` (default 4 px) and a square end at the baseline (a path with arcs;
+  for negative values the rounded end points down). The radius is clamped per
+  bar to `min(r, width/2, |y1 − y0|)`. `BarRadius: plot.SquareCorners` (any
+  negative value) draws square corners with the same path commands, its arcs
+  written as `A0,0,…`, so CSS still interpolates `d` and a page can switch
+  between rounded and square bars without a jump in structure. Grouped bars have
+  a 2 px gap; stacked segments have a 2 px surface gap and
   only the outermost segment is rounded. Dots have r = 4 with a 2 px ring in the
   surface color. The area fill is a wash at 10% opacity of the series color with the
   2 px line on top.
@@ -1011,18 +1090,27 @@ Details settled during implementation:
   lines, a 10×10 rounded rect for bars and areas, a dot for dots. Names use
   secondary ink.
 - **Direct labels:** for 2–4 line/area series, label each series name at its last
-  point (x + 8). If any two labels would be within f+2 px vertically, draw **no**
+  point (x + 8). If any two labels would be within s+2 px vertically (s being the
+  direct-label size, `TypeSizes.DirectLabel` or `FontSize`), draw **no**
   direct labels (never nudge them apart); the legend and tooltip carry identity.
   Labels are used only when every series is a line or area and every one has a
   last point inside the plot, vertically and horizontally (a fixed `Domain` or
   `TimeDomain` can leave it outside; the check uses the domain, because the right
   margin the labels need is chosen before the x scale exists). The legend stays (LegendAuto) even when direct labels
   are drawn, so the layout does not jump when a live update toggles them.
+  `DirectLabels: DirectLabelsHide` turns them off: none are drawn and no right
+  margin is kept for them, while the end dots stay and the legend follows its
+  own rule (`LegendAuto` already shows one for 2 or more series). It also
+  keeps a live chart's right margin from changing as its labels come and go.
+  There is no mode that forces them on, because the automatic rules exist to
+  avoid collisions.
 - **Dot labels:** tried right of the point (x + 7), then left, then centered
   above, then centered below; the first position that stays inside the plot
   (horizontally; vertically within the clip padding) and overlaps no placed
   label and no dot (r = 4) wins. A label that fits nowhere is skipped (greedy,
-  in mark order). Its full text stays in the tooltip and table. Staying inside
+  in mark order). Its full text stays in the tooltip and table. Label boxes
+  and gaps are measured at the dot-label size (`TypeSizes.DotLabel` or
+  `FontSize`). Staying inside
   the plot keeps labels out of the Y tick column; avoiding dots means a label
   never hides another point. Placed boxes live in a uniform grid (at most
   256 × 256 cells), so placement stays near linear: 50,000 labeled dots on a
@@ -1053,7 +1141,8 @@ Details settled during implementation:
   `--hp-text-muted` runs at the running total. A total that crosses zero straddles the baseline.
   Value labels (the signed change, or a total's total, without the unit)
   sit at each bar's outer end, only when every one fits its band step
-  less 4 px and inside the plot vertically; otherwise there are none. The legend is
+  less 4 px and inside the plot vertically (measured at the dot-label
+  size); otherwise there are none. The legend is
   hidden under `LegendAuto` (one series); `LegendShow` explains the
   encoding with three keys, Increase, Decrease and Total (the first two
   in the series slot and carrying its `Class`, Total neutral and without
@@ -1096,7 +1185,7 @@ Details settled during implementation:
   Down and the average. The keys stay hollow and filled in the OHLC
   form. No new CSS rule: `.hp-up` and `.hp-down` already style them.
 - **RuleY:** 1 px solid line in primary ink at 50% opacity, with its label above the
-  right end in secondary ink.
+  right end in secondary ink, at the rule-label size (as every annotation label).
 - **Annotations (W13): neutral, behind the data.** A `RuleX` looks like a
   `RuleY` turned upright (1 px, primary ink at 50%, on a half pixel), its
   label at the top of the plot in secondary ink with the label halo. A
@@ -1107,9 +1196,14 @@ Details settled during implementation:
   use the series palette. A page that wants a coloured span (a team's
   power play) gives the mark a `Class` and styles it (see "CSS"). A span
   is at least 1 px wide, so a very short range (a 1.3-minute penalty on a
-  65-minute axis at 240 px) still shows.
+  65-minute axis at 240 px) still shows. A `SpanX` with `Height` is a floor
+  band, `Height` px up from the plot's bottom (Puckdelta's game chart uses
+  10 px bands), the same wash in a shorter rectangle.
 - **Typography:** system-ui stack, with no display or serif faces. Axis ticks use
-  `font-variant-numeric: tabular-nums` (via CSS).
+  `font-variant-numeric: tabular-nums` (via CSS). One size (`FontSize`, 12) by
+  default; `TypeSizes` sets each role's size apart (a design that reads at 16
+  on a 640-unit chart), and the layout measures every text at its own size
+  (see "Layout").
 - **One axis.** There are no dual y-axes, ever.
 
 ### Default theme tokens (validated palette)
@@ -1277,6 +1371,11 @@ Rules:
   -update` writes it. `client/build.mjs` also refuses to pack when a
   `package.json` "files" entry is missing, and `client/LICENSE` is the
   repository's (checked by `client`'s `TestPackageFiles`).
+- The stylesheet never uses `@layer`, `@import` or `!important`, so a page
+  can load it inside a cascade layer of its own (`@import
+  url(hx-plot.css) layer(charts)`) and order it against its other styles;
+  a Go test in `plot` fails if `Stylesheet()` contains any of the three.
+  `@media` blocks are fine. Requested by Puckdelta.
 - `@media (prefers-reduced-motion: no-preference) { .hp-anim … { transition: d .35s, x …, cx …, cy …, r …, opacity … ease-out } }`.
   Bars and areas are paths, so `d` carries their transitions (this works in Chromium
   and Firefox; Safari snaps, which is acceptable).
@@ -2331,12 +2430,22 @@ Python.
   for opening directly in a browser. Every golden file is also parsed with
   `encoding/xml` to assert well-formedness, and a file that no golden case
   writes (left over from a renamed case) fails.
+- **Type sizes are measured where they are drawn.** A chart with every
+  `TypeSizes` role at 16 and `FontSize` 12 must have exactly the geometry
+  of the same chart at `FontSize` 16 without `TypeSizes` (every number
+  and `data-hp-*` attribute, ignoring `font-size` attributes and the
+  title, which is sized from `FontSize`), on a
+  line chart with a legend, axis labels, direct labels, rule, annotation
+  and dot labels, and on a waterfall with value labels; a measurement
+  site still using `FontSize` fails it. The layout controls' defaults
+  change no golden, preview or conformance reference.
 - A **well-formedness fuzz test** over chart inputs (names with markup, NaN/Inf
   values, empty series) that also varies the series count (1–8), point count
   (0–11), fixed X/Y/time domains, font size, bar width, legend mode, slots, tick
   counts and time zone, and (W13) adds `RuleX`, `SpanX` and `SpanY` marks
   from the fuzz bytes (reversed, missing and out-of-domain ranges
-  included), and rejects `NaN`/`Inf` in the output, x ticks
+  included), and the layout controls (`TypeSizes` fields, `BarRadius`
+  and `SpanX.Height`), and rejects `NaN`/`Inf` in the output, x ticks
   outside the plot, and any spec violation `checkSpec` finds (see the spec
   checks below). The zones include ones whose clocks change
   (America/New_York, and Australia/Lord_Howe's 30-minute shift), seeded in
@@ -2800,6 +2909,10 @@ open" below.
    right edge jumps 11 px every other frame. It changes most goldens and the
    `slide` fixture's reference frames (its `a ≠ 1` case would move into an
    attribute-only frame), so it lands after the rev 2 goldens settle.
+   Direct labels are the other cause of a moving right margin (they
+   appear and disappear as a live update's labels collide or not); a
+   chart that sets `DirectLabels: DirectLabelsHide` removes that cause
+   today, though the tick-overflow part above stays open.
 4. **Browser tests**: done for the two bugs, and for select, brush, the
    client without htmx, SSE slides with `<details>` kept open, and the
    tween (`client/browser/`, see "Testing standards"; Chrome only, run by
@@ -2991,6 +3104,24 @@ open" below.
   annotations turn on a horizontal chart (plan §5.8, a `RuleX` at a
   category drawn across) is left for W6. Labeled points are still open
   (below).
+- **Layout controls: done** (planned for v0.6.0). `Chart.TypeSizes`,
+  `Chart.BarRadius` (with `SquareCorners`), `Chart.DirectLabels`
+  (`DirectLabelsHide`) and `SpanX.Height` (see "Public API", "Output
+  structure", "Layout" and "Visual spec"), and a test that keeps
+  `@layer`, `@import` and `!important` out of `Stylesheet()` (see
+  "CSS"). Decided with the maintainer (2026-12-06): requested by
+  Puckdelta's design, which draws chart text at 16 on a 640-unit chart,
+  square bars, short floor-band spans and one chart without end labels.
+  None of it touches the wire: the options change geometry and
+  presentation attributes only, so the spec stays version 1 with no
+  fixture, port or `hx-plot.css` change, and with none of them set every
+  golden, preview and conformance reference is unchanged byte for byte.
+  The options are Go-only: the Python and Node examples don't take them.
+  The spec gains one informative sentence in Appendix C: the reference
+  server does not rename or remove the classes listed there within
+  spec version 1, so pages may style them. Not done: a mode that forces
+  direct labels on (the automatic rules exist for collisions), a
+  `Height` on `SpanY`, and per-role sizes in the fixture inputs.
 - Classed series beyond 8. With author classes a page could tell more
   than eight series apart by its own colours, but each series still
   needs one of the eight slots (`ErrTooManySeries`), because the hover
