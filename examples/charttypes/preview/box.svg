@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="ct-box" class="hp" viewBox="0 0 320 160" width="320" height="160" role="img" aria-labelledby="ct-box-title" aria-describedby="ct-box-desc" tabindex="0" data-hp="1" data-hp-plot="44.82 49 292 122" data-hp-x="band" data-hp-y="linear 50 300" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12"><title id="ct-box-title">Latency by region, ms</title><desc id="ct-box-desc">Box plot of Latency over 3 categories, from us to ap. Y axis 50 to 300. Whiskers reach 1.5 interquartile ranges; 2 outliers.</desc><style>.hp,.hp-spark,.hp-tip,.hp-table{--hp-surface:#ffffff;--hp-text:#191919;--hp-text-muted:#666666;--hp-grid:#e7e7e7;--hp-axis:#c2c2c2;--hp-series-1:#257de0;--hp-series-2:#f47230;--hp-series-3:#00b894;--hp-series-4:#f2a600;--hp-series-5:#ee7fac;--hp-series-6:#008a17;--hp-series-7:#6a4ce2;--hp-series-8:#ec4647;}
+@media (prefers-color-scheme:dark){:root:where(:not([data-theme="light"])) .hp,:root:where(:not([data-theme="light"])) .hp-spark,:root:where(:not([data-theme="light"])) .hp-tip,:root:where(:not([data-theme="light"])) .hp-table,svg.hp:root:not([data-theme="light"]){--hp-surface:#ffffff;--hp-text:#191919;--hp-text-muted:#666666;--hp-grid:#e7e7e7;--hp-axis:#c2c2c2;--hp-series-1:#257de0;--hp-series-2:#f47230;--hp-series-3:#00b894;--hp-series-4:#f2a600;--hp-series-5:#ee7fac;--hp-series-6:#008a17;--hp-series-7:#6a4ce2;--hp-series-8:#ec4647;}}
+:root[data-theme="dark"] .hp,:root[data-theme="dark"] .hp-spark,:root[data-theme="dark"] .hp-tip,:root[data-theme="dark"] .hp-table,svg.hp:root[data-theme="dark"]{--hp-surface:#ffffff;--hp-text:#191919;--hp-text-muted:#666666;--hp-grid:#e7e7e7;--hp-axis:#c2c2c2;--hp-series-1:#257de0;--hp-series-2:#f47230;--hp-series-3:#00b894;--hp-series-4:#f2a600;--hp-series-5:#ee7fac;--hp-series-6:#008a17;--hp-series-7:#6a4ce2;--hp-series-8:#ec4647;}
+.hp{color:var(--hp-text);max-width:100%;height:auto;overflow:visible;touch-action:pan-y pinch-zoom}
+.hp-spark{color:var(--hp-text);max-width:100%;height:auto;overflow:visible}
+.hp:focus{outline:none}
+.hp:focus-visible{outline:2px solid var(--hp-series-1);outline-offset:2px;border-radius:2px}
+.hp text{fill:var(--hp-text);fill-opacity:1}
+.hp .hp-tick,.hp .hp-axis-label,.hp .hp-legend-label,.hp .hp-label,.hp .hp-rule-label{fill:var(--hp-text-muted)}
+.hp .hp-tick{font-variant-numeric:tabular-nums}
+.hp .hp-label,.hp .hp-rule-label{paint-order:stroke;stroke:var(--hp-surface);stroke-width:3px;stroke-linejoin:round}
+.hp .hp-bg{fill:var(--hp-surface)}
+.hp .hp-grid{stroke:var(--hp-grid);stroke-opacity:1}
+.hp .hp-baseline{stroke:var(--hp-axis);stroke-opacity:1}
+.hp .hp-rule{stroke:var(--hp-text);stroke-opacity:.5}
+.hp .hp-span{fill:var(--hp-text);fill-opacity:.06;pointer-events:none}
+.hp .hp-dot,.hp .hp-end,.hp-spark .hp-end{stroke:var(--hp-surface)}
+.hp .hp-crosshair{stroke:var(--hp-text-muted);stroke-opacity:1;stroke-width:1.5px;vector-effect:non-scaling-stroke;pointer-events:none}
+.hp .hp-band-hl{fill:var(--hp-text);fill-opacity:.06;stroke:var(--hp-text-muted);stroke-opacity:1;stroke-width:1.5px;vector-effect:non-scaling-stroke;pointer-events:none}
+.hp .hp-brush{fill:currentColor;fill-opacity:.1;stroke:var(--hp-text-muted);stroke-opacity:1;stroke-width:1.5px;vector-effect:non-scaling-stroke;pointer-events:none}
+:is([hx-plot\:brush],[data-hx-plot\:brush]) .hp{cursor:crosshair}
+.hp-s1{color:var(--hp-series-1)}
+.hp-s2{color:var(--hp-series-2)}
+.hp-s3{color:var(--hp-series-3)}
+.hp-s4{color:var(--hp-series-4)}
+.hp-s5{color:var(--hp-series-5)}
+.hp-s6{color:var(--hp-series-6)}
+.hp-s7{color:var(--hp-series-7)}
+.hp-s8{color:var(--hp-series-8)}
+.hp-up{fill:var(--hp-surface);stroke:currentColor;stroke-width:1.5px}
+.hp-down{fill:currentColor}
+.hp-total{color:var(--hp-text-muted)}
+.hp-link{stroke:var(--hp-text-muted);stroke-width:1px}
+.hp-box{fill:currentColor;fill-opacity:.12;stroke:currentColor;stroke-width:1.5px}
+.hp-median{stroke:currentColor;stroke-width:2px}
+.hp-outlier{fill:var(--hp-surface);stroke:currentColor;stroke-width:1.5px}
+.hp-candle{stroke:currentColor;stroke-width:1px}
+.hp-ohlc{fill:none;stroke-width:1.5px}
+@media (prefers-reduced-motion:no-preference){.hp-anim path,.hp-anim circle,.hp-anim rect,.hp-anim text{transition:d .35s ease-out,x .35s ease-out,y .35s ease-out,cx .35s ease-out,cy .35s ease-out,r .35s ease-out,opacity .35s ease-out}}
+.htmx-request .hp,.hp.htmx-request{opacity:.6;transition:opacity .2s .5s}
+.hp-tip{z-index:1000;box-sizing:border-box;max-width:min(320px,calc(100vw - 16px));padding:8px 10px;border-radius:6px;background:var(--hp-surface);color:var(--hp-text);box-shadow:0 0 0 1px color-mix(in srgb,var(--hp-text) 14%,transparent),0 4px 16px rgb(0 0 0/.14);font:12px/1.4 system-ui,-apple-system,'Segoe UI',sans-serif;font-variant-numeric:tabular-nums;pointer-events:none}
+.hp-tip-t{color:var(--hp-text-muted);margin-bottom:4px;overflow-wrap:anywhere}
+.hp-tip-row{display:flex;align-items:center;gap:6px}
+.hp-tip-v{font-weight:600;color:var(--hp-text);min-width:0;overflow-wrap:anywhere}
+.hp-tip-n{flex:none;max-width:60%;color:var(--hp-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hp-tip .hp-key{flex:none;width:12px;height:2px;border-radius:1px;background:currentColor}
+.hp-table{border-collapse:collapse;font-variant-numeric:tabular-nums;color:var(--hp-text);background:var(--hp-surface);font-size:.875em}
+.hp-table caption{text-align:left;font-weight:600;padding:0 0 6px}
+.hp-table th,.hp-table td{padding:4px 12px;text-align:right;border-bottom:1px solid var(--hp-grid)}
+.hp-table thead th{color:var(--hp-text-muted);font-weight:600;border-bottom-color:var(--hp-axis)}
+.hp-table th:first-child,.hp-table td:first-child{text-align:left;padding-left:0}
+.hp-table tbody th{font-weight:400}
+.hp-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media (forced-colors:active){.hp,.hp-spark{color:CanvasText}.hp .hp-marks,.hp .hp-key,.hp .hp-end,.hp-spark .hp-end{forced-color-adjust:none}.hp text,.hp .hp-tick,.hp .hp-axis-label,.hp .hp-legend-label,.hp .hp-label,.hp .hp-rule-label{fill:CanvasText}.hp .hp-grid{stroke:GrayText}.hp .hp-baseline,.hp .hp-rule,.hp .hp-crosshair{stroke:CanvasText}.hp .hp-dot,.hp .hp-end,.hp-spark .hp-end,.hp .hp-label,.hp .hp-rule-label{stroke:Canvas}.hp .hp-bg{fill:Canvas}.hp .hp-band-hl{fill:Highlight;fill-opacity:.25;stroke:Highlight;stroke-width:2px}.hp .hp-up{fill:Canvas}.hp .hp-outlier{fill:Canvas}.hp .hp-brush{fill:Highlight;fill-opacity:.25;stroke:Highlight}.hp .hp-span{fill:Highlight;fill-opacity:.25}.hp-tip{border:1px solid CanvasText;forced-color-adjust:none;background:Canvas;color:CanvasText}.hp-tip-t,.hp-tip-v,.hp-tip-n{color:CanvasText}}
+</style><rect class="hp-bg" width="320" height="160" fill="#fff"/><text class="hp-title" x="16" y="31" font-size="15" font-weight="600" fill="currentColor">Latency by region, ms</text><defs><clipPath id="ct-box-clip"><rect x="38.82" y="43" width="259.18" height="85"/></clipPath></defs><g class="hp-grid" aria-hidden="true" stroke="currentColor" stroke-opacity="0.12"><line x1="44.82" x2="292" y1="107.5" y2="107.5"/><line x1="44.82" x2="292" y1="78.5" y2="78.5"/><line x1="44.82" x2="292" y1="49.5" y2="49.5"/></g><rect class="hp-band-hl" visibility="hidden" x="44.82" y="49" width="82.39" height="73" fill="currentColor" fill-opacity="0.06"/><g class="hp-marks" clip-path="url(#ct-box-clip)"><g id="ct-box-s-23a45ef9" class="hp-series hp-s1" data-hp-series="Latency"><path id="ct-box-b-23a45ef9-46430fd9" class="hp-box" d="M74.76,102.58V108.86H97.26V102.58ZM86.01,108.86V112.66M80.01,112.66H92.01M86.01,102.58V96.3M80.01,96.3H92.01" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5"><title>Latency · us: Low 82; Q1 95; Median 104; Q3 116.5; High 138; Outliers 1 (171); n 15</title></path><path id="ct-box-m-23a45ef9-46430fd9" class="hp-median" d="M74.76,106.23H97.26" fill="none" stroke="currentColor" stroke-width="2"/><circle class="hp-outlier" cx="86.01" cy="86.67" r="3" fill="none" stroke="currentColor" stroke-width="1.5"><title>Latency · us: outlier 171</title></circle><path id="ct-box-b-23a45ef9-481a708f" class="hp-box" d="M157.16,95.43V103.46H179.66V95.43ZM168.41,103.46V108.86M162.41,108.86H174.41M168.41,95.43V87.54M162.41,87.54H174.41" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5"><title>Latency · eu: Low 95; Q1 113.5; Median 125; Q3 141; High 168; Outliers 0; n 15</title></path><path id="ct-box-m-23a45ef9-481a708f" class="hp-median" d="M157.16,100.1H179.66" fill="none" stroke="currentColor" stroke-width="2"/><path id="ct-box-b-23a45ef9-5b251bd4" class="hp-box" d="M239.55,81.12V93.38H262.05V81.12ZM250.8,93.38V101.56M244.8,101.56H256.8M250.8,81.12V72.07M244.8,72.07H256.8" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5"><title>Latency · ap: Low 120; Q1 148; Median 166; Q3 190; High 221; Outliers 1 (262); n 15</title></path><path id="ct-box-m-23a45ef9-5b251bd4" class="hp-median" d="M239.55,88.13H262.05" fill="none" stroke="currentColor" stroke-width="2"/><circle class="hp-outlier" cx="250.8" cy="60.1" r="3" fill="none" stroke="currentColor" stroke-width="1.5"><title>Latency · ap: outlier 262</title></circle></g></g><g class="hp-axis hp-axis-x" aria-hidden="true"><line class="hp-baseline" x1="44.82" x2="292" y1="122.5" y2="122.5" stroke="currentColor" stroke-opacity="0.3"/><text class="hp-tick" x="86.01" y="138" text-anchor="middle" fill="currentColor" fill-opacity="0.7">us</text><text class="hp-tick" x="168.41" y="138" text-anchor="middle" fill="currentColor" fill-opacity="0.7">eu</text><text class="hp-tick" x="250.8" y="138" text-anchor="middle" fill="currentColor" fill-opacity="0.7">ap</text></g><g class="hp-axis hp-axis-y" aria-hidden="true"><text class="hp-tick" x="36.82" y="107.4" dy="0.32em" text-anchor="end" fill="currentColor" fill-opacity="0.7">100</text><text class="hp-tick" x="36.82" y="78.2" dy="0.32em" text-anchor="end" fill="currentColor" fill-opacity="0.7">200</text><text class="hp-tick" x="36.82" y="49" dy="0.32em" text-anchor="end" fill="currentColor" fill-opacity="0.7">300</text></g><g class="hp-labels" aria-hidden="true"></g><g class="hp-hover" aria-hidden="true"><line class="hp-crosshair" visibility="hidden" x1="44.82" x2="44.82" y1="49" y2="122" stroke="currentColor" stroke-opacity="0.4"/><metadata class="hp-tips">{"mode":"band","xs":[86.01,168.41,250.8],"bw":82.39,"top":49,"bottom":122,"rows":[{"t":"us","k":"us","v":[[1,"Latency","Low 82; Q1 95; Median 104; Q3 116.5; High 138; Outliers 1 (171); n 15"]]},{"t":"eu","k":"eu","v":[[1,"Latency","Low 95; Q1 113.5; Median 125; Q3 141; High 168; Outliers 0; n 15"]]},{"t":"ap","k":"ap","v":[[1,"Latency","Low 120; Q1 148; Median 166; Q3 190; High 221; Outliers 1 (262); n 15"]]}]}</metadata></g></svg>

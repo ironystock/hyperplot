@@ -1,6 +1,6 @@
 // Every example in a real browser (examples/README.md): the Go dashboard,
-// sensors, builds and gallery, every page of the variants, the thirteen Go
-// recipes, and the Python and Node servers. Each one is started on a free
+// sensors, builds and gallery, every page of the variants, the chart
+// types, the thirteen Go recipes, and the Python and Node servers. Each one is started on a free
 // port in turn (the variants once per page), opened in one Chrome
 // (reused from example to example), and checked for what any reader would
 // notice first:
@@ -18,8 +18,8 @@
 // The per-example behaviour is tested in depth by each example's own tests
 // (go test, unittest, node --test) and the dashboard's browser tests; this
 // file checks that every example still works end to end in a browser.
-// standalone-svg writes files rather than serving, so its files are served
-// here and opened directly and through <img>.
+// charttypes and standalone-svg write files rather than serving, so their
+// files are served here and opened directly and through <img>.
 //
 // Run with `npm run test:browser` (see harness.mjs). The Python example
 // needs Python 3.10+ (PYTHON, default python3; python on Windows).
@@ -82,7 +82,7 @@ const examples = [
   { name: 'theming', go: 'recipes/theming', charts: 3, check: darkTheme },
   { name: 'trace-theme', go: 'recipes/trace-theme', charts: 3, check: darkTheme },
   { name: 'sparkline-table', go: 'recipes/sparkline-table', charts: 10, kbd: false },
-  // standalone-svg writes files: its own test below.
+  // charttypes and standalone-svg write files: their own tests below.
 ]
 
 let bins
@@ -94,7 +94,7 @@ const seen = { on: false, failed: [], responses: [] }
 
 before(async () => {
   // A Set: the variants' pages are six entries of one package.
-  bins = buildGo([...new Set(examples.filter((e) => e.go).map((e) => './examples/' + e.go)), './examples/recipes/standalone-svg'])
+  bins = buildGo([...new Set(examples.filter((e) => e.go).map((e) => './examples/' + e.go)), './examples/charttypes', './examples/recipes/standalone-svg'])
   // Every example listens on 127.0.0.1; requests anywhere else are
   // refused, apart from the pinned htmx files (see launch).
   browser = await launch('http://127.0.0.1:')
@@ -126,6 +126,52 @@ for (const ex of examples) {
     }
   })
 }
+
+// charttypes writes the README's chart-type thumbnails: every file must
+// render through <img> at 320 × 160, as GitHub shows it, and open on its
+// own; each one but the sparklines is a chart.
+test('charttypes', async () => {
+  const { page } = browser
+  const out = tempDir('hp-charttypes-')
+  const run = spawnSync(bins.bin('./examples/charttypes'), ['-out', out], { encoding: 'utf8' })
+  assert.equal(run.status, 0, run.stderr)
+  const svgs = readdirSync(out).filter((f) => f.endsWith('.svg'))
+  assert.equal(svgs.length, 18, `expected a light and a dark file for nine types, got ${svgs}`)
+  const server = await startStatic()
+  for (const f of svgs) {
+    server.handle('/' + f, (req, res) => res.writeHead(200, { 'content-type': 'image/svg+xml' }).end(readFileSync(join(out, f))))
+  }
+  server.page('/index.html', '<!doctype html><title>Chart types</title>' + svgs.map((f) => `<img src="${f}" alt="${f}">`).join(''))
+  try {
+    record()
+    await page.goto(server.url + '/index.html')
+    const images = await waitFor(
+      page,
+      (n) => {
+        const imgs = [...document.images]
+        return imgs.length >= n && imgs.every((i) => i.complete) && imgs.map((i) => [i.getAttribute('src'), i.naturalWidth, i.naturalHeight])
+      },
+      svgs.length,
+      { what: 'the thumbnails' },
+    )
+    for (const [src, w, h] of images) assert.ok(w === 320 && h === 160, `${src} renders ${w} × ${h}, want 320 × 160`)
+    for (const f of svgs) {
+      await page.goto(server.url + '/' + f)
+      const root = await page.evaluate(() => {
+        const r = document.documentElement
+        const box = r.getBoundingClientRect()
+        return { name: r.localName, hp: r.getAttribute('data-hp'), w: box.width, h: box.height }
+      })
+      assert.equal(root.name, 'svg', f)
+      assert.equal(root.hp, f.startsWith('sparklines') ? null : '1', `${f}: data-hp`)
+      assert.ok(root.w > 0 && root.h > 0, `${f} has a size`)
+    }
+    assertClean('charttypes')
+  } finally {
+    await leave(page)
+    await server.close()
+  }
+})
 
 test('standalone-svg', async () => {
   const { page } = browser

@@ -56,13 +56,16 @@ clock that starts at a fixed instant and draws in UTC
 |---|---|---|
 | [gallery](gallery/) | every mark and variant the Go renderer draws (lines, areas, bars, a waterfall, a box plot, candlesticks, scatter, rules, vertical rules, shaded ranges, fixed domains, formats, type sizes, square bars and floor bands, edge cases, sparklines, a data table), each card beside the Go function that drew it, in light and dark | `go run ./examples/gallery` |
 | [variants](variants/) | a live gallery: one page per chart type (line, area, bar, waterfall, box, candle, scatter, annotations, compact), each card beside the Go function that drew it and the modes it supports (static, a sliding window over SSE, polling with content tags, select, brush, autosize, themes), with an index matrix of chart type × mode | `go run ./examples/variants` |
+| [charttypes](charttypes/) | the chart-type thumbnails at the top of the repository README: one small standalone SVG per type, light and dark, kept current by its test and `make golden` | `go run ./examples/charttypes -out DIR` |
 
 `go run ./examples/gallery -out out/gallery` writes the same pages as
 static files instead (`out/` is ignored by git). The variants take the
 clock flags of the Go demos ([Repeatable clocks](#repeatable-clocks)) and
 `-out DIR` too: `go run ./examples/variants -out out/variants -now
 2026-03-03T14:00:00Z -utc` writes every page in every scheme and palette,
-the same bytes on every run.
+the same bytes on every run. The chart types only write files, like
+standalone-svg: to `-out DIR`, or, without it, to `hyperplot-charttypes`
+in the system's temporary directory. They have no clock.
 
 ## Go recipes
 
@@ -111,7 +114,7 @@ from TIME at `-speed`, so polls and streams still move. Go on Windows
 reads the local zone from the system and ignores `TZ`, so without `-utc`
 two machines draw different hours. The Python and Node servers take
 `--speed` and `--now` and always draw UTC, so they have no `--utc`. The
-gallery, standalone-svg and basic have no clock: their charts use fixed
+gallery, the chart types, standalone-svg and basic have no clock: their charts use fixed
 dates or no times at all.
 
 With an export, the flags make the files repeatable: `go run
@@ -139,7 +142,7 @@ go test ./examples/...                       # every Go example
 python3 -m unittest discover examples/python # make py (also runs the checker's tests)
 cd examples/node && node --test              # make nodeex
 make conformance                             # hpcheck on the Python and Node output, the gallery and variants exports, and the dashboard, variants, Python and Node servers
-make golden                                  # after a renderer change: also rewrites the recipes' preview/ SVGs
+make golden                                  # after a renderer change: also rewrites the examples' preview/ SVGs
 make browser                                 # opens every example in Chrome (needs npm ci in client/)
 ```
 
@@ -156,4 +159,5 @@ charts with no console error,
 failed request or Content Security Policy violation; it must load
 `hx-plot.js` (all but sparkline-table) and answer the keyboard; a live
 example must update a chart on its own; and a gesture example must
-answer its gesture.
+answer its gesture. charttypes and standalone-svg write files instead,
+which it serves and opens directly and through `<img>`.

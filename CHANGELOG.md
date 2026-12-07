@@ -9,6 +9,15 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+### Added
+
+- README: "What it draws", a 3 × 3 grid of every chart type (line, area,
+  bar, waterfall, box plot, candlestick, scatter, annotations and
+  sparklines), each thumbnail in light and dark and linked to its live
+  charts. `examples/charttypes` draws the thumbnails as standalone SVG
+  files in `preview/`, which its test keeps current (`make golden`
+  rewrites them) and checks the README's grid against.
+
 ## [0.6.0] - 2026-12-06
 
 Layout controls for the Go reference server, requested by Puckdelta's

@@ -36,6 +36,94 @@ extension is a short [wire spec](spec/spec.md) with
 this repository is the reference server, and the
 [server guide](docs/implementing-a-server.md) builds one in Python.
 
+## What it draws
+
+Every chart type, drawn by the Go reference server
+([examples/charttypes](examples/charttypes/)). Each name opens its live
+charts; [Chart types](#chart-types) lists the marks in detail.
+
+<table>
+<tr>
+<td align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/line-dark.svg">
+  <img src="examples/charttypes/preview/line.svg" alt="Requests per second" width="260">
+</picture><br>
+<a href="https://hyperplot.vibehyper.media/charts/line/">Line</a><br>
+<code>plot.Line</code>
+</td>
+<td align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/area-dark.svg">
+  <img src="examples/charttypes/preview/area.svg" alt="Storage used, TB" width="260">
+</picture><br>
+<a href="https://hyperplot.vibehyper.media/charts/area/">Area</a><br>
+<code>plot.Area</code>
+</td>
+<td align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/bar-dark.svg">
+  <img src="examples/charttypes/preview/bar.svg" alt="Deploys per quarter" width="260">
+</picture><br>
+<a href="https://hyperplot.vibehyper.media/charts/bar/">Bar</a><br>
+<code>plot.Bar</code>
+</td>
+</tr>
+<tr>
+<td align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/waterfall-dark.svg">
+  <img src="examples/charttypes/preview/waterfall.svg" alt="Revenue bridge, $k" width="260">
+</picture><br>
+<a href="https://hyperplot.vibehyper.media/charts/waterfall/">Waterfall</a><br>
+<code>plot.Waterfall</code>
+</td>
+<td align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/box-dark.svg">
+  <img src="examples/charttypes/preview/box.svg" alt="Latency by region, ms" width="260">
+</picture><br>
+<a href="https://hyperplot.vibehyper.media/charts/box/">Box plot</a><br>
+<code>plot.Box</code>
+</td>
+<td align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/candle-dark.svg">
+  <img src="examples/charttypes/preview/candle.svg" alt="Share price, 20 days" width="260">
+</picture><br>
+<a href="https://hyperplot.vibehyper.media/charts/candle/">Candlestick</a><br>
+<code>plot.Candle</code>
+</td>
+</tr>
+<tr>
+<td align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/scatter-dark.svg">
+  <img src="examples/charttypes/preview/scatter.svg" alt="Latency vs payload size" width="260">
+</picture><br>
+<a href="https://hyperplot.vibehyper.media/charts/scatter/">Scatter</a><br>
+<code>plot.Dot</code>
+</td>
+<td align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/annotations-dark.svg">
+  <img src="examples/charttypes/preview/annotations.svg" alt="p95 latency around a deploy" width="260">
+</picture><br>
+<a href="https://hyperplot.vibehyper.media/charts/annotations/">Annotations</a><br>
+<code>plot.RuleY</code> <code>plot.RuleX</code><br>
+<code>plot.SpanX</code> <code>plot.SpanY</code>
+</td>
+<td align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/sparklines-dark.svg">
+  <img src="examples/charttypes/preview/sparklines.svg" alt="Sparklines of requests, latency and errors" width="260">
+</picture><br>
+<a href="https://hyperplot.vibehyper.media/charts/sparklines/">Sparklines and tables</a><br>
+<code>plot.Sparkline</code>
+</td>
+</tr>
+</table>
+
 > **Status: early release.** The extension (0.6.0) and spec version 1 are
 > complete and tested. The Go module is tagged v0.6.0, but nothing is on
 > npm yet, and names may still change before the first npm publish. Feedback is very welcome. See
@@ -43,6 +131,7 @@ this repository is the reference server, and the
 
 **Contents**
 
+- [What it draws](#what-it-draws)
 - [Why server-rendered charts with htmx](#why-server-rendered-charts-with-htmx)
 - [Quick start: the extension](#quick-start-the-extension)
 - [Gestures become requests](#gestures-become-requests)
@@ -549,7 +638,7 @@ lists them all.
 |---|---|---|
 | Servers in other languages | [Python](examples/python/) and [Node](examples/node/), standard library only, with the same pages and URLs | `python3 examples/python/server.py` (`python` on Windows) |
 | Go demos | the [dashboard](examples/dashboard/) (every pattern on one page), [sensors](examples/sensors/) (SSE sparkline tiles, select, brush, alerts) and [builds](examples/builds/) (polling, scatter with brush, stacked bars with select, filters) | `go run ./examples/dashboard` |
-| Chart gallery | the [gallery](examples/gallery/): every mark and variant, each beside the Go code that drew it, in light and dark; `-out` writes it as static files | `go run ./examples/gallery` |
+| Chart gallery | the [gallery](examples/gallery/): every mark and variant, each beside the Go code that drew it, in light and dark; `-out` writes it as static files. The [chart types](examples/charttypes/) draw the thumbnails [above](#what-it-draws) | `go run ./examples/gallery` |
 | Live gallery | the [variants](examples/variants/): every chart type in every mode the extension gives it (SSE, polling, select, brush, autosize, themes), each card beside its code, with a type × mode matrix | `go run ./examples/variants` |
 | Go recipes | [thirteen recipes](examples/recipes/README.md), one pattern each: polling with ptag, SSE, named SSE events, filters, select, brush, server errors, a static page, sizing, theming, the Trace palette, a sparkline table, standalone SVG files | `go run ./examples/recipes/polling-ptag` |
 
