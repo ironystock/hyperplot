@@ -167,6 +167,8 @@ var (
 	examplesLoop = regexp.MustCompile(`\bfor \(const ex of examples\) \{\s*test\(ex\.name, async \(\) => \{`)
 	// standaloneTest is standalone-svg's own test, with no options.
 	standaloneTest = regexp.MustCompile(`(?m)^test\('standalone-svg', async \(\) => \{`)
+	// chartTypesTest is charttypes' own test, with no options.
+	chartTypesTest = regexp.MustCompile(`(?m)^test\('charttypes', async \(\) => \{`)
 	// skipped is a test or entry that is skipped or left to do.
 	skipped = regexp.MustCompile(`\.(?:skip|todo)\(|\b(?:skip|todo):`)
 )
@@ -176,9 +178,9 @@ var (
 // It reads the code only, not comments: an entry that is commented out
 // opens nothing. Each entry of the examples list starts a Go package
 // (go: '<dir>') or a script ('examples/<dir>/server.py'), and the loop
-// over the list must run every entry; standalone-svg, which writes files
-// rather than serving, needs a test of its own, since building it (the
-// buildGo argument) is not opening it.
+// over the list must run every entry; standalone-svg and charttypes, which
+// write files rather than serving, need a test of their own each, since
+// building them (the buildGo argument) is not opening them.
 func browserStarted(src string) (started map[string]bool, problems []string) {
 	code := jsComment.ReplaceAllString(src, "")
 	started = map[string]bool{}
@@ -202,6 +204,9 @@ func browserStarted(src string) (started map[string]bool, problems []string) {
 	}
 	if standaloneTest.MatchString(code) {
 		started["recipes/standalone-svg"] = true
+	}
+	if chartTypesTest.MatchString(code) {
+		started["charttypes"] = true
 	}
 	return started, problems
 }
@@ -228,7 +233,7 @@ func TestEveryExampleInBrowser(t *testing.T) {
 func TestBrowserStartedMutations(t *testing.T) {
 	src := readRepoFile(t, browserTest)
 	started, problems := browserStarted(src)
-	if len(problems) > 0 || !started["recipes/theming"] || !started["recipes/standalone-svg"] || !started["python"] || !started["node"] {
+	if len(problems) > 0 || !started["recipes/theming"] || !started["recipes/standalone-svg"] || !started["charttypes"] || !started["python"] || !started["node"] {
 		t.Fatalf("%s as it stands: started %v, problems %v", browserTest, started, problems)
 	}
 	// The theming entry, the line after it, and the standalone-svg test.

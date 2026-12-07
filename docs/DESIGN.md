@@ -71,6 +71,8 @@ github.com/ironystock/hyperplot   (module root: go.mod and docs only, Go ≥ 1.2
 │                        (-out DIR writes it as static files)
 ├── examples/variants/   a live gallery: chart type × mode, each card beside its code
 │                        (one page file per type; -out DIR writes static files)
+├── examples/charttypes/ the README's chart-type thumbnails: one standalone SVG per
+│                        type, light and dark (preview/, rewritten by make golden)
 ├── examples/recipes/    one Go pattern each: polling-ptag, sse-stream, sse-events,
 │                        filters-form, select-drilldown, brush-zoom, errors-noswap
 │                        (live); static-page, sizing, theming, trace-theme,
@@ -266,6 +268,12 @@ budget").
   x, slide without `Animate`), two cards or panels with one id, and a page
   that leaves a mode without a card or a `Gap` with its reason. The index
   is a type × mode matrix linking each check mark to its card.
+  `examples/charttypes/` draws the chart-type grid at the top of the
+  README: per type (in the order of the live charts' index), a 320 × 160
+  `Standalone` chart with a fixed light or dark `Theme` in `preview/`,
+  and for sparklines one SVG holding three `Sparkline` renders and the
+  stylesheet; its test keeps `preview/` current (`make golden` rewrites
+  it) and checks the README's grid against its list of tiles.
   `examples/recipes/` holds thirteen one-file Go recipes: seven live
   patterns (polling-ptag, sse-stream, filters-form, select-drilldown,
   brush-zoom, htmx guide patterns 1 to 6; sse-events, pattern 2's named
@@ -295,7 +303,7 @@ budget").
   `fastClock`) and refuse a `--now` without an offset or with a lowercase
   `t` or `z`, which RFC 3339 allows but `time.RFC3339Nano` refuses, so one
   value works on every server; they always draw UTC, so they have no
-  `--utc`. The help text of each flag is the same in every Go server. The gallery, standalone-svg and basic have
+  `--utc`. The help text of each flag is the same in every Go server. The gallery, the chart types, standalone-svg and basic have
   no clock.
 - **Recipe exports.** static-page, theming, trace-theme and
   sparkline-table take `-out DIR` like the gallery: the page template uses
