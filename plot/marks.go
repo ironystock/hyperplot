@@ -332,6 +332,12 @@ type SpanX struct {
 	// Class adds CSS classes to each range's shading; see [RuleX].
 	// Several team colors take several SpanX marks.
 	Class string
+	// Height is the shading's height in pixels (viewBox units), measured
+	// up from the bottom of the plot (not from the zero baseline), for a
+	// band along the floor. 0 shades the plot's full height, and so does
+	// a Height above it. It must not be negative, NaN or ±Inf. Labels
+	// stay on the plot's top row whatever the Height.
+	Height float64
 }
 
 // SpanY shades the y range From to To across the plot's width, such as a

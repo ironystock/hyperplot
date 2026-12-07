@@ -1610,7 +1610,9 @@ form as `None`: `join_parts([('Change', '+12'), ('Total', '140')])` is
 The classes of the reference server's output. The reference stylesheet
 (`hx-plot.css`) styles many of them, so a server that serves that
 stylesheet should use them for the same things. Those marked † are also
-read by the client (§3.3, §6.8.3).
+read by the client (§3.3, §6.8.3). The reference server does not rename
+or remove any class listed in this appendix within spec version 1, so
+pages may style them.
 
 | Class | Element | What |
 |---|---|---|

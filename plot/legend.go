@@ -94,7 +94,7 @@ func (p *plan) seriesLegend() []legendEntry {
 // width, starting at top, with labels truncated to maxName px, and
 // returns the number of rows.
 func (p *plan) layoutLegend(entries []legendEntry, top, maxName float64) int {
-	f := p.f
+	f := p.fLegend
 	x, row := p.cl, 0
 	p.legend = make([]legendItem, 0, len(entries))
 	for _, e := range entries {
@@ -114,7 +114,7 @@ func (p *plan) writeLegend(w *svg.Writer) {
 	if !p.showLegend {
 		return
 	}
-	w.Open("g", svg.A("class", "hp-legend"), svg.A("aria-hidden", "true"))
+	w.Open("g", append([]svg.Attr{svg.A("class", "hp-legend"), svg.A("aria-hidden", "true")}, fontSize(p.fLegend, p.f)...)...)
 	for _, it := range p.legend {
 		cls := it.keyClass()
 		w.Open("g", svg.A("class", "hp-legend-item"))

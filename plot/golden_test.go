@@ -396,6 +396,67 @@ var goldenCases = []goldenCase{
 			},
 		}
 	}},
+	{"type_sizes", true, func() *Chart {
+		// Puckdelta's type scale: chart text at 15–16 on a 640-wide chart
+		// whose base FontSize stays 12, with a legend, direct labels, axis
+		// titles, a RuleY label and labeled RuleX marks.
+		x := Floats{0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60}
+		return &Chart{
+			ID: "type-sizes", Title: "Shot attempts", Width: 640, Height: 320, FontSize: 12,
+			TypeSizes: TypeSizes{Tick: 16, AxisLabel: 15, RuleLabel: 16, DotLabel: 16, DirectLabel: 16, Legend: 16},
+			X:         Axis{Domain: [2]float64{0, 60}, Label: "Minute"},
+			Y:         Axis{Label: "Shots"},
+			Marks: []Mark{
+				Line{Name: "Edmonton", X: x, Y: []float64{0, 3, 5, 9, 11, 14, 17, 20, 24, 27, 29, 33, 36}, Curve: CurveStep},
+				Line{Name: "Toronto", X: x, Y: []float64{0, 1, 4, 5, 7, 9, 10, 12, 13, 15, 18, 19, 21}, Curve: CurveStep},
+				RuleY{Y: 8, Label: "League low"},
+				RuleX{X: Floats{20, 40}, Labels: []string{"2nd", "3rd"}},
+			},
+		}
+	}},
+	{"bars_square", false, func() *Chart {
+		q := Categories{"Q1", "Q2", "Q3", "Q4"}
+		return &Chart{
+			ID: "bars-square", Title: "Revenue by product", BarRadius: SquareCorners,
+			Y: Axis{Label: "Revenue ($k)"},
+			Marks: []Mark{
+				Bar{Name: "Hardware", X: q, Y: []float64{120, 135, 150, 170}},
+				Bar{Name: "Software", X: q, Y: []float64{80, 95, 110, 140}},
+				Bar{Name: "Services", X: q, Y: []float64{40, 42, 55, -8}},
+			},
+		}
+	}},
+	{"direct_hidden", false, func() *Chart {
+		x := minutes(13, 5)
+		return &Chart{
+			ID: "direct-hidden", Title: "Request latency", DirectLabels: DirectLabelsHide,
+			Y: Axis{Label: "ms", Unit: " ms"},
+			Marks: []Mark{
+				Line{Name: "p50", X: x, Y: []float64{42, 45, 41, 48, 52, 61, 58, 55, 50, 47, 49, 46, 44}},
+				Line{Name: "p90", X: x, Y: []float64{71, 76, 70, 82, 88, 97, 93, 90, 84, 80, 83, 79, 77}},
+				Line{Name: "p99", X: x, Y: []float64{98, 110, 104, 121, 133, 152, 140, 131, 122, 117, 119, 115, 112}},
+			},
+		}
+	}},
+	{"span_height", true, func() *Chart {
+		// Puckdelta's floor bands: power plays as 10 px SpanX bands along
+		// the plot's floor, one per team, unlabeled, under period rules
+		// on a game's fixed 0–65 minute domain.
+		return &Chart{
+			ID: "span-height", Title: "Shots", Width: 640, Height: 240,
+			X: Axis{Domain: [2]float64{0, 65}, Label: "Minute"},
+			Marks: []Mark{
+				Line{
+					Name: "Shots", X: Floats{0, 4, 9, 15, 22, 28, 31, 37, 44, 46.5, 52, 58, 61},
+					Y: []float64{0, 1, 3, 5, 6, 9, 11, 12, 15, 17, 19, 22, 23}, Curve: CurveStep, Class: "team-edm",
+				},
+				RuleX{X: Floats{20, 40, 60}, Labels: []string{"2nd", "3rd", "OT"}, Class: "period"},
+				SpanX{From: Floats{4.2, 31, 46}, To: Floats{6.2, 33, 47.3}, Class: "pp-edm", Height: 10},
+				SpanX{From: Floats{12, 52.5}, To: Floats{14, 54.5}, Class: "pp-tor", Height: 10},
+				SpanX{From: Floats{60}, To: Floats{65}, Class: "ot"},
+			},
+		}
+	}},
 }
 
 // ohlcWalk returns n deterministic candles: a random walk in steps of a

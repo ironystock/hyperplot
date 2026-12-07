@@ -303,6 +303,45 @@ func ExampleSpanX() {
 	// Shaded: PP from 4.2 to 6.2; from 31 to 33. Shaded on the y axis: Target from 20 to 25.
 }
 
+func ExampleTypeSizes() {
+	// A design that draws chart text at 16 on a 640-wide chart keeps the
+	// base FontSize at 12 and sizes each kind of text: the layout makes
+	// room for each size. BarRadius squares the bars, and DirectLabels
+	// leaves the series names to the legend.
+	quarter := plot.Categories{"Q1", "Q2", "Q3", "Q4"}
+	chart := plot.Chart{
+		ID: "revenue", Title: "Revenue",
+		FontSize: 12,
+		TypeSizes: plot.TypeSizes{
+			Tick: 16, AxisLabel: 15, RuleLabel: 16, DotLabel: 16, DirectLabel: 16, Legend: 16,
+		},
+		BarRadius:    plot.SquareCorners,
+		DirectLabels: plot.DirectLabelsHide,
+		Y:            plot.Axis{Label: "USD (k)"},
+		Marks: []plot.Mark{
+			plot.Bar{Name: "Products", X: quarter, Y: []float64{120, 135, 150, 170}},
+			plot.Bar{Name: "Services", X: quarter, Y: []float64{40, 42, 55, 61}},
+			plot.RuleY{Y: 160, Label: "Target"},
+		},
+	}
+	svg, err := chart.Render()
+	if err != nil {
+		log.Fatal(err)
+	}
+	s := string(svg)
+	// The root keeps FontSize; the legend and the y axis carry their
+	// size once, on their group.
+	fmt.Println(strings.Contains(s, `font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12"`))
+	fmt.Println(strings.Contains(s, `<g class="hp-legend" aria-hidden="true" font-size="16">`))
+	fmt.Println(strings.Contains(s, `<g class="hp-axis hp-axis-y" aria-hidden="true" font-size="16">`))
+	fmt.Println(strings.Count(s, `A0,0,0,0,1`), "square corners")
+	// Output:
+	// true
+	// true
+	// true
+	// 16 square corners
+}
+
 func ExampleSparkline() {
 	spark := plot.Sparkline{Values: []float64{3, 4, 2, 6}, Label: "Requests per second", Width: 60, Height: 20}
 	svg, err := spark.Render()

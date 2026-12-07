@@ -200,6 +200,22 @@ var sections = []section{
 		},
 	},
 	{
+		ID:    "layout-controls",
+		Title: "Type sizes, square bars, floor bands",
+		Entries: []entry{
+			{
+				Title: "A game's shots",
+				Chart: gameShots,
+				Note:  "Ticks, axis titles, rule labels and the legend at 15–16 px on a base of 12; the margins grow to fit them. No names at the line ends: the legend has them. The short bands along the floor are power plays.",
+			},
+			{
+				Title: "Square bars",
+				Chart: periodShots,
+				Note:  "The same game by period, with square corners where bars are rounded by default.",
+			},
+		},
+	},
+	{
 		ID:    "edge-cases",
 		Title: "Long text, no data, untrusted text",
 		Entries: []entry{

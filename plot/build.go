@@ -18,16 +18,18 @@ import (
 )
 
 const (
-	defaultWidth    = 640
-	defaultHeight   = 320
-	minSize         = 50
-	maxSize         = 32768
-	defaultFontSize = 12
-	minFontSize     = 4
-	maxFontSize     = 96
-	defaultBarWidth = 24
-	maxSeries       = 8
-	maxTickCount    = 200
+	defaultWidth     = 640
+	defaultHeight    = 320
+	minSize          = 50
+	maxSize          = 32768
+	defaultFontSize  = 12
+	minFontSize      = 4
+	maxFontSize      = 96
+	defaultBarWidth  = 24
+	defaultBarRadius = 4
+	maxBarRadius     = 96
+	maxSeries        = 8
+	maxTickCount     = 200
 )
 
 // plan holds everything computed from a Chart before any markup is
@@ -38,7 +40,14 @@ type plan struct {
 	w, h float64
 	f    float64
 	barW float64
+	barR float64 // a bar's corner radius (Chart.BarRadius), 0 for square
 	pad  float64
+
+	// The font size of each kind of text (Chart.TypeSizes, with zeros
+	// resolved to f): tick labels, axis titles, rule and annotation
+	// labels, dot and waterfall value labels, direct labels and legend
+	// labels.
+	fTick, fAxis, fRule, fDot, fDirect, fLegend float64
 
 	series []*series
 	rules  []RuleY
@@ -132,6 +141,24 @@ func newPlan(c *Chart) (*plan, error) {
 	default:
 		return nil, fmt.Errorf("hyperplot: FontSize %v is out of range [%d, %d]", f, minFontSize, maxFontSize)
 	}
+	if err := p.typeSizes(c.TypeSizes); err != nil {
+		return nil, err
+	}
+	switch r := c.BarRadius; {
+	case r == 0:
+		p.barR = defaultBarRadius
+	case r < 0 && !math.IsInf(r, -1):
+		p.barR = 0 // SquareCorners
+	case r > 0 && r <= maxBarRadius:
+		p.barR = r
+	default:
+		return nil, fmt.Errorf("hyperplot: BarRadius %v is out of range: use 0 for the default, up to %d, or SquareCorners", r, maxBarRadius)
+	}
+	switch m := c.DirectLabels; m {
+	case DirectLabelsAuto, DirectLabelsHide:
+	default:
+		return nil, fmt.Errorf("hyperplot: unknown DirectLabels %d", m)
+	}
 	switch bw := c.BarWidth; {
 	case bw == 0:
 		p.barW = defaultBarWidth
@@ -164,6 +191,33 @@ func newPlan(c *Chart) (*plan, error) {
 	p.layout()
 	p.annotLayout()
 	return p, nil
+}
+
+// typeSizes validates Chart.TypeSizes and sets the plan's role sizes:
+// each field's own size, or FontSize for a zero field.
+func (p *plan) typeSizes(ts TypeSizes) error {
+	for _, r := range []struct {
+		name string
+		v    float64
+		dst  *float64
+	}{
+		{"Tick", ts.Tick, &p.fTick},
+		{"AxisLabel", ts.AxisLabel, &p.fAxis},
+		{"RuleLabel", ts.RuleLabel, &p.fRule},
+		{"DotLabel", ts.DotLabel, &p.fDot},
+		{"DirectLabel", ts.DirectLabel, &p.fDirect},
+		{"Legend", ts.Legend, &p.fLegend},
+	} {
+		switch v := r.v; {
+		case v == 0:
+			*r.dst = p.f
+		case v >= minFontSize && v <= maxFontSize: // also rejects NaN
+			*r.dst = v
+		default:
+			return fmt.Errorf("hyperplot: TypeSizes.%s %v is out of range [%d, %d]", r.name, v, minFontSize, maxFontSize)
+		}
+	}
+	return nil
 }
 
 func dimension(name string, v, def float64) (float64, error) {
@@ -323,7 +377,7 @@ var markTypes = []func(Mark) (markView, bool){
 		return markView{kind: "RuleX", ann: &annot{kind: annRuleX, x: m.X, labels: m.Labels, css: m.Class}}
 	}),
 	viewAs(func(m SpanX) markView {
-		return markView{kind: "SpanX", ann: &annot{kind: annSpanX, from: m.From, to: m.To, labels: m.Labels, css: m.Class}}
+		return markView{kind: "SpanX", ann: &annot{kind: annSpanX, from: m.From, to: m.To, labels: m.Labels, css: m.Class, height: m.Height}}
 	}),
 	viewAs(func(m SpanY) markView {
 		return markView{kind: "SpanY", ann: &annot{kind: annSpanY, yFrom: m.From, yTo: m.To, label: m.Label, css: m.Class}}

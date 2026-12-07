@@ -97,6 +97,12 @@ func FuzzRender(f *testing.F) {
 	f.Add("tor", " team-tor  rival ", 1.0, 2.0, 3.0, uint8(0), uint32(2+8*4+96*0b10000))
 	f.Add("wf", "ok hp-s3", 1.0, -2.0, 3.0, uint8(20), uint32(8*4))
 	f.Add("sp", "   ", 1.0, 2.0, 3.0, uint8(3), uint32(1+8*3))
+	// Layout controls: type sizes, a square bar radius, hidden direct
+	// labels and floor-band spans, on lines (with RuleX and SpanX), on
+	// bars and on a waterfall.
+	f.Add("p50", "lbl", 10.0, 20.0, 30.0, uint8(0), uint32(3+8*6+96*(0b1111<<16)))
+	f.Add("q", "cat", -5.0, 12.0, -3.0, uint8(5), uint32(2+8*4+96*(0b1111<<16|0b100)))
+	f.Add("cash", "step", 100.0, 1e6+7, -20.0, uint8(20), uint32(5*8+96*(0b1011<<16)))
 	f.Fuzz(func(t *testing.T, name, cat string, a, b, c float64, flags uint8, shape uint32) {
 		vals := [3]float64{a, b, c}
 		at := func(i int) float64 { return vals[i%3] + float64(i/3) }
@@ -291,7 +297,14 @@ func FuzzRender(f *testing.F) {
 				}
 				to = cs
 			}
-			marks = append(marks, RuleX{X: x, Labels: labels}, SpanX{From: x, To: to, Labels: labels})
+			// Floor bands (SpanX.Height), from 0 to past the plot's height.
+			var height float64
+			if opt&(1<<19) != 0 {
+				if height = math.Abs(math.Mod(b, 400)); math.IsNaN(height) {
+					height = 0
+				}
+			}
+			marks = append(marks, RuleX{X: x, Labels: labels}, SpanX{From: x, To: to, Labels: labels, Height: height})
 		}
 		marks = append(marks, SpanY{From: a, To: c, Label: cat}, RuleY{Y: b, Label: name})
 
@@ -326,6 +339,31 @@ func FuzzRender(f *testing.F) {
 			ch.BarWidth = 0
 		}
 		ch.Legend = LegendMode(opt >> 4 % 3)
+		// The layout controls: a size for each kind of text (zero or
+		// 4–96, so the chart still renders), a bar radius (negative ones
+		// square, a few past 96 rejected) and hidden direct labels.
+		if opt&(1<<16) != 0 {
+			h := shape * 2654435761 // spread shape's bits over each size
+			size := func(k uint) float64 {
+				v := (h >> k) % 100
+				if v < 7 {
+					return 0
+				}
+				return float64(4 + (v-7)%93)
+			}
+			ch.TypeSizes = TypeSizes{
+				Tick: size(0), AxisLabel: size(5), RuleLabel: size(10),
+				DotLabel: size(15), DirectLabel: size(20), Legend: size(25),
+			}
+		}
+		if opt&(1<<17) != 0 {
+			if ch.BarRadius = math.Mod(c, 100); math.IsNaN(ch.BarRadius) {
+				ch.BarRadius = SquareCorners
+			}
+		}
+		if opt&(1<<18) != 0 {
+			ch.DirectLabels = DirectLabelsHide
+		}
 		if opt&64 != 0 {
 			ch.X.Ticks, ch.Y.Ticks = int(shape>>20%30), int(shape>>25%30)
 			ch.ID = "c-" + strconv.Itoa(int(shape))

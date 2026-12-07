@@ -9,6 +9,54 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+Layout controls for the Go reference server, requested by Puckdelta's
+design: per-role type sizes, a bar corner radius, a way to turn direct
+labels off and floor-band spans. None of them touches the wire: they
+change geometry and presentation attributes only, so the spec stays at
+version 1 with no fixture change, the Python and Node examples are
+unchanged, and the scripts and `hx-plot.css` are unchanged. With none of
+them set, every chart is drawn byte for byte as before.
+
+### Added
+
+- `Chart.TypeSizes` (`plot.TypeSizes`): the font size of each kind of
+  chart text in pixels, `Tick`, `AxisLabel`, `RuleLabel` (`RuleY`,
+  `RuleX`, `SpanX` and `SpanY` labels), `DotLabel` (dot labels and
+  waterfall value labels), `DirectLabel` and `Legend`; a zero field means
+  `FontSize`. The layout measures every text at its own role's size
+  (widths, rows, margins, thinning, collision and placement), so every
+  role at 16 with `FontSize` 12 has the same geometry as `FontSize` 16
+  (without a visible title, which is sized from `FontSize`). A
+  text whose size differs from `FontSize` gets a `font-size` attribute
+  (on the text, or on a group holding only that role's texts), never
+  `style=`; the title stays 1.25 × `FontSize` and "No data" stays at
+  `FontSize`. A non-zero field must be finite and within [4, 96], as
+  `FontSize` is (`hyperplot: TypeSizes.Tick 2 is out of range [4, 96]`).
+- `Chart.BarRadius` and `plot.SquareCorners`: the corner radius of a
+  bar's data end in pixels; 0 keeps the default 4, a positive value (at
+  most 96) sets it, and `SquareCorners` (any finite negative value) draws
+  square corners. Bars keep the same path commands (`A0,0` arcs when
+  square), so `d` still transitions. NaN, ±Inf and values above 96 are
+  errors. Waterfall steps, boxes, candles and legend keys are unchanged.
+- `Chart.DirectLabels` (`plot.DirectLabelMode`): `DirectLabelsAuto`, the
+  default, keeps today's rules; `DirectLabelsHide` never draws the series
+  names at line ends and keeps no right margin for them, which also keeps
+  a live chart's right margin from moving as its labels come and go. End
+  dots and the legend's rule are unchanged. An unknown mode is an error.
+- `SpanX.Height`: a span's height in pixels measured up from the plot's
+  floor (its bottom edge, not the zero baseline), for short floor bands;
+  0 means the full plot height, as before, and a value above the plot
+  height is clamped to it. The path keeps the same commands, so `d`
+  still transitions, and the label stays on the plot's top row. A
+  negative or non-finite `Height` is an error that names the mark.
+- A test in `plot` that fails if `Stylesheet()` (and so `hx-plot.css`)
+  uses `@layer`, `@import` or `!important`, so pages can load the
+  stylesheet inside a cascade layer; DESIGN.md's CSS section says so.
+  Requested by Puckdelta.
+- spec.md Appendix C (informative) says that the reference server does
+  not rename or remove the classes it lists within spec version 1, so
+  pages may style them. Nothing else in the spec changes.
+
 ## [0.5.0] - 2026-12-04
 
 Wave W13 of [ADR 0007](docs/adr/0007-new-chart-types.md), ahead of the

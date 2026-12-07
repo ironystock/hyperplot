@@ -16,7 +16,7 @@ const (
 	minLeft       = 24  // minimum left margin when Y labels show
 	hiddenLeft    = 8   // left margin when Y labels are hidden
 	minRight      = 12  // minimum right margin
-	minLabelGap   = 6   // minimum space between X tick labels (at least f)
+	minLabelGap   = 6   // minimum space between X tick labels (at least the tick size)
 	directOffset  = 8   // direct label distance from the last point
 	clipPad       = 6   // the clip rect overhangs the plot so edge dots show
 	maxPixel      = 1e6 // pixel coordinates are clamped to ±maxPixel
@@ -72,7 +72,7 @@ func tickCount(n int, length, per float64) int {
 func (p *plan) showTitle() bool { return p.c.Standalone || p.c.ShowTitle }
 
 func (p *plan) layout() {
-	c, f := p.c, p.f
+	c, ft, fa := p.c, p.fTick, p.fAxis
 	if c.Standalone {
 		p.pad = standalonePad
 	}
@@ -82,10 +82,10 @@ func (p *plan) layout() {
 	// Bottom: X tick labels, X label.
 	bottom := p.cb
 	if c.X.Label != "" {
-		bottom -= f + 8
+		bottom -= fa + 8
 	}
 	if !c.X.Hide {
-		bottom -= f + 10
+		bottom -= ft + 10
 	} else {
 		bottom -= 4
 	}
@@ -93,11 +93,11 @@ func (p *plan) layout() {
 	// Top: title row, legend rows, Y label row, padding.
 	p.t = p.layoutHeader((bottom-p.ct)/2-plotPadTop) + plotPadTop
 	p.b = math.Max(bottom, p.t+1)
-	p.xTickY = p.b + f + 4
+	p.xTickY = p.b + ft + 4
 	if c.X.Label != "" {
-		p.xLabelY = p.b + f + 2
+		p.xLabelY = p.b + fa + 2
 		if !c.X.Hide {
-			p.xLabelY += f + 10
+			p.xLabelY += ft + 10
 		}
 	}
 
@@ -121,7 +121,7 @@ func (p *plan) layout() {
 		p.yTicks = make([]tickLabel, 0, len(ticks))
 		for _, t := range ticks {
 			s := format(t)
-			w := textwidth.Width(s, f)
+			w := textwidth.Width(s, ft)
 			widest = math.Max(widest, w)
 			p.yTicks = append(p.yTicks, tickLabel{v: p.y.Map(t), text: s, w: w})
 		}
@@ -167,12 +167,12 @@ func (p *plan) layout() {
 		// Likewise for numbers: x values head tooltip and table rows.
 		p.xNum = distinctFormat(p.distinctXs())
 	}
-	p.xTicks = thin(p.anchorTicks(p.xTicks), math.Max(minLabelGap, f))
+	p.xTicks = thin(p.anchorTicks(p.xTicks), math.Max(minLabelGap, ft))
 	if c.X.Hide {
 		p.xTicks = nil
 	}
 	if c.X.Label != "" {
-		p.xLabel = textwidth.Truncate(c.X.Label, f, p.r-p.cl)
+		p.xLabel = textwidth.Truncate(c.X.Label, fa, p.r-p.cl)
 	}
 	p.positions()
 }
@@ -187,13 +187,13 @@ func (p *plan) layout() {
 func (p *plan) layoutHeader(budget float64) float64 {
 	c, f := p.c, p.f
 	cw := p.cr - p.cl
-	rowH := f + 6
+	legendRowH := p.fLegend + 6
 	var titleH, yLabelH float64
 	if p.showTitle() && c.Title != "" {
 		titleH = math.Round(f*1.25) + 10
 	}
 	if c.Y.Label != "" {
-		yLabelH = rowH
+		yLabelH = p.fAxis + 6
 	}
 	switch c.Legend {
 	case LegendShow:
@@ -207,7 +207,7 @@ func (p *plan) layoutHeader(budget float64) float64 {
 		entries = p.seriesLegend()
 		fits := false
 		for _, mn := range []float64{maxName, math.Min(maxName, 60)} {
-			if titleH+yLabelH+float64(p.layoutLegend(entries, 0, mn))*rowH <= budget {
+			if titleH+yLabelH+float64(p.layoutLegend(entries, 0, mn))*legendRowH <= budget {
 				fits, maxName = true, mn
 				break
 			}
@@ -230,12 +230,12 @@ func (p *plan) layoutHeader(budget float64) float64 {
 		top += titleH
 	}
 	if p.showLegend {
-		top += float64(p.layoutLegend(entries, top, maxName)) * rowH
+		top += float64(p.layoutLegend(entries, top, maxName)) * legendRowH
 	}
 	if yLabelH > 0 {
-		p.yLabel = textwidth.Truncate(c.Y.Label, f, cw)
-		p.yLabelY = top + rowH/2
-		top += rowH
+		p.yLabel = textwidth.Truncate(c.Y.Label, p.fAxis, cw)
+		p.yLabelY = top + yLabelH/2
+		top += yLabelH
 	}
 	return top
 }
@@ -305,7 +305,7 @@ func (p *plan) setXScale() {
 
 // xTickLabels returns the x tick labels, centered on their ticks.
 func (p *plan) xTickLabels() []tickLabel {
-	c, f := p.c, p.f
+	c, f := p.c, p.fTick
 	var out []tickLabel
 	add := func(x float64, s string) {
 		out = append(out, tickLabel{v: x, text: s, w: textwidth.Width(s, f), anchor: "middle"})
@@ -405,12 +405,14 @@ func thin(ts []tickLabel, gap float64) []tickLabel {
 // planDirectLabels decides whether to label series at their last points
 // and returns the width of the widest label, or 0 for none. Labels are
 // drawn for 2–4 line and area series, all or nothing: if any two would
-// sit within f+2 px of each other vertically, none are drawn.
+// sit within their font size plus 2 px of each other vertically, none
+// are drawn. DirectLabelsHide draws none.
 func (p *plan) planDirectLabels() float64 {
 	n := len(p.series)
-	if n < 2 || n > 4 {
+	if n < 2 || n > 4 || p.c.DirectLabels == DirectLabelsHide {
 		return 0
 	}
+	f := p.fDirect
 	maxW := math.Max(40, (p.cr-p.cl)*0.25)
 	ys := make([]float64, 0, n)
 	labels := make([]directLabel, 0, n)
@@ -428,13 +430,13 @@ func (p *plan) planDirectLabels() float64 {
 			return 0 // outside a fixed domain
 		}
 		ys = append(ys, y)
-		text := textwidth.Truncate(s.label, p.f, maxW)
-		widest = math.Max(widest, textwidth.Width(text, p.f))
+		text := textwidth.Truncate(s.label, f, maxW)
+		widest = math.Max(widest, textwidth.Width(text, f))
 		labels = append(labels, directLabel{s: s, text: text, i: last})
 	}
 	slices.Sort(ys)
 	for i := 1; i < len(ys); i++ {
-		if ys[i]-ys[i-1] < p.f+2 {
+		if ys[i]-ys[i-1] < f+2 {
 			return 0
 		}
 	}

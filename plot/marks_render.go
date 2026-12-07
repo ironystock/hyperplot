@@ -8,7 +8,6 @@ import (
 )
 
 const (
-	barRadius = 4 // corner radius of a bar's data end
 	barGap    = 2 // gap between grouped bars and between stacked segments
 	dotRadius = 4
 )
@@ -155,7 +154,7 @@ func (p *plan) writeBars(w *svg.Writer, s *series, gi, n int) {
 		}
 		r := 0.0
 		if s.round[i] {
-			r = barRadius
+			r = p.barR // Chart.BarRadius: 4 by default, 0 for SquareCorners
 		}
 		w.Open("path", svg.A("id", p.id+"-b-"+s.key+"-"+p.catKey[ci]), svg.A("class", "hp-bar"),
 			svg.A("d", barPath(x, thick, base, end, r)), svg.A("fill", "currentColor"))
