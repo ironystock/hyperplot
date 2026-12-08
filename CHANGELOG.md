@@ -9,6 +9,14 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+### Added
+
+- README: a bubble thumbnail in "What it draws", after scatter, so the
+  grid shows 10 chart types (three rows of three, then sparklines
+  centered alone in a fourth). `examples/charttypes` draws it
+  (`preview/bubble.svg`, `preview/bubble-dark.svg`), and its test checks
+  the grid's rows as well as its order.
+
 ## [0.7.0] - 2026-12-07
 
 Bubble charts (ADR 0007, wave W4), drawn by the Go reference server and
