@@ -9,6 +9,18 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-08
+
+Dot and end-dot radius (`Dot.Radius`, `Line.EndRadius`,
+`Area.EndRadius`), a fix in `hx-plot.js` that hides a keyboard tooltip
+while its point is off screen, a "Styling" section in the client README
+and a bubble thumbnail in the README's chart-type grid. The radius
+fields are Go-only and off the wire: with them at 0 the output is
+unchanged byte for byte. Spec version 1 stands; nothing on the wire
+changed. The extension moves to 0.8.0 with the module: `hx-plot.js`
+gains the tooltip fix, its companions are unchanged apart from the
+version, and its stylesheet is unchanged.
+
 ### Added
 
 - README: a bubble thumbnail in "What it draws", after scatter, so the
@@ -742,7 +754,8 @@ published.
 - The client README's jsDelivr URLs for `htmx-ext-plot` are marked as not
   working until the package is published.
 
-[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/ironystock/hyperplot/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/ironystock/hyperplot/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/ironystock/hyperplot/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/ironystock/hyperplot/compare/v0.4.0...v0.5.0
