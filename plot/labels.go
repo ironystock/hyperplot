@@ -15,7 +15,8 @@ func (a box) overlaps(b box) bool {
 	return a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1
 }
 
-// inPlot reports whether a point lies within the (clip-padded) plot.
+// inPlot reports whether a point lies within the plot padded by clipPad,
+// the clip rect's least overhang (see setClip).
 func (p *plan) inPlot(x, y float64) bool {
 	return x >= p.l-clipPad && x <= p.r+clipPad && y >= p.t-clipPad && y <= p.b+clipPad
 }
@@ -27,7 +28,7 @@ func (p *plan) writeLabels(w *svg.Writer) {
 		if s.kind == kindArea || s.kind == kindLine && !s.points {
 			i := lastValid(s.pyHi)
 			if i >= 0 && p.inPlot(s.px[i], s.pyHi[i]) {
-				w.Void("circle", dotAttrs(s.withCSS("hp-end hp-s"+strconv.Itoa(s.slot)), s.px[i], s.pyHi[i])...)
+				w.Void("circle", dotAttrs(s.withCSS("hp-end hp-s"+strconv.Itoa(s.slot)), s.px[i], s.pyHi[i], s.endRad)...)
 			}
 		}
 	}
@@ -39,7 +40,7 @@ func (p *plan) writeLabels(w *svg.Writer) {
 		if math.IsNaN(s.pyHi[d.i]) {
 			continue
 		}
-		w.Elem("text", d.text, mutedText("hp-label hp-direct", s.px[d.i]+directOffset, s.pyHi[d.i], direct...)...)
+		w.Elem("text", d.text, mutedText("hp-label hp-direct", s.px[d.i]+s.directGap(), s.pyHi[d.i], direct...)...)
 	}
 	p.writeDotLabels(w)
 	p.writeWaterfallLabels(w)
@@ -106,7 +107,9 @@ func (p *plan) placeDotLabels() ([]dotLabel, *boxGrid) {
 	// and dots within a pixel of each other are one obstacle; a cell also
 	// holds a bounded number of boxes (see maxCellBoxes). Clustered dots
 	// therefore cannot make each test scan the whole cluster.
-	const edge = clipPad + dotRadius
+	// The grid reaches past the clip rect by the largest plain dot's
+	// radius (clipPad + dotRadius for dots of r 4 or less).
+	edge := p.clip + p.dotMax
 	placed := newBoxGrid(box{p.l - edge, p.t - edge, p.r + edge, p.b + edge}, f)
 	seen := make(map[box]struct{})
 	for _, s := range p.series {
@@ -170,13 +173,25 @@ func (p *plan) placeDotLabels() ([]dotLabel, *boxGrid) {
 }
 
 // dotR returns the radius of point i of a Dot: its bubble's radius, or
-// dotRadius for a plain dot, so that labels clear a bubble as they clear
-// a dot (W4).
+// the mark's Radius for a plain dot, so that labels clear a bubble or a
+// large dot as they clear a dot of r 4 (W4).
 func (s *series) dotR(i int) float64 {
 	if s.rad != nil {
 		return s.rad[i]
 	}
-	return dotRadius
+	return s.dotRad
+}
+
+// directGap returns how far right of its last point a series' direct
+// label starts: directOffset beside an end dot of r 4, moved by as much as
+// the series' end dot is larger or smaller, so that the gap between dot
+// and label stays 4 px. A Line with Points has no end dot; its last point
+// is a dot of r 4.
+func (s *series) directGap() float64 {
+	if s.points {
+		return directOffset
+	}
+	return directOffset + (s.endRad - dotRadius)
 }
 
 // boxGrid holds placed boxes in a uniform grid of square cells over an

@@ -67,7 +67,7 @@ const examples = [
   { name: 'variants-waterfall', go: 'variants', path: '/waterfall', charts: 11, live: '#waterfall-poll', liveTimeout: 25000, check: variantsSelect('waterfall-select') },
   { name: 'variants-box', go: 'variants', path: '/box', charts: 11, live: '#box-poll', liveTimeout: 25000, check: variantsSelect('box-select') },
   { name: 'variants-candle', go: 'variants', path: '/candle', charts: 11, live: ['#candle-stream', '#candle-poll'], liveTimeout: 25000, check: all(variantsSelect('candle-select'), variantsBrush('candle-brush')), shot: true },
-  { name: 'variants-scatter', go: 'variants', path: '/scatter', charts: 12, live: ['#scatter-stream', '#scatter-poll'], liveTimeout: 25000, check: all(variantsSelect('scatter-select'), variantsBrush('scatter-brush')) },
+  { name: 'variants-scatter', go: 'variants', path: '/scatter', charts: 13, live: ['#scatter-stream', '#scatter-poll'], liveTimeout: 25000, check: all(variantsSelect('scatter-select'), variantsBrush('scatter-brush')) },
   { name: 'variants-annotations', go: 'variants', path: '/annotations', charts: 19, live: ['#annotations-stream', '#annotations-poll'], liveTimeout: 25000, check: variantsBrush('annotations-brush') },
   { name: 'variants-compact', go: 'variants', path: '/compact', charts: 20, live: ['#compact-live-table', '#compact-live-sparks-body'], liveTimeout: 25000, check: variantsDark, shot: true },
   { name: 'polling-ptag', go: 'recipes/polling-ptag', charts: 1, live: '#connections', liveTimeout: 25000, check: notModified },

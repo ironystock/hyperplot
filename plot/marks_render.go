@@ -9,8 +9,38 @@ import (
 
 const (
 	barGap    = 2 // gap between grouped bars and between stacked segments
-	dotRadius = 4
+	dotRadius = 4 // a dot's and an end dot's radius when the mark sets none
+	// The range of Dot.Radius and EndRadius when set.
+	minDotRadius = 0.5
+	maxDotRadius = 100
+	// ringReach is how far a dot's ring may reach past its radius and
+	// still be whole on the plot's edge: half of a 4 px stroke.
+	ringReach = 2
+	// maxClip caps the clip rect's overhang. The one clip rect clips every
+	// mark and annotation, so its overhang is how far a line, area, bar or
+	// annotation outside a fixed domain may show past the plot; 12 px
+	// keeps a dot up to r 10 whole with a 4 px ring and bounds that spill.
+	maxClip = 12
 )
+
+// setClip sets p.dotMax, the largest radius of a plain Dot's dots
+// (dotRadius when every one is smaller, or there are none), and p.clip,
+// the overhang of the plot's clip rect: max(clipPad, min(dotMax+ringReach,
+// maxClip)), so that a plain dot up to r 10 on the plot's edge stays whole
+// with a ring up to 4 px wide; a larger one is cut at the edge, as a
+// bubble is. It is clipPad, 6, for dots of r 4 or less. It follows the
+// marks, not their data, so a live chart's clip rect stays put. Bubbles
+// do not count (the plot's edge cuts them), nor do end dots, which are
+// drawn in hp-labels, outside the clip; a Line's Points dots are r 4.
+func (p *plan) setClip() {
+	p.dotMax = dotRadius
+	for _, s := range p.series {
+		if s.kind == kindDot && s.size == nil {
+			p.dotMax = math.Max(p.dotMax, s.dotRad)
+		}
+	}
+	p.clip = math.Max(clipPad, math.Min(p.dotMax+ringReach, maxClip))
+}
 
 func (s *series) class() string { return s.withCSS("hp-series hp-s" + strconv.Itoa(s.slot)) }
 
@@ -82,9 +112,10 @@ func (p *plan) pointTitle(s *series, i int) string {
 	return tipName(s.label) + " · " + x + ": " + p.pointValue(s, i)
 }
 
-func dotAttrs(class string, x, y float64) []svg.Attr {
+// dotAttrs returns the attributes of a dot or an end dot of radius r.
+func dotAttrs(class string, x, y, r float64) []svg.Attr {
 	return []svg.Attr{
-		svg.A("class", class), svg.N("cx", x), svg.N("cy", y), svg.A("r", strconv.Itoa(dotRadius)),
+		svg.A("class", class), svg.N("cx", x), svg.N("cy", y), svg.N("r", r),
 		svg.A("fill", "currentColor"), svg.A("stroke", "#fff"), svg.A("stroke-width", "2"),
 	}
 }
@@ -100,7 +131,7 @@ func (p *plan) writeDots(w *svg.Writer, s *series) {
 			w.Close("circle")
 			continue
 		}
-		w.Open("circle", dotAttrs("hp-dot", s.px[i], s.pyHi[i])...)
+		w.Open("circle", dotAttrs("hp-dot", s.px[i], s.pyHi[i], s.dotRad)...)
 		w.Elem("title", p.pointTitle(s, i))
 		w.Close("circle")
 	}

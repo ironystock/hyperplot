@@ -40,6 +40,10 @@ var scatterPage = Page{
 				Title: "Bubbles", Modes: []Mode{Static}, Chart: scatterBubbles,
 				Note: "Size makes the dots bubbles: each one's area is a cluster's node count, on one scale for both series. The automatic domains widen so the largest bubble fits, and the tooltip and the table read the size as its own part.",
 			},
+			{
+				Title: "Two dot sizes", Modes: []Mode{Static}, Chart: scatterRadius,
+				Note: "Radius sizes plain dots: most requests recede at r 3 and the slow ones stand out at r 6.5. The ring is CSS: Class names the slow series, and the page's stylesheet widens its dots' ring to 3 px.",
+			},
 		}},
 		{Title: "Live", Cards: []Card{
 			{
@@ -193,6 +197,38 @@ func scatterBubbles(Frame) *plot.Chart {
 		Y:      plot.Axis{Label: "p95", Unit: " ms"},
 		Bubble: plot.BubbleScale{Label: "Nodes", Radius: 18},
 		Marks:  marks,
+	}
+}
+
+// scatterRadius sizes plain dots with Dot.Radius (0 is r 4): requests at
+// r 3, and those slower than 120 ms at r 6.5, so they stand out. The
+// clip rect overhangs the plot by max(6, min(r + 2, 12)) px, so a dot
+// up to r 10 on the edge stays whole; the domains are not widened. The
+// ring is CSS:
+// Class puts "slow" on that series' group, and the page widens its dots'
+// ring with .hp .slow .hp-dot { stroke-width: 3px } (static/app.css). A
+// server drawing for phones would pick larger radii from the chart's
+// width (hx.Size).
+func scatterRadius(Frame) *plot.Chart {
+	kb, ms := scatterCloud("radius", 40, 1, 100, 20, 1.2, 40)
+	var fastKB, slowKB plot.Floats
+	var fastMS, slowMS []float64
+	for i, v := range ms {
+		if v > 120 {
+			slowKB, slowMS = append(slowKB, kb[i]), append(slowMS, v)
+		} else {
+			fastKB, fastMS = append(fastKB, kb[i]), append(fastMS, v)
+		}
+	}
+	return &plot.Chart{
+		ID:    "scatter-radius",
+		Title: "Slow requests by payload size",
+		X:     plot.Axis{Label: "payload, KB", Unit: " KB", Zero: true},
+		Y:     plot.Axis{Label: "ms", Unit: " ms", Zero: true},
+		Marks: []plot.Mark{
+			plot.Dot{Name: "requests", X: fastKB, Y: fastMS, Radius: 3},
+			plot.Dot{Name: "slow", X: slowKB, Y: slowMS, Radius: 6.5, Class: "slow"},
+		},
 	}
 }
 

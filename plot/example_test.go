@@ -200,6 +200,35 @@ func ExampleBubbleScale() {
 	// true
 }
 
+func ExampleDot_radius() {
+	chart := &plot.Chart{
+		ID:    "game",
+		Title: "Shots and goals",
+		Marks: []plot.Mark{
+			// The end dot on the line's last point is r 4.5 instead of 4.
+			plot.Line{Name: "Shots", X: plot.Floats{0, 20, 40, 60}, Y: []float64{0, 9, 17, 28}, EndRadius: 4.5},
+			// Goals stand out at r 6.5, saves recede at r 3. A page widens
+			// the goals' ring with its own rule on the Class:
+			// .hp .goal .hp-dot { stroke-width: 3px }
+			plot.Dot{Name: "Goals", X: plot.Floats{12, 47}, Y: []float64{5, 20}, Radius: 6.5, Class: "goal"},
+			plot.Dot{Name: "Saves", X: plot.Floats{8, 30, 52}, Y: []float64{3, 13, 24}, Radius: 3},
+		},
+	}
+	svg, err := chart.Render()
+	if err != nil {
+		log.Fatal(err)
+	}
+	s := string(svg)
+	fmt.Println(strings.Count(s, `r="6.5"`), "goals,", strings.Count(s, `r="3"`), "saves")
+	fmt.Println(strings.Contains(s, `class="hp-end hp-s1"`) && strings.Contains(s, `r="4.5"`))
+	_, err = (&plot.Chart{Marks: []plot.Mark{plot.Dot{Name: "Goals", Radius: 200}}}).Render()
+	fmt.Println(err)
+	// Output:
+	// 2 goals, 3 saves
+	// true
+	// hyperplot: mark 0 (Dot "Goals"): Radius 200 is out of range (0.5 to 100)
+}
+
 func ExampleCandle() {
 	day := func(d int) time.Time { return time.Date(2026, time.March, d, 0, 0, 0, 0, time.UTC) }
 	chart := &plot.Chart{

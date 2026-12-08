@@ -407,8 +407,10 @@ func (s Sparkline) Component() Component
 var ErrTooManySeries error  // >8 series: fold into "Other" or use small multiples
 
 type Mark interface{ /* sealed */ }    // Line, Area, Bar, Dot, Waterfall, Box, Candle, RuleY, RuleX, SpanX, SpanY, or pointers to them
-type Line struct { Name string; X Values; Y []float64; Curve Curve; Slot int; Points bool; Class string }
-type Area struct { Name string; X Values; Y []float64; Curve Curve; Slot int; Class string; Base []float64 }
+type Line struct { Name string; X Values; Y []float64; Curve Curve; Slot int; Points bool; Class string
+    EndRadius float64 }      // px of the end dot; 0 = 4, otherwise in [0.5, 100]; no effect with Points (their dots are r 4)
+type Area struct { Name string; X Values; Y []float64; Curve Curve; Slot int; Class string; Base []float64
+    EndRadius float64 }      // as Line's
 type Bar struct { Name string; X Categories; Y []float64; Slot int; Class string }
 type Dot struct {            // one point per value: a scatter plot, or with Size a bubble chart (W4)
     Name   string
@@ -419,6 +421,8 @@ type Dot struct {            // one point per value: a scatter plot, or with Siz
     Labels []string
     Size   []float64         // one size per point, drawn as the area on Chart.Bubble's scale; nil = plain dots;
                              // a missing or negative size leaves the point out; drawn in data order (large first)
+    Radius float64           // px of every plain dot; 0 = 4, otherwise in [0.5, 100]; ignored (still validated)
+                             // for a sized Dot, whose radius is Chart.Bubble's
 }
 type Waterfall struct {      // a running total as floating bars (W2); the chart's only data mark
     Name   string
@@ -514,7 +518,13 @@ an error rather than missing), and (W4) a `Bubble.Max` that is negative,
 NaN or ±Inf (`hyperplot: Bubble.Max -3 is not a positive finite number`;
 0 means automatic) or a non-zero `Bubble.Radius` outside [1, 1000], NaN
 and ±Inf included (`hyperplot: Bubble.Radius 900 is out of range (1 to
-1000)`). An explicit `ID` may
+1000)`), and a non-zero `Dot.Radius`, `Line.EndRadius` or
+`Area.EndRadius` outside [0.5, 100], NaN and ±Inf included, named by
+index and name in `Bubble.Radius`'s shape (`hyperplot: mark 2 (Dot
+"Goals"): Radius 200 is out of range (0.5 to 100)`, `hyperplot: mark 0
+(Line "Shots"): EndRadius NaN is out of range (0.5 to 100)`), and checked
+where the field has no effect too (a sized `Dot`, a `Line` with `Points`),
+as `Chart.Bubble` is. An explicit `ID` may
 contain only ASCII letters, digits, `-`, `_`, `:` and `.`, because it is used in
 `url(#…)` references. Validation messages name the mark by index and name.
 Data values never cause an error: NaN, ±Inf and values beyond ±1e300 are
@@ -600,7 +610,7 @@ FNV-1a of these, which a meet-in-the-middle search inverts in milliseconds: a
 user who could name a series found a name that gave their chart a victim
 chart's id, and with it the victim's accessible name, description and clip
 path; `TestDefaultIDResistsChosenNames`). It does not depend on data, size or
-styling (`Class` included), so a chart keeps its id across live updates and autosizing. Charts
+styling (`Class`, `Dot.Radius` and `EndRadius` included), so a chart keeps its id across live updates and autosizing. Charts
 that agree on all of those inputs (untitled charts of unnamed series, one chart
 rendered for two filters, or a user copying another chart's title and names)
 still collide, and duplicate ids cross-wire `aria-labelledby`, `clip-path` and
@@ -848,8 +858,9 @@ the Go renderer's exact output, which meets Level 3.
   through `svg.Num` (see "Visual spec"), `fill-opacity="0.55"` is a
   presentation attribute, and the existing dot `<title>` is kept, its
   value with parts. Bubbles have no ids, as dots have none (matched by
-  position). A `Dot` without `Size` is byte for byte what it was (r 4),
-  and sized and plain dots may share a chart. A point whose y or size is
+  position). A `Dot` without `Size` is byte for byte what it was (r 4,
+  or its `Radius`; see "Dot radius" below), and sized and plain dots may
+  share a chart. A point whose y or size is
   missing (NaN, ±Inf, beyond ±1e300) or whose size is negative is not
   drawn and has no `pts` entry, no payload row and no table row; a size
   of 0 draws a circle of `r="0"`. The mode is unchanged by sizes: only
@@ -944,7 +955,9 @@ the Go renderer's exact output, which meets Level 3.
   - **Outside an explicit domain.** With `X.Domain`, `X.TimeDomain` or
     `Y.Domain` set, the domain is kept exactly (see "Layout"): an
     annotation outside it is still written, clipped by `#{ID}-clip`
-    (which, like every mark, can show it up to 6 px past the plot edge),
+    (which, like every mark, can show it up to the clip's overhang past
+    the plot edge: 6 px by default, `max(6, min(R + 2, 12))` with a
+    plain `Dot` larger than r 4, so never more than 12 px; see "Layout"),
     without its label, and the description leaves it out.
   - **Transforms.** Neither `g.hp-annot` nor anything in it carries
     `transform`, and no `hp-xa` element has an ancestor that does
@@ -962,6 +975,21 @@ the Go renderer's exact output, which meets Level 3.
   `text.hp-legend-label` and, when the name was truncated, a `<title>` with the
   full name. Rules are `line.hp-rule` plus `text.hp-rule-label`, and the baseline
   is `line.hp-baseline` inside `hp-axis-x`.
+- **Dot radius (`Dot.Radius`, `EndRadius`; unreleased, planned for v0.8.0).** A plain dot's
+  `circle.hp-dot` and an end dot's `circle.hp-end` write `r` through
+  `svg.N`, so the default writes `r="4"` exactly as before and `6.5`
+  writes `r="6.5"`. Nothing else in the element changes: the ring is
+  still `stroke-width="2"` (CSS widens it; see "CSS"), and no class,
+  id, attribute or payload field is added. The wire is untouched (spec
+  1 never pins `r`), so the fixtures, the Python and Node examples and
+  the client are unchanged. A `Line`'s `Points` dots stay r 4 (known
+  gap, see "Roadmap"), as do legend keys (`circle.hp-key`, a fixed 8 px
+  key) and the sparkline's end dot (r 2.5). In mode `xy` the client's
+  hit is still 12 CSS px from the centre (24 for touch), which covers a
+  dot up to r 9 with its ring; above r 12 a dot has the bubble's known
+  limit (its outer part activates nothing, or a nearer centre), and
+  the client's focus ring (`circle.hp-focus`, r 7) sits inside any dot
+  larger than about r 6, as it does inside a bubble.
 - **Type sizes (`TypeSizes`).** The root `<svg>` always carries
   `font-size="{FontSize}"`. A text whose role's size (see "Layout")
   differs from `FontSize` gets a `font-size` attribute, written through
@@ -1030,7 +1058,9 @@ stays at f; neither has a role.
 - **Bottom:** tick size + 10 for X tick labels, plus axis-label size + 8 for an
   X label (right-aligned under the plot end).
 - **Right:** if direct end labels are drawn, the widest label (at the direct-label
-  size) + 14; otherwise enough room for the last X tick label's half-width
+  size) + 14, where a label beside an end dot of `EndRadius` r counts as
+  `r − 4` px wider (it starts that much further out; see "Direct labels");
+  otherwise enough room for the last X tick label's half-width
   overflow, at least 12. With `DirectLabels: DirectLabelsHide` no direct labels
   are planned, so the margin is always the second kind.
 - **Y ticks:** `Ticks` or `max(2, round(plotH/50))`. The linear Y domain is the
@@ -1152,11 +1182,52 @@ Details settled during implementation:
   flat; a flat domain is padded by 10% of its value (±1 at zero), so a flat series
   sits mid-plot. All-zero bars or areas get [0, 1]. A failed `Nice` keeps the raw
   domain.
-- **Clip path:** the clip rect is the plot area grown by 6 px on each side, so dots
-  and round caps on the plot edge are not cut in half. Marks outside a fixed domain
-  may show 6 px past the plot edge.
+- **Clip path:** the clip rect is the plot area grown by an overhang on each side,
+  so dots and round caps on the plot edge are not cut in half. The overhang is
+  `max(6, min(R + 2, 12))`, where R is the largest `Radius` of a plain `Dot` (4
+  when every one is smaller, or there is none): 6 px by default and for dots up to
+  r 4, 11 px for an r 9 dot, and at most 12 px. The `+ 2` keeps a dot on the edge
+  whole with a ring up to 4 px wide (the stroke reaches half its width past r).
+  The cap keeps that true up to r 10; a larger dot on the edge is cut there, as a
+  bubble is. The cap exists because the one clip rect clips all of `g.hp-marks`
+  and `g.hp-annot`: whatever the overhang, every line, area, bar and annotation
+  outside a fixed domain, and any overscan point (spec.md §4.4), shows that far
+  past the plot, into the header, legend row and tick column, so a dot larger
+  than r 4 doubles that spill at most (12 px against 6). Keep `Radius` small on
+  charts with fixed domains or annotations. It follows the marks, not the
+  data, so a live chart's clip rect does not move as points come and go. Bubbles do
+  not count (the plot's edge cuts them by design, see "Bubble padding"), nor do end
+  dots, which are drawn in `hp-labels`, outside the clip, nor a `Line`'s `Points`
+  dots (r 4). Plain dots never widen the domains, only the clip: marks outside a
+  fixed domain may show up to the overhang past the plot edge, and a large dot on
+  the plot's top or left edge may reach into the header rows or the y tick column,
+  since the margins are not widened for it. Dot-label placement keeps its 6 px
+  bounds (labels within the plot horizontally, within 6 px of it vertically; a dot
+  whose centre lies more than 6 px outside the plot gets no label and is no
+  obstacle); its collision grid reaches past the clip rect by R.
 - **Pixel clamp:** mapped coordinates are clamped to ±1e6 px so far-out values in
   a fixed domain cannot produce huge numbers.
+- **Dot radius (`Dot.Radius`, `EndRadius`).** Every quantity that depends on a
+  dot's radius uses the real one and is written as the old expression plus
+  `(r − 4)`, so the default adds an exact 0 and every chart without the fields
+  is byte for byte what it was: a dot label sits `r + 3` px from its dot (W4's
+  rule, now with the plain dot's own r), each dot's label obstacle is `r + 0.5`,
+  a direct label starts `8 + (r − 4)` px right of its line's last point (r the
+  `EndRadius`; a `Line` with `Points` keeps 8), the right margin reserves the
+  same `r − 4` more, and the clip overhang is as above. Because the right
+  margin is capped at a third of the chart, a direct label beside an end dot
+  larger than r 4 is truncated to `min(maxW, cw/3 − 8 − (r − 4))` (cw the
+  chart's width, maxW the usual `max(40, cw/4)`), so it still ends inside the
+  chart; on a narrow chart that may leave only "…", and with no room even for
+  that no direct labels are drawn (the legend, unless hidden, still names the
+  series). At r 4 and below the truncation is the old `maxW`, so the default is
+  unchanged, including its known overflow (see "Roadmap"): a label is never
+  truncated below 40 px, and 40 px plus the 8 px offset can exceed the margin's
+  cap of a third of the chart, so a long label passes the right edge on charts
+  narrower than about 130 px. An end dot on the plot's
+  right edge above r 11 (with its 2 px ring) reaches past the minimum right
+  margin (12 px) when no direct labels are drawn; the margin is not widened for
+  it, as it is not for plain dots.
 
 ## Visual spec (from data-viz practice; non-negotiable defaults)
 
@@ -1169,13 +1240,16 @@ Details settled during implementation:
   written as `A0,0,…`, so CSS still interpolates `d` and a page can switch
   between rounded and square bars without a jump in structure. Grouped bars have
   a 2 px gap; stacked segments have a 2 px surface gap and
-  only the outermost segment is rounded. Dots have r = 4 with a 2 px ring in the
-  surface color. The area fill is a wash at 10% opacity of the series color with the
+  only the outermost segment is rounded. Dots have r = 4 (`Dot.Radius` sets it
+  per mark, 0.5 to 100) with a 2 px ring in the surface color (a page widens the
+  ring with CSS; see "CSS"). The area fill is a wash at 10% opacity of the series color with the
   2 px line on top.
 - **End dot:** every line and area gets an r=4 dot on its last valid point
-  (surface ring), drawn in `hp-labels` so the clip never cuts it. With
+  (surface ring; `EndRadius` sets r per mark, 0.5 to 100), drawn in `hp-labels`
+  so the clip never cuts it. With
   `Line.Points`, every point gets an `hp-dot` (with a `<title>`) in the series
-  group instead, and no separate end dot is drawn.
+  group instead, and no separate end dot is drawn; those dots are always r 4,
+  and `EndRadius` has no effect.
 - **Gaps:** a missing value breaks a line or area. An isolated point between gaps
   is a zero-length segment, which the round cap draws as a 2 px dot. Monotone
   curves are computed per unbroken run, in pixel space (d3 `curveMonotoneX`).
@@ -1195,10 +1269,12 @@ Details settled during implementation:
   (swatch, line key, or dot) next to the text.
 - **Legend:** shown for ≥2 series (none for 1, because the title names it). Placed
   in a top-left row that wraps. The key mirrors the mark: a short 2 px line for
-  lines, a 10×10 rounded rect for bars and areas, a dot for dots. Names use
+  lines, a 10×10 rounded rect for bars and areas, a dot for dots (always r 4,
+  whatever the mark's `Radius`, so legend rows keep their height). Names use
   secondary ink.
 - **Direct labels:** for 2–4 line/area series, label each series name at its last
-  point (x + 8). If any two labels would be within s+2 px vertically (s being the
+  point (x + 8, or x + 8 + (r − 4) beside an end dot of `EndRadius` r, so the gap
+  to the dot stays 4 px). If any two labels would be within s+2 px vertically (s being the
   direct-label size, `TypeSizes.DirectLabel` or `FontSize`), draw **no**
   direct labels (never nudge them apart); the legend and tooltip carry identity.
   Labels are used only when every series is a line or area and every one has a
@@ -1214,12 +1290,12 @@ Details settled during implementation:
   avoid collisions.
 - **Dot labels:** tried right of the point (x + 7), then left, then centered
   above, then centered below; the first position that stays inside the plot
-  (horizontally; vertically within the clip padding) and overlaps no placed
-  label and no dot (r = 4) wins. Since W4 the offset and the obstacle are
+  (horizontally; vertically within 6 px of it, `clipPad`) and overlaps no placed
+  label and no dot wins. Since W4 the offset and the obstacle are
   per point: a label sits `r + 3` px from its point and each dot's
-  obstacle is `r + 0.5`, where r is 4 for a plain dot (so placement
-  among plain dots is unchanged) and the bubble's radius for a bubble,
-  so a label never sits on a large bubble. A label that fits nowhere is skipped (greedy,
+  obstacle is `r + 0.5`, where r is a plain dot's `Radius` (4 by default, so
+  placement among default dots is unchanged) and the bubble's radius for a bubble,
+  so a label never sits on a large dot or bubble. A label that fits nowhere is skipped (greedy,
   in mark order). Its full text stays in the tooltip and table. Label boxes
   and gaps are measured at the dot-label size (`TypeSizes.DotLabel` or
   `FontSize`). Staying inside
@@ -1481,6 +1557,22 @@ Rules:
   way. A standalone file opened on its own or as an `<img>` has only the
   Theme CSS in its own `<style>`, so `Class` has no effect there and the
   slot colour applies (spec.md §3.4).
+- **Dot rings** (with `Dot.Radius` and `EndRadius`). A dot's 2 px ring is
+  its own `stroke-width="2"` attribute, coloured `var(--hp-surface)` by the
+  theme. A page widens it through `Class`, and the rule must select the
+  dots themselves: plain dots sit in the classed series group, and a dot's
+  own attribute beats a `stroke-width` inherited from it, while an end dot
+  carries the class itself:
+  ```css
+  .hp .goal .hp-dot, .hp .hp-end.goal { stroke-width: 3px }
+  ```
+  A rule on the class alone (`.hp .goal { stroke-width: 3px }`) changes no
+  plain dot, because each dot's own attribute beats the inherited value, and
+  on a line it reaches only the elements that carry the class themselves:
+  the end dot and the legend key. The clip's `+ 2` (see "Layout") keeps a
+  ring up to 4 px whole on the plot's edge for a dot up to r 10. For phones, the server picks the radius
+  per request: `width, _ := hx.Size(r, 640, 0)`, then `Radius: 9` below
+  some width (say 420 px) and `6.5` above. Neither needs an API of its own.
 - `.hp { max-width: 100%; height: auto; overflow: visible; touch-action: pan-y pinch-zoom }`.
   The `touch-action` lets a sideways finger drag reach the client as
   pointer events (the touch scrub) while vertical scrolling and pinch zoom
@@ -2598,7 +2690,9 @@ Python.
   from the fuzz bytes (reversed, missing and out-of-domain ranges
   included), the layout controls (`TypeSizes` fields, `BarRadius`
   and `SpanX.Height`), and (W4) dot sizes and a `BubbleScale` (missing,
-  negative and zero sizes included), and rejects `NaN`/`Inf` in the output, x ticks
+  negative and zero sizes included), and dot and end-dot radii
+  (`Dot.Radius`, `EndRadius`; opt bit 24, with NaN, under 0.5 and past
+  100 included), and rejects `NaN`/`Inf` in the output, x ticks
   outside the plot, and any spec violation `checkSpec` finds (see the spec
   checks below). The zones include ones whose clocks change
   (America/New_York, and Australia/Lord_Howe's 30-minute shift), seeded in
@@ -3324,6 +3418,32 @@ open" below.
   spec version 1, so pages may style them. Not done: a mode that forces
   direct labels on (the automatic rules exist for collisions), a
   `Height` on `SpanY`, and per-role sizes in the fixture inputs.
+- **Dot radius: done**, planned for v0.8.0 (not released). `Dot.Radius`,
+  `Line.EndRadius` and `Area.EndRadius` (0 = r 4, otherwise 0.5 to 100;
+  see "Public API", "Output structure", "Layout" and "Visual spec").
+  Requested by Puckdelta's design (goal dots at r 6.5 with a 3 px ring,
+  end dots at 4.5, saves at 3, r 9 on phones) and approved by the
+  maintainer (2026-12-07) as its own pull request after v0.7.0. Go-only
+  and off the wire: `r` is written through `svg.N`, and with the fields
+  at 0 every golden, preview, fixture and conformance file is unchanged
+  byte for byte; the Python and Node examples don't take them. Labels,
+  the direct-label offset, the right margin and the clip rect use the
+  real radius (the clip overhang rule is `max(6, min(R + 2, 12))` over
+  plain dots, capped because the clip rect is shared by every mark and
+  annotation; a direct label beside a large end dot is truncated more,
+  or dropped, so that it stays inside the chart); domains are not
+  padded for plain dots, only bubbles pad. The
+  ring and the phone size need no API: the ring is a `Class` rule and
+  the phone size a per-request radius from `hx.Size` (see "CSS"). Known
+  gaps: a `Line`'s `Points` dots stay r 4 (a `Line.PointRadius` would
+  be one more field through the same `dotRad` path), legend keys stay
+  r 4, and the margins are not widened for a large dot on the plot's
+  edge. Tests: `radius_test.go` (validation, r 4 explicit equals the
+  default over every golden case, the clip overhang with an r 9 dot on
+  the domain's edge and its cap, label offsets, direct labels beside a
+  large end dot on a narrow chart, the markup), the `dot_radius`
+  golden, `ExampleDot_radius`, `FuzzRender` (opt bit 24) and the
+  variants scatter card "Two dot sizes".
 - Classed series beyond 8. With author classes a page could tell more
   than eight series apart by its own colours, but each series still
   needs one of the eight slots (`ErrTooManySeries`), because the hover
@@ -3357,10 +3477,21 @@ open" below.
 - Better dot-label placement. Placement is greedy (four positions, first fit
   wins), so labels in dense scatters are dropped; they stay in the tooltip
   and the table.
-- Tighter clipping for fixed domains. The clip rectangle is padded 6 px so
+- Tighter clipping for fixed domains. The clip rectangle is padded 6 px (more
+  for a plain `Dot` larger than r 4: `max(6, min(R + 2, 12))`, see "Layout") so
   edge dots and round caps are whole, which lets marks outside a fixed domain
-  show up to 6 px past the plot. Clipping lines and areas to the exact plot
-  (and only dots to the padded one) would remove that.
+  show up to that overhang past the plot. Clipping lines and areas to the exact
+  plot (and only dots to the padded one) would remove that.
+- `Line.Points` dots at a chosen radius. They are always r 4; `EndRadius`
+  has no effect on a line with `Points`, which draws no end dot. A
+  `Line.PointRadius` would take the plain-dot path `Dot.Radius` uses.
+- Direct labels on very narrow charts. A direct label is never truncated
+  below 40 px, while the right margin is capped at a third of the chart,
+  so on a chart narrower than about 130 px a long label runs past the
+  right edge (found with `Dot.Radius`; an end dot larger than r 4
+  already truncates to the cap, see "Layout"). Applying the same cap at
+  r 4 would fix it but changes default output, so it needs its own
+  golden review.
 - A larger marker for an isolated point between gaps, which is drawn as a
   2 px round-cap dot and is easy to miss.
 - Render speed for charts of 1,000+ points, which take about 1 ms or more

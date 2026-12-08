@@ -198,3 +198,10 @@ pre.helpers { max-height: 40rem }
   .hp .hp-span.pp-tor { fill: var(--team-tor); fill-opacity: .15 }
   .hp .hp-rule.period { stroke: var(--muted); stroke-opacity: 1 }
 }
+
+/* The scatter page's two dot sizes (scatterRadius): Class puts slow on
+   the large dots' series group. A dot draws its 2 px surface-colored
+   ring with its own stroke-width attribute, which a value inherited from
+   the group does not override, so the rule selects the dots themselves.
+   (A line's end dot carries the class itself: .hp .hp-end.slow.) */
+.hp .slow .hp-dot { stroke-width: 3px }

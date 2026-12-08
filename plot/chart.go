@@ -281,7 +281,8 @@ var errNilChart = errors.New("hyperplot: nil *Chart")
 // ([ErrTooManySeries]), an invalid ID, a size, font size (FontSize,
 // TypeSizes) or BarRadius out of range, an unknown DirectLabels mode, a
 // SpanX Height that is negative or not finite, a Dot whose Size has the
-// wrong length, or a Bubble.Max or Bubble.Radius out of range.
+// wrong length, a Bubble.Max or Bubble.Radius out of range, or a non-zero
+// Dot.Radius, Line.EndRadius or Area.EndRadius outside [0.5, 100].
 //
 // The output meets Level 3 of the hx-plot wire spec (spec/spec.md), which
 // the hx-plot htmx extension reads. The root carries data-hp="1" (the
