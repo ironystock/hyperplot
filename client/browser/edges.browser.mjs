@@ -16,7 +16,9 @@
 //   - a swap cancelled during a path tween lets the tween finish;
 //   - a brush dragged across a slide keeps its edge under the pointer;
 //   - the band highlight keeps up with keyboard steps;
-//   - the pointer can rest on the tooltip (WCAG 1.4.13).
+//   - the pointer can rest on the tooltip (WCAG 1.4.13);
+//   - a keyboard tooltip hides while its point is scrolled off screen,
+//     instead of sitting at the viewport's edge, and returns with it.
 //
 // Every test fails on a page error. Run with `npm run test:browser` (see
 // harness.mjs).
@@ -197,6 +199,12 @@ document.addEventListener('htmx:before:swap', (e) => { if (window.__cancel) e.pr
   // A band chart, and a plain line chart to hover.
   server.page('/bands', head(core) + `${BANDS}</body></html>`)
   server.page('/hover', head(core) + `<div style="padding:40px">${LINE}</div></body></html>`, { csp: false })
+  // A page taller than the viewport, to scroll the charts off it.
+  server.page(
+    '/scroll',
+    head(core) + `<div style="height:300px"></div>${SCATTER}<div style="height:300px"></div>${LINE}<div style="height:3000px"></div></body></html>`,
+    { csp: false },
+  )
 
   browser = await launch(server.url)
   page = browser.page
@@ -419,6 +427,20 @@ for (const name of ['plain', 'xform', 'center', 'blur']) {
     assert.equal(r.parent, 'dlg')
     assert.ok(Math.abs(r.left - (ax + 12)) < 1 || Math.abs(r.left + r.width - (ax - 12)) < 1, `12 px beside its point at ${ax}: ${JSON.stringify(r)}`)
     assert.ok(r.height < 80, `not squeezed by the dialog: ${JSON.stringify(r)}`)
+    // A keyboard tooltip there is on screen too (its point is tested in
+    // viewport coordinates), and sits by its point: x 24, the plot's top.
+    await page.mouse.move(5, 890)
+    await page.focus('#lt')
+    await page.keyboard.press('ArrowRight')
+    await waitFor(page, () => document.querySelector('#lt .hp-crosshair').getAttribute('x1') === '24', null, { what: 'the first point' })
+    const [kx] = await at('lt', 24, 8)
+    const k = await page.evaluate(() => {
+      const tip = document.querySelector('.hp-tip')
+      const b = tip.getBoundingClientRect()
+      return { display: tip.style.display, left: b.left, width: b.width }
+    })
+    assert.equal(k.display, '', `the keyboard tooltip shows: ${JSON.stringify(k)}`)
+    assert.ok(Math.abs(k.left - (kx + 12)) < 1 || Math.abs(k.left + k.width - (kx - 12)) < 1, `12 px beside its point at ${kx}: ${JSON.stringify(k)}`)
     noErrors()
   })
 }
@@ -518,5 +540,90 @@ test('the pointer can move onto the tooltip and rest there; it hides once the po
   const [x2, y2] = await at('lt', 228, 50)
   await page.mouse.move(x2, y2, { steps: 8 })
   await waitFor(page, () => /2:20 PM/.test(document.querySelector('.hp-tip .hp-tip-t')?.textContent), null, { what: 'the last point', timeout: 2000 })
+  noErrors()
+})
+
+test('a keyboard tooltip hides while its point is scrolled off screen and returns with it', async () => {
+  await page.goto(server.url + '/scroll')
+  await ready()
+  await page.mouse.move(5, 890)
+  // scroll scrolls the page to y and lets the scroll event and a frame pass.
+  const scroll = (y) =>
+    page.evaluate(
+      (y) =>
+        new Promise((done) => {
+          window.scrollTo(0, y)
+          requestAnimationFrame(() => requestAnimationFrame(() => done()))
+        }),
+      y,
+    )
+  // state reports the tooltip's display and box, and whether a visible
+  // tooltip sits at the viewport's top edge (where the bug clamped it).
+  const state = () =>
+    page.evaluate(() => {
+      const tip = document.querySelector('.hp-tip')
+      const r = tip.getBoundingClientRect()
+      const shown = getComputedStyle(tip).display !== 'none'
+      return { display: tip.style.display, shown, top: r.top, bottom: r.bottom, atEdge: shown && Math.abs(r.top - 8) < 0.5 }
+    })
+
+  // Mode xy: the first step is the dot at viewBox (24, 98), 398 px down the page.
+  await scroll(0)
+  await page.focus('#sx')
+  await page.keyboard.press('ArrowRight')
+  await waitFor(page, () => document.querySelector('.hp-tip')?.style.display === '', null, { what: 'the tooltip' })
+  const said = await page.evaluate(() => document.querySelector('.hp-live').textContent)
+  const [, y0] = await at('sx', 24, 98)
+
+  await scroll(y0 - 20) // the point at screen y 20: the tooltip follows it, below
+  let s = await state()
+  assert.ok(s.shown, 'on screen, it shows')
+  assert.ok(Math.abs(s.top - 32) < 1.5, `placed by its point: ${JSON.stringify(s)}`)
+
+  await scroll(y0 + 40) // the point at screen y -40
+  s = await state()
+  assert.equal(s.display, 'none', `off screen, it hides: ${JSON.stringify(s)}`)
+  assert.ok(!s.atEdge, 'no tooltip stuck at the top edge')
+  const marks = await page.evaluate(() => {
+    const ring = document.querySelector('#sx .hp-focus')
+    return {
+      ring: getComputedStyle(ring).visibility,
+      cx: ring.getAttribute('cx'),
+      cy: ring.getAttribute('cy'),
+      focused: document.activeElement?.id,
+      live: document.querySelector('.hp-live').textContent,
+    }
+  })
+  assert.deepEqual(marks, { ring: 'visible', cx: '24', cy: '98', focused: 'sx', live: said }, 'the point, its ring and the announcement stay')
+
+  await scroll(y0 + 400) // far off; then back
+  assert.equal((await state()).display, 'none')
+  await scroll(y0 - 400) // the point at screen y 400
+  s = await state()
+  assert.ok(s.shown, 'back on screen, it shows again')
+  assert.ok(Math.abs(s.bottom - (400 - 12)) < 1.5, `above its point again: ${JSON.stringify(s)}`)
+
+  // Mode x anchors at the plot's top (viewBox y 8); the tooltip stays while
+  // any of the plot's span (to y 98) is on screen.
+  await scroll(0)
+  await page.focus('#lt')
+  await page.keyboard.press('ArrowRight')
+  await waitFor(
+    page,
+    () => document.querySelector('#lt .hp-crosshair').getAttribute('visibility') === 'visible' && document.querySelector('.hp-tip').style.display === '',
+    null,
+    { what: 'the line chart tooltip' },
+  )
+  const [, top] = await at('lt', 24, 8)
+  await scroll(top + 40) // the plot's top 40 px above the viewport, its bottom 50 px below the top
+  s = await state()
+  assert.ok(s.shown, `part of the plot on screen: ${JSON.stringify(s)}`)
+  await scroll(top + 120) // the whole span above the viewport
+  s = await state()
+  assert.equal(s.display, 'none', `the whole plot off screen: ${JSON.stringify(s)}`)
+  assert.ok(!s.atEdge)
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#lt .hp-crosshair')).visibility), 'visible')
+  await scroll(0)
+  assert.ok((await state()).shown, 'back again')
   noErrors()
 })

@@ -238,6 +238,77 @@ test('scrolling an element that does not hold the chart keeps a pointer tooltip'
   assert.equal(env.tip.style.display, 'none', 'the page scrolled')
 })
 
+test('a keyboard tooltip hides while its point is scrolled off screen and returns with it', () => {
+  // The chart is a 2-unit zoom at (100, f); the viewport is 1024×768.
+  const env = load()
+  const svg = env.chart({ tips: { mode: 'xy', pts: [[10, 10], [50, 50]], rows: [row('a', '1', '2'), row('b', '3', '4')] } })
+  const ring = () => svg.querySelector('.hp-focus')
+  const scroll = (f) => {
+    svg.ctm = new Matrix(2, 0, 0, 2, 100, f)
+    env.fireWindow('scroll', { target: env.doc })
+  }
+  svg.focus()
+  env.key('ArrowRight') // a, at viewBox (10, 10)
+  assert.equal(env.tip.style.display, '')
+  const said = env.live.textContent
+  scroll(-10) // screen y 10: still on screen, the tooltip follows
+  assert.equal(env.tip.style.display, '')
+  assert.equal(env.tip.style.top, '22px', 'flipped below the point')
+  scroll(-25) // screen y -5: the bug clamped the tooltip to top 8 here
+  assert.equal(env.tip.style.display, 'none')
+  assert.equal(ring().getAttribute('visibility'), 'visible', 'the ring stays on its point')
+  assert.equal(ring().getAttribute('cx'), '10')
+  assert.equal(env.live.textContent, said, 'hiding off screen is not hiding the point')
+  env.key('ArrowRight') // b, at viewBox (50, 50): screen y 75, on screen
+  assert.equal(env.tip.style.display, '')
+  assert.equal(env.tip.textContent.slice(0, 1), 'b')
+  env.key('ArrowLeft') // a again, still off screen
+  assert.equal(env.tip.style.display, 'none')
+  assert.equal(env.live.textContent, 'a: p50 1, p99 2')
+  scroll(50) // back: a at screen (120, 70)
+  assert.equal(env.tip.style.display, '')
+  assert.equal(env.tip.textContent.slice(0, 1), 'a', 'refilled for the row it now shows')
+  assert.equal(env.tip.style.left, '132px')
+  assert.equal(env.tip.style.top, '18px')
+  // Off the other edges: below the viewport, left and right of it.
+  for (const m of [new Matrix(2, 0, 0, 2, 100, 760), new Matrix(2, 0, 0, 2, -30, 50), new Matrix(2, 0, 0, 2, 1010, 50)]) {
+    svg.ctm = m
+    env.fireWindow('resize')
+    assert.equal(env.tip.style.display, 'none', `ctm ${m.e}, ${m.f}`)
+  }
+  scroll(50)
+  assert.equal(env.tip.style.display, '')
+})
+
+test('in mode x a keyboard tooltip stays while any of the plot is on screen', () => {
+  // TIPS spans viewBox y 0 to 100; the anchor is the plot's top.
+  const { env, svg } = focused()
+  const scroll = (f) => {
+    svg.ctm = new Matrix(1, 0, 0, 1, 100, f)
+    env.fireWindow('scroll', { target: env.doc })
+  }
+  env.key('ArrowRight')
+  scroll(-60) // the top is off screen, the crosshair still on it
+  assert.equal(env.tip.style.display, '')
+  scroll(-101) // the whole span is above the viewport
+  assert.equal(env.tip.style.display, 'none')
+  assert.equal(svg.querySelector('.hp-crosshair').getAttribute('visibility'), 'visible')
+  scroll(769) // and below it
+  assert.equal(env.tip.style.display, 'none')
+  scroll(50)
+  assert.equal(env.tip.style.display, '')
+})
+
+test('a pointer tooltip whose point is just off screen still shows', () => {
+  // Only the keyboard's tooltip hides off screen; the pointer is on the chart.
+  const env = load()
+  const svg = env.chart({ tips: { mode: 'xy', pts: [[10, 10]], rows: [row('a', '1', '2')] }, ctm: new Matrix(1, 0, 0, 1, 100, -15) })
+  env.fire('pointermove', { target: svg, clientX: 110, clientY: 3, pointerType: 'mouse' })
+  env.frame()
+  assert.equal(env.tip.style.display, '')
+  assert.equal(env.tip.style.top, '8px')
+})
+
 test('pointer hover shows the tooltip without announcing it', () => {
   const env = load()
   const svg = env.chart({ tips: TIPS })

@@ -592,7 +592,17 @@
 
     const el = tipEl(svg)
     const row = t.rows[i]
-    if (!row || (!row.t && !row.v.length)) {
+    // s is the anchor in viewport coordinates (getScreenCTM's, also in a
+    // transformed dialog).
+    const s = new DOMPoint(ax, ay).matrixTransform(m)
+    const root = doc.documentElement
+    const vw = root.clientWidth
+    const vh = root.clientHeight
+    // A keyboard tooltip hides while its point is off screen (in modes x and
+    // band, while the plot's whole vertical span is), rather than sit clamped
+    // at the viewport's edge, and returns when the point scrolls back. The
+    // point, its marks and the status region stay as they are.
+    if (!row || (!row.t && !row.v.length) || (c.src === 'k' && (s.x < 0 || s.x > vw || s.y > vh || new DOMPoint(ax, xy ? ay : (t.bottom ?? ay)).matrixTransform(m).y < 0))) {
       el.style.display = 'none'
       return
     }
@@ -601,12 +611,10 @@
       tipFor = [t, i]
     }
     el.style.display = ''
-    const s = new DOMPoint(ax, ay).matrixTransform(m)
     // The tooltip follows the pointer vertically, except with reduced motion,
     // where it moves only when the active point changes.
     const sy = c.src === 'p' && !xy && !reduced?.matches ? c.y : s.y
-    const root = doc.documentElement
-    const pos = placeTooltip(s.x, sy, el.offsetWidth, el.offsetHeight, root.clientWidth, root.clientHeight)
+    const pos = placeTooltip(s.x, sy, el.offsetWidth, el.offsetHeight, vw, vh)
     const put = (l, t) => {
       el.style.left = l + 'px'
       el.style.top = t + 'px'
@@ -1130,7 +1138,8 @@
         else if (doc.activeElement !== c.svg) hide()
       })
     })
-    // Keyboard tooltips follow their point when the page scrolls or resizes;
+    // Keyboard tooltips follow their point when the page scrolls or resizes,
+    // hide while it is off screen and return when it scrolls back (render);
     // pointer tooltips close until the pointer moves again. Scrolling an
     // element that does not hold the chart (a followed live table, a log)
     // leaves them alone.
