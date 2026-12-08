@@ -936,7 +936,12 @@ malformed JSON (the chart is then inert) and MUST NOT throw.
   positions a fixed element instead of the viewport), the tooltip still
   sits by its point, at its own width. A pointer tooltip closes when the
   page, or an element that holds the chart, scrolls; scrolling any other
-  element (a followed live table, a log) leaves it. The pointer can rest on
+  element (a followed live table, a log) leaves it. A keyboard tooltip
+  follows its point as the page scrolls; while the point is outside the
+  viewport (in modes `x` and `band`, while the plot's whole vertical span
+  is), it is hidden rather than held at the viewport's edge, and it shows
+  again when the point scrolls back, with the active point, its marks and
+  the focus unchanged. The pointer can rest on
   the tooltip (WCAG 1.4.13, hoverable): while it is on the tooltip, or
   heading for it after resting on a point, the active point stays.
   `rect.hp-band-hl` and the ring, like the crosshair, move to the active

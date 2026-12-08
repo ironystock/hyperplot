@@ -35,6 +35,22 @@ under **Changed** and marked **Breaking**.
   3px }` with `Class: "goal"`). Go-only and off the wire: with the
   fields at 0 the output is unchanged byte for byte. The variants
   scatter page gains a "Two dot sizes" card.
+- `client/README.md`: a "Styling" section. `hx-plot.css` gives `.hp-tip`
+  a `z-index` of 1000; a page with a sticky header or nav at a lower
+  `z-index` lowers the tooltip's below it in a rule loaded after
+  `hx-plot.css` (`.hp-tip { z-index: 10 }`).
+
+### Fixed
+
+- `hx-plot.js`: a keyboard tooltip whose point was scrolled out of the
+  viewport stayed pinned to the viewport's edge (top 8 px) over unrelated
+  content until the point scrolled back. It now hides while its point is
+  off screen (in modes `x` and `band`, while the plot's whole vertical
+  span is) and shows again when the point returns; the active point, the
+  crosshair, band highlight or ring, focus and the status region are
+  kept. Pointer tooltips are unchanged. spec.md §6 now describes this;
+  spec version 1 stands (client behaviour toward the stated intent, no
+  change to the wire).
 
 ## [0.7.0] - 2026-12-07
 

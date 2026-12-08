@@ -2141,6 +2141,7 @@ below the table):
 | `hx-plot.js` 0.2.0 after the review fixes | 44,567 | 15,899 | 6,866 |
 | `hx-plot.js` 0.2.0 after the second review's fixes | 53,042 | 18,318 | 7,797 |
 | `hx-plot.js` with author classes on tooltip keys (2026-12-04) | 53,737 | 18,468 | 7,853 |
+| `hx-plot.js` with the off-screen keyboard tooltip fix (2026-12-08) | 54,378 | 18,568 | 7,898 |
 | `hx-plot-brush.js` 0.2.0 | 9,663 | 3,161 | 1,631 |
 | `hx-plot-brush.js` 0.2.0 after the second review's fixes | 10,684 | 3,360 | 1,735 |
 | `hx-plot-tween.js` 0.2.0 | 4,717 | 1,674 | 923 |
@@ -2317,6 +2318,17 @@ readable, vendorable files.
   points series by series in data order, so the client steps through them in
   spatial order instead (`keyOrder`): by viewBox x, then bottom to top at the same
   x, then by index, leaving out points without a finite position.
+  On scroll (capture, so any scroller) and resize the keyboard tooltip is
+  placed again (`reflow` calls `render`). While its anchor's screen position
+  (`getScreenCTM`, so viewport coordinates, also in a transformed dialog) is
+  outside `documentElement`'s client box, it gets `display: none` instead of
+  being clamped to the edge, where it sat over unrelated content; in modes x
+  and band, whose anchor is the plot's top, only once the screen y of the
+  plot's bottom is above the viewport too. `render` returns there without
+  `hide()`, so the point, the crosshair, band highlight or ring, `cur` and
+  the status region stay, and the next scroll that brings the point back
+  shows the tooltip (refilled if a step changed its row meanwhile). Pointer
+  tooltips close on scroll as before.
 - **Survives morph.** In the extension hook `htmx_after_swap` (which SSE
   messages also run; an app that restricts `htmx.config.extensions` must
   include `plot`), re-apply the active
@@ -3526,6 +3538,11 @@ open" below.
   (spec.md §6.8.3) already keeps fast streams smooth.
 - Keyboard tooltips at the top edge of the plot cover the legend while open.
   Placing them below the point there would keep the legend visible.
+- A keyboard tooltip hides only when its point leaves the viewport. A
+  point scrolled out of a scrolling ancestor (a chart in an
+  `overflow: auto` panel) but still inside the viewport keeps its tooltip
+  where the clipped point would be, over whatever is shown there; testing
+  against the ancestors' clip boxes as well would hide it there too.
 - Browser tests in Firefox and WebKit. The Chrome suite runs in CI
   (playwright-core, a dev-only dependency outside the Go module and the
   published client, so the same tests can drive the other engines); the

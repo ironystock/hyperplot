@@ -300,6 +300,22 @@ the polling or `hx-sse:connect` element: `hx-config="plot.slide:false"`.
 Motion stops with `prefers-reduced-motion: reduce` and during view
 transitions.
 
+## Styling
+
+`hx-plot.css` gives the tooltip (`div.hp-tip`, `position: fixed`) a
+`z-index` of 1000, so it is drawn over most of the page. If the page has
+a sticky header or nav at a lower `z-index`, a tooltip near the top of
+the viewport covers it; lower the tooltip's `z-index` below the header's
+in a rule loaded after `hx-plot.css`:
+
+```css
+.hp-tip { z-index: 10 } /* below a header at z-index 20 */
+```
+
+A keyboard tooltip follows its point as the page scrolls and hides while
+the point is off screen, so it never sits at the viewport's edge over
+unrelated content.
+
 ## Keyboard and accessibility
 
 | Input | Read values | Select | Brush |
@@ -347,9 +363,9 @@ against the budgets in `build.mjs`:
 
 | File | Minified (budget) | Minified + gzip (budget) |
 |---|---|---|
-| `hx-plot.js` | 18,318 (20,480) | 7,797 (8,704) |
-| `hx-plot-brush.js` | 3,360 (4,096) | 1,735 (2,048) |
-| `hx-plot-tween.js` | 1,842 (2,048) | 1,014 (1,024) |
+| `hx-plot.js` | 18,568 (20,480) | 7,898 (8,704) |
+| `hx-plot-brush.js` | 3,360 (4,096) | 1,736 (2,048) |
+| `hx-plot-tween.js` | 1,842 (2,048) | 1,015 (1,024) |
 
 Every script is within its budget, and CI runs the check. The core's
 budget was raised from 13,312 and 5,632 on 2026-11-29 rather than cut by
