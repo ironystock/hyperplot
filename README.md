@@ -106,6 +106,14 @@ charts; [Chart types](#chart-types) lists the marks in detail.
 </td>
 <td align="center">
 <picture>
+  <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/bubble-dark.svg">
+  <img src="examples/charttypes/preview/bubble.svg" alt="Services by CPU and latency" width="260">
+</picture><br>
+<a href="https://hyperplot.vibehyper.media/charts/bubble/">Bubble</a><br>
+<code>plot.Dot</code> + <code>Size</code>
+</td>
+<td align="center">
+<picture>
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/annotations-dark.svg">
   <img src="examples/charttypes/preview/annotations.svg" alt="p95 latency around a deploy" width="260">
 </picture><br>
@@ -113,7 +121,9 @@ charts; [Chart types](#chart-types) lists the marks in detail.
 <code>plot.RuleY</code> <code>plot.RuleX</code><br>
 <code>plot.SpanX</code> <code>plot.SpanY</code>
 </td>
-<td align="center">
+</tr>
+<tr>
+<td colspan="3" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/sparklines-dark.svg">
   <img src="examples/charttypes/preview/sparklines.svg" alt="Sparklines of requests, latency and errors" width="260">

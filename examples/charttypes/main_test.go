@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -193,16 +194,20 @@ func TestPreview(t *testing.T) {
 // type.
 const liveCharts = "https://hyperplot.vibehyper.media/charts/"
 
+// gridCols is the number of tiles in each row of the README's grid.
+const gridCols = 3
+
 // previewRef matches a reference to a file in preview/ from the
 // repository root.
 var previewRef = regexp.MustCompile(`examples/charttypes/preview/([^"'\s)]+)`)
 
 // TestReadme checks the repository README's "What it draws" grid against
 // the tiles: it sits after the intro and before the status note, the
-// Contents list links it, and its cells, in tile order, show each tile's
-// dark and light files in a <picture>, with the alt text, a caption
-// linking the live chart, and the constructors. The README references
-// no other file in preview/, and each file once.
+// Contents list links it, its rows hold gridCols cells each (a last row
+// with one tile holds one cell spanning them all), and its cells, in tile
+// order, show each tile's dark and light files in a <picture>, with the
+// alt text, a caption linking the live chart, and the constructors. The
+// README references no other file in preview/, and each file once.
 func TestReadme(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join("..", "..", "README.md"))
 	if err != nil {
@@ -244,6 +249,30 @@ func TestReadme(t *testing.T) {
 	cells := strings.Split(section, "<td")[1:]
 	if len(cells) != len(tiles) {
 		t.Fatalf("README.md: What it draws has %d cells, want %d", len(cells), len(tiles))
+	}
+	// The grid is gridCols wide; a last row with one tile spans every
+	// column, so that tile sits centered.
+	rows := strings.Split(section, "<tr>")[1:]
+	if want := (len(tiles) + gridCols - 1) / gridCols; len(rows) != want {
+		t.Errorf("README.md: What it draws has %d rows, want %d", len(rows), want)
+	}
+	span := `<td colspan="` + strconv.Itoa(gridCols) + `" align="center">`
+	for i, row := range rows {
+		n := strings.Count(row, "<td")
+		switch last := len(tiles) - i*gridCols; {
+		case last >= gridCols:
+			if n != gridCols || strings.Contains(row, "colspan") {
+				t.Errorf("README.md: row %d has %d cells, want %d with no colspan",
+					i+1, n, gridCols)
+			}
+		case last == 1:
+			if n != 1 || !strings.Contains(row, span) {
+				t.Errorf("README.md: row %d, the last, must be one cell %s", i+1, span)
+			}
+		default:
+			t.Errorf("README.md: row %d holds %d tiles, fewer than %d but more "+
+				"than one; lay the short row out and teach this test it", i+1, last, gridCols)
+		}
 	}
 	const pre = "examples/charttypes/preview/"
 	for i, tl := range tiles {

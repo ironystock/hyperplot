@@ -47,7 +47,8 @@ type tile struct {
 	Slug string
 	// Title is the caption under the thumbnail.
 	Title string
-	// Constructors are the Go values that draw the type.
+	// Constructors are the Go values (or, for bubbles, the field) that
+	// draw the type.
 	Constructors []string
 	// Alt is the files' <title> and the README's alt text. On a chart it
 	// is also the visible title, so it stays short.
@@ -77,6 +78,11 @@ var tiles = []tile{
 		"scatter", "Scatter",
 		[]string{"plot.Dot"},
 		"Latency vs payload size", scatterChart,
+	},
+	{
+		"bubble", "Bubble",
+		[]string{"plot.Dot", "Size"},
+		"Services by CPU and latency", bubbleChart,
 	},
 	{
 		"annotations", "Annotations",
@@ -303,6 +309,35 @@ func scatterChart() *plot.Chart {
 				Name: "origin",
 				X:    plot.Floats{6, 12, 19, 25, 31, 38, 46, 53, 61, 70, 78, 88},
 				Y:    []float64{62, 71, 69, 84, 90, 88, 104, 111, 109, 126, 131, 142},
+			},
+		},
+	}
+}
+
+// bubbleChart is services by CPU and p95 latency, each bubble's area its
+// requests per minute. Bubble.Max is fixed, so the largest service is
+// drawn just under Radius; the large bubbles come first in each series,
+// so the small ones are drawn over them. The y domain is fixed, as in
+// boxChart: in a plot this short, the automatic domain's bubble padding
+// would squeeze the bubbles into a band. Every bubble is placed to fit
+// inside it whole.
+func bubbleChart() *plot.Chart {
+	return &plot.Chart{
+		X:      plot.Axis{Ticks: 4, Unit: "%"},
+		Y:      plot.Axis{Ticks: 2, Unit: " ms", Domain: [2]float64{0, 400}},
+		Bubble: plot.BubbleScale{Label: "Requests", Unit: "/min", Max: 50000, Radius: 14},
+		Marks: []plot.Mark{
+			plot.Dot{
+				Name: "web",
+				X:    plot.Floats{58, 34, 46, 24},
+				Y:    []float64{180, 130, 270, 220},
+				Size: []float64{46000, 21000, 9000, 3500},
+			},
+			plot.Dot{
+				Name: "batch",
+				X:    plot.Floats{72, 40, 64},
+				Y:    []float64{300, 330, 230},
+				Size: []float64{28000, 12000, 5000},
 			},
 		},
 	}
