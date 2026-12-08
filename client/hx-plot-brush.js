@@ -1,4 +1,4 @@
-/*! hx-plot-brush 0.7.0 | MIT */
+/*! hx-plot-brush 0.8.0 | MIT */
 // hx-plot-brush: brushing for hx-plot.js (spec/spec.md §6.6). Inside an
 // element with hx-plot:brush, a mouse or pen drag across a chart's plot, or
 // Shift+Arrow, Shift+Home and Shift+End from a keyboard point and then

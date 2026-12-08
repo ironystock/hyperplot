@@ -92,8 +92,9 @@ promoted later without breaking anything.
 
 v0 (everything below) is implemented, documented and tested against this
 document. The first module version was `v0.2.0` (2026-11-29); the latest
-is `v0.7.0` (2026-12-07, ADR 0007 wave W4: bubble charts), shared with
-the extension's 0.7.0; the npm package is not published yet. Known gaps
+is `v0.8.0` (2026-12-08, dot and end-dot radius and the off-screen
+keyboard tooltip fix), shared with the extension's 0.8.0; the npm
+package is not published yet. Known gaps
 and planned work are listed under [Roadmap](#roadmap).
 
 **Rev 2 (spec 1) is built and released as v0.2.0, and the two reported
@@ -230,7 +231,7 @@ budget").
   JavaScript original. `TestStreamOutlivesWriteTimeout` and
   `TestStreamDisconnectOverHTTP` depend on timing (about 360 ms of sleeps,
   with a 15 s safety timeout) and could be slow on a heavily loaded machine.
-- `client/`: `hx-plot.js` 0.7.0 (npm `htmx-ext-plot`), its companions
+- `client/`: `hx-plot.js` 0.8.0 (npm `htmx-ext-plot`), its companions
   `hx-plot-brush.js` and `hx-plot-tween.js`, and the Go package that embeds
   and serves all three. `node --test` covers the pure helpers, the
   conformance fixtures' client expectations and, through `fakedom.mjs`, the
@@ -975,7 +976,7 @@ the Go renderer's exact output, which meets Level 3.
   `text.hp-legend-label` and, when the name was truncated, a `<title>` with the
   full name. Rules are `line.hp-rule` plus `text.hp-rule-label`, and the baseline
   is `line.hp-baseline` inside `hp-axis-x`.
-- **Dot radius (`Dot.Radius`, `EndRadius`; unreleased, planned for v0.8.0).** A plain dot's
+- **Dot radius (`Dot.Radius`, `EndRadius`; released in v0.8.0).** A plain dot's
   `circle.hp-dot` and an end dot's `circle.hp-end` write `r` through
   `svg.N`, so the default writes `r="4"` exactly as before and `6.5`
   writes `r="6.5"`. Nothing else in the element changes: the ring is
@@ -2453,7 +2454,7 @@ while building:
   (still the double-load guard, and the documented exception to htmx's
   no-globals pattern). Events `htmx:plot:resize`, `htmx:plot:select`,
   `htmx:plot:brush`. `client/package.json`: name `htmx-ext-plot`, version
-  0.7.0 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
+  0.8.0 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
   `files` `hx-plot.js`, `hx-plot.min.js`, `hx-plot.min.js.map`,
   `hx-plot.css`, `README.md`, `peerDependencies`
   `{"htmx.org": ">=4.0.2 <5"}` (4.0.2 is the only release the tests run
@@ -3231,6 +3232,12 @@ open" below.
   README's chart-type thumbnails. The extension moved to 0.7.0 with it:
   its scripts are unchanged apart from the version, and its stylesheet
   gained the `.hp-bubble` rule.
+- **Done:** `v0.8.0` (2026-12-08), after the dot and end-dot radius
+  (`Dot.Radius`, `Line.EndRadius` and `Area.EndRadius`, Go-only and off
+  the wire), the README's bubble thumbnail and the client README's
+  "Styling" section. The extension moved to 0.8.0 with it: `hx-plot.js`
+  hides a keyboard tooltip while its point is off screen, its companions
+  are unchanged apart from the version, and its stylesheet is unchanged.
 - Publish `client/` to npm as `htmx-ext-plot`, then add SRI hashes to the
   pinned jsDelivr URLs in `client/README.md` and remove the notes there,
   in the examples and in `README.md` that say the package is not
@@ -3430,7 +3437,7 @@ open" below.
   spec version 1, so pages may style them. Not done: a mode that forces
   direct labels on (the automatic rules exist for collisions), a
   `Height` on `SpanY`, and per-role sizes in the fixture inputs.
-- **Dot radius: done**, planned for v0.8.0 (not released). `Dot.Radius`,
+- **Dot radius: done**, released in v0.8.0. `Dot.Radius`,
   `Line.EndRadius` and `Area.EndRadius` (0 = r 4, otherwise 0.5 to 100;
   see "Public API", "Output structure", "Layout" and "Visual spec").
   Requested by Puckdelta's design (goal dots at r 6.5 with a 3 px ring,
