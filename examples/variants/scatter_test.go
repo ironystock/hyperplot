@@ -110,6 +110,25 @@ func TestScatterBubbles(t *testing.T) {
 	}
 }
 
+// TestScatterRadius checks the two dot sizes card: every request is a
+// dot of r 3 or 6.5, both sizes are drawn, the slow series carries its
+// class for the page's ring rule, and the page has that rule.
+func TestScatterRadius(t *testing.T) {
+	svg := string(scatterRender(t, scatterRadius(sample).Render))
+	small := strings.Count(svg, `r="3" fill="currentColor"`)
+	large := strings.Count(svg, `r="6.5" fill="currentColor"`)
+	if small == 0 || large == 0 || small+large != 40 {
+		t.Errorf("scatter-radius draws %d dots of r 3 and %d of r 6.5, want both and 40 in all", small, large)
+	}
+	if !strings.Contains(svg, `class="hp-series hp-s2 slow"`) {
+		t.Error("scatter-radius: the slow series has no slow class")
+	}
+	checkMarkup(t, "scatter-radius", svg, 1)
+	if !strings.Contains(appCSS, ".hp .slow .hp-dot { stroke-width: 3px }") {
+		t.Error("static/app.css has no ring rule for the slow dots")
+	}
+}
+
 func scatterRender(t *testing.T, render func() ([]byte, error)) []byte {
 	t.Helper()
 	b, err := render()

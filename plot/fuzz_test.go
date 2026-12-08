@@ -43,7 +43,8 @@ func mustZone(name string) *time.Location {
 // and fall outside fixed domains.
 //
 // Every chart has a RuleX, a SpanX and a SpanY over its own x and y
-// values, and a RuleY.
+// values, and a RuleY. With opt bit 24 its dots and end dots take radii
+// from b.
 //
 // Each accepted chart is rendered again with cat as the Class of every
 // data mark and annotation, and a sparkline with it too: that may fail, but must not
@@ -103,6 +104,14 @@ func FuzzRender(f *testing.F) {
 	f.Add("p50", "lbl", 10.0, 20.0, 30.0, uint8(0), uint32(3+8*6+96*(0b1111<<16)))
 	f.Add("q", "cat", -5.0, 12.0, -3.0, uint8(5), uint32(2+8*4+96*(0b1111<<16|0b100)))
 	f.Add("cash", "step", 100.0, 1e6+7, -20.0, uint8(20), uint32(5*8+96*(0b1011<<16)))
+	// Dot and end-dot radii: dots, lines and areas on numeric x at r 9, 16
+	// and 23; in fixed domains with labels and points; on categories with
+	// bubbles; and rejected (105 past 100, NaN).
+	f.Add("goals", "saves", 1.0, 9.0, 3.0, uint8(6), uint32(3+8*7+96*(1<<24)))
+	f.Add("edge", "dot", 0.0, 10.0, 5.0, uint8(9), uint32(4+8*6+96*(1<<24|1)))
+	f.Add("x", "cat", 2.0, 0.25, 9.0, uint8(8), uint32(4+8*5+96*(1<<24|1<<20)))
+	f.Add("big", "", 1.0, 105.0, 3.0, uint8(6), uint32(2+8*4+96*(1<<24)))
+	f.Add("nan", "", 1.0, math.NaN(), 3.0, uint8(6), uint32(2+8*4+96*(1<<24)))
 	// Bubbles: sized dots on numeric x with automatic domains (padded), on
 	// time x with a fixed Max and Radius, on categories with a format, and
 	// with missing, negative and huge sizes beside plain dots and lines.
@@ -329,6 +338,25 @@ func FuzzRender(f *testing.F) {
 			marks = append(marks, RuleX{X: x, Labels: labels}, SpanX{From: x, To: to, Labels: labels, Height: height})
 		}
 		marks = append(marks, SpanY{From: a, To: c, Label: cat}, RuleY{Y: b, Label: name})
+		// Dot and end-dot radii, one per mark from b: some rejected (NaN,
+		// under 0.5, past 100), some past a bubble (ignored there), some
+		// wider than the clip's default overhang.
+		if opt&(1<<24) != 0 {
+			for i, m := range marks {
+				r := math.Mod(math.Abs(b)+float64(7*i), 110)
+				switch m := m.(type) {
+				case Line:
+					m.EndRadius = r
+					marks[i] = m
+				case Area:
+					m.EndRadius = r
+					marks[i] = m
+				case Dot:
+					m.Radius = r
+					marks[i] = m
+				}
+			}
+		}
 
 		ch := &Chart{
 			Title: name, Description: cat, Marks: marks,

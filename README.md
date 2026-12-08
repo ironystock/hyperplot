@@ -520,10 +520,10 @@ keeps its slot colour ([DESIGN.md](docs/DESIGN.md#css-themecss)).
 
 | Mark | Draws | Notes |
 |---|---|---|
-| `Line` | A 2 px line per series | Linear, monotone or step curves; breaks at `NaN`; end dot, optional point dots |
-| `Area` | A filled wash with a line on top | Stacks with `Chart.Stack`; `Base` draws a band between two series |
+| `Line` | A 2 px line per series | Linear, monotone or step curves; breaks at `NaN`; end dot (`EndRadius` sizes it), optional point dots |
+| `Area` | A filled wash with a line on top | Stacks with `Chart.Stack`; `Base` draws a band between two series; end dot (`EndRadius` sizes it) |
 | `Bar` | One column per category | Grouped side by side, or stacked with `Chart.Stack`; rounded data ends |
-| `Dot` | One point per value | Scatter plots; optional per-point labels for tooltips and the table; with `Size`, bubbles whose area shows a third value on one scale for every series (`Chart.Bubble`); tooltips read "41 ms; Requests 1.2K" |
+| `Dot` | One point per value | Scatter plots; optional per-point labels for tooltips and the table; `Radius` sizes the dots; with `Size`, bubbles whose area shows a third value on one scale for every series (`Chart.Bubble`); tooltips read "41 ms; Requests 1.2K" |
 | `Waterfall` | A running total as floating bars | Increases hollow, decreases filled, totals from zero in neutral ink, 1 px links between steps; `Totals` marks opening balances and subtotals; tooltips read "Change +12; Total 140" |
 | `Box` | A box plot: quartiles, median and whiskers per category | From raw `Samples` (R-7 quartiles, Tukey 1.5 IQR whiskers, outliers as hollow dots; `MinMax` for whiskers to the extremes) or precomputed `Stats`; several `Box` marks sit side by side; tooltips read "Low 2; Q1 4; Median 5; Q3 7; High 9; Outliers 2 (21, 40); n 40" |
 | `Candle` | A candlestick per x value: wick from low to high, body from open to close | Up hollow, down filled, in one colour (never red and green); OHLC bars when bodies are under 5 px wide; time, linear or category x; tooltips read "Open 10.2; High 12; Low 9.8; Close 11.5; Change +1.3" |

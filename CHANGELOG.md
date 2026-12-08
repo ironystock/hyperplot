@@ -16,6 +16,25 @@ under **Changed** and marked **Breaking**.
   centered alone in a fourth). `examples/charttypes` draws it
   (`preview/bubble.svg`, `preview/bubble-dark.svg`), and its test checks
   the grid's rows as well as its order.
+- Dot sizes: `Dot.Radius` sets the radius in px of a `Dot`'s plain dots,
+  and `Line.EndRadius` and `Area.EndRadius` that of a series' end dot
+  (`circle.hp-end`). 0 keeps r 4; any other value must be in [0.5, 100]
+  (`hyperplot: mark 2 (Dot "Goals"): Radius 200 is out of range (0.5 to
+  100)`). `Radius` is ignored for a bubble (a `Dot` with `Size`), and
+  `EndRadius` for a line with `Points`, whose dots stay r 4. Dot labels,
+  direct labels and the right margin follow the radius (a direct label
+  beside a large end dot is truncated more, or dropped, so it stays
+  inside the chart), and the plot's clip rect overhangs by
+  `max(6, min(R + 2, 12))` px for the largest plain dot radius R, so an
+  edge dot up to r 10 stays whole (a larger one is cut at the edge, as
+  a bubble is); domains are not widened. The clip rect is shared, so
+  with a dot larger than r 4 every mark and annotation outside a fixed
+  domain may show up to that overhang (at most 12 px, against 6) past
+  the plot, into the header, legend row and tick column. The
+  ring is CSS (`.hp .goal .hp-dot, .hp .hp-end.goal { stroke-width:
+  3px }` with `Class: "goal"`). Go-only and off the wire: with the
+  fields at 0 the output is unchanged byte for byte. The variants
+  scatter page gains a "Two dot sizes" card.
 
 ## [0.7.0] - 2026-12-07
 

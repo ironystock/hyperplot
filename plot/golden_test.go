@@ -336,6 +336,23 @@ var goldenCases = []goldenCase{
 			},
 		}
 	}},
+	{"dot_radius", false, func() *Chart {
+		// Dot.Radius and Line.EndRadius: labeled dots at r 3 and 6.5 in two
+		// marks (each label r + 3 from its dot), a line whose end dot is r
+		// 4.5, and an r 9 dot on the fixed x domain's right edge, which the
+		// clip rect's overhang (max(6, min(9 + 2, 12)) = 11) keeps whole.
+		return &Chart{
+			ID: "game", Title: "Shots on goal", Width: 480, Height: 240,
+			X: Axis{Label: "Minute", Domain: [2]float64{0, 60}},
+			Y: Axis{Label: "Shots", Domain: [2]float64{0, 30}},
+			Marks: []Mark{
+				Line{Name: "Shots", X: Floats{0, 10, 20, 30, 40, 50, 57}, Y: []float64{0, 4, 9, 13, 17, 22, 25}, EndRadius: 4.5},
+				Dot{Name: "Saves", X: Floats{8, 18, 33, 44}, Y: []float64{3, 8, 14, 19}, Radius: 3, Labels: []string{"Lind", "Lind", "Roy", ""}},
+				Dot{Name: "Goals", X: Floats{12, 47}, Y: []float64{5, 20}, Radius: 6.5, Class: "goal", Labels: []string{"Nyman 1–0", "Okafor 2–1"}},
+				Dot{Name: "Winner", X: Floats{60}, Y: []float64{26}, Radius: 9, Labels: []string{"OT"}},
+			},
+		}
+	}},
 	{"band_area_negative", false, func() *Chart {
 		return &Chart{
 			ID: "band", Title: "Temperature range",

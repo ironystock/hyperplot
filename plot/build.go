@@ -86,6 +86,10 @@ type plan struct {
 	sizeUnit     string
 	padY, padX   float64
 	padT         xGap
+	// dotMax is the largest radius of a plain Dot's dots, at least
+	// dotRadius, and clip the overhang of the plot's clip rect (see
+	// setClip).
+	dotMax, clip float64
 
 	// Units as appended to each value, shortened (see maxUnit).
 	xUnit, yUnit string
@@ -199,6 +203,7 @@ func newPlan(c *Chart) (*plan, error) {
 	if err := p.buildSeries(); err != nil {
 		return nil, err
 	}
+	p.setClip()
 	if p.id == "" {
 		p.id = defaultID(p.defaultIDKey())
 	}
@@ -369,16 +374,16 @@ func (v markView) name() string {
 // and nowhere else in the dispatch from Mark to series.
 var markTypes = []func(Mark) (markView, bool){
 	viewAs(func(m Line) markView {
-		return markView{s: &series{kind: kindLine, name: m.Name, x: m.X, y: m.Y, curve: m.Curve, slot: m.Slot, points: m.Points, css: m.Class}}
+		return markView{s: &series{kind: kindLine, name: m.Name, x: m.X, y: m.Y, curve: m.Curve, slot: m.Slot, points: m.Points, css: m.Class, endRad: m.EndRadius}}
 	}),
 	viewAs(func(m Area) markView {
-		return markView{s: &series{kind: kindArea, name: m.Name, x: m.X, y: m.Y, curve: m.Curve, slot: m.Slot, base: m.Base, css: m.Class}}
+		return markView{s: &series{kind: kindArea, name: m.Name, x: m.X, y: m.Y, curve: m.Curve, slot: m.Slot, base: m.Base, css: m.Class, endRad: m.EndRadius}}
 	}),
 	viewAs(func(m Bar) markView {
 		return markView{s: &series{kind: kindBar, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, css: m.Class}}
 	}),
 	viewAs(func(m Dot) markView {
-		return markView{s: &series{kind: kindDot, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, labels: m.Labels, size: m.Size, css: m.Class}}
+		return markView{s: &series{kind: kindDot, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, labels: m.Labels, size: m.Size, css: m.Class, dotRad: m.Radius}}
 	}),
 	viewAs(func(m Waterfall) markView {
 		return markView{s: &series{kind: kindWaterfall, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, totals: m.Totals, css: m.Class}}
@@ -554,6 +559,13 @@ func (p *plan) checkSeries(s *series) error {
 		return err
 	}
 	s.css = css
+	// A field the mark does not have is 0 here, so an error names one it has.
+	if s.dotRad, err = markRadius(s.dotRad, "Radius", desc); err != nil {
+		return err
+	}
+	if s.endRad, err = markRadius(s.endRad, "EndRadius", desc); err != nil {
+		return err
+	}
 	n := 0
 	if s.x != nil {
 		n = s.x.Len()
@@ -610,6 +622,19 @@ func (p *plan) checkSeries(s *series) error {
 		}
 	}
 	return nil
+}
+
+// markRadius resolves a mark's dot radius (Dot.Radius, Line.EndRadius or
+// Area.EndRadius, named by field): dotRadius for 0, otherwise r itself,
+// which must lie in [minDotRadius, maxDotRadius].
+func markRadius(r float64, field string, desc func() string) (float64, error) {
+	switch {
+	case r == 0:
+		return dotRadius, nil
+	case r >= minDotRadius && r <= maxDotRadius: // also rejects NaN
+		return r, nil
+	}
+	return 0, fmt.Errorf("hyperplot: %s: %s %v is out of range (%v to %v)", desc(), field, r, minDotRadius, maxDotRadius)
 }
 
 // checkSharing checks which marks share a chart (docs/design/new-marks.md

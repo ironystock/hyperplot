@@ -403,7 +403,12 @@ func thin(ts []tickLabel, gap float64) []tickLabel {
 }
 
 // planDirectLabels decides whether to label series at their last points
-// and returns the width of the widest label, or 0 for none. Labels are
+// and returns the width of the widest label, or 0 for none; a label
+// beside an end dot larger than r 4 counts as wider by the difference
+// (see directGap), so the right margin keeps its room, and its text is
+// truncated by the difference more, so that it still fits the margin's
+// cap of a third of the chart; with no room left even for "…", no labels
+// are drawn. Labels are
 // drawn for 2–4 line and area series, all or nothing: if any two would
 // sit within their font size plus 2 px of each other vertically, none
 // are drawn. DirectLabelsHide draws none.
@@ -430,8 +435,19 @@ func (p *plan) planDirectLabels() float64 {
 			return 0 // outside a fixed domain
 		}
 		ys = append(ys, y)
-		text := textwidth.Truncate(s.label, f, maxW)
-		widest = math.Max(widest, textwidth.Width(text, f))
+		// A label beside a larger end dot needs as much more room, and the
+		// right margin is capped at a third of the chart, so its text gets
+		// that much less and still ends inside the chart.
+		budget := maxW
+		extra := s.directGap() - directOffset
+		if extra > 0 {
+			budget = math.Min(maxW, (p.cr-p.cl)/3-directOffset-extra)
+			if budget < textwidth.Width("…", f) {
+				return 0 // no room beside the end dot: no direct labels
+			}
+		}
+		text := textwidth.Truncate(s.label, f, budget)
+		widest = math.Max(widest, textwidth.Width(text, f)+extra)
 		labels = append(labels, directLabel{s: s, text: text, i: last})
 	}
 	slices.Sort(ys)

@@ -59,6 +59,14 @@ type Line struct {
 	// chart's default id. The slot still colors the series wherever the
 	// page's stylesheet does not (a standalone file, say).
 	Class string
+	// EndRadius is the radius in px of the end dot on the last point
+	// (circle.hp-end). 0 means 4, the default; otherwise it must be
+	// finite and in [0.5, 100]. The direct label moves out with it, and is
+	// truncated more (or dropped) where the right margin has no more room. A
+	// line with Points draws no end dot, so EndRadius has no effect there
+	// (it is still validated): its point dots are always r 4. The ring
+	// around the dot is CSS; see [Dot.Radius].
+	EndRadius float64
 }
 
 // Area draws a series as a filled area with a 2px line on its upper edge.
@@ -82,6 +90,9 @@ type Area struct {
 	// such as a min–max range. nil fills down to zero. Base is ignored
 	// when the chart stacks.
 	Base []float64
+	// EndRadius is the radius in px of the end dot on the last point; see
+	// [Line].
+	EndRadius float64
 }
 
 // Bar draws one column per category. Several Bar marks over the same
@@ -101,9 +112,10 @@ type Bar struct {
 	Class string
 }
 
-// Dot draws one 8px point per value, for scatter plots or to emphasize
-// individual observations. With Size it draws a bubble chart: each point's
-// area shows a third number, on the scale Chart.Bubble sets.
+// Dot draws one point per value (8px across unless Radius sets its size),
+// for scatter plots or to emphasize individual observations. With Size it
+// draws a bubble chart: each point's area shows a third number, on the
+// scale Chart.Bubble sets.
 //
 // Color alone separates at most three scatter series reliably for readers
 // with color-vision deficiencies; beyond that, use small multiples or
@@ -141,6 +153,23 @@ type Dot struct {
 	// in data order: put large ones first. nil draws ordinary dots. If set,
 	// it must have one entry per point.
 	Size []float64
+	// Radius is the radius in px of every plain dot of the mark. 0 means
+	// 4, the default; otherwise it must be finite and in [0.5, 100]. It is
+	// ignored for a Dot with Size (a bubble), whose radius comes from
+	// Chart.Bubble, though it is still validated. Labels move out with the
+	// radius and the plot's clip widens so that a dot up to r 10 on the
+	// plot's edge stays whole (a larger one is cut there, as a bubble is);
+	// the domains are not widened, and the legend key stays r 4. The clip
+	// is shared, so every mark and annotation outside a fixed domain then
+	// shows up to that much more (at most 12 px, against 6) past the plot,
+	// into the header, legend row and tick column: keep Radius small on
+	// charts with fixed domains or annotations. The 2 px surface-colored
+	// ring around a dot is CSS: a page
+	// widens it through Class, with a rule such as
+	// .hp .goal .hp-dot{stroke-width:3px} (.hp .hp-end.goal for a line's
+	// end dot, which carries the class itself). For phones, pick the
+	// radius per request from the chart's size (hx.Size).
+	Radius float64
 }
 
 // Waterfall draws a running total as floating bars: each step's bar spans
@@ -414,10 +443,15 @@ type series struct {
 	sizeParts []string
 	// rad is a bubble's radius in px per point, owned by the renderer: set
 	// by bubbleRadii, NaN where no bubble is drawn. nil for plain dots.
-	rad    []float64
-	kind   seriesKind
-	points bool
-	key    string // stable id fragment
+	rad []float64
+	// dotRad is the radius of a plain dot (Dot.Radius; a Line's Points
+	// dots are always dotRadius) and endRad that of a Line's or Area's end
+	// dot (EndRadius): as the mark sets them until checkSeries resolves 0
+	// to dotRadius.
+	dotRad, endRad float64
+	kind           seriesKind
+	points         bool
+	key            string // stable id fragment
 	// css is the mark's Class, normalised by checkSeries: author classes
 	// written after the hp-* classes wherever the series' hp-s{slot} goes
 	// (see withCSS). Not part of the id key.

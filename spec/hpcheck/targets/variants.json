@@ -43,6 +43,7 @@
     {"url": "/scatter/chart/scatter-select", "ptag": false, "autosize": false, "table": true, "brush": null, "select": "/scatter/detail/scatter-select"},
     {"url": "/scatter/live/scatter-stream", "ptag": false, "autosize": true, "table": true, "brush": null, "select": null},
     {"url": "/scatter/chart/scatter-bubbles", "ptag": false, "autosize": false, "table": true, "brush": null, "select": null},
+    {"url": "/scatter/chart/scatter-radius", "ptag": false, "autosize": false, "table": true, "brush": null, "select": null},
     {"url": "/scatter/live/scatter-bubble-stream", "ptag": false, "autosize": true, "table": true, "brush": null, "select": null},
     {"url": "/annotations/chart/annotations-poll", "ptag": true, "autosize": false, "table": true, "brush": null, "select": null},
     {"url": "/annotations/chart/annotations-autosize", "ptag": false, "autosize": true, "table": true, "brush": null, "select": null},

@@ -64,7 +64,7 @@ func (p *plan) render() []byte {
 	}
 	w.Open("defs")
 	w.Open("clipPath", svg.A("id", p.id+"-clip"))
-	w.Void("rect", svg.N("x", p.l-clipPad), svg.N("y", p.t-clipPad), svg.N("width", p.r-p.l+2*clipPad), svg.N("height", p.b-p.t+2*clipPad))
+	w.Void("rect", svg.N("x", p.l-p.clip), svg.N("y", p.t-p.clip), svg.N("width", p.r-p.l+2*p.clip), svg.N("height", p.b-p.t+2*p.clip))
 	w.Close("clipPath")
 	w.Close("defs")
 	p.writeLegend(&w)
