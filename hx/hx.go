@@ -17,7 +17,8 @@ import (
 
 // Request and response header names used by htmx 4 and its extensions.
 const (
-	// HeaderRequest is set to "true" on every request htmx issues.
+	// HeaderRequest is set to "true" on the requests htmx issues, except
+	// a history restore (see [IsRequest]).
 	HeaderRequest = "HX-Request"
 	// HeaderRequestType is "partial" when the request targets an element
 	// and "full" when it targets the body or uses hx-select.
@@ -40,8 +41,11 @@ const (
 	MaxSize = 4096
 )
 
-// IsRequest reports whether r was issued by htmx, which marks every
-// request with the header "HX-Request: true".
+// IsRequest reports whether r was issued by htmx, which marks its
+// requests with the header "HX-Request: true". A history restore is the
+// exception: htmx 4 sends it with "HX-History-Restore-Request: true" and
+// without HX-Request, and expects the full page, so a handler that
+// answers fragments when IsRequest is true serves the page in that case.
 func IsRequest(r *http.Request) bool {
 	return strings.EqualFold(strings.TrimSpace(r.Header.Get(HeaderRequest)), "true")
 }
