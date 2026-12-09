@@ -297,7 +297,8 @@ var goldenCases = []goldenCase{
 	}},
 	{"bubble", true, func() *Chart {
 		// A bubble chart (W4): two sized series on automatic linear
-		// domains, padded so the largest bubble fits, the big bubbles
+		// domains (y keeps its round ends, which hold every bubble; x
+		// widens past 90 for the bubble on that end), the big bubbles
 		// first so small ones sit over them, a missing size (not drawn),
 		// a size of 0 (r 0) and labeled points that clear their bubbles.
 		return &Chart{

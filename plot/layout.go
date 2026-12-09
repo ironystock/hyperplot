@@ -110,7 +110,8 @@ func (p *plan) layout() {
 	}
 	p.yLin = linearAxis{ys}
 	p.y = &p.yLin
-	ticks := p.y.Ticks(count)
+	p.yCount = count
+	ticks := linearTicks(p.yLin, count, p.stepY, ft) // labels at least their height apart
 	format := c.Y.Format
 	if format == nil {
 		format = scale.TickFormat(ticks)
@@ -167,7 +168,13 @@ func (p *plan) layout() {
 		// Likewise for numbers: x values head tooltip and table rows.
 		p.xNum = distinctFormat(p.distinctXs())
 	}
-	p.xTicks = thin(p.anchorTicks(p.xTicks), math.Max(minLabelGap, ft))
+	if p.xStepped() {
+		// Spaced by xStepTicks, at least two of them; thin would keep
+		// one of two that crowd, and would not keep zero.
+		p.xTicks = p.anchorTicks(p.xTicks)
+	} else {
+		p.xTicks = thin(p.anchorTicks(p.xTicks), math.Max(minLabelGap, ft))
+	}
 	if c.X.Hide {
 		p.xTicks = nil
 	}
@@ -347,10 +354,16 @@ func (p *plan) xTickLabels() []tickLabel {
 		}
 		return full
 	case xLinear:
-		ticks := p.x.lin.Ticks(p.x.count)
+		ticks := linearTicks(p.xLin, p.x.count, p.stepX, 0)
 		format := c.X.Format
 		if format == nil {
 			format = scale.TickFormat(ticks)
+		}
+		if p.xStepped() {
+			// An extended axis: its multiples thinned here by width,
+			// formatted as all of them are; other ticks are thinned in
+			// layout.
+			ticks = p.xStepTicks(ticks, format)
 		}
 		for _, t := range ticks {
 			add(p.x.lin.Map(t), format(t))

@@ -123,10 +123,13 @@ type Bar struct {
 //
 // A bubble reads as parts in tooltips, native titles and the data table:
 // the y value, then the size under its label ("41 ms; Requests 1.2K").
-// Automatic x (time or linear) and y domains are widened so that the
-// largest bubble fits; fixed domains are kept, and the plot's edge cuts a
-// bubble that reaches past it. The pointer activates a bubble near its
-// center, as it does a dot; its native title reads anywhere over it.
+// Automatic x (time or linear) and y domains make room for the bubbles: a
+// linear one keeps its round ends while every bubble fits inside them,
+// and otherwise widens just past the bubbles that do not, never across
+// zero; a time one is padded for the largest bubble. Fixed domains are
+// kept, and the plot's edge cuts a bubble that reaches past it. The
+// pointer activates a bubble near its center, as it does a dot; its
+// native title reads anywhere over it.
 type Dot struct {
 	// Name identifies the series in the legend, tooltips and data table.
 	Name string

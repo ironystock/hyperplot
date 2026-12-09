@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/ironystock/hyperplot/internal/svg"
+	"github.com/ironystock/hyperplot/internal/textwidth"
 	"github.com/ironystock/hyperplot/scale"
 )
 
@@ -133,15 +134,29 @@ func (p *plan) bubbleRadii() float64 {
 	return largest
 }
 
-// layoutAll lays the chart out. A chart with bubbles is laid out twice
-// (the pinned padding of docs/DESIGN.md, "Bubble padding"): first with
-// the unpadded automatic domains, to find the plot box and in it the
-// largest bubble radius R (held to a quarter of the plot's shorter side);
-// then, when R > 0, with each end of every automatic y domain and every
-// automatic time or linear x domain moved out by span·R/(P−2R), where P
-// is the plot's length along that axis. Rounding a linear domain to
-// whole ticks follows, in the second pass, as for any automatic domain.
-// The final radii are those of the final plot box.
+// layoutAll lays the chart out. A chart with bubbles may be laid out
+// twice (the pinned rule of docs/DESIGN.md, "Bubble padding"). The first
+// layout is the usual one, without regard to bubbles: it gives the plot
+// box, every drawn bubble's radius in it (held to a quarter of the plot's
+// shorter side), the largest radius R, and each automatic linear domain
+// as drawn, rounded to whole ticks. Every automatic y domain, and an
+// automatic linear x domain, keeps those round ends when every bubble
+// fits inside them (see bubbleFit); otherwise its ends move out just far
+// enough for the bubbles near them, never across zero, and are not
+// rounded again; its ticks keep the first layout's step, as the
+// multiples of it inside the new domain (see stepTicks), so that every
+// tick the first layout drew is among them, where a step chosen afresh
+// for the wider, unround domain could leave a short plot with one tick
+// or none. Those are thinned to every k-th multiple when they would
+// crowd, keeping zero where it can and never fewer than two (see
+// linearTicks): on y when they would sit closer than the tick font size,
+// on x when their labels would (see xStepTicks). An automatic time x
+// domain is padded at each end by span·R/(P−2R) instead (see
+// bubbleTimePad). When an axis changed, the chart is laid out again with
+// every automatic linear domain pinned to its result (the round ends of
+// one that fits included, so that the second layout's margins do not
+// round it afresh, and its ticks chosen as usual); the final radii are
+// those of the final plot box.
 func (p *plan) layoutAll() {
 	if !p.sized {
 		p.layout()
@@ -153,48 +168,310 @@ func (p *plan) layoutAll() {
 	if R <= 0 {
 		return
 	}
-	var padY, padX float64
+	var fitY, fitX [2]float64
+	var stepY, stepX float64
 	var padT xGap
+	changed := false
 	if d := p.c.Y.Domain; d[0] == d[1] {
-		lo, hi, _ := p.yDomain()
-		padY = bubblePad(hi-lo, R, p.b-p.t)
+		var moved bool
+		fitY, moved = p.bubbleFit(p.y.Domain(), p.b-p.t, R, func(s *series, i int) float64 { return s.hi[i] })
+		if moved {
+			stepY = p.yLin.s.TickStep(p.yCount)
+		}
+		changed = changed || moved
 	}
 	switch p.xk {
 	case xLinear:
 		if d := p.c.X.Domain; d[0] == d[1] {
-			lo, hi, _ := p.xDomain()
-			padX = bubblePad(hi-lo, R, p.r-p.l)
+			var moved bool
+			fitX, moved = p.bubbleFit(p.x.lin.Domain(), p.r-p.l, R, func(s *series, i int) float64 {
+				if x, ok := s.x.(Floats); ok {
+					return x[i]
+				}
+				return math.NaN()
+			})
+			if moved {
+				stepX = p.xLin.s.TickStep(p.x.count)
+			}
+			changed = changed || moved
 		}
 	case xTime:
 		if d := p.c.X.TimeDomain; d[0].IsZero() || d[1].IsZero() {
 			t0, t1 := p.timeDomain()
 			padT = bubbleTimePad(gapBetween(t0, t1), R, p.r-p.l)
+			changed = changed || padT != (xGap{})
 		}
 	}
-	if padY == 0 && padX == 0 && padT == (xGap{}) {
+	if !changed {
 		return
 	}
 	*p = pre
-	p.padY, p.padX, p.padT = padY, padX, padT
+	p.fitY, p.fitX, p.padT = fitY, fitX, padT
+	p.stepY, p.stepX = stepY, stepX
 	p.layout()
 	p.bubbleRadii()
 }
 
-// bubblePad returns how far each end of an automatic linear domain of
-// width span moves out so that a bubble of radius r px fits inside a plot
-// length px long: span·r/(length−2r), evaluated left to right in float64
-// (the pinned formula's span·R/(P−2R)). length−2r is at least length/2,
-// since r is at most a quarter of the plot's shorter side.
-func bubblePad(span, r, length float64) float64 {
-	pad := span * r / (length - 2*r)
-	if !valid(pad) || pad < 0 {
-		return 0
+// linearTicks returns a linear axis's tick values for count ticks:
+// a.Ticks(count), or, with step > 0 (an axis whose domain the bubbles
+// extended; see layoutAll), the multiples of step inside its domain (see
+// stepTicks), when there are any to write. With room > 0 (y: the tick
+// font size; x: the labels' width, see xStepTicks), those m multiples are
+// thinned when neighbors would sit less than room px apart: every is the
+// smallest whole number that puts every every-th one room px apart or
+// more, but at most m − 1, and the ticks are the multiples of every·step
+// (every every-th multiple in the phase of zero's index) when they are as
+// many as every every-th multiple from the lowest can be, ⌈m/every⌉, or
+// when zero is one of the m multiples and they are at least two (so that
+// zero stays a tick); otherwise every every-th multiple from the lowest
+// (at least two). The step held, a wider domain fits more of its
+// multiples into the same plot, up to about twice as many, and a short
+// or narrow plot would stack their labels.
+func linearTicks(a linearAxis, count int, step, room float64) []float64 {
+	if step > 0 {
+		if d := a.Domain(); d[0] <= d[1] {
+			if ts := stepTicks(d[0], d[1], step, 1); ts != nil {
+				return stepEvery(a, ts, step, thinEvery(a, ts, room))
+			}
+		}
 	}
-	return pad
+	return a.Ticks(count)
 }
 
-// bubbleTimePad is bubblePad on a time axis: the span is a duration, and
-// the pad is span·r/(length−2r) rounded down to the nanosecond, computed
+// thinEvery returns linearTicks's every for ts, the m multiples of a step
+// inside a's domain in ascending order: the smallest whole number that
+// puts every every-th of them room px apart on a, but at most m − 1; 1
+// when room is not over 0 or m is at most two.
+func thinEvery(a linearAxis, ts []float64, room float64) int {
+	every := 1
+	if room > 0 && len(ts) > 2 {
+		gap := math.Abs(a.Map(ts[1]) - a.Map(ts[0]))
+		for float64(every)*gap < room && every < len(ts)-1 {
+			every++
+		}
+	}
+	return every
+}
+
+// stepEvery returns the ticks linearTicks draws of ts, the multiples of
+// step inside a's domain, thinned to every every-th: the multiples of
+// every·step when they number ⌈m/every⌉ or keep zero with another tick,
+// otherwise every every-th multiple from the lowest; ts itself for every
+// 1.
+func stepEvery(a linearAxis, ts []float64, step float64, every int) []float64 {
+	if every <= 1 {
+		return ts
+	}
+	d := a.Domain()
+	thin := stepTicks(d[0], d[1], step, every)
+	zero := ts[0] <= 0 && ts[len(ts)-1] >= 0 // 0·step is one of ts
+	if len(thin) == (len(ts)-1)/every+1 || zero && len(thin) >= 2 {
+		return thin
+	}
+	low := make([]float64, 0, len(ts)/every+1)
+	for i := 0; i < len(ts); i += every {
+		low = append(low, ts[i])
+	}
+	return low
+}
+
+// xStepped reports whether the x ticks are an extended linear axis's:
+// the multiples of the step it carries (stepX, see layoutAll) inside its
+// domain, which xStepTicks thins by width in place of thin.
+func (p *plan) xStepped() bool {
+	if p.xk != xLinear || !(p.stepX > 0) {
+		return false
+	}
+	d := p.xLin.Domain()
+	return stepTicks(d[0], d[1], p.stepX, 1) != nil
+}
+
+// xStepTicks thins all, an extended linear x axis's ticks (every multiple
+// of its step inside its domain), by linearTicks's rule, room being the
+// widest of their labels (formatted by format, as all are drawn) plus the
+// gap thin keeps between x labels, so that two neighbors centered on
+// their ticks never come closer than that gap. An edge label anchored at
+// its outer end instead (see anchorTicks) reaches up to half its width
+// further in, so when thin would still drop any of the labels drawn, room
+// grows by half the widest label, which clears them whenever more than
+// two are drawn (only the first and the last can be anchored). Two may
+// still crowd: at most m − 1, every k-th multiple leaves two, which are
+// drawn (thin would keep one), so layout does not thin these labels
+// again. When the labels drawn still overlap (two, an anchored edge
+// label being the usual cause), the ticks are instead the rule's choice
+// (stepEvery) for the smallest every from 1 to m − 1 whose labels clear
+// each other by the gap, or failing that the one whose labels leave the
+// most space between them (the smaller every on a tie), if that space
+// is 0 or more; when every choice overlaps, the two are drawn as they
+// are, never one alone. The plot's width is the current pass's (see
+// layout), so the labels are thinned for the plot they are drawn in.
+func (p *plan) xStepTicks(all []float64, format func(float64) string) []float64 {
+	f := p.fTick
+	gap := math.Max(minLabelGap, f)
+	var widest float64
+	for _, t := range all {
+		widest = math.Max(widest, textwidth.Width(format(t), f))
+	}
+	// space is the least distance between neighboring labels of ticks,
+	// anchored as they are drawn (+Inf for fewer than two).
+	space := func(ticks []float64) float64 {
+		labels := make([]tickLabel, len(ticks))
+		for i, t := range ticks {
+			s := format(t)
+			labels[i] = tickLabel{v: p.xLin.Map(t), text: s, w: textwidth.Width(s, f), anchor: "middle"}
+		}
+		p.anchorTicks(labels)
+		least := math.Inf(1)
+		for i := 1; i < len(labels); i++ {
+			_, end := labels[i-1].extent()
+			start, _ := labels[i].extent()
+			least = math.Min(least, start-end)
+		}
+		return least
+	}
+	first := thinEvery(p.xLin, all, widest+gap)
+	ticks := stepEvery(p.xLin, all, p.stepX, first)
+	if space(ticks) >= gap {
+		return ticks
+	}
+	ticks = linearTicks(p.xLin, p.x.count, p.stepX, 1.5*widest+gap)
+	if space(ticks) >= 0 {
+		return ticks
+	}
+	best, most := ticks, math.Inf(-1)
+	for every := 1; every < len(all); every++ {
+		ts := stepEvery(p.xLin, all, p.stepX, every)
+		s := space(ts)
+		if s >= gap {
+			return ts
+		}
+		if s >= 0 && s > most {
+			best, most = ts, s
+		}
+	}
+	return best
+}
+
+// stepTicks returns the multiples of a tick step inside [lo, hi] in
+// ascending order, computed as scale.Ticks computes them: i·step for a
+// step of 1 or more, and i/k for a step below 1, k being 1/step rounded
+// (a whole number for a tick step: 10, 5, 2, 100, ...), so that decimal
+// ticks stay exact (0.3, not 0.30000000000000004) and each tick of the
+// same step on a narrower domain is the same float64. The index bounds
+// are rounded, then moved inside [lo, hi], as scale.Ticks does. With
+// every > 1 it keeps only the ticks whose index i is a multiple of every
+// (the multiples of every·step, the same float64s), zero among them when
+// it is inside. It returns nil when there is none, or the indices are
+// not finite or too many.
+func stepTicks(lo, hi, step float64, every int) []float64 {
+	if !(step > 0) || math.IsInf(step, 0) || !(lo <= hi) || every < 1 {
+		return nil
+	}
+	var k, i1, i2 float64
+	if step < 1 {
+		k = math.Round(1 / step)
+		i1, i2 = math.Round(lo*k), math.Round(hi*k)
+		if i1/k < lo {
+			i1++
+		}
+		if i2/k > hi {
+			i2--
+		}
+	} else {
+		i1, i2 = math.Round(lo/step), math.Round(hi/step)
+		if i1*step < lo {
+			i1++
+		}
+		if i2*step > hi {
+			i2--
+		}
+	}
+	const maxTicks = 100_000 // as scale.Ticks
+	if !valid(i1) || !valid(i2) || i2 < i1 || i2-i1 > maxTicks {
+		return nil
+	}
+	n := int(i2-i1) + 1
+	ticks := make([]float64, 0, n/every+1)
+	for i := range n {
+		// Never −0: i1 may be (math.Round(−0.3)), but −0 + 0 is +0.
+		v := i1 + float64(i)
+		if math.Mod(v, float64(every)) != 0 {
+			continue
+		}
+		if k > 0 {
+			ticks = append(ticks, v/k)
+		} else {
+			ticks = append(ticks, v*step)
+		}
+	}
+	if len(ticks) == 0 {
+		return nil
+	}
+	return ticks
+}
+
+// bubbleFit returns the automatic linear domain an axis is drawn with so
+// that its bubbles fit, and whether it differs from n, the domain the
+// first layout drew (rounded to whole ticks). plotLen (P) is the plot's
+// length along the axis in that layout, rMax (R) the largest radius, and
+// value a bubble's value on the axis (NaN for none). Each drawn bubble i
+// of radius r_i > 0 at a finite value v_i takes part; with S = n1 − n0:
+//
+//   - when every one fits, v_i − r_i·S/P ≥ n0 and v_i + r_i·S/P ≤ n1, n
+//     is kept;
+//   - otherwise lo = min(n0, min v_i − r_i·S/(P−2R)) and hi = max(n1,
+//     max v_i + r_i·S/(P−2R)), each evaluated left to right in float64
+//     (r_i·S first), and the domain does not cross zero: lo is at least 0
+//     when n0 ≥ 0, hi at most 0 when n1 ≤ 0, so a bubble at a zero edge is
+//     cut by the plot's edge. It is not rounded again.
+//
+// P−2R is at least P/2, since R is at most a quarter of the plot's
+// shorter side. A result with an end that is not valid (NaN, ±Inf or
+// beyond ±1e300) keeps n. The returned domain is
+// never empty, so that [0 0] means none (see yDomain).
+func (p *plan) bubbleFit(n [2]float64, plotLen, rMax float64, value func(s *series, i int) float64) ([2]float64, bool) {
+	n0, n1 := n[0], n[1]
+	S := n1 - n0
+	inner := plotLen - 2*rMax // P−2R
+	if !(S > 0) || math.IsInf(S, 0) || !(inner > 0) {
+		return n, false
+	}
+	lo, hi := n0, n1
+	fits := true
+	for _, s := range p.series {
+		if s.size == nil {
+			continue
+		}
+		for i, r := range s.rad {
+			v := value(s, i)
+			if !(r > 0) || !valid(v) { // NaN r: not drawn
+				continue
+			}
+			if v-r*S/plotLen < n0 || v+r*S/plotLen > n1 {
+				fits = false
+			}
+			lo = math.Min(lo, v-r*S/inner)
+			hi = math.Max(hi, v+r*S/inner)
+		}
+	}
+	if fits {
+		return n, false
+	}
+	if n0 >= 0 {
+		lo = math.Max(lo, 0)
+	}
+	if n1 <= 0 {
+		hi = math.Min(hi, 0)
+	}
+	if !valid(lo) || !valid(hi) || !(lo < hi) {
+		return n, false
+	}
+	return [2]float64{lo, hi}, lo != n0 || hi != n1
+}
+
+// bubbleTimePad pads an automatic time axis for a bubble of radius r px
+// in a plot length px long: the span is a duration, and the pad on each
+// end is span·r/(length−2r) rounded down to the nanosecond, computed
 // exactly (the span may exceed a time.Duration; length−2r is a float64).
 func bubbleTimePad(span xGap, r, length float64) xGap {
 	const prec = 256

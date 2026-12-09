@@ -38,7 +38,7 @@ var scatterPage = Page{
 			},
 			{
 				Title: "Bubbles", Modes: []Mode{Static}, Chart: scatterBubbles,
-				Note: "Size makes the dots bubbles: each one's area is a cluster's node count, on one scale for both series. The automatic domains widen so the largest bubble fits, and the tooltip and the table read the size as its own part.",
+				Note: "Size makes the dots bubbles: each one's area is a cluster's node count, on one scale for both series. The automatic domains keep their round ends while every bubble fits inside them, and otherwise widen just past the bubbles that do not, never across zero. The tooltip and the table read the size as its own part.",
 			},
 			{
 				Title: "Two dot sizes", Modes: []Mode{Static}, Chart: scatterRadius,
@@ -177,9 +177,10 @@ func scatterFit(Frame) *plot.Chart {
 // scatterBubbles sizes the dots (Dot.Size): each bubble's area is a
 // cluster's node count, on the one scale Chart.Bubble sets for every Dot,
 // so the two regions compare. Max is 0, so the largest cluster is drawn
-// at Radius, and the automatic domains widen to fit it. The node counts
-// fall with the index (96, 48, 32, …), so the large bubbles are drawn
-// first and the small ones over them.
+// at Radius; an automatic domain widens past its round ends only where a
+// bubble would not fit inside them. The node counts fall with the index
+// (96, 48, 32, …), so the large bubbles are drawn first and the small
+// ones over them.
 func scatterBubbles(Frame) *plot.Chart {
 	var marks []plot.Mark
 	for _, region := range []string{"eu-west", "us-east"} {

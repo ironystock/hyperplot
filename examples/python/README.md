@@ -102,9 +102,15 @@ attributes, ids and geometry that the extension reads
 lines on a time axis and grouped bars, but `render.py` also draws areas,
 dots, bubbles (dots with a `size`, on the chart's one `Bubble` scale: the
 radius grows with the square root of the size, clamped to a quarter of
-the plot's shorter side, with automatic domains padded so the largest
-fits, and values in parts, `40; Requests 5K`, with a Y and a size column
-in the point table), waterfalls (a running total, its values in parts, with a table column
+the plot's shorter side; an automatic time domain is padded so the
+largest fits, and an automatic linear x or y keeps its round ends when
+every bubble fits inside them and is otherwise extended just enough,
+never across zero and not rounded again, its ticks on the first
+layout's step, thinned to every k-th where they would crowd the plot
+(0 among them where at least two such ticks keep it);
+values in parts,
+`40; Requests 5K`, with a Y and a size column in the point table),
+waterfalls (a running total, its values in parts, with a table column
 per part), box plots (R-7 quartiles and Tukey's fences, as the
 [conformance README](../../spec/conformance/README.md) defines them, side
 by side, with a colgroup of part columns per series), candlesticks (hollow
@@ -180,8 +186,9 @@ python3 -m unittest discover examples/python
   waterfall, box, candle and bubble edge cases, annotations), which also
   pass the checker's universal spec checks. The bubbles' tests cover the
   sqrt scale and the clamp, missing and zero sizes, the padding of
-  automatic linear, time and y domains (and none on categories or given
-  domains), parts in the payload, titles and table, the description, label
+  automatic time domains and the fit of automatic linear x and y ones
+  (kept when the bubbles fit, the jump at the threshold, the zero clamp;
+  none on categories or given domains), parts in the payload, titles and table, the description, label
   offsets, mixed plain dots and the errors. The annotations' tests cover
   `g.hp-annot`'s place, the `-a-` ids (one key set over the key texts,
   without the class), the 1 px minimum, ranges to the domain's end,

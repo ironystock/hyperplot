@@ -33,8 +33,13 @@ linear or band (category) x axis:
   square root of the size, clamped to a quarter of the plot's shorter
   side), their values in parts ("40; Requests 5000") and, in the point
   table, two part columns (Y and the size); a missing or negative size is
-  a point not plotted. Automatic time, linear and y domains are padded so
-  the largest bubble fits (plan); sizes never change the mode;
+  a point not plotted. An automatic time domain is padded so the largest
+  bubble fits; an automatic linear x or y domain keeps its whole steps
+  when every bubble fits inside them, and is otherwise extended just
+  enough, never across zero and not rounded again, its ticks on the
+  first layout's step, thinned where they would crowd (bubble_fit,
+  thin_steps, plan);
+  sizes never change the mode;
 - annotations (RuleX, SpanX, SpanY, as Go's) are not series: they are
   drawn in g.hp-annot under the marks, with ids {chart}-a-{annKey} (spec
   §4.1), their labels in g.hp-labels, and x-anchored (hp-xa) so a sliding
@@ -103,6 +108,7 @@ labels.
 from __future__ import annotations
 
 import bisect
+import copy
 import math
 import re
 import sys
@@ -376,6 +382,34 @@ def steps(lo: float, hi: float, step: float) -> list[float]:
     return [n * step for n in range(math.ceil(lo / step - 1e-9), math.floor(hi / step + 1e-9) + 1)]
 
 
+TICK_GAP_Y = 12  # an extended y's ticks: at least the tick font size apart (as Go)
+TICK_GAP_X = 12  # an extended x's labels: at least the tick font size apart (as Go's x labels)
+
+
+def thin_steps(lo: float, hi: float, step: float, length: float, room: float) -> list[float]:
+    """steps on an axis length px long whose bubbles extended it to [lo,
+    hi], keeping the first layout's step, thinned when neighbouring
+    multiples would sit less than room px apart (a wider domain fits up
+    to about twice as many into the same plot), as Go thins an extended
+    y: with m multiples, k is the smallest whole number that puts every
+    k-th one room px apart or more, but at most m − 1, and the ticks are
+    the multiples of k·step (every k-th in the phase of zero's index) when
+    they are as many as every k-th from the lowest, ⌈m/k⌉, or when zero is
+    one of the m multiples and they are at least two (so zero stays one);
+    otherwise every k-th multiple from the lowest. The ticks kept are
+    steps' own floats."""
+    ns = range(math.ceil(lo / step - 1e-9), math.floor(hi / step + 1e-9) + 1)
+    k = 1
+    if len(ns) > 2:
+        gap = length * step / (hi - lo)
+        while k * gap < room and k < len(ns) - 1:
+            k += 1
+    kept = [n for n in ns if n % k == 0]
+    if len(kept) < (len(ns) - 1) // k + 1 and not (0 in ns and len(kept) >= 2):
+        kept = list(ns[::k])
+    return [n * step for n in kept]
+
+
 def finite(v) -> Optional[float]:
     """v as a float, or None when it cannot be drawn: missing, not a number,
     not finite (an int too large for a float, 10**400, included) or beyond
@@ -504,12 +538,13 @@ class x_linear:
     counts ticks its own way, so at some widths its domain differs.)
     data-hp-x writes the
     domain exactly and every point is drawn through it, so a key mapped
-    through data-hp-x lands on its point (§4.2)."""
+    through data-hp-x lands on its point (§4.2). held() keeps a bound
+    automatic axis's step, and its domain or the one the bubbles extend
+    it to, for good (bubble_fit)."""
     kind = 'linear'
     room = 24
 
-    def __init__(self, domain: tuple[float, float], fixed: bool = True, pad: float = 0.0,
-                 fit: tuple[float, float] = (0.0, 0.0)):
+    def __init__(self, domain: tuple[float, float], fixed: bool = True, pad: float = 0.0):
         d0, d1 = finite(domain[0]), finite(domain[1])
         if d0 is None or d1 is None:
             raise ValueError(f'x domain {domain!r}: both ends must be finite numbers')
@@ -518,11 +553,22 @@ class x_linear:
             d0, d1 = d0 - pad0, d1 + pad0
         if not d0 < d1:
             raise ValueError('x domain: x0 must be below x1')
-        if not fixed and (by := bubble_pad(d1 - d0, *fit)):  # bubbles, before the widening to whole steps
-            g0, g1 = finite(d0 - by), finite(d1 + by)
-            if g0 is not None and g1 is not None:
-                d0, d1 = g0, g1
-        self.domain, self.fixed, self.pad = (d0, d1), fixed, pad
+        self.domain, self.fixed, self.pad, self.frozen, self.extended = (d0, d1), fixed, pad, False, False
+
+    def held(self, domain: Optional[tuple[float, float]] = None) -> 'x_linear':
+        """A copy of this bound axis that keeps its tick step, and its
+        domain or, when given, domain (the one bubble_fit extended it to,
+        which holds the bound domain): binding it again sets only the
+        edges, so the second layout cannot round it differently or choose
+        another step when it moves the plot. On an extended domain the
+        ticks are then the multiples of the first layout's step inside it,
+        every first-layout tick among them, thinned when their labels
+        would sit closer than TICK_GAP_X (ticks)."""
+        x = copy.copy(self)
+        x.fixed = x.frozen = True
+        if domain is not None:
+            x.domain, x.extended = domain, True
+        return x
 
     @staticmethod
     def valid(v) -> bool:
@@ -534,8 +580,10 @@ class x_linear:
         candle's pad (candle_pad) then moves each end out only where the
         whole steps do not already reach pad past the extent, as in Go:
         rounding the padded extent instead would often add a whole step
-        on each side."""
+        on each side. A held axis (held) only takes the edges."""
         self.left, self.right = left, right
+        if self.frozen:
+            return
         d0, d1 = self.domain
         self.step = nice(d1 - d0, max(2, math.floor((right - left) / 70)))
         if not self.fixed:
@@ -565,9 +613,17 @@ class x_linear:
         return f'linear {number(self.domain[0])} {number(self.domain[1])}'
 
     def ticks(self) -> list[tuple[float, str]]:
-        """Ticks on the 1-2-5 step chosen in bind."""
+        """Ticks on the 1-2-5 step chosen in bind. On a domain the bubbles
+        extended (held), whose labels can sit closer, they are thinned
+        (thin_steps) so that every label, at 7 px a character as the y
+        margin estimates it, clears the next by TICK_GAP_X, with room for
+        the widest."""
         d0, d1 = self.domain
-        return [(self.px(v), number(clean(v))) for v in steps(d0, d1, self.step)]
+        vs = steps(d0, d1, self.step)
+        if self.extended:
+            room = max((len(number(clean(v))) for v in vs), default=0) * 7 + TICK_GAP_X
+            vs = thin_steps(d0, d1, self.step, self.right - self.left, room)
+        return [(self.px(v), number(clean(v))) for v in vs]
 
     def describe(self) -> str:
         d0, d1 = self.domain
@@ -696,9 +752,10 @@ def x_mapper(c: Chart, marks: list[Mark], annots: Sequence[tuple[int, object]] =
     add no category. They never set the kind: as in Go, a chart whose data
     marks have no x values draws no x annotations (annot_list) and accepts
     any kind for them, even with an x_domain. fit, a bubble radius and
-    the plot's width in px, pads an automatic time or linear domain so a
-    bubble that large fits (bubble_pad), on a time axis by a duration
-    rounded down to the microsecond (bubble_time_pad)."""
+    the plot's width in px, pads an automatic time domain so a bubble
+    that large fits, by a duration rounded down to the microsecond
+    (bubble_time_pad); an automatic linear domain is fitted to the
+    bubbles in plan instead (bubble_fit)."""
     kind = data_x_kind(marks)
     for i, a in annots:
         if (k := _x_kind(i, a, _annot_xs(a))) is not None and kind is not None and k != kind:
@@ -732,7 +789,7 @@ def x_mapper(c: Chart, marks: list[Mark], annots: Sequence[tuple[int, object]] =
         if d is not None:
             return X_MAPPERS['linear'](d)
         v = [f for m in marks for x in m.xs if (f := finite(x)) is not None] + extra
-        return X_MAPPERS['linear']((min(v), max(v)), fixed=False, pad=candle_pad(marks, kind), fit=fit) if v else None
+        return X_MAPPERS['linear']((min(v), max(v)), fixed=False, pad=candle_pad(marks, kind)) if v else None
     return None
 
 
@@ -1092,18 +1149,20 @@ def candle_edges(s: Series) -> None:
 
 class y_linear:
     """A linear y axis: the given domain exactly, or the data's extent
-    widened to nice ticks, with zero included when asked. fit, a bubble
-    radius and the plot's height in px, pads the extent before the
-    widening so a bubble that large fits (bubble_pad). A given domain is
-    never padded."""
+    widened to nice ticks, with zero included when asked. An automatic
+    domain the bubbles extend (bubble_fit) comes back as a given one, so
+    it is not rounded again, with the first layout's step (step), so its
+    ticks are the multiples of that step inside it, every first-layout
+    tick among them, thinned (thin_steps) when they would sit closer than
+    TICK_GAP_Y on a plot length px high."""
 
     def __init__(self, fixed: Optional[tuple[float, float]], values: list[float], zero: bool,
-                 fit: tuple[float, float] = (0.0, 0.0)):
+                 step: Optional[float] = None, length: float = 0.0):
         if fixed:
             y0, y1 = fixed
             if not (y0 < y1 and finite(y0) is not None and finite(y1) is not None and math.isfinite(y1 - y0)):
                 raise ValueError(f'y domain {fixed!r}: y0 must be below y1, both finite')
-            step = nice(y1 - y0, 4)
+            step = step or nice(y1 - y0, 4)
         else:
             lo, hi = (min(values), max(values)) if values else (0.0, 1.0)
             if zero:
@@ -1111,16 +1170,12 @@ class y_linear:
             if lo == hi:  # widened by 1, or by a tenth when 1 is lost to rounding (1e300)
                 pad = 1.0 if lo - 1 != lo else abs(lo) * 0.1
                 lo, hi = (lo - pad, hi + pad) if lo else (0.0, 1.0)
-            if by := bubble_pad(hi - lo, *fit):
-                g0, g1 = lo - by, hi + by
-                if math.isfinite(g1 - g0):
-                    lo, hi = g0, g1
             step = nice(hi - lo, 4)
             y0, y1 = math.floor(lo / step) * step, math.ceil(hi / step) * step
             if not (y0 < y1 and math.isfinite(y0) and math.isfinite(y1)):
                 y0, y1, step = lo, hi, hi - lo  # float precision ran out: the extent itself
-        self.y0, self.y1 = y0, y1
-        self.ticks = steps(y0, y1, step)
+        self.y0, self.y1, self.step = y0, y1, step
+        self.ticks = thin_steps(y0, y1, step, length, TICK_GAP_Y) if fixed and length > 0 else steps(y0, y1, step)
         self.labels = [number(round(v, 9)) for v in self.ticks]
 
     def bind(self, top: float, bottom: float) -> None:
@@ -1311,22 +1366,48 @@ def bubble_radius(c: Chart, mx: float, size: float) -> float:
     return (c.bubble.radius or BUBBLE_RADIUS) * math.sqrt(size / mx) if mx > 0 else 0.0
 
 
-def bubble_pad(span: float, r: float, length: float) -> float:
-    """How far each end of an automatic domain of width span moves out, in
-    data units, so a bubble of radius r px fits a plot length px long:
-    span·r / (length − 2r), evaluated left to right as in Go; 0 when r is
-    0 or the result is not a finite positive number. The clamp keeps r at
-    most a quarter of the plot's shorter side, so length − 2r >= length / 2."""
-    if not r > 0:
-        return 0.0
-    by = span * r / (length - 2 * r)
-    return by if math.isfinite(by) and by > 0 else 0.0
+def bubble_fit(n0: float, n1: float, length: float,
+               bubbles: Sequence[tuple[float, float]]) -> Optional[tuple[float, float]]:
+    """The domain an automatic linear axis takes so its bubbles fit, or
+    None to keep [n0, n1], the domain the first layout drew (after the
+    zero rules, the one-point widening and the rounding to whole steps).
+    length is that layout's plot length in px along the axis, and bubbles
+    holds each drawn bubble's (value on the axis, radius in px), every
+    radius above 0.
+
+    With S = n1 − n0, the domain is kept when every bubble fits it:
+    v − r·S/length >= n0 and v + r·S/length <= n1. Otherwise, with R the
+    largest radius, it becomes [min(n0, v − r·S/(length − 2R)), max(n1,
+    v + r·S/(length − 2R))] over the bubbles, each evaluated left to right
+    (r·S first) as in Go and Node; it never crosses zero (n0 >= 0 keeps
+    the low end at or above 0, n1 <= 0 the high end at or below 0, and a
+    bubble at that edge is cut), and it is not rounded again: its ticks
+    stay on the first layout's step (plan). The clamp keeps R at most a
+    quarter of the plot's shorter side, so length − 2R >= length / 2.
+    None too when the result is not an increasing domain of valid values
+    (finite, within ±MAX_VALUE), or is [n0, n1] itself."""
+    if not bubbles:
+        return None
+    s = n1 - n0
+    if all(v - r * s / length >= n0 and v + r * s / length <= n1 for v, r in bubbles):
+        return None
+    big = max(r for _, r in bubbles)
+    lo = min(n0, min(v - r * s / (length - 2 * big) for v, r in bubbles))
+    hi = max(n1, max(v + r * s / (length - 2 * big) for v, r in bubbles))
+    if n0 >= 0:
+        lo = max(lo, 0.0)
+    if n1 <= 0:
+        hi = min(hi, 0.0)
+    if not (finite(lo) is not None and finite(hi) is not None and lo < hi and math.isfinite(hi - lo)):
+        return None
+    return None if (lo, hi) == (n0, n1) else (lo, hi)
 
 
 def bubble_time_pad(span: timedelta, r: float, length: float) -> timedelta:
-    """bubble_pad on a time axis: span·r / (length − 2r) of a duration,
-    computed exactly and rounded down to the microsecond (Go: to the
-    nanosecond)."""
+    """How far each end of an automatic time domain of duration span moves
+    out so a bubble of radius r px fits a plot length px long: span·r /
+    (length − 2r), computed exactly and rounded down to the microsecond
+    (Go: to the nanosecond)."""
     den = length - 2 * r
     if not (r > 0 and den > 0 and math.isfinite(den)):
         return timedelta(0)
@@ -1433,22 +1514,47 @@ def plan(c: Chart) -> Plan:
     y = Y_MAPPERS['linear'](c.y_domain, values, zero=zero)
     L, T, R, B = _layout(c, x, y, len(series))
 
-    # Bubbles: lay out once with the unpadded automatic domains, take the
-    # largest radius R0 against that plot (clamped), pad each automatic time
-    # or linear x domain and the automatic y domain by span·R0 / (length −
-    # 2·R0) at each end, then widen as usual and lay out again. No further
-    # pass: the final radii use the final plot, so a bubble may sit a pixel
-    # off the edge, which the clip's 6 px pad covers. A band x and a given
-    # domain are never padded (the clip cuts).
+    # Bubbles: lay out once without them and take each drawn bubble's
+    # radius against that plot (clamped), R0 the largest. An automatic time
+    # x is padded by span·R0 / (length − 2·R0) at each end; an automatic
+    # linear x (as that layout rounds it) and an automatic y are kept when
+    # every bubble fits inside them and otherwise extended, never across
+    # zero (bubble_fit). An extended domain is then used as a given one,
+    # not rounded again, but keeps the first layout's tick step: its ticks
+    # are the multiples of that step inside it, every first-layout tick
+    # among them (a new step for the wider span could leave no multiple
+    # inside a short plot's domain), thinned to every k-th when they would
+    # crowd the plot (thin_steps). A linear x, kept or extended, is held
+    # (x_linear.held) at its step and domain, so the second layout's width
+    # cannot round it differently or choose another step. When an axis
+    # moved, lay out again; no further pass: the final radii use the final
+    # plot, so a bubble may sit a pixel or two off the edge, which the
+    # clip's 6 px pad covers. A band x and a given domain are never changed
+    # (the clip cuts).
     mx = bubble_max(c, series)
-    sizes = [pt.size for s in series if s.sized for pt in s.plotted()]
-    r0 = max((min(bubble_radius(c, mx, sz), min(R - L, B - T) / 4) for sz in sizes), default=0.0)
-    if r0 > 0:
-        if x is not None and x.kind != 'band' and c.x_domain is None:
-            x = x_mapper(c, marks, xannots, fit=(r0, R - L))
-        if c.y_domain is None:
-            y = Y_MAPPERS['linear'](None, values, zero=zero, fit=(r0, B - T))
-        L, T, R, B = _layout(c, x, y, len(series))
+    most = min(R - L, B - T) / 4
+    drawn = [(pt, r) for s in series if s.sized for pt in s.plotted()
+             if (r := min(bubble_radius(c, mx, pt.size), most)) > 0]
+    if drawn:
+        moved = False
+        if x is not None and x.kind == 'time' and c.x_domain is None:
+            x = x_mapper(c, marks, xannots, fit=(max(r for _, r in drawn), R - L))
+            moved = True
+        elif x is not None and x.kind == 'linear' and c.x_domain is None:
+            first = copy.copy(x)
+            first.bind(L, R)
+            fit = bubble_fit(*first.domain, R - L, [(finite(pt.x), r) for pt, r in drawn])
+            x = first.held(fit)
+            moved = fit is not None
+        if c.y_domain is None and (fit := bubble_fit(y.y0, y.y1, B - T, [(pt.v, r) for pt, r in drawn])):
+            # The ticks are thinned on this layout's B − T, before the
+            # second one, whose left margin they set; it is the final
+            # plot's height too, as _layout's T and B depend only on the
+            # height and the number of series, never on x or y.
+            y = Y_MAPPERS['linear'](fit, values, zero=zero, step=y.step, length=B - T)
+            moved = True
+        if moved:
+            L, T, R, B = _layout(c, x, y, len(series))
     most = min(R - L, B - T) / 4
     for s in series:
         for pt in s.plotted() if s.sized else ():

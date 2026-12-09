@@ -410,8 +410,9 @@ func scatterLabels() *plot.Chart {
 // bubbles sizes each point (Dot.Size). A bubble's area, not its radius,
 // grows with its size, on one scale for every Dot (Chart.Bubble), so the
 // two tiers compare. With no Max, the largest bubble is drawn at Radius
-// (20 px), and the automatic domains widen to fit it. Large bubbles come
-// first in each series, so small ones are drawn over them.
+// (20 px); an automatic domain widens past its round ends only where a
+// bubble would not fit inside them. Large bubbles come first in each
+// series, so small ones are drawn over them.
 func bubbles() *plot.Chart {
 	return &plot.Chart{
 		ID:     "bubbles",

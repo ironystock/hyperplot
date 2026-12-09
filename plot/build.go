@@ -77,14 +77,18 @@ type plan struct {
 	// Bubbles (see bubble.go): sized is whether any Dot has Size, bubR
 	// the radius of a bubble of size bubMax (the scale's largest size; 0
 	// when every size is 0), sizeLabel and sizeUnit the size's part label
-	// and its unit as appended to each size. padY, padX and padT widen
-	// each end of an automatic y, linear x or time x domain so that the
-	// largest bubble fits (layoutAll); zero for none.
+	// and its unit as appended to each size. fitY and fitX are the
+	// automatic y and linear x domains the bubbles fit in, drawn as they
+	// are ([0 0] for none), stepY and stepX the tick steps of those the
+	// bubbles extended, the first layout's (0 for none; see stepTicks), and
+	// padT widens each end of an automatic time x domain so that the
+	// largest bubble fits (zero for none); see layoutAll.
 	sized        bool
 	bubR, bubMax float64
 	sizeLabel    string
 	sizeUnit     string
-	padY, padX   float64
+	fitY, fitX   [2]float64
+	stepY, stepX float64
 	padT         xGap
 	// dotMax is the largest radius of a plain Dot's dots, at least
 	// dotRadius, and clip the overhang of the plot's clip rect (see
@@ -100,6 +104,7 @@ type plan struct {
 	// Scales and ticks.
 	x      xScale
 	y      axisScale
+	yCount int // the y axis's tick count (x's is x.count)
 	yTicks []tickLabel
 	xTicks []tickLabel
 
@@ -1056,10 +1061,15 @@ func (p *plan) extents() {
 	p.xPad, p.tPad = p.candlePad()
 }
 
-// yDomain returns the Y domain before Nice, and whether it is fixed.
+// yDomain returns the Y domain before Nice, and whether it is drawn as
+// it is: a fixed Domain, or the domain the bubbles fit in (fitY, see
+// layoutAll).
 func (p *plan) yDomain() (lo, hi float64, fixed bool) {
 	if d := p.c.Y.Domain; d[0] != d[1] {
 		return math.Min(d[0], d[1]), math.Max(d[0], d[1]), true
+	}
+	if d := p.fitY; d[0] != d[1] {
+		return d[0], d[1], true
 	}
 	lo, hi = p.yLo, p.yHi
 	if lo > hi { // no data
@@ -1068,18 +1078,23 @@ func (p *plan) yDomain() (lo, hi float64, fixed bool) {
 	if p.has(kindBar, kindArea, kindWaterfall) || p.c.Y.Zero {
 		lo, hi = math.Min(lo, 0), math.Max(hi, 0)
 		if lo == 0 && hi == 0 {
-			// All zeros: keep the baseline at the bottom (bubbles pad it).
-			return 0 - p.padY, 1 + p.padY, false // 0 - 0 is +0, not -0
+			// All zeros: keep the baseline at the bottom.
+			return 0, 1, false
 		}
 	}
 	lo, hi = padDegenerate(lo, hi)
-	return lo - p.padY, hi + p.padY, false // padY: see layoutAll
+	return lo, hi, false
 }
 
-// xDomain returns the linear X domain before Nice, and whether it is fixed.
+// xDomain returns the linear X domain before Nice, and whether it is
+// drawn as it is: a fixed Domain, or the domain the bubbles fit in
+// (fitX, see layoutAll).
 func (p *plan) xDomain() (lo, hi float64, fixed bool) {
 	if d := p.c.X.Domain; d[0] != d[1] {
 		return math.Min(d[0], d[1]), math.Max(d[0], d[1]), true
+	}
+	if d := p.fitX; d[0] != d[1] {
+		return d[0], d[1], true
 	}
 	lo, hi = p.xMin, p.xMax
 	if lo > hi {
@@ -1089,7 +1104,7 @@ func (p *plan) xDomain() (lo, hi float64, fixed bool) {
 		lo, hi = math.Min(lo, 0), math.Max(hi, 0)
 	}
 	lo, hi = padDegenerate(lo, hi)
-	return lo - p.padX, hi + p.padX, false // padX: see layoutAll
+	return lo, hi, false
 }
 
 // padDegenerate widens an empty interval around its single value, so

@@ -317,14 +317,12 @@ func scatterChart() *plot.Chart {
 // bubbleChart is services by CPU and p95 latency, each bubble's area its
 // requests per minute. Bubble.Max is fixed, so the largest service is
 // drawn just under Radius; the large bubbles come first in each series,
-// so the small ones are drawn over them. The y domain is fixed, as in
-// boxChart: in a plot this short, the automatic domain's bubble padding
-// would squeeze the bubbles into a band. Every bubble is placed to fit
-// inside it whole.
+// so the small ones are drawn over them. Every bubble fits inside the
+// automatic domains' round ends, so they are kept.
 func bubbleChart() *plot.Chart {
 	return &plot.Chart{
 		X:      plot.Axis{Ticks: 4, Unit: "%"},
-		Y:      plot.Axis{Ticks: 2, Unit: " ms", Domain: [2]float64{0, 400}},
+		Y:      plot.Axis{Ticks: 2, Unit: " ms"},
 		Bubble: plot.BubbleScale{Label: "Requests", Unit: "/min", Max: 50000, Radius: 14},
 		Marks: []plot.Mark{
 			plot.Dot{

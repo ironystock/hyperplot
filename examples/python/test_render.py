@@ -26,8 +26,9 @@ from typing import Optional
 
 from hp_wire import parse_time_value
 from hp_wire import epoch_ms, number, time_value
-from render import (MINUS, Bubble, Chart, Mark, Rule, RuleX, SpanX, SpanY, candle_prices, choose_mode, compact, fnv1a, keys,
-                    mark_list, quantile7, render, stack, stats_summary, summarize, x_band, x_linear, x_time, y_linear)
+from render import (MINUS, TICK_GAP_X, TICK_GAP_Y, Bubble, Chart, Mark, Rule, RuleX, SpanX, SpanY, bubble_fit, candle_prices,
+                    choose_mode, compact, fnv1a, keys, mark_list, quantile7, render, stack, stats_summary, summarize,
+                    thin_steps, x_band, x_linear, x_time)
 from render_fixtures import FIXTURES, HERE, chart_from_input
 
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'spec', 'hpcheck'))
@@ -1992,7 +1993,8 @@ def plot_box(root: ET.Element) -> tuple[float, float, float, float]:
 
 class Bubbles(unittest.TestCase):
     """Dots with sizes: the sqrt scale and its clamp, missing sizes, the
-    padding of automatic domains (two layouts, as the brief pins it), parts
+    padding of an automatic time domain and the fit of automatic linear
+    ones (two layouts, as the brief pins them), parts
     in the payload, titles and tables, the description, labels and the
     errors. The bubbles-* charts of the corpus also pass the checker's spec
     checks (test_spec_checks), the part-column join rule among them."""
@@ -2085,28 +2087,337 @@ class Bubbles(unittest.TestCase):
         return ET.fromstring(render(Chart(c.id, c.title, marks, width=c.width, height=c.height,
                                           x_domain=c.x_domain, y_domain=c.y_domain))[0])
 
+    @staticmethod
+    def tick_labels(root: ET.Element, axis: str) -> list[str]:
+        """The tick labels of the x or y axis, in order."""
+        g = next(g for g in root.iter(SVG + 'g') if g.get('class') == f'hp-axis hp-axis-{axis}')
+        return [t.text for t in g.iter(SVG + 'text') if t.get('class') == 'hp-tick']
+
+    def same_layout(self, a: ET.Element, b: ET.Element) -> None:
+        """a and b have the same domains and plot rectangle."""
+        for attr in ('data-hp-x', 'data-hp-y', 'data-hp-plot'):
+            self.assertEqual(a.get(attr), b.get(attr), attr)
+
+    def test_fit(self):
+        """bubble_fit on literal numbers: the rounded domain is kept when
+        every bubble fits it at r·S/P (an exact fit and a large bubble mid
+        range included), and otherwise extended to v ± r·S/(P − 2R) past
+        every bubble, R the largest radius; never across zero, evaluated
+        left to right, and kept when nothing is drawn or the result is not
+        finite."""
+        self.assertIsNone(bubble_fit(0, 100, 200, []))
+        self.assertIsNone(bubble_fit(0, 100, 200, [(50, 40)]))  # 50 ± 40·100/200: 30 to 70
+        self.assertIsNone(bubble_fit(-100, 100, 200, [(-80, 20)]))  # -80 − 20·200/200 = -100 exactly
+        # Just past it the domain jumps: -80.5 − 20·200/160 = -105.5, and the
+        # other end is extended only where its own bubble needs it.
+        self.assertEqual(bubble_fit(-100, 100, 200, [(-80.5, 20)]), (-105.5, 100))
+        self.assertEqual(bubble_fit(-100, 100, 200, [(-80.5, 20), (90, 10)]), (-105.5, 102.5))  # 90 + 10·200/160
+        # Never across zero: a low end at 0 or above stays there, a high end
+        # at 0 or below too (the bubble at that edge is cut).
+        self.assertEqual(bubble_fit(0, 10, 100, [(1, 20), (9, 20)]), (0, 9 + 20 * 10 / 60))
+        self.assertEqual(bubble_fit(-10, 0, 100, [(-1, 20), (-9, 20)]), (-9 - 20 * 10 / 60, 0))
+        self.assertEqual(bubble_fit(2, 10, 100, [(3, 20), (9, 20)]), (3 - 20 * 8 / 60, 9 + 20 * 8 / 60))
+        self.assertEqual(bubble_fit(2, 10, 100, [(2.5, 20), (9, 5)]), (0, 10))  # 2.5 − 20·8/60 < 0: held at 0
+        self.assertIsNone(bubble_fit(0, 10, 100, [(1, 20)]))  # clamped back to 0..10: kept
+        # Left to right: (10·0.7)/150, which differs from 10·(0.7/150) here.
+        self.assertEqual(bubble_fit(-0.35, 0.35, 170, [(0.35, 10)]), (-0.35, 0.39666666666666667))
+        self.assertIsNone(bubble_fit(-1.7e308, 1.7e308, 200, [(1.7e308, 20)]))  # S overflows
+        self.assertIsNone(bubble_fit(0, 1e300, 200, [(9e299, 20)]))  # 1.025e300 is past MAX_VALUE: not a valid value
+
     def test_padding_linear(self):
-        """Automatic linear x and y domains: each end padded by
-        span·R / (P − 2R), R the largest radius against the unpadded plot,
-        then widened to whole steps as usual, and the plot laid out again."""
-        c = Chart('pl', 'Pad', [Mark('dot', 'a', [0, 3, 10], [0, 37, 100], size=[4, 1, 0])], width=400, height=200)
-        l1, t1, r1, b1 = plot_box(self.unpadded(c))
-        rmax = min(20, min(r1 - l1, b1 - t1) / 4)
-        y = y_linear(None, [0, 37, 100], False, fit=(rmax, b1 - t1))
+        """Automatic linear x and y: the first layout rounds them to 0..10
+        (steps of 5, 343 px) and 0..100 (steps of 50, 170 px); the r-20
+        bubble at (9.5, 98) does not fit either, so each high end goes to
+        v + r·S/(P − 2R), the low ends stay at 0, nothing is rounded
+        again (the ticks stay on the first layout's steps, 5 and 50), and
+        the plot is laid out again (here in the same rectangle)."""
+        c = Chart('pl', 'Pad', [Mark('dot', 'a', [1, 4, 9.5], [12, 40, 98], size=[1, 1, 4])], width=400, height=200)
+        first = self.unpadded(c)
+        self.assertEqual((first.get('data-hp-x'), first.get('data-hp-y')), ('linear 0 10', 'linear 0 100'))
+        self.assertEqual(plot_box(first), (33, 8, 376, 178))
         root = ET.fromstring(render(c)[0])
-        self.assertEqual(root.get('data-hp-y'), y.attr())
-        l2, _, r2, _ = plot_box(root)
-        x = x_linear((0, 10), fixed=False, fit=(rmax, r1 - l1))
-        x.bind(l2, r2)
-        self.assertEqual(root.get('data-hp-x'), x.attr())
-        self.assertLess(x.domain[0], 0)
-        self.assertLess(y.y0, 0)
-        # x: 10·20/(343 − 40) = 0.66 at each end, then whole steps of 5;
-        # y: 100·20/(170 − 40) = 15.38 at each end, then steps of 50.
-        self.assertEqual(x.domain, (-5, 15))
-        self.assertEqual((y.y0, y.y1), (-50, 150))
-        big = circles(root)[0]  # size 4 at (0, 0): the largest, in the corner
-        self.assertGreaterEqual(float(big.get('cx')) - float(big.get('r')), l2 - 6)
+        self.assertEqual(root.get('data-hp-x'), f'linear 0 {number(9.5 + 20 * 10 / 303)}')
+        self.assertEqual(root.get('data-hp-y'), f'linear 0 {number(98 + 20 * 100 / 130)}')
+        self.assertEqual(plot_box(root), (33, 8, 376, 178))
+        self.assertEqual(self.tick_labels(root, 'x'), ['0', '5', '10'])
+        self.assertEqual(self.tick_labels(root, 'y'), ['0', '50', '100'])
+        l, t, r, b = plot_box(root)
+        big = circles(root)[2]
+        self.assertLessEqual(float(big.get('cx')) + float(big.get('r')), r)
+        self.assertGreaterEqual(float(big.get('cy')) - float(big.get('r')), t)
+
+    def test_fit_keeps(self):
+        """Bubbles inside the rounded domains change nothing: a large one
+        mid range, and one at a zero edge, which the zero clamp keeps at
+        0..10 and 0..100 (it is cut); the chart is laid out as with plain
+        dots."""
+        for c in (Chart('fk', 'Mid', [Mark('dot', 'a', [1, 5, 9], [10, 50, 90], size=[1, 9, 1])], width=400, height=200),
+                  Chart('fz', 'Edge', [Mark('dot', 'a', [0, 3, 10], [0, 37, 100], size=[4, 1, 0])], width=400, height=200)):
+            with self.subTest(chart=c.id):
+                root = ET.fromstring(render(c)[0])
+                self.same_layout(root, self.unpadded(c))
+                self.assertEqual((root.get('data-hp-x'), root.get('data-hp-y')), ('linear 0 10', 'linear 0 100'))
+
+    @staticmethod
+    def services(width: float, height: float) -> Chart:
+        """The charttypes bubble tile's data: y 130..330, x 24..72, sizes
+        to 46,000 on a fixed max of 50,000 at radius 14."""
+        return Chart('sv', 'Services', [
+            Mark('dot', 'web', [58, 34, 46, 24], [180, 130, 270, 220], size=[46000, 21000, 9000, 3500]),
+            Mark('dot', 'batch', [72, 40, 64], [300, 330, 230], size=[28000, 12000, 5000])],
+            width=width, height=height, unit=' ms', bubble=Bubble(max=50000, radius=14, label='Requests'))
+
+    def test_fit_cases(self):
+        """The design brief's cases. The services tile at 320 x 160 rounds
+        to x 20..80 (263 px) and y 100..350 (112 px), and every bubble
+        fits (the r-9.07 one at y 130 reaches 109.75, the r-6.86 one at
+        330 reaches 345.3): kept, as with plain dots (it was 0..400). In a
+        72 px plot (320 x 120) the one at 130 reaches 98.5, so y is
+        extended past every bubble by r·250/(72 − 2R), R = 14·sqrt(0.92):
+        unround ends from the bubbles at 130 (r 14·sqrt(0.42)) and 330 (r
+        14·sqrt(0.24)), with the first layout's ticks every 50 inside
+        them (a step for the wider span alone would be 100), 12.5 px
+        apart, not under TICK_GAP_Y, so not thinned. Bars 30..50 with bubbles at 320 x 160 round to
+        0..60 (112 px), which every bubble fits (it was -20..80)."""
+        tile = self.services(320, 160)
+        root = ET.fromstring(render(tile)[0])
+        self.same_layout(root, self.unpadded(tile))
+        self.assertEqual((root.get('data-hp-x'), root.get('data-hp-y')), ('linear 20 80', 'linear 100 350'))
+        self.assertEqual(plot_box(root), (33, 26, 296, 138))
+        short = ET.fromstring(render(self.services(320, 120))[0])
+        self.assertEqual(plot_box(short), (33, 26, 296, 98))
+        big = 14 * math.sqrt(46000 / 50000)
+        lo = 130 - 14 * math.sqrt(21000 / 50000) * 250 / (72 - 2 * big)
+        hi = 330 + 14 * math.sqrt(12000 / 50000) * 250 / (72 - 2 * big)
+        self.assertEqual(short.get('data-hp-y'), f'linear {number(lo)} {number(hi)}')
+        self.assertEqual(short.get('data-hp-x'), 'linear 20 80')
+        self.assertEqual(self.tick_labels(short, 'y'), ['100', '150', '200', '250', '300', '350'])
+        self.assertEqual(self.tick_labels(short, 'y'), self.tick_labels(self.unpadded(self.services(320, 120)), 'y'))
+        cats = ['a', 'b', 'c', 'd']
+        bars = Chart('bb', 'Bars', [Mark('bar', 'reqs', cats, [30, 45, 38, 50]),
+                                    Mark('dot', 'lat', cats, [32, 41, 47, 35], size=[10, 40, 20, 30])],
+                     width=320, height=160, bubble=Bubble(radius=18))
+        self.assertEqual(ET.fromstring(render(bars)[0]).get('data-hp-y'), 'linear 0 60')
+
+    def test_fit_holds_x(self):
+        """A kept linear x stays as the first layout drew it when the
+        other axis moves the plot: y 0..80 (step 20, 170 px) is extended
+        for the r-40 bubble at 78 to 78 + 40·80/90, which keeps step 20
+        and adds the tick 100, whose wider label narrows the plot from 280
+        to 273 px; x 0..10 keeps its step of 2 (6 ticks at 280 px) rather
+        than the step of 5 an automatic x would take at 273 px."""
+        c = Chart('hx', 'Held', [Mark('dot', 'a', [1, 5, 8.5], [10, 78, 40], size=[1, 4, 1])], width=330, height=200,
+                  bubble=Bubble(radius=40))
+        first = self.unpadded(c)
+        self.assertEqual(plot_box(first), (26, 8, 306, 178))
+        self.assertEqual(self.tick_labels(first, 'y'), ['0', '20', '40', '60', '80'])
+        root = ET.fromstring(render(c)[0])
+        self.assertEqual(root.get('data-hp-y'), f'linear 0 {number(78 + 40 * 80 / 90)}')
+        self.assertEqual(self.tick_labels(root, 'y'), ['0', '20', '40', '60', '80', '100'])
+        self.assertEqual(plot_box(root), (33, 8, 306, 178))
+        self.assertEqual(root.get('data-hp-x'), 'linear 0 10')
+        self.assertEqual(self.tick_labels(root, 'x'), ['0', '2', '4', '6', '8', '10'])
+        plain = ET.fromstring(render(Chart('hp', 'Plain', [Mark('dot', 'a', [1, 5, 8.5], [10, 78, 40])],
+                                           width=323, height=200))[0])
+        self.assertEqual(plot_box(plain), (26, 8, 299, 178))  # 273 px wide
+        self.assertEqual(self.tick_labels(plain, 'x'), ['0', '5', '10'])
+
+    @staticmethod
+    def first_and_final(c: dict) -> tuple[ET.Element, ET.Element]:
+        """A fixture-style chart's first layout (every size 0, so no
+        bubble is drawn and nothing is fitted) and its final one."""
+        zero = {**c, 'marks': [{**m, 'size': [0] * len(m['size'])} for m in c['marks']]}
+        return (ET.fromstring(render(chart_from_input(zero))[0]), ET.fromstring(render(chart_from_input(c))[0]))
+
+    @staticmethod
+    def tick_places(root: ET.Element, axis: str) -> list[float]:
+        """The positions of the x or y axis's tick labels, in order."""
+        g = next(g for g in root.iter(SVG + 'g') if g.get('class') == f'hp-axis hp-axis-{axis}')
+        return [float(t.get(axis)) for t in g.iter(SVG + 'text') if t.get('class') == 'hp-tick']
+
+    def assert_keeps_ticks(self, first: ET.Element, final: ET.Element, axis: str) -> None:
+        """The axis was extended and keeps the first layout's step: its
+        ticks are every k-th multiple of it inside the domain, k 1 unless
+        they would crowd the plot (thin_steps), so every first-layout tick
+        k steps from them is among them (each one, with k 1). At least two
+        are drawn, and with more than two and k over 1 they are the room
+        apart that k is for (TICK_GAP_Y on y; on x the widest label at 7 px
+        a character and TICK_GAP_X)."""
+        attr = f'data-hp-{axis}'
+        self.assertNotEqual(first.get(attr), final.get(attr), f'{axis} not extended')
+        want, got = self.tick_labels(first, axis), self.tick_labels(final, axis)
+        num = lambda s: float(s.replace(MINUS, '-').replace(',', ''))  # noqa: E731
+        self.assertGreaterEqual(len(want), 2, axis)
+        self.assertGreaterEqual(len(got), 2, axis)
+        self.assertEqual(got, sorted(got, key=num), axis)
+        step = float(f'{num(want[1]) - num(want[0]):.6g}')  # a 1, 2 or 5 step, without the labels' float noise
+        k = round((num(got[1]) - num(got[0])) / step)
+        self.assertGreaterEqual(k, 1, axis)
+
+        def on(s: str) -> bool:  # a whole number of k steps from got[0]
+            q = num(s) / step
+            return abs(q - round(q)) < 1e-3 and (round(q) - round(num(got[0]) / step)) % k == 0
+        self.assertTrue(all(on(g) for g in got), f'{axis}: {got} not on {k}·{step}')
+        self.assertTrue(all(abs(num(b) - num(a) - k * step) < 1e-3 * step for a, b in zip(got, got[1:])), f'{axis}: {got}')
+        self.assertLessEqual({w for w in want if on(w)}, set(got), axis)
+        if k > 1 and len(got) > 2:
+            at = self.tick_places(final, axis)
+            room = TICK_GAP_Y if axis == 'y' else max(len(g) for g in got) * 7 + TICK_GAP_X
+            self.assertGreaterEqual(min(abs(b - a) for a, b in zip(at, at[1:])), room - 0.02, axis)
+
+    def test_fit_ticks_regressions(self):
+        """An extended axis keeps the first layout's tick step (the sweep
+        that found these: a step chosen for the wider span left no
+        multiple of it inside a narrow plot's unround domain, so an axis
+        had 0 or 1 labels). c1856 and c1812: x had no label; m1 and m3:
+        short plots whose y is extended. With the step kept, a wider domain
+        fits more of its multiples into the plot: c2543's y (0.0002 apart
+        in a 70 px plot, 7.95 px) and c2172's x (1,000 apart, -34000 and
+        its neighbours running into each other) are thinned to every other
+        one (thin_steps), as is m1's y."""
+        cases = {
+            'c1856': ({'id': 'c1856', 'title': '', 'width': 200, 'height': 194, 'bubble': {'radius': 60, 'max': 0},
+                       'marks': [{'type': 'dot', 'name': 'a',
+                                  'x': {'floats': [65.517472092, 81.449176828, 69.6906767, 80.474657042, 74.582836601]},
+                                  'y': [43.235, 70.927, 54.328, 14.026, 98.307],
+                                  'size': [100, 100, 66.544, 48.048, 15.257]}]},
+                      'x', ['60', '70', '80', '90']),
+            'c1812': ({'id': 'c1812', 'title': 'Title', 'width': 220, 'height': 177, 'bubble': {'radius': 40, 'max': 0},
+                       'marks': [{'type': 'dot', 'name': 'a', 'x': {'floats': [0.318164526, 0.336834775]},
+                                  'y': [96.258, 92.027], 'size': [100, 100]}]},
+                      'x', ['0.31', '0.32', '0.33', '0.34']),
+            'm1': ({'id': 'm1', 'title': '', 'width': 320, 'height': 104, 'bubble': {'radius': 24, 'max': 0},
+                    'marks': [{'type': 'dot', 'name': 'a', 'x': {'floats': [0, 100]}, 'y': [1469.4, 1484.7],
+                               'size': [1, 1]}]},
+                   'y', ['1460', '1470', '1480', '1490']),
+            'm3': ({'id': 'm3', 'title': '', 'width': 320, 'height': 120, 'bubble': {'radius': 40, 'max': 0},
+                    'marks': [{'type': 'dot', 'name': 'a', 'x': {'floats': [0, 100]}, 'y': [-55.9, 34.2],
+                               'size': [1, 1]}]},
+                   'y', ['-100', '-50', '0', '50', '100']),
+            'c2543': ({'id': 'c2543', 'title': '', 'width': 320, 'height': 100, 'ticks': {'x': 2, 'y': 2},
+                       'bubble': {'radius': 20, 'max': 0},
+                       'marks': [{'type': 'dot', 'name': 'a', 'x': {'floats': [55.330188, -5.927202]},
+                                  'y': [0.007737, 0.006977], 'size': [100, 100]}]},
+                      'y', ['0.0066', '0.007', '0.0074', '0.0078', '0.0082']),
+            'c2172': ({'id': 'c2172', 'title': 'Title', 'width': 200, 'height': 163, 'standalone': True,
+                       'bubble': {'radius': 40, 'max': 0},
+                       'marks': [{'type': 'dot', 'name': 'a',
+                                  'x': {'floats': [-33230.152169196, -31418.784159919, -31602.607185189]},
+                                  'y': [84.388, 71.026, 99.9], 'size': [100, 100, 68.824]}]},
+                      'x', ['-34000', '-32000']),
+        }
+        for name, (c, axis, want) in cases.items():
+            with self.subTest(case=name):
+                first, final = self.first_and_final(c)
+                self.assert_keeps_ticks(first, final, axis)
+                self.assertEqual(self.tick_labels(final, axis), want)
+
+    def test_thin_keeps_zero(self):
+        """Where every k-th multiple from the lowest would drop a 0 the
+        first layout drew, the thinned ticks are the multiples of k·step,
+        0 among them, even one fewer: c14's y (-0.06 to 0.1 by 0.02,
+        every other one) and c906's x (-0.0002 to 0.0006 by 0.0002). The
+        sweep that found them: -0.06, -0.02, 0.02, ... and -0.0002,
+        0.0002, 0.0006 were drawn. y is thinned on the first layout's
+        plot height, which is the final one's."""
+        cases = {
+            'c14': ({'id': 'c14', 'title': 'Title', 'width': 320, 'height': 125, 'standalone': True,
+                     'bubble': {'radius': 40, 'max': 150},
+                     'marks': [{'type': 'dot', 'name': 'a',
+                                'x': {'floats': [-50.844001, 7.921854, 97.659531, -48.391561]},
+                                'y': [-0.000195, 0.023798, 0.050166, -0.024666],
+                                'size': [99.983, 76.878, 93.806, 69.197]}]},
+                    'y', ['-0.04', '-0.02', '0', '0.02', '0.04', '0.06'], ['-0.04', '0', '0.04', '0.08']),
+            'c906': ({'id': 'c906', 'title': '', 'width': 320, 'height': 169, 'bubble': {'radius': 40, 'max': 50},
+                      'marks': [{'type': 'dot', 'name': 'a', 'x': {'floats': [0.000505, -1.8e-05]},
+                                 'y': [-162.732001, -366.03539], 'size': [32.061, 82.183]}]},
+                     'x', ['-0.0002', '0', '0.0002', '0.0004', '0.0006'], ['0', '0.0004']),
+        }
+        for name, (c, axis, first_want, want) in cases.items():
+            with self.subTest(case=name):
+                first, final = self.first_and_final(c)
+                self.assertEqual(self.tick_labels(first, axis), first_want)
+                self.assertEqual(self.tick_labels(final, axis), want)
+                self.assert_keeps_ticks(first, final, axis)
+                (_, t0, _, b0), (_, t1, _, b1) = plot_box(first), plot_box(final)
+                self.assertEqual(b0 - t0, b1 - t1)
+
+    def test_thin_steps(self):
+        """thin_steps keeps the multiples of k·step, the same floats as
+        steps', k the smallest that puts them room px apart but at most
+        m − 1, when they are as many as every k-th from the lowest or
+        zero is among the multiples and they are at least two (zero
+        stays); otherwise every k-th from the lowest. Go's linearTicks
+        (TestLinearTicksThin) and Node's thinSteps share the table."""
+        cases = (
+            ((20, 120, 20, 36, TICK_GAP_Y), [40, 80, 120]),  # 7.2 px apart: every other one, as many as from 20
+            ((20, 120, 20, 100, TICK_GAP_Y), [20, 40, 60, 80, 100, 120]),  # 20 px: all
+            ((-0.35, 0.95, 0.1, 50, TICK_GAP_Y), [n * 0.1 for n in (0, 4, 8)]),  # 3.85 px: every 4th, one fewer than from -0.3, but 0 among them
+            ((25, 55, 10, 20, TICK_GAP_Y), [30, 50]),  # 6.7 px: the multiples of 20 leave one, no 0: from the lowest
+            ((0, 10, 5, 4, TICK_GAP_Y), [0, 10]),  # 2 px: at most every 2nd of three
+            ((-55.9, 34.2, 20, 50, TICK_GAP_Y), [-40, 0]),  # 11.1 px: every 2nd, as many as from -40
+            ((-0.085169, 0.07259, 0.05, 30, TICK_GAP_Y), [-0.05, 0.05]),  # the multiples of 0.1 leave only 0: from the lowest
+            ((-6.456905, 3.141578, 2, 30, TICK_GAP_Y), [-4, 0]),  # -6, -2, 2 from the lowest would drop 0
+            ((-3, 5, 1, 24, TICK_GAP_Y), [0, 4]),  # every 4th: -3, 1, 5 from the lowest would drop 0
+        )
+        for args, want in cases:
+            with self.subTest(args=args):
+                got = thin_steps(*args)
+                self.assertEqual(got, want)
+                self.assertFalse(any(v == 0 and math.copysign(1, v) < 0 for v in got), got)  # no -0
+                lo, hi, step = args[:3]
+                every = [n * step for n in range(math.ceil(lo / step - 1e-9), math.floor(hi / step + 1e-9) + 1)]
+                self.assertLessEqual(set(got), set(every))
+
+    def test_fit_ticks_grid(self):
+        """Over a grid of plot sizes, radii and data ranges, every axis the
+        bubbles extend keeps the first layout's step and its ticks, or
+        every k-th of the multiples where they would crowd the plot
+        (assert_keeps_ticks), and a kept axis keeps its ticks exactly."""
+        extended = 0
+        for width in (200, 260, 320):
+            for height in (100, 140, 200):
+                for radius in (14, 30, 60):
+                    for xs, ys in (([65.5, 81.5, 70.2], [10, 90, 43]), ([0.318, 0.3368, 0.33], [96.3, 92.0, 94.1]),
+                                   ([0, 100, 50], [1469.4, 1484.7, 1477]), ([-3337, -3108, -3200], [-55.9, 34.2, 0.3])):
+                        c = {'id': 'g', 'title': '', 'width': width, 'height': height,
+                             'bubble': {'radius': radius, 'max': 0},
+                             'marks': [{'type': 'dot', 'name': 'a', 'x': {'floats': xs}, 'y': ys, 'size': [100, 60, 20]}]}
+                        first, final = self.first_and_final(c)
+                        for axis in ('x', 'y'):
+                            with self.subTest(width=width, height=height, radius=radius, x=xs[0], axis=axis):
+                                if first.get(f'data-hp-{axis}') == final.get(f'data-hp-{axis}'):
+                                    self.assertEqual(self.tick_labels(final, axis), self.tick_labels(first, axis))
+                                else:
+                                    extended += 1
+                                    self.assert_keeps_ticks(first, final, axis)
+        self.assertGreater(extended, 100)
+
+    def test_fit_threshold(self):
+        """At the fit threshold the domain jumps from round ends to extended
+        ones (accepted, as with candles): y 0..100 in 170 px keeps an r-20
+        bubble at 88 (88 + 20·100/170 is 99.8) and extends for one at 89,
+        to 89 + 20·100/130."""
+        for top, want in ((88, 'linear 0 100'), (89, f'linear 0 {number(89 + 20 * 100 / 130)}')):
+            with self.subTest(top=top):
+                c = Chart('ft', 'Threshold', [Mark('dot', 'a', [2, 8], [12, top], size=[1, 4])], x_domain=(0, 10),
+                          width=400, height=200)
+                self.assertEqual(ET.fromstring(render(c)[0]).get('data-hp-y'), want)
+
+    def test_fit_zero(self):
+        """Never across zero: y 0.4..6 rounds to 0..6 (130 px); the r-20
+        bubble at 0.4 does not fit, but the low end stays at 0 and that
+        bubble is cut, while the high end makes room for the r-6.67 one at
+        6. x 0..100 (277 px) is kept: its low end is held at 0 for the
+        bubble at 2, and 97 + 6.67·100/237 stays below 100."""
+        c = Chart('fz', 'Near zero', [Mark('dot', 'a', [2, 30, 55, 97], [0.4, 2.5, 4, 6], size=[900, 300, 200, 100])],
+                  width=320, height=160)
+        root = ET.fromstring(render(c)[0])
+        self.assertEqual(root.get('data-hp-x'), 'linear 0 100')
+        self.assertEqual(root.get('data-hp-y'), f'linear 0 {number(6 + 20 * math.sqrt(100 / 900) * 6 / 90)}')
+        l, t, r, b = plot_box(root)
+        big = circles(root)[0]
+        self.assertGreater(float(big.get('cy')) + float(big.get('r')), b)  # cut by the plot's bottom edge
 
     def test_padding_time(self):
         """An automatic time domain is padded by a duration rounded down to
@@ -2127,8 +2438,9 @@ class Bubbles(unittest.TestCase):
                 self.assertGreater(by, timedelta(0))
 
     def test_no_padding(self):
-        """A band x and given domains are never padded (the clip cuts); the
-        automatic y beside a given x still is."""
+        """A band x and given domains are never padded or fitted (the clip
+        cuts); the automatic y beside a given x, and the automatic x beside
+        a given y, still are."""
         band = Chart('nb', 'Bands', [Mark('dot', 'a', ['p', 'q'], [1, 2], size=[1, 2])])
         root = ET.fromstring(render(band)[0])
         self.assertEqual(root.get('data-hp-x'), 'band')
@@ -2137,7 +2449,11 @@ class Bubbles(unittest.TestCase):
         root = ET.fromstring(render(fx)[0])
         self.assertEqual(root.get('data-hp-x'), 'linear 0 10')
         self.assertNotEqual(root.get('data-hp-y'), self.unpadded(fx).get('data-hp-y'))
-        both = Chart('nf', 'Fixed', [Mark('dot', 'a', [0, 10], [0, 10], size=[1, 2])], x_domain=(0, 10),
+        fy = Chart('ny', 'Fixed y', [Mark('dot', 'a', [0, 10], [0, 10], size=[1, 2])], y_domain=(0, 10))
+        root = ET.fromstring(render(fy)[0])
+        self.assertEqual(root.get('data-hp-y'), 'linear 0 10')
+        self.assertNotEqual(root.get('data-hp-x'), self.unpadded(fy).get('data-hp-x'))
+        both =Chart('nf', 'Fixed', [Mark('dot', 'a', [0, 10], [0, 10], size=[1, 2])], x_domain=(0, 10),
                      y_domain=(0, 10))
         root = ET.fromstring(render(both)[0])
         self.assertEqual((root.get('data-hp-x'), root.get('data-hp-y')), ('linear 0 10', 'linear 0 10'))
@@ -2161,8 +2477,11 @@ class Bubbles(unittest.TestCase):
         self.assertEqual(tips(root)['rows'][1]['v'][1], [2, 'obs', chr(0x2013)])
         self.assertIn('<th scope="col" data-hp-part="">obs</th><th scope="col" data-hp-part="Size">Size</th>', table)
         self.assertEqual(cells(table)[0], ['1', '1.5', '10'])
+        # x 0..2 (step 0.5, 583 px): the r-10 bubble at 0 does not fit, so x
+        # is extended, its low end held at 0 and its high end 2 + 20·2/543;
+        # y 1..3 (290 px) fits both bubbles and is kept.
         self.assertEqual(root.find(SVG + 'desc').text,
-                         'Line chart of trend, obs. X axis -0.5 to 2.5. Y axis 0 to 4. Size, 10 to 40 (shown as area).')
+                         'Line chart of trend, obs. X axis 0 to 2.073664825. Y axis 1 to 3. Size, 10 to 40 (shown as area).')
         root = ET.fromstring(render(corpus()['bubbles-bars'])[0])
         self.assertEqual(tips(root)['mode'], 'band')
         self.assertEqual(tips(root)['rows'][0]['v'][1], [2, 's', '2; Size 1'])
