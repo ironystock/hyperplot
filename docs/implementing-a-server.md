@@ -628,6 +628,13 @@ What each route does:
   reconnecting. [§4.5](../spec/spec.md#45-transports) has the details and a
   container that does both.
 
+This server tells a page from a fragment by its path, so `/` always answers
+the full page. A server that answers both from one URL should send the full
+page to any request without an `HX-Request` header. Back relies on that:
+when htmx 4 restores a URL it pushed, such as a zoom's `/?from=…&to=…`, it
+refetches the page with `HX-History-Restore-Request: true` but without
+`HX-Request`, and replaces the children of `<body>` with the response's.
+
 Every route answers HTML. Errors are a `204` (keep what's on screen) rather
 than a `500` with a body, because htmx 4 swaps error bodies too, and the
 `noSwap` setting only protects against errors your handler never sees.

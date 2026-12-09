@@ -196,7 +196,7 @@ place of `:`.
 
 | Header | Value | Helper |
 |---|---|---|
-| `HX-Request` | `true` on every htmx request | `hx.IsRequest(r)` |
+| `HX-Request` | `true` on every htmx request except a history restore, which sends `HX-History-Restore-Request: true` instead | `hx.IsRequest(r)` |
 | `HX-Request-Type` | `full` or `partial` | `hx.IsPartial(r)` |
 | `HX-Source` | the triggering element, as `tag#id` | |
 | `HX-Target` | the target element, as `tag#id` | |
@@ -333,9 +333,13 @@ How it works:
   the other `Chart` methods have pointer receivers, so
   `latencyChart(w, h).Render()` compiles only on a pointer.
 
-Choose the interval to match how often the data changes. If rendering is
-expensive, cache the rendered bytes and tag per data version and serve them to
-every client: a `304` then costs a hash comparison.
+Choose the interval to match how often the data changes. Write it in whole
+units or milliseconds (`every 1500ms`, not `every 1.5s`). This works around
+an htmx 4 regression: htmx 2 accepted decimals, but htmx 4.0.x misreads a
+decimal interval as one of about a millisecond, and the element then polls
+as fast as its requests return. If rendering is expensive, cache the
+rendered bytes and tag per data version and serve them to every client: a
+`304` then costs a hash comparison.
 
 ## Pattern 2: server-sent events
 
@@ -1193,10 +1197,12 @@ Pitfalls in htmx 4.0.2 and its extensions, each reproduced in Chrome while
 building the [example dashboard](../examples/dashboard/):
 
 - **Don't morph a new `hx-sse:connect` URL into a live element.** The morph
-  cancels the stream's reader, but hx-sse's read loop keeps reconnecting to
-  the old URL for as long as the element stays in the page, so two streams end
-  up swapping into one element. Swap the stream element out with
-  `hx-swap="innerHTML"` on its parent, so the old element leaves the document.
+  cancels the stream's reader, but hx-sse's read loop reconnects to the old
+  URL, so two streams end up swapping into one element. Removing the element
+  afterwards doesn't close that reconnected stream: its connection was still
+  open 10 s after the element left the page. Swap the stream element out
+  with `hx-swap="innerHTML"` on its parent instead, so the old element
+  leaves the document without a morph and hx-sse closes its stream.
 - **Process a new stream element only once.** hx-sse marks an element as
   connected only when the response arrives. A morph that inserts a new stream
   element processes it twice (once while inserting, once after the swap), and
