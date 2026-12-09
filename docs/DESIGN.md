@@ -2262,6 +2262,7 @@ below the table):
 | `hx-plot.js` 0.2.0 after the second review's fixes | 53,042 | 18,318 | 7,797 |
 | `hx-plot.js` with author classes on tooltip keys (2026-12-04) | 53,737 | 18,468 | 7,853 |
 | `hx-plot.js` with the off-screen keyboard tooltip fix (2026-12-08) | 54,378 | 18,568 | 7,898 |
+| `hx-plot.js` with the `scroll-padding-top` inset (2026-12-09) | 55,181 | 18,728 | 7,979 |
 | `hx-plot-brush.js` 0.2.0 | 9,663 | 3,161 | 1,631 |
 | `hx-plot-brush.js` 0.2.0 after the second review's fixes | 10,684 | 3,360 | 1,735 |
 | `hx-plot-tween.js` 0.2.0 | 4,717 | 1,674 | 923 |
@@ -2372,8 +2373,17 @@ readable, vendorable files.
   global `div.hp-tip` appended to `document.body` (or to the open `<dialog>` or
   popover holding the chart, which is in the top layer), `position: fixed`, flipping to
   stay inside the viewport, `width: max-content` (so a dialog does not squeeze
-  it). In a dialog or popover with a transform, filter or `contain`, that
-  element positions the fixed tooltip, so after placing it the client
+  it). The viewport's top is the root's computed `scroll-padding-top`
+  (`placeTooltip`'s `inset`, read once per `render`: a percentage of
+  `clientHeight`; `auto`, anything `parseFloat` cannot read, a negative
+  value or no `getComputedStyle` give 0; at most `clientHeight`): the box's
+  top stays at least `inset + 8` px, and it flips below the anchor when
+  above would cross that line, for pointer and keyboard tooltips alike, so
+  a tooltip is never placed under a sticky header that the page declares
+  there. A tooltip in an open dialog or popover (its host, not the body)
+  is in the top layer, over any header, so the inset is 0 there. The bottom, left and right edges keep their 8 px. In a dialog or
+  popover with a transform, filter or `contain`, that element positions
+  the fixed tooltip, so after placing it the client
   measures where it went and moves it back by the difference. Build rows
   with `textContent` only. When the pointer leaves the chart and the
   tooltip (`pointerout` to outside both), hide everything. The band
@@ -2444,7 +2454,12 @@ readable, vendorable files.
   outside `documentElement`'s client box, it gets `display: none` instead of
   being clamped to the edge, where it sat over unrelated content; in modes x
   and band, whose anchor is the plot's top, only once the screen y of the
-  plot's bottom is above the viewport too. `render` returns there without
+  plot's bottom is above the viewport too. The top of the box is the
+  `scroll-padding-top` inset (above), so a point or plot under a sticky
+  header hides as one above the viewport does (a request from the
+  vibehyper.media site, whose sticky header is 57 to 99 px tall: there a
+  keyboard tooltip sat under the header for about 240 px of scroll).
+  `render` returns there without
   `hide()`, so the point, the crosshair, band highlight or ring, `cur` and
   the status region stay, and the next scroll that brings the point back
   shows the tooltip (refilled if a step changed its row meanwhile). Pointer
@@ -3675,7 +3690,8 @@ open" below.
   (spec.md §6.8.3) already keeps fast streams smooth.
 - Keyboard tooltips at the top edge of the plot cover the legend while open.
   Placing them below the point there would keep the legend visible.
-- A keyboard tooltip hides only when its point leaves the viewport. A
+- A keyboard tooltip hides only when its point leaves the viewport (or
+  goes under the page's `scroll-padding-top`). A
   point scrolled out of a scrolling ancestor (a chart in an
   `overflow: auto` panel) but still inside the viewport keeps its tooltip
   where the clipped point would be, over whatever is shown there; testing

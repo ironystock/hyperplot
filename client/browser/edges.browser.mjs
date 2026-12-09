@@ -18,7 +18,10 @@
 //   - the band highlight keeps up with keyboard steps;
 //   - the pointer can rest on the tooltip (WCAG 1.4.13);
 //   - a keyboard tooltip hides while its point is scrolled off screen,
-//     instead of sitting at the viewport's edge, and returns with it.
+//     instead of sitting at the viewport's edge, and returns with it;
+//   - under a sticky header declared as the page's scroll-padding-top, a
+//     keyboard tooltip hides while its plot is under the header, and no
+//     tooltip is placed under it.
 //
 // Every test fails on a page error. Run with `npm run test:browser` (see
 // harness.mjs).
@@ -203,6 +206,14 @@ document.addEventListener('htmx:before:swap', (e) => { if (window.__cancel) e.pr
   server.page(
     '/scroll',
     head(core) + `<div style="height:300px"></div>${SCATTER}<div style="height:300px"></div>${LINE}<div style="height:3000px"></div></body></html>`,
+    { csp: false },
+  )
+  // The same under a 57 px sticky header that the page declares as its
+  // scroll-padding-top.
+  server.page(
+    '/inset',
+    head(core, CONFIG, '<style>html{scroll-padding-top:57px}body{margin:0}header{position:sticky;top:0;height:57px;z-index:20;background:#ccc}</style>') +
+      `<header>Header</header><div style="height:300px"></div>${LINE}<div style="height:3000px"></div></body></html>`,
     { csp: false },
   )
 
@@ -625,5 +636,64 @@ test('a keyboard tooltip hides while its point is scrolled off screen and return
   assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#lt .hp-crosshair')).visibility), 'visible')
   await scroll(0)
   assert.ok((await state()).shown, 'back again')
+  noErrors()
+})
+
+test('under a sticky header set as scroll-padding-top, tooltips stay below it', async () => {
+  await page.goto(server.url + '/inset')
+  await ready()
+  await page.mouse.move(5, 890)
+  assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).scrollPaddingTop), '57px')
+  const scroll = (y) =>
+    page.evaluate(
+      (y) =>
+        new Promise((done) => {
+          window.scrollTo(0, y)
+          requestAnimationFrame(() => requestAnimationFrame(() => done()))
+        }),
+      y,
+    )
+  const state = () =>
+    page.evaluate(() => {
+      const tip = document.querySelector('.hp-tip')
+      const r = tip.getBoundingClientRect()
+      return { display: tip.style.display, shown: getComputedStyle(tip).display !== 'none', top: r.top }
+    })
+
+  // Mode x: the plot spans viewBox y 8 to 98 (90 px), its top 357 px down
+  // the page, below the header.
+  await scroll(0)
+  const [, top] = await at('lt', 24, 8)
+  const [, bottom] = await at('lt', 24, 98)
+  await page.focus('#lt')
+  await page.keyboard.press('ArrowRight')
+  await waitFor(page, () => document.querySelector('.hp-tip').style.display === '', null, { what: 'the tooltip' })
+
+  await scroll(bottom - 80) // the plot's top under the header, its bottom 23 px below it
+  let s = await state()
+  assert.ok(s.shown, `part of the plot below the header: ${JSON.stringify(s)}`)
+  assert.ok(s.top >= 57 + 8 - 0.5, `placed below the header: ${JSON.stringify(s)}`)
+  await scroll(bottom - 40) // the whole span under the header, still on screen
+  s = await state()
+  assert.equal(s.display, 'none', `the plot under the header: ${JSON.stringify(s)}`)
+  const marks = await page.evaluate(() => ({
+    crosshair: getComputedStyle(document.querySelector('#lt .hp-crosshair')).visibility,
+    focused: document.activeElement?.id,
+  }))
+  assert.deepEqual(marks, { crosshair: 'visible', focused: 'lt' }, 'the point and focus stay')
+  await scroll(0)
+  assert.ok((await state()).shown, 'back again')
+
+  // The pointer just below the header: above it the tooltip would reach
+  // under the header, so it goes below the pointer.
+  await page.evaluate(() => document.activeElement.blur())
+  await scroll(top - 60) // the plot's top at screen y 60
+  const [px, py] = await at('lt', 126, 12)
+  assert.ok(py > 57 && py < 70, `the pointer below the header: ${py}`)
+  await page.mouse.move(px, py)
+  await waitFor(page, () => document.querySelector('.hp-tip').style.display === '', null, { what: 'the pointer tooltip' })
+  s = await state()
+  assert.ok(s.top >= 57 + 8 - 0.5, `the pointer tooltip below the header: ${JSON.stringify(s)}`)
+  assert.ok(Math.abs(s.top - (py + 12)) < 1.5, `below the pointer: ${JSON.stringify(s)}`)
   noErrors()
 })

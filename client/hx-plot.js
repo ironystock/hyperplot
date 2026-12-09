@@ -77,18 +77,21 @@
 
   /**
    * placeTooltip positions a w×h box near the anchor (ax, ay) inside a vw×vh
-   * viewport. It prefers above and to the right of the anchor, flips to the
-   * left or below when that side would overflow, and finally clamps the box
-   * inside the viewport. It returns {left, top} in the anchor's coordinates.
+   * viewport whose top inset px are covered (the page's scroll-padding-top,
+   * under a sticky header; default 0). It prefers above and to the right of
+   * the anchor, flips to the left or below when that side would overflow,
+   * and finally clamps the box inside the viewport, below the inset. It
+   * returns {left, top} in the anchor's coordinates.
    */
-  function placeTooltip(ax, ay, w, h, vw, vh) {
+  function placeTooltip(ax, ay, w, h, vw, vh, inset = 0) {
     let left = ax + GAP
     let top = ay - GAP - h
+    const min = inset + EDGE
     if (left + w > vw - EDGE) left = ax - GAP - w
-    if (top < EDGE) top = ay + GAP
+    if (top < min) top = ay + GAP
     return {
       left: Math.max(EDGE, Math.min(left, vw - EDGE - w)),
-      top: Math.max(EDGE, Math.min(top, vh - EDGE - h)),
+      top: Math.max(min, Math.min(top, vh - EDGE - h)),
     }
   }
 
@@ -598,11 +601,19 @@
     const root = doc.documentElement
     const vw = root.clientWidth
     const vh = root.clientHeight
-    // A keyboard tooltip hides while its point is off screen (in modes x and
-    // band, while the plot's whole vertical span is), rather than sit clamped
-    // at the viewport's edge, and returns when the point scrolls back. The
-    // point, its marks and the status region stay as they are.
-    if (!row || (!row.t && !row.v.length) || (c.src === 'k' && (s.x < 0 || s.x > vw || s.y > vh || new DOMPoint(ax, xy ? ay : (t.bottom ?? ay)).matrixTransform(m).y < 0))) {
+    // The page's scroll-padding-top (a percentage is of the viewport's
+    // height; auto and what parseFloat cannot read count as 0) marks the
+    // viewport's top inset px as covered, by a sticky header: no tooltip is
+    // placed there. A tooltip in a dialog or popover (not in the body) is
+    // in the top layer, over any header, and ignores it.
+    const sp = (el.parentNode === doc.body && G.getComputedStyle?.(root)?.scrollPaddingTop) || ''
+    const inset = Math.min(vh, Math.max(0, (parseFloat(sp) || 0) * (sp.endsWith('%') ? vh / 100 : 1)))
+    // A keyboard tooltip hides while its point is off screen or under that
+    // inset (in modes x and band, while the plot's whole vertical span is),
+    // rather than sit clamped at the viewport's edge, and returns when the
+    // point scrolls back. The point, its marks and the status region stay as
+    // they are.
+    if (!row || (!row.t && !row.v.length) || (c.src === 'k' && (s.x < 0 || s.x > vw || s.y > vh || new DOMPoint(ax, xy ? ay : (t.bottom ?? ay)).matrixTransform(m).y < inset))) {
       el.style.display = 'none'
       return
     }
@@ -614,7 +625,7 @@
     // The tooltip follows the pointer vertically, except with reduced motion,
     // where it moves only when the active point changes.
     const sy = c.src === 'p' && !xy && !reduced?.matches ? c.y : s.y
-    const pos = placeTooltip(s.x, sy, el.offsetWidth, el.offsetHeight, vw, vh)
+    const pos = placeTooltip(s.x, sy, el.offsetWidth, el.offsetHeight, vw, vh, inset)
     const put = (l, t) => {
       el.style.left = l + 'px'
       el.style.top = t + 'px'
@@ -1139,7 +1150,8 @@
       })
     })
     // Keyboard tooltips follow their point when the page scrolls or resizes,
-    // hide while it is off screen and return when it scrolls back (render);
+    // hide while it is off screen or under the page's scroll-padding-top and
+    // return when it scrolls back (render);
     // pointer tooltips close until the pointer moves again. Scrolling an
     // element that does not hold the chart (a followed live table, a log)
     // leaves them alone.

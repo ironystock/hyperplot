@@ -9,6 +9,23 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+### Changed
+
+- `hx-plot.js`: tooltips keep clear of a sticky header that the page
+  declares as its `scroll-padding-top`
+  (`html { scroll-padding-top: 57px }`). The extension reads the root element's computed value (a
+  percentage is of the viewport's height; `auto`, the default, is 0) and
+  treats the band above it as covered: a tooltip, pointer or keyboard,
+  is placed below it (flipping below its point rather than reaching
+  under the header), and a keyboard tooltip hides while its point, or
+  in modes `x` and `band` the plot's whole vertical span, is under it,
+  as it already did off screen. Pages without `scroll-padding-top` are
+  unchanged. Requested by the vibehyper.media site, where a keyboard
+  tooltip sat hidden under the header for about 240 px of scroll. No
+  new attribute, config or CSS variable; spec.md §6 now describes it
+  and spec version 1 stands (client behaviour, no change to the wire).
+  The client README's "Styling" section shows the rule.
+
 ### Fixed
 
 - Bubble charts: an automatic linear domain no longer runs far past the
