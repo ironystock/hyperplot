@@ -95,9 +95,9 @@ promoted later without breaking anything.
 
 v0 (everything below) is implemented, documented and tested against this
 document. The first module version was `v0.2.0` (2026-11-29); the latest
-is `v0.8.1` (2026-12-09: bubble padding fitted after rounding, and
-tooltips kept below the page's `scroll-padding-top`), shared with the
-extension's 0.8.1; the npm
+is `v0.9.0` (2026-12-10: `Chart.EqualScale`, `X.NoLine` and `Shape`
+annotations, for the shot-map recipe's rink), shared with the
+extension's 0.9.0; the npm
 package is not published yet. Known gaps
 and planned work are listed under [Roadmap](#roadmap).
 
@@ -237,7 +237,7 @@ budget").
   JavaScript original. `TestStreamOutlivesWriteTimeout` and
   `TestStreamDisconnectOverHTTP` depend on timing (about 360 ms of sleeps,
   with a 15 s safety timeout) and could be slow on a heavily loaded machine.
-- `client/`: `hx-plot.js` 0.8.1 (npm `htmx-ext-plot`), its companions
+- `client/`: `hx-plot.js` 0.9.0 (npm `htmx-ext-plot`), its companions
   `hx-plot-brush.js` and `hx-plot-tween.js`, and the Go package that embeds
   and serves all three. `node --test` covers the pure helpers, the
   conformance fixtures' client expectations and, through `fakedom.mjs`, the
@@ -2731,7 +2731,7 @@ while building:
   (still the double-load guard, and the documented exception to htmx's
   no-globals pattern). Events `htmx:plot:resize`, `htmx:plot:select`,
   `htmx:plot:brush`. `client/package.json`: name `htmx-ext-plot`, version
-  0.8.1 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
+  0.9.0 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
   `files` `hx-plot.js`, `hx-plot.min.js`, `hx-plot.min.js.map`,
   `hx-plot.css`, `README.md`, `peerDependencies`
   `{"htmx.org": ">=4.0.2 <5"}` (4.0.2 is the only release the tests run
@@ -3521,6 +3521,12 @@ open" below.
   `scroll-padding-top`. The extension moved to 0.8.1 with it: `hx-plot.js`
   gains the inset, its companions are unchanged apart from the version,
   and its stylesheet is unchanged.
+- **Done:** `v0.9.0` (2026-12-10), the rink's Phase 1 ("Shot map, Phase
+  1"): `Chart.EqualScale`, `X.NoLine` and the `Shape` annotation
+  (additive in spec 1), the `annotations-shape` fixture, the shot-map
+  recipe, and the Python and Node ports. The extension moved to 0.9.0
+  with it: its scripts are unchanged apart from the version, and its
+  stylesheet gained the `.hp-shape` rules.
 - Publish `client/` to npm as `htmx-ext-plot`, then add SRI hashes to the
   pinned jsDelivr URLs in `client/README.md` and remove the notes there,
   in the examples and in `README.md` that say the package is not
@@ -3748,7 +3754,7 @@ open" below.
   large end dot on a narrow chart, the markup), the `dot_radius`
   golden, `ExampleDot_radius`, `FuzzRender` (opt bit 24) and the
   variants scatter card "Two dot sizes".
-- **Shot map, Phase 1 (rink): done** (unreleased), Puckdelta's request for a
+- **Shot map, Phase 1 (rink): done**, released in v0.9.0, Puckdelta's request for a
   rink under its shot-location scatter, designed in a spike (2026-12-09)
   whose recommended decisions the maintainer accepted: a generic
   `Shape` annotation plus a rink recipe, no `Rink` mark in core; the
