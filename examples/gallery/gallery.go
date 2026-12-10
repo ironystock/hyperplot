@@ -174,6 +174,17 @@ var sections = []section{
 		},
 	},
 	{
+		ID:    "binned-cells",
+		Title: "Binned cells",
+		Entries: []entry{
+			{
+				Title: "Heat cells on a plan",
+				Chart: roomHeat,
+				Note:  "Minutes spent in each 2 m square of a room, in five steps of the ramp; the empty squares are not drawn. The walls and the table are drawn over the opaque cells (Shape.Over). Hover a square for its ranges and its minutes: a cell has no color key, since the ramp says how hot it is.",
+			},
+		},
+	},
+	{
 		ID:    "annotations",
 		Title: "Rules, shapes, domains and formats",
 		Entries: []entry{

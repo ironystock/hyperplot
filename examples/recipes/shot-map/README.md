@@ -1,13 +1,18 @@
 # Shot map
 
 A hockey shot map: one game's shots as dots over an NHL rink, the whole
-rink and its attacking half. hyperplot has no rink. This recipe builds
-one from `Shape` marks (lines, arcs, circles and rounded rectangles in
-feet), and its `rink.css` colours each group of markings. Copy both.
+rink and its attacking half, and a season's shots binned into a heat
+map on the same rink. hyperplot has no rink. This recipe builds one from
+`Shape` marks (lines, arcs, circles and rounded rectangles in feet), and
+its `rink.css` colours each group of markings. Copy both.
 
 | Whole rink | Whole rink, dark | Attacking half |
 |---|---|---|
 | ![Shots and goals over an NHL rink](preview/rink.svg) | ![The same shot map in the dark palette](preview/rink-dark.svg) | ![The attacking half of the rink with its shots](preview/half.svg) |
+
+| Heat map | Heat map, dark | Overlay (display only) |
+|---|---|---|
+| ![A season's shots counted in 5 ft cells over the rink, in five steps of blue](preview/heat.svg) | ![The same heat map in the dark palette](preview/heat-dark.svg) | ![One game's shots as dots over the season's shots in 10 ft cells, on the attacking half](preview/overlay.svg) |
 
 The pictures are standalone files: they carry the theme's CSS but not
 `rink.css`, so the markings show in one grey (the theme's axis ink) and
@@ -59,6 +64,24 @@ stylesheets and `hx-plot.js` under `static/`, and exits.
    then "Emulate CSS media feature forced-colors: active". Every marking
    takes the system's text colour and the ice a faint wash, because
    `rink.css` keeps its colours inside `@media (forced-colors: none)`.
+8. The heat map: a season's 1,200 shots counted in 5 ft cells. Each
+   bin with shots is one `<path class="hp-cell hp-qN">`, coloured by its
+   step of the ramp; a bin with none is not drawn, so the ice shows
+   through. The legend shows the five steps and their ranges ("< 5",
+   "5–10" … "≥ 20") in place of a series entry.
+9. Inspect the heat map's markings: the ice and the creases' fill are
+   still in `g.hp-annot`, under the cells, but every line is in
+   `g.hp-overlay`, after `g.hp-marks`, so it shows over the opaque cells.
+10. Hover a cell, or focus the heat map and press the arrow keys: each
+    cell reads as its x and y ranges and its count, with no colour key
+    (the ramp, not a series colour, says how hot it is). At this size a
+    cell is about 15 px wide, so the pointer reaches it anywhere.
+11. The last chart is tonight's shots over the season's, for display
+    (a stream overlay), and its title says so. The pointer and the keys
+    reach cells and dots alike, so a shot near a cell's centre reads in
+    the cell's place: read the data from a chart of cells only or dots
+    only. Its shots are teal rather than the shot map's blue, which would
+    sink into the blue ramp.
 
 ## Key code
 
@@ -71,6 +94,12 @@ stylesheets and `hx-plot.js` under `static/`, and exits.
 | The half rink: the same chart with `X.Domain` 0 to 100 | `main.go`: `halfRink` |
 | An ice-coloured surface: `Theme.CSS()` in place of `Stylesheet()` | `main.go`: `rinkTheme`, `routes` |
 | Each group's colour, light and dark, and the line widths | `rink.css` |
+| A season's shots, deterministic | `main.go`: `seasonShots` |
+| `BinXY`, `NiceThresholds` and `Cells` | `main.go`: `heatCells` |
+| The rink's lines over the cells: `Shape.Over` | `main.go`: `heatRink` |
+| The heat map for reading, cells only, 5 ft | `main.go`: `heatMap` |
+| Cells and dots on one chart, for display, 10 ft | `main.go`: `heatOverlay` |
+| A ramp whose first step shows on the ice | `main.go`: `rinkTheme` |
 
 ## How it works
 
@@ -144,6 +173,73 @@ For a stream overlay (OBS), leave the page's background transparent:
 `rink.css` fills only the ice inside the boards, so the corners outside
 them show the scene.
 
+### The heat map
+
+`plot.Cells` draws a grid of square cells, each coloured by its value
+in steps; the caller bins. `heatCells` does it in three calls:
+
+1. `plot.BinXY(xs, ys, x0, y0, size, cols, rows)` counts the shots in
+   each cell, row by row from the bottom. A cell with no shots is NaN,
+   not 0, and `Cells` leaves it out: not drawn, no tooltip, no table
+   row. To draw empty cells as zero, replace NaN with 0.
+2. `plot.NiceThresholds(counts, 5)` picks four round edges, so five
+   steps of equal width (here 5, 10, 15, 20; the overlay asks for four
+   steps, 20, 40 and 60, since a fifth would hold no cell). The steps
+   decide the
+   colours, so a live chart must not recompute them every frame, or a
+   cell would change colour while its count did not: run it once per
+   period (a season, or last season's counts) and pass the result to
+   every frame.
+3. `plot.Cells{X0, Y0, Size, Cols, Values, Thresholds}` draws them.
+   With a fixed `X.Domain`, a domain edge inside the grid must fall on
+   one of its lines, so that no cell straddles it: the half rink's 0 does,
+   on a grid from 0 here (or from −100 at 5 or 10 ft).
+
+For a rate rather than a count (goals per shot, say), bin the goals and
+the shots, then `plot.Ratio(goals, shots, 3)`: a cell with fewer than 3
+shots is left empty, so one goal from one shot doesn't read as the
+hottest, and a cell with shots but no goals is 0%, not empty. Pass a
+`Format` that writes a percentage, and `Texts` for a cell's tooltip
+("25%; Goals 3; Shots 12").
+
+The cells are opaque (the stylesheet fills each step from its
+`--hp-seq-N` token), so a marking drawn under them disappears.
+`heatRink()` is `rink()` with `Over` set on every line: those go in
+`g.hp-overlay`, over the cells, clipped to the plot like the marks. The
+ice and the creases' fill stay under the cells, where they show through
+the empty ones. Lines drawn `Over` cross dots too, so keep them thin.
+
+The cells are square, so in the rounded corners they overhang the
+boards, and the overlay's 10 ft rows (from −45 to 45 ft, centred on the
+slot) overhang the side boards a little; the plot's clip trims them.
+
+**Reading or display.** The pointer and the keyboard reach a cell at its
+centre: the pointer finds the nearest centre within 12 px. On the whole
+rink at 5 ft a cell is 15.5 px wide, so the pointer reaches it anywhere;
+at 10 ft on the half rink cells are 46 px, and the pointer misses their
+corners (each cell's native `<title>` still names it there). On a chart
+with dots too, the pointer and the keys reach cells and dots alike, and
+a shot near a cell's centre reads in its place. So a chart to read shows
+cells or dots; one with both, like the last chart here, is for display.
+
+**Live.** Every drawn cell adds its path, its tooltip row and its table
+row to every frame: about 380 bytes before compression, measured on
+these two charts (the heat map's 172 cells are 65 of its 72 KB). For a
+live overlay, use 10 ft cells (at most 20 × 9 = 180 on the whole rink,
+about 68 KB of cells, against 680 at 5 ft, about 260 KB), poll with
+content tags so unchanged frames aren't sent again, and leave the tween
+companion out: it reads every cell's path on each swap.
+
+**Colours.** The ramp is the theme's `Sequential`, seven blues, light to
+dark on a light surface and the reverse on a dark one. `rinkTheme()`
+darkens the light ramp's first step: the default's is 1.13:1 against
+the ice, and the lowest cells need 1.2:1 to show. The overlay pins its
+shots to teal (`Slot: 3`), since the shot map's blue would sink into the
+ramp; its goals keep their orange. Red would not do: the face-off spots
+are red dots, drawn over everything. The blue lines cross the ramp's
+blues where they meet the hot cells; on this rink they run where few
+shots are.
+
 ## Tests
 
 ```sh
@@ -158,9 +254,16 @@ well-formed charts with no `style` or `on*` attributes, the rink's
 thirteen paths in order with their classes, equal pixels per foot both
 ways with little letterbox, the side of the goal line each crease, net
 and trapezoid is on, the rule book's numbers against each other, every
-shot on the ice, `rink.css`'s inks at 3:1 against the ice in both
-schemes and its colour rules inside `@media (forced-colors: none)`, the
-stylesheets, the static export (the same bytes every run) and that the
-previews are current. The browser test (`client/browser/examples.browser.mjs`)
-opens the page, checks the markings' colours, and that under forced
-colours they take the system's.
+shot on the ice (the game's and the season's), `rink.css`'s inks at 3:1
+against the ice in both schemes and its colour rules inside
+`@media (forced-colors: none)`, the ramp against the ice (each step 8
+L* from the last, the first 1.2:1 against the surface), the heat maps
+(the washes under the cells and the lines over them, one cell per bin
+with shots, the thresholds, rows with no colour key, cells only on the
+chart for reading, each within the pointer's reach, and the overlay's
+warm slots and "display only"), the stylesheets, the static export (the
+same bytes every run) and that the previews are current. The browser
+test (`client/browser/examples.browser.mjs`) opens the page, checks the
+markings' colours, that under forced colours they take the system's,
+and that the heat map's cells fill opaque from the ramp with the lines
+over them.

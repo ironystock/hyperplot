@@ -1,8 +1,8 @@
 package plot
 
 // Mark is one layer of a chart: a [Line], [Area], [Bar], [Dot], [Waterfall],
-// [Box] or [Candle], or an annotation: [RuleY], [RuleX], [SpanX] or
-// [SpanY].
+// [Box], [Candle] or [Cells], or an annotation: [RuleY], [RuleX], [SpanX],
+// [SpanY] or [Shape].
 // Marks share the chart's scales, so several marks can be combined in a
 // single plot. Pointers to marks (*Line and so on) are accepted too.
 //
@@ -478,6 +478,9 @@ type series struct {
 	// vals caches the value of each point of a series whose values have
 	// parts (see pointValue), owned by the renderer: "" until formatted.
 	vals []string
+	// cells is a kindCells series' grid (see checkCells), whose x and y
+	// are the centers of its cells.
+	cells *cellGrid
 }
 
 type seriesKind int
@@ -490,6 +493,7 @@ const (
 	kindWaterfall
 	kindBox
 	kindCandle
+	kindCells
 )
 
 // kindSet is a set of series kinds, one bit per kind.
@@ -522,6 +526,8 @@ func (k seriesKind) String() string {
 		return "Box"
 	case kindCandle:
 		return "Candle"
+	case kindCells:
+		return "Cells"
 	default:
 		return "Dot"
 	}

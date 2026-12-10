@@ -1,0 +1,46 @@
+{
+  "spec": 1,
+  "about": "Binned cells beside dots on a linear x with explicit domains (0 to 30 by 0 to 20): a grid of 4 columns by 2 rows of 10 by 10 from (0, 0), row-major with its bottom row first. One value is null (not drawn: no path, no row), and the last column (30 to 40) lies outside the x domain, so its two cells are drawn, clipped, but have no tooltip row and no table row. Three thresholds split the values into four steps, which take the ramp classes hp-q1, hp-q3, hp-q5 and hp-q7; a value on a threshold is in the step above it (0.2). One cell has a heading in place of its x and y ranges, another a text in place of its formatted value. Two dots of a second series are drawn over the cells. A filled shape (author class ice) is drawn under everything, and a line shape with over (author class lines) is drawn over the cells and dots, in g.hp-overlay.",
+  "chart": {
+    "id": "cx",
+    "title": "Shot rate",
+    "width": 240,
+    "height": 120,
+    "x": { "domain": [0, 30] },
+    "y": { "domain": [0, 20] },
+    "marks": [
+      {
+        "type": "shape",
+        "class": "ice",
+        "fill": true,
+        "figures": [{ "rect": [0, 0, 30, 20, 0] }]
+      },
+      {
+        "type": "cells",
+        "name": "Rate",
+        "class": "rate",
+        "x0": 0,
+        "y0": 0,
+        "cellSize": 10,
+        "cols": 4,
+        "values": [0.05, 0.2, null, 0.5, 0.12, 0.3, 0.41, 0.6],
+        "thresholds": [0.1, 0.2, 0.4],
+        "headings": ["", "", "", "", "", "Slot", "", ""],
+        "texts": ["", "", "", "", "", "", "41%; Goals 7; Shots 17", ""]
+      },
+      {
+        "type": "dot",
+        "name": "Shots",
+        "x": { "floats": [4, 26] },
+        "y": [3, 16]
+      },
+      {
+        "type": "shape",
+        "class": "lines",
+        "over": true,
+        "figures": [{ "line": [15, 0, 15, 20] }]
+      }
+    ]
+  },
+  "table": true
+}

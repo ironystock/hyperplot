@@ -127,7 +127,47 @@
 // unit, so that a circle stays round: it needs a fixed x.domain and
 // y.domain and a linear x, and shrinks the plot along one axis after the
 // layout, centred (render). x.noLine drops the x axis line
-// (line.hp-baseline), for a plot whose edge the shapes draw.
+// (line.hp-baseline), for a plot whose edge the shapes draw. A shape with
+// over: true, as Go's Shape.Over, is drawn over the data instead: in
+// g.hp-overlay, a group of its own straight after g.hp-marks, clipped
+// and aria-hidden as g.hp-annot is (a rink's lines over opaque cells).
+// g.hp-overlay is written whenever a shape has over, even one that draws
+// nothing, and g.hp-annot only when some annotation is not such a shape.
+//
+// Cells, as Go's Cells, are a binned heatmap of positions (a shot map's
+// counts or rates): an even grid of square cells in data units on a
+// linear x, each coloured by the step its value falls in.
+//
+//   { type: 'cells', name: 'Rate', x0: 0, y0: 0, cellSize: 10, cols: 4,
+//     values: [0.05, 0.2, null, ...], thresholds: [0.1, 0.2, 0.4],
+//     headings: ['', 'Slot', ...], texts: ['', '41%; Goals 7', ...],
+//     format: (v) => `${Math.round(v * 100)}%` }
+//
+// Cell i covers [x0 + c·cellSize, x0 + (c+1)·cellSize) × [y0 + r·cellSize,
+// …) with c = i mod cols and r = ⌊i / cols⌋: values is row-major, its
+// bottom row first, its length a multiple of cols and at most 2,000. A
+// missing value draws nothing and has no tooltip or table row. thresholds
+// (1 to 6, finite, strictly ascending) split the values into 2 to 7
+// steps, a value on a threshold in the step above it, and step j of n
+// takes the ramp class hp-q{N} of spec §3.3's table (RAMP_CLASSES), with
+// its fallback fill-opacity. Each drawn cell is a path.hp-cell.hp-q{N}
+// rectangle {id}-c-{seriesKey}-{cellKey} in row-major order, with a
+// native title, the cell key the key set of spec §4.1 over the drawn
+// cells' centres "{cx}/{cy}" in the number form, so a cell keeps its id
+// while others empty or fill; its table row is
+// {id}-r-{seriesKey}-{cellKey}. Cells are read in mode xy at their
+// centres, slot 0 in their rows; a cell reads as its heading (headings[i],
+// or its x and y ranges, "10–20, 0–10") and its value (texts[i], or
+// format, or a plain number of about four significant digits; never
+// y.format or y.unit, whose units are the grid's). A cell whose centre is
+// outside the x domain is drawn, clipped, without a tooltip or table row.
+// The legend (shown for any chart with cells) gives one rect.hp-key.hp-q{N}
+// per step with its range ("< 0.1", "0.1–0.2", "≥ 0.4") in place of the
+// series' entry. The whole grid, empty cells included, joins the
+// automatic x and y domains. A chart holds at most one cells mark, which
+// shares it only with dots, rules and annotations; list it before the
+// dots so they paint over it. With a fixed x.domain, each domain edge
+// inside the grid must lie on a grid line.
 //
 // Values never cause an error: null, NaN, the infinities and magnitudes
 // beyond 1e300 are missing.
@@ -144,7 +184,10 @@
 // differ in length or kind, labels that do not match their values, a
 // shape with more than one label or a figure not in one of the four
 // forms, a shape or equalScale on times or categories, equalScale without
-// both x.domain and y.domain), as in the Go renderer.
+// both x.domain and y.domain, a cells grid whose x0, y0, cellSize, cols,
+// values, thresholds, headings or texts break the rules above, a second
+// cells mark or a mark other than a dot beside one, a fixed x.domain edge
+// that cuts through a column of cells), as in the Go renderer.
 //
 // The renderer is a pipeline with the stages of the Python example
 // (examples/python/render.py), numbered and named as there, in camel case:
@@ -153,7 +196,8 @@
 //   2. y mappers (yMappers): linear;
 //   3. the mark list (3a, markList, with annotMarks) with one drawer per
 //      kind (3b, drawers): line, area, bar, dot, waterfall, box, candle,
-//      rule, and the annotation layer (3c, annotations);
+//      cells, rule, and the annotation layer (3c, annotations), which
+//      also draws the shapes over the data;
 //   4. the mode chooser (chooseMode, spec §3.5) and one tips writer per
 //      mode (tipsWriters): x, band, xy; a waterfall step's, a box's, a
 //      candle's and a bubble's value has parts (pointValue, joined by
@@ -166,8 +210,8 @@
 //   6. the key-set helper of spec §4.1 (keys, in wire.mjs), which every id
 //      and row id goes through;
 //   7. stacking (stack), which also runs a waterfall's totals
-//      (waterfallEdges), a box's summaries (boxEdges) and a candle's
-//      extents (candleEdges).
+//      (waterfallEdges), a box's summaries (boxEdges), a candle's
+//      extents (candleEdges) and the edges of drawn cells (cellEdges).
 //
 // render() runs markList, stack, chooseMode, the y mapper, the x mapper
 // (whose plot width depends on the y tick labels), the bubbles' radii
@@ -302,26 +346,32 @@ export function render(chart) {
   const fmt = chart.y?.format ?? ((v) => number(Math.round(v * 10) / 10) + unit)
 
   const bubble = bubbleScale(chart)
-  const { series, rules, annots, hasAnnots, xKind, valueKind } = markList(chart)
+  const { series, rules, annots, hasUnder, hasOver, xKind, valueKind } = markList(chart)
   checkEqualScale(chart, valueKind)
   stack(series, Boolean(chart.stack))
   bubble.top = bubbleTop(series, bubble)
   for (const s of series) if (s.size) s.parts = ['', bubble.label]
   const mode = chooseMode(series)
 
-  // Layout: a legend row when there are several series, one row of x
-  // ticks under the plot, and a left margin as wide as the y tick labels.
-  const legend = series.length > 1
+  // The values that join the automatic domains beside the series' own:
+  // the annotations' (annotExtent) and a cells grid's outer edges
+  // (cellExtent), empty cells included, so the axes stay put as cells fill.
+  const extra = (axis) => [...annotExtent(annots, axis), ...cellExtent(series, axis)]
+
+  // Layout: a legend row when there are several series or cells (whose
+  // ramp keys are the legend), one row of x ticks under the plot, and a
+  // left margin as wide as the y tick labels.
+  const legend = series.length > 1 || series.some((s) => s.type === 'cells')
   let T = legend ? 26 : 8
   let B = height - 22
   let R = width - 12
   let minL = 0 // the narrowest left margin: equalScale's y passes never narrow it
   const layout = (fit) => {
-    const y = yMappers.linear(series, rules, chart.y ?? {}, T, B, annotExtent(annots, 'y'), fit?.y)
+    const y = yMappers.linear(series, rules, chart.y ?? {}, T, B, extra('y'), fit?.y)
     // At most 40% of the width, so the plot stays a real rectangle (spec
     // §4.2: left < right) even at the smallest hp-w, 50 px (spec §4.6).
     const L = Math.max(round2(Math.min(Math.max(24, Math.max(...y.ticks.map((v) => textWidth(number(v)))) + 14), width * 0.4)), minL)
-    return { y, L, x: xMappers[xKind](series, chart, L, R, annotExtent(annots, 'x'), fit?.x) }
+    return { y, L, x: xMappers[xKind](series, chart, L, R, extra('x'), fit?.x) }
   }
   let { y, L, x } = layout(null)
   // Bubbles: the radii on the first layout's plot. An automatic linear
@@ -376,7 +426,7 @@ export function render(chart) {
       if (kx > ky * (1 + EQUAL_TOL)) {
         const [w, mid] = [Math.min(Math.max(ky * xSpan, 1), R - L), (L + R) / 2]
         ;[L, R] = [mid - w / 2, mid + w / 2]
-        x = xMappers[xKind](series, chart, L, R, annotExtent(annots, 'x'))
+        x = xMappers[xKind](series, chart, L, R, extra('x'))
       }
     }
   }
@@ -408,12 +458,17 @@ export function render(chart) {
   // Annotations lie under the data, clipped to the plot as the marks are.
   // The group and everything in it carry no transform: the slide moves
   // each hp-xa element by its own x, in root units (spec §3.3). It is
-  // written whenever the chart has annotation marks, so it does not come
-  // and go between frames.
-  if (hasAnnots) out.push(`<g class="hp-annot" clip-path="url(#${i}-clip)" aria-hidden="true">${ctx.annot.svg}</g>`)
+  // written whenever the chart has annotation marks other than shapes
+  // over the data, so it does not come and go between frames.
+  if (hasUnder) out.push(`<g class="hp-annot" clip-path="url(#${i}-clip)" aria-hidden="true">${ctx.annot.svg}</g>`)
   // Mode band paints its highlight under the bars, so it comes first.
   if (mode === 'band') out.push(`<rect class="hp-band-hl" visibility="hidden" x="${num(L)}" y="${num(T)}" width="${num(tips.bw)}" height="${num(B - T)}" fill="currentColor" fill-opacity="0.06"/>`)
   out.push(`<g class="hp-marks" clip-path="url(#${i}-clip)">${series.map((s) => seriesGroup(id, s, drawers[s.type](ctx, s))).join('')}</g>`)
+  // Shapes over the data (over: true) straight after the marks, clipped
+  // and without a transform as g.hp-annot is (spec §3.3): over the cells
+  // and dots, under the axes, labels and hover machinery. Written
+  // whenever a shape has over, even one that draws nothing.
+  if (hasOver) out.push(`<g class="hp-overlay" clip-path="url(#${i}-clip)" aria-hidden="true">${ctx.annot.overlay}</g>`)
   // No transform anywhere in the x axis: the client slides tick labels
   // with a CSS transform, which would replace one (spec §3.3).
   // x.noLine drops the axis line, for a plot whose edge the data draws
@@ -440,7 +495,7 @@ export function render(chart) {
 
 // ---- Stage 3a: the mark list ---------------------------------------------------
 
-const DATA_KINDS = new Set(['line', 'area', 'bar', 'dot', 'waterfall', 'box', 'candle'])
+const DATA_KINDS = new Set(['line', 'area', 'bar', 'dot', 'waterfall', 'box', 'candle', 'cells'])
 // BAND_KINDS are the marks keyed by category bands (spec §3.5 mode band).
 // A candle is too on categories, but it may use times or floats instead.
 const BAND_KINDS = new Set(['bar', 'waterfall', 'box'])
@@ -469,7 +524,19 @@ function markList(chart) {
       continue
     }
     if (!DATA_KINDS.has(m.type)) throw new RangeError(`render: mark ${mi} has unknown type ${JSON.stringify(m.type)}`)
-    const kind = m.x?.times ? 'time' : m.x?.floats ? 'linear' : m.x?.categories ? 'band' : null
+    if (m.type === 'cells') {
+      // Cells have no x: their grid's cell centres are their x and y
+      // values, on a linear x, which a grid with cells sets.
+      const s = cellsSeries(chart, m, mi, series.length)
+      firstKind ??= 'linear'
+      if (s.xs.length) {
+        if (xKind === null) [xKind, firstAt] = ['linear', mi]
+        else if (xKind !== 'linear') throw new RangeError(`render: mark ${mi} has linear x values but mark ${firstAt} has ${xKind}; a chart uses one kind`)
+      }
+      series.push(s)
+      continue
+    }
+    const kind =m.x?.times ? 'time' : m.x?.floats ? 'linear' : m.x?.categories ? 'band' : null
     if (kind === null) throw new RangeError(`render: mark ${mi} (${m.type}) needs x times, floats or categories`)
     if (BAND_KINDS.has(m.type) && kind !== 'band') throw new RangeError(`render: mark ${mi} (${m.type}) needs x categories`)
     const raw = m.x.times ?? m.x.floats ?? m.x.categories
@@ -530,6 +597,15 @@ function markList(chart) {
     const [a, b] = s.mark > cd.mark ? [s, cd] : [cd, s]
     throw new RangeError(`render: mark ${a.mark} (${a.type}) cannot share a chart with mark ${b.mark} (${b.type}): a candle shares a chart only with lines and rules`)
   }
+  // A chart holds at most one cells mark, which shares it only with dots,
+  // rules and annotations, as in Go (ADR 0008).
+  const cl = series.find((s) => s.type === 'cells')
+  for (const s of cl ? series : []) {
+    if (s === cl || s.type === 'dot') continue
+    if (s.type === 'cells') throw new RangeError(`render: mark ${s.mark} (cells): a chart holds at most one cells mark; use small multiples`)
+    const [a, b] = s.mark > cl.mark ? [s, cl] : [cl, s]
+    throw new RangeError(`render: mark ${a.mark} (${a.type}) cannot share a chart with mark ${b.mark} (${b.type}): cells share a chart only with dots, rules and annotations`)
+  }
   if (series.length > MAX_SERIES) throw new RangeError('render: at most 8 series per chart')
   const slots = assignSlots(series)
   const seriesKeys = keys(series.map((s) => s.keyInput))
@@ -540,9 +616,22 @@ function markList(chart) {
   // before the first shot) has a linear x, as Go's does: shapes are drawn
   // on it. valueKind is the kind the data marks' values set, null for
   // none.
+  // hasUnder and hasOver say which annotation groups the chart writes:
+  // g.hp-annot for any annotation but a shape with over, g.hp-overlay for
+  // any shape with over, whatever they draw, so neither comes and goes
+  // between frames.
   const annots = annotMarks(annotations, xKind)
   const linear = chart.equalScale || annots.some((a) => a.type === 'shape')
-  return { series, rules, annots, hasAnnots: annotations.length > 0, xKind: xKind ?? (linear ? 'linear' : firstKind ?? 'time'), valueKind: xKind }
+  const over = ([, m]) => m.type === 'shape' && Boolean(m.over)
+  return {
+    series,
+    rules,
+    annots,
+    hasUnder: annotations.some((a) => !over(a)),
+    hasOver: annotations.some(over),
+    xKind: xKind ?? (linear ? 'linear' : firstKind ?? 'time'),
+    valueKind: xKind,
+  }
 }
 
 // checkEqualScale validates chart.equalScale as Go's checkEqualScale
@@ -578,8 +667,8 @@ const ROW_KEY = { time: timeValue, linear: number, band: (c) => c }
 // "{type}:{from}[/{to}]:{label}", null when an end is missing. kind is
 // the chart's x kind, null when its data marks have no x values: then,
 // as in Go, no rulex or spanx is drawn. A shape is one item, { type,
-// mark, css, label, fill, figs } with keyText null: it takes no key, and
-// it needs a linear x (floats, or no x values yet).
+// mark, css, label, fill, over, figs } with keyText null: it takes no
+// key, and it needs a linear x (floats, or no x values yet).
 function annotMarks(list, kind) {
   const out = []
   for (const [mi, m] of list) {
@@ -590,7 +679,7 @@ function annotMarks(list, kind) {
       if (labels.length > 1) throw new RangeError(`render: ${desc}: labels has ${labels.length} values; a shape takes at most one`)
       if (kind === 'time' || kind === 'band') throw new RangeError(`render: ${desc}: a shape needs floats x values, but the chart's x values are ${KIND_NAMES[kind]}`)
       const figs = (m.figures ?? []).map((f, j) => figure(f, j, desc))
-      out.push({ type: 'shape', mark: mi, css, label: labels[0] ?? '', fill: Boolean(m.fill), figs, keyText: null })
+      out.push({ type: 'shape', mark: mi, css, label: labels[0] ?? '', fill: Boolean(m.fill), over: Boolean(m.over), figs, keyText: null })
       continue
     }
     if (m.type === 'spany') {
@@ -929,6 +1018,10 @@ export function stack(series, stacked) {
       candleEdges(s)
       continue
     }
+    if (s.type === 'cells') {
+      cellEdges(s)
+      continue
+    }
     const n = s.ys.length
     s.lo = new Array(n).fill(NaN)
     s.hi = new Array(n).fill(NaN)
@@ -1110,6 +1203,201 @@ export function candleEdges(s) {
   for (let i = 0; i < n; i++) {
     if (candleState(s, i) === 'drawn') [s.lo[i], s.hi[i]] = [s.low[i], s.high[i]]
   }
+}
+
+// ---- Cells: a binned heatmap (ADR 0008) -----------------------------------------
+//
+// A cells mark is one series whose points are the centres of its grid's
+// cells, read in mode xy. Its values colour the cells in steps of the
+// ramp, never its slot.
+
+const MAX_CELLS = 2000 // the most cells a grid may hold, as Go's maxCells
+
+/**
+ * RAMP_CLASSES maps step j (from 1) of n steps, n from 2 to 7, to its ramp
+ * class hp-q{N}, N = RAMP_CLASSES[n][j − 1] (spec §3.3's table): the steps
+ * spread over the ramp's seven colours, so their lightness stays apart.
+ */
+export const RAMP_CLASSES = { 2: [2, 6], 3: [1, 4, 7], 4: [1, 3, 5, 7], 5: [1, 2, 4, 6, 7], 6: [1, 2, 3, 5, 6, 7], 7: [1, 2, 3, 4, 5, 6, 7] }
+
+// RAMP_OPACITY is each ramp class's fallback fill-opacity (spec §3.4),
+// which keeps the steps in order without the stylesheet.
+const RAMP_OPACITY = { 1: '0.15', 2: '0.3', 3: '0.42', 4: '0.55', 5: '0.7', 6: '0.85', 7: '1' }
+
+// gridLine and gridCentre return the data value of grid line k and of the
+// centre of the cells in column (or row) k, computed as Go's edgeX and
+// centerX are (spec §3.3), so every port keys a cell alike.
+const gridLine = (o, size, k) => o + k * size
+const gridCentre = (o, size, k) => o + (k + 0.5) * size
+
+/**
+ * rampClass returns the ramp class N (1 to 7) of value v among the
+ * thresholds (1 to 6, ascending): v's step is 1 below the first, and one
+ * more for each threshold at or under it, so a value on a threshold is in
+ * the step above it.
+ */
+export function rampClass(v, thresholds) {
+  const step = 1 + thresholds.filter((t) => v >= t).length
+  return RAMP_CLASSES[thresholds.length + 1][step - 1]
+}
+
+/**
+ * cellsSeries checks a cells mark, as Go's checkCells does, and returns
+ * its series: xs and ys the centres of its cells, and cells, its grid
+ * { x0, y0, size, cols, rows, vals, edges, format, headings, texts, q,
+ * key }, q each cell's ramp class (0 for a missing value: not drawn) and
+ * key each drawn cell's id key (spec §4.1: one key set over the drawn
+ * cells' centres "{cx}/{cy}" in the number form, row-major), '' for the
+ * others. Values never throw; the grid's shape does.
+ */
+function cellsSeries(chart, m, mi, index) {
+  const desc = m.name ? `mark ${mi} (cells ${JSON.stringify(m.name)})` : `mark ${mi} (cells)`
+  const fail = (msg) => new RangeError(`render: ${desc}: ${msg}`)
+  const { x0, y0, cellSize: size, cols } = m
+  const vals = m.values ?? []
+  const edges = m.thresholds ?? []
+  if (!finite(x0) || !finite(y0)) throw fail(`x0 ${x0} and y0 ${y0} must be finite and within ±1e300`)
+  if (!finite(size) || !(size > 0)) throw fail(`cellSize ${size} must be finite and positive`)
+  if (!Number.isInteger(cols) || cols < 1) throw fail(`cols ${cols} must be a whole number, at least 1`)
+  if (!Array.isArray(vals)) throw fail('values must be an array')
+  const n = vals.length
+  if (n % cols !== 0) throw fail(`values has ${n} values, not a whole number of rows of cols ${cols}`)
+  if (n > MAX_CELLS) throw fail(`the grid has ${n} cells, more than ${MAX_CELLS}`)
+  const rows = n / cols
+  const [xEnd, yEnd] = [gridLine(x0, size, cols), gridLine(y0, size, rows)]
+  if (!finite(xEnd) || !finite(yEnd)) throw fail(`the grid's far edges (${xEnd}, ${yEnd}) are beyond ±1e300`)
+  if (!Array.isArray(edges) || edges.length < 1 || edges.length > 6) throw fail(`thresholds has ${Array.isArray(edges) ? edges.length : 0} edges; give 1 to 6`)
+  if (edges.some((t, i) => !finite(t) || (i > 0 && !(t > edges[i - 1])))) throw fail(`thresholds ${JSON.stringify(edges)} must be finite and strictly ascending`)
+  for (const f of ['headings', 'texts']) {
+    if (m[f] != null && (!Array.isArray(m[f]) || m[f].length !== n)) throw fail(`${f} has ${Array.isArray(m[f]) ? m[f].length : 0} values but values has ${n}`)
+  }
+  // A fixed x domain's edge inside the grid lies on a grid line, so that
+  // no cell straddles it (half in its tooltip rows, half not).
+  const d = chart.x?.domain
+  if (Array.isArray(d) && finite(d[0]) && finite(d[1]) && d[0] !== d[1]) {
+    for (const e of [Math.min(d[0], d[1]), Math.max(d[0], d[1])]) {
+      if (e <= x0 || e >= xEnd) continue
+      const c = Math.round((e - x0) / size)
+      if (Math.abs(gridLine(x0, size, c) - e) > 1e-9 * size) throw fail(`x.domain edge ${e} cuts through a column of cells; start the grid or the domain on a grid line`)
+    }
+  }
+  const xs = vals.map((_, i) => gridCentre(x0, size, i % cols))
+  const ys = vals.map((_, i) => gridCentre(y0, size, Math.floor(i / cols)))
+  const q = vals.map((v) => (finite(v) ? rampClass(v, edges) : 0))
+  const drawn = q.flatMap((c, i) => (c ? [i] : []))
+  const ids = keys(drawn.map((i) => `${number(xs[i])}/${number(ys[i])}`))
+  const key = vals.map(() => '')
+  drawn.forEach((i, j) => { key[i] = ids[j] })
+  return {
+    type: 'cells',
+    mark: mi,
+    index,
+    name: m.name || `Series ${index + 1}`,
+    keyInput: m.name || `#${index}`,
+    pin: m.slot,
+    css: authorClass(m, mi),
+    xs,
+    ys,
+    cells: { x0, y0, size, cols, rows, vals, edges, format: m.format, headings: m.headings ?? null, texts: m.texts ?? null, q, key },
+  }
+}
+
+/** cellEdges fills a cells series' edges: each drawn cell's centre y as its hi, NaN elsewhere; lo is NaN throughout. */
+export function cellEdges(s) {
+  s.lo = s.ys.map(() => NaN)
+  s.hi = s.ys.map((v, i) => (s.cells.q[i] ? v : NaN))
+}
+
+// cellExtent returns what a cells grid adds to the automatic domain of
+// axis ('x' or 'y'): its outer edges, empty cells included, so that the
+// axes do not move as cells fill. Nothing for a grid with no cells.
+function cellExtent(series, axis) {
+  const out = []
+  for (const s of series) {
+    const g = s.cells
+    if (!g || !g.vals.length) continue
+    out.push(...(axis === 'x' ? [g.x0, gridLine(g.x0, g.size, g.cols)] : [g.y0, gridLine(g.y0, g.size, g.rows)]))
+  }
+  return out
+}
+
+// plainNumber writes a number with about four significant digits (3 −
+// ⌊log10 |v|⌋ decimals, from 0 to 8; whole numbers from 1000) and the
+// minus sign U+2212, as Go's formatValue does below 100,000.
+function plainNumber(v) {
+  const a = Math.abs(v)
+  const d = a === 0 ? 0 : Math.max(0, Math.min(3 - Math.floor(Math.log10(a)), 8))
+  const t = number(Math.round(a * 10 ** d) / 10 ** d)
+  return (v < 0 && t !== '0' ? MINUS : '') + t
+}
+
+// cellNumber formats a cell's value, or a threshold, with the mark's
+// format, or as a plain number: never through y.format or y.unit, whose
+// units are the grid's (feet on a rink).
+const cellNumber = (g, v) => (g.format ? g.format(v) || DASH : plainNumber(v))
+
+// cellValue is cell i's value as tooltips, titles and the table read it:
+// its texts entry, or its formatted value.
+function cellValue(s, i) {
+  const g = s.cells
+  if (g.texts?.[i]) return g.texts[i]
+  return finite(g.vals[i]) ? cellNumber(g, g.vals[i]) : DASH
+}
+
+// axisText writes an x or y value of the grid, or a range of two, through
+// x.format or y.format when set, else six significant digits and the
+// axis's unit once.
+const plain6 = (v) => number(Number(v.toPrecision(6)))
+function axisText(chart, axis, a, b) {
+  const { format, unit = '' } = chart[axis] ?? {}
+  if (format) return b === undefined ? format(a) : `${format(a)}–${format(b)}`
+  return (b === undefined ? plain6(a) : `${plain6(a)}–${plain6(b)}`) + unit
+}
+
+// cellHeading is cell i's heading: its headings entry, or its x and y
+// ranges, "10–20, 0–10".
+function cellHeading(ctx, s, i) {
+  const g = s.cells
+  if (g.headings?.[i]) return g.headings[i]
+  const [c, r] = [i % g.cols, Math.floor(i / g.cols)]
+  return `${axisText(ctx.chart, 'x', gridLine(g.x0, g.size, c), gridLine(g.x0, g.size, c + 1))}, ` +
+    axisText(ctx.chart, 'y', gridLine(g.y0, g.size, r), gridLine(g.y0, g.size, r + 1))
+}
+
+// cellLegend returns a cells series' legend keys, one per step with its
+// range ("< 0.1", "0.1–0.2", "≥ 0.4"), as [class, label, opacity]. They
+// depend on the thresholds only, so the legend stays put as values change.
+function cellLegend(s) {
+  const g = s.cells
+  const n = g.edges.length + 1
+  return RAMP_CLASSES[n].map((q, j) => {
+    const label = j === 0 ? `< ${cellNumber(g, g.edges[0])}`
+      : j === n - 1 ? `≥ ${cellNumber(g, g.edges[n - 2])}`
+      : `${cellNumber(g, g.edges[j - 1])}–${cellNumber(g, g.edges[j])}`
+    return [`hp-q${q}`, label, RAMP_OPACITY[q]]
+  })
+}
+
+const MAX_CELLS_NAMED = 3 // the highest cells the description names
+
+// describeCells says, as Go's describeCells does, what a cells series
+// shows inside the x domain: how many cells, the grid, the range of their
+// values and the number of steps, and the highest three (ties in
+// row-major order), so a screen reader hears the hot spots without
+// reading every row.
+function describeCells(ctx, s) {
+  const g = s.cells
+  const inside = g.q.flatMap((q, i) => (q && ctx.x.inDomain(s.xs[i]) ? [i] : []))
+  let out = ` Cells of ${s.name}: `
+  if (!inside.length) return `${out}none with a value.`
+  const size = plainNumber(g.size)
+  out += `${inside.length === 1 ? '1 cell' : `${inside.length} cells`} of ${size} by ${size} over x ` +
+    `${axisText(ctx.chart, 'x', g.x0)} to ${axisText(ctx.chart, 'x', gridLine(g.x0, g.size, g.cols))} and y ` +
+    `${axisText(ctx.chart, 'y', g.y0)} to ${axisText(ctx.chart, 'y', gridLine(g.y0, g.size, g.rows))}`
+  const vs = inside.map((i) => g.vals[i])
+  out += `; values ${cellNumber(g, Math.min(...vs))} to ${cellNumber(g, Math.max(...vs))} in ${g.edges.length + 1} steps.`
+  const top = [...inside].sort((a, b) => g.vals[b] - g.vals[a]).slice(0, MAX_CELLS_NAMED) // stable: ties in row-major order
+  return `${out} Highest: ${top.map((i) => `${cellNumber(g, g.vals[i])} at ${cellHeading(ctx, s, i)}`).join('; ')}.`
 }
 
 // ---- Stage 1: x mappers ---------------------------------------------------------
@@ -1634,10 +1922,7 @@ function partLabels(s) {
 // (U+2212) as Go does.
 function fineValue(ctx, v) {
   if (ctx.chart.y?.format) return ctx.fmt(v)
-  const a = Math.abs(v)
-  const d = a === 0 ? 0 : Math.max(0, Math.min(3 - Math.floor(Math.log10(a)), 8))
-  const t = number(Math.round(a * 10 ** d) / 10 ** d)
-  return (v < 0 && t !== '0' ? MINUS : '') + t + (ctx.chart.y?.unit ?? '')
+  return plainNumber(v) + (ctx.chart.y?.unit ?? '')
 }
 
 // waterfallValue formats a waterfall value as ctx.fmt does, with U+2212
@@ -1723,20 +2008,27 @@ function boxParts(ctx, s, i) {
 }
 
 // pointValue is the value of point i of s as tips, native titles and the
-// table read it: its parts joined (joinParts, Appendix B), or its y value.
+// table read it: its parts joined (joinParts, Appendix B), or its y value;
+// a cell's is its text or its value (cellValue).
 function pointValue(ctx, s, i) {
+  if (s.type === 'cells') return cellValue(s, i)
   const labels = partLabels(s)
   if (!labels) return ctx.fmt(s.ys[i])
   const values = parts(ctx, s, i)
   return joinParts(labels.map((l, j) => [l, values[j]]))
 }
 
-// pointTitle is a dot's native tooltip, "{series} · {x}: {value}" (spec
-// §3.7), with its label before the x value; a bubble's value has parts.
+// pointTitle is a dot's or a cell's native tooltip, "{series} · {x}:
+// {value}" (spec §3.7), with its label before the x value; a bubble's
+// value has parts, and a cell's x is its heading (pointHeading).
 function pointTitle(ctx, s, i) {
   const label = s.labels?.[i]
-  return `${s.name} · ${label ? `${label} · ` : ''}${ctx.x.text(s.xs[i])}: ${pointValue(ctx, s, i)}`
+  return `${s.name} · ${label ? `${label} · ` : ''}${pointHeading(ctx, s, i)}: ${pointValue(ctx, s, i)}`
 }
+
+// pointHeading is the x label of point i of s in mode xy: a cell's
+// heading (cellHeading), or the x value as a row heading.
+const pointHeading = (ctx, s, i) => (s.type === 'cells' ? cellHeading(ctx, s, i) : ctx.x.text(s.xs[i]))
 
 /**
  * candleWidth returns the width of a candle's bodies and whether the chart
@@ -1947,6 +2239,25 @@ const drawers = {
     }).join('')
   },
 
+  // cells draws each drawn cell, in row-major order (bottom row first), as
+  // a rectangle path.hp-cell.hp-q{N}, M{left},{bottom}H{right}V{top}H{left}Z
+  // (spec §3.3), {id}-c-{seriesKey}-{cellKey}, filled in currentColor at
+  // its class's fallback opacity, with a native title. Positions are
+  // clamped at ±1e6 px; a cell outside the x domain is drawn and clipped.
+  cells(ctx, s) {
+    const { x, y } = ctx
+    const g = s.cells
+    const i0 = xmlAttr(ctx.id)
+    return g.q.map((q, i) => {
+      if (!q) return ''
+      const [c, r] = [i % g.cols, Math.floor(i / g.cols)]
+      const [l, rt] = [c, c + 1].map((k) => clampPx(x.map(gridLine(g.x0, g.size, k))))
+      const [bot, top] = [r, r + 1].map((k) => clampPx(y.map(gridLine(g.y0, g.size, k))))
+      return `<path id="${i0}-c-${s.key}-${g.key[i]}" class="hp-cell hp-q${q}" d="M${num(l)},${num(bot)}H${num(rt)}V${num(top)}H${num(l)}Z" ` +
+        `fill="currentColor" fill-opacity="${RAMP_OPACITY[q]}"><title>${xmlText(pointTitle(ctx, s, i))}</title></path>`
+    }).join('')
+  },
+
   // rule is a horizontal reference line across the plot, labelled at its
   // right end. It is not a series: no slot, no legend, no tips. A rule
   // outside a fixed y domain is not drawn.
@@ -1974,8 +2285,9 @@ const annotClass = (base, a) => (a.css ? `${base} ${a.css}` : base)
 /**
  * annotations draws the rules and ranges of ctx.annots in mark order, as
  * Go's annotLayout does (plot/annot.go), and returns { svg (g.hp-annot's
- * content), labels (for g.hp-labels), inside (the drawn annotations
- * inside the domain, which the description names) }. Ids are
+ * content), overlay (g.hp-overlay's: the shapes with over), labels (for
+ * g.hp-labels), inside (the drawn annotations inside the domain, which
+ * the description names), shapes (every drawn shape) }. Ids are
  * {id}-a-{annKey}, the drawn annotations' key texts as one key set (spec
  * §4.1), so two with the same text are de-duplicated as any key set is;
  * author classes follow the hp-* classes and stay out of the key.
@@ -1998,6 +2310,8 @@ export function annotations(ctx) {
   // paths by position) while rules and ranges come and go: one path per
   // shape that draws a figure, hp-xa, stroked in the axis ink or filled
   // with a faint wash (hp-shape-fill), with no id, title or tabindex.
+  // Shapes with over go to g.hp-overlay instead (overlay), in mark order
+  // among themselves.
   const shapes = []
   for (const a of ctx.annots) {
     if (a.type !== 'shape') continue
@@ -2050,7 +2364,8 @@ export function annotations(ctx) {
     }
   }
   const ids = keys(drawn.map((d) => d.a.keyText))
-  const svg = shapes.map((s) => s.svg).join('') + drawn.map((d, j) => d.el(`${i0}-a-${ids[j]}`)).join('')
+  const svg = shapes.filter((s) => !s.a.over).map((s) => s.svg).join('') + drawn.map((d, j) => d.el(`${i0}-a-${ids[j]}`)).join('')
+  const overlay = shapes.filter((s) => s.a.over).map((s) => s.svg).join('')
 
   // Labels, for the annotations inside the domain, in mark order (Go's
   // placeAnnotLabels): those of rules and x spans in one row at the top of
@@ -2079,7 +2394,7 @@ export function annotations(ctx) {
     placed.push([at[2], at[3]])
     text(at[0], T + 12, at[1], 'hp-label hp-rule-label hp-xa')
   })
-  return { svg, labels: labels.join(''), inside: drawn.filter((d) => d.inDomain).map((d) => d.a), shapes: shapes.map((s) => s.a) }
+  return { svg, overlay, labels: labels.join(''), inside: drawn.filter((d) => d.inDomain).map((d) => d.a), shapes: shapes.map((s) => s.a) }
 }
 
 // describeAnnotations is what the description adds for the annotations
@@ -2180,17 +2495,19 @@ function placeDotLabels(ctx) {
 // legendSvg writes one key and label per series, in series order. A
 // candle's entry is its encoding, as Go's is, not its name (the title and
 // tooltips carry that): a hollow "Up" key and a filled "Down" key in the
-// series' colour, classed hp-up and hp-down as its candles are. A key
-// carries its series' author classes last. A waterfall, the only series
-// of its chart, has no legend, so no Total key to leave them off.
+// series' colour, classed hp-up and hp-down as its candles are. A cells
+// series' entry is its ramp keys, one rect.hp-key.hp-q{N} per step with
+// its range and fallback fill-opacity (cellLegend), without the slot. A
+// key carries its series' author classes last. A waterfall, the only
+// series of its chart, has no legend, so no Total key to leave them off.
 function legendSvg(series) {
   let x = 0
   const items = []
-  const add = (cls, label, hollow) => {
+  const add = (cls, label, hollow, opacity) => {
     // A hollow key is inset by half its stroke, so its outer size is the swatch's.
     const key = hollow
       ? `<rect class="hp-key ${cls}" x="${num(x + UP_STROKE / 2)}" y="${num(4 + UP_STROKE / 2)}" width="${num(10 - UP_STROKE)}" height="${num(10 - UP_STROKE)}" rx="1.5" fill="none" stroke="currentColor" stroke-width="${num(UP_STROKE)}"/>`
-      : `<rect class="hp-key ${cls}" x="${num(x)}" y="4" width="10" height="10" rx="2" fill="currentColor"/>`
+      : `<rect class="hp-key ${cls}" x="${num(x)}" y="4" width="10" height="10" rx="2" fill="currentColor"${opacity ? ` fill-opacity="${opacity}"` : ''}/>`
     items.push(`<g class="hp-legend-item">${key}` +
       `<text class="hp-legend-label" x="${num(x + 16)}" y="9" dy="0.32em" fill="currentColor" fill-opacity="0.7">${xmlText(label)}</text></g>`)
     x += 16 + textWidth(label) + 14
@@ -2199,6 +2516,8 @@ function legendSvg(series) {
     if (s.type === 'candle') {
       add(slotClass(s, 'hp-up'), 'Up', true)
       add(slotClass(s, 'hp-down'), 'Down', false)
+    } else if (s.type === 'cells') {
+      for (const [cls, label, opacity] of cellLegend(s)) add(cls, label, false, opacity)
     } else {
       add(slotClass(s), s.name, false)
     }
@@ -2212,7 +2531,8 @@ function legendSvg(series) {
  * chooseMode returns the hover mode of spec §3.5: "band" if any series is
  * a bar, a waterfall, a box or a candle on categories; otherwise "x" if any
  * is a line, an area or a candle (on times or floats), or there are none;
- * otherwise (only dots) "xy". Rules are not series and do not count.
+ * otherwise (only dots and cells) "xy". Rules are not series and do not
+ * count.
  */
 export function chooseMode(series) {
   if (series.some((s) => BAND_KINDS.has(s.type) || (s.type === 'candle' && s.xKind === 'band'))) return 'band'
@@ -2267,16 +2587,18 @@ const tipsWriters = {
 
   // xy: the nearest point; one row per plotted point inside the x domain,
   // series by series in mark order, data order within a series. A label
-  // heads the row, ahead of the x value.
+  // heads the row, ahead of the x value. A cell is a point at its centre,
+  // headed by its heading, keyed by its centre's x, with slot 0: the
+  // ramp, not the slot, colours it (spec §3.5).
   xy(ctx) {
     const pts = []
     const rows = []
     for (const { s, points } of pointList(ctx)) {
       for (const i of points) {
         const label = s.labels?.[i]
-        const xText = ctx.x.text(s.xs[i])
+        const xText = pointHeading(ctx, s, i)
         pts.push([round2(s.px[i]), round2(s.pyHi[i])])
-        rows.push({ t: label ? `${label} · ${xText}` : xText, k: ctx.x.key(s.xs[i]), v: [[s.slot, s.name, pointValue(ctx, s, i)]] })
+        rows.push({ t: label ? `${label} · ${xText}` : xText, k: ctx.x.key(s.xs[i]), v: [[s.type === 'cells' ? 0 : s.slot, s.name, pointValue(ctx, s, i)]] })
       }
     }
     return { mode: 'xy', pts, rows }
@@ -2306,13 +2628,16 @@ function describeData(ctx, rows, unit) {
   const candle = series.find((s) => s.type === 'candle') // drawn only with lines, which may come first
   if (candle) return `Candlestick chart of ${list}. ${x.describe(rows)} Y axis ${number(y.y0)} to ${number(y.y1)}${unit}.${describeCandles(ctx, candle)}`
   const types = new Set(series.map((s) => s.type))
-  const kind = types.size > 1 ? 'Chart' : { line: 'Line chart', area: 'Area chart', bar: 'Bar chart', dot: 'Scatter plot' }[series[0].type]
+  // Cells share a chart only with dots.
+  const kind = types.has('cells') ? (types.size > 1 ? 'Heatmap and scatter plot' : 'Heatmap')
+    : types.size > 1 ? 'Chart' : { line: 'Line chart', area: 'Area chart', bar: 'Bar chart', dot: 'Scatter plot' }[series[0].type]
   // A chart of only bubbles is a bubble chart; one where bubbles join other
   // marks keeps its opening, and both say what the sizes are.
   const opening = !series.every((s) => s.size) ? `${kind} of ${list}.`
     : series.length === 1 ? `Bubble chart of ${list}.` : `Bubble chart with ${series.length} series: ${list}.`
   const axis = x.describe(mode === 'xy' ? [] : rows)
-  return `${opening} ${axis} Y axis ${number(y.y0)} to ${number(y.y1)}${unit}.${describeBubbles(ctx)}`
+  const cells = series.filter((s) => s.type === 'cells').map((s) => describeCells(ctx, s)).join('')
+  return `${opening} ${axis} Y axis ${number(y.y0)} to ${number(y.y1)}${unit}.${describeBubbles(ctx)}${cells}`
 }
 
 // describeBubbles says, as Go's describeBubbles does, what the sizes of
@@ -2475,7 +2800,10 @@ const tableWriters = {
 
   // point is the table of a chart of only dots: one row per point, in the
   // metadata's order. Row ids are {id}-r-{seriesKey}-{key}, with one key
-  // set per series (spec §4.1). With a bubble series the head stays one
+  // set per series (spec §4.1); a cell's row shares its cell's key and is
+  // headed by its heading. With cells, the value column is "Value" beside
+  // dots, and alone the columns are "Cell" and the series' name, as in
+  // Go. With a bubble series the head stays one
   // row and the y column becomes two part columns shared by every series,
   // the y value (data-hp-part="") and the size (data-hp-part="{label}"); a
   // dot without size has the missing form in the size column, so every
@@ -2485,22 +2813,25 @@ const tableWriters = {
     const labelled = ctx.series.some((s) => s.labels)
     const multi = ctx.series.length > 1
     const sized = ctx.series.some((s) => s.size)
-    const values = (s, n) => (s.size ? bubbleParts(ctx, s, n) : sized ? [ctx.fmt(s.ys[n]), null] : [ctx.fmt(s.ys[n])])
+    const value = (s, n) => (s.type === 'cells' ? cellValue(s, n) : ctx.fmt(s.ys[n]))
+    const values = (s, n) => (s.size ? bubbleParts(ctx, s, n) : sized ? [value(s, n), null] : [value(s, n)])
     let body = ''
     for (const { s, points } of pointList(ctx)) {
-      const rowKeys = keys(points.map((n) => ctx.x.key(s.xs[n])))
+      const rowKeys = s.type === 'cells' ? points.map((n) => s.cells.key[n]) : keys(points.map((n) => ctx.x.key(s.xs[n])))
       points.forEach((n, j) => {
         body += `<tr id="${i}-r-${s.key}-${rowKeys[j]}">${labelled ? `<td>${xmlText(s.labels?.[n] ?? '')}</td>` : ''}` +
-          `${multi ? `<td>${xmlText(s.name)}</td>` : ''}<th scope="row">${xmlText(ctx.x.text(s.xs[n]))}</th>${values(s, n).map((v) => cell(v ?? DASH)).join('')}</tr>`
+          `${multi ? `<td>${xmlText(s.name)}</td>` : ''}<th scope="row">${xmlText(pointHeading(ctx, s, n))}</th>${values(s, n).map((v) => cell(v ?? DASH)).join('')}</tr>`
       })
     }
-    const yHead = ctx.chart.y?.label ?? 'Y'
+    const cells = ctx.series.some((s) => s.type === 'cells')
+    const xHeadText = cells && !multi ? 'Cell' : xHead(ctx)
+    const yHead = cells ? (multi ? 'Value' : ctx.series[0].name) : ctx.chart.y?.label ?? 'Y'
     const size = ctx.bubble.label
     const valueHeads = sized
       ? `<th scope="col" data-hp-part="">${xmlText(yHead)}</th><th scope="col" data-hp-part="${xmlAttr(size)}">${xmlText(size)}</th>`
       : th(yHead)
     return tableStart(ctx) +
-      `<thead><tr>${labelled ? th('Label') : ''}${multi ? th('Series') : ''}${th(xHead(ctx))}${valueHeads}</tr></thead><tbody>` +
+      `<thead><tr>${labelled ? th('Label') : ''}${multi ? th('Series') : ''}${th(xHeadText)}${valueHeads}</tr></thead><tbody>` +
       body + '</tbody></table>'
   },
 }

@@ -7,7 +7,8 @@ import (
 )
 
 // This file holds the Shape annotation's figures: their geometry in data
-// units, their extents and their path data. annot.go draws them.
+// units, their extents and their path data. annot.go draws them: under
+// the data in g.hp-annot, or over it in g.hp-overlay (Shape.Over).
 
 // Shape draws lines, arcs, circles and rounded rectangles in data units
 // under the data: the markings of a rink, a court or a floor plan. Like
@@ -45,6 +46,12 @@ type Shape struct {
 	// draws at least one figure, such as "Drawn over an NHL rink.", with
 	// a full stop added when it ends without one. It is not drawn.
 	Label string
+	// Over draws the shape over the data instead of under it: in
+	// g.hp-overlay, a group of its own straight after g.hp-marks, clipped
+	// to the plot like g.hp-annot, so that a rink's lines stay visible
+	// over opaque [Cells]. Over-shapes cross the dots too, so keep them
+	// thin. Shapes with Over keep their mark order among themselves.
+	Over bool
 }
 
 // Figure is one piece of a [Shape], in data units. Make one with

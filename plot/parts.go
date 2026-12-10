@@ -137,6 +137,9 @@ func joinParts(labels, values []string) string {
 // The cache lives in the plan's series, never in the Chart, and the plan
 // is formatted only after layout, so every read sees the same format.
 func (p *plan) pointValue(s *series, i int) string {
+	if s.kind == kindCells {
+		return p.cellValue(s, i)
+	}
 	labels := s.partLabels()
 	if labels == nil {
 		return p.yValue(s.y[i])

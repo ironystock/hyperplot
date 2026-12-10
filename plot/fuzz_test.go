@@ -46,7 +46,10 @@ func mustZone(name string) *time.Location {
 // values, and a RuleY. With opt bit 24 its dots and end dots take radii
 // from b. With opt bit 25 it is drawn with EqualScale and X.NoLine, and
 // on numeric x (or none) has a Shape of every kind of figure from a, b
-// and c, filled with flags bit 8.
+// and c, filled with flags bit 8 and drawn over the data with flags bit
+// 16. With opt bit 25, flags bit 128 and flags/3%7 == 3 (a condition no
+// earlier seed meets) a Cells grid from a, b and c comes first, and only
+// the dots and annotations stay beside it.
 //
 // Each accepted chart is rendered again with cat as the Class of every
 // data mark and annotation and of the chart itself, and a sparkline with
@@ -135,6 +138,13 @@ func FuzzRender(f *testing.F) {
 	// stops at 1 px, not at an empty box (§4.2).
 	f.Add("0", "0", 1.3600000688e+10, 1.70000006e+09, 1.700000186e+09, uint8(111), uint32(3221225577))
 	f.Add("t", "", 1.7e9, 1.7e9+60, 1.7e9+120, uint8(1), uint32(1+8*3+96*(1<<25|1)))
+	// Cells with dots and an over-shape (flags 156: numeric x, over), drawn
+	// with EqualScale: without fixed domains (rejected), with them, with
+	// missing and huge values, and on time x (flags 157, rejected).
+	f.Add("heat", "rate", 0.0, 5.0, 0.0, uint8(156), uint32(3+8*6+96*(1<<25)))
+	f.Add("heat", "rate", -100.0, 10.0, -45.0, uint8(156), uint32(3+8*7+96*(1<<25|1)))
+	f.Add("x", "", math.NaN(), 1e300, -1e300, uint8(135), uint32(1+8*5+96*(1<<25)))
+	f.Add("t", "", 1.7e9, 1.7e9+60, 1.7e9+120, uint8(157), uint32(1+8*3+96*(1<<25)))
 	f.Fuzz(func(t *testing.T, name, cat string, a, b, c float64, flags uint8, shape uint32) {
 		vals := [3]float64{a, b, c}
 		at := func(i int) float64 { return vals[i%3] + float64(i/3) }
@@ -361,8 +371,35 @@ func FuzzRender(f *testing.F) {
 					ShapeArc(c, a, math.Abs(b), c, c+math.Mod(math.Abs(a), 400)), ShapeRect(a, b, c, a, b),
 					{},
 				},
-				Fill: flags&8 != 0, Label: name,
+				Fill: flags&8 != 0, Label: name, Over: flags&16 != 0,
 			})
+		}
+		// Cells, first, sharing the chart with the dots and
+		// annotations only: a grid from a, b and c with values from them
+		// (so some missing, huge or on a threshold), texts on some cells,
+		// and thresholds from b, which may be missing or out of order. On
+		// time or category x it is rejected.
+		if opt&(1<<25) != 0 && flags&128 != 0 && flags/3%7 == 3 {
+			cols := 1 + nPts%4
+			vals := make([]float64, cols*(1+nPts%3))
+			texts := make([]string, len(vals))
+			for i := range vals {
+				vals[i] = at(i)
+				texts[i] = []string{"", name, cat}[i%3]
+			}
+			cl := Cells{
+				Name: cat, X0: a, Y0: c, Size: math.Abs(b), Cols: cols, Values: vals, Texts: texts,
+				Thresholds: []float64{b, b + 1 + math.Abs(math.Mod(a, 100))},
+			}
+			kept := []Mark{cl}
+			for _, m := range marks {
+				switch m.(type) {
+				case Line, Area, Bar, Waterfall, Box, Candle:
+				default:
+					kept = append(kept, m)
+				}
+			}
+			marks = kept
 		}
 		// Dot and end-dot radii, one per mark from b: some rejected (NaN,
 		// under 0.5, past 100), some past a bubble (ignored there), some

@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -59,9 +60,10 @@ func TestPage(t *testing.T) {
 			t.Errorf("%s: CSP = %q", tt.target, csp)
 		}
 		body := w.Body.String()
-		checkMarkup(t, body, 2)
+		checkMarkup(t, body, 4)
 		for _, want := range []string{
 			tt.html,
+			`<p class="note">For display, such as a stream overlay.`,
 			`<link rel="stylesheet" href="static/rink-theme.css">`,
 			`<link rel="stylesheet" href="static/rink.css">`,
 			`<script defer src="static/hx-plot.js"></script>`,
@@ -82,15 +84,16 @@ func TestPage(t *testing.T) {
 	}
 }
 
-// TestRinkMarkings checks both charts: one path per group of markings,
-// in rink()'s order, each a shape anchored to x with its author class;
-// a foot as many pixels across as along (EqualScale), with little space
-// left around the plot; no axis line; and the description's sentence.
+// TestRinkMarkings checks every chart, the shot maps and the heat maps:
+// one path per group of markings, in rink()'s order, each a shape
+// anchored to x with its author class; a foot as many pixels across as
+// along (EqualScale), with little space left around the plot; no axis
+// line; and the description's sentence.
 func TestRinkMarkings(t *testing.T) {
 	shape := regexp.MustCompile(`<path class="hp-shape (?:hp-shape-fill )?hp-xa ([a-z-]+)"`)
 	plotBox := regexp.MustCompile(`data-hp-plot="([^"]*)"`)
 	yScale := regexp.MustCompile(`data-hp-y="linear ([^"]*)"`)
-	for _, c := range []*plot.Chart{fullRink(), halfRink()} {
+	for _, c := range charts() {
 		b, err := c.Render()
 		if err != nil {
 			t.Fatal(err)
@@ -186,6 +189,98 @@ func TestRinkSides(t *testing.T) {
 	}
 }
 
+// TestHeat checks the heat maps: the washes under the cells in g.hp-annot
+// and every line over them in g.hp-overlay; one cell per bin with shots,
+// none for an empty one; the thresholds NiceThresholds picks; rows that
+// show no color key (slot 0); every step of the legend in use; the
+// overlay's shots in teal and its goals in orange, and its title saying
+// it is for display; and on the reading chart, cells
+// only, each small enough that the pointer's 12 px reach from its center
+// covers all of it.
+func TestHeat(t *testing.T) {
+	shape := regexp.MustCompile(`<path class="hp-shape (?:hp-shape-fill )?hp-xa ([a-z-]+)"`)
+	plotBox := regexp.MustCompile(`data-hp-plot="([^"]*)"`)
+	for _, tc := range []struct {
+		chart      *plot.Chart
+		thresholds []float64
+		series     string
+	}{
+		{heatMap(), []float64{5, 10, 15, 20}, "Shots"},
+		{heatOverlay(), []float64{20, 40, 60}, "Season"},
+	} {
+		c := tc.chart
+		b, err := c.Render()
+		if err != nil {
+			t.Fatal(err)
+		}
+		svg := string(b)
+		_, afterAnnot, ok1 := strings.Cut(svg, `<g class="hp-annot"`)
+		annot, rest, ok2 := strings.Cut(afterAnnot, `<g class="hp-marks"`)
+		marks, overlay, ok3 := strings.Cut(rest, `<g class="hp-overlay"`)
+		if !ok1 || !ok2 || !ok3 {
+			t.Fatalf("%s: want g.hp-annot, then g.hp-marks, then g.hp-overlay", c.ID)
+		}
+		overlay, _, _ = strings.Cut(overlay, "</g>")
+		classes := func(s string) (out []string) {
+			for _, m := range shape.FindAllStringSubmatch(s, -1) {
+				out = append(out, m[1])
+			}
+			return out
+		}
+		if got := classes(annot); !slices.Equal(got, []string{"ice", "crease-area"}) {
+			t.Errorf("%s: under the cells %v, want the washes", c.ID, got)
+		}
+		if got := classes(overlay); !slices.Equal(got, rinkClasses[2:]) {
+			t.Errorf("%s: over the cells %v, want %v", c.ID, got, rinkClasses[2:])
+		}
+		var cells plot.Cells
+		for _, m := range c.Marks {
+			if v, ok := m.(plot.Cells); ok {
+				cells = v
+			}
+		}
+		if !slices.Equal(cells.Thresholds, tc.thresholds) {
+			t.Errorf("%s: thresholds %v, want %v", c.ID, cells.Thresholds, tc.thresholds)
+		}
+		counted := 0
+		for _, v := range cells.Values {
+			if !math.IsNaN(v) {
+				counted++
+			}
+		}
+		if n := strings.Count(marks, `<path id="`+c.ID+`-c-`); n != counted || counted == 0 {
+			t.Errorf("%s: %d cells drawn, %d bins with shots", c.ID, n, counted)
+		}
+		if n := strings.Count(svg, `[0,"`+tc.series+`",`); n != counted {
+			t.Errorf("%s: %d tooltip rows without a color key, want %d", c.ID, n, counted)
+		}
+		for _, key := range regexp.MustCompile(`<rect class="hp-key (hp-q\d)"`).FindAllStringSubmatch(svg, -1) {
+			if !strings.Contains(marks, `class="hp-cell `+key[1]+`"`) {
+				t.Errorf("%s: the legend's %s step has no cell", c.ID, key[1])
+			}
+		}
+		if c.ID == "heat" {
+			if strings.Contains(svg, "hp-dot") {
+				t.Errorf("%s: a chart for reading draws dots beside its cells", c.ID)
+			}
+			p := fields(t, plotBox.FindStringSubmatch(svg)[1], 4)
+			px := (p[2] - p[0]) / (c.X.Domain[1] - c.X.Domain[0]) * cells.Size
+			if half := px * math.Sqrt2 / 2; half > 12 {
+				t.Errorf("%s: a cell is %.1f px wide; the pointer's 12 px reach covers it only to %.1f px from its center", c.ID, px, half)
+			}
+		} else {
+			for _, slot := range []string{"hp-s3", "hp-s2"} {
+				if !strings.Contains(svg, `class="hp-series `+slot) {
+					t.Errorf("%s: no series in %s", c.ID, slot)
+				}
+			}
+			if !strings.Contains(c.Title, "display only") {
+				t.Errorf("%s: title %q does not say it is for display", c.ID, c.Title)
+			}
+		}
+	}
+}
+
 func fields(t *testing.T, s string, n int) []float64 {
 	t.Helper()
 	f := strings.Fields(s)
@@ -234,34 +329,48 @@ func TestRinkGeometry(t *testing.T) {
 	}
 }
 
-// TestShots checks the sample: every shot is on the ice, inside the
-// rounded boards, and the half rink has shots to show and crops some.
+// TestShots checks the samples: every shot of the game and of the season
+// is on the ice, inside the rounded boards, and the half rink has shots
+// to show and crops some.
 func TestShots(t *testing.T) {
 	saved, goals := shots()
-	inHalf, total := 0, 0
-	for _, d := range []plot.Dot{saved, goals} {
+	sx, sy := seasonShots()
+	season := plot.Dot{Name: "season", X: plot.Floats(sx), Y: sy}
+	for _, d := range []plot.Dot{saved, goals, season} {
 		xs := d.X.(plot.Floats)
 		if len(xs) != len(d.Y) || len(xs) == 0 {
 			t.Fatalf("%s: %d x values, %d y values", d.Name, len(xs), len(d.Y))
 		}
 		for i, x := range xs {
-			y := d.Y[i]
+			if !onIce(x, d.Y[i]) {
+				t.Errorf("%s: (%v, %v) is off the ice", d.Name, x, d.Y[i])
+			}
+		}
+	}
+	if len(sx) != 1200 {
+		t.Errorf("%d season shots, want 1200", len(sx))
+	}
+	inHalf, total := 0, 0
+	for _, d := range []plot.Dot{saved, goals} {
+		for _, x := range d.X.(plot.Floats) {
 			total++
 			if x >= 0 {
 				inHalf++
-			}
-			// Inside the rounded rectangle: within the corner circle
-			// where both coordinates are past the corner's center.
-			ax, ay := math.Abs(x), math.Abs(y)
-			if ax > rinkX || ay > rinkY ||
-				(ax > rinkX-cornerRadius && ay > rinkY-cornerRadius && math.Hypot(ax-(rinkX-cornerRadius), ay-(rinkY-cornerRadius)) > cornerRadius) {
-				t.Errorf("%s: (%v, %v) is off the ice", d.Name, x, y)
 			}
 		}
 	}
 	if inHalf == 0 || inHalf == total {
 		t.Errorf("%d of %d shots in the attacking half; want some in each", inHalf, total)
 	}
+}
+
+// onIce reports whether (x, y) is inside the rounded boards: within the
+// rectangle, and within the corner circle where both coordinates are past
+// the corner's center.
+func onIce(x, y float64) bool {
+	ax, ay := math.Abs(x), math.Abs(y)
+	cx, cy := rinkX-cornerRadius, rinkY-cornerRadius
+	return ax <= rinkX && ay <= rinkY && (ax <= cx || ay <= cy || math.Hypot(ax-cx, ay-cy) <= cornerRadius)
 }
 
 // TestContrast checks rink.css's inks against the ice, which is
@@ -298,6 +407,50 @@ func TestContrast(t *testing.T) {
 			t.Errorf("rinkTheme Axis %s on %s: %.2f:1, want 3:1", p.Axis, p.Surface, r)
 		}
 	}
+}
+
+// TestRamp holds rinkTheme's sequential ramp, the cells' colors, to what
+// plot asks of its own ramps (TestRampTokens), measured against the ice,
+// light and dark: CIELAB L* moving away from the surface over the seven
+// steps, at least 8 between neighbors, and step 1 at least 1.2:1 against
+// the surface, so the lowest cells show on the ice.
+func TestRamp(t *testing.T) {
+	theme := rinkTheme()
+	for _, p := range []struct {
+		scheme string
+		pal    plot.Palette
+	}{{"light", theme.Light}, {"dark", theme.Dark}} {
+		surface := lightness(t, p.pal.Surface)
+		dir := 1.0
+		if surface > lightness(t, p.pal.Sequential[0]) {
+			dir = -1
+		}
+		prev := surface
+		for i, c := range p.pal.Sequential {
+			l := lightness(t, c)
+			if d := (l - prev) * dir; i > 0 && d < 8 || d <= 0 {
+				t.Errorf("%s: step %d %s has L* %.1f, %.1f past the step (or surface) before it; want 8 away", p.scheme, i+1, c, l, d)
+			}
+			prev = l
+		}
+		if r := contrast(t, p.pal.Sequential[0], p.pal.Surface); r < 1.2 {
+			t.Errorf("%s: step 1 %s is %.3f:1 against the ice %s, want 1.2:1", p.scheme, p.pal.Sequential[0], r, p.pal.Surface)
+		}
+	}
+	css := theme.CSS()
+	if !strings.Contains(css, "--hp-seq-1:"+theme.Light.Sequential[0]+";") {
+		t.Errorf("rink-theme.css does not declare the light ramp's step 1 %s", theme.Light.Sequential[0])
+	}
+}
+
+// lightness is a #rrggbb color's CIELAB L*.
+func lightness(t *testing.T, hex string) float64 {
+	t.Helper()
+	y := luminance(t, hex)
+	if y > 216.0/24389 {
+		return 116*math.Cbrt(y) - 16
+	}
+	return y * 24389 / 27
 }
 
 // TestRinkCSS checks that rink.css colors every class rink() uses with a
@@ -434,9 +587,9 @@ func TestDisplayAddr(t *testing.T) {
 
 // TestPreview keeps preview/, the pictures in the README, in step with
 // rink() and rinkTheme: each chart as a standalone file in rinkTheme,
-// the whole rink light and dark, the half rink light. A standalone file
-// carries the theme's CSS but not rink.css, so the markings show in the
-// theme's axis ink. Regenerate with:
+// the whole rink and the heat map light and dark, the half rink and the
+// overlay light. A standalone file carries the theme's CSS but not
+// rink.css, so the markings show in the theme's axis ink. Regenerate with:
 //
 //	go test ./examples/recipes/shot-map -update
 func TestPreview(t *testing.T) {
@@ -450,6 +603,9 @@ func TestPreview(t *testing.T) {
 		{"rink.svg", fullRink(), &light},
 		{"rink-dark.svg", fullRink(), &dark},
 		{"half.svg", halfRink(), &light},
+		{"heat.svg", heatMap(), &light},
+		{"heat-dark.svg", heatMap(), &dark},
+		{"overlay.svg", heatOverlay(), &light},
 	} {
 		p.chart.Standalone, p.chart.Theme = true, p.theme
 		// A standalone file draws the title inside the chart and pads
@@ -599,7 +755,7 @@ func TestExport(t *testing.T) {
 	href := regexp.MustCompile(`\s(?:href|src)="([^"#][^"]*)"`)
 	for _, p := range pages {
 		body := files[p.file]
-		checkMarkup(t, body, 2)
+		checkMarkup(t, body, 4)
 		for _, want := range []string{
 			p.html,
 			`<meta http-equiv="Content-Security-Policy" content="` + html.EscapeString(exportPolicy) + `">`,

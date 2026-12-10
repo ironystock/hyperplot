@@ -5,7 +5,10 @@ Status: **accepted** with [ADR 0007](../adr/0007-new-chart-types.md),
 day after three reviews (wire, accessibility, implementation); §13 records
 what each finding changed. Revised on 2026-11-30 with the maintainer's
 decisions (§11), the measurements of gate G1 and what W0 and W1 left for
-later waves; §14 records what that changed.
+later waves; §14 records what that changed. Revised on 2026-12-10 for
+[ADR 0008](../adr/0008-binned-cells-in-mode-xy.md), a second heatmap
+route (`Cells`, in mode `xy`) that lands W10's ramp and cell names early:
+§3.2, §3.3, §3.5 and §4.3.
 
 This is the detailed design behind ADR 0007: one hover mode for every chart
 that x, band and xy cannot hit, one convention for readings with several
@@ -284,9 +287,17 @@ section), because each names an element the morph matches between frames.
 | `{id}-d-{seriesKey}-{xKey}` | a dumbbell dot | as bars |
 | `{id}-l-{xKey}` | a connector: waterfall step to step (keyed by its left step), a dumbbell category's link | as bars (one connector per category per chart) |
 | `{id}-a-{annKey}`, label `{id}-a-{annKey}-l` | `RuleX`, `SpanX`, `SpanY` (not `RuleY`, which keeps today's id-less output) | those annotations in mark order; input `"{type}:{from}[/{to}]:{label}"`, `type` one of `rulex`, `spanx`, `spany`; `from` and `to` the x's key for `rulex` and `spanx`, numbers in the **number** form for `spany` |
+| `{id}-c-{seriesKey}-{cellKey}` | every drawn cell of a `Cells` mark ([ADR 0008](../adr/0008-binned-cells-in-mode-xy.md); mode `xy`, not W10's `Heatmap`, whose cells are `-e-` targets) | the series' drawn cells in row-major order, bottom row first, out-of-domain cells included; input `"{x}/{y}"`, the cell's centre in the **number** form, computed as `X0 + float64((float64(c)+0.5)*Size)` |
+| `{id}-r-{seriesKey}-{cellKey}` | `Cells` table rows (a point table, as for dots) | the same keys as the cells (from `"{x}/{y}"`, not the row's `k`, which stays the centre x's key), for the cells inside the x domain |
 
-Bubbles, outliers, icons and labels have no ids (matched by position;
-never re-sorted between frames).
+Bubbles, outliers, icons, labels and shapes (in `g.hp-annot` or
+`g.hp-overlay`) have no ids (matched by position; never re-sorted between
+frames). A cell keys on its centre, not its column: the x-only key of bars
+and bins would collide within a column and renumber as cells empty. The
+`/` in its key input is not §3.1's rejected path key: it sits only inside
+the hash, like the annotation key's, and the number form cannot contain
+it. Hexagonal cells (later) key on `"{col}/{row}"`, since their centres
+are irrational.
 
 ### 3.3 Classes (spec Appendix C, `Theme.CSS`)
 
@@ -307,19 +318,37 @@ never re-sorted between frames).
 | `hp-ranges`, `hp-range`, `hp-range1` … `hp-range5`, `hp-range-edge` | `g`, `path`, `path` | qualitative ranges in neutral ink, and the ticks at their boundaries (bullet, gauge) |
 | `hp-neutral` | `g.hp-series`, `.hp-key` | a series drawn in neutral ink (diverging middle level, a pie's Other) |
 | `hp-end-label` | `text` | a line's end label (`Line.EndLabels`, slope charts) |
-| `hp-annot`, `hp-span`, `hp-rule-x` | `g`, `path`, `line` (with `hp-rule`, `hp-xa`) | annotations |
+| `hp-annot`, `hp-span`, `hp-rule-x` | `g`, `path`, `line` (with `hp-rule`, `hp-xa`) | annotations; shapes (`path.hp-shape`, `hp-shape-fill`, with `hp-xa`) joined them in v0.9.0 |
 | `hp-slice`, `hp-leader` | `path`, `path` | pie or donut slice; a label's leader line |
 | `hp-gauge-track`, `hp-gauge-value` | `path` | gauge |
 | `hp-tile`, `hp-group`, `hp-group-label` | `path`, `path`, `text` | treemap leaf; a group's border; its header |
 | `hp-radar`, `hp-spoke` | `path`, `line` | radar polygon, spoke (in `g.hp-grid`) |
-| `hp-cell`, `hp-nodata`, `hp-cell-label` | `path`, `path`, `text` | heatmap cell, cell without a value (outline and slash), value text |
-| `hp-q1` … `hp-q7` | `path`, `.hp-key` | sequential ramp steps |
+| `hp-cell`, `hp-nodata`, `hp-cell-label` | `path`, `path`, `text` | heatmap cell (W10's `Heatmap` and `Cells`), cell without a value (outline and slash; W10 only), value text (W10 only) |
+| `hp-q1` … `hp-q7` | `path`, `.hp-key` | sequential ramp steps (W10's `Heatmap` and `Cells`) |
+| `hp-overlay` | `g` | shapes drawn over the marks (`Shape.Over`): a root child straight after `g.hp-marks`, with the plot's clip path and `aria-hidden`, under the no-transform rule of `g.hp-annot` (ADR 0008) |
 | `hp-units` | `path` | one series' icons in one category, as subpaths |
+
+**Cells land first.** [ADR 0008](../adr/0008-binned-cells-in-mode-xy.md)
+adds a second heatmap route, `Cells` (pre-binned square cells on linear
+axes, in mode `xy`, beside dots and shapes), which shares W10's names and
+look and lands them early, in Phase 2 of the shot-map work: `hp-cell`,
+`hp-q1` … `hp-q7`, the tokens `--hp-seq-1` … `--hp-seq-7`,
+`Palette.Sequential`, the step-to-class table of §6.6, and of §4.11's
+rules the `.hp-qN` fill, the surface-coloured `.hp-cell` separators, the
+`.hp-anim .hp-cell` transition, the forced-colours Canvas separators on
+`.hp-cell`, and `TestRampTokens` without its no-data and label criteria.
+`hp-nodata`, `hp-cell-label` and those two criteria stay with W10. Once
+shipped, these names and the step table are wire: W10 reuses them
+unchanged, and shares the same tokens, whose values are theme defaults
+that `TestRampTokens` governs. Where §3.4, §4.11, §6.6 and §10 still place this
+work in W10, ADR 0008 takes precedence.
 
 Rejected spellings: `hp-r1`, `hp-outline`, `hp-connector`, `hp-cell-none`,
 `hp-q0`, `hp-arc`, `hp-axis-r`, `hp-hits`, `hp-icon`, `hp-unit`,
-`hp-slope-label`. Deferred with their features: `hp-d1` … `hp-d7`
-(diverging ramp), `hp-multiples`, `hp-panels`, `hp-legend-list` (the small
+`hp-slope-label`, `hp-density` (a separate class for `Cells`; ADR 0008
+shares `hp-cell`). Deferred with their features: `hp-d1` … `hp-d7`
+(diverging ramp, for W10 and `Cells`), `hp-hex` (hexagonal cells, with
+`hp-cell`), `hp-multiples`, `hp-panels`, `hp-legend-list` (the small
 multiples figure is a recipe, §7.4).
 
 ### 3.4 Go types
@@ -332,7 +361,7 @@ multiples figure is a recipe, §7.4).
 | `Icon` (`IconDot`, `IconSquare`, `IconPerson`) | `Units.Icon` | the mark is `Units`, not `Icons` |
 | `Share` (`ShareXY`, `ShareX`, `ShareY`, `ShareNone`), `Align` | small multiples | `Align` returns aligned copies of charts; no figure type (§7.4) |
 | `Axis.Categories`, `Chart.MinMargins` | `Align`, filtered charts | the hooks `Align` needs, public (§11) |
-| `Palette.Sequential [7]string` | heatmap | breaks unkeyed `Palette{…}` literals (§11) |
+| `Palette.Sequential [7]string` | heatmap (lands with `Cells`, [ADR 0008](../adr/0008-binned-cells-in-mode-xy.md), before W10) | breaks unkeyed `Palette{…}` literals (§11, item 15) |
 
 No exported `Series` type, and the internal `series` struct keeps its
 name: every new mark is one series (§2.2).
@@ -340,11 +369,13 @@ name: every new mark is one series (§2.2).
 ### 3.5 Which marks share a chart
 
 `Render` checks this after per-mark validation. "Annotations" are `RuleY`,
-`RuleX`, `SpanX` and `SpanY`.
+`RuleX`, `SpanX`, `SpanY` and `Shape` (v0.9.0; `Floats` x only).
 
 | Mark | May share a chart with |
 |---|---|
-| `Line`, `Area`, `Dot`, `Bar` | each other and annotations (as today); `Bins` on the same x kind |
+| `Line`, `Area`, `Bar` | each other, `Dot` and annotations (as today); `Bins` on the same x kind |
+| `Dot` | `Line`, `Area`, `Bar`, other `Dot` and annotations (as today); `Bins` on the same x kind; `Cells` on `Floats` x |
+| `Cells` (at most one; [ADR 0008](../adr/0008-binned-cells-in-mode-xy.md)) | `Dot` and annotations, on `Floats` x; not `Line`, `Area` or `Bar`, which would take the chart out of mode `xy` (§4.3); listed before the dots in mark order, so they paint over it |
 | `Bins` | other `Bins` with the same edges, `Line`, `Area` and `Dot` on the same x kind, annotations |
 | `Candle` (at most one) | `Line`, annotations |
 | `Box` | other `Box`, annotations |
@@ -352,7 +383,7 @@ name: every new mark is one series (§2.2).
 | `Dumbbell` | other `Dumbbell` over the same categories (2 to 8 in all), annotations |
 | `Diverging` | other `Diverging` over the same categories (the levels, 2 to 8), annotations |
 | `Funnel` | nothing |
-| `Pie`, `Gauge`, `Heatmap` (at most one) | nothing |
+| `Pie`, `Gauge`, `Heatmap` (at most one) | nothing (`Cells`, not `Heatmap`, is the heatmap that shares a chart) |
 | `Treemap` | other `Treemap` (one per group, at most 8) |
 | `Radar` | other `Radar` (at most 5 in all) |
 | `Units` | other `Units` with the same `Per` and `Icon` |
@@ -657,7 +688,17 @@ column mapping.
    `Categories`;
 3. otherwise **`x`** if it has a `Line`, `Area`, `Bins` or a `Candle` over
    `Times` or `Floats`, or no data marks;
-4. otherwise **`xy`** (only `Dot`s, sized or not).
+4. otherwise **`xy`** (only `Dot`s, sized or not, and `Cells`).
+
+`Cells` ([ADR 0008](../adr/0008-binned-cells-in-mode-xy.md)) are in rule
+4, not rule 1: they are drawn on a linear x and y beside dots, so they
+take the mode a version-1 client already reads, with one row per drawn
+cell inside the x domain, its anchor in `pts` the cell's centre, `k` the
+centre x's key, `t` the cell's heading and one slot-0 entry. W10's
+`Heatmap` stays in rule 1. Rule 4 is never reached by a `Cells` chart
+with a `Line`, `Area` or `Bar`: §3.5 rejects that combination, so the
+mode never silently changes to `x` or `band`. Shapes, like the other
+annotations, do not affect the mode.
 
 Every existing chart keeps its mode. A slope chart is `Line`s over
 `Categories`, which today's rule already puts in mode `x` over band
@@ -1026,12 +1067,15 @@ class.
   case, because how far forcing reaches SVG fill and stroke varies by
   engine.
 
-**Ramp values are not chosen here.** `Palette` gains `Sequential [7]string`;
+**Ramp values land with `Cells`.** `Palette` gains `Sequential [7]string`;
 `vars(def)` falls back token by token to the default, so existing custom
 themes keep working, and `CSS()` sanitises them like the series tokens.
-W10 picks values (candidate: a ColorBrewer Blues sequential, reversed for
-dark) and lands `TestRampTokens`, using W0's helper, which must pass in
-both themes and both modes:
+`Cells` ([ADR 0008](../adr/0008-binned-cells-in-mode-xy.md)) picked the
+values before W10 (ColorBrewer Blues from its second step, reversed for
+dark; DESIGN.md "Default theme tokens" and "Trace theme") and landed
+`TestRampTokens` with W0's helper, without the no-data and cell-label
+criteria below, which W10 adds with `hp-nodata` and `hp-cell-label`. The
+test must pass in both themes and both modes:
 
 * CIELAB L\* monotone over the 7 steps, ΔL\* ≥ 8 between neighbours, span
   ≥ 55;
@@ -2079,6 +2123,12 @@ const (
 
 ### 6.6 Heatmap (W10, with `cols` and a ramp)
 
+`Cells` ([ADR 0008](../adr/0008-binned-cells-in-mode-xy.md)) lands the
+ramp, `hp-cell`, `hp-q1` … `hp-q7`, the step table and the threshold
+rule first; this section's `Heatmap` reuses them unchanged and adds the
+element mode, `cols`, `hp-nodata` and `hp-cell-label`. Where this
+section and ADR 0008 disagree on shared work, the ADR takes precedence.
+
 ```go
 // Heatmap draws a grid of cells, one column per distinct X and one row per
 // distinct Rows value, coloured by Y in binned steps of a sequential ramp.
@@ -2914,6 +2964,12 @@ element pipeline and `Pie`), W5b (client mode `el`, the `fakedom` hooks,
 the client expectations, the browser hit tests and the size gate), W5c
 (PR B: the Python and Node `el` modules and the text-width ports).
 
+`Cells` ([ADR 0008](../adr/0008-binned-cells-in-mode-xy.md), the shot
+map's Phase 2) follows the same pattern ahead of W10: its PR A holds
+the spec text, the `cells-xy` fixture, both validators' `g.hp-overlay`
+checks and Go; its PR B the Python and Node ports and the `HPREQUIRE`
+and `fixtureRequire` additions.
+
 The order builds the requested charts first (§1): W2 to W11. The widened
 items nothing requested depends on, W12 to W15, come after, unless the
 maintainer sets another priority (§11).
@@ -3082,8 +3138,10 @@ DESIGN.md, "Bubble padding".)
     trees need tree keys and navigation (the a11y draft's `p`).
 14. **Python and Node label fit.** Port `internal/textwidth` to both (about
     100 lines each), or let their fixtures not pin label presence?
-15. **`Palette` gains a field**, which breaks unkeyed `Palette{…}` literals
-    in users' code. Acceptable at 0.x with a changelog note?
+15. **Decided: accepted** (with ADR 0008's D6 to D14, which land the ramp
+    with `Cells`). **`Palette` gains a field**, which breaks unkeyed
+    `Palette{…}` literals in users' code. Acceptable at 0.x with a
+    changelog note (listed under Changed, marked Breaking).
 16. **Simplified slope and small multiples.** A slope chart is `Line`s with
     `EndLabels`, and small multiples are `Align` plus a recipe, not a
     figure type; both keep a fixture and the Python and Node work. Does

@@ -14,9 +14,12 @@
 // annotations-linear (the annotation marks "rulex", "spanx" and "spany",
 // with "from", "to" and "labels"), bubble-xy (a dot's "size", null
 // where missing, and the chart's "bubble" with "max", "radius", "label"
-// and "unit") and annotations-shape (the annotation mark "shape", with
-// "figures", "fill", "class" and at most one of "labels"). A fixture with
-// a mark this renderer does not draw is skipped.
+// and "unit"), annotations-shape (the annotation mark "shape", with
+// "figures", "fill", "class" and at most one of "labels") and
+// cells-xy (the data mark "cells", with "x0", "y0", "cellSize", "cols",
+// "values", null where missing, "thresholds", "headings" and "texts", and
+// a shape with "over" in g.hp-overlay). A fixture with a mark this
+// renderer does not draw is skipped.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -28,8 +31,8 @@ const fixtures = fileURLToPath(new URL('../../spec/conformance/', import.meta.ur
 /**
  * chartFromInput turns a fixture's chart description into render()'s
  * input: RFC 3339 times become epoch ms, in a mark's x and in a spanx's
- * from and to. Everything else, a dot's size and the chart's bubble
- * included, is render()'s input as it is.
+ * from and to. Everything else, a dot's size, the chart's bubble, a cells
+ * mark and a shape's over included, is render()'s input as it is.
  */
 export function chartFromInput(c) {
   const ms = (list) => list.map((s) => parseTimeValue(s))
@@ -47,13 +50,15 @@ export function chartFromInput(c) {
 /**
  * supported reports whether render() can draw a fixture's chart: lines,
  * areas, dots (with or without size: bubble-xy) and candles on times,
- * floats or categories, bars, waterfalls and boxes on categories, rules,
- * and the annotations rulex, spanx, spany and shape. Any data mark or
- * annotation may carry a class (series-class); render() validates it, a
- * shape's figures, and a dot's size and the chart's bubble scale.
+ * floats or categories, bars, waterfalls and boxes on categories, cells
+ * (which have no x: their grid's centres are linear), rules, and the
+ * annotations rulex, spanx, spany and shape (under the data, or over it).
+ * Any data mark or annotation may carry a class (series-class); render()
+ * validates it, a shape's figures, a cells grid, and a dot's size and the
+ * chart's bubble scale.
  */
 export function supported(c) {
-  return (c.marks ?? []).every((m) => ['rule', 'rulex', 'spanx', 'spany', 'shape'].includes(m.type) ||
+  return (c.marks ?? []).every((m) => ['rule', 'rulex', 'spanx', 'spany', 'shape', 'cells'].includes(m.type) ||
     (['line', 'area', 'dot', 'candle'].includes(m.type) && Boolean(m.x?.times ?? m.x?.floats ?? m.x?.categories)) ||
     (['bar', 'waterfall', 'box'].includes(m.type) && Boolean(m.x?.categories)))
 }

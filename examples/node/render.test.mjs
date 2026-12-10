@@ -5,14 +5,14 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { chartFromInput, supported } from './render-fixtures.mjs'
-import { boxEdges, boxSummary, bubbleFit, bubblePad, bubbleRadii, bubbleScale, candleEdges, candleState, chooseMode, compact, quantile7, render, shapePath, stack, statsSummary, thinSteps, waterfallEdges } from './render.mjs'
+import { boxEdges, boxSummary, bubbleFit, bubblePad, bubbleRadii, bubbleScale, candleEdges, candleState, chooseMode, compact, quantile7, RAMP_CLASSES, rampClass, render, shapePath, stack, statsSummary, thinSteps, waterfallEdges } from './render.mjs'
 import { elements, fixture, fixtureProblems, parseXml, select, text } from './testing.mjs'
 
 const NUMBER = /^-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$/
 
-// Every fixture of spec 1: the fourteen this example must pass (the
+// Every fixture of spec 1: the fifteen this example must pass (the
 // Makefile's HPREQUIRE), and slide.
-for (const name of ['line-time', 'empty', 'bars-band', 'escaping', 'collisions', 'scatter-xy', 'slide', 'waterfall-band', 'box-band', 'candle-time', 'series-class', 'annotations-time', 'annotations-linear', 'bubble-xy', 'annotations-shape']) {
+for (const name of ['line-time', 'empty', 'bars-band', 'escaping', 'collisions', 'scatter-xy', 'slide', 'waterfall-band', 'box-band', 'candle-time', 'series-class', 'annotations-time', 'annotations-linear', 'bubble-xy', 'annotations-shape', 'cells-xy']) {
   test(`fixture ${name}: every server assertion passes, should included`, () => {
     const input = JSON.parse(fixture(`${name}/input.json`))
     const docs = {}
@@ -22,7 +22,8 @@ for (const name of ['line-time', 'empty', 'bars-band', 'escaping', 'collisions',
       docs[frame] = svg
       if (input.table) docs.table = table
     }
-    assert.deepEqual(fixtureProblems(name, docs), [])
+    const problems = fixtureProblems(name, docs)
+    assert.deepEqual(problems, [])
   })
 }
 
@@ -2192,4 +2193,206 @@ test('bubbleFit, bubblePad and bubbleRadii: the pinned formulas and the clamp', 
   assert.deepEqual(s.r.slice(0, 2), [10, 5])
   assert.ok(Number.isNaN(s.r[2]))
   assert.deepEqual(bubbleRadii([s], { top: 4, radius: 100 }, 0, 400, 0, 160), { rMax: 40, clamped: 2 })
+})
+
+// ---- Cells: a binned heatmap, and shapes over the data --------------------------
+
+// The cells-xy fixture's chart, and a chart of cells alone.
+const CELLS = () => chartFromInput(JSON.parse(fixture('cells-xy/input.json')).chart)
+const GRID = (extra = {}, chart = {}) => ({
+  id: 'g', title: 'Grid', width: 320, height: 200,
+  marks: [{ type: 'cells', name: 'Shots', x0: 0, y0: 0, cellSize: 5, cols: 4, values: [1, null, 3, 4, 5, 6, 7, 8], thresholds: [2, 5], ...extra }],
+  ...chart,
+})
+
+// cellsOf returns the cell paths of a frame by id.
+const cellsOf = (f) => Object.fromEntries(select(f.root, 'path.hp-cell').map((el) => [el.attrs.id, el]))
+
+test('cells-xy: ids, row ids, titles, legend keys and tips equal the reference\'s', () => {
+  // Everything but the geometry is independent of the layout, so it is
+  // the reference's to the byte.
+  const f = frame(CELLS())
+  const ref = parseXml(fixture('cells-xy/chart.svg'))
+  const refTable = parseXml(fixture('cells-xy/table.html'))
+  const attrs = (root, sel, a) => select(root, sel).map((el) => el.attrs[a])
+  assert.deepEqual(attrs(f.root, 'path.hp-cell', 'id'), attrs(ref, 'path.hp-cell', 'id'))
+  assert.deepEqual(attrs(f.root, 'path.hp-cell', 'class'), attrs(ref, 'path.hp-cell', 'class'))
+  assert.deepEqual(attrs(f.root, 'path.hp-cell', 'fill-opacity'), attrs(ref, 'path.hp-cell', 'fill-opacity'))
+  assert.deepEqual(select(f.root, 'path.hp-cell > title').map(text), select(ref, 'path.hp-cell > title').map(text))
+  assert.deepEqual(attrs(f.table, 'tbody > tr', 'id'), attrs(refTable, 'tbody > tr', 'id'))
+  assert.deepEqual(select(f.table, 'tr').map(text), select(refTable, 'tr').map(text))
+  assert.deepEqual(f.tips.rows, JSON.parse(text(select(ref, 'metadata.hp-tips')[0])).rows)
+  assert.deepEqual(attrs(f.root, 'g.hp-legend rect.hp-key', 'class').filter((c) => c.includes('hp-q')), attrs(ref, 'g.hp-legend rect.hp-key', 'class'))
+  assert.deepEqual(attrs(f.root, 'g.hp-legend rect.hp-key', 'fill-opacity').filter(Boolean), attrs(ref, 'g.hp-legend rect.hp-key', 'fill-opacity'))
+  assert.deepEqual(select(f.root, 'g.hp-legend text').map(text), ['< 0.1', '0.1–0.2', '0.2–0.4', '≥ 0.4', 'Shots'])
+  assert.deepEqual(specProblems(f), [])
+  // The description's cells sentence is the reference's.
+  const sentence = (root) => / Cells of .*$/.exec(text(select(root, 'desc')[0]))[0]
+  assert.equal(sentence(f.root), sentence(ref))
+  assert.match(text(select(f.root, 'desc')[0]), /^Heatmap and scatter plot of Rate, Shots\./)
+})
+
+test('cells-xy: each cell and the overlay\'s line sit where the frame\'s own geometry puts them', () => {
+  // The reference pins its paths on its own plot box; on this example's,
+  // read back from data-hp-plot and the domains as a client reads them,
+  // each cell must be the rectangle of its edges and the over shape the
+  // line x = 15.
+  const f = frame(CELLS())
+  const { L, T, R, B } = f.plot
+  const [, x0, x1] = f.root.attrs['data-hp-x'].split(' ').map(Number)
+  const px = (v) => L + ((v - x0) / (x1 - x0)) * (R - L)
+  const r2 = (v) => Math.round(v * 100) / 100
+  const cells = cellsOf(f)
+  const want = { 'cx-c-2eafe887-c0e56d88': [0, 0], 'cx-c-2eafe887-d8aa7a5b': [10, 0], 'cx-c-2eafe887-552d1de1': [30, 0], 'cx-c-2eafe887-8a7714e3': [20, 10] }
+  for (const [id, [cx, cy]] of Object.entries(want)) {
+    const [l, b, r, t] = [px(cx), f.yOf(cy), px(cx + 10), f.yOf(cy + 10)].map(r2)
+    assert.equal(cells[id].attrs.d, `M${l},${b}H${r}V${t}H${l}Z`, id)
+  }
+  const [line] = select(f.root, 'g.hp-overlay > path.hp-shape')
+  assert.equal(line.attrs.d, `M${r2(px(15))},${r2(B)}L${r2(px(15))},${r2(T)}`)
+  // Hover points are the centres of the cells inside the x domain.
+  assert.deepEqual(f.tips.pts.slice(0, 2), [[r2(px(5)), r2(f.yOf(5))], [r2(px(15)), r2(f.yOf(5))]])
+})
+
+test('rampClass: spec §3.3\'s step table, and a value on a threshold in the step above it', () => {
+  assert.deepEqual(RAMP_CLASSES, {
+    2: [2, 6], 3: [1, 4, 7], 4: [1, 3, 5, 7], 5: [1, 2, 4, 6, 7], 6: [1, 2, 3, 5, 6, 7], 7: [1, 2, 3, 4, 5, 6, 7],
+  })
+  for (let n = 2; n <= 7; n++) {
+    const edges = Array.from({ length: n - 1 }, (_, k) => k + 1) // 1, 2, …, n − 1
+    // Below the first edge, then on each edge: step 1, 2, …, n.
+    const got = [0.5, ...edges].map((v) => rampClass(v, edges))
+    assert.deepEqual(got, RAMP_CLASSES[n], `n = ${n}`)
+    assert.deepEqual(edges.map((e) => rampClass(e - 1e-9, edges)), RAMP_CLASSES[n].slice(0, -1), `n = ${n}, just under`)
+  }
+  assert.equal(rampClass(-1e300, [0]), 2)
+  assert.equal(rampClass(1e300, [0]), 6)
+})
+
+test('cells: a missing value draws nothing, and the other cells keep their ids', () => {
+  const full = cellsOf(frame(CELLS()))
+  const chart = CELLS()
+  chart.marks[1] = { ...chart.marks[1], values: [null, 0.2, 0.7, 0.5, 0.12, null, 0.41, 0.6] }
+  const f = frame(chart)
+  const cells = cellsOf(f)
+  // Cell 0 and cell 5 emptied, cell 2 filled: every other cell's id and
+  // table row id stay put (keys are the centres, spec §4.1).
+  assert.equal(cells['cx-c-2eafe887-c0e56d88'], undefined)
+  for (const id of ['cx-c-2eafe887-d8aa7a5b', 'cx-c-2eafe887-552d1de1', 'cx-c-2eafe887-d6356b33', 'cx-c-2eafe887-8a7714e3', 'cx-c-2eafe887-7a0fd1c8']) {
+    assert.ok(cells[id], id)
+    assert.equal(cells[id].attrs.d, full[id].attrs.d, id)
+  }
+  assert.equal(Object.keys(cells).length, 6)
+  assert.equal(select(f.root, 'path.hp-cell.hp-q7').length, 4) // 0.7 joins 0.41, 0.5 and 0.6
+  // Rows: the drawn cells inside the x domain (columns 0 to 2), then the dots.
+  assert.deepEqual(f.tips.rows.map((r) => r.v[0][2]), ['0.2', '0.7', '0.12', '41%; Goals 7; Shots 17', '3', '16'])
+  assert.deepEqual(select(f.table, 'tbody > tr').map((tr) => tr.attrs.id).slice(0, 1), ['cx-r-2eafe887-d8aa7a5b'])
+  assert.deepEqual(specProblems(f), [])
+})
+
+test('cells alone: ramp legend, Cell column, whole-grid domains, slot 0, no data', () => {
+  const f = frame(GRID())
+  // The legend shows for one series of cells: its two thresholds' three steps.
+  assert.deepEqual(select(f.root, 'g.hp-legend rect.hp-key').map((el) => el.attrs.class), ['hp-key hp-q1', 'hp-key hp-q4', 'hp-key hp-q7'])
+  assert.deepEqual(select(f.root, 'g.hp-legend text').map(text), ['< 2', '2–5', '≥ 5'])
+  assert.equal(select(f.root, 'g.hp-legend .hp-s1').length, 0)
+  // The whole grid, its empty cell included, is in the automatic domains.
+  const [, x0, x1] = f.root.attrs['data-hp-x'].split(' ').map(Number)
+  assert.ok(x0 <= 0 && x1 >= 20, f.root.attrs['data-hp-x'])
+  assert.ok(f.y0 <= 0 && f.y1 >= 10, `${f.y0} ${f.y1}`)
+  assert.equal(f.tips.mode, 'xy')
+  assert.equal(f.tips.rows.length, 7)
+  assert.ok(f.tips.rows.every((r) => r.v[0][0] === 0))
+  assert.deepEqual(f.tips.rows[0], { t: '0–5, 0–5', k: '2.5', v: [[0, 'Shots', '1']] })
+  assert.deepEqual(select(f.table, 'thead th').map(text), ['Cell', 'Shots'])
+  assert.match(text(select(f.root, 'desc')[0]), /^Heatmap of Shots\. X axis .* Cells of Shots: 7 cells of 5 by 5 over x 0 to 20 and y 0 to 10; values 1 to 8 in 3 steps\. Highest: 8 at 15–20, 5–10; 7 at 10–15, 5–10; 6 at 5–10, 5–10\.$/)
+  assert.deepEqual(specProblems(f), [])
+  // Every value missing: no cell, no row, "No data", and a legend still.
+  const empty = frame(GRID({ values: [null, null, NaN, Infinity, 1e301, null, null, null] }))
+  assert.equal(select(empty.root, 'path.hp-cell').length, 0)
+  assert.equal(empty.tips.rows.length, 0)
+  assert.equal(select(empty.root, 'text.hp-empty').length, 1)
+  assert.equal(select(empty.root, 'g.hp-legend rect.hp-key').length, 3)
+  assert.match(text(select(empty.root, 'desc')[0]), /Cells of Shots: none with a value\.$/)
+  // No values at all: a chart with no x values yet.
+  assert.equal(select(frame(GRID({ values: [] })).root, 'path.hp-cell').length, 0)
+})
+
+test('cells: format, headings and texts; the y unit and format never reach a cell', () => {
+  const pct = (v) => `${Math.round(v * 100)}%`
+  const f = frame(GRID({
+    values: [0.01, 0.03, 0.06, null, 0.2, 0.5, 0.9, 0.04], thresholds: [0.02, 0.05], format: pct,
+    headings: ['Crease', '', '', '', '', '', '', ''], texts: ['', '', '', '', '', 'Goals 3', '', ''],
+  }, { y: { unit: ' ft' } }))
+  assert.deepEqual(select(f.root, 'g.hp-legend text').map(text), ['< 2%', '2%–5%', '≥ 5%'])
+  assert.deepEqual(f.tips.rows.slice(0, 2).map((r) => [r.t, r.v[0][2]]), [['Crease', '1%'], ['5–10, 0–5 ft', '3%']])
+  assert.equal(f.tips.rows[4].v[0][2], 'Goals 3')
+  assert.equal(text(select(f.root, 'path.hp-cell > title')[0]), 'Shots · Crease: 1%')
+  // A plain number has about four significant digits and the minus sign.
+  const g = frame(GRID({ values: [-0.123456, 1234.5, 0.5, 2, 3, 4, 5, 6], thresholds: [0] }))
+  assert.deepEqual(g.tips.rows.slice(0, 2).map((r) => r.v[0][2]), ['−0.1235', '1235'])
+})
+
+test('cells: the grid\'s shape is checked, its values never', () => {
+  const bad = [
+    [{ cols: 0 }, /cols 0 must be a whole number/],
+    [{ cols: 2.5 }, /cols 2.5 must be a whole number/],
+    [{ cellSize: 0 }, /cellSize 0 must be finite and positive/],
+    [{ cellSize: NaN }, /cellSize NaN/],
+    [{ x0: Infinity }, /x0 Infinity and y0 0 must be finite/],
+    [{ values: [1, 2, 3] }, /values has 3 values, not a whole number of rows of cols 4/],
+    [{ cols: 1, values: new Array(2001).fill(1) }, /the grid has 2001 cells, more than 2000/],
+    [{ x0: 1e300, cellSize: 1e300 }, /far edges/],
+    [{ thresholds: [] }, /thresholds has 0 edges; give 1 to 6/],
+    [{ thresholds: [1, 2, 3, 4, 5, 6, 7] }, /thresholds has 7 edges/],
+    [{ thresholds: [2, 2] }, /strictly ascending/],
+    [{ thresholds: [1, NaN] }, /strictly ascending/],
+    [{ headings: ['a'] }, /headings has 1 values but values has 8/],
+    [{ texts: [] }, /texts has 0 values but values has 8/],
+  ]
+  for (const [extra, re] of bad) assert.throws(() => render(GRID(extra)), re, JSON.stringify(extra))
+  assert.ok(render(GRID({ cols: 1, values: new Array(2000).fill(1) })).svg)
+  // A fixed x domain's edge inside the grid lies on a grid line.
+  assert.throws(() => render(GRID({}, { x: { domain: [0, 12] } })), /x.domain edge 12 cuts through a column of cells/)
+  assert.ok(render(GRID({}, { x: { domain: [5, 15] } })).svg)
+  assert.ok(render(GRID({}, { x: { domain: [-10, 30] } })).svg) // edges outside the grid
+  // Sharing: one cells mark, with dots, rules and annotations only.
+  const cells = GRID().marks[0]
+  const dot = { type: 'dot', name: 'd', x: { floats: [1] }, y: [1] }
+  assert.ok(render(GRID({}, { marks: [cells, dot, { type: 'rule', y: 3 }, { type: 'spany', from: 1, to: 2 }] })).svg)
+  assert.throws(() => render(GRID({}, { marks: [cells, { ...cells, name: 'b' }] })), /mark 1 \(cells\): a chart holds at most one cells mark/)
+  assert.throws(() => render(GRID({}, { marks: [{ type: 'line', name: 'l', x: { floats: [1] }, y: [1] }, cells] })),
+    /mark 1 \(cells\) cannot share a chart with mark 0 \(line\): cells share a chart only with dots, rules and annotations/)
+  assert.throws(() => render(GRID({}, { marks: [cells, { type: 'dot', name: 't', x: { times: [0] }, y: [1] }] })), /mark 1 has time x values but mark 0 has linear/)
+  assert.throws(() => render(GRID({ class: 'hp-x' })), /mark 0 \(cells "Shots"\): class name "hp-x" is reserved/)
+  // A pinned slot, author classes on the series group.
+  const f = frame(GRID({ slot: 3, class: 'heat' }))
+  assert.equal(select(f.root, 'g.hp-series')[0].attrs.class, 'hp-series hp-s3 heat')
+})
+
+test('shapes over the data: g.hp-overlay straight after g.hp-marks, g.hp-annot only when needed', () => {
+  const kids = (f) => f.root.children.filter((c) => c.name).map((c) => c.attrs.class ?? c.name)
+  const shape = (over, figures = [{ line: [0, 0, 10, 10] }], cls) => ({ type: 'shape', over, class: cls, figures })
+  const chart = (marks) => GRID({}, { marks: [GRID().marks[0], ...marks] })
+  // Only shapes with over: no g.hp-annot.
+  const a = frame(chart([shape(true, undefined, 'lines')]))
+  const order = kids(a)
+  assert.equal(order.includes('hp-annot'), false)
+  assert.equal(order[order.indexOf('hp-marks') + 1], 'hp-overlay')
+  const [g] = select(a.root, 'g.hp-overlay')
+  assert.deepEqual(g.attrs, { class: 'hp-overlay', 'clip-path': 'url(#g-clip)', 'aria-hidden': 'true' })
+  assert.deepEqual(select(g, 'path').map((p) => p.attrs.class), ['hp-shape hp-xa lines'])
+  // A shape with over that draws nothing still writes the group, empty.
+  const b = frame(chart([shape(true, [{ line: [null, 0, 1, 1] }])]))
+  assert.equal(select(b.root, 'g.hp-overlay').length, 1)
+  assert.equal(select(b.root, 'g.hp-overlay > *').length, 0)
+  // Shapes under and over: each in its group, in mark order among themselves.
+  const c = frame(chart([shape(true, undefined, 'o1'), shape(false, undefined, 'u1'), shape(true, undefined, 'o2')]))
+  assert.deepEqual(select(c.root, 'g.hp-annot > path').map((p) => p.attrs.class), ['hp-shape hp-xa u1'])
+  assert.deepEqual(select(c.root, 'g.hp-overlay > path').map((p) => p.attrs.class), ['hp-shape hp-xa o1', 'hp-shape hp-xa o2'])
+  // No shape with over: no overlay; over on another annotation means nothing.
+  const d = frame(chart([shape(false), { type: 'spany', from: 1, to: 2, over: true }]))
+  assert.equal(select(d.root, 'g.hp-overlay').length, 0)
+  assert.equal(select(d.root, 'g.hp-annot').length, 1)
+  for (const f of [a, b, c, d]) assert.deepEqual(specProblems(f), [])
 })

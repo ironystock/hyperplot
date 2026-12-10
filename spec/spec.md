@@ -186,6 +186,7 @@ stable (§4.4):
   <g class="hp-marks" clip-path="url(#{id}-clip)">
     <g id="{id}-s-{key}" class="hp-series hp-s{N}" data-hp-series="{name}">…marks…</g>
   </g>
+  <g class="hp-overlay" clip-path="url(#{id}-clip)" aria-hidden="true">…</g>   shapes over the data
   <g class="hp-axis hp-axis-x" aria-hidden="true">…<text class="hp-tick">…</text></g>
   <g class="hp-axis hp-axis-y" aria-hidden="true">…</g>
   <g class="hp-rules" aria-hidden="true">…</g>
@@ -205,6 +206,7 @@ What the client relies on, and so what a server MUST emit:
 | `line.hp-crosshair` in `g.hp-hover` | in mode `x`: exactly one, `visibility="hidden"` |
 | `rect.hp-band-hl` | in mode `band`: exactly one, `visibility="hidden"`, before `g.hp-marks` so it paints under the bars |
 | `g.hp-annot` | when present: a child of the root, before `g.hp-marks`, carrying the plot's clip path, `clip-path="url(#{id}-clip)"` (annotations, below) |
+| `g.hp-overlay` | when present: a child of the root whose previous element sibling is `g.hp-marks`, carrying the plot's clip path, `clip-path="url(#{id}-clip)"`, and holding only `path.hp-shape` children (shapes over the data, below) |
 | `g.hp-series` | one per data mark, at most 8 per chart, inside `g.hp-marks`, with class `hp-s{N}` and `data-hp-series` holding the series' full display name |
 
 N, the series' **slot**, is an integer from 1 to 8, unique in the chart; the
@@ -263,10 +265,61 @@ version 1: a version-1 client that knows nothing of them reads a chart
 with shapes correctly, sliding them as it slides any `hp-xa` element, and
 never hovers or focuses them.
 
+A shape that must show **over the data** (a rink's lines over opaque
+cells, below) goes in `g.hp-overlay` instead: a child of the root straight
+after `g.hp-marks`, with the plot's clip path and `aria-hidden="true"`,
+holding nothing but `path.hp-shape` elements, each as above. It paints
+over the marks and under the axes, labels and hover machinery, so it
+never hides a tick, a label or the focus ring, and the pointer still
+reaches the data through it (the client hit-tests by position, §6.5). A
+server writes `g.hp-overlay` only when a chart has such a shape, and
+SHOULD then write it in every frame. `g.hp-overlay` was added within spec
+version 1: a version-1 client reads a chart with it correctly.
+
+**Cells** are a data mark for binned positions (a shot map's counts or
+rates): a grid of square cells in data units on a linear x axis, each
+coloured by the step its value falls in. A series of cells is drawn as
+one `path.hp-cell` per cell with a value, in its series group, in
+row-major order with the bottom row first, each a rectangle
+`M{left},{bottom}H{right}V{top}H{left}Z` in root viewBox units with
+`fill="currentColor"` and a `<title>` (§3.7); a cell without a value is
+not drawn. Cell i of a grid with corner (x0, y0), side `size` and `cols`
+columns covers [x0 + c·size, x0 + (c+1)·size) × [y0 + r·size,
+y0 + (r+1)·size), with c = i mod cols and r = ⌊i / cols⌋; its centre is
+(x0 + (c + ½)·size, y0 + (r + ½)·size). Each edge and centre coordinate
+is computed in float64 with the product rounded before the sum (no fused
+multiply-add): first c·size (or (c + ½)·size), then x0 (or y0) plus it,
+so that every server finds the same edges and centres, and from the
+centres the same keys (§4.1). Thresholds t₁ < … < tₙ₋₁ split the values
+into n steps, 2 ≤ n ≤ 7: a value v is in step 1 when v < t₁,
+in step n when v ≥ tₙ₋₁, and otherwise in step i + 1 for the i with
+tᵢ ≤ v < tᵢ₊₁ (a value on a threshold is in the step above it). Step j of
+n takes the ramp class `hp-q{N}`, N from this table, so that the steps
+spread over the ramp's seven colours:
+
+| n | classes of steps 1 … n |
+|---|---|
+| 2 | `hp-q2`, `hp-q6` |
+| 3 | `hp-q1`, `hp-q4`, `hp-q7` |
+| 4 | `hp-q1`, `hp-q3`, `hp-q5`, `hp-q7` |
+| 5 | `hp-q1`, `hp-q2`, `hp-q4`, `hp-q6`, `hp-q7` |
+| 6 | `hp-q1`, `hp-q2`, `hp-q3`, `hp-q5`, `hp-q6`, `hp-q7` |
+| 7 | `hp-q1` … `hp-q7` |
+
+A cell SHOULD also carry the fallback `fill-opacity` of its class (§3.4).
+Cells take a slot like any series but are read in mode `xy` (§3.5) at
+their centres, with slot 0 in their rows, because the ramp, not the slot,
+colours them. Their legend, when shown, SHOULD give one key per step
+(`rect.hp-key.hp-q{N}` with the step's range) in place of the series'
+own entry. A chart SHOULD hold at most one series of cells, and SHOULD
+draw beside it only dots and annotations: a line or bar would put the
+chart in another mode, where cells cannot be read. Cells were added
+within spec version 1: a version-1 client reads them as scatter points.
+
 **Positions are in root viewBox units.** The client moves elements with the
 CSS `transform` property during a slide (§6.8.3) and maps the pointer to
 viewBox units, and an inline CSS transform replaces an SVG `transform`
-attribute. So the root, `g.hp-annot`, `g.hp-marks`, `g.hp-labels`,
+attribute. So the root, `g.hp-annot`, `g.hp-marks`, `g.hp-overlay`, `g.hp-labels`,
 `g.hp-axis-x` and `g.hp-hover` and everything inside them,
 `rect.hp-band-hl`, and any element of class `hp-xa` (§6.8.3) MUST NOT carry
 a `transform` attribute, and those groups MUST NOT contain `svg`, `symbol`
@@ -286,9 +339,11 @@ dot drawn with a size (a bubble); a waterfall's steps as
 connectors as `path.hp-link`; a box as `path.hp-box`, its median as
 `path.hp-median` and its outliers as `circle.hp-outlier`; a candle as
 `path.hp-candle` with `hp-up` or `hp-down`, and with `hp-ohlc` when it is
-drawn as an OHLC bar; annotations as above, in `g.hp-annot`
+drawn as an OHLC bar; a cell as `path.hp-cell` with its ramp class
+`hp-q{N}`; annotations as above, in `g.hp-annot`
 (`line.hp-rule.hp-rule-x`, `path.hp-span`, `path.hp-shape` with
-`hp-shape-fill` on a filled one, with `hp-xa` on those placed on x);
+`hp-shape-fill` on a filled one, with `hp-xa` on those placed on x), and
+shapes over the data in `g.hp-overlay`;
 `g.hp-labels` for direct labels (`text.hp-direct`), dot labels
 (`text.hp-dot-label`), annotation labels (`text.hp-rule-label`) and end
 dots (`circle.hp-end`); `text.hp-tick` in `g.hp-axis-x` for x tick labels
@@ -340,6 +395,17 @@ the same two classes, and does not exempt
 selector outranks those too, so a page that wants the system colours there
 writes its annotation rules inside `@media (forced-colors: none)`.
 
+Cells are coloured by a **ramp**, not by slot: the reference stylesheet
+gives `.hp-q1` … `.hp-q7` the fills `var(--hp-seq-1)` … `var(--hp-seq-7)`,
+seven steps from near the surface (step 1) to far from it (step 7) in
+both colour schemes, and outlines each cell with the surface colour
+(`.hp .hp-cell`), so neighbouring cells stay apart. Without the
+stylesheet a cell is filled in its series' colour with a
+`fill-opacity` per class, so the steps still read in order: `hp-q1` 0.15,
+`hp-q2` 0.3, `hp-q3` 0.42, `hp-q4` 0.55, `hp-q5` 0.7, `hp-q6` 0.85 and
+`hp-q7` 1; the ramp classes set `fill-opacity: 1` over it. A page that
+wants other colours sets the seven `--hp-seq-*` properties.
+
 ### 3.5 Hover metadata
 
 `metadata.hp-tips` holds one JSON object describing where the chart can be
@@ -356,7 +422,10 @@ The mode follows from the chart's data marks: **`band`** if it has any
 mark drawn per category band (bars, boxes, waterfall steps, candles over
 categories); otherwise **`x`** if it has any line or area, any candle
 over a time or linear axis, or no data marks at all; otherwise (only dots,
-with sizes or without) **`xy`**.
+with sizes or without, and cells) **`xy`**. A cell (§3.3) is a point at
+its centre, its row's `k` the key of the centre's x, its `t` a heading
+(the reference writes the cell's x and y ranges, `"10–20, 0–10"`), and
+its entry's slot 0.
 
 | Field | Mode | Type | Meaning |
 |---|---|---|---|
@@ -368,7 +437,7 @@ with sizes or without) **`xy`**.
 | `rows` | all | array of ROW | exactly one per entry of `xs` (or `pts`), in the same order |
 | `t` | ROW | string | the heading, preformatted; may be empty |
 | `k` | ROW | string, a **key** (§1.1) | the row's x value (Level 2: MUST; Level 1: MAY be omitted) |
-| `v` | ROW | array of `[slot, name, value]` | slot: the series' slot (1–8; clients MUST tolerate 0 and show no colour key); name: the series name (MAY be shortened); value: preformatted, `"–"` (U+2013) when missing |
+| `v` | ROW | array of `[slot, name, value]` | slot: the series' slot (1–8), or 0 for a cell row (§3.3); clients MUST tolerate 0 and show no colour key; name: the series name (MAY be shortened); value: preformatted, `"–"` (U+2013) when missing |
 
 Rules:
 
@@ -447,7 +516,7 @@ every channel. Appendix B has `xml_text` and `xml_attr` in Python.
 ### 3.7 Native fallback
 
 Each data element that reads one x (a bar, box, candle, waterfall step,
-dot, bubble or outlier) SHOULD have a `<title>` child,
+dot, bubble, cell or outlier) SHOULD have a `<title>` child,
 `"{series} · {x label}: {value}"`, with the value's parts (§3.5), so
 browsers show a native tooltip with no script, in
 standalone files and through `<img>`. A browser may show a title's own
@@ -459,7 +528,9 @@ A bubble's hover row is its centre in `pts`, like any dot's: mode `xy`
 hits the nearest centre within 12 CSS px, or 24 for touch (§6.5), and
 spec 1 has no field for a radius. Over the outer part of a bubble larger
 than that, the pointer therefore activates nothing, or a nearer centre;
-the bubble's native title still reads there (informative).
+the bubble's native title still reads there (informative). The same
+holds for a cell larger than the hit radius, whose corners are reached by
+its native title only.
 
 ### 3.8 The table equivalent
 
@@ -477,7 +548,8 @@ table:
   metadata's `rows`, in the same (axis) order, each headed by
   `<th scope="row">` with the x label, and SHOULD have one column per
   series in series order (or, for a series with parts, its part columns);
-- in a chart of only dots, MUST have one row per point, in the metadata's
+- in a chart of only dots and cells, MUST have one row per point (a cell
+  is a point), in the metadata's
   order (series by series, data order); its columns and where its
   `<th scope="row">` sits are the server's choice. When the points' values
   have parts (bubbles: the y, then the size), it MAY give them part
@@ -520,6 +592,7 @@ Level 2:
 - MUST give every bar, box, candle and waterfall step an id,
   `{id}-b-{seriesKey}-{xKey}`;
 - MUST give every box median an id, `{id}-m-{seriesKey}-{xKey}`;
+- MUST give every cell an id, `{id}-c-{seriesKey}-{cellKey}`;
 - MUST give every connector (a waterfall's link from one step to the
   next) an id, `{id}-l-{xKey}`;
 - MUST give every vertical rule and shaded range (§3.3) an id,
@@ -529,7 +602,7 @@ Level 2:
 - MUST give a table `id="{id}-table"` and every body row an id,
   `{id}-r-{rowKey}`, stable for as long as the row's x value is in the
   table (and a page MUST NOT show the same chart's table twice);
-- MUST NOT reuse an id for a different series, bar, median, connector,
+- MUST NOT reuse an id for a different series, bar, cell, median, connector,
   annotation or row, and MUST keep every id unique, even when two series
   share a name (or two annotations are the same).
 
@@ -552,10 +625,12 @@ hash is free.
 | bar `{xKey}` over categories | the chart's categories, in order of first appearance across series in mark order | the category |
 | candle `{xKey}` on a time or linear axis | the candle's x values, in data order | the **key** (§1.1) of the x value, so a candle and its table row share `{xKey}` |
 | median `{xKey}` | as bars | as bars |
+| cell `{cellKey}` | the series' drawn cells, in row-major order | `"{cx}/{cy}"`, the cell's centre x and y in the **number** form (§1.1), computed as in §3.3, so a cell keeps its id while other cells empty or fill |
 | connector `{xKey}` | as bars, so a connector shares the `{xKey}` of the step at its left end | the category of the connector's left end |
 | annotation `{annKey}` | the vertical rules and shaded ranges, in mark order and, within a mark, in value order | `"{type}:{from}[/{to}]:{label}"`: `type` is `rulex`, `spanx` or `spany`; `from` and `to` are the **keys** (§1.1) of the x values, or for `spany` the two y values in the **number** form, `/{to}` only for a range; `label` is the label, or empty |
 | table row `{rowKey}`, modes x and band | the table's rows, in row order | the row's **key** (§1.1); in mode band this gives the same keys as the categories, so a band row and its bars share `{xKey}` |
 | table row `{rowKey}`, charts of only dots | per series, that series' rows in row order; the id is `{seriesKey}-{key}` | the row's key |
+| table row `{rowKey}`, a cell's | as cells; the id is `{seriesKey}-{cellKey}`, so a cell and its row share `{cellKey}` | as cells |
 
 For example, two series both named `p50` get `2e119f3a` (`p50`) and
 `4e3e42de` (`p50#1`); see the
@@ -1174,7 +1249,7 @@ the children of every `g.hp-series`, the `text.hp-dot-label` elements of
 `g.hp-labels` and the `text.hp-tick` elements of `g.hp-axis-x` (at any depth:
 a server may group each tick's line and label in a plain `g`), and any element
 of class `hp-xa` (reserved for x-anchored marks a server adds, such as the
-vertical rules, x ranges and shapes of `g.hp-annot` and the rules' and
+vertical rules, x ranges and shapes of `g.hp-annot` and `g.hp-overlay` and the rules' and
 ranges' labels, §3.3). End
 dots (`circle.hp-end`), direct series labels (`text.hp-direct`) and an
 empty-chart message (`text.hp-empty`) are not anchored: they sit at the
@@ -1414,7 +1489,10 @@ on the native fallback (§3.7).
   gives each a 1.5 px edge (`vector-effect: non-scaling-stroke`) in
   `--hp-text-muted`, at least 3:1 against the surface even when
   antialiased (WCAG 1.4.11); a replacement stylesheet SHOULD keep them at
-  3:1.
+  3:1. In mode `xy` the focus state is `circle.hp-focus`, in the text
+  ink; over cells (§3.3), whose darkest steps it barely contrasts with,
+  the reference stylesheet edges it with a 1 px halo in the surface
+  colour (`Canvas` under forced colours).
 - The client's own words are configurable (`strings`, §6.3) for pages that
   are not in English.
 
@@ -1692,12 +1770,15 @@ pages may style them.
 | `hp-link` | `path` | a connector between marks (a waterfall's step links) |
 | `hp-box`, `hp-median`, `hp-outlier` | `path`, `path`, `circle` | a box plot: the box with its whiskers and caps, the median line, an outlier |
 | `hp-candle` | `path` (with `hp-up` or `hp-down`) | a candlestick: its wick and body in one path |
+| `hp-cell` | `path` | a cell of a grid of binned positions (§3.3), outlined in the surface colour |
+| `hp-q1` … `hp-q7` | `path.hp-cell`, `rect.hp-key` | the ramp's seven steps, from near the surface to far from it: a cell's step and its legend key (§3.4) |
 | `hp-ohlc` | `path` (with `hp-candle`) | a candle too narrow to read hollow from filled, drawn as an OHLC bar: the wick, an open tick left and a close tick right |
 | `hp-rules`, `hp-rule`, `hp-rule-label` | `g`, `line`, `text` | reference lines; `hp-rule` and `hp-rule-label` also on vertical rules and the labels of annotations |
 | `hp-annot` | `g` | annotations: shapes, vertical rules and shaded ranges, clipped, under the marks (§3.3) |
+| `hp-overlay` | `g` | shapes over the data, clipped, straight after the marks (§3.3) |
 | `hp-rule-x` | `line` (with `hp-rule` and `hp-xa`) | a vertical rule at an x value |
 | `hp-span` | `path` (with `hp-xa` for an x range) | a shaded range: an x range, or a y range across the plot |
-| `hp-shape` | `path` (with `hp-xa`) | a shape: lines, arcs, circles and rectangles in data units, under the data (a rink's markings, a court's lines); decoration, never hovered or focused |
+| `hp-shape` | `path` (with `hp-xa`) | a shape: lines, arcs, circles and rectangles in data units, under the data or, in `g.hp-overlay`, over it (a rink's markings, a court's lines); decoration, never hovered or focused |
 | `hp-shape-fill` | `path` (with `hp-shape`) | a filled shape: a faint wash instead of an outline |
 | `hp-labels` † | `g` | text over the plot |
 | `hp-label`, `hp-direct` †, `hp-dot-label` † | `text` | labels: every label, a series label at its end, a dot's label |

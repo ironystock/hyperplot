@@ -140,7 +140,41 @@ layout may take several, since this renderer's margins never depend on
 the plot's height); the X tick labels stay 16 px under the plot. As in
 Go, the plot never shrinks below 1 px wide or high, so domains of very
 different spans leave the scales unequal rather than the plot box empty.
-`Chart.x_no_line` (Go's `X.NoLine`) drops the x axis line. A mark's `css` (Go's `Class`) adds author
+`Chart.x_no_line` (Go's `X.NoLine`) drops the x axis line, and a shape
+with `over` (Go's `Shape.Over`) is drawn over the data, in a clipped
+`g.hp-overlay` straight after `g.hp-marks`, so a rink's lines stay
+visible over opaque cells.
+
+`Cells` (Go's `Cells`, [ADR 0008](../../docs/adr/0008-binned-cells-in-mode-xy.md))
+draws a binned heatmap of positions on a linear x: an even grid of square
+cells from `x0`, `y0`, `size` and `cols`, its `values` row-major from the
+bottom row (a missing one is a cell not drawn), each cell a
+`path.hp-cell.hp-q{N}` coloured by the step its value takes among 1 to 6
+`thresholds` (a value on one is in the step above it; the steps are
+spread over the ramp's seven classes, with a fallback `fill-opacity`),
+with the id `{id}-c-{seriesKey}-{cellKey}`, keyed by its centre so ids
+stay put as cells fill. A chart holds one, beside dots and annotations
+only; its cells are hovered in mode xy at their centres with slot 0 (no
+colour key), headed by their x and y ranges or `headings`, their values
+through `format` (Go's plain number form, `value_form`, by default) or
+`texts`, and a cell's table row shares its key. The legend shows one ramp
+key per step in place of the series entry, even when the cells are the
+only series. The automatic domains cover the whole grid, and a fixed
+`x_domain`'s edges inside the grid must lie on its grid lines. The
+binning is the caller's, with the helpers Go has (`bin_xy`, `ratio` and
+`nice_thresholds`, as `BinXY`, `Ratio` and `NiceThresholds`):
+
+```python
+shots = bin_xy(xs, ys, -100, -42.5, 5, 40, 17)    # NaN where no shot
+goals = bin_xy(gx, gy, -100, -42.5, 5, 40, 17)
+rate = ratio(goals, shots, 3)                       # empty below 3 shots
+chart = Chart('heat', 'Goal rate', [
+    Cells('Rate', -100, -42.5, 5, 40, rate, [0.05, 0.1, 0.2], format=lambda v: f'{v:.0%}'),
+    Shape([shape_line(0, -42.5, 0, 42.5)], over=True),
+], x_domain=(-100, 100), y_domain=(-42.5, 42.5), equal_scale=True)
+```
+
+A mark's `css` (Go's `Class`) adds author
 classes after the `hp-*` ones on its series group, legend keys and end dot
 ([§3.3](../../spec/spec.md#33-required-and-conventional-descendants)), so a page's own stylesheet can
 colour that series; an annotation's `css` goes on each of its rules and
@@ -198,7 +232,7 @@ python3 -m unittest discover examples/python
   their own (the mode rule, stacking, the linear x mapper), the box
   summary on a hand-checked table (the same rows as Go's), and each drawer
   on charts no fixture covers (areas, rules, stacking, mixed marks,
-  waterfall, box, candle and bubble edge cases, annotations), which also
+  waterfall, box, candle, bubble and cells edge cases, annotations), which also
   pass the checker's universal spec checks. The bubbles' tests cover the
   sqrt scale and the clamp, missing and zero sizes, the padding of
   automatic time domains and the fit of automatic linear x and y ones
@@ -218,7 +252,14 @@ python3 -m unittest discover examples/python
   chart with no x values, `x_no_line`, the errors, and `equal_scale` in
   both branches (equal pixels per unit read back from the output, shrink
   only, centred, round circles, the bubbles' clamp) and at its 1 px
-  floor.
+  floor. The cells' tests run every assertion of `cells-xy` (its `should`
+  ones too), check the cells' and the overlay's path data on the Go
+  reference's plot box, compare the table, tooltip
+  rows, cell titles, legend and the description's cell sentences with the
+  reference's bytes, and cover the ramp classes for 2 to 7 steps, missing
+  values and stable keys, the domains, cells alone and outside the
+  domain, the overlay, the errors and sharing rules, `value_form`, and
+  `bin_xy`, `ratio` and `nice_thresholds` on Go's test tables.
 - `test_server.py`: a server on a free port with a fixed clock: CSP, XML
   well-formedness, 304s, `hp-w`, brush, select, the stream, and that no
   parameter gets a 5xx.
@@ -232,7 +273,7 @@ outside the repository:
 out=$(mktemp -d)
 python3 examples/python/render_fixtures.py "$out"
 python3 spec/hpcheck/hpcheck.py fixtures --out "$out" \
-    --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape
+    --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy
 python3 spec/hpcheck/hpcheck.py server http://127.0.0.1:8080 \
     --config examples/python/hpcheck.json \
     --spawn "python3 examples/python/server.py --addr 127.0.0.1:{port}"
@@ -241,7 +282,7 @@ python3 spec/hpcheck/hpcheck.py server http://127.0.0.1:8080 \
 `render_fixtures.py` draws the fixtures `line-time`, `empty`,
 `bars-band`, `scatter-xy`, `escaping`, `collisions`, `slide`,
 `waterfall-band`, `box-band`, `candle-time`, `series-class`,
-`annotations-time`, `annotations-linear`, `bubble-xy` and
-`annotations-shape`, and skips, with a note, one whose marks
-it does not draw.
+`annotations-time`, `annotations-linear`, `bubble-xy`,
+`annotations-shape` and `cells-xy`, and skips, with a note, one whose
+marks it does not draw.
 [`hpcheck.json`](hpcheck.json) tells the checker which URLs to exercise.

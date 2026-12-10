@@ -1,9 +1,9 @@
 """render.py: draw hx-plot charts as SVG, and their data tables, in Python.
 
 This is the part of a server that the wire spec (spec/spec.md) is about. It
-draws lines, areas, bars, dots, waterfalls and box plots, horizontal rules,
-and vertical rules and shaded ranges (RuleX, SpanX, SpanY), on a time,
-linear or band (category) x axis:
+draws lines, areas, bars, dots, waterfalls, box plots, candles and binned
+cells, horizontal rules, and vertical rules, shaded ranges and shapes
+(RuleX, SpanX, SpanY, Shape), on a time, linear or band (category) x axis:
 
 - lines and areas are hovered by x (mode "x", spec §3.5), and on a time
   axis they can slide as their window moves (spec §4.4);
@@ -53,7 +53,21 @@ linear or band (category) x axis:
   figures' bounding boxes joining the automatic domains (shape_path);
 - Chart.equal_scale makes one x unit as many pixels as one y unit (a
   rink, a court), shrinking the plot along one axis and centring it
-  (equal_scale), and Chart.x_no_line drops the x axis line.
+  (equal_scale), and Chart.x_no_line drops the x axis line;
+- a shape with over (Go's Shape.Over) is drawn over the data instead, in
+  g.hp-overlay straight after g.hp-marks (draw_overlay), so a rink's
+  lines show over opaque cells;
+- cells (Cells, Go's Cells, ADR 0008) are a binned heatmap on a linear x:
+  an even grid of square cells, row-major from the bottom row, each a
+  path.hp-cell.hp-q{N} whose ramp class N comes from the step its value
+  takes among the thresholds (RAMP_CLASSES), with the id
+  {chart}-c-{seriesKey}-{cellKey}, the key its centre's (check_cells).
+  A chart holds one, beside dots and annotations only; it is hovered in
+  mode xy at the cells' centres, with slot 0, and a cell's table row
+  shares its key. The legend shows its steps' ramp keys in place of its
+  series entry, even when it is the only series. bin_xy, ratio and
+  nice_thresholds bin positions for it, as Go's BinXY, Ratio and
+  NiceThresholds.
 
 A chart with no data marks is drawn as an empty mode "x" chart. render()
 returns the <svg> and the <table> that goes with it (spec §3.8). Nothing in
@@ -69,20 +83,20 @@ render() is a pipeline with the stages of the Node example
 3. the mark list (3a, mark_list: one series per data mark, with keys and
    slots; rules are kept apart, since they are not series) with one
    drawer per kind (3b, DRAWERS): line, area, bar, dot, waterfall, box,
-   candle, rule;
+   candle, cells, rule;
 4. the mode chooser (4a, choose_mode, spec §3.5, with what each mode
    hovers: rows_x, rows_band, points_xy) and one tips writer per mode (4b,
    TIPS_WRITERS): x, band, xy; a value with parts goes through parts() and
    hp_wire's join_parts;
 5. table writers (TABLE_WRITERS): flat (modes x and band, with part
    columns for a series whose values have parts, under a colgroup per
-   series when several have them) and point (charts of only dots), spec
-   §3.8;
+   series when several have them) and point (charts of only dots and
+   cells), spec §3.8;
 6. the key-set helper of spec §4.1 (keys), which every id and row id goes
    through;
 7. stacking (stack): each point's lower and upper edge in data units, a
-   waterfall's running total, a box's summary (box_edges) and a candle's
-   prices (candle_edges).
+   waterfall's running total, a box's summary (box_edges), a candle's
+   prices (candle_edges) and a cell's centre (cell_edges).
 
 plan() chooses the mode, then runs the x mapper, the mark list, stacking
 and the y mapper, in that order; _svg() runs the drawers and the tips
@@ -103,7 +117,8 @@ twice in a candle series, a waterfall, a box or a candle beside a data
 mark it cannot share with, two candles, too small, an annotation of
 another x kind or whose labels or ends do not match its values in length,
 a shape on a time or band x, equal_scale without both domains or on a
-time or band x)
+time or band x, a cells grid of the wrong shape, two cells marks, cells
+beside a mark other than dots, or on a time or band x)
 or that names an author class Go would reject (Mark.css, or an
 annotation's css) raises ValueError. An annotation range that ends before
 it starts, or has a missing end, is data: it is not drawn.
@@ -338,12 +353,83 @@ class Shape:
     circle or an arc) or an arc whose to is not after its from_ is not
     drawn, and a shape none of whose figures is drawn writes nothing.
     label is a sentence the description adds (a full stop added when it
-    ends without one), never drawn. css as RuleX's, on the path."""
+    ends without one), never drawn. css as RuleX's, on the path.
+
+    over draws the shape over the data instead (Go's Shape.Over): in
+    g.hp-overlay, a group of its own straight after g.hp-marks, clipped to
+    the plot as g.hp-annot is, so that a rink's lines show over opaque
+    Cells. Shapes with over keep their mark order among themselves; they
+    cross the dots too, so keep them thin."""
     figures: Sequence[Figure] = ()
     fill: bool = False
     css: str = ''
     label: str = ''
+    over: bool = False
     kind = 'shape'
+
+
+MAX_CELLS = 2000  # the most cells a Cells grid holds (Go's maxCells)
+# The ramp class (1 to 7) of each step among n steps, n = 2 to 7 (spec
+# §3.3): the steps are spread over the seven classes so that their
+# lightness stays far apart.
+RAMP_CLASSES = {2: (2, 6), 3: (1, 4, 7), 4: (1, 3, 5, 7), 5: (1, 2, 4, 6, 7), 6: (1, 2, 3, 5, 6, 7),
+                7: (1, 2, 3, 4, 5, 6, 7)}
+# Each ramp class's fill-opacity: the fallback that keeps the steps apart
+# without the stylesheet, whose .hp-qN rules fill them opaque.
+RAMP_OPACITY = {1: '0.15', 2: '0.3', 3: '0.42', 4: '0.55', 5: '0.7', 6: '0.85', 7: '1'}
+MAX_CELLS_NAMED = 3  # how many of the highest cells the description names
+
+
+@dataclass
+class Cells:
+    """An even grid of square cells over a linear x and y, each coloured by
+    its value in steps of the sequential ramp (Go's Cells, ADR 0008): a
+    binned heatmap of positions, such as shot counts or goal rates on a
+    rink, beside dot marks and shapes. The caller bins (bin_xy, ratio,
+    nice_thresholds); Cells draws.
+
+    Cell i covers [x0 + c·size, x0 + (c+1)·size) × [y0 + r·size, y0 +
+    (r+1)·size), with c = i % cols and r = i // cols: values is row-major,
+    its bottom row first. A missing value (None, not finite or beyond
+    ±1e300) is a cell not drawn, with no tooltip or table row. The
+    automatic domains cover the whole grid, empty cells included, so a
+    live chart's axes stay put as cells fill.
+
+    thresholds (1 to 6 edges, finite and strictly ascending) split the
+    values into 2 to 7 steps: below the first edge is step 1, and a value
+    on an edge is in the step above it. Each step takes a ramp class
+    (path.hp-cell.hp-q{N}, RAMP_CLASSES) and a fallback fill-opacity; the
+    legend shows one key per step, with its range, in place of an entry
+    for the series. Pass the same thresholds to every frame of a live
+    chart, so that a cell keeps its colour while its value does.
+
+    Cells are hovered in mode xy at their centres, each row headed by its
+    heading (headings[i], or its x and y ranges, "65–70, 20–25") and
+    holding its value (texts[i], or format(value), or the value form of
+    Go's formatValue, value_form), with slot 0: no colour key. A cell
+    whose centre is outside the x domain is drawn, clipped, but has no
+    row. Beside dots, cells are hard to read that way: a chart with both
+    is for display, and one for reading shows cells or dots.
+
+    A chart holds at most one Cells, which shares it only with dots and
+    annotations (rules included), on a linear x; list it before the dots
+    so that they paint over it, and put lines that must show over the
+    opaque cells in a Shape with over. Values never raise; the grid's
+    shape does: size finite and positive, cols at least 1, values a whole
+    number of rows and at most 2,000 cells, and with a fixed x_domain each
+    domain edge inside the grid on a grid line. css as Mark's."""
+    name: Optional[str]
+    x0: float
+    y0: float
+    size: float
+    cols: int
+    values: Sequence[Optional[float]] = ()
+    thresholds: Sequence[float] = ()
+    format: Optional[Callable[[float], str]] = None  # a value's and a threshold's text; None: value_form
+    headings: Optional[Sequence[str]] = None  # one per cell, '' keeps the x and y ranges
+    texts: Optional[Sequence[str]] = None  # one per cell, '' keeps the formatted value
+    css: str = ''
+    kind = 'cells'
 
 
 ANNOTATIONS = (RuleX, SpanX, SpanY, Shape)
@@ -374,7 +460,7 @@ class Chart:
     shows 1:1 as CSS px."""
     id: str  # unique on the page and stable across frames (spec §4.1)
     title: str
-    marks: list[Union[Mark, Rule, RuleX, SpanX, SpanY, Shape]] = field(default_factory=list)
+    marks: list[Union[Mark, Cells, Rule, RuleX, SpanX, SpanY, Shape]] = field(default_factory=list)
     width: float = 640
     height: float = 320
     animate: bool = False  # class hp-anim: slide and tween updates (spec §6.8)
@@ -505,7 +591,7 @@ def finite(v) -> Optional[float]:
 def _desc(i: int, m) -> str:
     """How an error names a mark: by index and name, or an annotation
     (which has no name) by index and kind."""
-    return f'mark {i} ({m.kind} {m.name!r})' if isinstance(m, Mark) else f'mark {i} ({m.kind})'
+    return f'mark {i} ({m.kind} {m.name!r})' if isinstance(m, (Mark, Cells)) else f'mark {i} ({m.kind})'
 
 
 _CLASS_NAME = re.compile(r'[A-Za-z][A-Za-z0-9_-]*')  # an author class name, as Go's Class
@@ -932,7 +1018,8 @@ class Point:
     (None: no candle drawn), its close in v, and its low and high in lo
     and hi. A bubble's point has its size (None: missing, so not plotted)
     and its radius in px, r, which plan() sets once the plot is laid out
-    (capped: clamped)."""
+    (capped: clamped). A cell's point is its centre, its value in v and
+    its index in the grid in cell."""
     x: object
     v: Optional[float]
     k: Optional[str]
@@ -948,6 +1035,7 @@ class Point:
     total: Optional[float] = None
     box: Optional[BoxSummary] = None
     ohlc: Optional[tuple[float, float, float, float]] = None
+    cell: int = -1
 
 
 @dataclass
@@ -965,6 +1053,7 @@ class Series:
     disorder: int = 0  # boxes: the summaries not drawn for being out of order
     css: str = ''  # the mark's author classes, normalised (author_classes)
     size_label: str = 'Size'  # bubbles: the size's part label, size_label(bubble.label)
+    grid: Optional['Grid'] = None  # cells: the grid (check_cells)
 
     def classes(self, hp: str) -> str:
         """A class attribute's value: the hp-* classes hp, then the series'
@@ -988,7 +1077,9 @@ def mark_list(marks: list[Mark], x) -> list[Series]:
     (from 0) among data marks. Every point stays in the list, so lines can
     break at missing values. A box has one point per category, whose value
     box_edges fills in; a candle's points take its closes as values, and
-    candle_edges checks its prices."""
+    candle_edges checks its prices. A cells mark (check_cells has made
+    it a CellsMark) has one point per cell, at its centre, with its value
+    and its index in the grid."""
     names = [m.name or f'Series {i + 1}' for i, m in enumerate(marks)]
     skeys = keys(m.name or f'#{i}' for i, m in enumerate(marks))
     out, before = [], {}  # before: the series of each kind so far
@@ -1006,8 +1097,11 @@ def mark_list(marks: list[Mark], x) -> list[Series]:
                 pt.base = finite(m.base[j])  # used only when the chart does not stack
             if m.kind == 'waterfall' and m.totals is not None:
                 pt.is_total = bool(m.totals[j])
+            if m.kind == 'cells':
+                pt.cell = j
             pts.append(pt)
-        out.append(Series(m, m.kind, n, sk, i + 1, pts, before.get(m.kind, 0), css=author_classes(m.css)))
+        out.append(Series(m, m.kind, n, sk, i + 1, pts, before.get(m.kind, 0), css=author_classes(m.css),
+                          grid=getattr(m, 'grid', None)))
         before[m.kind] = before.get(m.kind, 0) + 1
     return out
 
@@ -1028,8 +1122,9 @@ def stack(series: list[Series], on: bool) -> None:
     to its pile, and a total beyond ±MAX_VALUE is not plotted and not
     added. Lines and dots never stack; a bubble with a missing size is
     not plotted. A waterfall is its running total
-    (running_total), stacked or not, a box its summary (box_edges) and a
-    candle its low and high (candle_edges), never stacked.
+    (running_total), stacked or not, a box its summary (box_edges), a
+    candle its low and high (candle_edges) and a cell its centre
+    (cell_edges), never stacked.
 
     Then each series' at lists its plotted points by row key."""
     pile: dict = {}  # area totals by x key
@@ -1044,6 +1139,9 @@ def stack(series: list[Series], on: bool) -> None:
             continue
         if s.kind == 'candle':
             candle_edges(s)
+            continue
+        if s.kind == 'cells':
+            cell_edges(s)
             continue
         own: dict = {}
         for pt in s.points:
@@ -1292,7 +1390,7 @@ def choose_mode(kinds: set[str], band: bool = False) -> str:
     """The hover mode of spec §3.5: band if the chart has a bar, a
     waterfall or a box, or a candle on a band axis (band: the x axis is a
     band axis); otherwise x if it has a line, an area or a candle, or no
-    data marks; otherwise (only dots) xy."""
+    data marks; otherwise (only dots and cells) xy."""
     if 'bar' in kinds or 'waterfall' in kinds or 'box' in kinds or ('candle' in kinds and band):
         return 'band'
     if 'line' in kinds or 'area' in kinds or 'candle' in kinds or not kinds:
@@ -1353,8 +1451,12 @@ class Plan:
     points: list[tuple[Series, Point]]  # mode xy
     fmt: Callable[[Optional[float]], str]
     annots: list[Annot] = field(default_factory=list)  # the drawn annotations, in mark order (annot_list)
-    has_annots: bool = False  # the chart has RuleX, SpanX, SpanY or Shape marks: it writes g.hp-annot
+    # The chart has RuleX, SpanX, SpanY or Shape marks other than shapes
+    # with over: it writes g.hp-annot.
+    has_annots: bool = False
+    has_overlay: bool = False  # the chart has a Shape with over: it writes g.hp-overlay
     bubble_max: float = 0.0  # the size drawn at the bubble radius (bubble_max): 0 when every size is 0
+    legend: bool = False  # the chart draws a legend: two or more series, or cells (show_legend)
 
 
 def _check_box(i: int, m: Mark) -> None:
@@ -1433,15 +1535,16 @@ def _check_bubble(b: Bubble) -> None:
         raise ValueError('bubble.label and bubble.unit are strings')
 
 
-def _layout(c: Chart, x, y: y_linear, n: int) -> tuple[float, float, float, float]:
+def _layout(c: Chart, x, y: y_linear, legend: bool) -> tuple[float, float, float, float]:
     """The plot rectangle (§4.2), as (left, top, right, bottom): room for
-    the y tick labels on the left, the x tick labels below and, with
-    several series (n), a legend above. A time or linear axis keeps room on
-    the right for a tick label centred on the edge."""
+    the y tick labels on the left, the x tick labels below and, when it
+    draws one (legend: several series, or cells), a legend above. A time or
+    linear axis keeps room on the right for a tick label centred on the
+    edge."""
     W, H = c.width, c.height
     L = min(max(len(s) for s in y.labels) * 7 + 12, W * 0.4)
     R = W - (x.room if x else 12)
-    T = 26 if n > 1 else 8
+    T = 26 if legend else 8
     B = H - 22
     if not (L < R and T < B):
         raise ValueError(f'{W} x {H} is too small to draw a plot')
@@ -1514,16 +1617,20 @@ def plan(c: Chart) -> Plan:
     """Validate c and lay it out: scales, series, plot rectangle and rows."""
     if not _ID.fullmatch(c.id):
         raise ValueError(f'chart id {c.id!r}: use ASCII letters, digits, "-", "_", ":" and "."')
-    marks = [m for m in c.marks if isinstance(m, Mark)]
+    marks = [m for m in c.marks if isinstance(m, (Mark, Cells))]
     rules = [m for m in c.marks if isinstance(m, Rule)]
     annots = [(i, m) for i, m in enumerate(c.marks) if isinstance(m, ANNOTATIONS)]
     if len(marks) + len(rules) + len(annots) != len(c.marks):
-        raise ValueError('marks: draw Mark, Rule, RuleX, SpanX, SpanY and Shape values')
+        raise ValueError('marks: draw Mark, Cells, Rule, RuleX, SpanX, SpanY and Shape values')
     for i, a in annots:
         _check_annot(i, a)
     if len(marks) > MAX_SERIES:
         raise ValueError(f'{len(marks)} series: at most {MAX_SERIES}')
     for i, m in enumerate(marks):
+        if isinstance(m, Cells):  # from here on a CellsMark: one point per cell, at its centre
+            _check_css(i, m)
+            marks[i] = check_cells(i, m, c)
+            continue
         if m.kind not in KINDS:
             raise ValueError(f'{_desc(i, m)}: the kind is one of {", ".join(KINDS)}')
         _check_css(i, m)
@@ -1571,16 +1678,31 @@ def plan(c: Chart) -> Plan:
             a, b = max(i, cd), min(i, cd)
             raise ValueError(f'{_desc(a, marks[a])} cannot share a chart with {_desc(b, marks[b])}: '
                              'a candle shares a chart only with lines and rules')
+    # And a chart holds one cells mark, which shares it only with dots and
+    # annotations (ADR 0008).
+    if (cl := next((i for i, m in enumerate(marks) if m.kind == 'cells'), None)) is not None:
+        for i, m in enumerate(marks):
+            if i == cl or m.kind == 'dot':
+                continue
+            if m.kind == 'cells':
+                raise ValueError(f'{_desc(i, m)}: a chart holds at most one cells mark; use small multiples')
+            a, b = max(i, cl), min(i, cl)
+            raise ValueError(f'{_desc(a, marks[a])} cannot share a chart with {_desc(b, marks[b])}: '
+                             'cells share a chart only with dots and annotations')
 
     def fmt(v: Optional[float]) -> str:
         return DASH if v is None else number(round(v, c.decimals)) + c.unit
 
-    # Shapes and equal_scale need a linear x: numbers, or no x values yet
-    # (a shot map before its first shot), as Go checks them, shapes first.
+    # Cells, shapes and equal_scale need a linear x: numbers, or no x values
+    # yet (a shot map before its first shot), as Go checks them, cells
+    # first, then shapes.
     shapes = [a for _, a in annots if isinstance(a, Shape)]
     kind = data_x_kind(marks)
     if kind is None and c.x_domain is not None and isinstance(c.x_domain[0], datetime):
         kind = 'time'
+    if cl is not None and kind in ('time', 'band'):
+        raise ValueError(f"{_desc(cl, marks[cl])}: cells need numbers for x, but the chart's x values are "
+                         f'{_KIND_VALUES[kind]}')
     if shapes and kind in ('time', 'band'):
         i = next(i for i, a in annots if isinstance(a, Shape))
         raise ValueError(f"{_desc(i, shapes[0])}: a shape needs numbers for x, but the chart's x values are "
@@ -1591,6 +1713,11 @@ def plan(c: Chart) -> Plan:
         if kind in ('time', 'band'):
             raise ValueError(f"equal_scale needs numbers for x, but the chart's x values are {_KIND_VALUES[kind]}")
     shape_x, shape_y = shape_extents(shapes)
+    # The whole grid joins the automatic domains, as the shapes' extents do.
+    for m in marks:
+        if m.kind == 'cells' and m.grid.vals:
+            g = m.grid
+            shape_x, shape_y = [*shape_x, g.edge_x(0), g.edge_x(g.cols)], [*shape_y, g.edge_y(0), g.edge_y(g.rows)]
 
     xannots = [(i, a) for i, a in annots if isinstance(a, (RuleX, SpanX))]
     x = x_mapper(c, marks, xannots, shape_x=shape_x)
@@ -1625,7 +1752,8 @@ def plan(c: Chart) -> Plan:
     values += shape_y
     zero = any(s.kind in ('bar', 'area', 'waterfall') for s in series)
     y = Y_MAPPERS['linear'](c.y_domain, values, zero=zero)
-    L, T, R, B = _layout(c, x, y, len(series))
+    legend = len(series) > 1 or cl is not None  # the ramp's keys are the only key to the cells' colours
+    L, T, R, B = _layout(c, x, y, legend)
 
     # Bubbles: lay out once without them and take each drawn bubble's
     # radius against that plot (clamped), R0 the largest. An automatic time
@@ -1663,11 +1791,11 @@ def plan(c: Chart) -> Plan:
             # The ticks are thinned on this layout's B − T, before the
             # second one, whose left margin they set; it is the final
             # plot's height too, as _layout's T and B depend only on the
-            # height and the number of series, never on x or y.
+            # height and the legend, never on x or y.
             y = Y_MAPPERS['linear'](fit, values, zero=zero, step=y.step, length=B - T)
             moved = True
         if moved:
-            L, T, R, B = _layout(c, x, y, len(series))
+            L, T, R, B = _layout(c, x, y, legend)
     if c.equal_scale and x is not None:  # last, so the bubbles fit the final plot (both domains are fixed)
         L, T, R, B = equal_scale(x.domain, (y.y0, y.y1), (L, T, R, B))
     most = min(R - L, B - T) / 4
@@ -1691,8 +1819,10 @@ def plan(c: Chart) -> Plan:
         else:
             points = points_xy(series, x)
     p = Plan(c, series, rules, mode, x, y, L, T, R, B, rows, points, fmt)
-    p.has_annots = bool(annots)
+    p.has_annots = any(not (isinstance(a, Shape) and a.over) for _, a in annots)
+    p.has_overlay = any(isinstance(a, Shape) and a.over for _, a in annots)
     p.bubble_max = mx
+    p.legend = legend
     # As in Go, x annotations need data marks with x values; shapes and
     # y ranges do not.
     xa = data_x_kind(marks) is not None
@@ -1889,7 +2019,10 @@ def parts_at(p: Plan, s: Series, pts: list[Point]) -> list[tuple[str, Optional[s
 
 def value(p: Plan, s: Series, pt: Point) -> str:
     """The value of point pt as the tooltip, its native title and the table
-    read it: its parts joined, or its own value."""
+    read it: its parts joined, a cell's value (cell_value), or its own
+    value."""
+    if s.kind == 'cells':
+        return cell_value(s, pt)
     return join_parts(parts(p, s, pt)) if part_labels(s) else p.fmt(pt.v)
 
 
@@ -2177,6 +2310,7 @@ class Annot:
     key: str = ''
     d: str = ''  # a shape's path data (shape_path)
     fill: bool = False  # a filled shape
+    over: bool = False  # a shape drawn over the data, in g.hp-overlay (draw_overlay)
 
     def classes(self, hp: str) -> str:
         """hp, then the mark's author classes (on the line or path only)."""
@@ -2376,7 +2510,8 @@ def annot_list(p: Plan, annots: list) -> list[Annot]:
         css = author_classes(a.css)
         if isinstance(a, Shape):
             if x is not None and x.kind == 'linear' and (d := shape_path(p, a.figures)):
-                out.append(Annot('shape', '', a.label, css, L, R, T, B, True, (), d=d, fill=bool(a.fill)))
+                out.append(Annot('shape', '', a.label, css, L, R, T, B, True, (), d=d, fill=bool(a.fill),
+                                 over=bool(a.over)))
             continue
         if isinstance(a, SpanY):
             if (ends := _span_y(a)) is None:
@@ -2424,21 +2559,13 @@ def annot_list(p: Plan, annots: list) -> list[Annot]:
     return out
 
 
-def draw_annots(p: Plan) -> list[str]:
-    """g.hp-annot and its elements: first every shape, in mark order, a
+def draw_shapes(p: Plan, over: bool) -> list[str]:
+    """The drawn shapes whose over is over, in mark order: each a
     path.hp-shape.hp-xa with no id, stroked in the axis ink or, filled,
-    hp-shape-fill too with a faint wash, so that shapes paint under the
-    rules and ranges and keep their positions (by which a morph matches
-    them) while rules and ranges come and go; then in mark order a RuleX's
-    line.hp-rule.hp-rule-x.hp-xa from the plot's top to its bottom, a
-    SpanX's path.hp-span.hp-xa and a SpanY's path.hp-span (full width, not
-    x-anchored), the mark's author classes last. Paths, so the slide's
-    scaleX applies. Written whenever the chart has annotation marks, so the
-    group does not come and go between frames."""
-    i = p.c.id
-    out = [f'<g class="hp-annot" clip-path="url(#{i}-clip)" aria-hidden="true">']
+    hp-shape-fill too with a faint wash, the mark's author classes last."""
+    out = []
     for a in p.annots:
-        if a.kind != 'shape':
+        if a.kind != 'shape' or a.over != over:
             continue
         if a.fill:
             out.append(f'<path class="{a.classes("hp-shape hp-shape-fill hp-xa")}" d="{a.d}" fill="currentColor" '
@@ -2446,6 +2573,22 @@ def draw_annots(p: Plan) -> list[str]:
         else:
             out.append(f'<path class="{a.classes("hp-shape hp-xa")}" d="{a.d}" fill="none" stroke="currentColor" '
                        'stroke-opacity="0.3"/>')
+    return out
+
+
+def draw_annots(p: Plan) -> list[str]:
+    """g.hp-annot and its elements: first every shape without over
+    (draw_shapes), in mark order, so that shapes paint under the rules and
+    ranges and keep their positions (by which a morph matches them) while
+    rules and ranges come and go; then in mark order a RuleX's
+    line.hp-rule.hp-rule-x.hp-xa from the plot's top to its bottom, a
+    SpanX's path.hp-span.hp-xa and a SpanY's path.hp-span (full width, not
+    x-anchored), the mark's author classes last. Paths, so the slide's
+    scaleX applies. Written whenever the chart has annotation marks other
+    than shapes with over (p.has_annots), so the group does not come and
+    go between frames."""
+    i = p.c.id
+    out = [f'<g class="hp-annot" clip-path="url(#{i}-clip)" aria-hidden="true">', *draw_shapes(p, False)]
     for a in p.annots:
         if a.kind == 'shape':
             continue
@@ -2459,6 +2602,17 @@ def draw_annots(p: Plan) -> list[str]:
                    'fill-opacity="0.06"/>')
     out.append('</g>')
     return out
+
+
+def draw_overlay(p: Plan) -> list[str]:
+    """g.hp-overlay, straight after g.hp-marks: every drawn shape with
+    over (draw_shapes), in mark order, clipped to the plot as g.hp-annot
+    is, so that it paints over the data (a rink's lines over opaque
+    cells) and under the axes, rules and labels. Written whenever a shape
+    has over (p.has_overlay), even when none of its figures is drawn, so
+    that the group stays put from frame to frame, and never otherwise."""
+    return [f'<g class="hp-overlay" clip-path="url(#{p.c.id}-clip)" aria-hidden="true">', *draw_shapes(p, True),
+            '</g>']
 
 
 def annot_labels(p: Plan) -> list[str]:
@@ -2526,8 +2680,385 @@ def _describe_annots(p: Plan) -> str:
     return ''.join(out)
 
 
+# ---- Cells (Go's Cells, ADR 0008) --------------------------------------------
+#
+# A Cells mark is checked and turned into a CellsMark (check_cells): a
+# Mark of kind 'cells' with one point per cell, at its centre, so that
+# the x mapper, mark_list, the mode chooser (xy), points_xy and the
+# table see it as they see dots, and its Grid for the rest: the cells'
+# edges, ramp classes, keys, headings and values.
+
+def value_form(v: float) -> str:
+    """A finite number as Go's formatValue writes it, the plain form of a
+    cell's value and of a threshold when Cells.format is None: four
+    significant digits under 1,000 ("0.05", "0.4167", "12.5"; under 1e-4
+    scientific, "1.5×10⁻⁹"), a whole number with grouped thousands up to
+    100,000 ("12,345"), then four significant digits with a K, M, B or T
+    suffix ("123.5K"; from 1e15 scientific), and a minus sign (U+2212)
+    for a negative one."""
+    a = abs(v)
+    if a == 0:
+        return '0'
+    sign = MINUS if v < 0 else ''
+    if a >= 1e5 or a < 1e-4:  # compact's scientific and suffixed forms are formatValue's
+        return sign + compact(a)
+    if a >= 1000:
+        return sign + f'{int(_round_half_up(a)):,}'
+    d = max(0, min(3 - math.floor(math.log10(a)), 8))
+    t = _round_half_up(a * 10 ** d) / 10 ** d
+    return sign + (number(t) if t < 1000 else '1,000')  # 999.96 is "1,000", where a size is "1K"
+
+
+@dataclass
+class Grid:
+    """A Cells mark as the renderer sees it (Go's cellGrid): the grid, its
+    values (finite, or None for a missing one) and thresholds, and per
+    cell its ramp class (1 to 7, or 0 for a cell not drawn) and its id key
+    ('' for a cell not drawn), both set by check_cells."""
+    x0: float
+    y0: float
+    size: float
+    cols: int
+    rows: int
+    edges: list[float]
+    format: Optional[Callable[[float], str]] = None
+    headings: Sequence[str] = ()
+    texts: Sequence[str] = ()
+    vals: list[Optional[float]] = field(default_factory=list)
+    q: list[int] = field(default_factory=list)
+    key: list[str] = field(default_factory=list)
+
+    def edge_x(self, c: int) -> float:
+        """The x of grid line c: x0 + c·size, computed as Go computes it (a
+        product, then a sum, never fused), so that every port finds the
+        same edges and centres (spec §3.3)."""
+        return self.x0 + c * self.size
+
+    def edge_y(self, r: int) -> float:
+        """The y of grid line r; see edge_x."""
+        return self.y0 + r * self.size
+
+    def centre_x(self, c: int) -> float:
+        """The x of the centre of the cells in column c."""
+        return self.x0 + (c + 0.5) * self.size
+
+    def centre_y(self, r: int) -> float:
+        """The y of the centre of the cells in row r."""
+        return self.y0 + (r + 0.5) * self.size
+
+    def step(self, v: float) -> int:
+        """The step of v among the thresholds: 1 below the first edge, up
+        to len(edges) + 1 at or above the last."""
+        return 1 + sum(v >= t for t in self.edges)
+
+    def ramp(self, v: float) -> int:
+        """The ramp class of v, 1 to 7 (RAMP_CLASSES)."""
+        return RAMP_CLASSES[len(self.edges) + 1][self.step(v) - 1]
+
+    def number(self, v: float) -> str:
+        """A value or a threshold as text: Cells.format's (the missing form
+        when it writes nothing), or value_form's."""
+        if self.format is not None:
+            return self.format(v) or DASH
+        return value_form(v)
+
+
+@dataclass
+class CellsMark(Mark):
+    """A Cells mark as plan() hands it on (check_cells): a Mark of kind
+    'cells' whose xs are its cells' centres and whose ys their values,
+    with its grid."""
+    grid: Optional[Grid] = None
+
+
+def check_cells(i: int, m: Cells, c: Chart) -> CellsMark:
+    """A Cells mark's grid, checked as Go's checkCells checks it, as a
+    CellsMark: x0 and y0 finite, size finite and positive, cols a whole
+    number from 1, values a whole number of rows and at most MAX_CELLS,
+    the grid's far edges within ±1e300, 1 to 6 thresholds, finite and
+    strictly ascending, headings and texts (when given) one per value,
+    and with a numeric c.x_domain each of its edges inside the grid on a
+    grid line (within 1e-9·size), so that no cell straddles it. Values
+    are never an error: a missing one is a cell not drawn. Each drawn
+    cell's key is the hash of "{x}/{y}", its centre in the number form, in
+    one key set per series in row-major order (spec §4.1), so a cell's id
+    stays put as other cells empty or fill."""
+    def fail(msg: str):
+        raise ValueError(f'{_desc(i, m)}: {msg}')
+
+    x0, y0, size = finite(m.x0), finite(m.y0), finite(m.size)
+    if x0 is None or y0 is None:
+        fail(f'x0 {_show(m.x0)} and y0 {_show(m.y0)} must be finite and within ±1e300')
+    if size is None or not size > 0:
+        fail(f'size {_show(m.size)} must be finite and positive')
+    if isinstance(m.cols, bool) or not isinstance(m.cols, int) or m.cols < 1:
+        fail(f'cols {m.cols!r} must be a whole number, at least 1')
+    n, cols = len(m.values), m.cols
+    if n % cols:
+        fail(f'values has {n} values, not a whole number of rows of cols {cols}')
+    if n > MAX_CELLS:
+        fail(f'the grid has {n} cells, more than {MAX_CELLS}')
+    edges = [finite(t) for t in m.thresholds]
+    g = Grid(x0, y0, size, cols, n // cols, edges, m.format, m.headings or (), m.texts or ())
+    if finite(g.edge_x(g.cols)) is None or finite(g.edge_y(g.rows)) is None:
+        fail(f"the grid's far edges ({_show(g.edge_x(g.cols))}, {_show(g.edge_y(g.rows))}) are beyond ±1e300")
+    if not 1 <= len(edges) <= 6:
+        fail(f'thresholds has {len(edges)} edges; give 1 to 6')
+    if None in edges or any(not b > a for a, b in zip(edges, edges[1:])):
+        fail(f'thresholds {list(m.thresholds)!r} must be finite and strictly ascending')
+    for what in ('headings', 'texts'):
+        if (got := getattr(m, what)) is not None and len(got) != n:
+            fail(f'{what} has {len(got)} values but values has {n}')
+    d = c.x_domain
+    if d is not None and not isinstance(d[0], datetime) and (lo := finite(d[0])) is not None \
+            and (hi := finite(d[1])) is not None and lo != hi:
+        for e in (min(lo, hi), max(lo, hi)):
+            if e <= g.edge_x(0) or e >= g.edge_x(cols):
+                continue
+            k = math.floor((e - x0) / size + 0.5)  # Go's math.Round, for a quotient above zero
+            if abs(g.edge_x(k) - e) > 1e-9 * size:
+                fail(f'x_domain edge {number(e)} cuts through a column of cells; start the grid or the domain '
+                     'on a grid line')
+    g.vals = [finite(v) for v in m.values]
+    g.q = [0 if v is None else g.ramp(v) for v in g.vals]
+    drawn = [j for j, q in enumerate(g.q) if q]
+    g.key = [''] * n
+    for j, k in zip(drawn, keys(f'{number(g.centre_x(j % cols))}/{number(g.centre_y(j // cols))}' for j in drawn)):
+        g.key[j] = k
+    return CellsMark('cells', m.name, [g.centre_x(j % cols) for j in range(n)], list(g.vals), css=m.css, grid=g)
+
+
+def cell_edges(s: Series) -> None:
+    """A cells series' edges: each drawn cell's centre y as its hi (so it
+    is plotted there and hovered at its centre), None for the others; lo
+    is None throughout. The grid's own edges join the y domain in plan()."""
+    g = s.grid
+    for pt in s.points:
+        pt.lo = None
+        pt.hi = g.centre_y(pt.cell // g.cols) if pt.v is not None and pt.k is not None else None
+
+
+def cell_value(s: Series, pt: Point) -> str:
+    """A cell's value as its tooltip, its native title and its table row
+    read it: its texts entry, or its value through Cells.format or
+    value_form (not the chart's unit or decimals: the grid's units are
+    not y's)."""
+    g = s.grid
+    if pt.cell < len(g.texts) and g.texts[pt.cell]:
+        return g.texts[pt.cell]
+    return DASH if pt.v is None else g.number(pt.v)
+
+
+def cell_heading(p: Plan, s: Series, i: int) -> str:
+    """Cell i's heading: its headings entry, or its x and y ranges,
+    "65–70, 20–25", x as the ticks write it and y as values are written,
+    with the chart's unit."""
+    g = s.grid
+    if i < len(g.headings) and g.headings[i]:
+        return g.headings[i]
+    c, r = i % g.cols, i // g.cols
+
+    def y(v: float) -> str:
+        return number(round(v, p.c.decimals))
+    return (f'{number(clean(g.edge_x(c)))}–{number(clean(g.edge_x(c + 1)))}, '
+            f'{y(g.edge_y(r))}–{y(g.edge_y(r + 1))}{p.c.unit}')
+
+
+def draw_cells(p: Plan, s: Series) -> list[str]:
+    """A cells series' drawn cells, in row-major order (bottom row first):
+    each a rectangle path.hp-cell.hp-q{N}, its ramp class, with the id
+    {chart}-c-{seriesKey}-{cellKey} (spec §4.1) and a native <title>
+    ("{series} · {heading}: {value}"), filled in currentColor at its
+    class's fallback opacity (RAMP_OPACITY). A cell outside the x domain is
+    drawn and clipped."""
+    g, out = s.grid, []
+    for pt in s.points:
+        if not (q := g.q[pt.cell]):
+            continue
+        c, r = pt.cell % g.cols, pt.cell // g.cols
+        lx, rx = _clamp_px(p.x.px(g.edge_x(c))), _clamp_px(p.x.px(g.edge_x(c + 1)))
+        b, t = _clamp_px(p.y.py(g.edge_y(r))), _clamp_px(p.y.py(g.edge_y(r + 1)))
+        title = f'{s.name} · {cell_heading(p, s, pt.cell)}: {cell_value(s, pt)}'
+        out.append(f'<path id="{p.c.id}-c-{s.key}-{g.key[pt.cell]}" class="hp-cell hp-q{q}" '
+                   f'd="M{num(lx)},{num(b)}H{num(rx)}V{num(t)}H{num(lx)}Z" fill="currentColor" '
+                   f'fill-opacity="{RAMP_OPACITY[q]}"><title>{xml_text(title)}</title></path>')
+    return out
+
+
+def cell_legend(s: Series) -> list[tuple[str, str, str, str]]:
+    """The legend's ramp keys for a cells series, one per step with its
+    range ("< 10%", "10%–20%", "≥ 40%"), as _legend's entries: a swatch of
+    class hp-key hp-q{N} at the class's fallback opacity, without the
+    series' slot or author classes. They depend on the thresholds only,
+    so the legend stays put while values change."""
+    g = s.grid
+    n = len(g.edges) + 1
+    out = []
+    for k in range(n):
+        if k == 0:
+            label = f'< {g.number(g.edges[0])}'
+        elif k == n - 1:
+            label = f'≥ {g.number(g.edges[n - 2])}'
+        else:
+            label = f'{g.number(g.edges[k - 1])}–{g.number(g.edges[k])}'
+        q = RAMP_CLASSES[n][k]
+        out.append((f'hp-key hp-q{q}', 'swatch', label, RAMP_OPACITY[q]))
+    return out
+
+
+def describe_cells(p: Plan, s: Series) -> str:
+    """The description's sentences on a cells series' drawn cells inside
+    the x domain, as Go writes them: how many, the grid, the range of
+    their values and the number of steps, and the highest three (ties in
+    row-major order), so that a screen reader hears the hot spots without
+    reading every row."""
+    g = s.grid
+    inside = [pt for pt in s.plotted() if p.x.inside(pt.x)]
+    out = f' Cells of {s.name}: '
+    if not inside:
+        return out + 'none with a value.'
+    count = '1 cell' if len(inside) == 1 else f'{len(inside)} cells'
+    size = value_form(g.size)
+    out += (f'{count} of {size} by {size} over x {number(clean(g.edge_x(0)))} to {number(clean(g.edge_x(g.cols)))} '
+            f'and y {p.fmt(g.edge_y(0))} to {p.fmt(g.edge_y(g.rows))}')
+    vs = [pt.v for pt in inside]
+    out += f'; values {g.number(min(vs))} to {g.number(max(vs))} in {len(g.edges) + 1} steps.'
+    top = sorted(inside, key=lambda pt: -pt.v)[:MAX_CELLS_NAMED]  # stable: ties stay in row-major order
+    return out + ' Highest: ' + '; '.join(f'{g.number(pt.v)} at {cell_heading(p, s, pt.cell)}' for pt in top) + '.'
+
+
+# The binning helpers that feed Cells (Go's BinXY, Ratio and
+# NiceThresholds): pure, deterministic, and they never raise on data.
+
+def _bin_index(v, n: int, edge: Callable[[int], float]) -> int:
+    """The bin of v among n bins whose edges edge(0) to edge(n) ascend,
+    the last bin closed, or -1 when v is missing or outside. The index is
+    estimated, then moved to the bin whose computed edges hold v, so that
+    a value on an edge lands where the edges drawn for it say."""
+    lo, hi = edge(0), edge(n)
+    f = finite(v)
+    if f is None or f < lo or f > hi:
+        return -1
+    if f == hi:
+        return n - 1
+    i = max(0, min(math.floor(n * ((f - lo) / (hi - lo))), n - 1))
+    while i > 0 and f < edge(i):
+        i -= 1
+    while i < n - 1 and f >= edge(i + 1):
+        i += 1
+    return i
+
+
+def bin_xy(xs: Sequence, ys: Sequence, x0: float, y0: float, size: float, cols: int,
+           rows: int) -> Optional[list[float]]:
+    """The number of points (xs[i], ys[i]) in each cell of the grid Cells
+    draws with the same x0, y0, size and cols, row-major and bottom row
+    first, its edges computed as Cells computes them (Go's BinXY). The
+    last column and row are closed, so a point on the grid's right or top
+    edge counts in them. A point with a missing coordinate (None, not
+    finite or beyond ±1e300) or outside the grid is skipped, and xs and ys
+    pair up to the shorter. An empty cell is NaN, not 0, so Cells leaves
+    it empty. None when size is not finite and positive, x0 or y0 is
+    missing, cols or rows is below 1, or the grid would hold more than
+    MAX_CELLS cells."""
+    x0, y0, size = finite(x0), finite(y0), finite(size)
+    whole = all(isinstance(k, int) and not isinstance(k, bool) for k in (cols, rows))
+    if size is None or not size > 0 or x0 is None or y0 is None or not whole or cols < 1 or rows < 1 \
+            or cols > MAX_CELLS // rows:
+        return None
+    g = Grid(x0, y0, size, cols, rows, [])
+    if finite(g.edge_x(cols)) is None or finite(g.edge_y(rows)) is None:
+        return None
+    out = [math.nan] * (cols * rows)
+    for xv, yv in zip(xs, ys):
+        c, r = _bin_index(xv, cols, g.edge_x), _bin_index(yv, rows, g.edge_y)
+        if c < 0 or r < 0:
+            continue
+        k = r * cols + c
+        out[k] = 1.0 if math.isnan(out[k]) else out[k] + 1
+    return out
+
+
+def ratio(num: Sequence, den: Sequence, min_den: float = 0) -> list[float]:
+    """num[i] / den[i] for each cell, a rate such as goals per shot, one
+    per entry of den (Go's Ratio). A cell is NaN, empty, where its
+    denominator is missing, zero or below min_den, so that one goal from
+    one shot does not read as the hottest cell. A missing numerator (None
+    or NaN, as bin_xy gives a cell with shots but no goals, or past the
+    end of num) over a valid denominator counts as 0: no goals from 12
+    shots is 0, the lowest step, not an empty cell. An infinite numerator,
+    or a ratio beyond ±1e300, is NaN."""
+    out = []
+    for i, d in enumerate(den):
+        f, r = finite(d), math.nan
+        if f is not None and f != 0 and not f < min_den:
+            n = num[i] if i < len(num) else None
+            if n is None or isinstance(n, (str, bytes)):
+                n = 0.0
+            try:
+                n = float(n)
+            except (TypeError, ValueError, OverflowError):
+                n = math.inf  # not a number at all: NaN, as an infinite numerator
+            if math.isnan(n):
+                n = 0.0
+            if (q := finite(n / f)) is not None:
+                r = q
+        out.append(r)
+    return out
+
+
+NICE_MANTISSAS = (10, 20, 25, 50, 100)  # nice_thresholds' steps, times a power of ten: 1, 2, 2.5 and 5
+
+
+def _decimal(n: float, e: int) -> float:
+    """n × 10^e for a whole n, correctly rounded, so that an edge such as
+    0.3 prints as 0.3, not 0.30000000000000004 (Go's decimal)."""
+    return n * _pow10(e) if e >= 0 else n / _pow10(-e)
+
+
+def nice_thresholds(values: Iterable, n: int) -> Optional[list[float]]:
+    """n − 1 ascending, round edges that split the range of the valid
+    values (missing ones are ignored) into n steps of equal width: a step
+    of 1, 2, 2.5 or 5 times a power of ten, the first edge one step above
+    a multiple of the step at or below the smallest value (Go's
+    NiceThresholds). Valid as Cells.thresholds. Thresholds decide the
+    colours, so a live chart runs this once per period (a game, a season)
+    and passes its result to every frame. None when n is not 2 to 7, no
+    value is valid, or the values are too large for their spread to give
+    n − 1 distinct edges. A single distinct value v is spread over v to 2v
+    (0 to 1 for zero)."""
+    if isinstance(n, bool) or not isinstance(n, int) or not 2 <= n <= 7:
+        return None
+    vs = [f for v in values if (f := finite(v)) is not None]
+    if not vs:
+        return None
+    lo, hi = min(vs), max(vs)
+    if lo == hi:
+        lo, hi = (0.0, 1.0) if lo == 0 else (min(lo, 2 * lo), max(lo, 2 * lo))
+    raw = (hi - lo) / n
+    if finite(raw) is None or raw == 0:
+        return None
+    e = math.floor(math.log10(raw)) - 1
+    for _ in range(4):
+        for m in NICE_MANTISSAS:
+            step = m * _pow10(e)
+            if step < raw:
+                continue
+            if not math.isfinite(lo / step):
+                return None
+            k = float(math.floor(lo / step))
+            if (k + n) * step < hi:
+                continue
+            edges = [_decimal((k + (j + 1)) * m, e) for j in range(n - 1)]
+            if any(finite(t) is None for t in edges) or any(not b > a for a, b in zip(edges, edges[1:])):
+                return None
+            return edges
+        e += 1
+    return None
+
+
 DRAWERS = {'line': draw_line, 'area': draw_area, 'bar': draw_bar, 'dot': draw_dot, 'waterfall': draw_waterfall,
-           'box': draw_box, 'candle': draw_candle, 'rule': draw_rule}
+           'box': draw_box, 'candle': draw_candle, 'cells': draw_cells, 'rule': draw_rule}
 
 
 def end_dot(p: Plan, s: Series) -> Optional[tuple[float, float]]:
@@ -2575,13 +3106,24 @@ def tips_band(p: Plan) -> dict:
             'bottom': coord(p.bottom), 'rows': [{'t': r.t, 'k': r.k, 'v': _entries(p, r)} for r in p.rows]}
 
 
+def xy_heading(p: Plan, s: Series, pt: Point) -> str:
+    """A point's heading in its mode xy row: its x, after its label when it
+    has one, or a cell's heading (cell_heading). Its table row heads with
+    its x alone, the label having a column of its own."""
+    if s.kind == 'cells':
+        return cell_heading(p, s, pt.cell)
+    return f'{pt.label} · {p.x.heading(pt.x)}' if pt.label else p.x.heading(pt.x)
+
+
 def tips_xy(p: Plan) -> dict:
     """One point and one row per plotted point. A label heads the row,
     ahead of the x value; the row lists the point's own series only. pts
-    hold the centres, bubbles' too."""
+    hold the centres, bubbles' and cells' too. A cell's row is headed by
+    its heading and keyed by its centre's x, and its entry has slot 0, no
+    colour key: the ramp, not the slot, colours it (ADR 0008)."""
     return {'mode': 'xy', 'pts': [[coord(pt.px), coord(p.y.py(pt.hi))] for _, pt in p.points],
-            'rows': [{'t': f'{pt.label} · {p.x.heading(pt.x)}' if pt.label else p.x.heading(pt.x), 'k': pt.k,
-                      'v': [[s.slot, s.name, value(p, s, pt)]]} for s, pt in p.points]}
+            'rows': [{'t': xy_heading(p, s, pt), 'k': pt.k,
+                      'v': [[0 if s.kind == 'cells' else s.slot, s.name, value(p, s, pt)]]} for s, pt in p.points]}
 
 
 TIPS_WRITERS = {'x': tips_x, 'band': tips_band, 'xy': tips_xy}
@@ -2656,24 +3198,33 @@ def table_point(p: Plan) -> str:
     shared by every series, still under one header row: the y value
     (data-hp-part="") and the size (data-hp-part="{label}"). A plain dot's
     size cell is the missing form, so joining a row's part cells gives its
-    value: "40; Requests 5000" for a bubble, "40" for a plain dot (§3.8)."""
+    value: "40; Requests 5000" for a bubble, "40" for a plain dot (§3.8).
+
+    A drawn cell inside the x domain has a row too, headed by its heading
+    and holding its value, its id sharing its cell's key (§4.1). In a
+    chart of cells alone the columns are "Cell" and the series' name;
+    beside dots the value column is "Value"."""
     c, labelled, multi = p.c, _labelled(p), len(p.series) > 1
     sized = next((s for s in p.series if s.sized), None)
-    names = ['Label'] * labelled + ['Series'] * multi + [_x_head(p)] + ['Y'] * (sized is None)
+    x_head, y_head = _x_head(p), 'Y'
+    if any(s.kind == 'cells' for s in p.series):
+        x_head, y_head = (x_head, 'Value') if multi else ('Cell', p.series[0].name)
+    names = ['Label'] * labelled + ['Series'] * multi + [x_head] + [y_head] * (sized is None)
     head = ''.join(f'<th scope="col">{xml_text(n)}</th>' for n in names)
     if sized is not None:
-        head += (f'<th scope="col" data-hp-part="">Y</th><th scope="col" data-hp-part="{xml_attr(sized.size_label)}">'
-                 f'{xml_text(sized.size_label)}</th>')
+        head += (f'<th scope="col" data-hp-part="">{xml_text(y_head)}</th>'
+                 f'<th scope="col" data-hp-part="{xml_attr(sized.size_label)}">{xml_text(sized.size_label)}</th>')
     body = []
     for s in p.series:
         mine = [pt for t, pt in p.points if t is s]
-        for rk, pt in zip(keys(pt.k for pt in mine), mine):
+        row_keys = [s.grid.key[pt.cell] for pt in mine] if s.kind == 'cells' else keys(pt.k for pt in mine)
+        for rk, pt in zip(row_keys, mine):
             cells = f'<td>{xml_text(pt.label)}</td>' * labelled + f'<td>{xml_text(s.name)}</td>' * multi
-            vals = f'<td>{xml_text(p.fmt(pt.v))}</td>'
+            vals = f'<td>{xml_text(value(p, s, pt) if s.kind == "cells" else p.fmt(pt.v))}</td>'
             if sized is not None:
                 vals += f'<td>{xml_text(size_text(p, pt.size))}</td>' if s.sized else MISSING_CELL
-            body.append(f'<tr id="{c.id}-r-{s.key}-{rk}">{cells}<th scope="row">{xml_text(p.x.heading(pt.x))}</th>'
-                        f'{vals}</tr>')
+            th = cell_heading(p, s, pt.cell) if s.kind == 'cells' else p.x.heading(pt.x)  # a label has its column
+            body.append(f'<tr id="{c.id}-r-{s.key}-{rk}">{cells}<th scope="row">{xml_text(th)}</th>{vals}</tr>')
     return _table(c, [head], body)
 
 
@@ -2695,22 +3246,27 @@ def render(c: Chart) -> tuple[str, str]:
     return _svg(p), TABLE_WRITERS['point' if p.mode == 'xy' else 'flat'](p)
 
 
-def _legend(p: Plan) -> list[tuple[str, str, str]]:
+def _legend(p: Plan) -> list[tuple[str, str, str, str]]:
     """The legend's entries, in series order, as (key class, key shape,
-    label): a dot series a dot, any other a swatch, and a candle series,
-    as in Go, its encoding rather than its name (which the title and
-    tooltips carry): a hollow "Up" key and a filled "Down" key in its
-    colour, the classes of its candles. A chart draws a legend only with
-    several series, so a lone candle has none and a candle with a moving
-    average shows Up, Down and the average. Every key ends with its series'
-    author classes, after the hp-* ones (spec §3.3)."""
+    label, fill-opacity or ''): a dot series a dot, any other a swatch, and
+    a candle series, as in Go, its encoding rather than its name (which the
+    title and tooltips carry): a hollow "Up" key and a filled "Down" key in
+    its colour, the classes of its candles. A cells series' entries are
+    its ramp keys, one per step (cell_legend). A chart draws a legend only
+    with several series or with cells, so a lone candle has none and a
+    candle with a moving average shows Up, Down and the average. Every key
+    but a ramp key ends with its series' author classes, after the hp-*
+    ones (spec §3.3)."""
     out = []
     for s in p.series:
         cls = f'hp-key hp-s{s.slot}'
         if s.kind == 'candle':
-            out += [(s.classes(f'{cls} hp-up'), 'hollow', 'Up'), (s.classes(f'{cls} hp-down'), 'swatch', 'Down')]
+            out += [(s.classes(f'{cls} hp-up'), 'hollow', 'Up', ''),
+                    (s.classes(f'{cls} hp-down'), 'swatch', 'Down', '')]
+        elif s.kind == 'cells':
+            out += cell_legend(s)
         else:
-            out.append((s.classes(cls), 'dot' if s.kind == 'dot' else 'swatch', s.name))
+            out.append((s.classes(cls), 'dot' if s.kind == 'dot' else 'swatch', s.name, ''))
     return out
 
 
@@ -2736,10 +3292,10 @@ def _svg(p: Plan) -> str:
            f'<defs><clipPath id="{i}-clip"><rect x="{num(L - 6)}" y="{num(T - 6)}" '
            f'width="{num(R - L + 12)}" height="{num(B - T + 12)}"/></clipPath></defs>']
 
-    if len(p.series) > 1:
+    if p.legend:
         out.append('<g class="hp-legend" aria-hidden="true">')
         lx = 0.0
-        for cls, shape, label in _legend(p):
+        for cls, shape, label, opacity in _legend(p):
             if shape == 'dot':
                 key = f'<circle class="{cls}" cx="{num(lx + 5)}" cy="9" r="4" fill="currentColor"/>'
             elif shape == 'hollow':  # inset by half its stroke, so its outer size is the swatch's
@@ -2747,7 +3303,8 @@ def _svg(p: Plan) -> str:
                        f'width="{num(10 - UP_STROKE)}" height="{num(10 - UP_STROKE)}" rx="1.5" fill="none" '
                        f'stroke="currentColor" stroke-width="{number(UP_STROKE)}"/>')
             else:
-                key = f'<rect class="{cls}" x="{num(lx)}" y="4" width="10" height="10" rx="2" fill="currentColor"/>'
+                fo = f' fill-opacity="{opacity}"' if opacity else ''
+                key = f'<rect class="{cls}" x="{num(lx)}" y="4" width="10" height="10" rx="2" fill="currentColor"{fo}/>'
             out.append(f'<g class="hp-legend-item">{key}<text class="hp-legend-label" x="{num(lx + 16)}" '
                        f'y="9" dy="0.32em" fill="currentColor" fill-opacity="0.7">{xml_text(label)}</text></g>')
             lx += 16 + len(label) * 6.5 + 14
@@ -2770,6 +3327,8 @@ def _svg(p: Plan) -> str:
         out += DRAWERS[s.kind](p, s)
         out.append('</g>')
     out.append('</g>')
+    if p.has_overlay:  # spec §3.3: shapes with over, straight after the marks
+        out += draw_overlay(p)
 
     # The x axis. Tick labels are positioned with x and y only (§3.3): a
     # rotated label would need a transform, which the slide would replace.
@@ -2826,11 +3385,13 @@ def _svg(p: Plan) -> str:
 
 def _nothing_drawn(p: Plan) -> bool:
     """Whether the chart is a waterfall with no step drawn (no steps, or
-    every one skipped), a box plot with no box drawn or a candlestick
-    chart with no candle and no line point drawn, which says "No data" as
-    an empty chart does. (A waterfall or a box shares its chart only with
-    its own kind, a candle only with lines, so one such series decides.)"""
-    return (any(s.kind in ('waterfall', 'box', 'candle') for s in p.series)
+    every one skipped), a box plot with no box drawn, a candlestick chart
+    with no candle and no line point drawn or a heatmap with no cell and
+    no dot drawn, which says "No data" as an empty chart does. (A
+    waterfall or a box shares its chart only with its own kind, a candle
+    only with lines and cells only with dots, so one such series
+    decides.)"""
+    return (any(s.kind in ('waterfall', 'box', 'candle', 'cells') for s in p.series)
             and not any(s.plotted() for s in p.series))
 
 
@@ -2952,6 +3513,8 @@ def _describe_data(p: Plan) -> str:
         return _describe_boxes(p)
     if any(s.kind == 'candle' for s in p.series):  # with lines only (plan)
         return _describe_candles(p)
+    if any(s.kind == 'cells' for s in p.series):  # with dots only (plan)
+        return _describe_heatmap(p)
     kinds = {s.kind for s in p.series}
     names = ", ".join(s.name for s in p.series)
     if all(s.sized for s in p.series):
@@ -2963,6 +3526,19 @@ def _describe_data(p: Plan) -> str:
         opening = f'{kind} of {names}.'
     xrange = p.x.describe() if p.x else 'No x values.'
     return f'{opening} {xrange} {p.y.describe(p.c.unit)}{_describe_sizes(p)}'
+
+
+def _describe_heatmap(p: Plan) -> str:
+    """A heatmap's <desc>: "Heatmap" (or "Heatmap and scatter plot" beside
+    dots) and the series, then, with data, the axes and the bubbles'
+    sentences, or "No data.", then the cells' sentences (describe_cells)."""
+    kind = 'Heatmap and scatter plot' if any(s.kind == 'dot' for s in p.series) else 'Heatmap'
+    out = f'{kind} of {", ".join(s.name for s in p.series)}.'
+    if _nothing_drawn(p):
+        out += ' No data.' + (f' {p.x.describe()}' if p.x else '')
+    else:
+        out += f' {p.x.describe()} {p.y.describe(p.c.unit)}{_describe_sizes(p)}'
+    return out + ''.join(describe_cells(p, s) for s in p.series if s.kind == 'cells')
 
 
 def _describe_sizes(p: Plan) -> str:

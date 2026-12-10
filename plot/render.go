@@ -81,6 +81,7 @@ func (p *plan) render() []byte {
 			svg.A("fill", "currentColor"), svg.A("fill-opacity", "0.06"))
 	}
 	p.writeMarks(&w)
+	p.writeOverlay(&w)
 	p.writeXAxis(&w)
 	p.writeYAxis(&w)
 	p.writeRules(&w)

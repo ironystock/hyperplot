@@ -268,7 +268,7 @@ func checkNoTransform(r *specReport, root *xnode) {
 		}
 	}
 	check(root)
-	for _, s := range []string{"g.hp-marks", "g.hp-annot", "g.hp-labels", "g.hp-axis-x", "g.hp-hover"} {
+	for _, s := range []string{"g.hp-marks", "g.hp-annot", "g.hp-overlay", "g.hp-labels", "g.hp-axis-x", "g.hp-hover"} {
 		for _, g := range query(root, s) {
 			g.walk(func(n *xnode) {
 				check(n)
@@ -315,6 +315,38 @@ func checkAnnotations(r *specReport, root *xnode, id string) {
 		for _, n := range query(root, s) {
 			if key, ok := strings.CutPrefix(n.get("id"), id+"-a-"); !ok || key == "" {
 				r.addf("§4.1: %s id %q is not %s-a-{key}", s, n.get("id"), id)
+			}
+		}
+	}
+	checkOverlay(r, root, id)
+}
+
+// checkOverlay checks g.hp-overlay (§3.3, ADR 0008): a child of the root
+// straight after g.hp-marks, carrying the plot's clip path, and holding
+// only shapes (path.hp-shape). checkNoTransform covers its transforms.
+func checkOverlay(r *specReport, root *xnode, id string) {
+	for _, g := range query(root, "g.hp-overlay") {
+		if g.parent != root {
+			r.addf("§3.3: %s is not a child of the root", g.path())
+		}
+		if v := g.get("clip-path"); v != "url(#"+id+"-clip)" {
+			r.addf("§3.3: %s clip-path = %q, want %q", g.path(), v, "url(#"+id+"-clip)")
+		}
+		var prev *xnode
+		if g.parent != nil {
+			for _, c := range g.parent.elements() {
+				if c == g {
+					break
+				}
+				prev = c
+			}
+		}
+		if prev == nil || prev.name != "g" || !prev.hasClass("hp-marks") {
+			r.addf("§3.3: %s does not come straight after g.hp-marks", g.path())
+		}
+		for _, c := range g.elements() {
+			if c.name != "path" || !c.hasClass("hp-shape") {
+				r.addf("§3.3: %s holds %s, not a path.hp-shape", g.path(), c.path())
 			}
 		}
 	}
@@ -1058,6 +1090,45 @@ func TestSpecCheckCatchesViolations(t *testing.T) {
 			t.Fatalf("%s: %q not in the chart:\n%s", m.name, m.from, an)
 		}
 		if v := checkSpec(bytes.Replace(an, []byte(m.from), []byte(m.to), 1), nil); len(v) == 0 {
+			t.Errorf("%s: not reported", m.name)
+		}
+	}
+	// The overlay (ADR 0008): g.hp-overlay straight after g.hp-marks, with
+	// the plot's clip, holding only shapes, and no transform on it or in it.
+	ov := mustRender(t, &Chart{ID: "ov", Width: 240, Height: 120, Marks: []Mark{
+		Dot{Name: "a", X: Floats{0, 10}, Y: []float64{1, 2}},
+		Shape{Figures: []Figure{ShapeLine(5, 1, 5, 2)}, Over: true},
+	}})
+	if v := checkSpec(ov, nil); len(v) > 0 {
+		t.Fatalf("valid overlay chart reported: %v", v)
+	}
+	overlay := regexp.MustCompile(`<g class="hp-overlay".*?</g>`).Find(ov)
+	if overlay == nil {
+		t.Fatalf("no g.hp-overlay:\n%s", ov)
+	}
+	late := bytes.Replace(ov, overlay, nil, 1)
+	late = bytes.Replace(late, []byte(`<g class="hp-hover"`), append(slices.Clip(overlay), `<g class="hp-hover"`...), 1)
+	if v := checkSpec(late, nil); len(v) == 0 {
+		t.Error("g.hp-overlay away from g.hp-marks: not reported")
+	}
+	// Inside g.hp-marks, as its last child: not a child of the root.
+	inside := bytes.Replace(ov, append([]byte("</g>"), overlay...), append(slices.Clip(overlay), "</g>"...), 1)
+	if bytes.Equal(inside, ov) {
+		t.Fatal("g.hp-overlay not moved into g.hp-marks")
+	}
+	if v := checkSpec(inside, nil); len(v) == 0 {
+		t.Error("g.hp-overlay inside g.hp-marks: not reported")
+	}
+	for _, m := range []struct{ name, from, to string }{
+		{"transform on g.hp-overlay", `<g class="hp-overlay"`, `<g transform="translate(1)" class="hp-overlay"`},
+		{"transform in g.hp-overlay", `<path class="hp-shape`, `<path transform="scale(2)" class="hp-shape`},
+		{"no clip on g.hp-overlay", `<g class="hp-overlay" clip-path="url(#ov-clip)"`, `<g class="hp-overlay"`},
+		{"not a shape in g.hp-overlay", `<path class="hp-shape`, `<circle r="1"/><path class="hp-shape`},
+	} {
+		if !bytes.Contains(ov, []byte(m.from)) {
+			t.Fatalf("%s: %q not in the chart:\n%s", m.name, m.from, ov)
+		}
+		if v := checkSpec(bytes.Replace(ov, []byte(m.from), []byte(m.to), 1), nil); len(v) == 0 {
 			t.Errorf("%s: not reported", m.name)
 		}
 	}

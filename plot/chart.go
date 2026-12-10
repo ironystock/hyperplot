@@ -284,7 +284,8 @@ type LegendMode int
 
 const (
 	// LegendAuto shows the legend when the chart has two or more
-	// series. A single series is named by the chart's title.
+	// series, or [Cells], whose ramp keys are the only key to their
+	// colors. A single series is named by the chart's title.
 	LegendAuto LegendMode = iota
 	// LegendShow always shows the legend.
 	LegendShow

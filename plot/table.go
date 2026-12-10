@@ -19,9 +19,10 @@ import (
 // present, fill the first column. A series whose values have parts (a
 // Waterfall's change and running total, a [Box]'s quartiles, a
 // [Candle]'s prices) has one column per part, headed with data-hp-part,
-// whose cells join back to the tooltip's value. A chart of only dots
-// lists one row per point instead; when a [Dot] has Size, its Y column is
-// two part columns, the y value and the size. Points outside the x domain (the
+// whose cells join back to the tooltip's value. A chart of only dots (and
+// [Cells]) lists one row per point instead, and one per drawn cell; when a
+// [Dot] has Size, its Y column is two part columns, the y value and the
+// size. Points outside the x domain (the
 // overscan point of a sliding window) have no row.
 //
 // The table's id is the chart's id plus "-table", and each body row has a
@@ -220,11 +221,14 @@ func (p *plan) seriesHead(t *tableWriter, xHead string, hasLabels bool) {
 	t.raw("</thead>")
 }
 
-// pointTable writes one row per point, for charts of only dots. When any
-// Dot has Size, the head stays one row and the Y column becomes one run of
-// two part columns shared by every series (spec/spec.md §3.8): the y
-// value, unlabelled, then the size under its label. A plain dot's size
-// cell is missing, so each row's part cells join back to its value.
+// pointTable writes one row per point, for charts of only dots and cells.
+// When any Dot has Size, the head stays one row and the Y column becomes
+// one run of two part columns shared by every series (spec/spec.md §3.8):
+// the y value, unlabelled, then the size under its label. A plain dot's
+// size cell is missing, so each row's part cells join back to its value.
+// A cell's row is headed by its heading and holds its value; in a chart
+// of cells alone the columns are "Cell" and the series' name, and beside
+// dots the value column is "Value".
 func (p *plan) pointTable(t *tableWriter, xHead string) {
 	hasLabels, multi := false, len(p.series) > 1
 	for _, s := range p.series {
@@ -233,6 +237,13 @@ func (p *plan) pointTable(t *tableWriter, xHead string) {
 	yHead := p.c.Y.Label
 	if yHead == "" {
 		yHead = "Y"
+	}
+	if p.has(kindCells) {
+		if multi {
+			yHead = "Value"
+		} else {
+			xHead, yHead = "Cell", p.series[0].label
+		}
 	}
 	t.raw("<thead><tr>")
 	if hasLabels {
@@ -257,7 +268,12 @@ func (p *plan) pointTable(t *tableWriter, xHead string) {
 			if !ok || math.IsNaN(s.pyHi[i]) || !p.xInDomain(s, i) {
 				continue // not plotted, so not in the metadata either
 			}
-			t.row(p.id + "-r-" + s.key + "-" + uniqueKey(k.rowKey(p.xk), seen))
+			// A cell's row shares its cell's key (spec/spec.md §4.1).
+			if s.kind == kindCells {
+				t.row(p.id + "-r-" + s.key + "-" + s.cells.key[i])
+			} else {
+				t.row(p.id + "-r-" + s.key + "-" + uniqueKey(k.rowKey(p.xk), seen))
+			}
 			if hasLabels {
 				label := ""
 				if s.labels != nil {
@@ -278,10 +294,10 @@ func (p *plan) pointTable(t *tableWriter, xHead string) {
 					t.value(v)
 				}
 			case p.sized:
-				t.value(p.yValue(s.y[i]))
-				t.value(missing) // a plain dot has no size
+				t.value(p.pointValue(s, i))
+				t.value(missing) // a plain dot or a cell has no size
 			default:
-				t.value(p.yValue(s.y[i]))
+				t.value(p.pointValue(s, i))
 			}
 			t.raw("</tr>")
 		}

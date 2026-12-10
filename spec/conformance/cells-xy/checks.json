@@ -1,0 +1,103 @@
+{
+  "fixture": "cells-xy",
+  "about": "Binned cells (ADR 0008; sharing W10's cell names) beside dots on a linear x axis with both domains fixed: each drawn cell a path.hp-cell with its ramp class hp-q{N} (four steps take q1, q3, q5 and q7) and a fallback fill-opacity, inside the series group in row-major order, bottom row first; a null value draws nothing; cells keyed by their centre (\"{x}/{y}\"), so a cell's id and table row id share a key and stay put as other cells empty; a value on a threshold in the step above it; cells outside the x domain drawn and clipped but without a tooltip or table row; mode xy metadata with one row per hoverable cell at its centre (slot 0: no colour key) beside the dots' rows; the legend's ramp keys in place of the cells' series entry; a shape with over in g.hp-overlay straight after g.hp-marks, and the other shape in g.hp-annot under the data; hover, tooltip and select of a cell and of a dot.",
+  "level": 3,
+  "input": "input.json",
+  "reference": { "chart": "chart.svg", "table": "table.html" },
+  "forbid": {
+    "elements": ["script", "foreignObject"], "attrs": ["style"], "attrPrefixes": ["on"],
+    "where": [
+      { "sel": "svg", "attrs": ["transform"] },
+      { "sel": "g.hp-marks", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-overlay", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-labels", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-axis-x", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-hover", "attrs": ["transform"], "deep": true },
+      { "sel": "rect.hp-band-hl", "attrs": ["transform"] }
+    ]
+  },
+  "server": [
+    {
+      "sel": "svg", "count": 1, "classes": ["hp"],
+      "attrs": { "id": "cx", "data-hp": "1", "data-hp-x": "linear 0 30", "data-hp-y": "linear 0 20" },
+      "match": {
+        "data-hp-plot": "^-?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$"
+      },
+      "note": "both domains are fixed: the grid's last column (30 to 40) lies outside the x domain"
+    },
+    { "sel": "g.hp-marks > g.hp-series", "count": 2 },
+    { "sel": "g.hp-series[data-hp-series=\"Rate\"]", "count": 1 },
+    { "sel": "g.hp-series[data-hp-series=\"Rate\"]", "count": 1, "classes": ["hp-s1", "rate"], "should": true },
+    { "sel": "g.hp-series[data-hp-series=\"Shots\"]", "count": 1, "classes": ["hp-s2"], "should": true, "note": "the cells take slot 1 in mark order; the dots take the next" },
+    { "sel": "path.hp-cell", "count": 7, "note": "eight values, one null: seven cells drawn, two of them outside the x domain" },
+    { "sel": "g.hp-series[data-hp-series=\"Rate\"] > path.hp-cell", "count": 7 },
+    { "sel": "g.hp-series[data-hp-series=\"Rate\"] > path.hp-cell > title", "count": 7, "should": true },
+    { "sel": "path.hp-cell.hp-q1", "count": 1, "attrs": { "fill-opacity": "0.15", "fill": "currentColor" }, "should": true, "note": "0.05, below 0.1: step 1 of 4, ramp class q1" },
+    { "sel": "path.hp-cell.hp-q3", "count": 1, "attrs": { "fill-opacity": "0.42" }, "should": true, "note": "0.12: step 2 of 4, ramp class q3" },
+    { "sel": "path.hp-cell.hp-q5", "count": 2, "attrs": { "fill-opacity": "0.7" }, "should": true, "note": "0.2 (on a threshold: the step above it) and 0.3: step 3 of 4, ramp class q5" },
+    { "sel": "path.hp-cell.hp-q7", "count": 3, "attrs": { "fill-opacity": "1" }, "should": true, "note": "0.41, 0.5 and 0.6: step 4 of 4, ramp class q7" },
+    {
+      "sel": "path.hp-cell",
+      "match": { "d": "^M-?[0-9.]+,-?[0-9.]+H-?[0-9.]+V-?[0-9.]+H-?[0-9.]+Z$" },
+      "note": "a cell is one rectangle"
+    },
+    { "sel": "path#cx-c-2eafe887-c0e56d88", "count": 1, "should": true, "note": "the first cell, keyed by its centre \"5/5\" (its path data depends on the layout, which the reference pins byte for byte)" },
+    { "sel": "path#cx-c-2eafe887-f26865d6 > title", "count": 1, "text": "Rate · Slot: 0.3", "should": true, "note": "a heading in place of the cell's ranges" },
+    { "sel": "path#cx-c-2eafe887-8a7714e3 > title", "count": 1, "text": "Rate · 20–30, 10–20: 41%; Goals 7; Shots 17", "should": true, "note": "a text in place of the formatted value" },
+    { "sel": "path#cx-c-2eafe887-552d1de1", "count": 1, "should": true, "note": "outside the x domain: still drawn (past the plot's right edge, clipped)" },
+    { "sel": "g.hp-series[data-hp-series=\"Shots\"] > circle.hp-dot", "count": 2 },
+    { "sel": "g.hp-annot > path.hp-shape", "count": 1, "classes": ["hp-shape-fill", "ice"], "should": true },
+    { "sel": "svg > g.hp-overlay", "count": 1, "attrs": { "clip-path": "url(#cx-clip)", "aria-hidden": "true" } },
+    { "sel": "g.hp-overlay > *", "count": 1 },
+    { "sel": "g.hp-overlay > path.hp-shape", "count": 1, "classes": ["lines"], "match": { "d": "^M-?[0-9.]+,-?[0-9.]+L-?[0-9.]+,-?[0-9.]+$" }, "note": "one segment, the line at x = 15; its pixels depend on the layout (a server may wrap the legend differently), which the reference pins byte for byte" },
+    { "sel": "g.hp-legend rect.hp-key.hp-q1", "count": 1, "should": true },
+    { "sel": "g.hp-legend rect.hp-key.hp-q3", "count": 1, "should": true },
+    { "sel": "g.hp-legend rect.hp-key.hp-q5", "count": 1, "should": true },
+    { "sel": "g.hp-legend rect.hp-key.hp-q7", "count": 1, "should": true },
+    { "sel": "g.hp-legend .hp-key.hp-s1", "count": 0, "should": true, "note": "the ramp keys stand in for the cells' series entry" },
+    { "sel": "g.hp-legend .hp-key.hp-s2", "count": 1, "should": true },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1,
+      "tips": { "mode": "xy", "count": 7, "k": ["5", "15", "5", "15", "25", "4", "26"], "names": ["Rate", "Shots"] },
+      "note": "only dots and cells: mode xy; one row per drawn cell inside the x domain (the null and the last column have none), keyed by its centre's x, then the dots' rows"
+    },
+    { "sel": "g.hp-hover > metadata.hp-tips", "count": 1, "tips": { "slots": [[0, "Rate"], [2, "Shots"]] }, "should": true, "note": "a cell's entry has slot 0: the ramp, not the slot, colours it" },
+    { "in": "table", "sel": "table.hp-table", "count": 1, "attrs": { "id": "cx-table" } },
+    { "in": "table", "sel": "tbody > tr", "count": 7 },
+    { "in": "table", "sel": "tbody > tr#cx-r-2eafe887-c0e56d88", "count": 1, "should": true, "note": "a cell's row shares its path's key" },
+    { "in": "table", "sel": "tbody > tr#cx-r-2eafe887-f26865d6 > th", "count": 1, "text": "Slot", "should": true },
+    { "in": "table", "sel": "tbody > tr#cx-r-2eafe887-552d1de1", "count": 0, "should": true, "note": "outside the x domain: no row" }
+  ],
+  "unique": [
+    { "sel": "[id]", "attr": "id" },
+    { "in": "table", "sel": "[id]", "attr": "id" }
+  ],
+  "client": {
+    "geometry": { "plot": [24, 44, 228, 98], "x": ["linear", 0, 30], "y": ["linear", 0, 20] },
+    "tips": { "mode": "xy", "n": 7, "ord": [5, 0, 2, 1, 3, 4, 6], "k": ["5", "15", "5", "15", "25", "4", "26"] },
+    "hover": [
+      { "at": [58, 84.5], "index": 0, "note": "the first cell's centre" },
+      { "at": [54, 87], "index": 5, "note": "inside the first cell but nearer the dot drawn over it: the nearest point wins" },
+      { "at": [30, 50], "index": -1, "note": "inside a cell but more than 12 px from every centre: the cell's native title still reads" },
+      { "at": [194, 57.5], "index": 4 }
+    ],
+    "tooltip": [
+      { "at": [126, 57.5], "heading": "Slot", "rows": [[0, "Rate", "0.3"]], "note": "slot 0: a key with no slot class" },
+      { "at": [194, 57.5], "heading": "20–30, 10–20", "rows": [[0, "Rate", "41%; Goals 7; Shots 17"]] },
+      { "at": [51.2, 89.9], "heading": "4", "rows": [[2, "Shots", "3"]] }
+    ],
+    "select": [
+      {
+        "click": [126, 57.5], "target": "svg",
+        "detail": { "chart": "cx", "x": "15", "series": "", "index": 3 },
+        "params": { "hp-chart": "cx", "hp-x": "15" },
+        "note": "a cell sends its centre x; its slot 0 names no series, so the detail's series is empty and hp-series is omitted (spec §5.1)"
+      },
+      {
+        "click": [200.8, 54.8], "target": "svg",
+        "detail": { "chart": "cx", "x": "26", "series": "Shots", "index": 6 },
+        "params": { "hp-chart": "cx", "hp-x": "26", "hp-series": "Shots" }
+      }
+    ]
+  }
+}
