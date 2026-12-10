@@ -9,6 +9,8 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-10
+
 Tick and dot labels for Puckdelta's narrow charts (the first of three
 pull requests from the 2026-12-10 labels spike), and `Line.PointRadius`.
 The three new fields are Go-only and off the wire: unset, the output is
@@ -16,7 +18,9 @@ unchanged byte for byte. Dot labels now avoid rule labels and try
 diagonal positions, which adds two labels to the `scatter_labels`
 golden and its preview (see Changed).
 Spec version 1 stands, with no spec text, fixture, client or
-example-server change.
+example-server change. The extension moves to 0.11.0 with the module:
+its scripts are unchanged apart from the version, and its stylesheet is
+unchanged.
 
 ### Added
 
@@ -1044,7 +1048,8 @@ published.
 - The client README's jsDelivr URLs for `htmx-ext-plot` are marked as not
   working until the package is published.
 
-[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/ironystock/hyperplot/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/ironystock/hyperplot/compare/v0.9.1...v0.10.0
 [0.9.1]: https://github.com/ironystock/hyperplot/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/ironystock/hyperplot/compare/v0.8.1...v0.9.0

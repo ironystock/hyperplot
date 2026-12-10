@@ -95,8 +95,9 @@ promoted later without breaking anything.
 
 v0 (everything below) is implemented, documented and tested against this
 document. The first module version was `v0.2.0` (2026-11-29); the latest
-is `v0.10.0` (2026-12-10: `Cells` heat maps, the sequential ramp and
-`Shape.Over`, ADR 0008), shared with the extension's 0.10.0; the npm
+is `v0.11.0` (2026-12-10: `Axis.CategoryFormat`, `Axis.KeepTick`, dot
+labels clear of rule labels, `Line.PointRadius`), shared with the
+extension's 0.11.0; the npm
 package is not published yet. Known gaps
 and planned work are listed under [Roadmap](#roadmap).
 
@@ -239,7 +240,7 @@ budget").
   JavaScript original. `TestStreamOutlivesWriteTimeout` and
   `TestStreamDisconnectOverHTTP` depend on timing (about 360 ms of sleeps,
   with a 15 s safety timeout) and could be slow on a heavily loaded machine.
-- `client/`: `hx-plot.js` 0.10.0 (npm `htmx-ext-plot`), its companions
+- `client/`: `hx-plot.js` 0.11.0 (npm `htmx-ext-plot`), its companions
   `hx-plot-brush.js` and `hx-plot-tween.js`, and the Go package that embeds
   and serves all three. `node --test` covers the pure helpers, the
   conformance fixtures' client expectations and, through `fakedom.mjs`, the
@@ -1163,7 +1164,7 @@ the Go renderer's exact output, which meets Level 3.
   id, attribute or payload field is added. The wire is untouched (spec
   1 never pins `r`), so the fixtures, the Python and Node examples and
   the client are unchanged. A `Line`'s `Points` dots (`circle.hp-dot`
-  in its series group) take `Line.PointRadius` the same way (unreleased,
+  in its series group) take `Line.PointRadius` the same way (since v0.11.0,
   Puckdelta's request; before it they were always r 4). Legend keys
   (`circle.hp-key`, a fixed 8 px key) and the sparkline's end dot
   (r 2.5) keep their sizes. In mode `xy` the client's
@@ -1689,11 +1690,11 @@ Details settled during implementation:
   below-left, above-right, above-left (a side position's x offset and
   text-anchor with the above or below position's y); the first position that stays inside the plot
   (horizontally; vertically within 6 px of it, `clipPad`) and overlaps no placed
-  label, no rule label and no dot wins. The diagonals (unreleased) rescue a
+  label, no rule label and no dot wins. The diagonals (since v0.11.0) rescue a
   label whose four sides are taken; below-first was measured to move no
   other label in the goldens and the gallery, where above-first moved one.
   Because placement is greedy, a rescued label can still take the room of a
-  later one. Rule labels (unreleased, a fix: dot labels used to be drawn
+  later one. Rule labels (since v0.11.0, a fix: dot labels used to be drawn
   over them) are the drawn `text.hp-rule-label`s of `RuleX`, `RuleY`,
   `SpanX` and `SpanY`, all placed before any dot label and never moved;
   each is an obstacle from a font size above its baseline to a fifth of one
@@ -2956,7 +2957,7 @@ while building:
   (still the double-load guard, and the documented exception to htmx's
   no-globals pattern). Events `htmx:plot:resize`, `htmx:plot:select`,
   `htmx:plot:brush`. `client/package.json`: name `htmx-ext-plot`, version
-  0.10.0 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
+  0.11.0 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
   `files` `hx-plot.js`, `hx-plot.min.js`, `hx-plot.min.js.map`,
   `hx-plot.css`, `README.md`, `peerDependencies`
   `{"htmx.org": ">=4.0.2 <5"}` (4.0.2 is the only release the tests run
@@ -3768,6 +3769,12 @@ open" below.
   The stylesheet gains the ramp tokens, the `.hp-q*` and `.hp-cell`
   rules and the focus ring's halo; the scripts are unchanged apart from
   the version (0 client bytes). ADR 0008 is accepted.
+- **Done:** `v0.11.0` (2026-12-10), a minor release with Puckdelta's
+  labels PR 1 ("Puckdelta's tick and dot labels, PR 1"):
+  `Axis.CategoryFormat`, `Axis.KeepTick`, dot labels that avoid rule
+  labels and try diagonals, and `Line.PointRadius`, all Go-only and off
+  the wire. The extension moved to 0.11.0 with it: its scripts are
+  unchanged apart from the version, and its stylesheet is unchanged.
 - Publish `client/` to npm as `htmx-ext-plot`, then add SRI hashes to the
   pinned jsDelivr URLs in `client/README.md` and remove the notes there,
   in the examples and in `README.md` that say the package is not
@@ -3986,7 +3993,7 @@ open" below.
   widened for plain dots, only for bubbles (see "Bubble padding"). The
   ring and the phone size need no API: the ring is a `Class` rule and
   the phone size a per-request radius from `hx.Size` (see "CSS"). Known
-  gaps: a `Line`'s `Points` dots stay r 4 (closed, unreleased:
+  gaps: a `Line`'s `Points` dots stay r 4 (closed in v0.11.0:
   `Line.PointRadius` takes the same `dotRad` path; see "Puckdelta's tick
   and dot labels" below), legend keys stay
   r 4, and the margins are not widened for a large dot on the plot's
@@ -4089,7 +4096,7 @@ open" below.
   an en dash next to a minus sign on negative ranges (`−5–0`);
   and `Render` does not enforce that the `Cells` comes before the dots
   (the godoc asks for it).
-- **Puckdelta's tick and dot labels, PR 1: done**, unreleased.
+- **Puckdelta's tick and dot labels, PR 1: done**, released in v0.11.0.
   Puckdelta's asks #2 to #5, designed in a spike (2026-12-10) whose
   recommended decisions D1 to D10 the maintainer accepted, in three pull
   requests. PR 1: `Axis.CategoryFormat` (#4, D9: computed once in
@@ -4284,7 +4291,7 @@ open" below.
 - At 390 CSS px the requests chart's band labels lose their "AM"/"PM"
   ("6:06…"); the tooltip, the table and the window links keep the full
   label. Shorter labels at narrow widths would fix it, and
-  `X.CategoryFormat` (unreleased) now allows them without touching the
+  `X.CategoryFormat` (since v0.11.0) now allows them without touching the
   keys; the dashboard does not use it yet.
 
 **Other examples**
@@ -4353,7 +4360,7 @@ open" below.
   and Node places dot labels so they do not overlap each other or a dot
   (right, left, above or below), where Python puts each to the right of
   its point; Go also tries the four diagonals and keeps dot labels off
-  rule labels (unreleased; neither example does). `X.CategoryFormat`,
+  rule labels (since v0.11.0; neither example does). `X.CategoryFormat`,
   `X.KeepTick` and `Line.PointRadius` are Go-only, as `Dot.Radius` is
   (no fixture sets them; tick text, kept ticks and `r` are presentation
   the client never reads): Python thins band ticks by count and never

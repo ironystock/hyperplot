@@ -1,4 +1,4 @@
-/*! hx-plot 0.10.0 | MIT */
+/*! hx-plot 0.11.0 | MIT */
 // hx-plot: the htmx 4 extension for server-rendered SVG charts (npm
 // htmx-ext-plot). Charts are complete without it; this file adds hover and
 // keyboard tooltips, a crosshair, a band highlight, state that survives htmx
@@ -301,7 +301,7 @@
   // own property counts: an element with id or name "hyperplot" shows up as
   // window.hyperplot too, from the window's prototype chain.
   if (typeof document === 'undefined' || Object.prototype.hasOwnProperty.call(G, 'hyperplot')) return
-  const H = (G.hyperplot = { version: '0.10.0' })
+  const H = (G.hyperplot = { version: '0.11.0' })
 
   // ---- Browser wiring. ----
 
