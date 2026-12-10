@@ -609,7 +609,8 @@ func TestAnnotConcurrent(t *testing.T) {
 }
 
 // annotWithClass returns m with its Class set to class when m is a RuleX,
-// SpanX or SpanY (see withClass for the data marks), and m otherwise.
+// SpanX, SpanY or Shape (see withClass for the data marks), and m
+// otherwise.
 func annotWithClass(m Mark, class string) Mark {
 	switch m := m.(type) {
 	case RuleX:
@@ -619,6 +620,9 @@ func annotWithClass(m Mark, class string) Mark {
 		m.Class = class
 		return m
 	case SpanY:
+		m.Class = class
+		return m
+	case Shape:
 		m.Class = class
 		return m
 	}

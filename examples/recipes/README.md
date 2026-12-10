@@ -23,7 +23,7 @@ needs.
 
 ## Static pages and files
 
-Charts rendered once. static-page, theming and trace-theme load `hx-plot.js` without
+Charts rendered once. static-page, theming, trace-theme and shot-map load `hx-plot.js` without
 htmx, which still adds tooltips and keyboard reading (spec §6.10);
 sparkline-table loads no script at all, and sizing loads htmx only to
 redraw at the box's size.
@@ -34,6 +34,7 @@ redraw at the box's size.
 | [theming](theming/) | 1 | a custom palette with `Theme.CSS()`, light and dark, switched with plain links, and per-series colours from the page's CSS through `Class` | `go run ./examples/recipes/theming` |
 | [trace-theme](trace-theme/) | 1 | hyperplot's branded palette, `plot.TraceTheme()`, served in place of `Stylesheet()`: paper and glass, switched with plain links | `go run ./examples/recipes/trace-theme` |
 | [sparkline-table](sparkline-table/) | n/a | a KPI table with a sparkline per row and no JavaScript | `go run ./examples/recipes/sparkline-table` |
+| [shot-map](shot-map/) | 1 | a hockey shot map: dots over an NHL rink built from `Shape` marks (no rink in the core), kept round by `EqualScale`, with a half-rink view (`X.Domain` 0 to 100); the page's `rink.css` colours the markings, light and dark, and a contrast theme gets system colours | `go run ./examples/recipes/shot-map` |
 | [sizing](sizing/) | 2 | scaled by CSS, drawn at the box's width with `hx-plot:autosize`, and at its width and height with `hx-plot:autosize="both"` (`hx.Size`) | `go run ./examples/recipes/sizing` |
 | [standalone-svg](standalone-svg/) | 1 | self-contained `.svg` files for a README, a report or an `<img>` | `go run ./examples/recipes/standalone-svg -out DIR` |
 
@@ -64,11 +65,12 @@ Windows takes the local zone from the system and ignores `TZ`). Each
 recipe carries the two small functions that read these flags, `clock`
 and `fastClock`, in its own `main.go`.
 
-static-page, theming, trace-theme and sparkline-table also take `-out DIR`:
+static-page, theming, trace-theme, sparkline-table and shot-map also take `-out DIR`:
 they write their pages and the assets those load as static files, with
 relative URLs and the policy in a `<meta>` tag, and exit. theming writes
-one page per scheme and palette, linked by file name; trace-theme writes
-one per scheme. With `-now` and `-utc` the files
+one page per scheme and palette, linked by file name; trace-theme and
+shot-map write one per scheme. shot-map draws no times, so its clock
+flags are checked and change nothing. With `-now` and `-utc` the files
 are the same bytes on every run:
 
 ```sh
@@ -94,7 +96,7 @@ from jsDelivr, so the browser needs network access.
   scripts it loads: the live pages and sizing load htmx 4.0.2 and only the
   extensions they use from pinned URLs with Subresource Integrity, and
   allow that path on jsDelivr, as the dashboard does; static-page,
-  theming and trace-theme allow scripts from their own origin only
+  theming, trace-theme and shot-map allow scripts from their own origin only
   (`script-src 'self'`),
   and sparkline-table none (`script-src 'none'`). No page has `style=""`,
   inline event handlers or inline script.

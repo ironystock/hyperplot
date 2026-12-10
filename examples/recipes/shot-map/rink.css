@@ -1,0 +1,63 @@
+/* The rink's colors, for the Shape marks rink() draws (main.go). Copy
+   this file with rink(): each rule colors one author class.
+
+   The core stylesheet strokes every shape in the axis ink and fills a
+   filled one with a faint wash (.hp .hp-shape, .hp .hp-shape-fill: two
+   classes). These rules are three classes, so they win in any order, and
+   they sit inside @media (forced-colors: none), so a contrast theme keeps
+   the system colors the core stylesheet gives shapes there (spec/spec.md
+   §3.4). An outline sets stroke; a filled shape sets fill and
+   fill-opacity, since the core's wash is 0.04.
+
+   The inks are chosen for 3:1 against the ice, light and dark, which
+   main_test.go measures (the ice is rinkTheme's surface). The crease's
+   light blue is a wash under the lines, not an ink, so it is not held to
+   that. */
+:root {
+  --rink-red: #c8102e;
+  --rink-blue: #0033a0;
+  --rink-boards: #4b5661;
+  --rink-crease: #c4def2;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --rink-red: #ff5f6d;
+    --rink-blue: #6fa3ff;
+    --rink-boards: #aab6c2;
+    --rink-crease: #1f3d58;
+  }
+}
+:root[data-theme="dark"] {
+  --rink-red: #ff5f6d;
+  --rink-blue: #6fa3ff;
+  --rink-boards: #aab6c2;
+  --rink-crease: #1f3d58;
+}
+
+@media (forced-colors: none) {
+  /* The ice inside the boards: the chart's own surface, opaque, so the
+     rink reads on any page, and only the corners outside the boards show
+     what is behind the chart (an OBS scene, say). */
+  .hp .hp-shape-fill.ice { fill: var(--hp-surface); fill-opacity: 1 }
+  .hp .hp-shape-fill.crease-area { fill: var(--rink-crease); fill-opacity: 1 }
+  /* Red: the center line, the goal lines, the goalkeeper's trapezoid,
+     the creases, the end zone circles and the face-off spots. */
+  .hp .hp-shape.red { stroke: var(--rink-red) }
+  .hp .hp-shape.goal { stroke: var(--rink-red) }
+  .hp .hp-shape.trapezoid { stroke: var(--rink-red) }
+  .hp .hp-shape.crease { stroke: var(--rink-red) }
+  .hp .hp-shape.faceoff { stroke: var(--rink-red) }
+  .hp .hp-shape-fill.spot { fill: var(--rink-red); fill-opacity: 1 }
+  /* Blue: the blue lines, the center circle and its spot. */
+  .hp .hp-shape.blue { stroke: var(--rink-blue) }
+  .hp .hp-shape.center { stroke: var(--rink-blue) }
+  .hp .hp-shape-fill.center-spot { fill: var(--rink-blue); fill-opacity: 1 }
+  /* The boards and the nets. */
+  .hp .hp-shape.net { stroke: var(--rink-boards) }
+  .hp .hp-shape.boards { stroke: var(--rink-boards) }
+}
+
+/* Widths in the chart's pixels, in any color scheme: the center and blue
+   lines are a foot wide on the ice (Rule 1.5), far wider than the others. */
+.hp .hp-shape.red, .hp .hp-shape.blue { stroke-width: 3 }
+.hp .hp-shape.boards { stroke-width: 2 }

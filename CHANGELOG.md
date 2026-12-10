@@ -9,6 +9,71 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+A rink under a shot map (Puckdelta's request, Phase 1 of the design
+spike of 2026-12-09): an equal-unit plot box, a switch for the x axis
+line, and a generic `Shape` annotation, with a rink recipe built on
+them. Spec version 1 stands: shapes are additive (spec.md §2.3), and a
+version-1 client slides and ignores them as it does any `hp-xa`
+annotation. The scripts are unchanged; `hx-plot.css` gains the
+`.hp-shape` rules.
+
+### Added
+
+- `Chart.EqualScale`: one x unit spans as many pixels as one y unit, for
+  data in physical units (a rink, a court, a floor plan), so circles
+  stay round. It needs `X.Domain` and `Y.Domain` and `Floats` x values
+  (or none yet, so a shot map renders before its first shot); otherwise
+  `Render` returns an error. It is applied after the usual layout and
+  only ever shrinks the plot, which is centred in the space it leaves;
+  `Width` and `Height` stay as given. The plot never shrinks below 1 px
+  wide or high: where the equal size would be smaller (domains of very
+  different spans in a small chart, such as x 0 to 1 against y 0 to
+  1000), it stops at 1 px and the two scales stay unequal, so the plot
+  box is never empty (spec §4.2). Not a map projection: geographic
+  maps stay a non-goal.
+- `Axis.NoLine`: hides the x axis line (`line.hp-baseline`), whose ink
+  ran along a rink's bottom boards through its rounded corners. It
+  applies to X only.
+- `plot.Shape`, an annotation of lines, arcs, circles and rounded
+  rectangles in data units (`ShapeLine`, `ShapeCircle`, `ShapeArc`,
+  `ShapeRect`), drawn under the data as one `path.hp-shape.hp-xa` per
+  mark in `g.hp-annot`, before the rules and ranges, stroked in the axis
+  ink or, with `Fill`, a faint wash (`hp-shape-fill`). `Class` styles
+  each group from a page's stylesheet; `Label` adds a sentence to the
+  generated description ("Drawn over an NHL rink."). Shapes are
+  decoration: no slot, legend entry, tooltip, table row, id, `<title>`
+  or focus, and a pointer passes through them. On a sliding linear x
+  they move with the data, in existing clients too. Their figures join
+  the automatic domains. A figure with a missing coordinate or a bad
+  radius is not drawn; a `Shape` on `Times` or `Categories` x is an
+  error. Spec 1 (additive) describes shapes in §3.3 and §3.4 and lists
+  `hp-shape` and `hp-shape-fill` in Appendix C; `hx-plot.css` gains
+  their rules, with `CanvasText` in forced colours. Neither validator
+  needed a new check.
+- New fixture `annotations-shape`: every kind of figure, a filled shape,
+  author classes, figures that are not drawn, a shape that draws
+  nothing, and a rule beside the shapes whose id they leave alone.
+- The `shot-map` recipe in `examples/recipes/`: a rink preset built from
+  `Shape` marks (one per group of markings, so a page colours each),
+  under a shot scatter with `EqualScale`, the axes, grid and baseline
+  hidden; a half rink is the same preset with `X.Domain` 0 to 100. Its
+  `rink.css` colours the markings for 3:1 against the surface in light
+  and dark, inside `@media (forced-colors: none)`. Callers copy it; the
+  hockey stays out of the core.
+- The Python and Node example renderers draw `shape` marks and pass the
+  new fixture; `make conformance` requires it from each. They also take
+  `equal_scale` / `equalScale` and `x_no_line` / `x.noLine`, as Go does.
+- Gallery and variants cards: "Shapes at equal scale" in the gallery (a
+  room's plan in meters under sensors) and on the variants annotations
+  page (a basketball half court under shots).
+
+### Changed
+
+- The Node example renderer's description of an `xy` chart no longer
+  ends its x axis sentence with "N points.", which Go's and Python's
+  never wrote; the new fixture's description is the same text in all
+  three.
+
 ## [0.8.1] - 2026-12-09
 
 Two fixes. Bubble charts with an automatic linear domain no longer run

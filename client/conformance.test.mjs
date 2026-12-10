@@ -30,6 +30,7 @@ const CHARTS = [
   'candle-time',
   'series-class',
   'annotations-linear',
+  'annotations-shape',
   'bubble-xy',
 ]
 

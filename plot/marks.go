@@ -416,6 +416,7 @@ func (RuleY) isMark()     {}
 func (RuleX) isMark()     {}
 func (SpanX) isMark()     {}
 func (SpanY) isMark()     {}
+func (Shape) isMark()     {}
 
 // series is the renderer's uniform view of a data-carrying mark. Slices
 // alias the caller's data and are never written to, except a Box's y,

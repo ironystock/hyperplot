@@ -855,6 +855,9 @@ func TestMarkInfo(t *testing.T) {
 		{SpanY{From: 1, To: 2}, true, "SpanY", ""},
 		{&SpanY{From: 1, To: 2}, true, "SpanY", ""},
 		{(*SpanY)(nil), false, "", ""},
+		{Shape{Figures: []Figure{ShapeCircle(0, 0, 1)}}, true, "Shape", ""},
+		{&Shape{Label: "rink"}, true, "Shape", ""},
+		{(*Shape)(nil), false, "", ""},
 		{nil, false, "", ""},
 		{embeddedLine{Line{Name: "e"}}, false, "", ""},
 	}
@@ -866,7 +869,7 @@ func TestMarkInfo(t *testing.T) {
 		if tt.kind == "RuleY" && (v.s != nil || v.rule != (RuleY{Y: 2, Label: "r"})) {
 			t.Errorf("%d: rule view %+v", i, v)
 		}
-		ann := tt.kind == "RuleX" || tt.kind == "SpanX" || tt.kind == "SpanY"
+		ann := tt.kind == "RuleX" || tt.kind == "SpanX" || tt.kind == "SpanY" || tt.kind == "Shape"
 		if ann && (v.s != nil || v.ann == nil) {
 			t.Errorf("%d: annotation view %+v", i, v)
 		}
@@ -893,7 +896,7 @@ func TestMarkInfo(t *testing.T) {
 		}
 	}
 	// So does every annotation but RuleY, which has none.
-	for _, m := range []Mark{RuleX{Class: " c"}, SpanX{Class: " c"}, &SpanY{Class: " c"}} {
+	for _, m := range []Mark{RuleX{Class: " c"}, SpanX{Class: " c"}, &SpanY{Class: " c"}, Shape{Class: " c"}} {
 		if v, _ := markInfo(m); v.ann == nil || v.ann.css != " c" {
 			t.Errorf("markInfo(%#v) does not carry the mark's Class", m)
 		}

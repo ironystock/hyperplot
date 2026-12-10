@@ -3,8 +3,8 @@
 // A chart is described the way the conformance fixtures describe one
 // (spec/conformance/*/input.json), with times as epoch ms:
 //
-//   { id, title, width, height, animate, stack,
-//     x: { timeDomain: [t0, t1], domain: [x0, x1], label },  // optional: the exact x window
+//   { id, title, width, height, animate, stack, equalScale,
+//     x: { timeDomain: [t0, t1], domain: [x0, x1], label, noLine },  // optional: the exact x window
 //     y: { unit: ' ms', domain: [lo, hi], zero: true, label },
 //     bubble: { max: 5000, radius: 16, label: 'Requests', unit: '' },  // optional: the bubbles' scale
 //     marks: [{ type: 'line', name: 'p50', x: { times: [...] }, y: [42, null, ...] },
@@ -106,6 +106,29 @@
 // not described. Labels of rules and x spans sit at the top of the plot,
 // placed greedily in mark order; a spany's sits at its right end.
 //
+// A fourth, as Go's Shape, draws lines, arcs, circles and rounded
+// rectangles in data units under the data: a rink, a court, a floor plan.
+//
+//   { type: 'shape', class: 'boards', fill: false, labels: ['Drawn over a rink'],
+//     figures: [{ line: [x0, y0, x1, y1] }, { circle: [cx, cy, r] },
+//               { arc: [cx, cy, r, from, to] }, { rect: [x0, y0, x1, y1, r] }] }
+//
+// Each shape that draws a figure is one path.hp-shape.hp-xa in g.hp-annot,
+// before every rule and range, one subpath per figure (shapePath),
+// stroked in the axis ink, or filled with a faint wash (hp-shape-fill)
+// when fill is set; it has no id, key, title, tips or table row, and its
+// figures' bounding boxes join both automatic domains. A figure with a
+// missing number or a radius that is not positive (not negative, for a
+// rectangle's corners), or an arc whose to is not after its from, is not
+// drawn; a shape with no figure drawn writes nothing. Its label (at most
+// one) is a sentence of the description, before the other annotations'.
+// A shape needs a linear x: floats, or no x values yet, which then gives
+// the chart a linear x. equalScale makes one x unit as many px as one y
+// unit, so that a circle stays round: it needs a fixed x.domain and
+// y.domain and a linear x, and shrinks the plot along one axis after the
+// layout, centred (render). x.noLine drops the x axis line
+// (line.hp-baseline), for a plot whose edge the shapes draw.
+//
 // Values never cause an error: null, NaN, the infinities and magnitudes
 // beyond 1e300 are missing.
 // Structure does (mixed x kinds, lengths that disagree, a category twice
@@ -118,8 +141,10 @@
 // with one entry too many or too few, a candle's x value twice, a second
 // candle or a mark other than a line beside one, an annotation whose x
 // values are another kind than the chart's, a spanx whose from and to
-// differ in length or kind, labels that do not match their values), as in
-// the Go renderer.
+// differ in length or kind, labels that do not match their values, a
+// shape with more than one label or a figure not in one of the four
+// forms, a shape or equalScale on times or categories, equalScale without
+// both x.domain and y.domain), as in the Go renderer.
 //
 // The renderer is a pipeline with the stages of the Python example
 // (examples/python/render.py), numbered and named as there, in camel case:
@@ -277,7 +302,8 @@ export function render(chart) {
   const fmt = chart.y?.format ?? ((v) => number(Math.round(v * 10) / 10) + unit)
 
   const bubble = bubbleScale(chart)
-  const { series, rules, annots, hasAnnots, xKind } = markList(chart)
+  const { series, rules, annots, hasAnnots, xKind, valueKind } = markList(chart)
+  checkEqualScale(chart, valueKind)
   stack(series, Boolean(chart.stack))
   bubble.top = bubbleTop(series, bubble)
   for (const s of series) if (s.size) s.parts = ['', bubble.label]
@@ -286,14 +312,15 @@ export function render(chart) {
   // Layout: a legend row when there are several series, one row of x
   // ticks under the plot, and a left margin as wide as the y tick labels.
   const legend = series.length > 1
-  const T = legend ? 26 : 8
-  const B = height - 22
-  const R = width - 12
+  let T = legend ? 26 : 8
+  let B = height - 22
+  let R = width - 12
+  let minL = 0 // the narrowest left margin: equalScale's y passes never narrow it
   const layout = (fit) => {
     const y = yMappers.linear(series, rules, chart.y ?? {}, T, B, annotExtent(annots, 'y'), fit?.y)
     // At most 40% of the width, so the plot stays a real rectangle (spec
     // §4.2: left < right) even at the smallest hp-w, 50 px (spec §4.6).
-    const L = round2(Math.min(Math.max(24, Math.max(...y.ticks.map((v) => textWidth(number(v)))) + 14), width * 0.4))
+    const L = Math.max(round2(Math.min(Math.max(24, Math.max(...y.ticks.map((v) => textWidth(number(v)))) + 14), width * 0.4)), minL)
     return { y, L, x: xMappers[xKind](series, chart, L, R, annotExtent(annots, 'x'), fit?.x) }
   }
   let { y, L, x } = layout(null)
@@ -314,6 +341,44 @@ export function render(chart) {
     const fx = x.kind === 'linear' && x.auto ? held(bubbleFit(bubblePoints(series, 'x'), x.d0, x.d1, R - L), x.step) : null
     if (x.kind === 'time') ({ y, L, x } = layout({ y: fy, x: { r: first.rMax, len: R - L } }))
     else if (fy || fx) ({ y, L, x } = layout({ y: fy, x: fx ?? (x.kind === 'linear' && x.auto ? [x.d0, x.d1, x.step] : null) }))
+  }
+  // Equal scale (chart.equalScale), last, as Go's equalScale: one x unit
+  // as many px as one y unit, by shrinking the plot along one axis, never
+  // growing it, centred in the space it leaves. Both domains are fixed
+  // (checkEqualScale), so the bubbles above fitted neither. A plot too
+  // tall (more px per unit on y) is inset equally at its top and bottom
+  // and laid out again, which recomputes the y ticks and so the left
+  // margin; should wider tick labels move the left edge right, x has
+  // fewer px per unit than y again and the pass repeats (at most
+  // MAX_EQUAL_PASSES times), the left margin never narrowing. A plot too
+  // wide (also after a y pass whose labels came out narrower) narrows
+  // about its centre, and the x mapper is drawn again for it. Neither
+  // takes the plot under 1 px, wide or high: where the equal size would
+  // be smaller, the plot stops at 1 px about the same centre and its
+  // scales stay unequal, so the plot box is never empty (spec §4.2).
+  if (chart.equalScale) {
+    const [T0, B0] = [T, B]
+    const xSpan = x.d1 - x.d0
+    const ySpan = Math.abs(y.y1 - y.y0)
+    const scales = () => [(R - L) / xSpan, (B - T) / ySpan]
+    let [kx, ky] = scales()
+    let inset = 0
+    if (kx > 0 && ky > 0 && finite(kx) && finite(ky)) {
+      for (let pass = 0; ky > kx * (1 + EQUAL_TOL) && pass < MAX_EQUAL_PASSES; pass++) {
+        inset += (B - T - kx * ySpan) / 2
+        minL = L
+        const cut = Math.max(Math.min(inset, (B0 - T0 - 1) / 2), 0)
+        T = T0 + cut
+        B = B0 - cut
+        ;({ y, L, x } = layout(null))
+        ;[kx, ky] = scales()
+      }
+      if (kx > ky * (1 + EQUAL_TOL)) {
+        const [w, mid] = [Math.min(Math.max(ky * xSpan, 1), R - L), (L + R) / 2]
+        ;[L, R] = [mid - w / 2, mid + w / 2]
+        x = xMappers[xKind](series, chart, L, R, annotExtent(annots, 'x'))
+      }
+    }
   }
   bubbleRadii(series, bubble, L, R, T, B)
   for (const s of series) project(s, x, y)
@@ -351,8 +416,10 @@ export function render(chart) {
   out.push(`<g class="hp-marks" clip-path="url(#${i}-clip)">${series.map((s) => seriesGroup(id, s, drawers[s.type](ctx, s))).join('')}</g>`)
   // No transform anywhere in the x axis: the client slides tick labels
   // with a CSS transform, which would replace one (spec §3.3).
+  // x.noLine drops the axis line, for a plot whose edge the data draws
+  // (a rink's boards), as Go's X.NoLine does.
   out.push('<g class="hp-axis hp-axis-x" aria-hidden="true">' +
-    `<line class="hp-baseline" x1="${num(L)}" x2="${num(R)}" y1="${num(B + 0.5)}" y2="${num(B + 0.5)}" stroke="currentColor" stroke-opacity="0.3"/>` +
+    (chart.x?.noLine ? '' : `<line class="hp-baseline" x1="${num(L)}" x2="${num(R)}" y1="${num(B + 0.5)}" y2="${num(B + 0.5)}" stroke="currentColor" stroke-opacity="0.3"/>`) +
     x.ticks.map(([px, label]) => `<text class="hp-tick" x="${num(px)}" y="${num(B + 16)}" text-anchor="middle" fill="currentColor" fill-opacity="0.7">${xmlText(label)}</text>`).join('') +
     '</g>')
   out.push('<g class="hp-axis hp-axis-y" aria-hidden="true">' +
@@ -468,13 +535,35 @@ function markList(chart) {
   const seriesKeys = keys(series.map((s) => s.keyInput))
   series.forEach((s, j) => Object.assign(s, { slot: slots[j], key: seriesKeys[j] }))
   // Annotations are checked after the data marks, so their x kind is
-  // compared with the chart's whatever the mark order. They never set it.
-  return { series, rules, annots: annotMarks(annotations, xKind), hasAnnots: annotations.length > 0, xKind: xKind ?? firstKind ?? 'time' }
+  // compared with the chart's whatever the mark order. They never set it,
+  // but a chart with shapes or equalScale and no x values yet (a shot map
+  // before the first shot) has a linear x, as Go's does: shapes are drawn
+  // on it. valueKind is the kind the data marks' values set, null for
+  // none.
+  const annots = annotMarks(annotations, xKind)
+  const linear = chart.equalScale || annots.some((a) => a.type === 'shape')
+  return { series, rules, annots, hasAnnots: annotations.length > 0, xKind: xKind ?? (linear ? 'linear' : firstKind ?? 'time'), valueKind: xKind }
 }
+
+// checkEqualScale validates chart.equalScale as Go's checkEqualScale
+// does: both domains fixed (finite and not empty), since rounding would
+// set them apart, and a linear x (floats, or no x values yet).
+function checkEqualScale(chart, kind) {
+  if (!chart.equalScale) return
+  const fixed = (d) => Array.isArray(d) && finite(d[0]) && finite(d[1]) && d[0] !== d[1]
+  if (!fixed(chart.x?.domain) || !fixed(chart.y?.domain)) throw new RangeError('render: equalScale needs x.domain and y.domain')
+  if (kind === 'time' || kind === 'band') throw new RangeError(`render: equalScale needs floats x values, but the chart's x values are ${KIND_NAMES[kind]}`)
+}
+
+// EqualScale's bounds (Go's maxEqualPasses and equalTol): at most this
+// many y passes, and a relative difference between the axes' px per unit
+// left alone, float noise far below the output's two decimals.
+const MAX_EQUAL_PASSES = 8
+const EQUAL_TOL = 1e-9
 
 // ---- Stage 3a: annotations ---------------------------------------------------------
 
-const ANNOT_KINDS = new Set(['rulex', 'spanx', 'spany'])
+const ANNOT_KINDS = new Set(['rulex', 'spanx', 'spany', 'shape'])
 const KIND_NAMES = { time: 'times', linear: 'floats', band: 'categories' }
 // ROW_KEY writes an x value of each kind as its row key (spec §1.1), the
 // form an annotation's id key uses (spec §4.1).
@@ -488,13 +577,22 @@ const ROW_KEY = { time: timeValue, linear: number, band: (c) => c }
 // write. keyText is the id key's input (spec §4.1),
 // "{type}:{from}[/{to}]:{label}", null when an end is missing. kind is
 // the chart's x kind, null when its data marks have no x values: then,
-// as in Go, no rulex or spanx is drawn.
+// as in Go, no rulex or spanx is drawn. A shape is one item, { type,
+// mark, css, label, fill, figs } with keyText null: it takes no key, and
+// it needs a linear x (floats, or no x values yet).
 function annotMarks(list, kind) {
   const out = []
   for (const [mi, m] of list) {
     const css = authorClass(m, mi)
     const labels = m.labels ?? []
     const desc = `mark ${mi} (${m.type})`
+    if (m.type === 'shape') {
+      if (labels.length > 1) throw new RangeError(`render: ${desc}: labels has ${labels.length} values; a shape takes at most one`)
+      if (kind === 'time' || kind === 'band') throw new RangeError(`render: ${desc}: a shape needs floats x values, but the chart's x values are ${KIND_NAMES[kind]}`)
+      const figs = (m.figures ?? []).map((f, j) => figure(f, j, desc))
+      out.push({ type: 'shape', mark: mi, css, label: labels[0] ?? '', fill: Boolean(m.fill), figs, keyText: null })
+      continue
+    }
     if (m.type === 'spany') {
       if (labels.length > 1) throw new RangeError(`render: ${desc}: labels has ${labels.length} values; a spany takes at most one`)
       const [from, to] = [m.from, m.to].map((v) => (finite(v) ? v : null))
@@ -546,15 +644,156 @@ function annotMarks(list, kind) {
 // annotExtent returns the values the annotations add to the automatic x
 // domain (axis 'x': each rulex's x and both ends of each spanx not
 // reversed, on times or floats; categories add no band) or y domain
-// (axis 'y': both ends of each spany not reversed), as RuleY joins it.
+// (axis 'y': both ends of each spany not reversed), as RuleY joins it,
+// and both: the bounding box of every figure a shape draws.
 function annotExtent(annots, axis) {
   const out = []
   for (const a of annots) {
     if (axis === 'x' && a.type === 'rulex' && typeof a.x === 'number') out.push(a.x)
     if (axis === 'x' && a.type === 'spanx' && typeof a.from === 'number' && a.to !== null && a.to >= a.from) out.push(a.from, a.to)
     if (axis === 'y' && a.type === 'spany' && a.from !== null && a.to !== null && a.to >= a.from) out.push(a.from, a.to)
+    if (a.type !== 'shape') continue
+    for (const f of a.figs.filter(figureDrawn)) {
+      const [x0, y0, x1, y1] = figureExtent(f)
+      out.push(...(axis === 'x' ? [x0, x1] : [y0, y1]))
+    }
   }
   return out
+}
+
+// ---- Stage 3a: a shape's figures --------------------------------------------------
+
+// A figure is one piece of a shape, in data units, given as an object
+// with one key, the figure's kind, holding its numbers (null where
+// missing), as the conformance fixtures write it and Go's ShapeLine,
+// ShapeCircle, ShapeArc and ShapeRect take them:
+//
+//   { line: [x0, y0, x1, y1] }      a straight line
+//   { circle: [cx, cy, r] }         r > 0
+//   { arc: [cx, cy, r, from, to] }  counter-clockwise (y up) from the
+//                                   angle from to the angle to, in
+//                                   degrees, 0 along +x and 90 along +y;
+//                                   to > from, 360 or more a whole circle
+//   { rect: [x0, y0, x1, y1, r] }   opposite corners in either order,
+//                                   corners rounded with r ≥ 0, held to
+//                                   half a side
+const FIGURE_ARITY = { line: 4, circle: 3, arc: 5, rect: 5 }
+
+// figure checks a figure's structure (a wrong key or count of numbers is
+// an error) and returns { kind, v }, v its numbers with every one that is
+// missing (null, not finite or beyond ±1e300) as NaN: values never cause
+// an error, a figure with a missing one is not drawn.
+function figure(f, j, desc) {
+  const ks = f !== null && typeof f === 'object' && !Array.isArray(f) ? Object.keys(f) : []
+  const kind = ks[0]
+  if (ks.length !== 1 || !Object.hasOwn(FIGURE_ARITY, kind) || !Array.isArray(f[kind]) || f[kind].length !== FIGURE_ARITY[kind]) {
+    throw new RangeError(`render: ${desc}: figures[${j}] is not {line: [4 numbers]}, {circle: [3]}, {arc: [5]} or {rect: [5]}`)
+  }
+  return { kind, v: f[kind].map((n) => (finite(n) ? n : NaN)) }
+}
+
+// figureDrawn reports whether a figure is drawn, as Go's Figure.drawn
+// does: every number present, and a radius that is positive (a circle,
+// an arc) or not negative (a rectangle's corners); an arc's to after its
+// from.
+function figureDrawn({ kind, v }) {
+  if (!v.every(finite)) return false
+  if (kind === 'circle') return v[2] > 0
+  if (kind === 'arc') return v[2] > 0 && v[4] > v[3]
+  if (kind === 'rect') return v[4] >= 0
+  return true
+}
+
+const fullTurn = (v) => v[4] - v[3] >= 360
+
+// cosSinDeg returns the cosine and sine of a degrees, exact at multiples
+// of 90 (as Go's cosSinDeg), so that the points a rink's arcs end on do
+// not depend on how π/2 rounds.
+function cosSinDeg(a) {
+  a %= 360
+  if (a < 0) a += 360
+  const exact = { 0: [1, 0], 90: [0, 1], 180: [-1, 0], 270: [0, -1] }[a]
+  return exact ?? [Math.cos((a * Math.PI) / 180), Math.sin((a * Math.PI) / 180)]
+}
+
+// figureExtent returns a drawn figure's bounding box [x0, y0, x1, y1] in
+// data units, held to ±1e300: an arc's covers its two ends and every
+// quarter point (0, 90, 180 or 270 degrees) it passes.
+function figureExtent({ kind, v }) {
+  const hold = (n) => Math.max(-1e300, Math.min(1e300, n))
+  let box
+  if (kind === 'circle' || (kind === 'arc' && fullTurn(v))) {
+    box = [v[0] - v[2], v[1] - v[2], v[0] + v[2], v[1] + v[2]]
+  } else if (kind === 'arc') {
+    const [cx, cy, r, from, to] = v
+    box = [Infinity, Infinity, -Infinity, -Infinity]
+    const join = (a) => {
+      const [c, s] = cosSinDeg(a)
+      const [x, y] = [cx + r * c, cy + r * s]
+      box = [Math.min(box[0], x), Math.min(box[1], y), Math.max(box[2], x), Math.max(box[3], y)]
+    }
+    join(from)
+    join(to)
+    // At most four, by count as in Go: on angles past 2^53 adding 90 may
+    // not move a float.
+    const first = Math.ceil(from / 90) * 90
+    for (let i = 0; i < 4 && first + i * 90 < to; i++) join(first + i * 90)
+  } else {
+    box = [Math.min(v[0], v[2]), Math.min(v[1], v[3]), Math.max(v[0], v[2]), Math.max(v[1], v[3])]
+  }
+  return box.map(hold)
+}
+
+/**
+ * shapePath returns the path data of a shape's drawn figures, one subpath
+ * each, in root viewBox units, or '' when none is drawn, as Go's
+ * shapePath writes it: a line "M x0,y0 L x1,y1"; a circle two half arcs
+ * from its right end, "M cx+rx,cy A … cx-rx,cy A … cx+rx,cy Z"; an arc
+ * "M start A rx,ry,0,large,0,end" (sweep 0: counter-clockwise with y up is
+ * counter-clockwise on screen too); a rectangle clockwise from its top
+ * edge's left end, "M H A V A H A V A Z", the arcs kept at r = 0. Radii
+ * scale by each axis's px per unit (rx = r·kx, ry = r·ky, each at most
+ * 1e6 px), so a circle is round only on an equal scale (chart.equalScale).
+ * Positions are clamped at ±1e6 px. plot is { x, y, L, R, T, B }, the
+ * mappers and the plot box.
+ */
+export function shapePath(figs, { x, y, L, R, T, B }) {
+  if (x.d0 === null || x.d0 === undefined) return ''
+  const kx = Math.abs((R - L) / (x.d1 - x.d0))
+  const ky = Math.abs((B - T) / (y.y1 - y.y0))
+  if (!finite(kx) || !finite(ky)) return ''
+  const px = (v) => clampPx(x.map(v))
+  const py = (v) => clampPx(y.map(v))
+  const radius = (r, k) => Math.min(r * k, MAX_PX)
+  const pt = (a, b) => `${num(a)},${num(b)}`
+  const arc = (rx, ry, large, sweep, ex, ey) => `A${num(rx)},${num(ry)},0,${large ? 1 : 0},${sweep ? 1 : 0},${pt(ex, ey)}`
+  const circle = (cx, cy, rx, ry) => `M${pt(cx + rx, cy)}${arc(rx, ry, false, false, cx - rx, cy)}${arc(rx, ry, false, false, cx + rx, cy)}Z`
+  let d = ''
+  for (const f of figs) {
+    if (!figureDrawn(f)) continue
+    const { kind, v } = f
+    if (kind === 'line') {
+      d += `M${pt(px(v[0]), py(v[1]))}L${pt(px(v[2]), py(v[3]))}`
+    } else if (kind === 'circle' || (kind === 'arc' && fullTurn(v))) {
+      d += circle(px(v[0]), py(v[1]), radius(v[2], kx), radius(v[2], ky))
+    } else if (kind === 'arc') {
+      const [cx, cy, rx, ry] = [px(v[0]), py(v[1]), radius(v[2], kx), radius(v[2], ky)]
+      const [c0, s0] = cosSinDeg(v[3])
+      const [c1, s1] = cosSinDeg(v[4])
+      d += `M${pt(clampPx(cx + rx * c0), clampPx(cy - ry * s0))}` +
+        arc(rx, ry, v[4] - v[3] > 180, false, clampPx(cx + rx * c1), clampPx(cy - ry * s1))
+    } else {
+      const [l, r] = [px(v[0]), px(v[2])].sort((a, b) => a - b)
+      const [t, b] = [py(v[1]), py(v[3])].sort((a, b) => a - b)
+      const rx = Math.min(radius(v[4], kx), (r - l) / 2)
+      const ry = Math.min(radius(v[4], ky), (b - t) / 2)
+      d += `M${pt(l + rx, t)}H${num(r - rx)}${arc(rx, ry, false, true, r, t + ry)}` +
+        `V${num(b - ry)}${arc(rx, ry, false, true, r - rx, b)}` +
+        `H${num(l + rx)}${arc(rx, ry, false, true, l, b - ry)}` +
+        `V${num(t + ry)}${arc(rx, ry, false, true, l + rx, t)}Z`
+    }
+  }
+  return d
 }
 
 // checkBox checks a box's structure, as Go's checkBox does: exactly one of
@@ -1754,9 +1993,26 @@ const annotClass = (base, a) => (a.css ? `${base} ${a.css}` : base)
 export function annotations(ctx) {
   const { x, y, L, R, T, B } = ctx
   const i0 = xmlAttr(ctx.id)
+  // Shapes first, in mark order, so that they paint under the rules and
+  // ranges and keep their positions (a morph matches these id-less
+  // paths by position) while rules and ranges come and go: one path per
+  // shape that draws a figure, hp-xa, stroked in the axis ink or filled
+  // with a faint wash (hp-shape-fill), with no id, title or tabindex.
+  const shapes = []
+  for (const a of ctx.annots) {
+    if (a.type !== 'shape') continue
+    const d = shapePath(a.figs, ctx)
+    if (!d) continue
+    shapes.push({
+      a,
+      svg: a.fill
+        ? `<path class="${annotClass('hp-shape hp-shape-fill hp-xa', a)}" d="${d}" fill="currentColor" fill-opacity="0.04"/>`
+        : `<path class="${annotClass('hp-shape hp-xa', a)}" d="${d}" fill="none" stroke="currentColor" stroke-opacity="0.3"/>`,
+    })
+  }
   const drawn = []
   for (const a of ctx.annots) {
-    if (a.keyText === null) continue
+    if (a.keyText === null) continue // a missing end, or a shape: no key
     if (a.type === 'rulex') {
       let px
       let inDomain = true
@@ -1794,7 +2050,7 @@ export function annotations(ctx) {
     }
   }
   const ids = keys(drawn.map((d) => d.a.keyText))
-  const svg = drawn.map((d, j) => d.el(`${i0}-a-${ids[j]}`)).join('')
+  const svg = shapes.map((s) => s.svg).join('') + drawn.map((d, j) => d.el(`${i0}-a-${ids[j]}`)).join('')
 
   // Labels, for the annotations inside the domain, in mark order (Go's
   // placeAnnotLabels): those of rules and x spans in one row at the top of
@@ -1823,7 +2079,7 @@ export function annotations(ctx) {
     placed.push([at[2], at[3]])
     text(at[0], T + 12, at[1], 'hp-label hp-rule-label hp-xa')
   })
-  return { svg, labels: labels.join(''), inside: drawn.filter((d) => d.inDomain).map((d) => d.a) }
+  return { svg, labels: labels.join(''), inside: drawn.filter((d) => d.inDomain).map((d) => d.a), shapes: shapes.map((s) => s.a) }
 }
 
 // describeAnnotations is what the description adds for the annotations
@@ -1838,6 +2094,13 @@ function describeAnnotations(ctx) {
   const say = (a) => (a.label ? `${a.label} ` : '') + (a.type === 'rulex' ? `at ${x.text(a.x)}`
     : a.type === 'spanx' ? `from ${x.text(a.from)} to ${x.text(a.to)}` : `from ${fmt(a.from)} to ${fmt(a.to)}`)
   let out = ''
+  // First the labels of the drawn shapes, in mark order, each a sentence
+  // of its own ("Drawn over an NHL rink."), with a full stop added when
+  // it ends without one.
+  for (const a of ctx.annot.shapes) {
+    const s = a.label.trim()
+    if (s) out += ` ${s}${/[.!?]$/.test(s) ? '' : '.'}`
+  }
   for (const [type, lead, noun] of [['rulex', 'Marked', 'mark'], ['spanx', 'Shaded', 'range'], ['spany', 'Shaded on the y axis', 'range']]) {
     const items = ctx.annot.inside.filter((a) => a.type === type).map(say)
     if (!items.length) continue
@@ -2048,7 +2311,7 @@ function describeData(ctx, rows, unit) {
   // marks keeps its opening, and both say what the sizes are.
   const opening = !series.every((s) => s.size) ? `${kind} of ${list}.`
     : series.length === 1 ? `Bubble chart of ${list}.` : `Bubble chart with ${series.length} series: ${list}.`
-  const axis = mode === 'xy' ? `${x.describe([])} ${rows.length} points.` : x.describe(rows)
+  const axis = x.describe(mode === 'xy' ? [] : rows)
   return `${opening} ${axis} Y axis ${number(y.y0)} to ${number(y.y1)}${unit}.${describeBubbles(ctx)}`
 }
 

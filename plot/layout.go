@@ -93,6 +93,15 @@ func (p *plan) layout() {
 	// Top: title row, legend rows, Y label row, padding.
 	p.t = p.layoutHeader((bottom-p.ct)/2-plotPadTop) + plotPadTop
 	p.b = math.Max(bottom, p.t+1)
+	if p.eqInset > 0 {
+		// EqualScale's y pass (see equalScale): the plot shorter by the
+		// inset at each end, after the header kept its budget, and the
+		// X axis rows moved up with its bottom. The plot keeps at least
+		// 1 px of height, about the same middle.
+		inset := math.Max(math.Min(p.eqInset, (p.b-p.t-1)/2), 0)
+		p.t += inset
+		p.b -= inset
+	}
 	p.xTickY = p.b + ft + 4
 	if c.X.Label != "" {
 		p.xLabelY = p.b + fa + 2
@@ -132,6 +141,9 @@ func (p *plan) layout() {
 			p.yTicks = append(p.yTicks, tickLabel{v: p.y.Map(t)})
 		}
 	}
+	// EqualScale's y passes never let the left margin narrow (see
+	// equalScale); eqMinLeft is 0 otherwise.
+	left = math.Max(left, p.eqMinLeft)
 	p.l = p.cl + left
 
 	// Direct labels fix the right margin; they depend only on Y.
@@ -156,6 +168,16 @@ func (p *plan) layout() {
 		}
 		right = need
 	}
+	p.finishX()
+}
+
+// finishX finishes the x axis once the plot's left and right edges and
+// the x scale and tick labels for them are set: the value formats,
+// anchoring and thinning the tick labels, the X label, and every point's
+// position. EqualScale's x pass (see equalScale) runs it again after
+// narrowing the plot.
+func (p *plan) finishX() {
+	c, ft, fa := p.c, p.fTick, p.fAxis
 	switch {
 	case p.xk == xTime && c.X.TimeValueFormat != nil:
 		p.x.timeFmt = c.X.TimeValueFormat

@@ -46,7 +46,10 @@ one of them in the same change.
 
 Non-goals for v0: canvas/raster output, geographic maps, 3D, pie charts (pies are
 almost always the wrong form), dual y-axes (never), and charts that need client-side
-data processing.
+data processing. `Chart.EqualScale` and `Shape` do not change the maps
+non-goal: they give an equal-unit plot box and markings for data already in
+physical units (a rink, a court, a floor plan), not projections, tiles or
+map layers.
 
 ## Module layout
 
@@ -225,7 +228,9 @@ budget").
   wave W4; `BubbleScale` is beside `Chart`), `Waterfall` (wave W2
   of ADR 0007's plan), `Box`, `BoxStats` and `Candle` (W3), `RuleY`, the
   annotations `RuleX`, `SpanX` and `SpanY` (W13), and the internal
-  `series` view.
+  `series` view. `Shape` and its `Figure`s (`ShapeLine`, `ShapeCircle`,
+  `ShapeArc`, `ShapeRect`) are in `shape.go`, and `Chart.EqualScale` in
+  `equalscale.go`.
 - `hx/`: done and tested (see "htmx 4 integration"). The SSE framing tests
   parse `Stream` output with `sseparse_test.go`, a Go port of `parseSSE` from
   hx-sse 4.0.2 made by hand; it has not been checked mechanically against the
@@ -257,7 +262,7 @@ budget").
   alerts table) and `examples/builds/` (polling with `hx-ptag`, a scatter
   with brush, stacked bars with select, a filter form): done, each with a
   `main_test.go` in the dashboard's style. `examples/gallery/` shows every
-  mark and variant (33 cards) beside the source of the function that drew
+  mark and variant (34 cards) beside the source of the function that drew
   it, parsed from the embedded `charts.go` with `go/parser` at startup and
   looked up by the function actually called, so code and chart cannot
   drift; `-out DIR` writes it as static files with a `<meta>` CSP.
@@ -277,19 +282,20 @@ budget").
   and for sparklines one SVG holding three `Sparkline` renders and the
   stylesheet; its test keeps `preview/` current (`make golden` rewrites
   it) and checks the README's grid against its list of tiles.
-  `examples/recipes/` holds thirteen one-file Go recipes: seven live
+  `examples/recipes/` holds fourteen one-file Go recipes: seven live
   patterns (polling-ptag, sse-stream, filters-form, select-drilldown,
   brush-zoom, htmx guide patterns 1 to 6; sse-events, pattern 2's named
-  SSE events; errors-noswap, the guide's "Errors" section) and six static
-  ones (static-page, sizing, theming, trace-theme, sparkline-table,
-  standalone-svg, each with preview SVGs its test keeps current and `make
-  golden` rewrites). `examples/README.md` and
+  SSE events; errors-noswap, the guide's "Errors" section) and seven
+  static ones (static-page, sizing, theming, trace-theme,
+  sparkline-table, standalone-svg and shot-map, each with preview SVGs
+  its test keeps current and `make golden` rewrites). `examples/README.md` and
   `examples/recipes/README.md` index them (`docs/examples_test.go` fails
   when one is missing), and `client/browser/examples.browser.mjs` opens
   every example in Chrome.
 - **Example clocks.** Every Go server that draws times (dashboard,
-  sensors, builds, variants and the twelve recipes other than standalone-svg) takes
-  one flag set: `-addr`, `-speed N` (in (0, 1000], default 1), `-now
+  sensors, builds, variants and the thirteen recipes other than
+  standalone-svg; shot-map draws none, but takes and checks the same
+  flags) takes one flag set: `-addr`, `-speed N` (in (0, 1000], default 1), `-now
   TIME` and `-utc`. `-now` takes an RFC 3339 time (`time.RFC3339Nano`)
   and starts the simulated clock there; it is an anchor, not a frozen
   clock, so the clock runs on at `-speed` and polls and streams still
@@ -356,6 +362,7 @@ type Chart struct {
     BarRadius   float64 // corner radius of a bar's data end in px; 0 = default 4, negative (SquareCorners) = square
     DirectLabels DirectLabelMode // DirectLabelsAuto (default), DirectLabelsHide
     Bubble      BubbleScale // the size scale shared by every Dot with Size (W4); ignored without one
+    EqualScale  bool    // one x unit spans as many px as one y unit; needs X.Domain, Y.Domain and Floats x (see "Layout")
 }
 
 type BubbleScale struct {   // the bubble scale shared by every Dot with Size (W4)
@@ -388,6 +395,7 @@ type Axis struct {
     Zero   bool                   // always include 0 (bars and areas always do)
     Hide   bool                   // hide labels (gridlines stay)
     NoGrid bool                   // Y only: hide the horizontal gridlines
+    NoLine bool                   // X only: hide the axis line (line.hp-baseline)
 }
 
 func (c *Chart) Render() ([]byte, error)
@@ -408,7 +416,7 @@ func (s Sparkline) HTML() (template.HTML, error)        // for html/template, so
 func (s Sparkline) Component() Component
 var ErrTooManySeries error  // >8 series: fold into "Other" or use small multiples
 
-type Mark interface{ /* sealed */ }    // Line, Area, Bar, Dot, Waterfall, Box, Candle, RuleY, RuleX, SpanX, SpanY, or pointers to them
+type Mark interface{ /* sealed */ }    // Line, Area, Bar, Dot, Waterfall, Box, Candle, RuleY, RuleX, SpanX, SpanY, Shape, or pointers to them
 type Line struct { Name string; X Values; Y []float64; Curve Curve; Slot int; Points bool; Class string
     EndRadius float64 }      // px of the end dot; 0 = 4, otherwise in [0.5, 100]; no effect with Points (their dots are r 4)
 type Area struct { Name string; X Values; Y []float64; Curve Curve; Slot int; Class string; Base []float64
@@ -470,6 +478,17 @@ type SpanY struct {          // a shaded y range across the plot (W13): a target
     Label    string          // optional, at the right end, as a RuleY's
     Class    string
 }
+type Shape struct {          // lines, arcs, circles and rectangles in data units under the data: a rink's markings; an annotation
+    Figures []Figure         // one path.hp-shape.hp-xa per Shape, a subpath per drawn figure
+    Fill    bool             // a faint wash (hp-shape-fill) instead of outlines
+    Class   string           // author classes on the path (a rink's red, blue, crease…)
+    Label   string           // a sentence the generated description adds ("Drawn over an NHL rink."); not drawn
+}
+type Figure struct{ /* opaque; the zero Figure draws nothing */ }
+func ShapeLine(x0, y0, x1, y1 float64) Figure
+func ShapeCircle(cx, cy, r float64) Figure            // r > 0
+func ShapeArc(cx, cy, r, from, to float64) Figure     // counter-clockwise (y up) from `from` to `to` degrees, 0 = +x; to > from; ≥ 360 = the circle
+func ShapeRect(x0, y0, x1, y1, r float64) Figure      // corners in either order, corner radius r ≥ 0 held to half a side
 type Curve int        // CurveLinear (default), CurveMonotone, CurveStep
 type LegendMode int   // LegendAuto (default), LegendShow, LegendHide
 type DirectLabelMode int // DirectLabelsAuto (default: the rules under "Visual spec"), DirectLabelsHide
@@ -502,7 +521,13 @@ whose `To` or `Labels`, does not match its `X` or `From` in length
 `SpanX` whose `To` holds another kind than its `From`, a time in an
 annotation outside years 1 to 9999 (as for `Times`), a slot
 outside 0–8 or two series pinned to the same slot, an unknown `Curve`, a nil mark,
-a `Class` with an invalid, reserved or over-long name (see below),
+a `Class` with an invalid, reserved or over-long name (see below), a
+`Shape` on a chart whose x values are `Times` or `Categories`
+(`hyperplot: mark 2 (Shape): a Shape needs Floats x values, but the
+chart's x values are Times`), `EqualScale` without both `X.Domain` and
+`Y.Domain` (`hyperplot: EqualScale needs X.Domain and Y.Domain`) or on
+such a chart (`hyperplot: EqualScale needs Floats x values, but the
+chart's x values are Categories`),
 more than 8 series (wrapping `ErrTooManySeries`), a non-finite fixed `Domain`, a
 time in `Times` or a used `TimeDomain` outside years 1 to 9999 in UTC (its row key
 or `data-hp-x` end could not be an RFC 3339 time value, spec.md §1.1, nor parsed
@@ -603,7 +628,9 @@ on each rule's `line` and each span's `path` that mark draws
 (`hp-span hp-xa pp-edm`), never on an annotation's label, which stays
 muted like a series' labels. It is not part of the annotation id key, and
 an empty `Class` changes no byte. The client needs nothing for it:
-tooltips never show annotations.
+tooltips never show annotations. `Shape` takes `Class` the same way, on
+its one path (`hp-shape hp-xa red`), and with it a page colours each
+group of a rink's markings (one `Shape` per group).
 
 The default `ID` is `"hp-"` + the first 16 hex digits of the SHA-256 of the
 Title, Description, axis labels and every series' kind and name (it was the
@@ -645,7 +672,9 @@ the Go renderer's exact output, which meets Level 3.
   <g class="hp-legend" aria-hidden="true">…</g>               (when shown)
   <text class="hp-axis-label hp-ylabel" …>…</text>           (Y.Label)
   <g class="hp-grid" aria-hidden="true"><line …/>…</g>
-  <g class="hp-annot" clip-path="url(#{ID}-clip)" aria-hidden="true">  (RuleX, SpanX, SpanY; W13)
+  <g class="hp-annot" clip-path="url(#{ID}-clip)" aria-hidden="true">  (RuleX, SpanX, SpanY; W13; Shape)
+    <path class="hp-shape hp-xa [{Class}]" d="…" fill="none" stroke="currentColor" stroke-opacity="0.3"/>   (Shape: every one first, in mark order; no id)
+    <path class="hp-shape hp-shape-fill hp-xa [{Class}]" d="…" fill="currentColor" fill-opacity="0.04"/>   (Shape with Fill)
     <path id="{ID}-a-{annKey}" class="hp-span hp-xa [{Class}]" …/>      (SpanX)
     <path id="{ID}-a-{annKey}" class="hp-span [{Class}]" …/>            (SpanY)
     <line id="{ID}-a-{annKey}" class="hp-rule hp-rule-x hp-xa [{Class}]" …/>  (RuleX)
@@ -969,6 +998,42 @@ the Go renderer's exact output, which meets Level 3.
     annotations slide in v1 clients too. Annotations are not data: no
     hover, no payload rows, no table rows, no gestures
     (`.hp-span { pointer-events: none }` keeps the brush cursor).
+- **Shapes (`Shape`).** Each `Shape` that draws at least one figure is
+  one `path.hp-shape.hp-xa` in `g.hp-annot` (with `hp-shape-fill` too
+  when `Fill`), then its `Class`; every shape is written before every
+  rule and span, in mark order, so shapes paint under them and keep
+  their positions while rules and ranges come and go. A shape has no id
+  and takes no annotation key (rules and spans keep the ids they have
+  without it), no `<title>`, no label drawn and no `tabindex`; it is
+  matched by position in a morph (keep a live chart's shapes the same
+  from frame to frame). Its `d` holds one subpath per drawn figure, in
+  root viewBox units through `svg.Num`, mapped through the x and y
+  scales, with radii `r·kx` and `r·ky` (px per unit along each axis,
+  clamped to 10⁶ px), so a circle is round only with `EqualScale`: a
+  line `M x0,y0 L x1,y1`; a circle two half arcs `M cx+rx,cy A … cx−rx,cy
+  A … cx+rx,cy Z`; an arc `M start A rx,ry,0,{large},0,end` (sweep 0:
+  y grows downward, so counter-clockwise in data is counter-clockwise on
+  screen; large when it sweeps more than 180°; 360° or more is the
+  circle); a rectangle clockwise from its top edge, `M H A V A H A V A Z`
+  with radii held to half of each side (zero radii keep the arcs, which
+  then draw square corners, so the commands never change). Points at
+  multiples of 90° use exact cosines and sines, and products are wrapped
+  in `float64()` against FMA fusion, so every platform writes the same
+  bytes. A figure with a missing coordinate (NaN, ±Inf, beyond ±1e300), a
+  negative radius (or zero, for a circle or an arc) or an arc whose `to`
+  is not after its `from` is not drawn, never an error; the zero
+  `Figure` is not drawn either. Shapes need a linear x: on `Times` or
+  `Categories` x a `Shape` is an error, and on a chart whose data marks
+  have no x values yet (a shot map before the first shot) shapes are
+  still drawn, on the x scale of the fixed or automatic domain. Each
+  drawn figure's bounding box joins the automatic x and y extents (an
+  arc's by its ends and the quarter points it passes). A non-empty
+  `Label` is one sentence of the generated description, after the axes
+  and before the other annotations' sentences, with a full stop added
+  when it ends without `.`, `!` or `?`. The client needs nothing:
+  `ANCHORED` already selects `.hp-xa`, and `startTransform` gives a path
+  `translateX … scaleX`, so a shape slides with its data on a sliding
+  linear x (0 client bytes).
 - **Text in `hp-labels`.** Direct labels are `<text class="hp-label hp-direct">`,
   Dot labels `<text class="hp-label hp-dot-label">`, and end dots
   `<circle class="hp-end hp-s{slot} [{Class}]">`. Tick labels are `text.hp-tick`, legend
@@ -976,7 +1041,9 @@ the Go renderer's exact output, which meets Level 3.
   series' `Class`), a
   `text.hp-legend-label` and, when the name was truncated, a `<title>` with the
   full name. Rules are `line.hp-rule` plus `text.hp-rule-label`, and the baseline
-  is `line.hp-baseline` inside `hp-axis-x`.
+  is `line.hp-baseline` inside `hp-axis-x`, left out when `X.NoLine` is set
+  (a rink's boards are its bottom edge; `Y.NoLine` is ignored, as
+  `X.NoGrid` is).
 - **Dot radius (`Dot.Radius`, `EndRadius`; released in v0.8.0).** A plain dot's
   `circle.hp-dot` and an end dot's `circle.hp-end` write `r` through
   `svg.N`, so the default writes `r="4"` exactly as before and `6.5`
@@ -1126,7 +1193,60 @@ stays at f; neither has a role.
   `X.TimeDomain` or `Y.Domain` is kept exactly: an annotation outside it
   is clipped, not drawn wider, and has no label (see "Annotations" under
   "Output structure"). A live sliding window, which sets
-  `X.TimeDomain`, keeps its domain however its rules move.
+  `X.TimeDomain`, keeps its domain however its rules move. A `Shape`
+  joins both automatic extents by the bounding boxes of the figures it
+  draws, so shapes alone set the domains of a chart without data; a shot
+  map fixes both anyway, as `EqualScale` requires.
+- **Equal scale (`Chart.EqualScale`).** One x unit spans as many pixels
+  as one y unit, for data in physical units (a rink, a court, a floor
+  plan). It needs `X.Domain` and `Y.Domain` (so `Nice` cannot round them
+  apart: ±42.5 would become ±50) and a linear x (`Floats`, or no x values
+  yet). It is applied last and only ever shrinks the plot, which is
+  centred in the space the usual layout gave it; the chart's `Width`
+  and `Height` stay as given, so the margins widen (the plot letterboxes
+  under `hp-w`-only autosizing, spec.md §4.6). With `kx = (r−l)/(x1−x0)`
+  and `ky = (b−t)/(y1−y0)` after the usual layout (`equalscale.go`):
+  - **y branch (`ky > kx`):** the plot is too tall. The layout runs
+    again from the plan as it was before the first, with the plot inset
+    at its top and bottom by equal amounts to the height `kx·(y1−y0)`
+    (the inset applies after `layoutHeader`, which budgets the header
+    from the bottom, so it never drops the legend). That re-run
+    recomputes everything derived from the plot's height: the Y ticks,
+    and with them the left margin, the X tick and X label rows (moved up
+    with the bottom, the tick labels still `tick size + 4` below the
+    plot), the direct labels and the x pass. Should wider Y tick labels
+    move the left edge right, `kx` falls below `ky` again, so the pass
+    repeats (at most 8 times) with the left margin never narrower than
+    the last pass's, until the two agree; a pass whose Y labels came out
+    narrower leaves `kx > ky`, which the x branch finishes.
+  - **x branch (`kx > ky`):** the plot narrows about its centre to the
+    width `ky·(x1−x0)`; the x scale, its tick labels (anchored and
+    thinned again), the X label's truncation and every position are
+    recomputed (`finishX`). Nothing on the y side depends on the plot's
+    left or right edge, except that the Y tick labels are drawn at the
+    left edge, so they follow it.
+  - The two agree to within 10⁻⁹ of each other, far below the two
+    decimals `data-hp-plot` writes; `TestEqualScale` reads `data-hp-plot`,
+    `data-hp-x` and `data-hp-y` back from the output and checks them to
+    2 decimals in both branches, with axes shown and hidden, a legend, a
+    pass that repeats, no x values yet, bubbles (refitted to the final
+    plot: their radius cap follows the plot's shorter side) and reversed
+    domains. Bubbles never re-lay out for `EqualScale`: they refit only
+    automatic domains, and it requires fixed ones.
+  - **1 px floor.** Neither branch takes the plot below 1 px: the y
+    pass caps its inset so the plot keeps 1 px of height about the same
+    middle (`layout.go`), and the x branch keeps 1 px of width about the
+    same centre. Where the equal size would be smaller (domains of very
+    different spans in a small chart: x 0 to 1 against y 0 to 1000 at
+    640 × 320, or x 0 to 1000 against y 0 to 1), the plot stops at 1 px
+    and `kx` and `ky` stay unequal, so circles there are ellipses,
+    without an error. An empty plot box would break spec.md §4.2 (the
+    fuzz test found one: a plot narrower than the 0.01 px that
+    `data-hp-plot`'s two decimals show had its left and right equal);
+    `TestEqualScaleFloor` and the Python and Node ports' tests check
+    both floors.
+  - No wire change: `data-hp-plot` describes whatever box the server
+    picks (spec.md §4.2).
 - **Bubble padding (W4, pinned; fit after rounding since v0.8.1, the
   maintainer's decision of 2026-12-09; the Python and Node examples use
   the same rule):** automatic domains make room for the bubbles: y, and x
@@ -1525,6 +1645,12 @@ Details settled during implementation:
   65-minute axis at 240 px) still shows. A `SpanX` with `Height` is a floor
   band, `Height` px up from the plot's bottom (Puckdelta's game chart uses
   10 px bands), the same wash in a shorter rectangle.
+- **Shapes: a backdrop under the data.** A `Shape` is outlined in the
+  axis ink (the x axis line's), 1 px, or filled with a 4% wash of
+  primary ink, fainter than a span's, so the data drawn over it keeps
+  its contrast. Like the other annotations it takes no slot and no
+  legend entry. A page colours groups of markings with `Class`
+  (see "CSS"); with `EqualScale` its circles stay round.
 - **Typography:** system-ui stack, with no display or serif faces. Axis ticks use
   `font-variant-numeric: tabular-nums` (via CSS). One size (`FontSize`, 12) by
   default; `TypeSizes` sets each role's size apart (a design that reads at 16
@@ -1814,6 +1940,22 @@ Rules:
     span's opacity is the page's to choose (stacked spans darken), and a
     standalone file has only the Theme CSS, so its annotations stay
     neutral.
+- Shapes (`Shape`): `.hp .hp-shape { fill: none; stroke: var(--hp-axis);
+  stroke-opacity: 1; pointer-events: none }` (the baseline's ink; the
+  presentation attributes `fill="none" stroke="currentColor"
+  stroke-opacity="0.3"` keep it legible without the stylesheet, as the
+  baseline's do), then `.hp .hp-shape-fill { fill: var(--hp-text);
+  fill-opacity: .04; stroke: none }`, after it so that it wins at the
+  same (0,2,0) (presentation attributes `fill="currentColor"
+  fill-opacity="0.04"`). In the forced-colours block `.hp .hp-shape {
+  stroke: CanvasText } .hp .hp-shape-fill { fill: CanvasText }`, as for
+  the baseline and rules: how far forcing reaches SVG strokes and fills
+  varies by engine. Author classes colour them at (0,3,0) inside
+  `@media (forced-colors: none)`, as for the other annotations:
+  `.hp .hp-shape.red { stroke: var(--rink-red) }`. The axis ink is under
+  3:1 against the surface (`#c2c2c2` light, `#474747` dark), which is
+  fine for a backdrop; where the markings carry meaning (a shot map's
+  boards), the page colours them for 3:1, as the shot-map recipe does.
 - `.hp-table`: a visually tidy table that is also screen-reader friendly, with
   tabular numerals. `.hp-sr` is visually hidden text for screen readers (1 px,
   `clip-path: inset(50%)`).
@@ -3606,6 +3748,41 @@ open" below.
   large end dot on a narrow chart, the markup), the `dot_radius`
   golden, `ExampleDot_radius`, `FuzzRender` (opt bit 24) and the
   variants scatter card "Two dot sizes".
+- **Shot map, Phase 1 (rink): done** (unreleased), Puckdelta's request for a
+  rink under its shot-location scatter, designed in a spike (2026-12-09)
+  whose recommended decisions the maintainer accepted: a generic
+  `Shape` annotation plus a rink recipe, no `Rink` mark in core; the
+  preset lives in the `shot-map` recipe under `examples/recipes/`, which
+  callers copy; `Chart.EqualScale bool` (fixed domains required, applied
+  last, shrink-only, centred); `Axis.NoLine` (read for X only); `hp-xa`
+  on every shape path (0 client bytes); Python and Node ports, the
+  fixture joining `HPREQUIRE`. Done: `EqualScale`, `X.NoLine` and
+  `Shape` with `ShapeLine`, `ShapeCircle`, `ShapeArc` and `ShapeRect`
+  (see "Public API", "Output structure", "Layout", "Visual spec" and
+  "CSS"), the `shapes_rink`, `shapes_half` and `shapes_axes` goldens,
+  `TestEqualScale` (2-decimal `kx == ky` from `data-hp-plot`,
+  `data-hp-x` and `data-hp-y` in both branches) and
+  `TestEqualScaleFloor` (the 1 px floor, see "Layout"), the shape tests
+  and `ExampleShape`, `FuzzRender` (opt bit 25), and the
+  `annotations-shape` fixture (spec.md §3.3 "Shapes", additive within
+  spec 1; no new validator check: the existing ones cover `g.hp-annot`
+  and every `hp-xa`); the `shot-map` recipe with its `rink.css`
+  (accents chosen for 3:1 against the surface in both themes, inside
+  `@media (forced-colors: none)`, with a contrast test); the Python and
+  Node ports (the fixture joins `HPREQUIRE`); a browser test of the
+  forced-colours case (`examples.browser.mjs`); the examples index; the
+  gallery card "Shapes at equal scale" (a room's plan) and the variants
+  annotations card of the same name (a basketball half court). The
+  ports' `equalScale` and `x.noLine` are tested by their own unit
+  tests, not through fixture inputs: no fixture sets them, since
+  neither adds markup a client reads (one moves the plot box, the
+  other drops a line). Known gaps: under `hp-w`-only autosizing
+  the height stays fixed, so an equal-scale plot letterboxes (deriving
+  `Height` from the aspect is Phase 3); shapes have no ids, so a live
+  chart whose shapes change from frame to frame morphs them by
+  position; a Y pass that settles on narrower Y labels keeps the wider
+  left margin of an earlier pass. Phase 2 (the binned heatmap: `Cells`,
+  the sequential ramp, `g.hp-overlay`, ADR 0008) comes after.
 - Classed series beyond 8. With author classes a page could tell more
   than eight series apart by its own colours, but each series still
   needs one of the eight slots (`ErrTooManySeries`), because the hover
@@ -3856,8 +4033,7 @@ open" below.
   near 10⁻³⁰⁸ (5e-324 reads `0×10⁻³⁰⁸`), where the examples write
   `4.94×10⁻³²⁴`.
   The description's size range uses that compact form in the examples
-  (`0 to 5K`) and Go's value form (`0 to 5,000`), and Node keeps its
-  existing "4 points." sentence. Both fit automatic linear domains by
+  (`0 to 5K`) and Go's value form (`0 to 5,000`). Both fit automatic linear domains by
   the pinned rule ("Bubble padding": the fit test, then `r_i·S/(P − 2R)`
   past the bubbles that do not fit, never across zero, not rounded
   again, ticks at the first layout's step), starting from their own

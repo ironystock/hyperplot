@@ -97,7 +97,7 @@ from npm or loads it from a CDN.
 | [server.mjs](server.mjs) | the `node:http` server: routes, polling tags, the stream, gesture parameters, flags |
 | [page.mjs](page.mjs) | the page and its fragments, written with an `html` tagged template that escapes everything it interpolates |
 | [charts.mjs](charts.mjs) | the four charts as data for a time window, and the bounds on zooms and selects |
-| [render.mjs](render.mjs) | one frame of a chart as SVG, and its table: lines, areas, bars, dots and rules on a time, linear or band x axis, grouped or stacked, waterfalls (a running total as floating bars, whose values have parts: `Change +30; Total 130`), and box plots (from samples by R-7 quartiles and Tukey's 1.5 IQR fences, with outliers, or from precomputed stats; values in parts: `Low 1; Q1 3.25; Median 5.5; Q3 7.75; High 9; Outliers 1 (40); n 10`), and candlesticks on a time, linear or band x axis (hollow when the candle closes at or above its open, filled when below, OHLC bars when the bodies would be under 5 px; an automatic time or linear x domain widened by half the smallest gap between drawn candles, so that the first and last bodies are whole; in a legend, a hollow "Up" and a filled "Down" key in place of the name; values in parts: `Open 10; High 12; Low 9.5; Close 11.5; Change +1.5`), and annotations: vertical rules (`rulex`), shaded x ranges (`spanx`, at least 1 px wide) and a shaded y range (`spany`) in a clipped `g.hp-annot` with ids `{id}-a-{annKey}`, sliding with the data, joining the automatic domains, labelled where they fit and named in the description, and bubbles: dots with a `size` (`circle.hp-dot.hp-bubble`, the area following the size on one scale for the chart, `bubble: { max, radius, label, unit }`, at most a quarter of the plot's shorter side; a missing or negative size is a missing point; an automatic linear domain kept when every bubble fits inside its rounded ends, else widened just enough, not rounded again (its ticks keep the first layout's step, thinned to every k-th where they would crowd the plot, 0 among them where at least two such ticks keep it) and never across zero, and an automatic time domain padded, so the bubbles fit; values in parts, `42; Requests 200`, with a y and a size part column in the point table). It is a pipeline of seven stages, numbered and named as in the [Python example's](../python/render.py) (in camel case): (1) x mappers (time, linear, band), (2) y mappers (linear), (3) the mark list with one drawer per kind of mark and the annotation layer, (4) the mode chooser and one tips writer per mode, (5) the table writers (flat, with a column per part for a waterfall, a box, a candle or a bubble series, under a colgroup per series when several series have parts, and point, with a y and a size part column when a series is a bubble series), (6) the key-set helper and (7) stacking |
+| [render.mjs](render.mjs) | one frame of a chart as SVG, and its table: lines, areas, bars, dots and rules on a time, linear or band x axis, grouped or stacked, waterfalls (a running total as floating bars, whose values have parts: `Change +30; Total 130`), and box plots (from samples by R-7 quartiles and Tukey's 1.5 IQR fences, with outliers, or from precomputed stats; values in parts: `Low 1; Q1 3.25; Median 5.5; Q3 7.75; High 9; Outliers 1 (40); n 10`), and candlesticks on a time, linear or band x axis (hollow when the candle closes at or above its open, filled when below, OHLC bars when the bodies would be under 5 px; an automatic time or linear x domain widened by half the smallest gap between drawn candles, so that the first and last bodies are whole; in a legend, a hollow "Up" and a filled "Down" key in place of the name; values in parts: `Open 10; High 12; Low 9.5; Close 11.5; Change +1.5`), and annotations: vertical rules (`rulex`), shaded x ranges (`spanx`, at least 1 px wide) and a shaded y range (`spany`) in a clipped `g.hp-annot` with ids `{id}-a-{annKey}`, sliding with the data, joining the automatic domains, labelled where they fit and named in the description, and bubbles: dots with a `size` (`circle.hp-dot.hp-bubble`, the area following the size on one scale for the chart, `bubble: { max, radius, label, unit }`, at most a quarter of the plot's shorter side; a missing or negative size is a missing point; an automatic linear domain kept when every bubble fits inside its rounded ends, else widened just enough, not rounded again (its ticks keep the first layout's step, thinned to every k-th where they would crowd the plot, 0 among them where at least two such ticks keep it) and never across zero, and an automatic time domain padded, so the bubbles fit; values in parts, `42; Requests 200`, with a y and a size part column in the point table), and shapes: lines, circles, arcs and rounded rectangles in data units (`{ type: 'shape', figures: [{ rect: [x0, y0, x1, y1, r] }, { arc: [cx, cy, r, from, to] }, ...], fill, class, labels }`), one id-less `path.hp-shape` per shape under the rules and ranges in `g.hp-annot`, on a linear x, joining the automatic domains, with `equalScale: true` (one x unit as many px as one y unit, on fixed domains, so a circle stays round) and `x: { noLine: true }` (no axis line under a rink's boards). It is a pipeline of seven stages, numbered and named as in the [Python example's](../python/render.py) (in camel case): (1) x mappers (time, linear, band), (2) y mappers (linear), (3) the mark list with one drawer per kind of mark and the annotation layer, (4) the mode chooser and one tips writer per mode, (5) the table writers (flat, with a column per part for a waterfall, a box, a candle or a bubble series, under a colgroup per series when several series have parts, and point, with a y and a size part column when a series is a bubble series), (6) the key-set helper and (7) stacking |
 | [wire.mjs](wire.mjs) | a port of the spec's [Appendix B](../../spec/spec.md#appendix-b-an-exchange-and-helpers-in-python) helpers (`number`, `timeValue`, `parseTimeValue`, `xmlText`, `tipsJson`, `joinParts`, `sseMessage`, …), the [FNV-1a keys](../../spec/spec.md#appendix-a-fnv-1a-keys), and readers for the `hp-*` parameters |
 | [data.mjs](data.mjs) | stand-in data: each value a pure function of its series and time bucket |
 
@@ -148,7 +148,8 @@ server case of [`params.json`](../../spec/conformance/params.json).
 `render.test.mjs` renders every fixture (`line-time`, `empty`,
 `bars-band`, `escaping`, `collisions`, `scatter-xy`, `slide`,
 `waterfall-band`, `box-band`, `candle-time`, `series-class`,
-`annotations-time`, `annotations-linear` and `bubble-xy`) and runs
+`annotations-time`, `annotations-linear`, `bubble-xy` and
+`annotations-shape`) and runs
 their `checks.json` assertions, `should` ones included, with a small XML
 parser and selector matcher in `testing.mjs` (Node has no XML parser built
 in). It also tests each stage of the pipeline: every drawer, the mode
@@ -192,7 +193,23 @@ jump at the threshold, never across zero), the pinned padding of an
 automatic time domain (none on fixed domains or categories), plain dots beside bubbles (r 4, a missing size cell), a
 bubble series beside a line in mode x (part columns, a repeated x
 joined), labels clear of a big bubble, the compact size format, and
-unsized output unchanged.
+unsized output unchanged; and shapes: the fixture's path data, byte for
+byte as Go writes it on the reference's plot, and each figure alone (a
+line, a circle as two half arcs, arcs counter-clockwise with the large
+flag past 180 degrees and a whole turn as the circle, a rectangle's
+corners in either order and its radius held to half a side), figures
+not drawn (a missing number, a radius not positive, an arc that does
+not move forward), id-less paths first in `g.hp-annot` (filled or
+stroked, author classes last), a label as a sentence of the description,
+the rule's id unchanged beside them, the automatic domains they join
+(an arc's quarter points included), a linear x on a chart with no x
+values yet, and the structure errors; and `equalScale`: equal px per
+unit read back from the root's attributes when the plot is too tall and
+when it is too wide, shrinking only and centred, a round circle, a plot
+already equal left alone, an empty shot map, the 1 px floor (a plot
+that would be narrower or shorter stops at 1 px, centred), and its
+errors; and
+`x.noLine`, which drops only the axis line.
 `server.test.mjs` starts the server on a free port with a clock the tests
 control, and checks the page's CSP, that every chart in every response
 parses, the `304`s, zoom, drill-down, the stream, `hp-w`, and that no
@@ -206,7 +223,7 @@ the server (`--spawn` starts it on a free port and stops it afterwards):
 ```sh
 out=$(mktemp -d)
 node examples/node/render-fixtures.mjs "$out"
-python3 spec/hpcheck/hpcheck.py fixtures --out "$out" --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy
+python3 spec/hpcheck/hpcheck.py fixtures --out "$out" --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape
 python3 spec/hpcheck/hpcheck.py server http://127.0.0.1:8080 --config examples/node/hpcheck.json \
     --spawn "node examples/node/server.mjs --addr 127.0.0.1:{port}"
 ```

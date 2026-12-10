@@ -1,6 +1,6 @@
 // Every example in a real browser (examples/README.md): the Go dashboard,
 // sensors, builds and gallery, every page of the variants, the chart
-// types, the thirteen Go recipes, and the Python and Node servers. Each one is started on a free
+// types, the fourteen Go recipes, and the Python and Node servers. Each one is started on a free
 // port in turn (the variants once per page), opened in one Chrome
 // (reused from example to example), and checked for what any reader would
 // notice first:
@@ -60,7 +60,7 @@ const examples = [
   { name: 'dashboard', go: 'dashboard', args: ['-speed', SPEED], charts: 8, live: '#throughput' },
   { name: 'sensors', go: 'sensors', args: ['-speed', SPEED], charts: 14, live: '#tiles svg.hp-spark', shot: true },
   { name: 'builds', go: 'builds', args: ['-speed', SPEED], charts: 5, check: selectDay, shot: true },
-  { name: 'gallery', go: 'gallery', charts: 35, check: darkTheme, shot: true },
+  { name: 'gallery', go: 'gallery', charts: 36, check: darkTheme, shot: true },
   { name: 'variants-line', go: 'variants', path: '/line', charts: 15, live: ['#line-stream', '#line-poll'], liveTimeout: 25000, check: all(variantsMatrix, variantsSelect('line-select'), variantsBrush('line-brush')), shot: true },
   { name: 'variants-area', go: 'variants', path: '/area', charts: 12, live: ['#area-stream', '#area-poll'], liveTimeout: 25000, check: variantsSelect('area-select') },
   { name: 'variants-bar', go: 'variants', path: '/bar', charts: 11, live: '#bar-poll', liveTimeout: 25000, check: variantsSelect('bar-select') },
@@ -68,7 +68,7 @@ const examples = [
   { name: 'variants-box', go: 'variants', path: '/box', charts: 11, live: '#box-poll', liveTimeout: 25000, check: variantsSelect('box-select') },
   { name: 'variants-candle', go: 'variants', path: '/candle', charts: 11, live: ['#candle-stream', '#candle-poll'], liveTimeout: 25000, check: all(variantsSelect('candle-select'), variantsBrush('candle-brush')), shot: true },
   { name: 'variants-scatter', go: 'variants', path: '/scatter', charts: 13, live: ['#scatter-stream', '#scatter-poll'], liveTimeout: 25000, check: all(variantsSelect('scatter-select'), variantsBrush('scatter-brush')) },
-  { name: 'variants-annotations', go: 'variants', path: '/annotations', charts: 19, live: ['#annotations-stream', '#annotations-poll'], liveTimeout: 25000, check: variantsBrush('annotations-brush') },
+  { name: 'variants-annotations', go: 'variants', path: '/annotations', charts: 20, live: ['#annotations-stream', '#annotations-poll'], liveTimeout: 25000, check: variantsBrush('annotations-brush') },
   { name: 'variants-compact', go: 'variants', path: '/compact', charts: 20, live: ['#compact-live-table', '#compact-live-sparks-body'], liveTimeout: 25000, check: variantsDark, shot: true },
   { name: 'polling-ptag', go: 'recipes/polling-ptag', charts: 1, live: '#connections', liveTimeout: 25000, check: notModified },
   { name: 'sse-stream', go: 'recipes/sse-stream', charts: 1, live: '#throughput' },
@@ -82,6 +82,7 @@ const examples = [
   { name: 'theming', go: 'recipes/theming', charts: 3, check: darkTheme },
   { name: 'trace-theme', go: 'recipes/trace-theme', charts: 3, check: darkTheme },
   { name: 'sparkline-table', go: 'recipes/sparkline-table', charts: 10, kbd: false },
+  { name: 'shot-map', go: 'recipes/shot-map', charts: 2, check: all(rinkColors, darkTheme), shot: true },
   // charttypes and standalone-svg write files: their own tests below.
 ]
 
@@ -457,6 +458,29 @@ async function darkTheme(page, url) {
   assert.equal(res.status(), 200)
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark')
   assert.notEqual(await ink(), light, 'the dark page looks different')
+}
+
+// shot-map: rink.css colors the rink's markings by their classes, and
+// under forced colors (a Windows contrast theme) they take the system's
+// CanvasText instead, as the core stylesheet paints every shape there:
+// rink.css's rules sit inside @media (forced-colors: none).
+async function rinkColors(page, url) {
+  const res = await page.goto(url + '/?theme=light')
+  assert.equal(res.status(), 200)
+  const inks = () =>
+    page.evaluate(() => {
+      const stroke = (cls) => getComputedStyle(document.querySelector(`#rink path.hp-shape.${cls}`)).stroke
+      return { red: stroke('red'), blue: stroke('blue'), boards: stroke('boards'), text: getComputedStyle(document.body).color }
+    })
+  const light = await inks()
+  assert.deepEqual([light.red, light.blue, light.boards], ['rgb(200, 16, 46)', 'rgb(0, 51, 160)', 'rgb(75, 86, 97)'], 'rink.css colors the markings')
+  await page.emulateMedia({ forcedColors: 'active' })
+  try {
+    const forced = await inks()
+    for (const cls of ['red', 'blue', 'boards']) assert.equal(forced[cls], forced.text, `under forced colors .${cls} is CanvasText`)
+  } finally {
+    await page.emulateMedia({ forcedColors: 'none' })
+  }
 }
 
 // all runs checks one after another, as one example's check.

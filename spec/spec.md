@@ -215,9 +215,10 @@ author classes on a series group SHOULD write the same classes, after the
 `hp-*` ones, on every other element it marks with that series' `hp-s{N}`:
 its legend keys and its end dot. A server SHOULD limit them to ASCII
 letters, digits, `-` and `_`, starting with a letter. Annotation elements
-(below: `line.hp-rule-x` and `path.hp-span`) MAY carry author classes
-too, after their `hp-*` classes and under the same rules, so that a page
-can style a rule or a range from its own stylesheet. A server SHOULD NOT
+(below: `line.hp-rule-x`, `path.hp-span` and `path.hp-shape`) MAY carry
+author classes too, after their `hp-*` classes and under the same rules,
+so that a page can style a rule, a range or a shape from its own
+stylesheet. A server SHOULD NOT
 write them on an annotation's label, which keeps the muted label colour,
 as series labels do.
 
@@ -238,6 +239,23 @@ plot. Their labels go in `g.hp-labels` as `text.hp-label.hp-rule-label`,
 with `hp-xa` for those placed at an x value. A server SHOULD leave out the
 label of an annotation outside the plot, and MAY name the annotations
 inside it in the description. Their ids are in §4.1.
+
+**Shapes** are annotations too: lines, arcs, circles and rectangles placed
+in data units on a linear x axis, such as the markings of a rink, a court
+or a floor plan drawn under the data. A server SHOULD draw them in
+`g.hp-annot`, before its rules and ranges so that they paint under them,
+each as a `path.hp-shape` with `hp-xa` (so that, on a sliding linear x,
+a shape moves with its data, §6.8.3), stroked, or with `hp-shape-fill`
+too when it is filled, and its coordinates in root viewBox units like
+every other annotation's. One path MAY hold several figures as subpaths.
+A shape is decoration, never data: besides having no slot, legend entry,
+metadata row or table row, it MUST NOT carry `tabindex` or contain a
+`<title>`, and it has no id and no label of its own (§4.1). A morph
+matches it by position, so a server SHOULD draw the same shapes in the
+same order in every frame of a live chart. Shapes were added within spec
+version 1: a version-1 client that knows nothing of them reads a chart
+with shapes correctly, sliding them as it slides any `hp-xa` element, and
+never hovers or focuses them.
 
 **Positions are in root viewBox units.** The client moves elements with the
 CSS `transform` property during a slide (§6.8.3) and maps the pointer to
@@ -263,8 +281,9 @@ connectors as `path.hp-link`; a box as `path.hp-box`, its median as
 `path.hp-median` and its outliers as `circle.hp-outlier`; a candle as
 `path.hp-candle` with `hp-up` or `hp-down`, and with `hp-ohlc` when it is
 drawn as an OHLC bar; annotations as above, in `g.hp-annot`
-(`line.hp-rule.hp-rule-x`, `path.hp-span`, with `hp-xa` on those placed
-on x); `g.hp-labels` for direct labels (`text.hp-direct`), dot labels
+(`line.hp-rule.hp-rule-x`, `path.hp-span`, `path.hp-shape` with
+`hp-shape-fill` on a filled one, with `hp-xa` on those placed on x);
+`g.hp-labels` for direct labels (`text.hp-direct`), dot labels
 (`text.hp-dot-label`), annotation labels (`text.hp-rule-label`) and end
 dots (`circle.hp-end`); `text.hp-tick` in `g.hp-axis-x` for x tick labels
 (directly or in a plain `g`); the plot's clip path on `g.hp-marks`, not on a
@@ -299,14 +318,18 @@ slot colour applies.
 
 Author classes on annotations (§3.3) work the same way, with two
 differences. The reference stylesheet paints annotations itself, not
-through `currentColor`, so an author rule for one sets `fill` (a range) or
-`stroke` (a rule). And its selectors for them, `.hp .hp-span` and
-`.hp .hp-rule`, have the specificity of two classes, so an author selector
-of three wins in any order: for example
-`.hp .hp-span.pp-edm { fill: var(--pp-edm); fill-opacity: .15 }` and
-`.hp .hp-rule-x.period { stroke: var(--period) }`. In forced colours the
-reference stylesheet paints ranges in `Highlight` and rules in
-`CanvasText`, with selectors of the same two classes, and does not exempt
+through `currentColor`, so an author rule for one sets `fill` (a range or
+a filled shape) or `stroke` (a rule or a shape). And its selectors for
+them, `.hp .hp-span`, `.hp .hp-rule`, `.hp .hp-shape` and
+`.hp .hp-shape-fill`, have the specificity of two classes, so an author
+selector of three wins in any order: for example
+`.hp .hp-span.pp-edm { fill: var(--pp-edm); fill-opacity: .15 }`,
+`.hp .hp-rule-x.period { stroke: var(--period) }` and
+`.hp .hp-shape.red { stroke: var(--rink-red) }`. It strokes shapes in the
+axis ink, as the x axis line, and fills a filled one with a faint wash of
+the text colour. In forced colours the reference stylesheet paints ranges
+in `Highlight`, and rules and shapes in `CanvasText`, with selectors of
+the same two classes, and does not exempt
 `g.hp-annot` from forcing (as it does `g.hp-marks`); a three-class author
 selector outranks those too, so a page that wants the system colours there
 writes its annotation rules inside `@media (forced-colors: none)`.
@@ -494,7 +517,9 @@ Level 2:
 - MUST give every connector (a waterfall's link from one step to the
   next) an id, `{id}-l-{xKey}`;
 - MUST give every vertical rule and shaded range (§3.3) an id,
-  `{id}-a-{annKey}`, and its label, when drawn, `{id}-a-{annKey}-l`;
+  `{id}-a-{annKey}`, and its label, when drawn, `{id}-a-{annKey}-l`
+  (a shape, §3.3, needs no id and takes no key: the morph matches it by
+  position);
 - MUST give a table `id="{id}-table"` and every body row an id,
   `{id}-r-{rowKey}`, stable for as long as the row's x value is in the
   table (and a page MUST NOT show the same chart's table twice);
@@ -1143,7 +1168,8 @@ the children of every `g.hp-series`, the `text.hp-dot-label` elements of
 `g.hp-labels` and the `text.hp-tick` elements of `g.hp-axis-x` (at any depth:
 a server may group each tick's line and label in a plain `g`), and any element
 of class `hp-xa` (reserved for x-anchored marks a server adds, such as the
-vertical rules and x ranges of `g.hp-annot` and their labels, §3.3). End
+vertical rules, x ranges and shapes of `g.hp-annot` and the rules' and
+ranges' labels, §3.3). End
 dots (`circle.hp-end`), direct series labels (`text.hp-direct`) and an
 empty-chart message (`text.hp-empty`) are not anchored: they sit at the
 newest point and move to their new place at once while the line's head
@@ -1645,7 +1671,7 @@ pages may style them.
 | `hp` † | `svg` | every chart |
 | `hp-anim` † | `svg` | animated updates (§6.8) |
 | `hp-s1` … `hp-s8` † | series groups, keys, end dots | the series colour |
-| *(author classes)* | series groups, legend keys, end dots, tooltip keys; vertical rules and shaded ranges (`line.hp-rule-x`, `path.hp-span`) | a page's own series and annotation styles (§3.3, §3.4); never `hp` or `hp-*` |
+| *(author classes)* | series groups, legend keys, end dots, tooltip keys; vertical rules, shaded ranges and shapes (`line.hp-rule-x`, `path.hp-span`, `path.hp-shape`) | a page's own series and annotation styles (§3.3, §3.4); never `hp` or `hp-*` |
 | `hp-legend`, `hp-legend-item`, `hp-legend-label`, `hp-key` | `g`, `g`, `text`, `rect` | the legend and its colour keys |
 | `hp-grid` | `g` of `line` | gridlines |
 | `hp-axis`, `hp-axis-x` †, `hp-axis-y` | `g` | axes |
@@ -1662,9 +1688,11 @@ pages may style them.
 | `hp-candle` | `path` (with `hp-up` or `hp-down`) | a candlestick: its wick and body in one path |
 | `hp-ohlc` | `path` (with `hp-candle`) | a candle too narrow to read hollow from filled, drawn as an OHLC bar: the wick, an open tick left and a close tick right |
 | `hp-rules`, `hp-rule`, `hp-rule-label` | `g`, `line`, `text` | reference lines; `hp-rule` and `hp-rule-label` also on vertical rules and the labels of annotations |
-| `hp-annot` | `g` | annotations: vertical rules and shaded ranges, clipped, under the marks (§3.3) |
+| `hp-annot` | `g` | annotations: shapes, vertical rules and shaded ranges, clipped, under the marks (§3.3) |
 | `hp-rule-x` | `line` (with `hp-rule` and `hp-xa`) | a vertical rule at an x value |
 | `hp-span` | `path` (with `hp-xa` for an x range) | a shaded range: an x range, or a y range across the plot |
+| `hp-shape` | `path` (with `hp-xa`) | a shape: lines, arcs, circles and rectangles in data units, under the data (a rink's markings, a court's lines); decoration, never hovered or focused |
+| `hp-shape-fill` | `path` (with `hp-shape`) | a filled shape: a faint wash instead of an outline |
 | `hp-labels` † | `g` | text over the plot |
 | `hp-label`, `hp-direct` †, `hp-dot-label` † | `text` | labels: every label, a series label at its end, a dot's label |
 | `hp-end` † | `circle` | the newest point of a line |
@@ -1672,7 +1700,7 @@ pages may style them.
 | `hp-band-hl` † | `rect` | the band highlight |
 | `hp-hover`, `hp-crosshair` †, `hp-tips` † | `g`, `line`, `metadata` | hover machinery |
 | `hp-focus`, `hp-brush` | `circle`, `rect` | written by the client only |
-| `hp-xa` † | any | an extra x-anchored element (§6.8.3): a vertical rule, an x range, their labels |
+| `hp-xa` † | any | an extra x-anchored element (§6.8.3): a vertical rule, an x range, their labels, a shape |
 | `hp-title`, `hp-bg` | `text`, `rect` | a visible title; a standalone file's background |
 | `hp-tip`, `hp-tip-t`, `hp-tip-row`, `hp-tip-v`, `hp-tip-n` | `div`, `div`, `div`, `b`, `span` | the tooltip (written by the client) |
 | `hp-live` | `div` | the status region (written by the client) |

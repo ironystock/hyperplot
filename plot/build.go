@@ -54,7 +54,7 @@ type plan struct {
 	xk     xKind
 	kinds  kindSet // the kinds of the series; see has
 
-	// annots are the RuleX, SpanX and SpanY marks, in mark order, and
+	// annots are the RuleX, SpanX, SpanY and Shape marks, in mark order, and
 	// annItems the elements they draw (see annotLayout).
 	annots   []*annot
 	annItems []annotItem
@@ -90,6 +90,10 @@ type plan struct {
 	fitY, fitX   [2]float64
 	stepY, stepX float64
 	padT         xGap
+	// EqualScale's y pass (see equalScale): eqInset shortens the plot at
+	// its top and at its bottom, and eqMinLeft is the narrowest left
+	// margin the layout may pick. Both 0 otherwise.
+	eqInset, eqMinLeft float64
 	// dotMax is the largest radius of a plain Dot's dots, at least
 	// dotRadius, and clip the overhang of the plot's clip rect (see
 	// setClip).
@@ -208,6 +212,9 @@ func newPlan(c *Chart) (*plan, error) {
 	if err := p.buildSeries(); err != nil {
 		return nil, err
 	}
+	if err := p.checkEqualScale(); err != nil {
+		return nil, err
+	}
 	p.setClip()
 	if p.id == "" {
 		p.id = defaultID(p.defaultIDKey())
@@ -215,7 +222,15 @@ func newPlan(c *Chart) (*plan, error) {
 	p.computeEdges()
 	p.extents()
 	p.bubMax = p.bubbleMax()
+	var pre *plan
+	if c.EqualScale {
+		cp := *p
+		pre = &cp
+	}
 	p.layoutAll()
+	if pre != nil {
+		p.equalScale(pre)
+	}
 	p.annotLayout()
 	return p, nil
 }
@@ -357,11 +372,11 @@ func markDesc(i int, kind string, name string) string {
 }
 
 // markView is a mark as the renderer sees it: a data mark's series, an
-// x annotation or y span (ann), or (when both are nil) a RuleY.
+// x annotation, y span or shape (ann), or (when both are nil) a RuleY.
 type markView struct {
 	kind string  // the mark's type name, as errors and defaultIDKey write it
 	s    *series // a data mark's series, with its name and x as the mark has them
-	ann  *annot  // a RuleX, SpanX or SpanY, not yet validated
+	ann  *annot  // a RuleX, SpanX, SpanY or Shape, not yet validated
 	rule RuleY
 }
 
@@ -408,6 +423,9 @@ var markTypes = []func(Mark) (markView, bool){
 	}),
 	viewAs(func(m SpanY) markView {
 		return markView{kind: "SpanY", ann: &annot{kind: annSpanY, yFrom: m.From, yTo: m.To, label: m.Label, css: m.Class}}
+	}),
+	viewAs(func(m Shape) markView {
+		return markView{kind: "Shape", ann: &annot{kind: annShape, figs: m.Figures, fill: m.Fill, label: m.Label, css: m.Class}}
 	}),
 }
 

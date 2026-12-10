@@ -4,13 +4,13 @@
 
 For every fixture in spec/conformance/ (its marks are lines, bars, dots
 and bubbles, waterfalls, boxes and candles, on a time, linear or band axis, and the
-annotations rulex, spanx and spany), it reads
+annotations rulex, spanx, spany and shape), it reads
 input.json and writes OUT/<fixture>/chart.svg and table.html, or one
 OUT/slide/<frame>.svg per frame. A fixture whose input it cannot read is skipped, with a note.
 The language-neutral checker then runs each fixture's checks.json against
 them:
 
-    python3 spec/hpcheck/hpcheck.py fixtures --out OUT --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy
+    python3 spec/hpcheck/hpcheck.py fixtures --out OUT --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape
 """
 
 from __future__ import annotations
@@ -21,7 +21,8 @@ import os
 import sys
 
 from hp_wire import parse_time_value
-from render import Bubble, Chart, Mark, Rule, RuleX, SpanX, SpanY, render
+from render import (FIGURE_SIZES, Bubble, Chart, Figure, Mark, Rule, RuleX, Shape, SpanX, SpanY, render, shape_arc,
+                    shape_circle, shape_line, shape_rect)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIXTURES = os.path.join(HERE, '..', '..', 'spec', 'conformance')
@@ -39,6 +40,31 @@ def x_values(x: dict, what: str) -> list:
     raise ValueError(f'a {what} on {sorted(x)} is not supported')
 
 
+FIGURE_MAKERS = {'line': shape_line, 'circle': shape_circle, 'arc': shape_arc, 'rect': shape_rect}
+
+
+def shape_from_input(i: int, m: dict) -> Shape:
+    """A Shape from a fixture's shape mark: figures, each an object with
+    one key, "line", "circle", "arc" or "rect", holding its numbers (null
+    for a missing one), fill, class and at most one label, the
+    description's sentence. Raises ValueError for anything else, as Go's
+    conformance runner does."""
+    extra = sorted(set(m) - {'type', 'figures', 'fill', 'class', 'labels'})
+    labels = m.get('labels') or []
+    if extra or len(labels) > 1:
+        raise ValueError(f'mark {i}: a shape has only figures, fill, class and at most one label')
+    figures: list[Figure] = []
+    for j, f in enumerate(m.get('figures') or []):
+        if not isinstance(f, dict) or len(f) != 1:
+            raise ValueError(f'mark {i}: figures[{j}] is not an object with one key')
+        (kind, nums), = f.items()
+        if kind not in FIGURE_MAKERS or not isinstance(nums, list) or len(nums) != FIGURE_SIZES[kind]:
+            raise ValueError(f'mark {i}: figures[{j}]: {kind!r} with {len(nums) if isinstance(nums, list) else 0} '
+                             'numbers')
+        figures.append(FIGURE_MAKERS[kind](*nums))
+    return Shape(figures, bool(m.get('fill', False)), m.get('class') or '', labels[0] if labels else '')
+
+
 def chart_from_input(c: dict) -> Chart:
     """A Chart from a fixture's language-neutral chart description (see
     spec/conformance/README.md). It reads the README's fields (type
@@ -49,7 +75,8 @@ def chart_from_input(c: dict) -> Chart:
     becomes Mark.css, and the annotations: type "rulex" with x, type
     "spanx" with from and to, x-value objects like a mark's x, and type
     "spany" with numbers from and to, each with optional labels (a spany's
-    at most one, its label) and class, among them), plus
+    at most one, its label) and class, among them, and type "shape" with
+    figures, fill, class and at most one label: shape_from_input), plus
     x.domain (which Go's conformance runner reads too) and the fields the Node example's reader
     passes through and no fixture uses yet: type "area" with base, type
     "rule" with y and label, and the chart's stack. Raises ValueError for
@@ -66,6 +93,9 @@ def chart_from_input(c: dict) -> Chart:
         if m.get('type') == 'spanx':
             marks.append(SpanX(x_values(m.get('from', {}), 'spanx mark'), x_values(m.get('to', {}), 'spanx mark'),
                                m.get('labels'), m.get('class') or ''))
+            continue
+        if m.get('type') == 'shape':
+            marks.append(shape_from_input(len(marks), m))
             continue
         if m.get('type') == 'spany':
             labels = m.get('labels') or []
