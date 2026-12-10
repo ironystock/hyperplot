@@ -9,14 +9,18 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-10
+
 The rink's Phase 2 (ADR 0008): a binned heat map of shot counts or
 rates, drawn under the shots and over the ice, with the rink's lines
 over it, in the Go server and in the Python and Node example servers,
 with a heat view in the shot-map recipe and a cells card in the gallery
 and the variants. Spec version 1 stands: cells and `g.hp-overlay` are
 additive (spec.md §2.3), and a version-1 client reads cells as scatter
-points. `hx-plot.css` gains the ramp and a halo on the focus ring; the
-scripts are unchanged.
+points. One breaking change: `Palette` gains a field (see Changed). The
+extension moves to 0.10.0 with the module: its scripts are unchanged
+apart from the version, and `hx-plot.css` gains the ramp and a halo on
+the focus ring. ADR 0008 is accepted.
 
 ### Added
 
@@ -982,7 +986,8 @@ published.
 - The client README's jsDelivr URLs for `htmx-ext-plot` are marked as not
   working until the package is published.
 
-[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.9.1...HEAD
+[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/ironystock/hyperplot/compare/v0.9.1...v0.10.0
 [0.9.1]: https://github.com/ironystock/hyperplot/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/ironystock/hyperplot/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/ironystock/hyperplot/compare/v0.8.0...v0.8.1

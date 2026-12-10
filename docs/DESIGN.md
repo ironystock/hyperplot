@@ -95,8 +95,8 @@ promoted later without breaking anything.
 
 v0 (everything below) is implemented, documented and tested against this
 document. The first module version was `v0.2.0` (2026-11-29); the latest
-is `v0.9.1` (2026-12-10: `Chart.Class`, author classes on the root
-`<svg>`), shared with the extension's 0.9.1; the npm
+is `v0.10.0` (2026-12-10: `Cells` heat maps, the sequential ramp and
+`Shape.Over`, ADR 0008), shared with the extension's 0.10.0; the npm
 package is not published yet. Known gaps
 and planned work are listed under [Roadmap](#roadmap).
 
@@ -239,7 +239,7 @@ budget").
   JavaScript original. `TestStreamOutlivesWriteTimeout` and
   `TestStreamDisconnectOverHTTP` depend on timing (about 360 ms of sleeps,
   with a 15 s safety timeout) and could be slow on a heavily loaded machine.
-- `client/`: `hx-plot.js` 0.9.1 (npm `htmx-ext-plot`), its companions
+- `client/`: `hx-plot.js` 0.10.0 (npm `htmx-ext-plot`), its companions
   `hx-plot-brush.js` and `hx-plot-tween.js`, and the Go package that embeds
   and serves all three. `node --test` covers the pure helpers, the
   conformance fixtures' client expectations and, through `fakedom.mjs`, the
@@ -2890,7 +2890,7 @@ while building:
   (still the double-load guard, and the documented exception to htmx's
   no-globals pattern). Events `htmx:plot:resize`, `htmx:plot:select`,
   `htmx:plot:brush`. `client/package.json`: name `htmx-ext-plot`, version
-  0.9.1 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
+  0.10.0 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
   `files` `hx-plot.js`, `hx-plot.min.js`, `hx-plot.min.js.map`,
   `hx-plot.css`, `README.md`, `peerDependencies`
   `{"htmx.org": ">=4.0.2 <5"}` (4.0.2 is the only release the tests run
@@ -3691,7 +3691,8 @@ open" below.
   class"), additive in spec 1. The extension moved to 0.9.1 with it: its
   scripts are unchanged apart from the version, and its stylesheet is
   unchanged.
-- **Unreleased:** the rink's Phase 2 ("Shot map, Phase 2"): `Cells`,
+- **Done:** `v0.10.0` (2026-12-10), a minor release with the rink's
+  Phase 2 ("Shot map, Phase 2"): `Cells`,
   `Palette.Sequential` (a new field: unkeyed `Palette` literals stop
   compiling, the one breaking change), `BinXY`, `Ratio`,
   `NiceThresholds`, `Shape.Over` and `g.hp-overlay`, all additive in
@@ -3699,8 +3700,8 @@ open" below.
   required of them (`HPREQUIRE`); the shot-map recipe's heat and overlay
   charts; the gallery's room heat map and the variants' court heat card.
   The stylesheet gains the ramp tokens, the `.hp-q*` and `.hp-cell`
-  rules and the focus ring's halo; the scripts are unchanged (0 client
-  bytes).
+  rules and the focus ring's halo; the scripts are unchanged apart from
+  the version (0 client bytes). ADR 0008 is accepted.
 - Publish `client/` to npm as `htmx-ext-plot`, then add SRI hashes to the
   pinned jsDelivr URLs in `client/README.md` and remove the notes there,
   in the examples and in `README.md` that say the package is not
@@ -3989,7 +3990,7 @@ open" below.
   standalone, invalid and reserved names, `checkSpec` on each),
   `ExampleChart_class`, and `FuzzRender`'s classed render, which now
   sets the chart's `Class` too.
-- **Shot map, Phase 2 (binned heatmap): done, unreleased**, as
+- **Shot map, Phase 2 (binned heatmap): done**, released in v0.10.0, as
   ADR 0008 decided (D6 to D14 accepted as recommended; hover is mode `xy`
   at cell centres, a chart of cells and dots is for display, all
   additive in spec 1). Done: `Palette.Sequential` with the `--hp-seq-N`
