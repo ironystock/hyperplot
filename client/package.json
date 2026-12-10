@@ -1,6 +1,6 @@
 {
   "name": "htmx-ext-plot",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "htmx 4 extension for server-rendered SVG charts: tooltips, keyboard reading, live updates that slide instead of redraw, and select and brush gestures that become requests. No client chart library, no dependencies.",
   "license": "MIT",
   "author": "hyperplot contributors",
