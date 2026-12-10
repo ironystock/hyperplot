@@ -10,10 +10,11 @@ import (
 	"github.com/ironystock/hyperplot/internal/textwidth"
 )
 
-// TestDotRadiusValidation checks Dot.Radius, Line.EndRadius and
-// Area.EndRadius: 0 is the default, [0.5, 100] is accepted, and anything
-// else (NaN and ±Inf included) is an error naming the mark and the field,
-// also where the field has no effect (a bubble, a line with Points).
+// TestDotRadiusValidation checks Dot.Radius, Line.PointRadius,
+// Line.EndRadius and Area.EndRadius: 0 is the default, [0.5, 100] is
+// accepted, and anything else (NaN and ±Inf included) is an error naming
+// the mark and the field, also where the field has no effect (a bubble,
+// EndRadius on a line with Points, PointRadius on one without).
 func TestDotRadiusValidation(t *testing.T) {
 	x, y := Floats{1, 2}, []float64{1, 2}
 	tests := []struct {
@@ -35,6 +36,11 @@ func TestDotRadiusValidation(t *testing.T) {
 		{"line 4.5", Line{Name: "l", X: x, Y: y, EndRadius: 4.5}, ""},
 		{"line -Inf", Line{Name: "l", X: x, Y: y, EndRadius: math.Inf(-1)}, `hyperplot: mark 0 (Line "l"): EndRadius -Inf is out of range (0.5 to 100)`},
 		{"line points checks", &Line{Name: "l", X: x, Y: y, Points: true, EndRadius: 101}, `hyperplot: mark 0 (Line "l"): EndRadius 101 is out of range (0.5 to 100)`},
+		{"line points 6.5", Line{Name: "l", X: x, Y: y, Points: true, PointRadius: 6.5}, ""},
+		{"line points 0.5", Line{Name: "l", X: x, Y: y, Points: true, PointRadius: 0.5}, ""},
+		{"line points 0.4", Line{Name: "l", X: x, Y: y, Points: true, PointRadius: 0.4}, `hyperplot: mark 0 (Line "l"): PointRadius 0.4 is out of range (0.5 to 100)`},
+		{"line points NaN", Line{Name: "l", X: x, Y: y, Points: true, PointRadius: math.NaN()}, `hyperplot: mark 0 (Line "l"): PointRadius NaN is out of range (0.5 to 100)`},
+		{"line no points checks", &Line{X: x, Y: y, PointRadius: -1}, `hyperplot: mark 0 (Line): PointRadius -1 is out of range (0.5 to 100)`},
 		{"area 9", Area{Name: "r", X: x, Y: y, EndRadius: 9}, ""},
 		{"area 0.25", Area{Name: "r", X: x, Y: y, EndRadius: 0.25}, `hyperplot: mark 0 (Area "r"): EndRadius 0.25 is out of range (0.5 to 100)`},
 		{"empty dot", Dot{Radius: 1000}, `hyperplot: mark 0 (Dot): Radius 1000 is out of range (0.5 to 100)`},
@@ -77,6 +83,9 @@ func TestDotRadiusDefault(t *testing.T) {
 				if m.EndRadius == 0 {
 					m.EndRadius = 4
 				}
+				if m.PointRadius == 0 {
+					m.PointRadius = 4
+				}
 				marks[i] = m
 			case Area:
 				if m.EndRadius == 0 {
@@ -104,8 +113,9 @@ func TestDotRadiusDefault(t *testing.T) {
 
 // TestDotRadiusClip checks the clip rect's overhang, max(6, min(R + 2,
 // 12)) over the plain dots: an r 9 dot on the domain's edge, ring
-// included, lies inside the clip rect, a dot past r 10 is cut at 12, and
-// end dots, bubbles and small dots leave the overhang at 6.
+// included, lies inside the clip rect, a dot past r 10 is cut at 12, a
+// Line's Points dots count as plain dots, and end dots, bubbles, small
+// dots and a PointRadius without Points leave the overhang at 6.
 func TestDotRadiusClip(t *testing.T) {
 	x, y := Floats{0, 10}, []float64{0, 10}
 	edge := func(m ...Mark) *Chart {
@@ -129,6 +139,10 @@ func TestDotRadiusClip(t *testing.T) {
 		{"r 30 capped", edge(Dot{X: x, Y: y, Radius: 30}), 12},
 		{"r 100 capped", edge(Dot{X: x, Y: y, Radius: 100}, Dot{X: x, Y: y, Radius: 9}), 12},
 		{"end dot", edge(Line{X: x, Y: y, EndRadius: 9}, Area{X: x, Y: y, EndRadius: 20}), 6},
+		{"line points r 9", edge(Line{X: x, Y: y, Points: true, PointRadius: 9}), 11},
+		{"line points beside dots", edge(Line{X: x, Y: y, Points: true, PointRadius: 7}, Dot{X: x, Y: y, Radius: 5}), 9},
+		{"line points r 30 capped", edge(Line{X: x, Y: y, Points: true, PointRadius: 30}), 12},
+		{"point radius without points", edge(Line{X: x, Y: y, PointRadius: 9}), 6},
 		{"bubble", edge(Dot{X: x, Y: y, Radius: 9, Size: []float64{1, 2}}), 6},
 		// The clip follows the marks, not the data: no points, same clip.
 		{"no data", edge(Dot{Radius: 9}), 11},
@@ -181,7 +195,7 @@ func TestDotRadiusClip(t *testing.T) {
 
 // TestDotRadiusLabels checks that labels follow the radius: a dot label
 // sits r + 3 from its dot, a direct label EndRadius + 4 from its line's
-// last point, and a line with Points keeps the r 4 offset.
+// last point, or PointRadius + 4 from it for a line with Points.
 func TestDotRadiusLabels(t *testing.T) {
 	for _, r := range []float64{3, 4, 6.5, 9} {
 		c := &Chart{Marks: []Mark{Dot{X: Floats{0, 10}, Y: []float64{0, 10}, Labels: []string{"lo", ""}, Radius: r}}}
@@ -197,9 +211,9 @@ func TestDotRadiusLabels(t *testing.T) {
 			t.Errorf("r %v: label %v px right (%s), want %v (start)", r, got, labels[0].anchor, want)
 		}
 	}
-	direct := func(end float64, points bool) (gap, right float64) {
+	direct := func(end float64, points bool, pointR float64) (gap, right float64) {
 		c := &Chart{Marks: []Mark{
-			Line{Name: "a much longer name", X: Floats{0, 10}, Y: []float64{0, 10}, EndRadius: end, Points: points},
+			Line{Name: "a much longer name", X: Floats{0, 10}, Y: []float64{0, 10}, EndRadius: end, Points: points, PointRadius: pointR},
 			Line{Name: "b", X: Floats{0, 10}, Y: []float64{10, 0}},
 		}}
 		p, err := newPlan(c)
@@ -211,19 +225,34 @@ func TestDotRadiusLabels(t *testing.T) {
 		}
 		return p.series[0].directGap(), p.cr - p.r
 	}
-	_, right4 := direct(0, false)
+	_, right4 := direct(0, false, 0)
 	for _, tt := range []struct {
 		end    float64
 		points bool
+		pointR float64
 		gap    float64
-	}{{0, false, 8}, {4, false, 8}, {4.5, false, 8.5}, {9, false, 13}, {3, false, 7}, {9, true, 8}} {
-		gap, right := direct(tt.end, tt.points)
+	}{
+		{0, false, 0, 8},
+		{4, false, 0, 8},
+		{4.5, false, 0, 8.5},
+		{9, false, 0, 13},
+		{3, false, 0, 7},
+		// With Points the last point is a point dot: EndRadius has no
+		// effect, PointRadius moves the label.
+		{9, true, 0, 8},
+		{9, true, 4, 8},
+		{0, true, 6.5, 10.5},
+		{9, true, 3, 7},
+		// Without Points PointRadius has no effect.
+		{0, false, 9, 8},
+	} {
+		gap, right := direct(tt.end, tt.points, tt.pointR)
 		if gap != tt.gap {
-			t.Errorf("EndRadius %v (Points %v): direct label %v px right, want %v", tt.end, tt.points, gap, tt.gap)
+			t.Errorf("EndRadius %v (Points %v, PointRadius %v): direct label %v px right, want %v", tt.end, tt.points, tt.pointR, gap, tt.gap)
 		}
 		// The first label is the wider, so its gap widens the right margin.
 		if want := right4 + (tt.gap - 8); math.Abs(right-want) > 1e-9 {
-			t.Errorf("EndRadius %v (Points %v): right margin %v, want %v", tt.end, tt.points, right, want)
+			t.Errorf("EndRadius %v (Points %v, PointRadius %v): right margin %v, want %v", tt.end, tt.points, tt.pointR, right, want)
 		}
 	}
 }
@@ -272,15 +301,17 @@ func TestDotRadiusDirectFit(t *testing.T) {
 }
 
 // TestDotRadiusMarkup checks what a radius changes in the markup: the r
-// of plain dots and end dots, while a Line's Points dots, bubbles and
-// legend keys keep theirs.
+// of plain dots, end dots and a Line's Points dots (PointRadius), while
+// EndRadius on a line with Points, PointRadius on one without, bubbles
+// and legend keys change nothing.
 func TestDotRadiusMarkup(t *testing.T) {
 	c := &Chart{
 		Legend: LegendShow,
 		Marks: []Mark{
-			Line{Name: "l", X: Floats{0, 5, 10}, Y: []float64{1, 2, 3}, EndRadius: 7.25},
+			Line{Name: "l", X: Floats{0, 5, 10}, Y: []float64{1, 2, 3}, EndRadius: 7.25, PointRadius: 6},
 			Line{Name: "p", X: Floats{0, 5, 10}, Y: []float64{3, 2, 1}, Points: true, EndRadius: 9},
 			Dot{Name: "d", X: Floats{1, 2}, Y: []float64{2, 2}, Radius: 2.5},
+			Line{Name: "q", X: Floats{0, 5, 10}, Y: []float64{2, 3, 2}, Points: true, PointRadius: 5.5, EndRadius: 9},
 		},
 	}
 	out, err := c.Render()
@@ -294,13 +325,39 @@ func TestDotRadiusMarkup(t *testing.T) {
 	}{
 		{`<circle class="hp-end hp-s1" cx="[^"]+" cy="[^"]+" r="7.25"`, 1},
 		{`<circle class="hp-end hp-s2"`, 0},
+		{`<circle class="hp-end hp-s4"`, 0},
 		{`<circle class="hp-dot" cx="[^"]+" cy="[^"]+" r="4"`, 3},
 		{`<circle class="hp-dot" cx="[^"]+" cy="[^"]+" r="2.5"`, 2},
+		{`<circle class="hp-dot" cx="[^"]+" cy="[^"]+" r="5.5"`, 3},
 		{`<circle class="hp-key[^"]*" cx="[^"]+" cy="[^"]+" r="4"`, 1},
 		{`r="9"`, 0},
+		{`r="6"`, 0},
 	} {
 		if n := len(regexp.MustCompile(tt.re).FindAllString(s, -1)); n != tt.want {
 			t.Errorf("%s: %d matches, want %d", tt.re, n, tt.want)
+		}
+	}
+}
+
+// TestDotRadiusKeepsID checks that the radii are styling: a chart without
+// an ID keeps its default id whatever Radius, PointRadius or EndRadius it
+// sets.
+func TestDotRadiusKeepsID(t *testing.T) {
+	chart := func(r float64) *Chart {
+		return &Chart{Title: "Flow", Marks: []Mark{
+			Line{Name: "Shots", X: Floats{0, 5, 10}, Y: []float64{1, 2, 3}, Points: true, PointRadius: r},
+			Line{Name: "Goals", X: Floats{0, 5, 10}, Y: []float64{0, 1, 1}, EndRadius: r},
+			Dot{Name: "Saves", X: Floats{1, 2}, Y: []float64{2, 2}, Radius: r},
+		}}
+	}
+	idRE := regexp.MustCompile(`^<svg [^>]*\bid="([^"]+)"`)
+	want := idRE.FindSubmatch(mustRender(t, chart(0)))
+	if want == nil {
+		t.Fatal("no id on the svg")
+	}
+	for _, r := range []float64{3, 6.5, 9} {
+		if got := idRE.FindSubmatch(mustRender(t, chart(r))); len(got) < 2 || !bytes.Equal(got[1], want[1]) {
+			t.Errorf("radius %v: id %q, want %q", r, got, want[1])
 		}
 	}
 }

@@ -30,6 +30,7 @@ type tickLabel struct {
 	text   string
 	w      float64 // estimated width
 	anchor string  // "start", "middle" or "end" (x labels only)
+	i      int     // the category's index (band x labels only)
 }
 
 // extent returns the horizontal extent of an x tick label.
@@ -190,11 +191,14 @@ func (p *plan) finishX() {
 		// Likewise for numbers: x values head tooltip and table rows.
 		p.xNum = distinctFormat(p.distinctXs())
 	}
-	if p.xStepped() {
+	switch {
+	case p.xStepped():
 		// Spaced by xStepTicks, at least two of them; thin would keep
 		// one of two that crowd, and would not keep zero.
 		p.xTicks = p.anchorTicks(p.xTicks)
-	} else {
+	case p.xk == xBand && p.catKeep != nil:
+		p.xTicks, _ = thinKeep(p.anchorTicks(p.xTicks), p.catKeep, math.Max(minLabelGap, ft))
+	default:
 		p.xTicks = thin(p.anchorTicks(p.xTicks), math.Max(minLabelGap, ft))
 	}
 	if c.X.Hide {
@@ -351,10 +355,18 @@ func (p *plan) xTickLabels() []tickLabel {
 		}
 	case xBand:
 		half := p.x.band.Bandwidth() / 2
+		// A category's label is X.CategoryFormat's text when that is set,
+		// and its "" draws none, so no trial below sees it.
 		labels := func(maxW float64) []tickLabel {
 			out = out[:0:0]
 			for i, cat := range p.cats {
+				if p.catLabels != nil {
+					if cat = p.catLabels[i]; cat == "" {
+						continue
+					}
+				}
 				add(p.x.band.MapIndex(i)+half, textwidth.Truncate(cat, f, maxW))
+				out[len(out)-1].i = i
 			}
 			return out
 		}
@@ -413,29 +425,152 @@ func (p *plan) anchorTicks(ts []tickLabel) []tickLabel {
 // thin keeps every k-th label, for the smallest k at which every two kept
 // labels are at least gap apart.
 func thin(ts []tickLabel, gap float64) []tickLabel {
-	n := len(ts)
+	out, _ := thinWork(ts, gap)
+	return out
+}
+
+// thinWork is thin, and also returns the number of label pairs it
+// compared (see TestThinKeepWork).
+func thinWork(ts []tickLabel, gap float64) ([]tickLabel, int) {
+	n, work := len(ts), 0
 	for k := 1; k < n; k++ {
 		ok := true
 		for i := k; i < n && ok; i += k {
-			_, prevEnd := ts[i-k].extent()
-			start, _ := ts[i].extent()
-			ok = start-prevEnd >= gap
+			work++
+			ok = clears(ts[i-k], ts[i], gap)
 		}
 		if ok {
 			if k == 1 {
-				return ts
+				return ts, work
 			}
 			out := make([]tickLabel, 0, n/k+1)
 			for i := 0; i < n; i += k {
 				out = append(out, ts[i])
 			}
-			return out
+			return out, work
 		}
 	}
 	if n > 0 {
-		return ts[:1]
+		return ts[:1], work
 	}
-	return ts
+	return ts, work
+}
+
+// clears reports whether label b starts at least gap after label a ends.
+func clears(a, b tickLabel, gap float64) bool {
+	_, end := a.extent()
+	start, _ := b.extent()
+	return start-end >= gap
+}
+
+// thinKeep thins band x labels as thin does, except that it never drops
+// a label for an unkept one: keep[t.i] reports whether X.KeepTick keeps
+// label t. Labels that all fit are returned as they are. Otherwise the
+// kept labels are drawn, thinned among themselves (by thin) only if two
+// of them collide; a kept label that drops is not drawn. Between two
+// drawn kept labels, or a drawn kept label and an end of the axis, each
+// run of unkept labels is thinned on its own: from the first that clears
+// the kept label on its left by gap, it keeps every k-th label up to the
+// last that clears the kept label on its right, for the smallest k at
+// which those clear each other. With no label kept it is thin.
+//
+// It also returns the number of label pairs it compared (see
+// TestThinKeepWork): each k scans at most about n/k labels of a run of n
+// before it fails, so a run costs O(n log n), as thin does.
+func thinKeep(ts []tickLabel, keep []bool, gap float64) ([]tickLabel, int) {
+	work := 0
+	fits := true
+	var kept []tickLabel
+	for j, t := range ts {
+		if keep[t.i] {
+			kept = append(kept, t)
+		}
+		if j > 0 && fits {
+			work++
+			fits = clears(ts[j-1], t, gap)
+		}
+	}
+	if fits {
+		return ts, work
+	}
+	if len(kept) == 0 {
+		out, w := thinWork(ts, gap)
+		return out, work + w
+	}
+	for j := 1; j < len(kept); j++ {
+		work++
+		if !clears(kept[j-1], kept[j], gap) {
+			var w int
+			kept, w = thinWork(kept, gap)
+			work += w
+			break
+		}
+	}
+
+	out := make([]tickLabel, 0, len(kept)*2)
+	var run []tickLabel // the unkept labels since the last drawn kept one
+	next := 0           // the next drawn kept label
+	for _, t := range ts {
+		if next < len(kept) && t.i == kept[next].i {
+			if next == 0 {
+				out, work = thinRun(out, run, nil, &kept[next], gap, work)
+			} else {
+				out, work = thinRun(out, run, &kept[next-1], &kept[next], gap, work)
+			}
+			out = append(out, t)
+			run = run[:0]
+			next++
+		} else if !keep[t.i] {
+			run = append(run, t)
+		}
+	}
+	out, work = thinRun(out, run, &kept[len(kept)-1], nil, gap, work)
+	return out, work
+}
+
+// thinRun appends to out the labels thinKeep draws of run, the unkept
+// labels between the kept labels left and right (nil for an end of the
+// axis), and adds the label pairs it compares to work.
+func thinRun(out, run []tickLabel, left, right *tickLabel, gap float64, work int) ([]tickLabel, int) {
+	o := 0 // the first label that clears left
+	for ; left != nil && o < len(run); o++ {
+		work++
+		if clears(*left, run[o], gap) {
+			break
+		}
+	}
+	if o == len(run) {
+		return out, work
+	}
+	if right != nil {
+		work++
+		if !clears(run[o], *right, gap) {
+			return out, work
+		}
+	}
+	for k := 1; ; k++ {
+		end, ok := len(run), true // labels o, o+k, … before end are drawn
+		for j := o + k; j < len(run); j += k {
+			if right != nil {
+				work++
+				if !clears(run[j], *right, gap) {
+					end = j
+					break
+				}
+			}
+			work++
+			if !clears(run[j-k], run[j], gap) {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			for j := o; j < end; j += k {
+				out = append(out, run[j])
+			}
+			return out, work
+		}
+	}
 }
 
 // planDirectLabels decides whether to label series at their last points

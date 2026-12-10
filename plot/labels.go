@@ -82,9 +82,12 @@ func (p *plan) writeDotLabels(w *svg.Writer) {
 	}
 }
 
-// placeDotLabels places Dot labels beside their points, to the right when
-// there is room, then left, above or below, skipping any label that would
-// overlap a dot or a label already placed. It also returns the collision
+// placeDotLabels places Dot labels beside their points, greedily in mark
+// and point order: to the right when there is room, then left, above or
+// below, then diagonally (below-right, below-left, above-right,
+// above-left), skipping any label that would overlap a dot, a rule label
+// (RuleX, RuleY, SpanX or SpanY) or a label already placed, and dropping
+// a label with no free position. It also returns the collision
 // grid it used (nil when no Dot has labels), so tests can measure the
 // work placement did.
 func (p *plan) placeDotLabels() ([]dotLabel, *boxGrid) {
@@ -128,6 +131,9 @@ func (p *plan) placeDotLabels() ([]dotLabel, *boxGrid) {
 			}
 		}
 	}
+	// Rule labels are drawn before dot labels and never move, so a dot
+	// label keeps clear of them as it does of a dot.
+	p.addRuleLabels(placed)
 	var out []dotLabel
 	maxW := math.Max(40, (p.r-p.l)/3)
 	for _, s := range p.series {
@@ -145,9 +151,11 @@ func (p *plan) placeDotLabels() ([]dotLabel, *boxGrid) {
 			gap := r + 3
 			vgap := r + 2 + f/2 // center offset above or below
 			// Candidates in order of preference: right, left, above,
-			// below. The first that stays inside the plot (so it never
-			// runs into the tick labels or the margins) and overlaps no
-			// placed label and no dot wins.
+			// below, then the diagonals below-right, below-left,
+			// above-right and above-left. The first that stays inside
+			// the plot (so it never runs into the tick labels or the
+			// margins) and overlaps no placed label, no rule label and
+			// no dot wins.
 			cands := [...]struct {
 				b      box
 				tx, ty float64
@@ -157,8 +165,13 @@ func (p *plan) placeDotLabels() ([]dotLabel, *boxGrid) {
 				{box{x - gap - tw, y - f/2, x - gap, y + f/2}, x - gap, y, "end"},
 				{box{x - tw/2, y - vgap - f/2, x + tw/2, y - vgap + f/2}, x, y - vgap, "middle"},
 				{box{x - tw/2, y + vgap - f/2, x + tw/2, y + vgap + f/2}, x, y + vgap, "middle"},
+				{box{x + gap, y + vgap - f/2, x + gap + tw, y + vgap + f/2}, x + gap, y + vgap, "start"},
+				{box{x - gap - tw, y + vgap - f/2, x - gap, y + vgap + f/2}, x - gap, y + vgap, "end"},
+				{box{x + gap, y - vgap - f/2, x + gap + tw, y - vgap + f/2}, x + gap, y - vgap, "start"},
+				{box{x - gap - tw, y - vgap - f/2, x - gap, y - vgap + f/2}, x - gap, y - vgap, "end"},
 			}
-			for _, c := range cands {
+			for i := range cands {
+				c := &cands[i]
 				b := c.b
 				if b.x0 < p.l || b.x1 > p.r || b.y0 < p.t-clipPad || b.y1 > p.b+clipPad || !placed.free(b) {
 					continue
@@ -170,6 +183,41 @@ func (p *plan) placeDotLabels() ([]dotLabel, *boxGrid) {
 		}
 	}
 	return out, placed
+}
+
+// addRuleLabels adds to g the box of every drawn rule label: the RuleX,
+// SpanX and SpanY labels placed at build time (see placeAnnotLabels), then
+// the RuleY labels where writeRules draws them.
+func (p *plan) addRuleLabels(g *boxGrid) {
+	for i := range p.annItems {
+		if it := &p.annItems[i]; it.text != "" {
+			g.add(p.ruleLabelBox(it.text, it.lx, it.ly, it.anchor))
+		}
+	}
+	rules, ys := p.visibleRules()
+	for i, r := range rules {
+		if r.Label != "" {
+			text, ly := p.ruleYLabel(r.Label, ys[i])
+			g.add(p.ruleLabelBox(text, p.r, ly, "end"))
+		}
+	}
+}
+
+// ruleLabelBox returns the box a rule label covers, drawn at the rule-label
+// size with its baseline at (lx, ly) and the text-anchor anchor: from a
+// font size above the baseline to a fifth of one below it, so that
+// descenders count.
+func (p *plan) ruleLabelBox(text string, lx, ly float64, anchor string) box {
+	f := p.fRule
+	tw := textwidth.Width(text, f)
+	x0 := lx
+	switch anchor {
+	case "end":
+		x0 = lx - tw
+	case "middle":
+		x0 = lx - tw/2
+	}
+	return box{x0, ly - f, x0 + tw, ly + 0.2*f}
 }
 
 // dotR returns the radius of point i of a Dot: its bubble's radius, or
@@ -186,10 +234,10 @@ func (s *series) dotR(i int) float64 {
 // label starts: directOffset beside an end dot of r 4, moved by as much as
 // the series' end dot is larger or smaller, so that the gap between dot
 // and label stays 4 px. A Line with Points has no end dot; its last point
-// is a dot of r 4.
+// is a dot of PointRadius.
 func (s *series) directGap() float64 {
 	if s.points {
-		return directOffset
+		return directOffset + (s.dotRad - dotRadius)
 	}
 	return directOffset + (s.endRad - dotRadius)
 }

@@ -256,6 +256,28 @@ func ExampleDot_radius() {
 	// hyperplot: mark 0 (Dot "Goals"): Radius 200 is out of range (0.5 to 100)
 }
 
+func ExampleLine_pointRadius() {
+	chart := &plot.Chart{
+		ID: "flow",
+		Marks: []plot.Mark{
+			// A dot of r 3 on every point, instead of 4. A line with
+			// Points draws no end dot, so EndRadius would have no effect.
+			plot.Line{Name: "Shots", X: plot.Floats{0, 20, 40, 60}, Y: []float64{0, 9, 17, 28}, Points: true, PointRadius: 3},
+		},
+	}
+	svg, err := chart.Render()
+	if err != nil {
+		log.Fatal(err)
+	}
+	s := string(svg)
+	fmt.Println(strings.Count(s, `class="hp-dot"`), "dots,", strings.Count(s, `r="3"`), "at r 3")
+	_, err = (&plot.Chart{Marks: []plot.Mark{plot.Line{Name: "Shots", Points: true, PointRadius: 0.25}}}).Render()
+	fmt.Println(err)
+	// Output:
+	// 4 dots, 4 at r 3
+	// hyperplot: mark 0 (Line "Shots"): PointRadius 0.25 is out of range (0.5 to 100)
+}
+
 func ExampleCandle() {
 	day := func(d int) time.Time { return time.Date(2026, time.March, d, 0, 0, 0, 0, time.UTC) }
 	chart := &plot.Chart{

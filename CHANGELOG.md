@@ -9,6 +9,64 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+Tick and dot labels for Puckdelta's narrow charts (the first of three
+pull requests from the 2026-12-10 labels spike), and `Line.PointRadius`.
+The three new fields are Go-only and off the wire: unset, the output is
+unchanged byte for byte. Dot labels now avoid rule labels and try
+diagonal positions, which adds two labels to the `scatter_labels`
+golden and its preview (see Changed).
+Spec version 1 stands, with no spec text, fixture, client or
+example-server change.
+
+### Added
+
+- `Axis.CategoryFormat`: the tick label drawn for each category on a
+  band X axis, apart from the category itself, such as "Bkhd" for
+  "Backhand" on a narrow chart; `""` draws no label for that band. Ids,
+  row keys, tooltips, titles, the data table and the description keep
+  the full category. Labels are truncated and thinned as categories
+  are, and two categories may share one. It is called once per category
+  per render, in category order, so it must be pure and safe for
+  concurrent use; it does nothing on other axes or with `Hide`.
+  Requested by Puckdelta, whose 366 px render of its shot-type chart
+  thinned 8 bands to 4: with "Bkhd", "Tip", "Defl" and "Wrap" every
+  band keeps a label (shortening "Tip-in" too matters: beside "Bkhd" it
+  still misses the gap).
+- `Axis.KeepTick`: the categories whose tick labels survive thinning on
+  a band X axis, such as the "End P2" bands among a game's goals. Where
+  labels must be thinned, kept labels are drawn (thinned among
+  themselves only if they collide with each other), and the other labels
+  are thinned between them, each still clear of its neighbors by the
+  usual gap; the axis may then draw fewer labels than without it. It is
+  passed the category, not its `CategoryFormat` label. Requested by
+  Puckdelta for its narrow game chart.
+- `Line.PointRadius`: the radius in px of the dots `Points` draws. 0
+  keeps r 4; any other value must be in [0.5, 100], like `Dot.Radius`
+  (validated even without `Points`). As with `Dot.Radius`, the direct
+  label moves out with it and the plot's clip widens. `Points` still
+  draws no end dot, so `EndRadius` has no effect there. Requested by
+  Puckdelta.
+
+### Changed
+
+- Dot labels whose four sides (right, left, above, below) are taken now
+  try the four diagonals, below-right, below-left, above-right and
+  above-left, before they are dropped. Placement is greedy in mark and
+  point order, so a rescued label can take the place of a later one, and
+  labels may move. `plot/testdata/scatter_labels.svg` and
+  `plot/testdata/preview/scatter_labels.svg` gain two labels
+  ("hyperplot" and "petite") and the gallery gains one ("catalog"); no
+  other label in the goldens, previews, fixtures or example exports
+  moves.
+
+### Fixed
+
+- Dot labels could be drawn over the labels of `RuleX`, `RuleY`,
+  `SpanX` and `SpanY`. Each drawn rule label is now an obstacle for dot
+  labels, like a dot, from a font size above its baseline to a fifth of
+  one below it. No committed output changed; a chart where a dot label
+  sat on a rule label places that label elsewhere, or drops it.
+
 ## [0.10.0] - 2026-12-10
 
 The rink's Phase 2 (ADR 0008): a binned heat map of shot counts or

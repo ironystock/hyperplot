@@ -64,6 +64,11 @@ type plan struct {
 	cats   []string
 	catIdx map[string]int
 	catKey []string
+	// The tick label of each category (X.CategoryFormat's, nil for the
+	// category itself) and whether X.KeepTick keeps it (nil for none);
+	// see tickOptions.
+	catLabels []string
+	catKeep   []bool
 
 	// Raw data extents.
 	xMin, xMax float64   // linear x
@@ -95,9 +100,9 @@ type plan struct {
 	// its top and at its bottom, and eqMinLeft is the narrowest left
 	// margin the layout may pick. Both 0 otherwise.
 	eqInset, eqMinLeft float64
-	// dotMax is the largest radius of a plain Dot's dots, at least
-	// dotRadius, and clip the overhang of the plot's clip rect (see
-	// setClip).
+	// dotMax is the largest radius of the plain dots (a Dot's, a Line's
+	// Points), at least dotRadius, and clip the overhang of the plot's
+	// clip rect (see setClip).
 	dotMax, clip float64
 
 	// Units as appended to each value, shortened (see maxUnit).
@@ -398,7 +403,7 @@ func (v markView) name() string {
 // and nowhere else in the dispatch from Mark to series.
 var markTypes = []func(Mark) (markView, bool){
 	viewAs(func(m Line) markView {
-		return markView{s: &series{kind: kindLine, name: m.Name, x: m.X, y: m.Y, curve: m.Curve, slot: m.Slot, points: m.Points, css: m.Class, endRad: m.EndRadius}}
+		return markView{s: &series{kind: kindLine, name: m.Name, x: m.X, y: m.Y, curve: m.Curve, slot: m.Slot, points: m.Points, css: m.Class, dotRad: m.PointRadius, endRad: m.EndRadius}}
 	}),
 	viewAs(func(m Area) markView {
 		return markView{s: &series{kind: kindArea, name: m.Name, x: m.X, y: m.Y, curve: m.Curve, slot: m.Slot, base: m.Base, css: m.Class, endRad: m.EndRadius}}
@@ -575,8 +580,31 @@ func (p *plan) buildSeries() error {
 				}
 			}
 		}
+		p.tickOptions()
 	}
 	return nil
+}
+
+// tickOptions calls X.CategoryFormat and X.KeepTick once per category,
+// in category order, so that layout, which may run more than once, never
+// calls them again. Neither is called with X.Hide set.
+func (p *plan) tickOptions() {
+	x := p.c.X
+	if x.Hide {
+		return
+	}
+	if x.CategoryFormat != nil {
+		p.catLabels = make([]string, len(p.cats))
+		for i, c := range p.cats {
+			p.catLabels[i] = validText(x.CategoryFormat(c))
+		}
+	}
+	if x.KeepTick != nil {
+		p.catKeep = make([]bool, len(p.cats))
+		for i, c := range p.cats {
+			p.catKeep[i] = x.KeepTick(c)
+		}
+	}
 }
 
 func (p *plan) checkSeries(s *series) error {
@@ -592,8 +620,13 @@ func (p *plan) checkSeries(s *series) error {
 		return err
 	}
 	s.css = css
-	// A field the mark does not have is 0 here, so an error names one it has.
-	if s.dotRad, err = markRadius(s.dotRad, "Radius", desc); err != nil {
+	// A field the mark does not have is 0 here, so an error names one it
+	// has: a Line's dotRad is its PointRadius.
+	dotField := "Radius"
+	if s.kind == kindLine {
+		dotField = "PointRadius"
+	}
+	if s.dotRad, err = markRadius(s.dotRad, dotField, desc); err != nil {
 		return err
 	}
 	if s.endRad, err = markRadius(s.endRad, "EndRadius", desc); err != nil {
@@ -662,9 +695,9 @@ func (p *plan) checkSeries(s *series) error {
 	return nil
 }
 
-// markRadius resolves a mark's dot radius (Dot.Radius, Line.EndRadius or
-// Area.EndRadius, named by field): dotRadius for 0, otherwise r itself,
-// which must lie in [minDotRadius, maxDotRadius].
+// markRadius resolves a mark's dot radius (Dot.Radius, Line.PointRadius,
+// Line.EndRadius or Area.EndRadius, named by field): dotRadius for 0,
+// otherwise r itself, which must lie in [minDotRadius, maxDotRadius].
 func markRadius(r float64, field string, desc func() string) (float64, error) {
 	switch {
 	case r == 0:

@@ -257,6 +257,29 @@ type Axis struct {
 	// ("Mar 3, 2026 2:05 PM"), which adds the zone to such repeated wall
 	// times ("Nov 1, 2026 1:30 AM EDT", "Nov 1, 2026 1:30 AM EST").
 	TimeValueFormat func(time.Time) string
+	// CategoryFormat returns the tick label drawn for a category on a
+	// band axis, such as "Bkhd" for "Backhand" on a narrow chart; ""
+	// draws no label for that band. It affects tick labels only: ids,
+	// row keys, tooltips, titles, the data table and the description
+	// keep the full category. Labels it returns are truncated or thinned
+	// as categories are, and two categories may share one. It is called
+	// at most once per category on each render, in category order, and
+	// renders may run concurrently, so it must be pure and safe for
+	// concurrent use. It applies to an X band axis only, and does
+	// nothing with Hide set. nil labels each band with its category.
+	CategoryFormat func(string) string
+	// KeepTick reports whether the tick label of a category must
+	// survive thinning on a band axis, such as the "End P2" bands
+	// among the goals of a game. It is passed the category itself, not
+	// the label CategoryFormat returns. When the labels collide and some
+	// must be dropped, labels it keeps are dropped only where they
+	// collide with each other (they are then thinned among themselves),
+	// and the other labels are thinned between them, each clear of its
+	// neighbors by the usual gap; labels that fit are all drawn, as with
+	// nil. It is called at most once per category on each render, so it
+	// must be pure and safe for concurrent use. It applies to an X band
+	// axis only, and does nothing with Hide set.
+	KeepTick func(string) bool
 	// Domain fixes a numeric domain instead of fitting the data. It is
 	// used when Domain[0] != Domain[1]; both must then be finite and
 	// within ±1e300, the largest magnitude hyperplot plots (a number that

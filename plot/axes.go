@@ -126,13 +126,23 @@ func (p *plan) writeRules(w *svg.Writer) {
 		if r.Label == "" {
 			continue
 		}
-		f := p.fRule
-		text := textwidth.Truncate(r.Label, f, math.Max(40, (p.r-p.l)/2))
-		ly := y - 5 // above the line, at its right end
-		if ly-f < p.ct {
-			ly = y + f + 3 // no room above: hang below
-		}
+		text, ly := p.ruleYLabel(r.Label, y)
 		w.Elem("text", text, mutedText("hp-rule-label", p.r, ly, svg.A("text-anchor", "end"))...)
 	}
 	w.Close("g")
+}
+
+// ruleYLabel returns the drawn text and baseline of a label at the right
+// end of a horizontal line at y (a RuleY, or a SpanY's top edge), anchored
+// at p.r with text-anchor end: above the line, or hanging below it where
+// there is no room above. Drawing and dot-label placement both use it, so
+// the obstacle a label makes is where the label is drawn.
+func (p *plan) ruleYLabel(label string, y float64) (text string, ly float64) {
+	f := p.fRule
+	text = textwidth.Truncate(label, f, math.Max(40, (p.r-p.l)/2))
+	ly = y - 5 // above the line, at its right end
+	if ly-f < p.ct {
+		ly = y + f + 3 // no room above: hang below
+	}
+	return text, ly
 }

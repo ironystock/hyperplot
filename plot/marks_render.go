@@ -23,19 +23,19 @@ const (
 	maxClip = 12
 )
 
-// setClip sets p.dotMax, the largest radius of a plain Dot's dots
-// (dotRadius when every one is smaller, or there are none), and p.clip,
-// the overhang of the plot's clip rect: max(clipPad, min(dotMax+ringReach,
-// maxClip)), so that a plain dot up to r 10 on the plot's edge stays whole
-// with a ring up to 4 px wide; a larger one is cut at the edge, as a
-// bubble is. It is clipPad, 6, for dots of r 4 or less. It follows the
-// marks, not their data, so a live chart's clip rect stays put. Bubbles
-// do not count (the plot's edge cuts them), nor do end dots, which are
-// drawn in hp-labels, outside the clip; a Line's Points dots are r 4.
+// setClip sets p.dotMax, the largest radius of the plain dots (a Dot's
+// without Size, and a Line's Points dots), dotRadius when every one is
+// smaller or there are none, and p.clip, the overhang of the plot's clip
+// rect: max(clipPad, min(dotMax+ringReach, maxClip)), so that a plain dot
+// up to r 10 on the plot's edge stays whole with a ring up to 4 px wide; a
+// larger one is cut at the edge, as a bubble is. It is clipPad, 6, for
+// dots of r 4 or less. It follows the marks, not their data, so a live
+// chart's clip rect stays put. Bubbles do not count (the plot's edge cuts
+// them), nor do end dots, which are drawn in hp-labels, outside the clip.
 func (p *plan) setClip() {
 	p.dotMax = dotRadius
 	for _, s := range p.series {
-		if s.kind == kindDot && s.size == nil {
+		if s.kind == kindDot && s.size == nil || s.kind == kindLine && s.points {
 			p.dotMax = math.Max(p.dotMax, s.dotRad)
 		}
 	}

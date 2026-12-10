@@ -401,15 +401,15 @@ func FuzzRender(f *testing.F) {
 			}
 			marks = kept
 		}
-		// Dot and end-dot radii, one per mark from b: some rejected (NaN,
-		// under 0.5, past 100), some past a bubble (ignored there), some
-		// wider than the clip's default overhang.
+		// Dot, point-dot and end-dot radii, one per mark from b: some
+		// rejected (NaN, under 0.5, past 100), some past a bubble (ignored
+		// there), some wider than the clip's default overhang.
 		if opt&(1<<24) != 0 {
 			for i, m := range marks {
 				r := math.Mod(math.Abs(b)+float64(7*i), 110)
 				switch m := m.(type) {
 				case Line:
-					m.EndRadius = r
+					m.EndRadius, m.PointRadius = r, r
 					marks[i] = m
 				case Area:
 					m.EndRadius = r
