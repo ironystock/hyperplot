@@ -1,7 +1,8 @@
 // The annotations page: reference lines (RuleY) for targets and
 // thresholds, vertical rules (RuleX) and shaded ranges (SpanX, SpanY),
-// fixed domains and your own formats, beside lines, bars and areas, in
-// every mode the extension gives a chart. Each card names one
+// shapes at equal scale (Shape, EqualScale), fixed domains and your own
+// formats, beside lines, bars, areas and dots, in every mode the
+// extension gives a chart. Each card names one
 // func of this file, which the page shows beside the chart it returns
 // (source.go). A func's name in kebab case is its chart's ID and its
 // card's id.
@@ -25,7 +26,8 @@ var annotationsPage = Page{
 	Slug:  "annotations",
 	Title: "Annotations",
 	Lede: "Reference lines for targets and thresholds, vertical rules and shaded " +
-		"ranges, fixed domains and your own formats, on lines, bars and areas; " +
+		"ranges, shapes at equal scale, fixed domains and your own formats, on " +
+		"lines, bars, areas and dots; " +
 		"streamed, sliding, polled, selected, brushed, sized and themed.",
 	File: "annotations.go",
 	Sections: []Section{
@@ -65,6 +67,10 @@ var annotationsPage = Page{
 			{
 				Title: "A target zone over stacked bars", Modes: []Mode{Static}, Chart: annotationsTargetZone,
 				Note: "SpanY shades a y range across the plot, under the bars, and joins the fitted y domain as the RuleY does.",
+			},
+			{
+				Title: "Shapes at equal scale", Modes: []Mode{Static}, Chart: annotationsCourt,
+				Note: "Shape draws a half court in feet under the shots: lines, circles, an arc and the key's wash. EqualScale gives a foot the same length across and up, so the circles stay round; the plot narrows and centers. Shapes take no slot, legend entry or tooltip; the description says what they are.",
 			},
 		}},
 		{Title: "Live", Cards: []Card{
@@ -304,6 +310,52 @@ func annotationsTargetZone(Frame) *plot.Chart {
 			plot.Bar{Name: "overtime", X: teams, Y: []float64{7, 9, 8, 5, 10}},
 			plot.SpanY{From: 60, To: 70, Label: "wild-card race"},
 			plot.RuleY{Y: 82, Label: "clinched"},
+		},
+	}
+}
+
+// annotationsCourt marks a game's shots on a basketball half court, 50
+// by 47 ft. Shape draws the court in feet under the dots: the lines, the
+// hoop, the free-throw circle and the three-point line (an arc between
+// two straight corners), and the key as a faint wash (Fill). EqualScale
+// keeps a foot the same length across and up, so the circles are round;
+// both domains are fixed, as it needs.
+func annotationsCourt(Frame) *plot.Chart {
+	const hoop = 5.25 // the hoop's center, in feet from the baseline
+	return &plot.Chart{
+		ID:         "annotations-court",
+		Title:      "Shots on a half court",
+		EqualScale: true,
+		X:          plot.Axis{Domain: [2]float64{-25, 25}, Hide: true, NoLine: true},
+		Y:          plot.Axis{Domain: [2]float64{0, 47}, Hide: true, NoGrid: true},
+		Marks: []plot.Mark{
+			plot.Shape{ // the key, a faint wash under the lines
+				Figures: []plot.Figure{plot.ShapeRect(-8, 0, 8, 19, 0)},
+				Fill:    true,
+			},
+			plot.Shape{
+				Figures: []plot.Figure{
+					plot.ShapeRect(-25, 0, 25, 47, 0),
+					plot.ShapeRect(-8, 0, 8, 19, 0),
+					plot.ShapeCircle(0, 19, 6),
+					plot.ShapeCircle(0, hoop, 0.75),
+					plot.ShapeLine(-3, 4, 3, 4), // the backboard
+					plot.ShapeLine(-22, 0, -22, 14.2),
+					plot.ShapeLine(22, 0, 22, 14.2),
+					plot.ShapeArc(0, hoop, 23.75, 22.15, 157.85),
+				},
+				Label: "Drawn over a basketball half court",
+			},
+			plot.Dot{
+				Name: "made",
+				X:    plot.Floats{0, -2, 15, -18, 3, 1},
+				Y:    []float64{8, 12, 22, 20, 16, 6},
+			},
+			plot.Dot{
+				Name: "missed",
+				X:    plot.Floats{-23, 24, 8, -10, 0, 12},
+				Y:    []float64{3, 5, 27, 26, 30, 10},
+			},
 		},
 	}
 }

@@ -1,0 +1,65 @@
+{
+  "spec": 1,
+  "about": "A small rink under four shots, on a linear x with explicit domains (0 to 40 by 0 to 20): shapes in data units, each mark one path of its figures. A filled rounded rectangle (the ice, author class ice), the same rectangle stroked (the boards, author class boards, with a label the description adds), three vertical lines in one mark (author class lines), and a mark without a class holding a circle, two half circles (arcs, counter-clockwise from the first angle to the second) and two figures that are not drawn: an arc whose second angle is before its first, and a line with a missing coordinate. A last shape (author class none) has only figures that are not drawn (a zero radius, a missing coordinate), so it draws nothing. A vertical rule at 25 comes before the shapes in mark order; the shapes are drawn before it, and take no ids or keys. The axes are not equally scaled, so circles are drawn as the ellipses the two scales imply.",
+  "chart": {
+    "id": "as",
+    "title": "Shots",
+    "width": 240,
+    "height": 120,
+    "x": { "domain": [0, 40] },
+    "y": { "domain": [0, 20] },
+    "marks": [
+      {
+        "type": "dot",
+        "name": "Shots",
+        "x": { "floats": [6, 14, 27, 33] },
+        "y": [12, 5, 15, 9]
+      },
+      {
+        "type": "rulex",
+        "class": "mark",
+        "x": { "floats": [25] }
+      },
+      {
+        "type": "shape",
+        "class": "ice",
+        "fill": true,
+        "figures": [{ "rect": [0, 0, 40, 20, 4] }]
+      },
+      {
+        "type": "shape",
+        "class": "boards",
+        "labels": ["Drawn over a small rink"],
+        "figures": [{ "rect": [0, 0, 40, 20, 4] }]
+      },
+      {
+        "type": "shape",
+        "class": "lines",
+        "figures": [
+          { "line": [20, 0, 20, 20] },
+          { "line": [10, 0, 10, 20] },
+          { "line": [30, 0, 30, 20] }
+        ]
+      },
+      {
+        "type": "shape",
+        "figures": [
+          { "circle": [20, 10, 4] },
+          { "arc": [0, 10, 3, -90, 90] },
+          { "arc": [40, 10, 3, 90, 270] },
+          { "arc": [20, 10, 6, 90, 0] },
+          { "line": [null, 0, 1, 1] }
+        ]
+      },
+      {
+        "type": "shape",
+        "class": "none",
+        "figures": [
+          { "circle": [5, 5, 0] },
+          { "line": [10, null, 12, 12] }
+        ]
+      }
+    ]
+  },
+  "table": true
+}

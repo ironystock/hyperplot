@@ -123,13 +123,28 @@ a filled "Down" key), horizontal rules,
 vertical rules and shaded ranges (`RuleX`, `SpanX` and `SpanY`, as Go's:
 in a clipped `g.hp-annot` under the marks with ids `{id}-a-{annKey}`,
 sliding with the data, a range at least 1 px wide, joining the automatic
-domains, labelled where they fit and named in the description) and
+domains, labelled where they fit and named in the description), shapes
+(`Shape`, as Go's: lines, circles, arcs and rounded rectangles in data
+units, made with `shape_line`, `shape_circle`, `shape_arc` and
+`shape_rect`, drawn first in `g.hp-annot` as one `path.hp-shape.hp-xa`
+per mark, stroked or, with `fill`, a faint wash (`hp-shape-fill`), with
+no id, key, row or label drawn, their bounding boxes joining the
+automatic domains, on a linear x only; a `label` is a sentence of the
+description) and
 stacked bars and areas, on a time, linear or band x axis, so it can render
-the conformance fixtures. A mark's `css` (Go's `Class`) adds author
+the conformance fixtures. `Chart.equal_scale` (Go's `EqualScale`) makes
+one x unit span as many pixels as one y unit, for a rink or a court: it
+needs `x_domain` and `y_domain` and a linear x, and shrinks the plot
+along one axis, centred, after the usual layout (one step, where Go's
+layout may take several, since this renderer's margins never depend on
+the plot's height); the X tick labels stay 16 px under the plot. As in
+Go, the plot never shrinks below 1 px wide or high, so domains of very
+different spans leave the scales unequal rather than the plot box empty.
+`Chart.x_no_line` (Go's `X.NoLine`) drops the x axis line. A mark's `css` (Go's `Class`) adds author
 classes after the `hp-*` ones on its series group, legend keys and end dot
 ([§3.3](../../spec/spec.md#33-required-and-conventional-descendants)), so a page's own stylesheet can
 colour that series; an annotation's `css` goes on each of its rules and
-ranges but not on its labels; names are checked as Go checks them. It is a pipeline with
+ranges, or on a shape's path, but not on its labels; names are checked as Go checks them. It is a pipeline with
 the seven stages of the [Node example](../node/README.md)'s renderer,
 numbered and named as there (in snake case): (1) x mappers (time, linear,
 band), (2) y mappers (linear), (3) the mark list with one drawer per kind
@@ -195,7 +210,15 @@ python3 -m unittest discover examples/python
   reversed and missing ones, a rule on the domain's edge, those outside a
   fixed domain (drawn and clipped, unlabelled, undescribed), whole bands on
   categories, label placement, the description, the extents they join,
-  author classes, ids stable while a window slides, and the errors.
+  author classes, ids stable while a window slides, and the errors. The
+  shapes' tests run every assertion of `annotations-shape` (its `should`
+  ones too), compare the path data with the reference's bytes on the
+  reference's plot box, and cover the figures that are not drawn, arcs
+  and their extents, the order in `g.hp-annot`, the description, a
+  chart with no x values, `x_no_line`, the errors, and `equal_scale` in
+  both branches (equal pixels per unit read back from the output, shrink
+  only, centred, round circles, the bubbles' clamp) and at its 1 px
+  floor.
 - `test_server.py`: a server on a free port with a fixed clock: CSP, XML
   well-formedness, 304s, `hp-w`, brush, select, the stream, and that no
   parameter gets a 5xx.
@@ -209,7 +232,7 @@ outside the repository:
 out=$(mktemp -d)
 python3 examples/python/render_fixtures.py "$out"
 python3 spec/hpcheck/hpcheck.py fixtures --out "$out" \
-    --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy
+    --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape
 python3 spec/hpcheck/hpcheck.py server http://127.0.0.1:8080 \
     --config examples/python/hpcheck.json \
     --spawn "python3 examples/python/server.py --addr 127.0.0.1:{port}"
@@ -218,6 +241,7 @@ python3 spec/hpcheck/hpcheck.py server http://127.0.0.1:8080 \
 `render_fixtures.py` draws the fixtures `line-time`, `empty`,
 `bars-band`, `scatter-xy`, `escaping`, `collisions`, `slide`,
 `waterfall-band`, `box-band`, `candle-time`, `series-class`,
-`annotations-time`, `annotations-linear` and `bubble-xy`, and skips, with a note, one whose marks
+`annotations-time`, `annotations-linear`, `bubble-xy` and
+`annotations-shape`, and skips, with a note, one whose marks
 it does not draw.
 [`hpcheck.json`](hpcheck.json) tells the checker which URLs to exercise.

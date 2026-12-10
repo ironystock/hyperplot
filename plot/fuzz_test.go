@@ -44,7 +44,9 @@ func mustZone(name string) *time.Location {
 //
 // Every chart has a RuleX, a SpanX and a SpanY over its own x and y
 // values, and a RuleY. With opt bit 24 its dots and end dots take radii
-// from b.
+// from b. With opt bit 25 it is drawn with EqualScale and X.NoLine, and
+// on numeric x (or none) has a Shape of every kind of figure from a, b
+// and c, filled with flags bit 8.
 //
 // Each accepted chart is rendered again with cat as the Class of every
 // data mark and annotation, and a sparkline with it too: that may fail, but must not
@@ -122,6 +124,16 @@ func FuzzRender(f *testing.F) {
 	// A size label of a control character, which XML drops: the part
 	// label falls back to "Size", so the table's part column still joins.
 	f.Add("0", "\x10", -17.0, -134.57142857142858, 98.0, uint8(6), uint32(100663312))
+	// Shapes and EqualScale (opt bit 25): on numeric x with fixed
+	// domains, wide and tall; filled; with missing and huge values; and
+	// on time x, where both are rejected.
+	f.Add("rink", "boards", -40.0, 40.0, 100.0, uint8(0), uint32(3+8*6+96*(1<<25|1)))
+	f.Add("rink", "ice", 5.0, 30.0, -60.0, uint8(9), uint32(2+8*5+96*(1<<25|1)))
+	f.Add("x", "", math.NaN(), 1e300, -1e300, uint8(6), uint32(1+8*3+96*(1<<25|1)))
+	// EqualScale on domains whose equal plot is under 1 px wide: the plot
+	// stops at 1 px, not at an empty box (§4.2).
+	f.Add("0", "0", 1.3600000688e+10, 1.70000006e+09, 1.700000186e+09, uint8(111), uint32(3221225577))
+	f.Add("t", "", 1.7e9, 1.7e9+60, 1.7e9+120, uint8(1), uint32(1+8*3+96*(1<<25|1)))
 	f.Fuzz(func(t *testing.T, name, cat string, a, b, c float64, flags uint8, shape uint32) {
 		vals := [3]float64{a, b, c}
 		at := func(i int) float64 { return vals[i%3] + float64(i/3) }
@@ -338,6 +350,19 @@ func FuzzRender(f *testing.F) {
 			marks = append(marks, RuleX{X: x, Labels: labels}, SpanX{From: x, To: to, Labels: labels, Height: height})
 		}
 		marks = append(marks, SpanY{From: a, To: c, Label: cat}, RuleY{Y: b, Label: name})
+		// A Shape of every figure, some not drawn (reversed arcs,
+		// negative radii, missing values, the zero Figure); on time or
+		// category x it is rejected.
+		if opt&(1<<25) != 0 {
+			marks = append(marks, Shape{
+				Figures: []Figure{
+					ShapeLine(a, b, c, a), ShapeCircle(b, c, math.Abs(a)), ShapeArc(a, b, c, a, b),
+					ShapeArc(c, a, math.Abs(b), c, c+math.Mod(math.Abs(a), 400)), ShapeRect(a, b, c, a, b),
+					{},
+				},
+				Fill: flags&8 != 0, Label: name,
+			})
+		}
 		// Dot and end-dot radii, one per mark from b: some rejected (NaN,
 		// under 0.5, past 100), some past a bubble (ignored there), some
 		// wider than the clip's default overhang.
@@ -428,6 +453,9 @@ func FuzzRender(f *testing.F) {
 			if opt&(1<<23) != 0 {
 				ch.Bubble.Format = func(v float64) string { return name + strconv.FormatFloat(v, 'g', 3, 64) }
 			}
+		}
+		if opt&(1<<25) != 0 {
+			ch.EqualScale, ch.X.NoLine = true, true
 		}
 		if opt&64 != 0 {
 			ch.X.Ticks, ch.Y.Ticks = int(shape>>20%30), int(shape>>25%30)

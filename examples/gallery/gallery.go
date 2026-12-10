@@ -175,7 +175,7 @@ var sections = []section{
 	},
 	{
 		ID:    "annotations",
-		Title: "Rules, domains and formats",
+		Title: "Rules, shapes, domains and formats",
 		Entries: []entry{
 			{
 				Title: "Thresholds",
@@ -206,6 +206,11 @@ var sections = []section{
 				Title: "Your own formats",
 				Chart: customFormats,
 				Note:  "A 24-hour clock on the axis and in the tooltip, and values in thousands.",
+			},
+			{
+				Title: "Shapes at equal scale",
+				Chart: floorPlan,
+				Note:  "Walls, a table, a door's swing and a rug drawn in meters under the sensors. EqualScale gives a meter the same length across and up, so the table stays round: the plot narrows and centers. Shapes take no color, legend entry or tooltip.",
 			},
 		},
 	},

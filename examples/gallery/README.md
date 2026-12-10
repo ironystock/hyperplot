@@ -38,7 +38,9 @@ exported pages carry their Content Security Policy in a `<meta>` tag
    moving average; scatter plots with and without point labels; bubbles
    (`Dot.Size`, `Chart.Bubble`), alone and beside plain dots; reference lines,
    vertical rules at deploys (`RuleX`), shaded time ranges (`SpanX`) and a
-   shaded target band (`SpanY`), fixed domains and custom formats; a
+   shaded target band (`SpanY`), fixed domains and custom formats, and a
+   room's plan drawn in meters with `Shape` under sensors, kept true to
+   scale by `EqualScale`; a
    hockey game drawn with the layout controls (per-role `TypeSizes`,
    `DirectLabelsHide`, power plays as 10 px `SpanX` floor bands with
    `Height`, and square bars with `BarRadius: plot.SquareCorners`); long

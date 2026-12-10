@@ -5,14 +5,14 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { chartFromInput, supported } from './render-fixtures.mjs'
-import { boxEdges, boxSummary, bubbleFit, bubblePad, bubbleRadii, bubbleScale, candleEdges, candleState, chooseMode, compact, quantile7, render, stack, statsSummary, thinSteps, waterfallEdges } from './render.mjs'
+import { boxEdges, boxSummary, bubbleFit, bubblePad, bubbleRadii, bubbleScale, candleEdges, candleState, chooseMode, compact, quantile7, render, shapePath, stack, statsSummary, thinSteps, waterfallEdges } from './render.mjs'
 import { elements, fixture, fixtureProblems, parseXml, select, text } from './testing.mjs'
 
 const NUMBER = /^-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$/
 
-// Every fixture of spec 1: the thirteen this example must pass (the
+// Every fixture of spec 1: the fourteen this example must pass (the
 // Makefile's HPREQUIRE), and slide.
-for (const name of ['line-time', 'empty', 'bars-band', 'escaping', 'collisions', 'scatter-xy', 'slide', 'waterfall-band', 'box-band', 'candle-time', 'series-class', 'annotations-time', 'annotations-linear', 'bubble-xy']) {
+for (const name of ['line-time', 'empty', 'bars-band', 'escaping', 'collisions', 'scatter-xy', 'slide', 'waterfall-band', 'box-band', 'candle-time', 'series-class', 'annotations-time', 'annotations-linear', 'bubble-xy', 'annotations-shape']) {
   test(`fixture ${name}: every server assertion passes, should included`, () => {
     const input = JSON.parse(fixture(`${name}/input.json`))
     const docs = {}
@@ -1461,6 +1461,238 @@ test('annotations: structure errors and class names, as in Go', () => {
   assert.equal(select(frame({ id: 'p', title: '', marks: [{ type: 'line', name: 'a', x: { times: [T0] }, y: [1] }] }).root, 'g.hp-annot').length, 0)
 })
 
+// ---- Shapes, equal scale and x.noLine -------------------------------------------
+
+// fig turns a fixture's figure into shapePath's form, null as NaN.
+const fig = (f) => {
+  const [[kind, v]] = Object.entries(f)
+  return { kind, v: v.map((n) => n ?? NaN) }
+}
+
+// scales reads a frame's px per unit along x and y back from its root
+// attributes, as a client would: the plot box over the two domains.
+function scales(f) {
+  const [, x0, x1] = f.root.attrs['data-hp-x'].split(' ').map(Number)
+  const { L, T, R, B } = f.plot
+  return [(R - L) / (x1 - x0), (B - T) / Math.abs(f.y1 - f.y0)]
+}
+
+test('shapes: the fixture\'s paths, byte for byte as Go writes them on its plot', () => {
+  // The reference's plot box is 24 8 228 98 (its Y labels are narrower
+  // than this example's estimate), so draw the figures on that box: the
+  // path data must equal the reference's, which pins every command, the
+  // arcs' flags and the radii (rx = r·kx, ry = r·ky).
+  const input = JSON.parse(fixture('annotations-shape/input.json'))
+  const plot = {
+    x: { d0: 0, d1: 40, map: (v) => 24 + (v / 40) * 204 },
+    y: { y0: 0, y1: 20, map: (v) => 98 - (v / 20) * 90 },
+    L: 24, R: 228, T: 8, B: 98,
+  }
+  const got = input.chart.marks.filter((m) => m.type === 'shape').map((m) => shapePath(m.figures.map(fig), plot)).filter(Boolean)
+  const want = select(parseXml(fixture('annotations-shape/chart.svg')), 'path.hp-shape').map((el) => el.attrs.d)
+  assert.equal(want.length, 4)
+  assert.deepEqual(got, want)
+  // Each figure kind alone, on a 1 px per unit plot from 0 to 100 (y up).
+  const unit = { x: { d0: 0, d1: 100, map: (v) => v }, y: { y0: 0, y1: 100, map: (v) => 100 - v }, L: 0, R: 100, T: 0, B: 100 }
+  const one = (f) => shapePath([fig(f)], unit)
+  assert.equal(one({ line: [10, 20, 30, 40] }), 'M10,80L30,60')
+  assert.equal(one({ circle: [50, 50, 10] }), 'M60,50A10,10,0,0,0,40,50A10,10,0,0,0,60,50Z')
+  // Counter-clockwise from 0 to 90 degrees: from (60, 50) up to (50, 60).
+  assert.equal(one({ arc: [50, 50, 10, 0, 90] }), 'M60,50A10,10,0,0,0,50,40')
+  assert.equal(one({ arc: [50, 50, 10, 0, 270] }), 'M60,50A10,10,0,1,0,50,60') // more than 180: the large arc
+  assert.equal(one({ arc: [50, 50, 10, -90, 270] }), one({ circle: [50, 50, 10] })) // a whole turn is the circle
+  // Corners in either order; a radius held to half a side; r = 0 keeps the arcs.
+  assert.equal(one({ rect: [80, 90, 20, 10, 5] }), 'M25,10H75A5,5,0,0,1,80,15V85A5,5,0,0,1,75,90H25A5,5,0,0,1,20,85V15A5,5,0,0,1,25,10Z')
+  assert.equal(one({ rect: [0, 0, 10, 100, 50] }), 'M5,0H5A5,50,0,0,1,10,50V50A5,50,0,0,1,5,100H5A5,50,0,0,1,0,50V50A5,50,0,0,1,5,0Z')
+  assert.equal(one({ rect: [0, 0, 10, 10, 0] }), 'M0,90H10A0,0,0,0,1,10,90V100A0,0,0,0,1,10,100H0A0,0,0,0,1,0,100V90A0,0,0,0,1,0,90Z')
+  // Not drawn: a missing number, a radius not positive, an arc not after its from.
+  for (const f of [{ line: [null, 0, 1, 1] }, { line: [0, 1e301, 1, 1] }, { circle: [5, 5, 0] }, { circle: [5, 5, -1] },
+    { arc: [5, 5, 1, 90, 90] }, { arc: [5, 5, 1, 90, 0] }, { rect: [0, 0, 1, 1, -1] }, { rect: [0, 0, 1, Infinity, 0] }]) {
+    assert.equal(one(f), '', JSON.stringify(f))
+  }
+  // A plot with no x domain yet draws nothing.
+  assert.equal(shapePath([fig({ line: [0, 0, 1, 1] })], { ...unit, x: { d0: null } }), '')
+})
+
+test('shapes: id-less paths first in g.hp-annot, a label in the description, decoration only', () => {
+  const chart = (shapes, over = {}) => frame({ id: 'r', title: 'Rink', width: 400, height: 220, x: { domain: [0, 100] }, y: { domain: [0, 50] }, ...over,
+    marks: [{ type: 'dot', name: 'Shots', x: { floats: [20, 70] }, y: [10, 40] }, { type: 'rulex', x: { floats: [50] }, labels: ['Red line'] }, ...shapes] })
+  const f = chart([
+    { type: 'shape', fill: true, class: 'ice', figures: [{ rect: [0, 0, 100, 50, 10] }] },
+    { type: 'shape', class: 'boards', labels: ['  Drawn over a rink  '], figures: [{ rect: [0, 0, 100, 50, 10] }] },
+    { type: 'shape', labels: ['Never said'], figures: [{ circle: [50, 25, 0] }] }, // draws nothing: no path, no sentence
+    { type: 'shape', labels: ['Faceoff spots!'], figures: [{ circle: [25, 25, 1] }, { circle: [75, 25, 1] }] },
+  ])
+  assert.deepEqual(specProblems(f), [])
+  assert.deepEqual(select(f.root, 'g.hp-annot > *').map((el) => `${el.name}.${el.attrs.class}`),
+    ['path.hp-shape hp-shape-fill hp-xa ice', 'path.hp-shape hp-xa boards', 'path.hp-shape hp-xa', 'line.hp-rule hp-rule-x hp-xa'])
+  for (const el of select(f.root, 'path.hp-shape')) {
+    assert.deepEqual(Object.keys(el.attrs).filter((a) => ['id', 'tabindex', 'role'].includes(a)), [])
+    assert.equal(el.children.length, 0) // no <title>
+  }
+  assert.deepEqual(Object.fromEntries(Object.entries(select(f.root, 'path.hp-shape-fill')[0].attrs).filter(([a]) => a !== 'd' && a !== 'class')),
+    { fill: 'currentColor', 'fill-opacity': '0.04' })
+  assert.deepEqual(Object.fromEntries(Object.entries(select(f.root, 'path.boards')[0].attrs).filter(([a]) => a !== 'd' && a !== 'class')),
+    { fill: 'none', stroke: 'currentColor', 'stroke-opacity': '0.3' })
+  // Trimmed, a full stop added unless the label ends a sentence, before
+  // the other annotations' sentences; the rule's id is the one it has
+  // without the shapes, which take no key.
+  assert.equal(text(select(f.root, 'desc')[0]), 'Scatter plot of Shots. X axis 0 to 100. Y axis 0 to 50. Drawn over a rink. Faceoff spots! Marked: Red line at 50.')
+  const bare = chart([])
+  assert.equal(select(f.root, 'line.hp-rule-x')[0].attrs.id, select(bare.root, 'line.hp-rule-x')[0].attrs.id)
+  // Decoration: no tips, rows or legend entries; the data's output is unchanged.
+  assert.deepEqual(f.tips, bare.tips)
+  assert.equal(select(f.table, 'tbody > tr').length, 2)
+  assert.equal(select(f.root, 'g.hp-marks')[0].children.length, 1)
+  // A shape that draws nothing still keeps g.hp-annot.
+  const none = frame({ id: 'n', title: '', marks: [{ type: 'dot', name: 'a', x: { floats: [1] }, y: [1] }, { type: 'shape', figures: [] }] })
+  assert.equal(select(none.root, 'g.hp-annot').length, 1)
+  assert.equal(select(none.root, 'g.hp-annot > *').length, 0)
+})
+
+test('shapes join the automatic domains; they make an x without values linear', () => {
+  // A chart of shapes alone (a shot map before the first shot): the x is
+  // linear, its domain the figures' bounding boxes, rounded.
+  const alone = (figures, more = []) => frame({ id: 'a', title: '', marks: [...more, { type: 'shape', figures }] })
+  const f = alone([{ circle: [0, 0, 10] }])
+  assert.equal(f.root.attrs['data-hp-x'], 'linear -10 10')
+  assert.deepEqual([f.y0, f.y1], [-10, 10])
+  assert.equal(text(select(f.root, 'desc')[0]), 'Empty chart.')
+  assert.deepEqual(specProblems(f), [])
+  // An arc's box covers its ends and the quarter points it passes: from
+  // -45 to 45 degrees it reaches x = 10 at 0 degrees, and y ±7.07.
+  const arc = alone([{ arc: [0, 0, 10, -45, 45] }, { line: [0, 0, 0, 0] }])
+  assert.equal(arc.root.attrs['data-hp-x'], 'linear 0 10')
+  assert.deepEqual([arc.y0, arc.y1], [-8, 8])
+  const half = alone([{ arc: [0, 0, 10, 90, 270] }])
+  assert.equal(half.root.attrs['data-hp-x'], 'linear -10 0')
+  // Figures not drawn add nothing; a data mark without values keeps the x linear.
+  const empty = alone([{ circle: [0, 0, 1] }, { circle: [100, 100, 0] }, { line: [null, 50, 60, 70] }], [{ type: 'line', name: 'a', x: { times: [] }, y: [] }])
+  assert.equal(empty.root.attrs['data-hp-x'], 'linear -1 1')
+  // Beside data: the union, on floats.
+  const both = frame({ id: 'b', title: '', marks: [{ type: 'dot', name: 'a', x: { floats: [10, 20] }, y: [5, 6] }, { type: 'shape', figures: [{ rect: [0, 0, 40, 30, 0] }] }] })
+  assert.equal(both.root.attrs['data-hp-x'], 'linear 0 40')
+  assert.deepEqual([both.y0, both.y1], [0, 30])
+})
+
+test('shapes and equalScale: structure errors, as in Go; values never error', () => {
+  const chart = (x, ...marks) => () => render({ id: 'x', title: '', marks: [{ type: 'line', name: 'a', x, y: x.times?.length || x.floats?.length || x.categories?.length ? [1] : [] }, ...marks] })
+  const shape = { type: 'shape', figures: [{ line: [0, 0, 1, 1] }] }
+  assert.throws(chart({ times: [T0] }, shape), /^RangeError: render: mark 1 \(shape\): a shape needs floats x values, but the chart's x values are times$/)
+  assert.throws(chart({ categories: ['a'] }, shape), /^RangeError: render: mark 1 \(shape\): a shape needs floats x values, but the chart's x values are categories$/)
+  assert.throws(chart({ floats: [1] }, { ...shape, labels: ['a', 'b'] }), /^RangeError: render: mark 1 \(shape\): labels has 2 values; a shape takes at most one$/)
+  assert.throws(chart({ floats: [1] }, { ...shape, class: 'hp-shape' }), /^RangeError: render: mark 1 \(shape\): class name "hp-shape" is reserved/)
+  for (const bad of [{ line: [0, 0, 1] }, { circle: [0, 0, 1], line: [0, 0, 1, 1] }, { square: [0, 0, 1] }, {}, null, [0, 0, 1, 1], { toString: [1, 2, 3, 4] }]) {
+    assert.throws(chart({ floats: [1] }, { type: 'shape', figures: [{ line: [0, 0, 1, 1] }, bad] }),
+      /^RangeError: render: mark 1 \(shape\): figures\[1\] is not \{line: \[4 numbers\]\}, \{circle: \[3\]\}, \{arc: \[5\]\} or \{rect: \[5\]\}$/, JSON.stringify(bad))
+  }
+  // A shape before the data is checked against the data's kind.
+  assert.throws(() => render({ id: 'x', title: '', marks: [shape, { type: 'line', name: 'a', x: { times: [T0] }, y: [1] }] }),
+    /^RangeError: render: mark 0 \(shape\): a shape needs floats x values, but the chart's x values are times$/)
+  const eq = (over) => () => render({ id: 'e', title: '', equalScale: true, x: { domain: [0, 10] }, y: { domain: [0, 5] }, ...over, marks: [] })
+  for (const over of [{ x: undefined }, { y: { domain: [1, 1] } }, { x: { domain: [0, NaN] } }, { y: {} }]) {
+    assert.throws(eq(over), /^RangeError: render: equalScale needs x\.domain and y\.domain$/, JSON.stringify(over))
+  }
+  assert.throws(() => render({ id: 'e', title: '', equalScale: true, x: { domain: [0, 10] }, y: { domain: [0, 5] }, marks: [{ type: 'line', name: 'a', x: { times: [T0] }, y: [1] }] }),
+    /^RangeError: render: equalScale needs floats x values, but the chart's x values are times$/)
+  // No x values yet, and no marks at all, are accepted.
+  assert.doesNotThrow(eq({}))
+  assert.doesNotThrow(chart({ times: [] }, shape))
+  // Values never error.
+  const f = frame({ id: 'v', title: '', marks: [{ type: 'dot', name: 'a', x: { floats: [1, 2] }, y: [1, 2] },
+    { type: 'shape', figures: [{ line: [null, NaN, Infinity, -1e301] }, { arc: [0, 0, 1, 10, -10] }, { rect: [0, 0, 1, 1, null] }] }, { type: 'shape' }] })
+  assert.deepEqual(specProblems(f), [])
+  assert.equal(select(f.root, 'path.hp-shape').length, 0)
+  // Angles where adding 90 does not move a float: the arc's quarter
+  // points are counted, as Go's, so its extent ends.
+  const far = frame({ id: 'w', title: '', marks: [{ type: 'shape', figures: [{ arc: [0, 0, 1, 2e18 + 256, 2e18 + 512] }] }] })
+  assert.deepEqual(specProblems(far), [])
+  assert.equal(select(far.root, 'path.hp-shape').length, 1)
+})
+
+test('equalScale: one x unit as many px as one y unit, shrink-only, centred', () => {
+  // A rink, 200 by 85 ft, on a wide chart and on a tall one, beside the
+  // same chart without equalScale: the plot shrinks along y (too tall)
+  // or x (too wide), never grows, and is centred in the plot it had.
+  const rink = (width, height, more = {}) => ({
+    id: 'rk', title: 'Shots', width, height, x: { domain: [-100, 100], noLine: true }, y: { domain: [-42.5, 42.5] }, ...more,
+    marks: [
+      { type: 'dot', name: 'Shots', x: { floats: [-60, 30, 89] }, y: [10, -20, 0] },
+      { type: 'shape', class: 'boards', figures: [{ rect: [-100, -42.5, 100, 42.5, 28] }] },
+      { type: 'shape', figures: [{ circle: [0, 0, 15] }, { line: [0, -42.5, 0, 42.5] }] },
+    ],
+  })
+  for (const [width, height, branch] of [[640, 400, 'y'], [640, 200, 'x'], [1000, 300, 'x'], [300, 300, 'y']]) {
+    const free = frame(rink(width, height))
+    const f = frame(rink(width, height, { equalScale: true }))
+    const what = `${width}x${height}`
+    assert.deepEqual(specProblems(f), [], what)
+    const [kx, ky] = scales(f)
+    assert.ok(Math.abs(kx - ky) <= 0.001, `${what}: ${kx} ${ky}`)
+    const [fx, fy] = scales(free)
+    assert.ok(branch === 'y' ? fy > fx : fx > fy, `${what}: the ${branch} branch`)
+    // Shrink-only: inside the free plot, which it touches on the other axis.
+    const [p, q] = [f.plot, free.plot]
+    assert.ok(p.L >= q.L && p.R <= q.R && p.T >= q.T && p.B <= q.B, `${what}: ${JSON.stringify(p)} in ${JSON.stringify(q)}`)
+    if (branch === 'x') {
+      assert.deepEqual([p.T, p.B], [q.T, q.B], what)
+      assert.ok(Math.abs((p.L - q.L) - (q.R - p.R)) <= 0.02, `${what}: centred across`)
+    } else {
+      assert.equal(p.R, q.R, what)
+      assert.ok(Math.abs((p.T - q.T) - (q.B - p.B)) <= 0.02, `${what}: centred down`)
+    }
+    // The centre circle is round: rx = ry.
+    const d = select(f.root, 'path.hp-shape')[1].attrs.d
+    const [, rx, ry] = /A([^,]+),([^,]+),/.exec(d)
+    assert.ok(Math.abs(Number(rx) - Number(ry)) <= 0.02, `${what}: ${rx} ${ry}`)
+    // The dots sit on the shrunken plot; the domains are kept exactly.
+    assert.equal(f.root.attrs['data-hp-x'], 'linear -100 100')
+    assert.equal(f.root.attrs['data-hp-y'], 'linear -42.5 42.5')
+    const [cx] = f.tips.pts[0]
+    assert.ok(Math.abs(cx - (p.L + (40 / 200) * (p.R - p.L))) <= 0.02, `${what}: dot at ${cx}`)
+  }
+  // A plot that is already equal does not move: the width that makes the
+  // free plot square, on square domains.
+  const sq = (more) => frame({ id: 's', title: '', width: 300, height: 300, x: { domain: [0, 10] }, y: { domain: [0, 10] },
+    marks: [{ type: 'dot', name: 'a', x: { floats: [5] }, y: [5] }], ...more })
+  const plain = sq({})
+  const width = 300 - ((plain.plot.R - plain.plot.L) - (plain.plot.B - plain.plot.T))
+  assert.notEqual(width, 300)
+  assert.equal(sq({ width, equalScale: true }).root.attrs['data-hp-plot'], sq({ width }).root.attrs['data-hp-plot'])
+  // An empty shot map: no data marks yet, a linear x on the fixed domain.
+  const empty = frame({ ...rink(640, 400, { equalScale: true }), marks: rink(640, 400).marks.slice(1) })
+  assert.equal(empty.root.attrs['data-hp-x'], 'linear -100 100')
+  assert.equal(scales(empty)[0].toFixed(2), scales(empty)[1].toFixed(2))
+  assert.deepEqual(specProblems(empty), [])
+  // Domains whose equal plot would be under 1 px along one axis, as Go's
+  // TestEqualScaleFloor: the plot stops at 1 px about the same centre,
+  // its scales unequal, and the plot box is never empty (spec §4.2).
+  const odd = (x, y, more = {}) => frame({ id: 'o', title: '', width: 640, height: 320, x: { domain: x }, y: { domain: y },
+    marks: [{ type: 'dot', name: 'a', x: { floats: [x[1] / 2] }, y: [y[1] / 2] }], ...more })
+  for (const [x, y, axis] of [[[0, 1], [0, 1e5], 'x'], [[0, 1], [0, 1e3], 'x'], [[0, 1000], [0, 1], 'y'], [[0, 1e9], [0, 1], 'y']]) {
+    const [f, free] = [odd(x, y, { equalScale: true }), odd(x, y)]
+    const what = `${x} ${y}`
+    assert.deepEqual(specProblems(f), [], what)
+    const [p, q] = [f.plot, free.plot]
+    if (axis === 'x') {
+      assert.ok(Math.abs(p.R - p.L - 1) <= 0.011, `${what}: width ${p.R - p.L}`)
+      assert.ok(Math.abs((p.L + p.R) / 2 - (q.L + q.R) / 2) <= 0.011, `${what}: centred across`)
+    } else {
+      assert.ok(Math.abs(p.B - p.T - 1) <= 0.011, `${what}: height ${p.B - p.T}`)
+      assert.ok(Math.abs((p.T + p.B) / 2 - (q.T + q.B) / 2) <= 0.011, `${what}: centred down`)
+    }
+  }
+})
+
+test('x.noLine drops the x axis line only', () => {
+  const chart = (x) => frame({ id: 'n', title: '', x, marks: [{ type: 'dot', name: 'a', x: { floats: [1, 2] }, y: [1, 2] }] })
+  const [on, off] = [chart({}), chart({ noLine: true })]
+  assert.equal(select(on.root, 'g.hp-axis-x > line.hp-baseline').length, 1)
+  assert.equal(select(off.root, 'g.hp-axis-x > line.hp-baseline').length, 0)
+  assert.deepEqual(select(off.root, 'g.hp-axis-x > text.hp-tick').map(text), select(on.root, 'g.hp-axis-x > text.hp-tick').map(text))
+  assert.equal(off.root.attrs['data-hp-plot'], on.root.attrs['data-hp-plot'])
+})
+
 // ---- Bubbles: the size channel on dots ------------------------------------------
 
 // The bubble-xy fixture's chart (spec/conformance/bubble-xy/input.json).
@@ -1522,7 +1754,7 @@ test('bubble drawer: the fixture\'s radii, parts in tips, titles and the table',
   assert.equal(select(f.table, 'thead tr').length, 1)
   assert.deepEqual(pointJoin(f.table), values(f.tips))
   assert.equal(text(select(f.root, 'desc')[0]),
-    'Bubble chart with 2 series: eu-west, us-east. X axis 0 to 10. 4 points. Y axis 0 to 100. Size, Requests, 0 to 5K (shown as area).')
+    'Bubble chart with 2 series: eu-west, us-east. X axis 0 to 10. Y axis 0 to 100. Size, Requests, 0 to 5K (shown as area).')
 })
 
 test('bubbles: a label is cleaned as Go cleans it, "Size" when nothing is left', () => {

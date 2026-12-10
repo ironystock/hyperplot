@@ -54,7 +54,7 @@ clock that starts at a fixed instant and draws in UTC
 
 | Example | Shows | Run |
 |---|---|---|
-| [gallery](gallery/) | every mark and variant the Go renderer draws (lines, areas, bars, a waterfall, a box plot, candlesticks, scatter, bubbles, rules, vertical rules, shaded ranges, fixed domains, formats, type sizes, square bars and floor bands, edge cases, sparklines, a data table), each card beside the Go function that drew it, in light and dark | `go run ./examples/gallery` |
+| [gallery](gallery/) | every mark and variant the Go renderer draws (lines, areas, bars, a waterfall, a box plot, candlesticks, scatter, bubbles, rules, vertical rules, shaded ranges, shapes at equal scale, fixed domains, formats, type sizes, square bars and floor bands, edge cases, sparklines, a data table), each card beside the Go function that drew it, in light and dark | `go run ./examples/gallery` |
 | [variants](variants/) | a live gallery: one page per chart type (line, area, bar, waterfall, box, candle, scatter (with bubbles), annotations, compact), each card beside the Go function that drew it and the modes it supports (static, a sliding window over SSE, polling with content tags, select, brush, autosize, themes), with an index matrix of chart type × mode | `go run ./examples/variants` |
 | [charttypes](charttypes/) | the chart-type thumbnails at the top of the repository README: one small standalone SVG per type, light and dark, kept current by its test and `make golden` | `go run ./examples/charttypes -out DIR` |
 
@@ -87,6 +87,7 @@ each one is.
 | [theming](recipes/theming/) | a custom palette with `Theme.CSS()`, light and dark, switched with plain links, and per-series colours from the page's CSS through `Class` | `go run ./examples/recipes/theming` |
 | [trace-theme](recipes/trace-theme/) | hyperplot's branded palette, `plot.TraceTheme()`, served in place of `Stylesheet()`, light and dark | `go run ./examples/recipes/trace-theme` |
 | [sparkline-table](recipes/sparkline-table/) | a KPI table with a sparkline per row and no JavaScript | `go run ./examples/recipes/sparkline-table` |
+| [shot-map](recipes/shot-map/) | a hockey shot map: dots over an NHL rink built from `Shape` marks, with `EqualScale` and a half-rink view; the rink's colours from the page's CSS | `go run ./examples/recipes/shot-map` |
 | [standalone-svg](recipes/standalone-svg/) | self-contained `.svg` files for a README, report or `<img>` | `go run ./examples/recipes/standalone-svg -out DIR` |
 | [basic](basic/) | the README quick start: one bar chart from `net/http` | `go run ./examples/basic` |
 
@@ -94,9 +95,10 @@ each one is.
 out, to `hyperplot-standalone` in the system's temporary directory, the
 same directory on every run. The others serve
 http://localhost:8080, and all of them but `basic` take `-addr` and the
-clock flags below. static-page, theming, trace-theme and sparkline-table also take
-`-out DIR`, which writes their pages and the assets they load as static
-files and exits, the way the gallery's `-out` does.
+clock flags below. static-page, theming, trace-theme, sparkline-table
+and shot-map also take `-out DIR`, which writes their pages and the
+assets they load as static files and exits, the way the gallery's `-out`
+does.
 
 ## Repeatable clocks
 
@@ -115,7 +117,8 @@ reads the local zone from the system and ignores `TZ`, so without `-utc`
 two machines draw different hours. The Python and Node servers take
 `--speed` and `--now` and always draw UTC, so they have no `--utc`. The
 gallery, the chart types, standalone-svg and basic have no clock: their charts use fixed
-dates or no times at all.
+dates or no times at all. shot-map takes the flags, as every recipe
+does, but draws no times, so they change nothing.
 
 With an export, the flags make the files repeatable: `go run
 ./examples/recipes/theming -out out/theming -now 2026-03-03T14:00:00Z -utc`
@@ -129,8 +132,8 @@ writes the same bytes on every run, on any machine.
   ([setup](../docs/htmx.md#scripts-and-stylesheet)), and any script of
   its own (errors-noswap's `status.js`) from its own origin. The browser needs
   network access for htmx. The gallery, the variants export and the
-  static-page, theming, trace-theme and sparkline-table recipes load no
-  htmx at all.
+  static-page, theming, trace-theme, sparkline-table and shot-map
+  recipes load no htmx at all.
 - Every page a server sends comes with a strict Content Security Policy,
   and no markup carries `style=""` or inline event handlers.
 - Data is simulated and deterministic, so the tests can check exact output.

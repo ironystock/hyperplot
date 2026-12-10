@@ -63,9 +63,11 @@ func mutedText(class string, x, y float64, extra ...svg.Attr) []svg.Attr {
 
 func (p *plan) writeXAxis(w *svg.Writer) {
 	w.Open("g", svg.A("class", "hp-axis hp-axis-x"), svg.A("aria-hidden", "true"))
-	y := p.baselineY()
-	w.Void("line", svg.A("class", "hp-baseline"), svg.N("x1", p.l), svg.N("x2", p.r), svg.N("y1", y), svg.N("y2", y),
-		svg.A("stroke", "currentColor"), svg.A("stroke-opacity", "0.3"))
+	if !p.c.X.NoLine {
+		y := p.baselineY()
+		w.Void("line", svg.A("class", "hp-baseline"), svg.N("x1", p.l), svg.N("x2", p.r), svg.N("y1", y), svg.N("y2", y),
+			svg.A("stroke", "currentColor"), svg.A("stroke-opacity", "0.3"))
+	}
 	// The group holds two roles, so each text carries its own size.
 	size := fontSize(p.fTick, p.f)
 	for _, t := range p.xTicks {

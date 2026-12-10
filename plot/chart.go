@@ -6,8 +6,8 @@
 //
 // A [Chart] is plain data: a size, two axes and a list of marks ([Line],
 // [Area], [Bar], [Dot] (with Size, a bubble chart), [Waterfall], [Box]
-// and [Candle], and the annotations [RuleY], [RuleX], [SpanX] and
-// [SpanY]).
+// and [Candle], and the annotations [RuleY], [RuleX], [SpanX], [SpanY]
+// and [Shape]).
 // [Chart.Render] turns it into a self-describing, accessible SVG element
 // whose output is deterministic, so the same data always yields the same
 // bytes. That makes charts cheap to cache, hash (for htmx's hx-ptag) and
@@ -120,6 +120,19 @@ type Chart struct {
 	// [BubbleScale]. It is ignored when no Dot has Size, so a live chart
 	// may keep its scale while its data is empty.
 	Bubble BubbleScale
+	// EqualScale makes one x unit span as many pixels as one y unit, for
+	// data in physical units such as a rink, a court or a floor plan,
+	// where a circle must stay round. It is an equal-unit plot box, not a
+	// map projection. It needs both X.Domain and Y.Domain set and Floats
+	// x values (a chart whose marks have no x values yet, such as a shot
+	// map before the first shot, is accepted too). After the usual
+	// layout the plot shrinks along one axis, never grows, and is centered
+	// in the space left: the margins around it widen, and the chart's
+	// width and height stay as given. The plot never shrinks below 1 px
+	// wide or high: where the equal size would be smaller (domains of very
+	// different spans in a small chart), it stops at 1 px and the two
+	// scales are left unequal.
+	EqualScale bool
 }
 
 // BubbleScale configures the bubble scale shared by every [Dot] with Size:
@@ -247,6 +260,10 @@ type Axis struct {
 	Hide bool
 	// NoGrid hides the horizontal gridlines. It applies to Y only.
 	NoGrid bool
+	// NoLine hides the axis line (line.hp-baseline) along the bottom of
+	// the plot, for charts whose plot edge is drawn by the data, such as
+	// the boards of a rink. It applies to X only.
+	NoLine bool
 }
 
 // LegendMode controls when a chart draws its legend.
@@ -282,7 +299,9 @@ var errNilChart = errors.New("hyperplot: nil *Chart")
 // TypeSizes) or BarRadius out of range, an unknown DirectLabels mode, a
 // SpanX Height that is negative or not finite, a Dot whose Size has the
 // wrong length, a Bubble.Max or Bubble.Radius out of range, or a non-zero
-// Dot.Radius, Line.EndRadius or Area.EndRadius outside [0.5, 100].
+// Dot.Radius, Line.EndRadius or Area.EndRadius outside [0.5, 100], a
+// Shape on a chart whose x values are Times or Categories, or
+// EqualScale without both X.Domain and Y.Domain or on such a chart.
 //
 // The output meets Level 3 of the hx-plot wire spec (spec/spec.md), which
 // the hx-plot htmx extension reads. The root carries data-hp="1" (the

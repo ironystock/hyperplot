@@ -366,6 +366,45 @@ func ExampleSpanX() {
 	// Shaded: PP from 4.2 to 6.2; from 31 to 33. Shaded on the y axis: Target from 20 to 25.
 }
 
+func ExampleShape() {
+	// Shapes draw markings in data units under the data: here a 200 × 85
+	// ft rink with rounded corners, its center line and center circle,
+	// under two shots. EqualScale keeps a foot the same length on both
+	// axes, so the circle is round: the plot shrinks to fit and is
+	// centered. Each Shape is one path, colored by its Class from the
+	// page's own stylesheet.
+	chart := plot.Chart{
+		ID: "shots", Title: "Shots", EqualScale: true, Legend: plot.LegendHide,
+		X: plot.Axis{Domain: [2]float64{-100, 100}, Hide: true, NoLine: true},
+		Y: plot.Axis{Domain: [2]float64{-42.5, 42.5}, Hide: true, NoGrid: true},
+		Marks: []plot.Mark{
+			plot.Shape{
+				Figures: []plot.Figure{plot.ShapeRect(-100, -42.5, 100, 42.5, 28)},
+				Class:   "boards", Label: "Drawn over a hockey rink",
+			},
+			plot.Shape{
+				Figures: []plot.Figure{plot.ShapeLine(0, -42.5, 0, 42.5), plot.ShapeCircle(0, 0, 15)},
+				Class:   "red",
+			},
+			plot.Dot{Name: "Shots", X: plot.Floats{-80, 62}, Y: []float64{8, -6}},
+		},
+	}
+	svg, err := chart.Render()
+	if err != nil {
+		log.Fatal(err)
+	}
+	s := string(svg)
+	fmt.Println(strings.Count(s, `<path class="hp-shape hp-xa `))
+	fmt.Println(strings.Contains(s, `data-hp-plot="8 30.25 628 293.75"`)) // 3.1 px per foot both ways
+	fmt.Println(strings.Contains(s, "hp-baseline"))
+	fmt.Println(strings.Contains(s, "Drawn over a hockey rink."))
+	// Output:
+	// 2
+	// true
+	// false
+	// true
+}
+
 func ExampleTypeSizes() {
 	// A design that draws chart text at 16 on a 640-wide chart keeps the
 	// base FontSize at 12 and sizes each kind of text: the layout makes

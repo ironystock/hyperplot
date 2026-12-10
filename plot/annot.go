@@ -11,10 +11,10 @@ import (
 	"github.com/ironystock/hyperplot/internal/textwidth"
 )
 
-// This file draws the x annotations (RuleX, SpanX) and y spans (SpanY):
-// g.hp-annot, their labels and their sentences in the description
-// (docs/design/new-marks.md §5.8). RuleY keeps its own id-less g.hp-rules
-// (axes.go).
+// This file draws the x annotations (RuleX, SpanX), y spans (SpanY) and
+// shapes (Shape, whose figures are in shape.go): g.hp-annot, their labels
+// and their sentences in the description (docs/design/new-marks.md §5.8).
+// RuleY keeps its own id-less g.hp-rules (axes.go).
 
 // annotKind is the kind of an annotation mark.
 type annotKind int
@@ -23,6 +23,7 @@ const (
 	annRuleX annotKind = iota
 	annSpanX
 	annSpanY
+	annShape // has no id, so no wire name
 )
 
 // wire returns the kind's name in an annotation's id key.
@@ -36,7 +37,7 @@ func (k annotKind) wire() string {
 	return "spany"
 }
 
-// annot is a RuleX, SpanX or SpanY as the renderer sees it. Slices alias
+// annot is a RuleX, SpanX, SpanY or Shape as the renderer sees it. Slices alias
 // the caller's data, except where checkAnnot normalised them into copies,
 // and are never written to.
 type annot struct {
@@ -44,12 +45,15 @@ type annot struct {
 	kind annotKind
 	// x is RuleX's X; from and to are SpanX's From and To.
 	x, from, to Values
-	// yFrom and yTo are SpanY's From and To, and label its Label.
+	// yFrom and yTo are SpanY's From and To, and label its Label (or a
+	// Shape's).
 	yFrom, yTo float64
 	label      string
 	labels     []string // RuleX's and SpanX's Labels, or nil
 	css        string   // Class, normalised by checkAnnot
 	height     float64  // SpanX's Height, 0 for the full plot height
+	figs       []Figure // a Shape's Figures
+	fill       bool     // a Shape's Fill
 }
 
 // annotGap is the space between a rule (or a span's left edge) and its
@@ -57,13 +61,13 @@ type annot struct {
 const annotGap = 4
 
 // annotItem is one drawn annotation element: a rule's line or a span's
-// path, with its label.
+// path, with its label, or a shape's path.
 type annotItem struct {
 	a     *annot
-	id    string  // {id}-a-{key}
+	id    string  // {id}-a-{key}; "" for a shape
 	x, x1 float64 // a rule's x, on a half pixel; a SpanX's left and right edges
 	top   float64 // a SpanY's top edge
-	d     string  // a span's path data
+	d     string  // a span's or a shape's path data
 	in    bool    // inside the domain: labeled and described
 	label string  // the full label, "" for none
 	// v0 and v1 are the value (a rule) or the ends (a span) as the
@@ -83,6 +87,8 @@ func (a *annot) desc() string {
 		kind = "SpanX"
 	case annSpanY:
 		kind = "SpanY"
+	case annShape:
+		kind = "Shape"
 	}
 	return markDesc(a.mark, kind, "")
 }
@@ -194,8 +200,16 @@ func (a *annot) xValues() Values {
 // checkAnnotKinds checks that every RuleX and SpanX with values holds the
 // chart's kind of x values. It runs after every data mark has set the
 // chart's kind; a chart whose data marks have no x values draws no x
-// annotations, so any kind is accepted there.
+// annotations, so any kind is accepted there. A Shape needs a linear x
+// axis: Floats x values, or none yet, where shapes are still drawn.
 func (p *plan) checkAnnotKinds() error {
+	if p.xk == xTime || p.xk == xBand {
+		for _, a := range p.annots {
+			if a.kind == annShape {
+				return fmt.Errorf("hyperplot: %s: a Shape needs Floats x values, but the chart's x values are %s", a.desc(), p.xk)
+			}
+		}
+	}
 	if p.xk == xNone {
 		return nil
 	}
@@ -245,8 +259,9 @@ func spanYDrawn(a *annot) bool {
 
 // annotExtents joins the annotations to the raw data extents, as rules
 // join the y extent: RuleX values and SpanX ranges that are drawn join
-// the x extent (Floats and Times; Categories have no extent), and SpanY
-// ranges the y extent.
+// the x extent (Floats and Times; Categories have no extent), SpanY
+// ranges the y extent, and the bounding box of every figure a Shape
+// draws both (a Shape is only ever on a linear x axis, or none).
 func (p *plan) annotExtents() {
 	joinF := func(v float64) {
 		p.xMin, p.xMax = math.Min(p.xMin, v), math.Max(p.xMax, v)
@@ -265,6 +280,18 @@ func (p *plan) annotExtents() {
 		if a.kind == annSpanY {
 			if spanYDrawn(a) {
 				p.yLo, p.yHi = math.Min(p.yLo, a.yFrom), math.Max(p.yHi, a.yTo)
+			}
+			continue
+		}
+		if a.kind == annShape {
+			for _, f := range a.figs {
+				if !f.drawn() {
+					continue
+				}
+				x0, y0, x1, y1 := f.extent()
+				joinF(x0)
+				joinF(x1)
+				p.yLo, p.yHi = math.Min(p.yLo, y0), math.Max(p.yHi, y1)
 			}
 			continue
 		}
@@ -350,7 +377,8 @@ func (p *plan) xIn(from, to Values, i int) bool {
 
 // annotLayout computes the drawn annotations: their elements, ids and
 // labels, in mark order (spec/spec.md §4.1: keys "{type}:{from}[/{to}]:{label}"
-// in one key set, assigned to drawn elements only).
+// in one key set, assigned to drawn elements only). Shapes take no key:
+// they have no id, and a shape that draws no figure has no item.
 func (p *plan) annotLayout() {
 	if len(p.annots) == 0 {
 		return
@@ -369,6 +397,10 @@ func (p *plan) annotLayout() {
 	var fp svg.Path
 	for _, a := range p.annots {
 		switch a.kind {
+		case annShape:
+			if d := p.shapePath(a.figs); d != "" {
+				p.annItems = append(p.annItems, annotItem{a: a, d: d, in: true})
+			}
 		case annRuleX:
 			if p.xk == xNone {
 				continue
@@ -539,14 +571,30 @@ func (p *plan) placeAnnotLabels() {
 	}
 }
 
-// writeAnnot writes g.hp-annot, after g.hp-grid: every drawn rule and
-// span, clipped to the plot. It writes nothing for a chart without
-// RuleX, SpanX or SpanY marks.
+// writeAnnot writes g.hp-annot, after g.hp-grid: every drawn shape, in
+// mark order, then every drawn rule and span, clipped to the plot.
+// Shapes come first so that they paint under the rules and ranges, and
+// so that their positions, by which a morph matches these id-less paths,
+// stay the same while rules and ranges come and go. It writes nothing
+// for a chart without RuleX, SpanX, SpanY or Shape marks.
 func (p *plan) writeAnnot(w *svg.Writer) {
 	if len(p.annots) == 0 {
 		return
 	}
 	w.Open("g", svg.A("class", "hp-annot"), svg.A("clip-path", "url(#"+p.id+"-clip)"), svg.A("aria-hidden", "true"))
+	for i := range p.annItems {
+		it := &p.annItems[i]
+		if it.a.kind != annShape {
+			continue
+		}
+		if it.a.fill {
+			w.Void("path", svg.A("class", it.a.withCSS("hp-shape hp-shape-fill hp-xa")), svg.A("d", it.d),
+				svg.A("fill", "currentColor"), svg.A("fill-opacity", "0.04"))
+		} else {
+			w.Void("path", svg.A("class", it.a.withCSS("hp-shape hp-xa")), svg.A("d", it.d),
+				svg.A("fill", "none"), svg.A("stroke", "currentColor"), svg.A("stroke-opacity", "0.3"))
+		}
+	}
 	for i := range p.annItems {
 		it := &p.annItems[i]
 		switch it.a.kind {
@@ -604,7 +652,23 @@ const maxDescribed = 5
 // inside the domain: "Marked: Deploy at 2:10 PM; at 2:40 PM; 2 more
 // marks.", "Shaded: Maintenance from 2:30 PM to 2:45 PM." and "Shaded
 // on the y axis: Target from 40 to 60.", each naming the first five.
+// Before them come the Labels of the drawn shapes, in mark order, each a
+// sentence of its own ("Drawn over an NHL rink.").
 func (p *plan) describeAnnots(b *strings.Builder) {
+	for i := range p.annItems {
+		it := &p.annItems[i]
+		if it.a.kind != annShape {
+			continue
+		}
+		s := strings.TrimSpace(it.a.label)
+		if s == "" {
+			continue
+		}
+		b.WriteString(" " + s)
+		if !strings.HasSuffix(s, ".") && !strings.HasSuffix(s, "!") && !strings.HasSuffix(s, "?") {
+			b.WriteString(".")
+		}
+	}
 	for _, k := range []struct {
 		kind         annotKind
 		lead         string

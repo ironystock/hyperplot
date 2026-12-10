@@ -45,7 +45,15 @@ linear or band (category) x axis:
   §4.1), their labels in g.hp-labels, and x-anchored (hp-xa) so a sliding
   window moves them; they join the automatic domains, and outside a
   fixed one they are drawn, clipped, but neither labelled nor described
-  (annot_list).
+  (annot_list);
+- shapes (Shape, as Go's: lines, circles, arcs and rounded rectangles in
+  data units, made with shape_line, shape_circle, shape_arc and
+  shape_rect) are annotations on a linear x: one path.hp-shape.hp-xa per
+  mark, first in g.hp-annot, with no id, key, label or row, their
+  figures' bounding boxes joining the automatic domains (shape_path);
+- Chart.equal_scale makes one x unit as many pixels as one y unit (a
+  rink, a court), shrinking the plot along one axis and centring it
+  (equal_scale), and Chart.x_no_line drops the x axis line.
 
 A chart with no data marks is drawn as an empty mode "x" chart. render()
 returns the <svg> and the <table> that goes with it (spec §3.8). Nothing in
@@ -93,7 +101,9 @@ chart that cannot be drawn (a bad id, mismatched lengths, mixed x kinds, a
 category twice in one bar, waterfall, box or candle series, an x value
 twice in a candle series, a waterfall, a box or a candle beside a data
 mark it cannot share with, two candles, too small, an annotation of
-another x kind or whose labels or ends do not match its values in length)
+another x kind or whose labels or ends do not match its values in length,
+a shape on a time or band x, equal_scale without both domains or on a
+time or band x)
 or that names an author class Go would reject (Mark.css, or an
 annotation's css) raises ValueError. An annotation range that ends before
 it starts, or has a missing end, is data: it is not drawn.
@@ -144,6 +154,7 @@ CANDLE_SHARE = 0.6  # on a time or linear axis, a body's share of the smallest g
 MIN_CANDLE_BODY = 5  # narrower bodies have no readable hollow: the chart's candles become OHLC bars
 OHLC_TICK = 3  # an OHLC bar's open and close ticks
 MAX_PX = 1e6  # a candle's pixel coordinates are clamped to ±MAX_PX, as in Go
+EQUAL_TOL = 1e-9  # equal_scale leaves px per unit this close (relatively) alone: float noise, as Go's equalTol
 
 
 @dataclass
@@ -273,7 +284,69 @@ class SpanY:
     kind = 'spany'
 
 
-ANNOTATIONS = (RuleX, SpanX, SpanY)
+@dataclass(frozen=True)
+class Figure:
+    """One piece of a Shape, in data units (Go's Figure). Make one with
+    shape_line, shape_circle, shape_arc or shape_rect. kind is 'line',
+    'circle', 'arc' or 'rect', and values its numbers in the order those
+    take them."""
+    kind: str
+    values: tuple
+
+
+def shape_line(x0, y0, x1, y1) -> Figure:
+    """A straight line from (x0, y0) to (x1, y1)."""
+    return Figure('line', (x0, y0, x1, y1))
+
+
+def shape_circle(cx, cy, r) -> Figure:
+    """The circle of radius r (positive) around (cx, cy)."""
+    return Figure('circle', (cx, cy, r))
+
+
+def shape_arc(cx, cy, r, from_, to) -> Figure:
+    """The arc of the circle of radius r (positive) around (cx, cy), drawn
+    counter-clockwise as the chart shows it (y growing upward) from the
+    angle from_ to the angle to, in degrees: 0 along +x, 90 along +y. to
+    must be greater than from_; a sweep of 360 or more is the whole
+    circle."""
+    return Figure('arc', (cx, cy, r, from_, to))
+
+
+def shape_rect(x0, y0, x1, y1, r=0) -> Figure:
+    """The rectangle with opposite corners (x0, y0) and (x1, y1), in either
+    order, its corners rounded with radius r (0: square), held to half a
+    side."""
+    return Figure('rect', (x0, y0, x1, y1, r))
+
+
+FIGURE_SIZES = {'line': 4, 'circle': 3, 'arc': 5, 'rect': 5}
+
+
+@dataclass
+class Shape:
+    """Lines, arcs, circles and rounded rectangles in data units under the
+    data, such as a rink's markings (Go's Shape). Like RuleX it is an
+    annotation: no slot, legend entry, hover row, table column, id or
+    label drawn, and it is never focusable. It needs a linear x (numbers,
+    or no x values yet). Its figures are drawn as one path
+    (path.hp-shape.hp-xa, first in g.hp-annot), stroked, or filled with a
+    faint wash (hp-shape-fill) when fill is set, and their bounding boxes
+    join the automatic domains. Without Chart.equal_scale a circle is the
+    ellipse the two axes imply. A figure with a missing coordinate (None,
+    not finite or beyond ±1e300), a negative radius (or zero, for a
+    circle or an arc) or an arc whose to is not after its from_ is not
+    drawn, and a shape none of whose figures is drawn writes nothing.
+    label is a sentence the description adds (a full stop added when it
+    ends without one), never drawn. css as RuleX's, on the path."""
+    figures: Sequence[Figure] = ()
+    fill: bool = False
+    css: str = ''
+    label: str = ''
+    kind = 'shape'
+
+
+ANNOTATIONS = (RuleX, SpanX, SpanY, Shape)
 LABEL_CHAR = 6.5  # the width estimate of one label character, as the legend's (no width table here)
 DOT_RADIUS = 4  # a plain dot's radius
 BUBBLE_RADIUS = 20  # a bubble of size Bubble.max, when Bubble.radius is 0
@@ -301,7 +374,7 @@ class Chart:
     shows 1:1 as CSS px."""
     id: str  # unique on the page and stable across frames (spec §4.1)
     title: str
-    marks: list[Union[Mark, Rule, RuleX, SpanX, SpanY]] = field(default_factory=list)
+    marks: list[Union[Mark, Rule, RuleX, SpanX, SpanY, Shape]] = field(default_factory=list)
     width: float = 640
     height: float = 320
     animate: bool = False  # class hp-anim: slide and tween updates (spec §6.8)
@@ -314,6 +387,12 @@ class Chart:
     x_label: str = ''  # the table's x column; default "Time", "X", "Category" or, for a waterfall, "Step"
     stack: bool = False  # stack bars (by category) and areas (by x) instead of grouping or overlapping them
     bubble: Bubble = field(default_factory=Bubble)  # the scale of dots with sizes
+    # One x unit spans as many px as one y unit (Go's EqualScale), for a
+    # rink or a court: needs x_domain and y_domain, numbers, and a linear
+    # x (or no x values yet). The plot shrinks along one axis, never
+    # grows, and is centred; width and height stay as given.
+    equal_scale: bool = False
+    x_no_line: bool = False  # drop the x axis line (line.hp-baseline), Go's X.NoLine
 
 
 # ---- Stage 6: the key-set helper (spec §4.1, Appendix A) --------------------
@@ -741,7 +820,7 @@ def data_x_kind(marks: list[Mark]) -> Optional[str]:
 
 
 def x_mapper(c: Chart, marks: list[Mark], annots: Sequence[tuple[int, object]] = (),
-             fit: tuple[float, float] = (0.0, 0.0)):
+             fit: tuple[float, float] = (0.0, 0.0), shape_x: Sequence[float] = ()):
     """The x mapper the marks need (None when the chart has no x values):
     band for categories, and always when the chart has a bar, a waterfall
     or a box; time for datetimes; linear for numbers. c.x_domain fixes a
@@ -755,7 +834,10 @@ def x_mapper(c: Chart, marks: list[Mark], annots: Sequence[tuple[int, object]] =
     the plot's width in px, pads an automatic time domain so a bubble
     that large fits, by a duration rounded down to the microsecond
     (bubble_time_pad); an automatic linear domain is fitted to the
-    bubbles in plan instead (bubble_fit)."""
+    bubbles in plan instead (bubble_fit). shape_x, the x edges of the
+    shapes' drawn figures (shape_extents), join an automatic linear
+    domain, and make a chart with no x values linear, as in Go (plan has
+    checked that the chart's x is not time or band)."""
     kind = data_x_kind(marks)
     for i, a in annots:
         if (k := _x_kind(i, a, _annot_xs(a))) is not None and kind is not None and k != kind:
@@ -771,6 +853,10 @@ def x_mapper(c: Chart, marks: list[Mark], annots: Sequence[tuple[int, object]] =
             raise ValueError(f'x domain {d!r} does not fit {kind} x values')
         kind = dk
     extra = [v for _, a in annots for v in _annot_extent(a, kind)] if kind and d is None else []
+    if kind is None and shape_x:  # no x values: rules and ranges are not drawn (annot_list), shapes are
+        kind = 'linear'
+    if kind == 'linear' and d is None:
+        extra += shape_x
     if kind == 'time':
         if d is not None:
             return X_MAPPERS['time'](d, c.tz, c.heading)
@@ -1267,7 +1353,7 @@ class Plan:
     points: list[tuple[Series, Point]]  # mode xy
     fmt: Callable[[Optional[float]], str]
     annots: list[Annot] = field(default_factory=list)  # the drawn annotations, in mark order (annot_list)
-    has_annots: bool = False  # the chart has RuleX, SpanX or SpanY marks: it writes g.hp-annot
+    has_annots: bool = False  # the chart has RuleX, SpanX, SpanY or Shape marks: it writes g.hp-annot
     bubble_max: float = 0.0  # the size drawn at the bubble radius (bubble_max): 0 when every size is 0
 
 
@@ -1291,12 +1377,21 @@ def _check_box(i: int, m: Mark) -> None:
 
 
 def _check_annot(i: int, a) -> None:
-    """A RuleX's, SpanX's or SpanY's input, as Go checks it: as many to
-    values and labels (when given) as from_ values, or labels as xs, a
-    string label, and author classes as a Mark's. Its values are data:
-    missing, non-finite or reversed ones are not drawn, never an error.
-    plan() checks the x kind, which needs the chart's."""
+    """A RuleX's, SpanX's, SpanY's or Shape's input, as Go checks it: as
+    many to values and labels (when given) as from_ values, or labels as
+    xs, a string label, figures made by the shape_* functions, and author
+    classes as a Mark's. Its values are data: missing, non-finite or
+    reversed ones are not drawn, never an error. plan() checks the x
+    kind, which needs the chart's."""
     _check_css(i, a)
+    if isinstance(a, Shape):
+        if not isinstance(a.label, str):
+            raise ValueError(f'{_desc(i, a)}: label {a.label!r} is not a string')
+        for j, f in enumerate(a.figures):
+            if not (isinstance(f, Figure) and len(f.values) == FIGURE_SIZES.get(f.kind, -1)):
+                raise ValueError(f'{_desc(i, a)}: figures[{j}] is not a figure (use shape_line, shape_circle, '
+                                 'shape_arc or shape_rect)')
+        return
     if isinstance(a, SpanY):
         if not isinstance(a.label, str):
             raise ValueError(f'{_desc(i, a)}: label {a.label!r} is not a string')
@@ -1423,7 +1518,7 @@ def plan(c: Chart) -> Plan:
     rules = [m for m in c.marks if isinstance(m, Rule)]
     annots = [(i, m) for i, m in enumerate(c.marks) if isinstance(m, ANNOTATIONS)]
     if len(marks) + len(rules) + len(annots) != len(c.marks):
-        raise ValueError('marks: draw Mark, Rule, RuleX, SpanX and SpanY values')
+        raise ValueError('marks: draw Mark, Rule, RuleX, SpanX, SpanY and Shape values')
     for i, a in annots:
         _check_annot(i, a)
     if len(marks) > MAX_SERIES:
@@ -1480,8 +1575,25 @@ def plan(c: Chart) -> Plan:
     def fmt(v: Optional[float]) -> str:
         return DASH if v is None else number(round(v, c.decimals)) + c.unit
 
-    xannots = [(i, a) for i, a in annots if not isinstance(a, SpanY)]
-    x = x_mapper(c, marks, xannots)
+    # Shapes and equal_scale need a linear x: numbers, or no x values yet
+    # (a shot map before its first shot), as Go checks them, shapes first.
+    shapes = [a for _, a in annots if isinstance(a, Shape)]
+    kind = data_x_kind(marks)
+    if kind is None and c.x_domain is not None and isinstance(c.x_domain[0], datetime):
+        kind = 'time'
+    if shapes and kind in ('time', 'band'):
+        i = next(i for i, a in annots if isinstance(a, Shape))
+        raise ValueError(f"{_desc(i, shapes[0])}: a shape needs numbers for x, but the chart's x values are "
+                         f'{_KIND_VALUES[kind]}')
+    if c.equal_scale:
+        if c.x_domain is None or c.y_domain is None:
+            raise ValueError('equal_scale needs x_domain and y_domain')
+        if kind in ('time', 'band'):
+            raise ValueError(f"equal_scale needs numbers for x, but the chart's x values are {_KIND_VALUES[kind]}")
+    shape_x, shape_y = shape_extents(shapes)
+
+    xannots = [(i, a) for i, a in annots if isinstance(a, (RuleX, SpanX))]
+    x = x_mapper(c, marks, xannots, shape_x=shape_x)
     band = x is not None and x.kind == 'band'
     mode = choose_mode({m.kind for m in marks}, band)
     for i, m in enumerate(marks):  # as in the Go renderer: one bar (or step, box, candle) per category and series
@@ -1505,11 +1617,12 @@ def plan(c: Chart) -> Plan:
         s.size_label = size_label(c.bubble.label)
     stack(series, c.stack)
 
-    # The y mapper, over every edge, rule and drawn SpanY. Bars, areas and
+    # The y mapper, over every edge, rule, drawn SpanY and drawn figure. Bars, areas and
     # waterfalls include zero; boxes and candles do not.
     values = [v for s in series for p in s.points for v in (p.lo, p.hi) if v is not None]
     values += [y for r in rules if (y := finite(r.y)) is not None]
     values += [v for _, a in annots if isinstance(a, SpanY) and (ends := _span_y(a)) for v in ends]
+    values += shape_y
     zero = any(s.kind in ('bar', 'area', 'waterfall') for s in series)
     y = Y_MAPPERS['linear'](c.y_domain, values, zero=zero)
     L, T, R, B = _layout(c, x, y, len(series))
@@ -1538,7 +1651,7 @@ def plan(c: Chart) -> Plan:
     if drawn:
         moved = False
         if x is not None and x.kind == 'time' and c.x_domain is None:
-            x = x_mapper(c, marks, xannots, fit=(max(r for _, r in drawn), R - L))
+            x = x_mapper(c, marks, xannots, fit=(max(r for _, r in drawn), R - L), shape_x=shape_x)
             moved = True
         elif x is not None and x.kind == 'linear' and c.x_domain is None:
             first = copy.copy(x)
@@ -1555,6 +1668,8 @@ def plan(c: Chart) -> Plan:
             moved = True
         if moved:
             L, T, R, B = _layout(c, x, y, len(series))
+    if c.equal_scale and x is not None:  # last, so the bubbles fit the final plot (both domains are fixed)
+        L, T, R, B = equal_scale(x.domain, (y.y0, y.y1), (L, T, R, B))
     most = min(R - L, B - T) / 4
     for s in series:
         for pt in s.plotted() if s.sized else ():
@@ -1578,9 +1693,10 @@ def plan(c: Chart) -> Plan:
     p = Plan(c, series, rules, mode, x, y, L, T, R, B, rows, points, fmt)
     p.has_annots = bool(annots)
     p.bubble_max = mx
-    # As in Go, x annotations need data marks with x values.
+    # As in Go, x annotations need data marks with x values; shapes and
+    # y ranges do not.
     xa = data_x_kind(marks) is not None
-    p.annots = annot_list(p, [a for _, a in annots if xa or isinstance(a, SpanY)])
+    p.annots = annot_list(p, [a for _, a in annots if xa or isinstance(a, (SpanY, Shape))])
     return p
 
 
@@ -2048,7 +2164,7 @@ class Annot:
     §4.1's "{type}:{from}[/{to}]:{label}"; ends name its x or range in the
     description; inside says whether it meets the domain (described, and
     labelled where the label fits, as Go's placeAnnotLabels)."""
-    kind: str  # 'rulex', 'spanx' or 'spany'
+    kind: str  # 'rulex', 'spanx', 'spany' or 'shape' (which has no key, so text is '')
     text: str
     label: str
     css: str
@@ -2059,6 +2175,8 @@ class Annot:
     inside: bool
     ends: tuple[str, ...]
     key: str = ''
+    d: str = ''  # a shape's path data (shape_path)
+    fill: bool = False  # a filled shape
 
     def classes(self, hp: str) -> str:
         """hp, then the mark's author classes (on the line or path only)."""
@@ -2077,6 +2195,161 @@ def _clamp_px(v: float) -> float:
     return min(max(v, -MAX_PX), MAX_PX)
 
 
+# ---- Shapes: figures in data units (spec §3.3 "Shapes") ----------------------
+
+def figure_values(f: Figure) -> Optional[tuple[float, ...]]:
+    """A figure's numbers as floats when it is drawn, else None: every
+    number valid (finite) and the radius positive for a circle or an arc
+    (at least 0 for a rectangle's corners), and an arc's to after its
+    from_, as Go's Figure.drawn."""
+    v = tuple(finite(n) for n in f.values)
+    if any(n is None for n in v):
+        return None
+    if f.kind in ('circle', 'arc') and not v[2] > 0:
+        return None
+    if f.kind == 'arc' and not v[4] > v[3]:
+        return None
+    if f.kind == 'rect' and v[4] < 0:
+        return None
+    return v
+
+
+def cos_sin_deg(a: float) -> tuple[float, float]:
+    """The cosine and sine of a degrees, exact at multiples of 90 degrees
+    (as Go's cosSinDeg), so that the ends of a rink's arcs, and the
+    bytes, do not depend on how π/2 rounds."""
+    a = math.fmod(a, 360)
+    if a < 0:
+        a += 360
+    exact = {0: (1.0, 0.0), 90: (0.0, 1.0), 180: (-1.0, 0.0), 270: (0.0, -1.0)}
+    if a in exact:
+        return exact[a]
+    r = a * math.pi / 180
+    return math.cos(r), math.sin(r)
+
+
+def figure_extent(kind: str, v: tuple[float, ...]) -> tuple[float, float, float, float]:
+    """A drawn figure's bounding box in data units, (x0, y0, x1, y1), held
+    to ±MAX_VALUE: an arc's by its ends and the quarter points (0, 90,
+    180 or 270 degrees, give or take whole turns) it passes, or its whole
+    circle's when it sweeps a turn or more."""
+    def hold(n: float) -> float:
+        return max(-MAX_VALUE, min(MAX_VALUE, n))
+    if kind == 'circle' or (kind == 'arc' and v[4] - v[3] >= 360):
+        cx, cy, r = v[:3]
+        box = (cx - r, cy - r, cx + r, cy + r)
+    elif kind == 'arc':
+        cx, cy, r, f, t = v
+        pts = []
+        first = math.ceil(f / 90) * 90
+        for a in [f, t] + [q for q in (first + i * 90 for i in range(4)) if q < t]:
+            c, s = cos_sin_deg(a)
+            pts.append((cx + r * c, cy + r * s))
+        box = (min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts))
+    else:
+        box = (min(v[0], v[2]), min(v[1], v[3]), max(v[0], v[2]), max(v[1], v[3]))
+    return tuple(hold(n) for n in box)
+
+
+def shape_extents(shapes: Iterable[Shape]) -> tuple[list[float], list[float]]:
+    """The x and the y values the drawn figures of shapes add to the
+    automatic domains: each bounding box's two edges on each axis."""
+    xs: list[float] = []
+    ys: list[float] = []
+    for s in shapes:
+        for f in s.figures:
+            if (v := figure_values(f)) is not None:
+                x0, y0, x1, y1 = figure_extent(f.kind, v)
+                xs += [x0, x1]
+                ys += [y0, y1]
+    return xs, ys
+
+
+def _ellipse(cx: float, cy: float, rx: float, ry: float) -> str:
+    """A whole ellipse as two half arcs (one arc cannot end where it
+    starts), counter-clockwise on screen: sweep 0."""
+    return (f'M{num(cx + rx)},{num(cy)}A{num(rx)},{num(ry)},0,0,0,{num(cx - rx)},{num(cy)}'
+            f'A{num(rx)},{num(ry)},0,0,0,{num(cx + rx)},{num(cy)}Z')
+
+
+def shape_path(p: Plan, figures: Sequence[Figure]) -> str:
+    """The path data of a shape's drawn figures, one subpath each, in
+    viewBox units, or '' when none is drawn, in Go's command forms. Radii
+    scale by the px per unit of each axis (rx = r·kx, ry = r·ky, each at
+    most MAX_PX), so a circle is round only when the two agree
+    (Chart.equal_scale). An arc runs counter-clockwise in data units,
+    which is counter-clockwise on screen too, since y grows downward
+    there (sweep 0), with the large-arc flag when it sweeps over 180
+    degrees; a rectangle runs clockwise from its top edge's left end,
+    keeping its four corner arcs at a zero radius."""
+    x, y = p.x, p.y
+    xd = x.domain
+    kx = abs((p.right - p.left) / (xd[1] - xd[0]))
+    ky = abs((p.bottom - p.top) / (y.y1 - y.y0))
+    if not (math.isfinite(kx) and math.isfinite(ky)):
+        return ''
+
+    def px(v: float) -> float:
+        return _clamp_px(x.px(v))
+
+    def py(v: float) -> float:
+        return _clamp_px(y.py(v))
+
+    out = []
+    for f in figures:
+        if (v := figure_values(f)) is None:
+            continue
+        if f.kind == 'line':
+            out.append(f'M{num(px(v[0]))},{num(py(v[1]))}L{num(px(v[2]))},{num(py(v[3]))}')
+            continue
+        if f.kind in ('circle', 'arc'):
+            cx, cy, rx, ry = px(v[0]), py(v[1]), min(v[2] * kx, MAX_PX), min(v[2] * ky, MAX_PX)
+            if f.kind == 'circle' or v[4] - v[3] >= 360:
+                out.append(_ellipse(cx, cy, rx, ry))
+                continue
+            c0, s0 = cos_sin_deg(v[3])
+            c1, s1 = cos_sin_deg(v[4])
+            large = 1 if v[4] - v[3] > 180 else 0
+            out.append(f'M{num(_clamp_px(cx + rx * c0))},{num(_clamp_px(cy - ry * s0))}'
+                       f'A{num(rx)},{num(ry)},0,{large},0,{num(_clamp_px(cx + rx * c1))},{num(_clamp_px(cy - ry * s1))}')
+            continue
+        left, right = sorted((px(v[0]), px(v[2])))
+        top, bottom = sorted((py(v[1]), py(v[3])))
+        rx = min(min(v[4] * kx, MAX_PX), (right - left) / 2)
+        ry = min(min(v[4] * ky, MAX_PX), (bottom - top) / 2)
+        arc = f'A{num(rx)},{num(ry)},0,0,1,'
+        out.append(f'M{num(left + rx)},{num(top)}H{num(right - rx)}{arc}{num(right)},{num(top + ry)}'
+                   f'V{num(bottom - ry)}{arc}{num(right - rx)},{num(bottom)}'
+                   f'H{num(left + rx)}{arc}{num(left)},{num(bottom - ry)}'
+                   f'V{num(top + ry)}{arc}{num(left + rx)},{num(top)}Z')
+    return ''.join(out)
+
+
+def equal_scale(xd: tuple[float, float], yd: tuple[float, float],
+                box: tuple[float, float, float, float]) -> tuple[float, float, float, float]:
+    """The plot box (left, top, right, bottom) shrunk along one axis so
+    that one x unit of xd spans as many px as one y unit of yd (Go's
+    EqualScale), centred in the box it leaves: shorter about its middle
+    when y has more px per unit, narrower about its middle when x has.
+    Never larger, and never under 1 px either way: where the equal size
+    would be smaller, the plot stops at 1 px and its scales stay unequal,
+    as Go's do, so the plot box is never empty (spec §4.2). The y ticks
+    of a fixed domain and _layout's margins do not depend on the plot's
+    height, so one step settles it (Go's y pass lays out again, as its Y
+    labels can widen)."""
+    left, top, right, bottom = box
+    kx, ky = (right - left) / (xd[1] - xd[0]), (bottom - top) / (yd[1] - yd[0])
+    if not (kx > 0 and ky > 0 and math.isfinite(kx) and math.isfinite(ky)):
+        return box
+    if ky > kx * (1 + EQUAL_TOL):
+        inset = max(min(((bottom - top) - kx * (yd[1] - yd[0])) / 2, (bottom - top - 1) / 2), 0)
+        return left, top + inset, right, bottom - inset
+    if kx > ky * (1 + EQUAL_TOL):
+        w, mid = min(max(ky * (xd[1] - xd[0]), 1), right - left), (left + right) / 2
+        return mid - w / 2, top, mid + w / 2, bottom
+    return box
+
+
 def annot_list(p: Plan, annots: list) -> list[Annot]:
     """The drawn annotations, in mark order and, within a mark, in value
     order, with their keys. A SpanX range is at least 1 px wide (its width
@@ -2089,7 +2362,9 @@ def annot_list(p: Plan, annots: list) -> list[Annot]:
     category not on the axis, or to's band before from_'s, is not drawn. A
     SpanY is full width; outside a fixed y domain it is drawn, clipped,
     and not inside. A rule on the plot's right edge takes the half pixel
-    inside it, as in Go."""
+    inside it, as in Go. A shape (on a linear x only) is one item when it
+    draws a figure (shape_path) and none otherwise; it takes no key, so
+    the rules' and ranges' keys are those they have without it."""
     out: list[Annot] = []
     x, y, L, T, R, B = p.x, p.y, p.left, p.top, p.right, p.bottom
     band = x is not None and x.kind == 'band'
@@ -2099,6 +2374,10 @@ def annot_list(p: Plan, annots: list) -> list[Annot]:
 
     for a in annots:
         css = author_classes(a.css)
+        if isinstance(a, Shape):
+            if x is not None and x.kind == 'linear' and (d := shape_path(p, a.figures)):
+                out.append(Annot('shape', '', a.label, css, L, R, T, B, True, (), d=d, fill=bool(a.fill)))
+            continue
         if isinstance(a, SpanY):
             if (ends := _span_y(a)) is None:
                 continue
@@ -2139,13 +2418,18 @@ def annot_list(p: Plan, annots: list) -> list[Annot]:
                 inside = x.order(f) <= x.order(hi) and x.order(t) >= x.order(lo)
             out.append(Annot('spanx', f'spanx:{x.key(f)}/{x.key(t)}:{label}', label, css, x0, x1, T, B, inside,
                              (x.heading(f), x.heading(t))))
-    for an, k in zip(out, keys(an.text for an in out)):
+    keyed = [an for an in out if an.kind != 'shape']
+    for an, k in zip(keyed, keys(an.text for an in keyed)):
         an.key = k
     return out
 
 
 def draw_annots(p: Plan) -> list[str]:
-    """g.hp-annot and its elements, in mark order: a RuleX's
+    """g.hp-annot and its elements: first every shape, in mark order, a
+    path.hp-shape.hp-xa with no id, stroked in the axis ink or, filled,
+    hp-shape-fill too with a faint wash, so that shapes paint under the
+    rules and ranges and keep their positions (by which a morph matches
+    them) while rules and ranges come and go; then in mark order a RuleX's
     line.hp-rule.hp-rule-x.hp-xa from the plot's top to its bottom, a
     SpanX's path.hp-span.hp-xa and a SpanY's path.hp-span (full width, not
     x-anchored), the mark's author classes last. Paths, so the slide's
@@ -2154,6 +2438,17 @@ def draw_annots(p: Plan) -> list[str]:
     i = p.c.id
     out = [f'<g class="hp-annot" clip-path="url(#{i}-clip)" aria-hidden="true">']
     for a in p.annots:
+        if a.kind != 'shape':
+            continue
+        if a.fill:
+            out.append(f'<path class="{a.classes("hp-shape hp-shape-fill hp-xa")}" d="{a.d}" fill="currentColor" '
+                       'fill-opacity="0.04"/>')
+        else:
+            out.append(f'<path class="{a.classes("hp-shape hp-xa")}" d="{a.d}" fill="none" stroke="currentColor" '
+                       'stroke-opacity="0.3"/>')
+    for a in p.annots:
+        if a.kind == 'shape':
+            continue
         if a.kind == 'rulex':
             out.append(f'<line id="{i}-a-{a.key}" class="{a.classes("hp-rule hp-rule-x hp-xa")}" x1="{num(a.x0)}" '
                        f'x2="{num(a.x1)}" y1="{num(a.y0)}" y2="{num(a.y1)}" stroke="currentColor" stroke-opacity="0.5"/>')
@@ -2181,7 +2476,7 @@ def annot_labels(p: Plan) -> list[str]:
     placed: list[tuple[float, float]] = []
     out = []
     for a in p.annots:
-        if not (a.label and a.inside):
+        if not (a.label and a.inside) or a.kind == 'shape':  # a shape's label is the description's only
             continue
         head = f'<text id="{i}-a-{a.key}-l" class="hp-label hp-rule-label'
         tail = f'fill="currentColor" fill-opacity="0.7">{xml_text(a.label)}</text>'
@@ -2207,8 +2502,14 @@ def _describe_annots(p: Plan) -> str:
     sentence per kind, in-domain ones only, the first 5 in mark order and
     how many more: " Marked: Deploy at 14:10:00; at 14:40:00; 2 more
     marks. Shaded: Maintenance from 14:30:00 to 14:45:00. Shaded on the y
-    axis: Target from 40 to 60." ('' for none)."""
+    axis: Target from 40 to 60." ('' for none). Before them come the labels
+    of the drawn shapes, in mark order, each a sentence of its own, with a
+    full stop added unless it ends in '.', '!' or '?' ("Drawn over a
+    rink.")."""
     out = []
+    for a in p.annots:
+        if a.kind == 'shape' and (s := a.label.strip()):
+            out.append(f' {s}' if s.endswith(('.', '!', '?')) else f' {s}.')
     for word, kind, more in (('Marked', 'rulex', 'mark'), ('Shaded', 'spanx', 'range'),
                              ('Shaded on the y axis', 'spany', 'range')):
         items = []
@@ -2472,9 +2773,13 @@ def _svg(p: Plan) -> str:
 
     # The x axis. Tick labels are positioned with x and y only (§3.3): a
     # rotated label would need a transform, which the slide would replace.
-    out.append(f'<g class="hp-axis hp-axis-x" aria-hidden="true"><line class="hp-baseline" x1="{num(L)}" '
-               f'x2="{num(R)}" y1="{num(B + 0.5)}" y2="{num(B + 0.5)}" stroke="currentColor" stroke-opacity="0.3"/>')
-    tick = ('<text class="hp-tick" x="{}" y="' + num(H - 6) + '" text-anchor="middle" fill="currentColor" '
+    # They sit 16 px below the plot (H − 6 but under equal_scale, which
+    # can lift the plot's bottom), and x_no_line drops the axis line.
+    out.append('<g class="hp-axis hp-axis-x" aria-hidden="true">')
+    if not c.x_no_line:
+        out.append(f'<line class="hp-baseline" x1="{num(L)}" x2="{num(R)}" y1="{num(B + 0.5)}" y2="{num(B + 0.5)}" '
+                   'stroke="currentColor" stroke-opacity="0.3"/>')
+    tick = ('<text class="hp-tick" x="{}" y="' + num(B + 16) + '" text-anchor="middle" fill="currentColor" '
             'fill-opacity="0.7">{}</text>')
     if x:
         out += [tick.format(num(tx), xml_text(label)) for tx, label in x.ticks()]

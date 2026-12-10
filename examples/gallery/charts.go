@@ -466,7 +466,7 @@ func bubblesAndDots() *plot.Chart {
 	}
 }
 
-// ---- Rules, domains and formats ---------------------------------------------
+// ---- Rules, shapes, domains and formats -------------------------------------
 
 // rules adds RuleY marks: reference lines for targets and thresholds.
 // They are annotations, not series: no color slot, no legend entry.
@@ -575,6 +575,41 @@ func customFormats() *plot.Chart {
 		Y:     plot.Axis{Label: "orders", Format: thousands},
 		Marks: []plot.Mark{
 			plot.Line{Name: "orders", X: hours(24), Y: orders},
+		},
+	}
+}
+
+// floorPlan places sensors on a room's plan, in meters. Shape draws the
+// walls, a table, a door's swing and a rug (Fill) in data units, under
+// the dots; EqualScale keeps a meter the same length across and up, so
+// the table is round and the door's swing a quarter circle. Both domains
+// are fixed, as EqualScale needs.
+func floorPlan() *plot.Chart {
+	return &plot.Chart{
+		ID:         "floor-plan",
+		Title:      "Sensors in the meeting room",
+		EqualScale: true, // the plot narrows to 12 by 8, centered
+		X:          plot.Axis{Label: "m", Domain: [2]float64{0, 12}, NoLine: true},
+		Y:          plot.Axis{Label: "m", Domain: [2]float64{0, 8}, NoGrid: true},
+		Marks: []plot.Mark{
+			plot.Shape{
+				Figures: []plot.Figure{plot.ShapeRect(7, 4.5, 11, 7.5, 0.3)},
+				Fill:    true, // the rug: a faint wash, under the lines
+			},
+			plot.Shape{
+				Figures: []plot.Figure{
+					plot.ShapeRect(0, 0, 12, 8, 0),     // the walls
+					plot.ShapeCircle(4, 4, 1.5),        // the table
+					plot.ShapeLine(10, 0, 10, 0.9),     // the door, open
+					plot.ShapeArc(10, 0, 0.9, 90, 180), // and its swing
+				},
+				Label: "Drawn over the room's plan",
+			},
+			plot.Dot{
+				Name: "sensors",
+				X:    plot.Floats{0.5, 4, 6.2, 9, 11.5, 2},
+				Y:    []float64{7.5, 4, 1, 6, 3.5, 0.5},
+			},
 		},
 	}
 }

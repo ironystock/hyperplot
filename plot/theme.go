@@ -287,6 +287,12 @@ func (t Theme) CSS() string {
 	// pointer through to the plot, so the brush cursor and hover work over
 	// them. Vertical rules (RuleX) are .hp-rule.
 	w(".hp .hp-span{fill:var(--hp-text);fill-opacity:.06;pointer-events:none}")
+	// Shapes (Shape): outlines in the axis ink, as the baseline, or a
+	// fainter wash when filled (.hp-shape-fill, after .hp-shape so that
+	// it wins at the same specificity); the pointer passes through, as
+	// over ranges. A page colors them with author classes (spec §3.4).
+	w(".hp .hp-shape{fill:none;stroke:var(--hp-axis);stroke-opacity:1;pointer-events:none}")
+	w(".hp .hp-shape-fill{fill:var(--hp-text);fill-opacity:.04;stroke:none}")
 	w(".hp .hp-dot,.hp .hp-end,.hp-spark .hp-end{stroke:var(--hp-surface)}")
 	// The active point's indicators: the crosshair (mode x), the band
 	// highlight (mode band) and the brushed range (rect.hp-brush, drawn by
@@ -379,7 +385,9 @@ func (t Theme) CSS() string {
 	// Highlight outline and a stronger wash: at the usual 6% it is about
 	// 1:1 against Canvas, and in band mode it is the only mark of the
 	// active category on the plot. Shaded ranges get the same wash, for
-	// the same reason.
+	// the same reason. Shapes are repainted in CanvasText, as the
+	// baseline and rules are: how far forcing reaches SVG strokes and
+	// fills varies by engine.
 	w("@media (forced-colors:active){",
 		".hp,.hp-spark{color:CanvasText}",
 		".hp .hp-marks,.hp .hp-key,.hp .hp-end,.hp-spark .hp-end{forced-color-adjust:none}",
@@ -390,6 +398,7 @@ func (t Theme) CSS() string {
 		".hp .hp-up{fill:Canvas}.hp .hp-outlier{fill:Canvas}",
 		".hp .hp-brush{fill:Highlight;fill-opacity:.25;stroke:Highlight}",
 		".hp .hp-span{fill:Highlight;fill-opacity:.25}",
+		".hp .hp-shape{stroke:CanvasText}.hp .hp-shape-fill{fill:CanvasText;stroke:none}",
 		".hp-tip{border:1px solid CanvasText;forced-color-adjust:none;background:Canvas;color:CanvasText}",
 		".hp-tip-t,.hp-tip-v,.hp-tip-n{color:CanvasText}}")
 	return b.String()

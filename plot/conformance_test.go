@@ -116,6 +116,48 @@ type confMark struct {
 	Close []*float64 `json:"close"`
 	// A dot's sizes (W4), one per x value, null for a missing one.
 	Size []*float64 `json:"size"`
+	// A shape's figures, each an object with one key, "line", "circle",
+	// "arc" or "rect", holding its numbers (null for a missing one), and
+	// whether it is filled.
+	Figures []map[string][]*float64 `json:"figures"`
+	Fill    bool                    `json:"fill"`
+}
+
+// shape maps a fixture's shape mark (spec/conformance README): figures,
+// fill, class and at most one label, the description's sentence.
+func (m *confMark) shape(mi int) (Shape, error) {
+	if m.Y != nil || m.Name != nil || m.Totals != nil || m.Samples != nil || m.Stats != nil || m.MinMax ||
+		m.Open != nil || m.High != nil || m.Low != nil || m.Close != nil || m.Size != nil ||
+		m.X.Times != nil || m.X.Floats != nil || m.X.Categories != nil || m.From != nil || m.To != nil || len(m.Labels) > 1 {
+		return Shape{}, fmt.Errorf("mark %d: a shape has only figures, fill, class and at most one label", mi)
+	}
+	s := Shape{Fill: m.Fill, Class: m.Class}
+	if len(m.Labels) == 1 {
+		s.Label = m.Labels[0]
+	}
+	for i, f := range m.Figures {
+		if len(f) != 1 {
+			return s, fmt.Errorf("mark %d: figures[%d] has %d keys, want one", mi, i, len(f))
+		}
+		for kind, raw := range f {
+			v := numbers(raw)
+			want := map[string]int{"line": 4, "circle": 3, "arc": 5, "rect": 5}[kind]
+			if want == 0 || len(v) != want {
+				return s, fmt.Errorf("mark %d: figures[%d]: %q with %d numbers", mi, i, kind, len(v))
+			}
+			switch kind {
+			case "line":
+				s.Figures = append(s.Figures, ShapeLine(v[0], v[1], v[2], v[3]))
+			case "circle":
+				s.Figures = append(s.Figures, ShapeCircle(v[0], v[1], v[2]))
+			case "arc":
+				s.Figures = append(s.Figures, ShapeArc(v[0], v[1], v[2], v[3], v[4]))
+			default:
+				s.Figures = append(s.Figures, ShapeRect(v[0], v[1], v[2], v[3], v[4]))
+			}
+		}
+	}
+	return s, nil
 }
 
 // numbers maps a fixture's numbers to floats, null to NaN.
@@ -167,7 +209,7 @@ func (m *confMark) box(mi int, name string, cats Categories) (Box, error) {
 // entry, its Label. labels and class are optional.
 func (m *confMark) annotation(mi int) (Mark, error) {
 	if m.Y != nil || m.Name != nil || m.Totals != nil || m.Samples != nil || m.Stats != nil || m.MinMax ||
-		m.Open != nil || m.High != nil || m.Low != nil || m.Close != nil {
+		m.Open != nil || m.High != nil || m.Low != nil || m.Close != nil || m.Figures != nil || m.Fill {
 		return nil, fmt.Errorf("mark %d: a %s has only x, from, to, labels and class", mi, m.Type)
 	}
 	x, err := m.X.values()
@@ -273,6 +315,16 @@ func (in *confChart) chart() (*Chart, error) {
 			}
 			c.Marks = append(c.Marks, a)
 			continue
+		case "shape":
+			s, err := m.shape(mi)
+			if err != nil {
+				return nil, err
+			}
+			c.Marks = append(c.Marks, s)
+			continue
+		}
+		if m.Figures != nil || m.Fill {
+			return nil, fmt.Errorf("mark %d: figures and fill belong to a shape, not a %s", mi, m.Type)
 		}
 		x, err := m.X.values()
 		if err != nil {

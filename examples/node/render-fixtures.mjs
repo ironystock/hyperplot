@@ -12,10 +12,11 @@
 // candle's type "candle" with "open", "high", "low" and "close") and
 // series-class (a mark's author "class"), annotations-time and
 // annotations-linear (the annotation marks "rulex", "spanx" and "spany",
-// with "from", "to" and "labels") and bubble-xy (a dot's "size", null
+// with "from", "to" and "labels"), bubble-xy (a dot's "size", null
 // where missing, and the chart's "bubble" with "max", "radius", "label"
-// and "unit"). A fixture with a mark this renderer does not draw is
-// skipped.
+// and "unit") and annotations-shape (the annotation mark "shape", with
+// "figures", "fill", "class" and at most one of "labels"). A fixture with
+// a mark this renderer does not draw is skipped.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -47,12 +48,12 @@ export function chartFromInput(c) {
  * supported reports whether render() can draw a fixture's chart: lines,
  * areas, dots (with or without size: bubble-xy) and candles on times,
  * floats or categories, bars, waterfalls and boxes on categories, rules,
- * and the annotations rulex, spanx and spany. Any data mark or annotation
- * may carry a class (series-class); render() validates it, and a dot's
- * size and the chart's bubble scale.
+ * and the annotations rulex, spanx, spany and shape. Any data mark or
+ * annotation may carry a class (series-class); render() validates it, a
+ * shape's figures, and a dot's size and the chart's bubble scale.
  */
 export function supported(c) {
-  return (c.marks ?? []).every((m) => ['rule', 'rulex', 'spanx', 'spany'].includes(m.type) ||
+  return (c.marks ?? []).every((m) => ['rule', 'rulex', 'spanx', 'spany', 'shape'].includes(m.type) ||
     (['line', 'area', 'dot', 'candle'].includes(m.type) && Boolean(m.x?.times ?? m.x?.floats ?? m.x?.categories)) ||
     (['bar', 'waterfall', 'box'].includes(m.type) && Boolean(m.x?.categories)))
 }

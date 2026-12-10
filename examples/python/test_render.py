@@ -1,8 +1,9 @@
 """Tests of render.py against the conformance fixtures in
 spec/conformance/, and of its pipeline stages on charts no fixture has
 (areas, rules, stacking, mixed marks, every x kind, waterfall, box,
-candle and bubble edge cases, author classes), and the box summary (R-7 quartiles, Tukey's fences) on
-a hand-checked table.
+candle and bubble edge cases, author classes, shapes and equal scales),
+and the box summary (R-7 quartiles, Tukey's fences) on a hand-checked
+table.
 This is not the
 checker (spec/hpcheck runs every assertion of every checks.json); it
 checks the spec rules this renderer could get wrong, reading the expected
@@ -12,6 +13,7 @@ checker's universal spec checks on the charts no fixture covers.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import math
 import os
@@ -26,9 +28,10 @@ from typing import Optional
 
 from hp_wire import parse_time_value
 from hp_wire import epoch_ms, number, time_value
-from render import (MINUS, TICK_GAP_X, TICK_GAP_Y, Bubble, Chart, Mark, Rule, RuleX, SpanX, SpanY, bubble_fit, candle_prices,
-                    choose_mode, compact, fnv1a, keys, mark_list, quantile7, render, stack, stats_summary, summarize,
-                    thin_steps, x_band, x_linear, x_time)
+from render import (MINUS, TICK_GAP_X, TICK_GAP_Y, Bubble, Chart, Figure, Mark, Rule, RuleX, Shape, SpanX, SpanY,
+                    bubble_fit, candle_prices, choose_mode, compact, cos_sin_deg, equal_scale, figure_extent, fnv1a,
+                    keys, mark_list, num, plan, quantile7, render, shape_arc, shape_circle, shape_line, shape_path,
+                    shape_rect, stack, stats_summary, summarize, thin_steps, x_band, x_linear, x_time)
 from render_fixtures import FIXTURES, HERE, chart_from_input
 
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'spec', 'hpcheck'))
@@ -37,7 +40,7 @@ import hpcheck  # noqa: E402  (the language-neutral checker, standard library on
 SVG = '{http://www.w3.org/2000/svg}'
 NUMBER = r'-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?'  # spec §1.1
 SUPPORTED = ['line-time', 'bars-band', 'empty', 'escaping', 'collisions', 'scatter-xy', 'waterfall-band', 'box-band',
-             'candle-time', 'series-class', 'annotations-time', 'annotations-linear', 'bubble-xy']
+             'candle-time', 'series-class', 'annotations-time', 'annotations-linear', 'bubble-xy', 'annotations-shape']
 T0 = parse_time_value('2026-03-03T14:00:00Z')
 
 
@@ -454,7 +457,35 @@ def corpus() -> dict[str, Chart]:
         'bubbles-zero': Chart('bz', 'Zero', [Mark('dot', 'z', [1, 2], [1, 2], size=[0, 0])]),
         'bubbles-clamped': Chart('bc', 'Clamped', [Mark('dot', 'c', [1, 2, 3], [1, 2, 3], size=[1, 100, 400])],
                                  width=240, height=120, bubble=Bubble(max=1, radius=10)),
+        # Shapes: a rink under shots with equal scales and no axis line
+        # (the plot shortened), its right half (narrowed), a rink before
+        # the first shot, shapes alone on automatic domains, and shapes
+        # beside a sliding line with a rule.
+        'shapes-rink': rink('sr'),
+        'shapes-half': rink('sh', x_domain=(0, 100)),
+        'shapes-first': rink('sf', shots=([], [])),
+        'shapes-only': Chart('so', 'Only', [Shape([shape_circle(0, 0, 5), shape_line(-8, 2, 8, 2)], fill=True,
+                                                  css='ice', label='Drawn over a circle')]),
+        'shapes-live': Chart('sl', 'Live', [Mark('line', 'p', [0, 10, 20, 30], [1, 3, 2, 4]),
+                                            Shape([shape_rect(5, 0.5, 25, 3.5, 2), shape_arc(15, 2, 1, 0, 270)]),
+                                            RuleX([15], ['mid'])], x_domain=(5, 30), animate=True),
     }
+
+
+def rink(cid: str, x_domain: tuple = (-100, 100), shots: tuple = ([-60, -20, 35, 77], [10, -30, 5, 22])) -> Chart:
+    """A 200 × 85 ft rink under shots, as Go's shapes_rink golden draws
+    it: equal scales, no x axis line, a filled sheet of ice, the boards,
+    the red and blue lines in two marks and the centre circle. 640 × 320
+    is the y branch of equal_scale; x_domain (0, 100) is the x branch."""
+    return Chart(cid, 'Shots', [
+        Mark('dot', 'Shots', shots[0], shots[1]),
+        Shape([shape_rect(-100, -42.5, 100, 42.5, 28)], fill=True, css='ice'),
+        Shape([shape_rect(-100, -42.5, 100, 42.5, 28)], css='boards', label='Drawn over a hockey rink'),
+        Shape([shape_line(0, -42.5, 0, 42.5), shape_line(-89, -42.5, -89, 42.5), shape_line(89, -42.5, 89, 42.5)],
+              css='red'),
+        Shape([shape_line(-25, -42.5, -25, 42.5), shape_line(25, -42.5, 25, 42.5)], css='blue'),
+        Shape([shape_circle(0, 0, 15)], css='blue'),
+    ], x_domain=x_domain, y_domain=(-42.5, 42.5), equal_scale=True, x_no_line=True)
 
 
 def game(**kw) -> Chart:
@@ -1932,7 +1963,7 @@ class Annotations(unittest.TestCase):
                     render(Chart('r', 'x', [line, m]))
         with self.assertRaisesRegex(ValueError, r'^mark 2 \(rulex\)'):  # indexed among all marks, rules included
             render(Chart('r', 'x', [Rule(1), line, RuleX(['c'])]))
-        with self.assertRaisesRegex(ValueError, "^marks: draw Mark, Rule, RuleX, SpanX and SpanY values$"):
+        with self.assertRaisesRegex(ValueError, "^marks: draw Mark, Rule, RuleX, SpanX, SpanY and Shape values$"):
             render(Chart('r', 'x', [line, 'rule']))
         # A chart whose data marks have no x values draws no x annotations,
         # and takes any kind for them, even with an x domain (as Go).
@@ -2600,6 +2631,307 @@ class Bubbles(unittest.TestCase):
         self.assertEqual(chart_from_input({'id': 'fp', 'bubble': {'label': 'L'}, 'marks': []}).bubble, Bubble(label='L'))
         with self.assertRaisesRegex(ValueError, 'bubble is an object'):
             chart_from_input({'id': 'fx', 'bubble': [1], 'marks': []})
+
+
+def shape_els(root: ET.Element) -> list[ET.Element]:
+    """The shape paths (path.hp-shape), in document order."""
+    return [el for el in root.iter(SVG + 'path') if 'hp-shape' in (el.get('class') or '').split()]
+
+
+def axis_x(root: ET.Element) -> ET.Element:
+    (g,) = [el for el in root if el.get('class') == 'hp-axis hp-axis-x']
+    return g
+
+
+def domain(root: ET.Element, attr: str) -> tuple[float, float]:
+    """A linear data-hp-x or data-hp-y's domain."""
+    kind, lo, hi = root.get(attr).split()
+    assert kind == 'linear'
+    return float(lo), float(hi)
+
+
+def radii(d: str) -> list[tuple[float, float]]:
+    """The (rx, ry) of every arc command in path data d."""
+    return [(float(rx), float(ry)) for rx, ry in re.findall(r'A([^,]+),([^,]+),', d)]
+
+
+class Shapes(unittest.TestCase):
+    """Shapes (Go's Shape, spec §3.3 "Shapes"): figures in data units as
+    one path.hp-shape.hp-xa per mark, first in g.hp-annot, with no id, key
+    or row; which figures are drawn; their extents; the description; and
+    Chart.equal_scale and x_no_line. The shapes-* charts of the corpus
+    also pass the checker's spec checks (test_spec_checks)."""
+
+    def fixture_docs(self) -> dict:
+        svg, table = rendered('annotations-shape')['chart']
+        return {'chart': hpcheck.parse_xml(svg.encode()), 'table': hpcheck.parse_table(table.encode())}
+
+    def test_fixture_assertions(self):
+        """Every server assertion of annotations-shape, the should ones
+        too (the checker only warns on those): counts, classes, the d and
+        class patterns, the rule's id and the description's words."""
+        _, checks = fixture('annotations-shape')
+        docs = self.fixture_docs()
+        for a in checks['server']:
+            with self.subTest(sel=a['sel'], note=a.get('note', '')):
+                self.assertEqual(hpcheck.check_assert(a, docs[a.get('in', 'chart')]), [])
+
+    def test_reference_paths(self):
+        """On the reference's plot box (the fixture's client geometry) the
+        path data are the reference's bytes: Go's command forms, its
+        radii (r·kx, r·ky), sweeps and large-arc flags."""
+        doc, checks = fixture('annotations-shape')
+        with open(os.path.join(FIXTURES, 'annotations-shape', 'chart.svg'), encoding='utf-8') as f:
+            want = [el.get('d') for el in shape_els(ET.fromstring(f.read()))]
+        p = plan(chart_from_input(doc['chart']))
+        p.left, p.top, p.right, p.bottom = checks['client']['geometry']['plot']
+        p.x.bind(p.left, p.right)
+        p.y.bind(p.top, p.bottom)
+        got = [d for m in p.c.marks if isinstance(m, Shape) and (d := shape_path(p, m.figures))]
+        self.assertEqual(got, want)
+
+    def test_output(self):
+        """Shapes come first in g.hp-annot, before the rule whatever the
+        mark order, stroked or filled, with their author classes last, no
+        id, title or tabindex; the rule keeps the id it has without them,
+        and no label of a shape is drawn."""
+        svg, table = rendered('annotations-shape')['chart']
+        root = ET.fromstring(svg)
+        els = annot_els(root)
+        self.assertEqual([el.get('class') for el in els],
+                         ['hp-shape hp-shape-fill hp-xa ice', 'hp-shape hp-xa boards', 'hp-shape hp-xa lines',
+                          'hp-shape hp-xa', 'hp-rule hp-rule-x hp-xa mark'])
+        for el in els[:4]:
+            self.assertIsNone(el.get('id'))
+            self.assertIsNone(el.get('tabindex'))
+            self.assertEqual(list(el), [])
+        self.assertEqual([(el.get('fill'), el.get('fill-opacity'), el.get('stroke')) for el in els[:2]],
+                         [('currentColor', '0.04', None), ('none', None, 'currentColor')])
+        self.assertEqual(els[1].get('stroke-opacity'), '0.3')
+        self.assertEqual(els[4].get('id'), 'as-a-' + fnv1a('rulex:25:'))
+        doc, _ = fixture('annotations-shape')
+        plain = dict(doc['chart'], marks=[m for m in doc['chart']['marks'] if m['type'] != 'shape'])
+        self.assertEqual(annot_els(ET.fromstring(render(chart_from_input(plain))[0]))[0].get('id'), els[4].get('id'))
+        self.assertEqual(ann_labels(root), {})
+        self.assertNotIn('rink', table)
+
+    def test_figures_not_drawn(self):
+        """A missing, non-finite or too large number, a negative radius (or
+        zero, for a circle or an arc) and an arc whose end is not after its
+        start draw nothing, and never raise; a rectangle with radius 0 keeps
+        its corner arcs. A shape with nothing to draw writes no element,
+        but g.hp-annot is still written."""
+        line = Mark('dot', 'a', [0, 10], [0, 10])
+        bad = [shape_line(None, 0, 1, 1), shape_line(0, float('nan'), 1, 1), shape_line(0, 0, float('inf'), 1),
+               shape_line(0, 0, 1, 1e301), shape_circle(1, 1, 0), shape_circle(1, 1, -1), shape_arc(1, 1, 0, 0, 90),
+               shape_arc(1, 1, 1, 90, 90), shape_arc(1, 1, 1, 90, 0), shape_rect(0, 0, 1, 1, -1),
+               shape_rect(0, 0, 1, 1, None), shape_line('1', 0, 1, 1)]
+        for f in bad:
+            with self.subTest(figure=f):
+                root = ET.fromstring(render(Chart('nd', 'x', [line, Shape([f], css='gone')]))[0])
+                self.assertEqual(annot_els(root), [])
+        root = ET.fromstring(render(Chart('sq', 'x', [line, Shape([shape_rect(10, 0, 0, 10)])],
+                                          x_domain=(0, 10), y_domain=(0, 10)))[0])
+        (el,) = shape_els(root)
+        L, T, R, B = plot_box(root)
+        self.assertEqual(el.get('d'), f'M{num(L)},{num(T)}H{num(R)}A0,0,0,0,1,{num(R)},{num(T)}V{num(B)}'
+                                      f'A0,0,0,0,1,{num(R)},{num(B)}H{num(L)}A0,0,0,0,1,{num(L)},{num(B)}'
+                                      f'V{num(T)}A0,0,0,0,1,{num(L)},{num(T)}Z')
+
+    def test_arcs(self):
+        """Counter-clockwise from the first angle, sweep 0, the large-arc
+        flag past 180 degrees, a turn or more the whole ellipse, and the
+        quarter points exact."""
+        c = Chart('ar', 'x', [Mark('dot', 'a', [], []), Shape([shape_arc(0, 0, 1, 0, 270)]),
+                              Shape([shape_arc(0, 0, 1, -30, 400)]), Shape([shape_circle(0, 0, 1)])],
+                  x_domain=(-2, 2), y_domain=(-2, 2))
+        root = ET.fromstring(render(c)[0])
+        L, T, R, B = plot_box(root)
+        cx, cy, rx, ry = (L + R) / 2, (T + B) / 2, (R - L) / 4, (B - T) / 4
+        arc, turn, circle = (el.get('d') for el in shape_els(root))
+        self.assertEqual(arc, f'M{num(cx + rx)},{num(cy)}A{num(rx)},{num(ry)},0,1,0,{num(cx)},{num(cy + ry)}')
+        self.assertEqual(turn, circle)
+        self.assertEqual(circle.count('A'), 2)
+        self.assertEqual([cos_sin_deg(a) for a in (0, 90, -90, 180, 450, -270, 720)],
+                         [(1, 0), (0, 1), (0, -1), (-1, 0), (0, 1), (0, 1), (1, 0)])
+
+    def test_extents(self):
+        """A drawn figure's bounding box joins the automatic domains (an
+        arc's ends and the quarter points it passes); one not drawn does
+        not."""
+        self.assertEqual(figure_extent('arc', (0, 0, 1, -90, 90)), (0, -1, 1, 1))
+        self.assertEqual(figure_extent('arc', (0, 0, 2, 45, 135))[3], 2)
+        self.assertEqual(figure_extent('arc', (5, 5, 1, 0, 360)), (4, 4, 6, 6))
+        self.assertEqual(figure_extent('rect', (3, 4, 1, 2, 9)), (1, 2, 3, 4))
+        root = ET.fromstring(render(Chart('ex', 'x', [Mark('dot', 'a', [1, 2], [1, 2]),
+                                                      Shape([shape_circle(0, 0, 30), shape_line(-500, None, 0, 0)])]))[0])
+        x0, x1 = domain(root, 'data-hp-x')
+        y0, y1 = domain(root, 'data-hp-y')
+        self.assertTrue(x0 <= -30 and x1 >= 30 and y0 <= -30 and y1 >= 30 and x0 > -500, (x0, x1, y0, y1))
+
+    def test_x_kinds(self):
+        """A shape needs a linear x: on times or categories it raises, as
+        Go; with no x values at all it makes the x linear over its figures
+        and is drawn (rules are not, as Go draws no x annotations there)."""
+        for marks, kind in (([Mark('bar', 'b', ['a'], [1])], 'categories'),
+                            ([Mark('line', 'l', [T0], [1])], 'times')):
+            with self.subTest(kind=kind):
+                with self.assertRaisesRegex(ValueError, rf"^mark 1 \(shape\): a shape needs numbers for x, but the "
+                                                        rf"chart's x values are {kind}$"):
+                    render(Chart('k', 'x', marks + [Shape([shape_line(0, 0, 1, 1)])]))
+        with self.assertRaisesRegex(ValueError, "x values are times$"):
+            render(Chart('k', 'x', [Shape()], x_domain=(T0, T0 + timedelta(hours=1))))
+        root = ET.fromstring(render(Chart('k', 'x', [RuleX([100]), Shape([shape_circle(5, 5, 5)])]))[0])
+        self.assertEqual([el.get('class') for el in annot_els(root)], ['hp-shape hp-xa'])
+        x0, x1 = domain(root, 'data-hp-x')
+        self.assertTrue(x0 <= 0 and 10 <= x1 < 100, (x0, x1))
+
+    def test_description(self):
+        """Each drawn shape's label is a sentence, in mark order, before
+        the rules' and ranges'; a full stop is added unless it ends in one,
+        '!' or '?'; a shape that draws nothing, or has no label, adds none,
+        and an empty chart is still "Empty chart." alone."""
+        line = Mark('dot', 'a', [0, 10], [0, 10])
+        c = Chart('d', 'x', [line, RuleX([5]), Shape([shape_line(0, 0, 1, 1)], label='  A rink  '),
+                             Shape([shape_line(0, 0, 1, 1)], label='Wow!'), Shape([shape_line(0, 0, 1, 1)]),
+                             Shape([shape_circle(0, 0, 0)], label='Hidden'), Shape([shape_line(0, 0, 1, 1)], label='Ok.')])
+        self.assertTrue(desc(ET.fromstring(render(c)[0])).endswith(' A rink. Wow! Ok. Marked: at 5.'))
+        self.assertEqual(desc(ET.fromstring(render(corpus()['shapes-only'])[0])), 'Empty chart.')
+
+    def test_rejects(self):
+        """Figures from the shape_* functions only, a string label and
+        author classes as a Mark's; equal_scale needs both domains and a
+        linear x."""
+        line = Mark('dot', 'a', [0, 10], [0, 10])
+        for m, want in ((Shape([(0, 0, 1, 1)]), r'^mark 1 \(shape\): figures\[0\] is not a figure'),
+                        (Shape([Figure('oval', (1, 2, 3))]), r'figures\[0\] is not a figure'),
+                        (Shape([Figure('line', (1, 2, 3))]), r'figures\[0\] is not a figure'),
+                        (Shape(label=None), r'^mark 1 \(shape\): label None is not a string$'),
+                        (Shape(css='hp-x'), r"^mark 1 \(shape\): css name 'hp-x' is reserved")):
+            with self.subTest(mark=m):
+                with self.assertRaisesRegex(ValueError, want):
+                    render(Chart('r', 'x', [line, m]))
+        for kw, want in ((dict(x_domain=(0, 1)), '^equal_scale needs x_domain and y_domain$'),
+                         (dict(y_domain=(0, 1)), '^equal_scale needs x_domain and y_domain$')):
+            with self.subTest(kw=kw):
+                with self.assertRaisesRegex(ValueError, want):
+                    render(Chart('r', 'x', [line], equal_scale=True, **kw))
+        with self.assertRaisesRegex(ValueError, "^equal_scale needs numbers for x, but the chart's x values are "
+                                                "categories$"):
+            render(Chart('r', 'x', [Mark('bar', 'b', ['a'], [1])], equal_scale=True, x_domain=(0, 1),
+                         y_domain=(0, 1)))
+
+    def test_equal_scale(self):
+        """One x unit spans as many px as one y unit (to the two decimals
+        data-hp-plot shows), read back from the output in both branches:
+        the plot only shrinks, along one axis, centred in the box the
+        usual layout gave it; circles are round; the X tick labels stay
+        16 px under the plot and the Y tick labels 8 px left of it."""
+        for name, branch in (('shapes-rink', 'y'), ('shapes-half', 'x'), ('shapes-first', 'y')):
+            with self.subTest(chart=name):
+                c = corpus()[name]
+                root = ET.fromstring(render(c)[0])
+                L, T, R, B = plot_box(root)
+                (x0, x1), (y0, y1) = domain(root, 'data-hp-x'), domain(root, 'data-hp-y')
+                self.assertAlmostEqual((R - L) / (x1 - x0), (B - T) / (y1 - y0), delta=0.01)
+                L0, T0_, R0, B0 = plot_box(ET.fromstring(render(dataclasses.replace(c, equal_scale=False))[0]))
+                if branch == 'y':
+                    self.assertEqual((L, R), (L0, R0))
+                    self.assertLess(B - T, B0 - T0_)
+                    self.assertAlmostEqual(T - T0_, B0 - B, delta=0.01)
+                else:
+                    self.assertEqual((T, B), (T0_, B0))
+                    self.assertLess(R - L, R0 - L0)
+                    self.assertAlmostEqual(L - L0, R0 - R, delta=0.01)
+                for rx, ry in radii(shape_els(root)[-1].get('d')):  # the centre circle
+                    self.assertAlmostEqual(rx, ry, delta=0.01)
+                ticks = [el for el in axis_x(root) if el.get('class') == 'hp-tick']
+                self.assertTrue(ticks)
+                self.assertTrue(all(float(el.get('y')) == round(B + 16, 2) for el in ticks))
+                (gy,) = [el for el in root if el.get('class') == 'hp-axis hp-axis-y']
+                self.assertTrue(all(float(el.get('x')) == round(L - 8, 2) for el in gy))
+        # Already equal: unchanged; and the function alone, exactly.
+        self.assertEqual(equal_scale((0, 10), (0, 5), (0, 0, 100, 50)), (0, 0, 100, 50))
+        for box in ((10, 20, 610, 300), (10, 20, 110, 300)):
+            L, T, R, B = equal_scale((-100, 100), (-42.5, 42.5), box)
+            self.assertAlmostEqual((R - L) / 200, (B - T) / 85, places=9)
+
+    def test_equal_scale_floor(self):
+        """Domains whose equal plot would be under 1 px along one axis, as
+        Go's TestEqualScaleFloor: the plot stops at 1 px about the same
+        centre, its scales unequal, and the plot box is never empty (spec
+        §4.2)."""
+        for xd, yd, axis in (((0, 1), (0, 1e5), 'x'), ((0, 1), (0, 1e3), 'x'),
+                             ((0, 1000), (0, 1), 'y'), ((0, 1e9), (0, 1), 'y')):
+            with self.subTest(x=xd, y=yd):
+                c = Chart('o', '', [Mark('dot', 'a', [xd[1] / 2], [yd[1] / 2])], width=640, height=320,
+                          x_domain=xd, y_domain=yd, equal_scale=True)
+                L, T, R, B = plot_box(ET.fromstring(render(c)[0]))
+                L0, T0_, R0, B0 = plot_box(ET.fromstring(render(dataclasses.replace(c, equal_scale=False))[0]))
+                if axis == 'x':
+                    self.assertAlmostEqual(R - L, 1, delta=0.011)
+                    self.assertAlmostEqual((L + R) / 2, (L0 + R0) / 2, delta=0.011)
+                else:
+                    self.assertAlmostEqual(B - T, 1, delta=0.011)
+                    self.assertAlmostEqual((T + B) / 2, (T0_ + B0) / 2, delta=0.011)
+        self.assertEqual(equal_scale((0, 1), (0, 1e9), (10, 20, 610, 300)), (309.5, 20, 310.5, 300))
+        self.assertEqual(equal_scale((0, 1e9), (0, 1), (10, 20, 610, 300)), (10, 159.5, 610, 160.5))
+
+    def test_equal_scale_bubbles(self):
+        """The bubbles' clamp (a quarter of the shorter side) is the final,
+        equal-scale plot's."""
+        c = dataclasses.replace(rink('eb'), marks=[Mark('dot', 'big', [0], [0], size=[1e6])], bubble=Bubble(max=1))
+        root = ET.fromstring(render(c)[0])
+        L, T, R, B = plot_box(root)
+        (el,) = circles(root)
+        self.assertAlmostEqual(float(el.get('r')), min(R - L, B - T) / 4, delta=0.01)
+
+    def test_x_no_line(self):
+        """x_no_line drops line.hp-baseline and nothing else; without it the
+        X tick labels sit at the chart's height less 6, as before."""
+        c = corpus()['shapes-rink']
+        with_line = render(dataclasses.replace(c, x_no_line=False))[0]
+        without = render(c)[0]
+        self.assertIn('class="hp-baseline"', with_line)
+        self.assertNotIn('hp-baseline', without)
+        self.assertEqual(re.sub(r'<line class="hp-baseline"[^>]*/>', '', with_line), without)
+        for name, chart in corpus().items():
+            if chart.equal_scale:
+                continue
+            with self.subTest(chart=name):
+                root = ET.fromstring(render(chart)[0])
+                self.assertTrue(all(el.get('y') == number(chart.height - 6) for el in axis_x(root)
+                                    if el.get('class') == 'hp-tick'))
+
+    def test_slide(self):
+        """Shapes are x-anchored (hp-xa), with no transform anywhere, and
+        keep their positions in g.hp-annot from frame to frame."""
+        a = ET.fromstring(render(corpus()['shapes-live'])[0])
+        b = ET.fromstring(render(dataclasses.replace(corpus()['shapes-live'], x_domain=(10, 35)))[0])
+        for root in (a, b):
+            self.assertEqual([el.get('class') for el in annot_els(root)],
+                             ['hp-shape hp-xa', 'hp-rule hp-rule-x hp-xa'])
+            self.assertTrue(all(el.get('transform') is None for el in root.iter()))
+        self.assertNotEqual(shape_els(a)[0].get('d'), shape_els(b)[0].get('d'))
+
+    def test_fixture_reader(self):
+        """A shape mark: figures as objects with one key (null: missing),
+        fill, class and at most one label; anything else raises."""
+        c = chart_from_input({'id': 'fs', 'marks': [
+            {'type': 'shape', 'class': 'ice', 'fill': True, 'labels': ['Rink'],
+             'figures': [{'line': [0, 1, 2, 3]}, {'circle': [0, 0, None]}, {'arc': [0, 0, 1, 0, 90]},
+                         {'rect': [0, 0, 1, 1, 0]}]},
+            {'type': 'shape', 'figures': []}]})
+        self.assertEqual(c.marks, [Shape([shape_line(0, 1, 2, 3), shape_circle(0, 0, None), shape_arc(0, 0, 1, 0, 90),
+                                          shape_rect(0, 0, 1, 1, 0)], True, 'ice', 'Rink'), Shape([])])
+        for m, want in (({'figures': [{'oval': [1]}]}, "'oval' with 1 numbers"),
+                        ({'figures': [{'line': [1, 2, 3]}]}, "'line' with 3 numbers"),
+                        ({'figures': [{'line': [0, 0, 1, 1], 'circle': [0, 0, 1]}]}, 'one key'),
+                        ({'labels': ['a', 'b']}, 'at most one label'),
+                        ({'x': {'floats': [1]}}, 'at most one label')):
+            with self.subTest(mark=m):
+                with self.assertRaisesRegex(ValueError, want):
+                    chart_from_input({'id': 'fs', 'marks': [dict(m, type='shape')]})
 
 
 if __name__ == '__main__':

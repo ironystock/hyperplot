@@ -1,0 +1,45 @@
+<!doctype html>
+{{- /* data-theme pins the palette: "light" or "dark". Without it the
+       stylesheets follow prefers-color-scheme. Only these two values ever
+       reach the attribute; the server drops anything else. */}}
+<html lang="en"{{with .Theme}} data-theme="{{.}}"{{end}}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+{{- /* The static export (-out) has no server to send a CSP header, so it
+       carries the policy here. The server sends the header instead. */}}
+{{- with .Policy}}
+<meta http-equiv="Content-Security-Policy" content="{{.}}">
+{{- end}}
+<title>Shot map · hyperplot recipe</title>
+<link rel="icon" href="data:,">
+<!-- rink-theme.css is rinkTheme().CSS(), served in place of
+     plot.Stylesheet(): the default palette on an ice-colored surface.
+     rink.css colors the rink's markings by their classes. -->
+{{- /* Relative URLs, so the exported files work from any path, or from
+       disk. On the server, static/ resolves to /static/. */}}
+<link rel="stylesheet" href="static/rink-theme.css">
+<link rel="stylesheet" href="static/rink.css">
+<link rel="stylesheet" href="static/app.css">
+<!-- hx-plot.js without htmx (spec/spec.md §6.10): tooltips and keyboard
+     reading for the shots. The rink is decoration: never hovered. -->
+<script defer src="static/hx-plot.js"></script>
+</head>
+<body>
+<main>
+  <h1>Shot map</h1>
+  <p class="lede">One game's shots on an NHL rink drawn from <code>Shape</code> marks. <code>EqualScale</code> keeps a foot the same length both ways, so the circles stay round; the half rink is the same chart with x from 0 to 100.</p>
+  <nav class="switches" aria-label="Color scheme"><span class="label">Scheme</span>
+    {{- range .Themes}} <a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}
+  </nav>
+  {{- range .Figures}}
+  <section aria-labelledby="{{.ID}}-heading">
+    <h2 id="{{.ID}}-heading">{{.Title}}</h2>
+    {{.SVG}}
+    <details><summary>View as table</summary>{{.Table}}</details>
+  </section>
+  {{- end}}
+</main>
+</body>
+</html>

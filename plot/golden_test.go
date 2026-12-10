@@ -516,6 +516,36 @@ var goldenCases = []goldenCase{
 			},
 		}
 	}},
+	{"shapes_rink", true, func() *Chart {
+		// A shot map: shots over a rink drawn with Shape marks (testRink),
+		// EqualScale with the axes, grid and baseline hidden. 200 × 85 ft
+		// in 640 × 320 is the y branch: the plot is shortened and
+		// centered.
+		return rinkChart("rink", false)
+	}},
+	{"shapes_half", true, func() *Chart {
+		// The same rink with X.Domain 0 to 100: the right half, the rest
+		// cut by the clip. 100 × 85 ft is the x branch: the plot is
+		// narrowed and centered.
+		return rinkChart("rink-half", true)
+	}},
+	{"shapes_axes", false, func() *Chart {
+		// A court-like floor with its axes shown: EqualScale keeps the
+		// tick labels with the plot (the y branch moves the X ticks up),
+		// shapes come before a RuleX in g.hp-annot whatever the mark
+		// order, an arc and a filled one, and the baseline drawn.
+		return &Chart{
+			ID: "court", Title: "Floor", EqualScale: true,
+			X: Axis{Domain: [2]float64{0, 50}, Label: "ft"}, Y: Axis{Domain: [2]float64{0, 30}, Label: "ft"},
+			Marks: []Mark{
+				Dot{Name: "Shots", X: Floats{5, 20, 33, 41}, Y: []float64{4, 22, 15, 9}},
+				RuleX{X: Floats{25}, Labels: []string{"Half"}},
+				Shape{Figures: []Figure{ShapeRect(0, 0, 50, 30, 0), ShapeLine(25, 0, 25, 30)}, Class: "lines", Label: "Drawn over a floor plan"},
+				Shape{Figures: []Figure{ShapeArc(0, 15, 12, -90, 90), ShapeArc(50, 15, 12, 90, 270)}, Class: "arc"},
+				Shape{Figures: []Figure{ShapeCircle(25, 15, 6)}, Fill: true, Class: "center"},
+			},
+		}
+	}},
 }
 
 // ohlcWalk returns n deterministic candles: a random walk in steps of a

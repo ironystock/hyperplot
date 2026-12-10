@@ -19,6 +19,63 @@ import (
 
 func TestAnnotationsPage(t *testing.T) { testPage(t, &annotationsPage) }
 
+// TestAnnotationsCourt checks what the court card says: the shapes are
+// two paths under the dots (one a wash), with no slot or legend entry;
+// a foot spans the same pixels across and up, so the hoop is round; the
+// plot narrowed about the center of the usual one; and the description
+// names the court.
+func TestAnnotationsCourt(t *testing.T) {
+	court := annotationsRender(t, annotationsCourt)
+	paths := regexp.MustCompile(`<path class="(hp-shape[^"]*)" d="([^"]*)"`).FindAllStringSubmatch(court, -1)
+	if len(paths) != 2 || paths[0][1] != "hp-shape hp-shape-fill hp-xa" || paths[1][1] != "hp-shape hp-xa" {
+		t.Fatalf("court: shape paths %v, want the key's wash, then the lines", paths)
+	}
+	if strings.Index(court, `class="hp-annot"`) > strings.Index(court, `class="hp-marks"`) {
+		t.Error("court: the shapes are not under the dots")
+	}
+	if n := strings.Count(court, `class="hp-legend-item"`); n != 2 || strings.Contains(court, "hp-s3") {
+		t.Errorf("court: %d legend entries, want made and missed only", n)
+	}
+	plotBox := func(body string) (l, top, r, b float64) {
+		m := regexp.MustCompile(`data-hp-plot="(\S+) (\S+) (\S+) (\S+)"`).FindStringSubmatch(body)
+		if m == nil {
+			t.Fatal("no data-hp-plot")
+		}
+		v := make([]float64, 4)
+		for i := range v {
+			v[i], _ = strconv.ParseFloat(m[i+1], 64)
+		}
+		return v[0], v[1], v[2], v[3]
+	}
+	l, top, r, b := plotBox(court)
+	if kx, ky := (r-l)/50, (b-top)/47; math.Abs(kx-ky) >= 0.005 {
+		t.Errorf("court: %.4f px per foot across, %.4f up; want them equal", kx, ky)
+	}
+	free := annotationsCourt(sample)
+	free.EqualScale = false
+	body, err := free.Render()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pl, pt, pr, pb := plotBox(string(body))
+	if top != pt || b != pb || r-l >= pr-pl || math.Abs((l+r)/2-(pl+pr)/2) > 0.011 {
+		t.Errorf("court: plot %v %v %v %v, want the usual %v %v %v %v narrowed about its center", l, top, r, b, pl, pt, pr, pb)
+	}
+	// The hoop: a circle drawn as two arcs whose radii agree.
+	hoop := regexp.MustCompile(`A([0-9.]+),([0-9.]+),0,0,0,`).FindAllStringSubmatch(paths[1][2], -1)
+	if len(hoop) == 0 {
+		t.Fatal("court: no circle in the lines' path")
+	}
+	for _, a := range hoop {
+		if a[1] != a[2] {
+			t.Errorf("court: an arc with radii %s and %s, want a circle", a[1], a[2])
+		}
+	}
+	if d := annotationsDesc(court); !strings.Contains(d, "Drawn over a basketball half court.") {
+		t.Errorf("court: description %q", d)
+	}
+}
+
 // annotationsRuleRE reads a drawn rule: x1, x2 and y1.
 var annotationsRuleRE = regexp.MustCompile(`<line class="hp-rule" x1="([^"]+)" x2="([^"]+)" y1="([^"]+)"`)
 
