@@ -9,12 +9,15 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-10
+
 A rink under a shot map (Puckdelta's request, Phase 1 of the design
 spike of 2026-12-09): an equal-unit plot box, a switch for the x axis
 line, and a generic `Shape` annotation, with a rink recipe built on
 them. Spec version 1 stands: shapes are additive (spec.md §2.3), and a
 version-1 client slides and ignores them as it does any `hp-xa`
-annotation. The scripts are unchanged; `hx-plot.css` gains the
+annotation. The extension moves to 0.9.0 with the module: its scripts
+are unchanged apart from the version, and `hx-plot.css` gains the
 `.hp-shape` rules.
 
 ### Added
@@ -890,7 +893,8 @@ published.
 - The client README's jsDelivr URLs for `htmx-ext-plot` are marked as not
   working until the package is published.
 
-[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/ironystock/hyperplot/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/ironystock/hyperplot/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/ironystock/hyperplot/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/ironystock/hyperplot/compare/v0.6.0...v0.7.0
