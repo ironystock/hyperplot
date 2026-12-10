@@ -183,6 +183,88 @@ func TestSparklineClass(t *testing.T) {
 	}
 }
 
+// TestChartClass checks Chart.Class: its names go on the root <svg>, after
+// hp and hp-anim, normalized, inline and standalone, and nowhere else.
+// Removing them gives the output without Class byte for byte (so the
+// default id does not depend on Class), the result meets the spec's
+// checks, and invalid or reserved names are errors that name the field.
+func TestChartClass(t *testing.T) {
+	tests := []struct {
+		name       string
+		class      string
+		animate    bool
+		standalone bool
+		want       string // the root's class attribute; "" for an error
+		err        string
+	}{
+		{"empty", "", false, false, "hp", ""},
+		{"spaces only", "   ", true, false, "hp hp-anim", ""},
+		{"one", "narrow", false, false, "hp narrow", ""},
+		{"one, animated", "narrow", true, false, "hp hp-anim narrow", ""},
+		{"several", " wide  team_tor  B-2 ", true, false, "hp hp-anim wide team_tor B-2", ""},
+		{"standalone", "narrow", false, true, "hp narrow", ""},
+		{"standalone, animated, several", "wide print", true, true, "hp hp-anim wide print", ""},
+		{"invalid character", "narrow!", false, false, "", `hyperplot: Class "narrow!" has an invalid name "narrow!"`},
+		{"starts with a digit", "ok 2col", false, false, "", `hyperplot: Class "ok 2col" has an invalid name "2col"`},
+		{"tab", "a\tb", false, false, "", `hyperplot: Class "a\tb" has an invalid name`},
+		{"too long", "a" + strings.Repeat("b", 64), false, false, "", `hyperplot: Class name "abbb`},
+		{"hp", "hp", false, false, "", `hyperplot: Class name "hp" is reserved (hp and hp-* are hyperplot's)`},
+		{"hp-n", "wide hp-n", true, false, "", `hyperplot: Class name "hp-n" is reserved`},
+		{"HP-anim", "HP-anim", false, true, "", `hyperplot: Class name "HP-anim" is reserved`},
+	}
+	marks := []Mark{
+		Line{Name: "Toronto", X: Floats{1, 2, 3}, Y: []float64{2, 5, 9}},
+		Line{Name: "Boston", X: Floats{1, 2, 3}, Y: []float64{3, 4, 7}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// No ID: the default id must not depend on Class.
+			chart := func(class string) *Chart {
+				return &Chart{Title: "Points", Animate: tt.animate, Standalone: tt.standalone, Marks: marks, Class: class}
+			}
+			if tt.err != "" {
+				b, err := chart(tt.class).Render()
+				if err == nil || !strings.HasPrefix(err.Error(), tt.err) {
+					t.Fatalf("Render() = %d bytes, %v, want an error starting %q", len(b), err, tt.err)
+				}
+				return
+			}
+			plain := mustRender(t, chart(""))
+			got := mustRender(t, chart(tt.class))
+			checkSVG(t, got)
+			c := chart(tt.class)
+			table, err := c.Table()
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertSpec(t, tt.name, got, []byte(table))
+			root, err := parseDOM(got)
+			if err != nil {
+				t.Fatal(err)
+			}
+			svgs := query(root, "svg")
+			if len(svgs) != 1 || svgs[0].get("class") != tt.want {
+				t.Fatalf("root %v, want one svg of class %q", svgs, tt.want)
+			}
+			names := strings.Fields(tt.class)
+			for _, n := range names {
+				if els := query(root, "."+n); len(els) != 1 {
+					t.Errorf("%d elements have the class %q, want only the root", len(els), n)
+				}
+			}
+			if len(names) == 0 {
+				if !bytes.Equal(got, plain) {
+					t.Error("a blank Class renders differently from none")
+				}
+				return
+			}
+			if s := strings.Replace(string(got), " "+strings.Join(names, " ")+`"`, `"`, 1); s != string(plain) {
+				t.Errorf("with the author classes removed, the output differs from the output without Class:\n%s\n%s", s, plain)
+			}
+		})
+	}
+}
+
 func TestAuthorClass(t *testing.T) {
 	long := "a" + strings.Repeat("b", 63)
 	tests := []struct {

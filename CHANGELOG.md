@@ -9,6 +9,22 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+### Added
+
+- `Chart.Class`: author classes on the root `<svg>`, after hyperplot's
+  own (`class="hp hp-anim narrow"`), for a page's stylesheet. Puckdelta
+  asked for it for its narrow twin render: each chart is rendered 640
+  and 366 wide, and CSS shows one of the two at 720 px. The names follow
+  a mark's `Class` rules: ASCII letters, digits, `-` and `_`, starting
+  with a letter, and never `hp` or `hp-*`, which are reserved, so
+  `Render` returns an error for `hp-n` (`hyperplot: Class name "hp-n" is
+  reserved (hp and hp-* are hyperplot's)`). The same classes go on a
+  `Standalone` root. Additive in spec 1: spec.md §3.2 now says the root
+  MAY carry author classes after the `hp-*` ones, and the client, which
+  reads the root's classes as tokens, is unchanged. Go-only: the Python
+  and Node examples don't take it. With `Class` empty the output is
+  unchanged byte for byte.
+
 ## [0.9.0] - 2026-12-10
 
 A rink under a shot map (Puckdelta's request, Phase 1 of the design

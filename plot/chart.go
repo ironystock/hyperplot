@@ -91,6 +91,19 @@ type Chart struct {
 	// Animate adds the "hp-anim" class, so that the stylesheet's CSS
 	// transitions animate the changes when htmx morphs in a new render.
 	Animate bool
+	// Class adds CSS classes to the root <svg>, after hyperplot's own
+	// ("hp", then "hp-anim" when Animate is set), for a page's stylesheet
+	// to target: for example, to show one of two renders of a chart at a
+	// breakpoint, class="hp hp-anim narrow". It is a space-separated
+	// list, normalized to single spaces; "" adds none. Each name must be
+	// ASCII letters, digits, '-' and '_', starting with a letter, and at
+	// most 64 bytes. The names "hp" and "hp-*", in any letter case, are
+	// reserved for hyperplot (spec/spec.md §3.3, §9.1), so Render returns
+	// an error for them, as it does for a mark's Class: name a narrow
+	// twin "narrow", not "hp-n". The client extension reads
+	// nothing from these classes, and the same classes go on the inline
+	// and the Standalone root.
+	Class string
 	// ShowTitle draws Title as visible text at the top left.
 	ShowTitle bool
 	// Standalone makes a self-contained SVG file: it embeds the theme's

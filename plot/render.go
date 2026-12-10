@@ -29,6 +29,9 @@ func (p *plan) render() []byte {
 	if c.Animate {
 		class += " hp-anim"
 	}
+	if p.css != "" {
+		class += " " + p.css
+	}
 	root := []svg.Attr{
 		svg.A("xmlns", "http://www.w3.org/2000/svg"),
 		svg.A("id", p.id),

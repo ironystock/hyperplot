@@ -37,6 +37,7 @@ const (
 type plan struct {
 	c    *Chart
 	id   string
+	css  string // Chart.Class, normalized by authorClass
 	w, h float64
 	f    float64
 	barW float64
@@ -196,6 +197,9 @@ func newPlan(c *Chart) (*plan, error) {
 		return nil, err
 	}
 	p.sizeLabel, p.sizeUnit = sizeLabel(c.Bubble.Label), shorten(c.Bubble.Unit, maxUnit)
+	if p.css, err = authorClass(c.Class, "hyperplot: "); err != nil {
+		return nil, err
+	}
 	if p.id, err = chartID(c); err != nil {
 		return nil, err
 	}
@@ -755,13 +759,14 @@ func validCategories(cats Categories) Categories {
 // maxClassName is the longest author class name, in bytes.
 const maxClassName = 64
 
-// authorClass returns class (a mark's or a Sparkline's Class) normalised:
-// split on ASCII spaces, empty names dropped, and the names rejoined with
-// single spaces, in their order. "" means no class. Each name must be
+// authorClass returns class (a mark's, a Sparkline's or the Chart's
+// Class) normalized: split on ASCII spaces, empty names dropped, and the
+// names rejoined with single spaces, in their order. "" means no class. Each name must be
 // ASCII letters, digits, '-' and '_', starting with a letter, at most
 // maxClassName bytes long, and neither "hp" nor begin "hp-" in any letter
 // case (spec/spec.md §3.3, §9.1); the checks run in that order. An error
-// starts with prefix, which names the mark.
+// starts with prefix, which names the mark ("hyperplot: " alone for the
+// Chart's).
 func authorClass(class, prefix string) (string, error) {
 	if class == "" {
 		return "", nil

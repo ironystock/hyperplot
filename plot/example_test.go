@@ -95,6 +95,33 @@ func ExampleChart_HTML() {
 	// <details><summary>Data</summary><table class="hp-table" id="hp-01b169927afb57c8-table"><caption>Signups</caption><thead><tr><th scope="col">X</th><th scope="col">Signups</th></tr></thead><tbody><tr id="hp-01b169927afb57c8-r-4ea382e1"><th scope="row">Mon</th><td>12</td></tr><tr id="hp-01b169927afb57c8-r-fab4f425"><th scope="row">Tue</th><td>19</td></tr></tbody></table></details></figure>
 }
 
+func ExampleChart_class() {
+	// Class puts a page's own classes on the root <svg>, for example to
+	// render a chart twice, wide and narrow, and show one at a breakpoint:
+	//
+	//	svg.hp.narrow { display: none }
+	//	@media (max-width: 720px) {
+	//		svg.hp.wide { display: none }
+	//		svg.hp.narrow { display: block }
+	//	}
+	chart := plot.Chart{
+		ID: "goals-n", Title: "Goals", Width: 366, Animate: true, Class: "narrow",
+		Marks: []plot.Mark{plot.Line{Name: "Goals", X: plot.Floats{1, 2, 3}, Y: []float64{1, 3, 4}}},
+	}
+	svg, err := chart.Render()
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(strings.Contains(string(svg), `id="goals-n" class="hp hp-anim narrow"`))
+	// hp and hp-* are hyperplot's own classes.
+	chart.Class = "hp-n"
+	_, err = chart.Render()
+	fmt.Println(err)
+	// Output:
+	// true
+	// hyperplot: Class name "hp-n" is reserved (hp and hp-* are hyperplot's)
+}
+
 func ExampleChart_Table() {
 	chart := &plot.Chart{
 		Title: "Error rate",

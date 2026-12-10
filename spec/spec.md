@@ -142,7 +142,7 @@ gets only the native fallback (§3.7).
 |---|---|---|
 | `xmlns` | `http://www.w3.org/2000/svg` | MUST |
 | `id` | the chart id (§4.1): only ASCII letters, digits, `-`, `_`, `:` and `.` (it appears in `url(#…)`); it SHOULD start with a letter | MUST |
-| `class` | space-separated; MUST include `hp`; `hp-anim` opts the chart in to animated updates (§6.8) | MUST |
+| `class` | space-separated; MUST include `hp`; `hp-anim` opts the chart in to animated updates (§6.8); MAY carry author classes after the `hp-*` ones, under the rules of §3.3 (never `hp` or `hp-*`), for a page's own stylesheet | MUST |
 | `viewBox` | `0 0 W H`, W and H positive numbers | MUST |
 | `width`, `height` | W, H | SHOULD |
 | `role` | `img` | MUST |
@@ -156,6 +156,12 @@ gets only the native fallback (§3.7).
 | `font-family`, `font-size` | presentation defaults | SHOULD |
 
 The root MUST NOT carry `style`, `transform` or any `on*` attribute.
+
+Author classes on the root let a page style a whole chart from its own
+stylesheet: for example, a page that renders a chart twice, wide and
+narrow, shows one of the two at each width. The client reads the root's
+classes as tokens (`svg.hp`, and `hp-anim` among the words of `class`),
+so author classes change nothing it does.
 
 ### 3.3 Required and conventional descendants
 
@@ -1671,7 +1677,7 @@ pages may style them.
 | `hp` † | `svg` | every chart |
 | `hp-anim` † | `svg` | animated updates (§6.8) |
 | `hp-s1` … `hp-s8` † | series groups, keys, end dots | the series colour |
-| *(author classes)* | series groups, legend keys, end dots, tooltip keys; vertical rules, shaded ranges and shapes (`line.hp-rule-x`, `path.hp-span`, `path.hp-shape`) | a page's own series and annotation styles (§3.3, §3.4); never `hp` or `hp-*` |
+| *(author classes)* | the root `svg`; series groups, legend keys, end dots, tooltip keys; vertical rules, shaded ranges and shapes (`line.hp-rule-x`, `path.hp-span`, `path.hp-shape`) | a page's own chart, series and annotation styles (§3.2, §3.3, §3.4); never `hp` or `hp-*` |
 | `hp-legend`, `hp-legend-item`, `hp-legend-label`, `hp-key` | `g`, `g`, `text`, `rect` | the legend and its colour keys |
 | `hp-grid` | `g` of `line` | gridlines |
 | `hp-axis`, `hp-axis-x` †, `hp-axis-y` | `g` | axes |
