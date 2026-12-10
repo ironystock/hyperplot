@@ -95,9 +95,8 @@ promoted later without breaking anything.
 
 v0 (everything below) is implemented, documented and tested against this
 document. The first module version was `v0.2.0` (2026-11-29); the latest
-is `v0.9.0` (2026-12-10: `Chart.EqualScale`, `X.NoLine` and `Shape`
-annotations, for the shot-map recipe's rink), shared with the
-extension's 0.9.0; the npm
+is `v0.9.1` (2026-12-10: `Chart.Class`, author classes on the root
+`<svg>`), shared with the extension's 0.9.1; the npm
 package is not published yet. Known gaps
 and planned work are listed under [Roadmap](#roadmap).
 
@@ -237,7 +236,7 @@ budget").
   JavaScript original. `TestStreamOutlivesWriteTimeout` and
   `TestStreamDisconnectOverHTTP` depend on timing (about 360 ms of sleeps,
   with a 15 s safety timeout) and could be slow on a heavily loaded machine.
-- `client/`: `hx-plot.js` 0.9.0 (npm `htmx-ext-plot`), its companions
+- `client/`: `hx-plot.js` 0.9.1 (npm `htmx-ext-plot`), its companions
   `hx-plot-brush.js` and `hx-plot-tween.js`, and the Go package that embeds
   and serves all three. `node --test` covers the pure helpers, the
   conformance fixtures' client expectations and, through `fakedom.mjs`, the
@@ -2746,7 +2745,7 @@ while building:
   (still the double-load guard, and the documented exception to htmx's
   no-globals pattern). Events `htmx:plot:resize`, `htmx:plot:select`,
   `htmx:plot:brush`. `client/package.json`: name `htmx-ext-plot`, version
-  0.9.0 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
+  0.9.1 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
   `files` `hx-plot.js`, `hx-plot.min.js`, `hx-plot.min.js.map`,
   `hx-plot.css`, `README.md`, `peerDependencies`
   `{"htmx.org": ">=4.0.2 <5"}` (4.0.2 is the only release the tests run
@@ -3542,6 +3541,10 @@ open" below.
   recipe, and the Python and Node ports. The extension moved to 0.9.0
   with it: its scripts are unchanged apart from the version, and its
   stylesheet gained the `.hp-shape` rules.
+- **Done:** `v0.9.1` (2026-12-10), a patch with `Chart.Class` ("Chart
+  class"), additive in spec 1. The extension moved to 0.9.1 with it: its
+  scripts are unchanged apart from the version, and its stylesheet is
+  unchanged.
 - Publish `client/` to npm as `htmx-ext-plot`, then add SRI hashes to the
   pinned jsDelivr URLs in `client/README.md` and remove the notes there,
   in the examples and in `README.md` that say the package is not
@@ -3804,7 +3807,7 @@ open" below.
   position; a Y pass that settles on narrower Y labels keeps the wider
   left margin of an earlier pass. Phase 2 (the binned heatmap: `Cells`,
   the sequential ramp, `g.hp-overlay`, ADR 0008) comes after.
-- **Chart class: done** (unreleased). `Chart.Class`, author classes on
+- **Chart class: done**, released in v0.9.1. `Chart.Class`, author classes on
   the root `<svg>` after `hp` and `hp-anim` (see "Public API" and
   "Output structure"). Requested by Puckdelta, which renders each chart
   twice (640 wide, and 366 wide with ids ending `-n`) and shows one at

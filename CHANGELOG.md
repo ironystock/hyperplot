@@ -9,6 +9,14 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-10
+
+`Chart.Class`, author classes on the root `<svg>`, for a page that
+renders a chart twice and shows one at a breakpoint. Spec version 1
+stands: the change is additive. The extension moves to 0.9.1 with the
+module: its scripts are unchanged apart from the version, and its
+stylesheet is unchanged.
+
 ### Added
 
 - `Chart.Class`: author classes on the root `<svg>`, after hyperplot's
@@ -909,7 +917,8 @@ published.
 - The client README's jsDelivr URLs for `htmx-ext-plot` are marked as not
   working until the package is published.
 
-[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.9.1...HEAD
+[0.9.1]: https://github.com/ironystock/hyperplot/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/ironystock/hyperplot/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/ironystock/hyperplot/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/ironystock/hyperplot/compare/v0.7.0...v0.8.0
