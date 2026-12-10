@@ -299,6 +299,137 @@ test('in mode x a keyboard tooltip stays while any of the plot is on screen', ()
   assert.equal(env.tip.style.display, '')
 })
 
+// The page's scroll-padding-top (a sticky header's height) is a top inset:
+// keyboard tooltips hide while their point is under it, and no tooltip is
+// placed there.
+test('a keyboard tooltip in mode x hides while the plot is under the scroll-padding-top', () => {
+  // TIPS spans viewBox y 0 to 100; the anchor is the plot's top.
+  const { env, svg } = focused()
+  env.doc.documentElement.scrollPaddingTop = '57px'
+  const scroll = (f) => {
+    svg.ctm = new Matrix(1, 0, 0, 1, 100, f)
+    env.fireWindow('scroll', { target: env.doc })
+  }
+  env.key('ArrowRight')
+  assert.equal(env.tip.style.top, '65px', 'the top at screen y 50: below it would be 62, under the header')
+  scroll(-20) // the top under the header, the bottom (screen y 80) below it
+  assert.equal(env.tip.style.display, '')
+  assert.equal(env.tip.style.top, '65px', 'clamped below the header, not at 8 px')
+  scroll(-43) // the bottom at screen y 57: still showing
+  assert.equal(env.tip.style.display, '')
+  scroll(-60) // the bottom at screen y 40: the whole span is under the header
+  assert.equal(env.tip.style.display, 'none')
+  assert.equal(svg.querySelector('.hp-crosshair').getAttribute('visibility'), 'visible')
+  scroll(50)
+  assert.equal(env.tip.style.display, '')
+})
+
+test('a keyboard tooltip in mode band hides while the plot is under the scroll-padding-top', () => {
+  const env = load()
+  const tips = { ...line('a', 'b', 'c'), mode: 'band', bw: 80 }
+  const svg = env.chart({ tips, ctm: new Matrix(1, 0, 0, 1, 100, -20) })
+  env.doc.documentElement.scrollPaddingTop = '57px'
+  svg.focus()
+  env.key('ArrowRight')
+  assert.equal(env.tip.style.display, '')
+  assert.equal(env.tip.style.top, '65px')
+  assert.equal(svg.querySelector('.hp-band-hl').getAttribute('visibility'), 'visible')
+  svg.ctm = new Matrix(1, 0, 0, 1, 100, -50) // the bottom at screen y 50
+  env.fireWindow('scroll', { target: env.doc })
+  assert.equal(env.tip.style.display, 'none')
+  assert.equal(svg.querySelector('.hp-band-hl').getAttribute('visibility'), 'visible')
+})
+
+test('a keyboard tooltip in mode xy hides while its point is under the scroll-padding-top', () => {
+  // The point is viewBox (10, 10) in a 2-unit zoom: screen y 20 + f.
+  const env = load()
+  const svg = env.chart({ tips: { mode: 'xy', pts: [[10, 10]], rows: [row('a', '1', '2')] }, ctm: new Matrix(2, 0, 0, 2, 100, 40) })
+  env.doc.documentElement.scrollPaddingTop = '57px'
+  svg.focus()
+  env.key('ArrowRight')
+  assert.equal(env.tip.style.display, '')
+  assert.equal(env.tip.style.top, '72px', 'the point at screen y 60: flipped below it')
+  svg.ctm = new Matrix(2, 0, 0, 2, 100, 10) // the point at screen y 30, under the header
+  env.fireWindow('scroll', { target: env.doc })
+  assert.equal(env.tip.style.display, 'none')
+  assert.equal(svg.querySelector('.hp-focus').getAttribute('visibility'), 'visible')
+})
+
+test('the scroll-padding-top is read as the browser computes it', () => {
+  // Mode x with the plot's top at screen y -20 and its bottom at 80; the
+  // viewport is 768 px tall.
+  const cases = [
+    ['px', '57px', '', '65px'],
+    ['a percentage of the viewport height', '10%', '', '84.8px'],
+    ['auto is 0', 'auto', '', '8px'],
+    ['negative is 0', '-30px', '', '8px'],
+    ['unparsable is 0', 'calc(10% + 20px)', '', '8px'],
+    ['more than the viewport hides the keyboard tooltip', '2000px', 'none', null],
+  ]
+  for (const [name, value, display, top] of cases) {
+    const { env, svg } = focused()
+    env.doc.documentElement.scrollPaddingTop = value
+    svg.ctm = new Matrix(1, 0, 0, 1, 100, -20)
+    env.key('ArrowRight')
+    assert.equal(env.tip.style.display, display, name)
+    if (top) assert.equal(env.tip.style.top, top, name)
+  }
+  // Under 10% (76.8 px) the plot's bottom at screen y 70 is covered.
+  const { env, svg } = focused()
+  env.doc.documentElement.scrollPaddingTop = '10%'
+  svg.ctm = new Matrix(1, 0, 0, 1, 100, -30)
+  env.key('ArrowRight')
+  assert.equal(env.tip.style.display, 'none')
+})
+
+test('without getComputedStyle the top inset is 0', () => {
+  const { env, svg } = focused()
+  delete env.window.getComputedStyle
+  assert.equal(env.window.getComputedStyle, undefined)
+  svg.ctm = new Matrix(1, 0, 0, 1, 100, -60)
+  env.key('ArrowRight')
+  assert.equal(env.tip.style.display, '')
+  assert.equal(env.tip.style.top, '8px')
+})
+
+test('a tooltip in an open dialog ignores the scroll-padding-top', () => {
+  // The dialog is in the top layer, over any sticky header: the same chart
+  // and scroll as the mode x test above, without the inset.
+  const env = load()
+  const dialog = env.el('dialog', { open: '' }, env.doc.body)
+  const svg = env.chart({ tips: TIPS, parent: dialog, ctm: new Matrix(1, 0, 0, 1, 100, -20) })
+  env.doc.documentElement.scrollPaddingTop = '57px'
+  svg.focus()
+  env.key('ArrowRight')
+  assert.equal(env.tip.parentNode, dialog)
+  assert.equal(env.tip.style.display, '')
+  assert.equal(env.tip.style.top, '8px', 'clamped at the viewport edge, not below the header')
+  svg.ctm = new Matrix(1, 0, 0, 1, 100, -60) // the bottom at screen y 40: still on screen
+  env.fireWindow('scroll', { target: env.doc })
+  assert.equal(env.tip.style.display, '')
+})
+
+test('a pointer tooltip is placed below the scroll-padding-top', () => {
+  const env = load()
+  const svg = env.chart({ tips: TIPS })
+  env.doc.documentElement.scrollPaddingTop = '57px'
+  // Screen (215, 80) is viewBox (115, 30): above it would reach the header.
+  env.fire('pointermove', { target: svg, clientX: 215, clientY: 80, pointerType: 'mouse' })
+  env.frame()
+  assert.equal(env.tip.style.display, '')
+  assert.equal(env.tip.style.top, '92px', 'flipped below the pointer')
+  // A pointer under the header (one with pointer-events: none lets it
+  // through) still gets its tooltip, below the header.
+  env.fire('pointermove', { target: svg, clientX: 215, clientY: 55, pointerType: 'mouse' })
+  env.frame()
+  assert.equal(env.tip.style.top, '67px')
+  svg.ctm = new Matrix(1, 0, 0, 1, 100, 10)
+  env.fire('pointermove', { target: svg, clientX: 215, clientY: 30, pointerType: 'mouse' })
+  env.frame()
+  assert.equal(env.tip.style.display, '', 'pointer tooltips do not hide under the inset')
+  assert.equal(env.tip.style.top, '65px')
+})
+
 test('a pointer tooltip whose point is just off screen still shows', () => {
   // Only the keyboard's tooltip hides off screen; the pointer is on the chart.
   const env = load()

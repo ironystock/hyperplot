@@ -941,8 +941,14 @@ malformed JSON (the chart is then inert) and MUST NOT throw.
   viewport (in modes `x` and `band`, while the plot's whole vertical span
   is), it is hidden rather than held at the viewport's edge, and it shows
   again when the point scrolls back, with the active point, its marks and
-  the focus unchanged. The pointer can rest on
-  the tooltip (WCAG 1.4.13, hoverable): while it is on the tooltip, or
+  the focus unchanged. The reference client takes the top of the viewport
+  to be the page's `scroll-padding-top` (the root element's computed
+  value, which a page with a sticky header sets to the header's height;
+  a percentage is of the viewport's height, and `auto` is 0): a keyboard
+  tooltip is also hidden while its point (or plot) is above that line,
+  and no tooltip, pointer or keyboard, is placed above it; a tooltip in an
+  open dialog or popover, which covers the header, ignores it. The pointer
+  can rest on the tooltip (WCAG 1.4.13, hoverable): while it is on the tooltip, or
   heading for it after resting on a point, the active point stays.
   `rect.hp-band-hl` and the ring, like the crosshair, move to the active
   point at once, with no CSS transition.

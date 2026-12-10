@@ -316,6 +316,23 @@ A keyboard tooltip follows its point as the page scrolls and hides while
 the point is off screen, so it never sits at the viewport's edge over
 unrelated content.
 
+With a sticky header, also set the page's `scroll-padding-top` to the
+header's height (which also keeps in-page links and focused elements from
+scrolling under it):
+
+```css
+html { scroll-padding-top: 57px } /* the sticky header's height */
+```
+
+The extension reads it from the root element and treats the band above
+it as covered: no tooltip is placed there (it goes below its point
+instead), and a keyboard tooltip hides while its point, or in modes `x`
+and `band` the whole plot, is under the header, as it does off screen. A
+chart in an open dialog or popover ignores it: the dialog covers the
+header. A
+percentage is of the viewport's height; `auto`, the default, is 0. Use a
+plain length or percentage: a `calc()` that mixes the two counts as 0.
+
 ## Keyboard and accessibility
 
 | Input | Read values | Select | Brush |
@@ -363,7 +380,7 @@ against the budgets in `build.mjs`:
 
 | File | Minified (budget) | Minified + gzip (budget) |
 |---|---|---|
-| `hx-plot.js` | 18,568 (20,480) | 7,898 (8,704) |
+| `hx-plot.js` | 18,728 (20,480) | 7,979 (8,704) |
 | `hx-plot-brush.js` | 3,360 (4,096) | 1,736 (2,048) |
 | `hx-plot-tween.js` | 1,842 (2,048) | 1,015 (1,024) |
 

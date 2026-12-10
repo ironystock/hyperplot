@@ -126,6 +126,32 @@ test('placeTooltip always stays inside the viewport when the box fits', () => {
   }
 })
 
+test('placeTooltip keeps the box below a top inset', () => {
+  // A 100×40 box in a 800×600 viewport whose top 57 px are a sticky header:
+  // the box's top stays at 57 + 8 or below, and it flips below the anchor
+  // when above would reach into that band.
+  const cases = [
+    ['above right, clear of the inset', [400, 300], { left: 412, top: 248 }],
+    ['flips below when above reaches the inset', [400, 110], { left: 412, top: 122 }],
+    ['an anchor under the inset clamps to its edge', [400, 20], { left: 412, top: 65 }],
+    ['an anchor above the viewport clamps too', [400, -80], { left: 412, top: 65 }],
+    ['flips left as before', [750, 300], { left: 638, top: 248 }],
+  ]
+  for (const [name, [ax, ay], want] of cases) {
+    assert.deepEqual(placeTooltip(ax, ay, 100, 40, 800, 600, 57), want, name)
+  }
+  // Without the argument, or with 0, there is no inset.
+  assert.deepEqual(placeTooltip(400, 110, 100, 40, 800, 600), { left: 412, top: 58 })
+  assert.deepEqual(placeTooltip(400, 110, 100, 40, 800, 600, 0), { left: 412, top: 58 })
+  // When the box fits neither above nor below, the inset wins over the
+  // bottom edge: a tooltip is never placed under the header.
+  assert.deepEqual(placeTooltip(400, 80, 100, 40, 800, 100, 57), { left: 412, top: 65 })
+  for (let ay = -50; ay <= 650; ay += 10) {
+    const { top } = placeTooltip(400, ay, 180, 90, 800, 600, 57)
+    assert.ok(top >= 65 && top + 90 <= 592, `top ${top} at y ${ay}`)
+  }
+})
+
 test('parseTips reads every mode', () => {
   const x = parseTips(
     JSON.stringify({

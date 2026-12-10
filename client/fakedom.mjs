@@ -154,6 +154,7 @@ class El {
     this.offsetHeight = 40
     this.padding = [0, 0, 0, 0] // top, right, bottom, left in px
     this.overflowY = 'visible' // the computed overflow-y
+    this.scrollPaddingTop = 'auto' // the computed scroll-padding-top
     this.scrollTop = 0
     this.scrollHeight = 0
     this.ctm = null
@@ -481,7 +482,7 @@ export function load({ htmx = true, reducedMotion = false, config = {}, companio
     console,
     getComputedStyle: (el) => {
       const [t, r, b, l] = el.padding
-      return { paddingTop: t + 'px', paddingRight: r + 'px', paddingBottom: b + 'px', paddingLeft: l + 'px', overflowY: el.overflowY }
+      return { paddingTop: t + 'px', paddingRight: r + 'px', paddingBottom: b + 'px', paddingLeft: l + 'px', overflowY: el.overflowY, scrollPaddingTop: el.scrollPaddingTop }
     },
     performance: {
       now: () => env.clock,
