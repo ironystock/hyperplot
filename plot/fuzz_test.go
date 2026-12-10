@@ -49,7 +49,8 @@ func mustZone(name string) *time.Location {
 // and c, filled with flags bit 8.
 //
 // Each accepted chart is rendered again with cat as the Class of every
-// data mark and annotation, and a sparkline with it too: that may fail, but must not
+// data mark and annotation and of the chart itself, and a sparkline with
+// it too: that may fail, but must not
 // panic, and a chart it accepts must pass the same checks; a Class of
 // spaces must change nothing.
 func FuzzRender(f *testing.F) {
@@ -532,6 +533,7 @@ func FuzzRender(f *testing.F) {
 		}
 		_, _ = Sparkline{Values: vals[:], Class: cat}.Render()
 		classed := *ch
+		classed.Class = cat
 		classed.Marks = make([]Mark, len(marks))
 		for i, m := range marks {
 			classed.Marks[i] = annotWithClass(withClass(m, cat), cat)

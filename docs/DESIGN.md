@@ -354,6 +354,7 @@ type Chart struct {
     Stack       bool    // stack Bars (and Areas) instead of grouping/overlapping
     Legend      LegendMode // LegendAuto (default: shown for ≥2 series), LegendShow, LegendHide
     Animate     bool    // add the "hp-anim" class so CSS transitions animate morph updates
+    Class       string  // author classes on the root <svg>, after hp and hp-anim; hp and hp-* are errors (see "Output structure")
     ShowTitle   bool    // draw Title as visible text at the top-left
     Standalone  bool    // self-contained file: embed <style>, draw a background, imply ShowTitle
     Theme       *Theme  // used only when Standalone; nil means DefaultTheme()
@@ -659,7 +660,7 @@ are in [spec.md §3–4](../spec/spec.md#3-the-chart-document-level-1); this sec
 the Go renderer's exact output, which meets Level 3.
 
 ```xml
-<svg xmlns="http://www.w3.org/2000/svg" id="{ID}" class="hp [hp-anim]"
+<svg xmlns="http://www.w3.org/2000/svg" id="{ID}" class="hp [hp-anim] [{Class}]"
      viewBox="0 0 W H" width="W" height="H" role="img"
      aria-labelledby="{ID}-title" aria-describedby="{ID}-desc" tabindex="0" data-hp="1"
      data-hp-plot="L T R B" [data-hp-x="{kind} [d0 d1]"] data-hp-y="linear y0 y1"
@@ -705,6 +706,19 @@ the Go renderer's exact output, which meets Level 3.
 </svg>
 ```
 
+- **Root classes.** The root's class is `hp`, then `hp-anim` when
+  `Animate` is set, then `Chart.Class` normalized by `authorClass`
+  (build.go): names split on spaces and rejoined with single spaces, each
+  ASCII letters, digits, `-` and `_` starting with a letter, at most 64
+  bytes, and never `hp` or `hp-*` in any letter case (spec.md §3.2,
+  §3.3), the rules of a mark's `Class`; a name that breaks them is an
+  error (`hyperplot: Class name "hp-n" is reserved (hp and hp-* are
+  hyperplot's)`). The same classes go on the inline and the
+  `Standalone` root, and nowhere else. They change no id, the default
+  chart id included, so a `Chart.Class` of `""` or of spaces renders
+  byte for byte as before. The client matches the root by `svg.hp` and
+  reads `hp-anim` as one of the words of `class`, so author classes
+  change nothing it does.
 - **Stable keys.** `{key}` is the 8-hex FNV-1a hash of the series name (or of
   `"#"+index` when unnamed); `{catkey}` is the same hash of the category, and
   a candle's `{xkey}` is its `{catkey}` over categories or, on a time or
@@ -1086,7 +1100,8 @@ the Go renderer's exact output, which meets Level 3.
   are unchanged. The client copies the classes onto tooltip keys (see
   "Tooltip DOM"). Since W13 an annotation's `Class` goes on each rule's
   `line` and each span's `path` (`hp-rule hp-rule-x hp-xa period`,
-  `hp-span hp-xa pp-edm`), never on its label.
+  `hp-span hp-xa pp-edm`), never on its label. `Chart.Class` goes on the
+  root `<svg>` only (`hp hp-anim narrow`; see "Root classes").
 
 ## Layout
 
@@ -3789,6 +3804,32 @@ open" below.
   position; a Y pass that settles on narrower Y labels keeps the wider
   left margin of an earlier pass. Phase 2 (the binned heatmap: `Cells`,
   the sequential ramp, `g.hp-overlay`, ADR 0008) comes after.
+- **Chart class: done** (unreleased). `Chart.Class`, author classes on
+  the root `<svg>` after `hp` and `hp-anim` (see "Public API" and
+  "Output structure"). Requested by Puckdelta, which renders each chart
+  twice (640 wide, and 366 wide with ids ending `-n`) and shows one at
+  a 720 px breakpoint from CSS; approved by the maintainer.
+  Its example names, `hp-w` and `hp-n`, are reserved (spec.md §3.3,
+  §9.1), and `Chart.Class` rejects them as a mark's `Class` does, so the
+  page names them otherwise (`wide`, `narrow`). Additive in spec 1: in
+  spec.md §3.2 a clause in the `class` row (the root MAY carry author
+  classes after the `hp-*` ones, under §3.3's rules) and a short
+  paragraph under the table (what they are for, and that the client
+  reads the root's classes as tokens), and the root in Appendix C's
+  author-classes row. Neither
+  `checkSpec` nor `hpcheck` changed: both test the root's classes as
+  tokens (`hp` present), so extra classes pass, and neither can tell a
+  server's `hp-*` class from a reserved author one. No client change:
+  `hx-plot.js` matches `svg.hp` and reads `hp-anim` among the words of
+  `class`; nothing in it or its companions compares the root's whole
+  `class` or `className`. Go-only, with no fixture: the client reads
+  nothing from these classes, so the Python and Node examples don't take
+  them (as with `Dot.Radius`). With `Class` empty every golden, preview
+  and conformance reference is unchanged byte for byte. Tests:
+  `TestChartClass` (empty, blank, one, several, with `Animate`,
+  standalone, invalid and reserved names, `checkSpec` on each),
+  `ExampleChart_class`, and `FuzzRender`'s classed render, which now
+  sets the chart's `Class` too.
 - Classed series beyond 8. With author classes a page could tell more
   than eight series apart by its own colours, but each series still
   needs one of the eight slots (`ErrTooManySeries`), because the hover
