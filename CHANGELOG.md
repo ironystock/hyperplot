@@ -9,6 +9,17 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-09
+
+Two fixes. Bubble charts with an automatic linear domain no longer run
+far past their data. In `hx-plot.js`, tooltips keep clear of a sticky
+header that the page declares as its `scroll-padding-top`. Spec version 1
+stands and nothing on the wire changed. Output does change for bubble charts
+with automatic linear domains: they get tighter domains (see Fixed). The
+extension moves to 0.8.1 with the module. `hx-plot.js` gains the
+tooltip inset. Its companions are unchanged apart from the version, and its
+stylesheet is unchanged.
+
 ### Changed
 
 - `hx-plot.js`: tooltips keep clear of a sticky header that the page
@@ -814,7 +825,8 @@ published.
 - The client README's jsDelivr URLs for `htmx-ext-plot` are marked as not
   working until the package is published.
 
-[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/ironystock/hyperplot/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/ironystock/hyperplot/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/ironystock/hyperplot/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/ironystock/hyperplot/compare/v0.5.0...v0.6.0
