@@ -393,6 +393,10 @@ type Axis struct {
     Format func(float64) string   // numeric tick + value formatter; nil = scale.TickFormat for ticks, smart format for values
     TimeFormat func(time.Time) string // time tick formatter only; nil = scale.Time.TickFormatFor (12-hour, "6 AM")
     TimeValueFormat func(time.Time) string // full time label (tooltips, table, description); nil = scale.Time.FormatterFor
+    CategoryFormat func(string) string // X band only: a category's tick label ("" = none); ids, row keys, tooltips, titles, table
+                                  // and description keep the category; called once per category per render; nil = the category
+    KeepTick func(string) bool    // X band only: the categories whose tick labels survive thinning (see "Layout"); passed the
+                                  // category, not its label; called once per category per render; nil = none
     Domain [2]float64             // fixed numeric domain; used when Domain[0] != Domain[1]
     TimeDomain [2]time.Time       // fixed time domain; used when both are non-zero
     Zero   bool                   // always include 0 (bars and areas always do)
@@ -421,8 +425,10 @@ func (s Sparkline) Component() Component
 var ErrTooManySeries error  // >8 series: fold into "Other" or use small multiples
 
 type Mark interface{ /* sealed */ }    // Line, Area, Bar, Dot, Waterfall, Box, Candle, Cells, RuleY, RuleX, SpanX, SpanY, Shape, or pointers to them
-type Line struct { Name string; X Values; Y []float64; Curve Curve; Slot int; Points bool; Class string
-    EndRadius float64 }      // px of the end dot; 0 = 4, otherwise in [0.5, 100]; no effect with Points (their dots are r 4)
+type Line struct { Name string; X Values; Y []float64; Curve Curve; Slot int; Points bool
+    PointRadius float64      // px of the Points dots; 0 = 4, otherwise in [0.5, 100]; validated without Points too
+    Class string
+    EndRadius float64 }      // px of the end dot; 0 = 4, otherwise in [0.5, 100]; no effect with Points (no end dot)
 type Area struct { Name string; X Values; Y []float64; Curve Curve; Slot int; Class string; Base []float64
     EndRadius float64 }      // as Line's
 type Bar struct { Name string; X Categories; Y []float64; Slot int; Class string }
@@ -575,13 +581,14 @@ an error rather than missing), and (W4) a `Bubble.Max` that is negative,
 NaN or ±Inf (`hyperplot: Bubble.Max -3 is not a positive finite number`;
 0 means automatic) or a non-zero `Bubble.Radius` outside [1, 1000], NaN
 and ±Inf included (`hyperplot: Bubble.Radius 900 is out of range (1 to
-1000)`), and a non-zero `Dot.Radius`, `Line.EndRadius` or
-`Area.EndRadius` outside [0.5, 100], NaN and ±Inf included, named by
-index and name in `Bubble.Radius`'s shape (`hyperplot: mark 2 (Dot
-"Goals"): Radius 200 is out of range (0.5 to 100)`, `hyperplot: mark 0
-(Line "Shots"): EndRadius NaN is out of range (0.5 to 100)`), and checked
-where the field has no effect too (a sized `Dot`, a `Line` with `Points`),
-as `Chart.Bubble` is. An explicit `ID` may
+1000)`), and a non-zero `Dot.Radius`, `Line.PointRadius`,
+`Line.EndRadius` or `Area.EndRadius` outside [0.5, 100], NaN and ±Inf
+included, named by index and name in `Bubble.Radius`'s shape
+(`hyperplot: mark 2 (Dot "Goals"): Radius 200 is out of range (0.5 to
+100)`, `hyperplot: mark 0 (Line "Shots"): EndRadius NaN is out of range
+(0.5 to 100)`), and checked where the field has no effect too (a sized
+`Dot`, `EndRadius` on a `Line` with `Points`, `PointRadius` on one
+without), as `Chart.Bubble` is. An explicit `ID` may
 contain only ASCII letters, digits, `-`, `_`, `:` and `.`, because it is used in
 `url(#…)` references. Validation messages name the mark by index and name.
 Data values never cause an error: NaN, ±Inf and values beyond ±1e300 are
@@ -669,7 +676,7 @@ FNV-1a of these, which a meet-in-the-middle search inverts in milliseconds: a
 user who could name a series found a name that gave their chart a victim
 chart's id, and with it the victim's accessible name, description and clip
 path; `TestDefaultIDResistsChosenNames`). It does not depend on data, size or
-styling (`Class`, `Dot.Radius` and `EndRadius` included), so a chart keeps its id across live updates and autosizing. Charts
+styling (`Class`, `Dot.Radius`, `PointRadius`, `EndRadius`, `CategoryFormat` and `KeepTick` included), so a chart keeps its id across live updates and autosizing. Charts
 that agree on all of those inputs (untitled charts of unnamed series, one chart
 rendered for two filters, or a user copying another chart's title and names)
 still collide, and duplicate ids cross-wire `aria-labelledby`, `clip-path` and
@@ -1138,7 +1145,9 @@ the Go renderer's exact output, which meets Level 3.
   each returns nil rather than an error for bad arguments.
 - **Text in `hp-labels`.** Direct labels are `<text class="hp-label hp-direct">`,
   Dot labels `<text class="hp-label hp-dot-label">`, and end dots
-  `<circle class="hp-end hp-s{slot} [{Class}]">`. Tick labels are `text.hp-tick`, legend
+  `<circle class="hp-end hp-s{slot} [{Class}]">`. Tick labels are `text.hp-tick`
+  (on a band axis, `X.CategoryFormat`'s text where it is set; a band whose
+  label is `""` or thinned away has none, and no other element changes), legend
   entries `g.hp-legend-item` holding a key (`.hp-key.hp-s{slot}`, then the
   series' `Class`), a
   `text.hp-legend-label` and, when the name was truncated, a `<title>` with the
@@ -1153,9 +1162,11 @@ the Go renderer's exact output, which meets Level 3.
   still `stroke-width="2"` (CSS widens it; see "CSS"), and no class,
   id, attribute or payload field is added. The wire is untouched (spec
   1 never pins `r`), so the fixtures, the Python and Node examples and
-  the client are unchanged. A `Line`'s `Points` dots stay r 4 (known
-  gap, see "Roadmap"), as do legend keys (`circle.hp-key`, a fixed 8 px
-  key) and the sparkline's end dot (r 2.5). In mode `xy` the client's
+  the client are unchanged. A `Line`'s `Points` dots (`circle.hp-dot`
+  in its series group) take `Line.PointRadius` the same way (unreleased,
+  Puckdelta's request; before it they were always r 4). Legend keys
+  (`circle.hp-key`, a fixed 8 px key) and the sparkline's end dot
+  (r 2.5) keep their sizes. In mode `xy` the client's
   hit is still 12 CSS px from the centre (24 for touch), which covers a
   dot up to r 9 with its ring; above r 12 a dot has the bubble's known
   limit (its outer part activates nothing, or a nearer centre), and
@@ -1230,7 +1241,8 @@ stays at f; neither has a role.
 - **Bottom:** tick size + 10 for X tick labels, plus axis-label size + 8 for an
   X label (right-aligned under the plot end).
 - **Right:** if direct end labels are drawn, the widest label (at the direct-label
-  size) + 14, where a label beside an end dot of `EndRadius` r counts as
+  size) + 14, where a label beside an end dot of `EndRadius` r (or, on a
+  `Line` with `Points`, its last point's dot of `PointRadius` r) counts as
   `r − 4` px wider (it starts that much further out; see "Direct labels");
   otherwise enough room for the last X tick label's half-width
   overflow, at least 12. With `DirectLabels: DirectLabelsHide` no direct labels
@@ -1507,6 +1519,19 @@ Details settled during implementation:
   the label gap, and at least 40 px) lets every band keep a label, they are
   truncated to the step instead, so one long category cannot hide its
   neighbors. They are never both truncated to the step and thinned.
+- **Band tick labels apart from their keys (`X.CategoryFormat`).** With
+  it set, a band's tick label is the text it returns for the category
+  (through `validText`), and everything above applies to that text, not
+  to the category: it is measured, truncated to 160 px or to the step,
+  and thinned as a category is. A `""` label draws nothing on its band,
+  and neither the cascade's trials nor thinning see it, so its
+  neighbors may use the room. Two categories may share a label. The
+  function is called once per category, in category order, while the
+  plan is built (layout may run twice, and `Table()` builds its own
+  plan), and not at all with `X.Hide`; ids, row keys `k`, tooltips,
+  `<title>`, the table and the description keep the category
+  (`TestCategoryFormatKeepsTheKey`: everything outside `g.hp-axis-x`
+  and the table are byte for byte the same with and without it).
 - **Time tick labels** use `scale.Time.TickFormatFor(count)`: when ticks are
   finer than a month, the first of a month reads "Mar 1", not "Mar", which
   among "Mar 3, Mar 5" looked like a label missing its day.
@@ -1519,6 +1544,30 @@ Details settled during implementation:
   (f being the tick size). A linear x domain the bubbles extended is the
   exception: its ticks are thinned by the rule of "Bubble padding" step 5
   instead, and not again.
+  On a band axis with `X.KeepTick` set, this final thinning (reached only
+  when whole labels need it and truncating to the step is not tried, its
+  width being under 40 px, or needs it too; those trials ignore keeps)
+  never drops a label for an unkept one. `KeepTick`
+  is evaluated once per category while the plan is built, on the
+  category, not its label. If every label fits, or no drawn label is
+  kept, the result is exactly the rule above. Otherwise the kept labels
+  are drawn; if two of them collide they are first thinned among
+  themselves by that rule, so the gap always holds, and a kept label
+  dropped there is not drawn at all. Each run of unkept labels between
+  two drawn kept labels (or one and an end of the axis) is thinned on
+  its own: from the first label that clears the kept label on its left
+  by the gap, keep every k-th label for the smallest k ≥ 1 at which they
+  clear each other, stopping before the first one that does not clear
+  the kept label on its right; a run whose first label does not clear
+  it draws nothing. Spacing may change across a kept label (it is the
+  anchor), and the axis may draw fewer labels than without keeps (5
+  against 6 for a game's goals and period ends at 480 px,
+  `ExampleAxis_keepTick`). Each k stops at its first collision, so a run
+  of n labels costs O(n log n) comparisons, as plain thinning does
+  (`TestThinKeepWork`: 10,000 labels in nine shapes, under 4·n·log2 n).
+  The search starts at k = 1 rather than at the spike's
+  `ceil((widest + gap) / step)`, which assumes even widths and one label
+  per band; blank bands and edge anchoring break both.
   Edge labels whose centered box would leave the chart are anchored `start`/`end`.
   The right margin is measured in a first pass and widened (up to a quarter of the
   width) so the last tick label usually fits centered.
@@ -1528,8 +1577,9 @@ Details settled during implementation:
   domain.
 - **Clip path:** the clip rect is the plot area grown by an overhang on each side,
   so dots and round caps on the plot edge are not cut in half. The overhang is
-  `max(6, min(R + 2, 12))`, where R is the largest `Radius` of a plain `Dot` (4
-  when every one is smaller, or there is none): 6 px by default and for dots up to
+  `max(6, min(R + 2, 12))`, where R is the largest `Radius` of a plain `Dot`
+  or `PointRadius` of a `Line` with `Points` (4 when every one is smaller, or
+  there is none): 6 px by default and for dots up to
   r 4, 11 px for an r 9 dot, and at most 12 px. The `+ 2` keeps a dot on the edge
   whole with a ring up to 4 px wide (the stroke reaches half its width past r).
   The cap keeps that true up to r 10; a larger dot on the edge is cut there, as a
@@ -1541,8 +1591,9 @@ Details settled during implementation:
   charts with fixed domains or annotations. It follows the marks, not the
   data, so a live chart's clip rect does not move as points come and go. Bubbles do
   not count (the plot's edge cuts them by design, see "Bubble padding"), nor do end
-  dots, which are drawn in `hp-labels`, outside the clip, nor a `Line`'s `Points`
-  dots (r 4). Plain dots never widen the domains, only the clip: marks outside a
+  dots, which are drawn in `hp-labels`, outside the clip. A `Line`'s `Points`
+  dots count since `PointRadius` (they are plain dots in `g.hp-marks`; at the
+  default r 4 they add nothing). Plain dots never widen the domains, only the clip: marks outside a
   fixed domain may show up to the overhang past the plot edge, and a large dot on
   the plot's top or left edge may reach into the header rows or the y tick column,
   since the margins are not widened for it. Dot-label placement keeps its 6 px
@@ -1551,16 +1602,17 @@ Details settled during implementation:
   obstacle); its collision grid reaches past the clip rect by R.
 - **Pixel clamp:** mapped coordinates are clamped to ±1e6 px so far-out values in
   a fixed domain cannot produce huge numbers.
-- **Dot radius (`Dot.Radius`, `EndRadius`).** Every quantity that depends on a
+- **Dot radius (`Dot.Radius`, `PointRadius`, `EndRadius`).** Every quantity that depends on a
   dot's radius uses the real one and is written as the old expression plus
   `(r − 4)`, so the default adds an exact 0 and every chart without the fields
   is byte for byte what it was: a dot label sits `r + 3` px from its dot (W4's
   rule, now with the plain dot's own r), each dot's label obstacle is `r + 0.5`,
   a direct label starts `8 + (r − 4)` px right of its line's last point (r the
-  `EndRadius`; a `Line` with `Points` keeps 8), the right margin reserves the
+  `EndRadius`, or for a `Line` with `Points`, which has no end dot, its
+  `PointRadius`), the right margin reserves the
   same `r − 4` more, and the clip overhang is as above. Because the right
   margin is capped at a third of the chart, a direct label beside an end dot
-  larger than r 4 is truncated to `min(maxW, cw/3 − 8 − (r − 4))` (cw the
+  (or a last `Points` dot) larger than r 4 is truncated to `min(maxW, cw/3 − 8 − (r − 4))` (cw the
   chart's width, maxW the usual `max(40, cw/4)`), so it still ends inside the
   chart; on a narrow chart that may leave only "…", and with no room even for
   that no direct labels are drawn (the legend, unless hidden, still names the
@@ -1592,8 +1644,8 @@ Details settled during implementation:
   (surface ring; `EndRadius` sets r per mark, 0.5 to 100), drawn in `hp-labels`
   so the clip never cuts it. With
   `Line.Points`, every point gets an `hp-dot` (with a `<title>`) in the series
-  group instead, and no separate end dot is drawn; those dots are always r 4,
-  and `EndRadius` has no effect.
+  group instead, and no separate end dot is drawn; those dots are r 4, or
+  `Line.PointRadius` (0.5 to 100), and `EndRadius` has no effect.
 - **Gaps:** a missing value breaks a line or area. An isolated point between gaps
   is a zero-length segment, which the round cap draws as a 2 px dot. Monotone
   curves are computed per unbroken run, in pixel space (d3 `curveMonotoneX`).
@@ -1617,8 +1669,8 @@ Details settled during implementation:
   whatever the mark's `Radius`, so legend rows keep their height). Names use
   secondary ink.
 - **Direct labels:** for 2–4 line/area series, label each series name at its last
-  point (x + 8, or x + 8 + (r − 4) beside an end dot of `EndRadius` r, so the gap
-  to the dot stays 4 px). If any two labels would be within s+2 px vertically (s being the
+  point (x + 8, or x + 8 + (r − 4) beside an end dot of `EndRadius` r, or a
+  last `Points` dot of `PointRadius` r, so the gap to the dot stays 4 px). If any two labels would be within s+2 px vertically (s being the
   direct-label size, `TypeSizes.DirectLabel` or `FontSize`), draw **no**
   direct labels (never nudge them apart); the legend and tooltip carry identity.
   Labels are used only when every series is a line or area and every one has a
@@ -1633,9 +1685,23 @@ Details settled during implementation:
   There is no mode that forces them on, because the automatic rules exist to
   avoid collisions.
 - **Dot labels:** tried right of the point (x + 7), then left, then centered
-  above, then centered below; the first position that stays inside the plot
+  above, then centered below, then on the diagonals in the order below-right,
+  below-left, above-right, above-left (a side position's x offset and
+  text-anchor with the above or below position's y); the first position that stays inside the plot
   (horizontally; vertically within 6 px of it, `clipPad`) and overlaps no placed
-  label and no dot wins. Since W4 the offset and the obstacle are
+  label, no rule label and no dot wins. The diagonals (unreleased) rescue a
+  label whose four sides are taken; below-first was measured to move no
+  other label in the goldens and the gallery, where above-first moved one.
+  Because placement is greedy, a rescued label can still take the room of a
+  later one. Rule labels (unreleased, a fix: dot labels used to be drawn
+  over them) are the drawn `text.hp-rule-label`s of `RuleX`, `RuleY`,
+  `SpanX` and `SpanY`, all placed before any dot label and never moved;
+  each is an obstacle from a font size above its baseline to a fifth of one
+  below it (descenders), at the rule-label size, and as wide as its drawn,
+  possibly truncated, text. `RuleY` and `SpanY` labels come from one helper
+  (`ruleYLabel`) for both the drawing and the obstacle, so the two cannot
+  drift apart. End dots and a `Line`'s `Points` dots are not obstacles
+  (see "Roadmap"). Since W4 the offset and the obstacle are
   per point: a label sits `r + 3` px from its point and each dot's
   obstacle is `r + 0.5`, where r is a plain dot's `Radius` (4 by default, so
   placement among default dots is unchanged) and the bubble's radius for a bubble,
@@ -3139,8 +3205,8 @@ Python.
   from the fuzz bytes (reversed, missing and out-of-domain ranges
   included), the layout controls (`TypeSizes` fields, `BarRadius`
   and `SpanX.Height`), and (W4) dot sizes and a `BubbleScale` (missing,
-  negative and zero sizes included), and dot and end-dot radii
-  (`Dot.Radius`, `EndRadius`; opt bit 24, with NaN, under 0.5 and past
+  negative and zero sizes included), and dot, point-dot and end-dot radii
+  (`Dot.Radius`, `PointRadius`, `EndRadius`; opt bit 24, with NaN, under 0.5 and past
   100 included), and rejects `NaN`/`Inf` in the output, x ticks
   outside the plot, and any spec violation `checkSpec` finds (see the spec
   checks below). The zones include ones whose clocks change
@@ -3920,8 +3986,9 @@ open" below.
   widened for plain dots, only for bubbles (see "Bubble padding"). The
   ring and the phone size need no API: the ring is a `Class` rule and
   the phone size a per-request radius from `hx.Size` (see "CSS"). Known
-  gaps: a `Line`'s `Points` dots stay r 4 (a `Line.PointRadius` would
-  be one more field through the same `dotRad` path), legend keys stay
+  gaps: a `Line`'s `Points` dots stay r 4 (closed, unreleased:
+  `Line.PointRadius` takes the same `dotRad` path; see "Puckdelta's tick
+  and dot labels" below), legend keys stay
   r 4, and the margins are not widened for a large dot on the plot's
   edge. Tests: `radius_test.go` (validation, r 4 explicit equals the
   default over every golden case, the clip overhang with an r 9 dot on
@@ -4022,6 +4089,67 @@ open" below.
   an en dash next to a minus sign on negative ranges (`−5–0`);
   and `Render` does not enforce that the `Cells` comes before the dots
   (the godoc asks for it).
+- **Puckdelta's tick and dot labels, PR 1: done**, unreleased.
+  Puckdelta's asks #2 to #5, designed in a spike (2026-12-10) whose
+  recommended decisions D1 to D10 the maintainer accepted, in three pull
+  requests. PR 1: `Axis.CategoryFormat` (#4, D9: computed once in
+  build, `""` draws no label, everything but the tick keeps the
+  category) and `Axis.KeepTick` (#4, D8, with D4's rule for kept labels
+  that collide), see "Public API", "Output structure" and "Layout"; dot
+  labels that keep off rule labels (#3, D6, always on, a fix) and try
+  the four diagonals below-first (D5, always on), see "Visual spec"; and
+  `Line.PointRadius` (#5), which takes `Dot.Radius`'s path, so a set
+  radius also moves the direct label and widens the clip (see "Layout").
+  Go-only and off the wire: no new markup (tick text and dot-label
+  placement are presentation, and the spec asserts neither), so spec 1
+  stands with no spec text, fixture, port or client change, and the
+  Python and Node examples take none of it. With the three fields unset
+  no byte changes: every golden, preview and conformance reference is
+  unchanged apart from the diagonals below, `KeepTick` is byte-identical
+  where it keeps nothing or every label fits
+  (`TestKeepTickUnusedIsIdentical`), and `TestDotRadiusDefault` sets
+  `PointRadius` 4 on every golden with identical output. The rule-label obstacles move
+  no committed file. The diagonals add two labels to
+  `scatter_labels.svg` and its preview ("hyperplot" below-right,
+  "petite" above-left) and one to the gallery export ("catalog"), and
+  move no other label; the variants export, the charttypes and recipe
+  previews and the fixtures are unchanged. Two
+  `TestDotLabelsStayInPlotAndOffDots` cases ("left edge", "boxed in")
+  now place a diagonal label, and two new ones block all eight
+  positions. On the narrow twin (366 wide, Tick 12, with the spike's
+  assumed shot types), shortening "Backhand" and "Deflection" is not
+  enough: "Bkhd" and "Tip-in" still collide by about 0.7 px, so
+  "Tip-in" must shorten too (`ExampleAxis_categoryFormat`). Tests:
+  `ticks_test.go` (the key kept outside `g.hp-axis-x` and in the table
+  for bars, waterfalls, boxes and band candles; one call per category
+  in order; blank, shared, invalid and truncated labels with the spec
+  checks; kept period ends at 366 and 640, keeps at the axis ends,
+  colliding keeps, a blank kept band; `thinKeep` cases and its work
+  bound), `labels_test.go` (`TestDotLabelsAvoidRuleLabels` with `RuleX`,
+  `RuleY`, `SpanY` and `SpanX` at the narrow twin's sizes, each first
+  checking that the label's first choice would cover a rule label;
+  `TestDotLabelDiagonals`), `PointRadius` rows in `radius_test.go`,
+  `ExampleAxis_categoryFormat`, `ExampleAxis_keepTick`,
+  `ExampleLine_pointRadius` and `FuzzRender` (opt bit 24). Known gaps:
+  "Trocheck P3 0:49" (a dot label Puckdelta saw dropped beside the `P2`
+  and `P3` rule labels) is tested on synthetic data only; `FuzzRender`
+  does not set `CategoryFormat` or `KeepTick`; and Puckdelta's real
+  categories, band counts and 640 px `TypeSizes` are still to come.
+- Puckdelta's labels, PR 2: wrapped and staggered band tick labels
+  (#2). `Axis.WrapLabels bool`: a band label wider than its step splits
+  once, after a space or an en dash (D2), into two lines, and where that
+  is not enough the bands alternate between two rows (staggering), tried
+  before truncation; a second row is reserved whenever it is set on a
+  visible band X axis (D1), so the plot does not move with the data.
+  Wrapped labels are `tspan` lines in one `text.hp-tick`: additive in
+  spec 1, with a §3.3 sentence and an "Output structure" line, and no
+  fixture (D10). Waits for Puckdelta's real categories.
+- Puckdelta's labels, PR 3: `Dot.LabelsAvoidLines bool` (#3, D7),
+  opt-in and Go-only. The stroked edges of lines and areas become dot-label
+  obstacles with soft priority (a position clear of lines first, else
+  today's rules), in a segment grid beside the box grid, with a
+  work-bound test. Prototype it on Puckdelta's flow chart first, whose
+  data would also verify "Trocheck P3 0:49".
 - Classed series beyond 8. With author classes a page could tell more
   than eight series apart by its own colours, but each series still
   needs one of the eight slots (`ErrTooManySeries`), because the hover
@@ -4052,17 +4180,21 @@ open" below.
   `Axis.Format`, `Axis.TimeFormat` and `Axis.TimeValueFormat`.
 - Stacked areas with separate positive and negative stacks. Areas stack the
   raw signed sum today, and `Area.Base` is ignored when `Chart.Stack` is set.
-- Better dot-label placement. Placement is greedy (four positions, first fit
-  wins), so labels in dense scatters are dropped; they stay in the tooltip
-  and the table.
+- Better dot-label placement. Placement is greedy (eight positions since
+  PR 1 above, first fit wins), so labels in dense scatters are dropped;
+  they stay in the tooltip and the table. End dots and a `Line`'s
+  `Points` dots are not obstacles yet, so a dot label may cover one
+  (`dot_radius.svg`'s "OT" overlaps an end dot today, and would drop);
+  making them obstacles changes default output and needs its own golden
+  review.
+- Two-line time ticks, after PR 2's band labels; the slide reads a time
+  tick's `x`, so a wrapped time tick must keep it on its `text`.
 - Tighter clipping for fixed domains. The clip rectangle is padded 6 px (more
-  for a plain `Dot` larger than r 4: `max(6, min(R + 2, 12))`, see "Layout") so
+  for a plain `Dot`, or `Line.Points` dots, larger than r 4:
+  `max(6, min(R + 2, 12))`, see "Layout") so
   edge dots and round caps are whole, which lets marks outside a fixed domain
   show up to that overhang past the plot. Clipping lines and areas to the exact
   plot (and only dots to the padded one) would remove that.
-- `Line.Points` dots at a chosen radius. They are always r 4; `EndRadius`
-  has no effect on a line with `Points`, which draws no end dot. A
-  `Line.PointRadius` would take the plain-dot path `Dot.Radius` uses.
 - Direct labels on very narrow charts. A direct label is never truncated
   below 40 px, while the right margin is capped at a third of the chart,
   so on a chart narrower than about 130 px a long label runs past the
@@ -4151,7 +4283,9 @@ open" below.
   detail closed (focus does return to the chart).
 - At 390 CSS px the requests chart's band labels lose their "AM"/"PM"
   ("6:06…"); the tooltip, the table and the window links keep the full
-  label. Shorter labels at narrow widths would fix it.
+  label. Shorter labels at narrow widths would fix it, and
+  `X.CategoryFormat` (unreleased) now allows them without touching the
+  keys; the dashboard does not use it yet.
 
 **Other examples**
 
@@ -4216,8 +4350,14 @@ open" below.
   one), nor does Node's mode `xy`; Node writes no `hp-area` path for an
   area with no run of two points, where Go and Python write one with no
   outline;
-  and Node places dot labels so they do not overlap, where Python puts
-  each to the right of its point. Waterfalls (W2): the examples write
+  and Node places dot labels so they do not overlap each other or a dot
+  (right, left, above or below), where Python puts each to the right of
+  its point; Go also tries the four diagonals and keeps dot labels off
+  rule labels (unreleased; neither example does). `X.CategoryFormat`,
+  `X.KeepTick` and `Line.PointRadius` are Go-only, as `Dot.Radius` is
+  (no fixture sets them; tick text, kept ticks and `r` are presentation
+  the client never reads): Python thins band ticks by count and never
+  truncates them, and Node draws every band tick. Waterfalls (W2): the examples write
   U+2212 only in waterfall, box and candle values and titles and in a
   waterfall's description ("-" elsewhere, so a waterfall below zero mixes
   the two, and a moving-average line beside a candle writes "-"), draw no value labels (Go's

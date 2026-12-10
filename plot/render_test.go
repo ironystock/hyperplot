@@ -375,14 +375,25 @@ func TestDotLabelsStayInPlotAndOffDots(t *testing.T) {
 		want int
 	}{
 		// A point on the left plot edge with no room on its right (a
-		// neighbor's dot is there) has nowhere to put its label: the
-		// left side would run into the Y tick labels.
-		{"left edge", Dot{X: Floats{0, 1.5, 100}, Y: []float64{50, 50, 0}, Labels: []string{"edge label", "", ""}}, 0},
-		// A label never covers another point: dots on all four sides
-		// leave it nowhere to go.
+		// neighbor's dot is there) puts its label below-right: the left
+		// side, and above or below centered, would run into the Y tick
+		// labels.
+		{"left edge", Dot{X: Floats{0, 1.5, 100}, Y: []float64{50, 50, 0}, Labels: []string{"edge label", "", ""}}, 1},
+		// With dots on its right diagonals too it has nowhere to go.
+		{"left edge, right taken", Dot{
+			X: Floats{0, 1.5, 1.5, 1.5, 100}, Y: []float64{50, 50, 47, 53, 0},
+			Labels: []string{"edge label", "", "", "", ""},
+		}, 0},
+		// A label never covers another point: with dots on all four
+		// sides it goes diagonally (see TestDotLabelDiagonals)...
 		{"boxed in", Dot{
 			X: Floats{50, 53, 47, 50, 50, 0, 100}, Y: []float64{50, 50, 50, 53, 47, 0, 100},
 			Labels: []string{"middle", "", "", "", "", "", ""},
+		}, 1},
+		// ...and dots on all eight sides leave it nowhere to go.
+		{"boxed in on eight sides", Dot{
+			X: Floats{50, 53, 47, 50, 50, 53, 47, 53, 47, 0, 100}, Y: []float64{50, 50, 50, 53, 47, 47, 47, 53, 53, 0, 100},
+			Labels: []string{"middle", "", "", "", "", "", "", "", "", "", ""},
 		}, 0},
 		{"free", Dot{X: Floats{50, 0, 100}, Y: []float64{50, 0, 100}, Labels: []string{"middle", "", ""}}, 1},
 	}

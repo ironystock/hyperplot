@@ -532,12 +532,9 @@ func (p *plan) placeAnnotLabels() {
 			continue
 		}
 		if it.a.kind == annSpanY {
-			it.text = textwidth.Truncate(it.label, f, math.Max(40, (p.r-p.l)/2))
 			top := math.Max(it.top, p.t) // the range's top edge, inside the plot
-			it.lx, it.ly, it.anchor = p.r, top-5, "end"
-			if it.ly-f < p.ct {
-				it.ly = top + f + 3 // no room above: hang below
-			}
+			it.text, it.ly = p.ruleYLabel(it.label, top)
+			it.lx, it.anchor = p.r, "end"
 			continue
 		}
 		if placed == nil {

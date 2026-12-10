@@ -283,7 +283,7 @@ func TestDotLabelPlacementWork(t *testing.T) {
 			if g == nil || len(labels) == 0 {
 				t.Fatalf("placed %d labels", len(labels))
 			}
-			// Each label tries at most 4 positions, each touching a few
+			// Each label tries at most 8 positions, each touching a few
 			// cells of at most maxCellBoxes boxes; a quadratic placement
 			// makes tens of thousands of comparisons per label here.
 			if avg := float64(g.checks) / float64(tt.n); avg > 200 {

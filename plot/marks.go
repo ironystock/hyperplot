@@ -48,6 +48,14 @@ type Line struct {
 	Slot int
 	// Points draws a dot at every data point, not just the last one.
 	Points bool
+	// PointRadius is the radius in px of the dots Points draws
+	// (circle.hp-dot). 0 means 4, the default; otherwise it must be finite
+	// and in [0.5, 100], and it is validated even without Points. As with
+	// [Dot.Radius], the direct label moves out with it, the plot's clip
+	// widens so that a dot up to r 10 on the plot's edge stays whole, and
+	// the legend key stays a short line. Points still draws no end dot, so
+	// EndRadius has no effect on a line with Points.
+	PointRadius float64
 	// Class adds CSS classes to the series, for a page's own stylesheet
 	// to style it (a team color, say) instead of through its slot: one or
 	// more names separated by spaces, each of ASCII letters, digits, '-'
@@ -64,7 +72,7 @@ type Line struct {
 	// finite and in [0.5, 100]. The direct label moves out with it, and is
 	// truncated more (or dropped) where the right margin has no more room. A
 	// line with Points draws no end dot, so EndRadius has no effect there
-	// (it is still validated): its point dots are always r 4. The ring
+	// (it is still validated): its point dots take PointRadius. The ring
 	// around the dot is CSS; see [Dot.Radius].
 	EndRadius float64
 }
@@ -448,10 +456,10 @@ type series struct {
 	// rad is a bubble's radius in px per point, owned by the renderer: set
 	// by bubbleRadii, NaN where no bubble is drawn. nil for plain dots.
 	rad []float64
-	// dotRad is the radius of a plain dot (Dot.Radius; a Line's Points
-	// dots are always dotRadius) and endRad that of a Line's or Area's end
-	// dot (EndRadius): as the mark sets them until checkSeries resolves 0
-	// to dotRadius.
+	// dotRad is the radius of a plain dot (Dot.Radius, or a Line's
+	// PointRadius for its Points dots) and endRad that of a Line's or
+	// Area's end dot (EndRadius): as the mark sets them until checkSeries
+	// resolves 0 to dotRadius.
 	dotRad, endRad float64
 	kind           seriesKind
 	points         bool
