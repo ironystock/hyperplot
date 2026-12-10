@@ -1438,7 +1438,8 @@ type BubbleScale struct {
   size above a fixed `Max` can exceed `Radius`; the description says how
   many were clamped), `fill-opacity="0.55"`, in data order. Automatic
   linear (and, from W12, log) domains are padded so the largest radius
-  fits; fixed domains are not (the clip cuts).
+  fits; fixed domains are not (the clip cuts). (Superseded on
+  2026-12-09: see DESIGN.md, "Bubble padding".)
 * **Rows**: mode `xy`, unchanged: `pts` hold the centres, and hits use
   the existing 12 CSS px nearest-centre rule. Value `"41 ms; Requests
   1.2K"`. **Known limit**: on a bubble larger than 12 CSS px, the pointer
@@ -3023,6 +3024,9 @@ two part columns (the y value, then the size label) shared by every
 series, which both validators check in mode `xy`; automatic x (time or
 linear) and y domains are padded once for the largest bubble, `span · R
 / (P − 2R)` per end before the nice widening, without iterating (§5.4).
+(Superseded on 2026-12-09: a linear domain is now rounded first and
+widened only where a bubble does not fit, never across zero; see
+DESIGN.md, "Bubble padding".)
 
 1. **Confirmed with the 2026-11-30 revision**: the widened scope and the
    order. **Scope and priority.** The relayed request did not list log scale,

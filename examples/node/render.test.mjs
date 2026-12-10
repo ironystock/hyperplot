@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { chartFromInput, supported } from './render-fixtures.mjs'
-import { boxEdges, boxSummary, bubblePad, bubbleRadii, bubbleScale, candleEdges, candleState, chooseMode, compact, quantile7, render, stack, statsSummary, waterfallEdges } from './render.mjs'
+import { boxEdges, boxSummary, bubbleFit, bubblePad, bubbleRadii, bubbleScale, candleEdges, candleState, chooseMode, compact, quantile7, render, stack, statsSummary, thinSteps, waterfallEdges } from './render.mjs'
 import { elements, fixture, fixtureProblems, parseXml, select, text } from './testing.mjs'
 
 const NUMBER = /^-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$/
@@ -1591,65 +1591,268 @@ test('bubbles: the scale: an automatic or fixed max, all sizes zero, the clamp',
   assert.match(text(select(one.root, 'desc')[0]), / 1 bubble is drawn smaller than its size, to fit the plot\.$/)
 })
 
-test('bubbles pad the automatic domains by span·R/(P − 2R), from the first layout', () => {
-  // The first layout is the plain dots' (unpadded domains); R is 20.
-  const plainOf = (c) => frame({ ...c, marks: c.marks.map(({ size, ...m }) => m) })
-  const lin = bubble([0, 10], [0, 100], [1, 1])
-  const p = plainOf(lin)
-  assert.equal(p.root.attrs['data-hp-x'], 'linear 0 10')
-  assert.deepEqual([p.y0, p.y1], [0, 100])
-  const fx = 20 / (p.plot.R - p.plot.L - 40)
-  const fy = 20 / (p.plot.B - p.plot.T - 40)
-  const f = frame(lin)
-  assert.deepEqual(specProblems(f), [])
-  const [, d0, d1] = f.root.attrs['data-hp-x'].split(' ').map(Number)
-  assert.ok(d0 <= -10 * fx && d1 >= 10 + 10 * fx, `x ${d0} ${d1}`)
-  assert.ok(f.y0 <= -100 * fy && f.y1 >= 100 + 100 * fy, `y ${f.y0} ${f.y1}`)
-  // ...and only to the next whole step past the padded extent.
-  const step = (axis) => {
-    const t = select(f.root, `g.hp-axis-${axis} > text.hp-tick`).map((el) => Number(text(el)))
-    return t[1] - t[0]
+// plainOf frames c without its sizes: the plain dots' layout, which is a
+// bubble chart's first layout (its rounded domains and plot).
+const plainOf = (c) => frame({ ...c, marks: c.marks.map(({ size, ...m }) => m) })
+// ticks returns the tick labels of an axis ('x' or 'y') as numbers.
+const ticksOf = (f, axis) => select(f.root, `g.hp-axis-${axis} > text.hp-tick`).map((el) => Number(text(el)))
+
+test('bubbles: a rounded domain is kept when every bubble fits in it', () => {
+  // The charttypes tile's data: the first layout rounds y to 100..400 and
+  // x to 20..80 (whole steps); every bubble (R 13.3) fits inside both, so
+  // nothing changes: the chart lays out as its plain dots do.
+  const tile = { id: 't', title: '', width: 320, height: 160, x: { unit: '%' }, y: { unit: ' ms' }, bubble: { max: 50000, radius: 14, label: 'Requests', unit: '/min' }, marks: [
+    { type: 'dot', name: 'web', x: { floats: [58, 34, 46, 24] }, y: [180, 130, 270, 220], size: [46000, 21000, 9000, 3500] },
+    { type: 'dot', name: 'batch', x: { floats: [72, 40, 64] }, y: [300, 330, 230], size: [28000, 12000, 5000] },
+  ] }
+  // With y.zero, at 320×160, an 80 px high plot (320×128) and 640×320.
+  for (const [over, ys] of [[{}, [100, 400]], [{ y: { zero: true } }, [0, 400]], [{ height: 128, y: { zero: true } }, [0, 400]],
+    [{ width: 640, height: 320, y: { zero: true } }, [0, 350]]]) {
+    const c = { ...tile, ...over }
+    const f = frame(c)
+    assert.deepEqual(specProblems(f), [])
+    assert.equal(f.root.attrs['data-hp-x'], 'linear 20 80')
+    assert.deepEqual([f.y0, f.y1], ys, JSON.stringify(over))
+    const p = plainOf(c)
+    for (const a of ['data-hp-x', 'data-hp-y', 'data-hp-plot']) assert.equal(f.root.attrs[a], p.root.attrs[a], a)
+    assert.deepEqual(ticksOf(f, 'y'), ticksOf(p, 'y'))
   }
-  assert.ok(d0 > -10 * fx - step('x') && d1 < 10 + 10 * fx + step('x'), `x ${d0} ${d1} step ${step('x')}`)
-  assert.ok(f.y0 > -100 * fy - step('y') && f.y1 < 100 + 100 * fy + step('y'), `y ${f.y0} ${f.y1} step ${step('y')}`)
-  assert.ok(fx > 0.03 && fy >= 0.08, `${fx} ${fy}`) // the padding is more than float noise
-  // The nice steps widen past the padding; every bubble is inside the plot.
-  for (const el of select(f.root, 'circle.hp-bubble')) {
-    const [cx, cy, r] = ['cx', 'cy', 'r'].map((a) => Number(el.attrs[a]))
-    assert.ok(cx - r >= f.plot.L - 1 && cx + r <= f.plot.R + 1 && cy - r >= f.plot.T - 1 && cy + r <= f.plot.B + 1)
-  }
-  // Time x is not rounded: the pad is exact, in whole ms (floored).
-  const time = { id: 't', title: '', width: 640, height: 320, marks: [{ type: 'dot', name: 'a', x: { times: [T0, T0 + 10 * MIN] }, y: [1, 2], size: [1, 1] }] }
-  const tp = plainOf(time)
-  const pad = Math.floor(10 * MIN * (20 / (tp.plot.R - tp.plot.L - 40)))
-  assert.ok(pad > 0)
-  assert.equal(frame(time).root.attrs['data-hp-x'], `time ${T0 - pad} ${T0 + 10 * MIN + pad}`)
-  // One point: first the one-point widening, then the padding.
-  // x [4.5, 5.5] and y [49, 51] are the widened domains.
-  const one = bubble([5], [50], [3])
-  const op = plainOf(one)
-  const [ox, oy] = [20 / (op.plot.R - op.plot.L - 40), 20 / (op.plot.B - op.plot.T - 40)]
-  const single = frame(one)
-  const [, s0, s1] = single.root.attrs['data-hp-x'].split(' ').map(Number)
-  assert.ok(s0 <= 4.5 - ox && s1 >= 5.5 + ox, `${s0} ${s1}`)
-  assert.ok(single.y0 <= 49 - 2 * oy && single.y1 >= 51 + 2 * oy, `${single.y0} ${single.y1}`)
-  assert.deepEqual([single.y0, single.y1], [48.5, 51.5]) // [48.84, 51.16] on whole steps of 0.5
-  // No bubble drawn, or all of radius 0: nothing is padded.
-  assert.deepEqual(frame(bubble([0, 10], [0, 100], [0, 0])).root.attrs, p.root.attrs)
+  // Bars 30..50 beside bubbles (R 18) on categories: zero from the bars,
+  // 0..60 on whole steps of 20, and the bubbles fit.
+  const bars = { id: 'b', title: '', width: 320, height: 160, bubble: { radius: 18 }, marks: [
+    { type: 'bar', name: 'reqs', x: { categories: ['a', 'b', 'c', 'd'] }, y: [30, 45, 38, 50] },
+    { type: 'dot', name: 'lat', x: { categories: ['a', 'b', 'c', 'd'] }, y: [32, 41, 47, 35], size: [10, 40, 20, 30] },
+  ] }
+  const fb = frame(bars)
+  assert.deepEqual(specProblems(fb), [])
+  assert.deepEqual([fb.y0, fb.y1], [0, 60])
+  assert.equal(fb.root.attrs['data-hp-plot'], plainOf(bars).root.attrs['data-hp-plot'])
+  // One point: the one-point widening (x 4.4..5.6, y 49..51 on whole
+  // steps) leaves room for its bubble, so it is kept.
+  const one = frame(bubble([5], [50], [3]))
+  assert.equal(one.root.attrs['data-hp-x'], 'linear 4.4 5.6')
+  assert.deepEqual([one.y0, one.y1], [49, 51])
+  // No bubble drawn, or all of radius 0: nothing changes.
+  const zero = bubble([0, 10], [0, 100], [0, 0])
+  assert.deepEqual(frame(zero).root.attrs, plainOf(zero).root.attrs)
 })
 
-test('bubbles: fixed domains and categories are not padded', () => {
+test('bubbles widen a domain they do not fit, by r·S/(P − 2R), unrounded', () => {
+  // R is 20. The first layout draws x -10..10 and y -100..100 on whole
+  // steps (S 20 and 200) in a plot 587.6 by 290 px; the bubbles at the
+  // ends do not fit, so each end moves out by r·S/(P − 2R):
+  // y ±(100 + 20·200/250) = ±116, x ±(10 + 20·20/547.6).
+  const c = bubble([-10, 10], [-100, 100], [1, 1])
+  const p = plainOf(c)
+  assert.equal(p.root.attrs['data-hp-x'], 'linear -10 10')
+  assert.deepEqual([p.y0, p.y1, p.plot.R - p.plot.L, p.plot.B - p.plot.T], [-100, 100, 587.6, 290])
+  const f = frame(c)
+  assert.deepEqual(specProblems(f), [])
+  assert.equal(f.root.attrs['data-hp-x'], 'linear -10.730460189919649 10.730460189919649')
+  assert.equal(-10 - (20 * 20) / (587.6 - 40), -10.730460189919649) // r·S first, as Go and Python evaluate it
+  assert.deepEqual([f.y0, f.y1], [-116, 116])
+  // Not rounded again: the ticks are the multiples inside of the first
+  // layout's step (200 in 9: 50; 20 in 8: 5).
+  assert.deepEqual(ticksOf(f, 'y'), [-100, -50, 0, 50, 100])
+  assert.deepEqual(ticksOf(f, 'x'), [-10, -5, 0, 5, 10])
+  // Every bubble is inside the plot, each at a corner.
+  for (const el of select(f.root, 'circle.hp-bubble')) {
+    const [cx, cy, r] = ['cx', 'cy', 'r'].map((a) => Number(el.attrs[a]))
+    assert.ok(cx - r >= f.plot.L - 2 && cx + r <= f.plot.R + 2 && cy - r >= f.plot.T - 2 && cy + r <= f.plot.B + 2, `${cx} ${cy} ${r}`)
+  }
+  // A fixed domain is kept as given; the other, automatic one is widened.
+  const fy = frame(bubble([-10, 10], [-100, 100], [1, 1], { y: { domain: [-100, 100] } }))
+  assert.deepEqual([fy.root.attrs['data-hp-x'], fy.y0, fy.y1], ['linear -10.730460189919649 10.730460189919649', -100, 100])
+  const fx = frame(bubble([-10, 10], [-100, 100], [1, 1], { x: { domain: [-10, 10] } }))
+  assert.deepEqual([fx.root.attrs['data-hp-x'], fx.y0, fx.y1], ['linear -10 10', -116, 116])
+  // Time x is padded as before, not fitted: exact, in whole ms (floored).
+  const time = { id: 't', title: '', width: 640, height: 320, marks: [{ type: 'dot', name: 'a', x: { times: [T0, T0 + 10 * MIN] }, y: [1, 2], size: [1, 1] }] }
+  const tp = plainOf(time)
+  const pad = Math.floor(bubblePad(10 * MIN, 20, tp.plot.R - tp.plot.L))
+  assert.ok(pad > 0)
+  assert.equal(frame(time).root.attrs['data-hp-x'], `time ${T0 - pad} ${T0 + 10 * MIN + pad}`)
+})
+
+test('bubbles: a widened domain never crosses zero', () => {
+  // The first layout draws 0..10 and 0..100: the bubbles at 0 are cut by
+  // the plot's edge, the far ends move out (100 + 20·100/250 = 108).
+  const f = frame(bubble([0, 10], [0, 100], [1, 1]))
+  assert.deepEqual(specProblems(f), [])
+  assert.equal(f.root.attrs['data-hp-x'], 'linear 0 10.360880548538434')
+  assert.deepEqual([f.y0, f.y1], [0, 108])
+  const [first] = select(f.root, 'circle.hp-bubble')
+  assert.deepEqual(['cx', 'cy', 'r'].map((a) => Number(first.attrs[a])), [f.plot.L, f.plot.B, 20])
+  // All below zero: the high ends stay at 0.
+  const n = frame(bubble([-10, 0], [-100, 0], [1, 1]))
+  assert.equal(n.root.attrs['data-hp-x'], 'linear -10.365230094959825 0')
+  assert.deepEqual([n.y0, n.y1], [-108, 0])
+  // Near zero (y 0.4..6, x 2..97, the largest bubble at the low end): y
+  // keeps 0 and its top end moves out to 6 + r·6/(290 − 40) for the
+  // bubble at 6 (r 6.67). x misfits only at 0, and the bubble at 97 fits
+  // under 100: kept. The big bubble (r 20) at (2, 0.4) is cut by the
+  // plot's left and bottom edges.
+  const near = frame({ id: 'n', title: '', width: 640, height: 320, x: { unit: '%' }, y: { unit: '%' }, bubble: { radius: 20 }, marks: [
+    { type: 'dot', name: 'a', x: { floats: [2, 30, 55, 97] }, y: [0.4, 2.5, 4, 6], size: [900, 300, 200, 100] },
+  ] })
+  assert.deepEqual(specProblems(near), [])
+  assert.equal(near.root.attrs['data-hp-x'], 'linear 0 100')
+  assert.deepEqual([near.y0, near.y1], [0, 6.16])
+  const [big] = select(near.root, 'circle.hp-bubble')
+  const [cx, cy, r] = ['cx', 'cy', 'r'].map((a) => Number(big.attrs[a]))
+  assert.ok(r === 20 && cx - r < near.plot.L - 6 && cy + r > near.plot.B, `${cx} ${cy} ${r}`)
+  // A domain whose only misfit is at zero is kept: 0..5 on categories,
+  // the one drawn bubble (r 20) at 0, the other of radius 0.
+  const cats = frame({ id: 'c', title: '', marks: [{ type: 'dot', name: 'a', x: { categories: ['a', 'b'] }, y: [0, 5], size: [1, 0] }] })
+  assert.equal(cats.root.attrs['data-hp-x'], 'band')
+  assert.deepEqual([cats.y0, cats.y1], [0, 5])
+})
+
+test('bubbles: at the fit threshold the domain jumps from round ends', () => {
+  // Plain dots hold the domain at 0..100 (S 100) in a 272 px high plot; a
+  // bubble of r 20 at y fits while y + 20·100/272 ≤ 100, y ≤ 92.647…
+  const at = (y) => frame({ id: 't', title: '', width: 640, height: 320, marks: [
+    { type: 'dot', name: 'edge', x: { floats: [0, 100] }, y: [0, 100] },
+    { type: 'dot', name: 'b', x: { floats: [50] }, y: [y], size: [1] },
+  ] })
+  const keep = at(92.64)
+  assert.deepEqual([keep.plot.B - keep.plot.T, keep.y0, keep.y1], [272, 0, 100])
+  // Just past it: 92.65 + 20·100/(272 − 40), not rounded to 120.
+  const jump = at(92.65)
+  assert.deepEqual([jump.y0, jump.y1], [0, 101.27068965517242])
+  assert.equal(jump.root.attrs['data-hp-x'], 'linear 0 100') // x fits: kept
+  assert.deepEqual(specProblems(jump), [])
+})
+
+// The tick sweep's failing inputs (a nice step for the widened span had
+// no multiple inside it): a widened axis keeps the first layout's step.
+const TICK_CASES = {
+  // y 1454.4..1499.7 from 1460..1490: no multiple of 50 inside, 0 labels.
+  m1: bubble([0, 100], [1469.4, 1484.7], [1, 1], { width: 320, height: 104, bubble: { radius: 24, max: 0 } }),
+  // x 50.5..96.4 from 60..90 on a 200 px wide chart: 0 labels.
+  c1856: bubble([65.517472092, 81.449176828, 69.6906767, 80.474657042, 74.582836601], [43.235, 70.927, 54.328, 14.026, 98.307],
+    [100, 100, 66.544, 48.048, 15.257], { width: 200, height: 194, bubble: { radius: 60, max: 0 } }),
+  c1812: bubble([0.318164526, 0.336834775], [96.258, 92.027], [100, 100], { title: 'Title', width: 220, height: 177, bubble: { radius: 40, max: 0 } }),
+  m3: bubble([0, 100], [-55.9, 34.2], [1, 1], { width: 320, height: 120, bubble: { radius: 40, max: 0 } }),
+  // x keeps its step of 1,000, but on the widened domain -34000 and its
+  // neighbours ran into each other: every other one is drawn.
+  c2172: bubble([-33230.152169196, -31418.784159919, -31602.607185189], [84.388, 71.026, 99.9], [100, 100, 68.824],
+    { title: 'Title', width: 200, height: 163, bubble: { radius: 40, max: 0 } }),
+}
+
+// keepsFirstTicks checks every linear axis the bubbles widened in chart:
+// it keeps the first layout's step, so its ticks are every k-th multiple
+// of it inside the domain, k 1 unless they would crowd the plot
+// (thinSteps): every first-layout tick k steps from them is still drawn
+// (each one, with k 1), at least two are, and with more than two and k
+// over 1 they sit the room apart that k is for (12 px on y, the tick font
+// size; on x the widest label at 6.6 px a character and 12).
+function keepsFirstTicks(chart, name) {
+  const f = frame(chart)
+  const p = plainOf(chart)
+  assert.deepEqual(specProblems(f), [], name)
+  let widened = 0
+  for (const axis of ['x', 'y']) {
+    const d = f.root.attrs[`data-hp-${axis}`]
+    if (!d.startsWith('linear') || d === p.root.attrs[`data-hp-${axis}`]) continue
+    widened++
+    const [want, got] = [ticksOf(p, axis), ticksOf(f, axis)]
+    assert.ok(want.length >= 2 && got.length >= 2, `${name} ${axis}: ${want} to ${got}`)
+    const step = Number((want[1] - want[0]).toPrecision(6)) // a 1, 2 or 5 step, without the labels' float noise
+    const k = Math.round((got[1] - got[0]) / step)
+    const i0 = Math.round(got[0] / step)
+    const on = (v) => Math.abs(v / step - Math.round(v / step)) < 1e-3 && (Math.round(v / step) - i0) % k === 0
+    assert.ok(k >= 1 && got.every(on), `${name} ${axis}: ${got} off ${k}·${step}`)
+    assert.ok(got.slice(1).every((v, j) => Math.abs(v - got[j] - k * step) < 1e-3 * step), `${name} ${axis}: ${got} not ${k}·${step} apart`)
+    assert.ok(want.filter(on).every((v) => got.includes(v)), `${name} ${axis}: ${want} in ${got}`)
+    if (k > 1 && got.length > 2) {
+      const [, d0, d1] = d.split(' ').map(Number)
+      const len = axis === 'y' ? f.plot.B - f.plot.T : f.plot.R - f.plot.L
+      const room = axis === 'y' ? 12 : Math.max(...got.map((v) => String(v).length * 6.6)) + 12
+      assert.ok((k * step * len) / (d1 - d0) >= room - 1e-6, `${name} ${axis}: ${got} closer than ${room} px`)
+    }
+  }
+  return widened
+}
+
+test('bubbles: a widened axis keeps the first layout\'s ticks and step', () => {
+  for (const [name, c] of Object.entries(TICK_CASES)) assert.equal(keepsFirstTicks(c, name) > 0, true, name)
+  // The exact ticks: each first-layout tick, plus whole steps the
+  // widening brought in, or every other one where they would crowd.
+  const m1 = frame(TICK_CASES.m1)
+  assert.deepEqual([m1.y0, m1.y1], [1454.4, 1499.7])
+  assert.deepEqual(ticksOf(m1, 'y'), [1460, 1470, 1480, 1490])
+  const c1856 = frame(TICK_CASES.c1856)
+  assert.equal(c1856.root.attrs['data-hp-x'], 'linear 50.517472092000006 96.449176828')
+  assert.deepEqual(ticksOf(c1856, 'x'), [60, 70, 80, 90])
+  assert.deepEqual(ticksOf(frame(TICK_CASES.c1812), 'x'), [0.31, 0.32, 0.33, 0.34])
+  const m3 = frame(TICK_CASES.m3)
+  assert.deepEqual(ticksOf(plainOf(TICK_CASES.m3), 'y'), [-100, -50, 0, 50])
+  assert.deepEqual(ticksOf(m3, 'y'), [-100, -50, 0, 50, 100])
+  assert.deepEqual(ticksOf(plainOf(TICK_CASES.c2172), 'x'), [-34000, -33000, -32000, -31000])
+  assert.deepEqual(ticksOf(frame(TICK_CASES.c2172), 'x'), [-34000, -32000])
+  // A seeded sweep of small charts with big bubbles: every widened axis
+  // keeps the first layout's step and ticks (keepsFirstTicks).
+  let seed = 1
+  const rand = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648)
+  const pick = (list) => list[Math.floor(rand() * list.length)]
+  let widened = 0
+  for (let k = 0; k < 300; k++) {
+    const n = 2 + Math.floor(rand() * 5)
+    const [xc, xw, yc, yw] = [pick([0, 1, -50, 1000, 0.3, -12]), pick([0.02, 1, 30, 400]), pick([0, 5, -100, 1470, 0.05, 14000]), pick([0.01, 2, 60, 500])]
+    const xs = Array.from({ length: n }, () => Number((xc + (rand() - 0.5) * xw).toFixed(6)))
+    const ys = Array.from({ length: n }, () => Number((yc + (rand() - 0.5) * yw).toFixed(6)))
+    const size = Array.from({ length: n }, () => pick([100, 100, 60, 20]))
+    const c = bubble(xs, ys, size, { width: 200 + Math.floor(rand() * 440), height: 104 + Math.floor(rand() * 100), title: pick(['', 'Title']),
+      bubble: { radius: pick([14, 18, 24, 30, 40, 60]), max: 0 } })
+    widened += keepsFirstTicks(c, `case ${k}: ${JSON.stringify(c)}`)
+  }
+  assert.ok(widened > 100, `${widened} widened axes`)
+})
+
+test('bubbles: thinning keeps zero where it can', () => {
+  // thinSteps, on the table Go's TestLinearTicksThin and Python's
+  // test_thin_steps share: the multiples of k·step when they are as many
+  // as every k-th from the lowest, or when 0 is among the multiples and
+  // they are at least two; otherwise every k-th from the lowest.
+  const table = [
+    [[20, 120, 20, 36, 12], [40, 80, 120]], // 7.2 px apart: every other one, as many as from 20
+    [[20, 120, 20, 100, 12], [20, 40, 60, 80, 100, 120]], // 20 px: all
+    [[-0.35, 0.95, 0.1, 50, 12], [0, 0.4, 0.8]], // 3.85 px: every 4th, one fewer than from -0.3, but 0 among them
+    [[25, 55, 10, 20, 12], [30, 50]], // 6.7 px: the multiples of 20 leave one, no 0: from the lowest
+    [[0, 10, 5, 4, 12], [0, 10]], // 2 px: at most every 2nd of three
+    [[-55.9, 34.2, 20, 50, 12], [-40, 0]], // 11.1 px: every 2nd, as many as from -40
+    [[-0.085169, 0.07259, 0.05, 30, 12], [-0.05, 0.05]], // the multiples of 0.1 leave only 0: from the lowest
+    [[-6.456905, 3.141578, 2, 30, 12], [-4, 0]], // -6, -2, 2 from the lowest would drop 0
+    [[-3, 5, 1, 24, 12], [0, 4]], // every 4th: -3, 1, 5 from the lowest would drop 0
+  ]
+  for (const [args, want] of table) {
+    const got = thinSteps(...args)
+    assert.deepEqual(got, want, String(args))
+    assert.ok(got.every((v) => !Object.is(v, -0)), String(args))
+  }
+  // A 52 px high plot: y −50 to 100 by 50 is extended to −82 to 163,
+  // whose five multiples of 50 sit 10.6 px apart; every other one from
+  // the lowest (−50, 50, 150) would drop the first layout's 0, so 0 and
+  // 100 are drawn.
+  const c = bubble([-68, -24], [88, -7], [1, 1], { width: 200, height: 82, bubble: { radius: 20, max: 0 } })
+  assert.deepEqual(ticksOf(plainOf(c), 'y'), [-50, 0, 50, 100])
+  assert.deepEqual(ticksOf(frame(c), 'y'), [0, 100])
+  assert.equal(keepsFirstTicks(c, 'zero'), 1)
+})
+
+test('bubbles: fixed domains and categories are not fitted', () => {
   const fixed = frame(bubble([0, 10], [0, 100], [1, 1], { x: { domain: [0, 10] }, y: { domain: [0, 100] } }))
   assert.equal(fixed.root.attrs['data-hp-x'], 'linear 0 10')
   assert.deepEqual([fixed.y0, fixed.y1], [0, 100])
   const tf = frame({ id: 't', title: '', x: { timeDomain: [T0, T0 + 10 * MIN] }, marks: [{ type: 'dot', name: 'a', x: { times: [T0, T0 + 10 * MIN] }, y: [1, 2], size: [1, 1] }] })
   assert.equal(tf.root.attrs['data-hp-x'], `time ${T0} ${T0 + 10 * MIN}`)
-  // Categories keep their bands; the automatic y is still padded.
-  const cats = frame({ id: 'c', title: '', marks: [{ type: 'dot', name: 'a', x: { categories: ['a', 'b'] }, y: [0, 10], size: [1, 1] }] })
+  // Categories keep their bands; the automatic y is still fitted (2 to
+  // 10 on whole steps of 1, then 10 + 20·8/(290 − 40) = 10.64).
+  const cats = frame({ id: 'c', title: '', marks: [{ type: 'dot', name: 'a', x: { categories: ['a', 'b'] }, y: [2, 10], size: [1, 1] }] })
   assert.equal(cats.root.attrs['data-hp-x'], 'band')
   const bw = (cats.plot.R - cats.plot.L) / 2
   assert.deepEqual(select(cats.root, 'circle.hp-bubble').map((el) => Number(el.attrs.cx)), [cats.plot.L + bw / 2, cats.plot.L + 1.5 * bw].map((v) => Math.round(v * 100) / 100))
-  assert.ok(cats.y0 < 0 && cats.y1 > 10)
+  assert.deepEqual([cats.y0, cats.y1], [2 - (20 * 8) / 250, 10 + (20 * 8) / 250])
 })
 
 test('bubbles beside plain dots: a dot keeps r 4, its size cell is missing', () => {
@@ -1683,14 +1886,15 @@ test('bubbles beside a line: mode x, part columns for the bubble series, a repea
 })
 
 test('bubbles: a label keeps clear of its bubble', () => {
-  const c = bubble([0, 10], [0, 10], [1, 0.01], { width: 400, height: 200 })
+  const c = bubble([0, 10], [0, 10], [1, 0.01], { width: 400, height: 200, x: { domain: [-2, 12] } })
   c.marks[0].labels = ['big', 'small']
   const f = frame(c)
   const circles = select(f.root, 'circle.hp-bubble')
   const labels = select(f.root, 'text.hp-dot-label')
   assert.equal(labels.length, 2)
   // Each label right of its bubble, its radius plus 4 px from the centre
-  // (the padded domain leaves room at the right edge).
+  // (the fixed x domain leaves room at the right edge: a fitted one would
+  // only make room for the bubble, so the label would go left).
   const [cx, r] = ['cx', 'r'].map((a) => circles.map((el) => Number(el.attrs[a])))
   assert.deepEqual(r, [20, 2])
   assert.deepEqual(labels.map((l) => l.attrs['text-anchor']), ['start', 'start'])
@@ -1733,7 +1937,20 @@ test('bubbles: unsized output is unchanged; render does not mutate its input', (
   assert.equal(render(BUBBLES).svg, render(BUBBLES).svg)
 })
 
-test('bubblePad and bubbleRadii: the pinned formula and the clamp', () => {
+test('bubbleFit, bubblePad and bubbleRadii: the pinned formulas and the clamp', () => {
+  // Fits (v ± r·S/P inside [n0, n1]): kept, null.
+  assert.equal(bubbleFit([[5, 20]], 0, 10, 240), null)
+  assert.equal(bubbleFit([[9, 20]], 0, 10, 240), null) // 9 + 20·10/240 = 9.83
+  // Does not fit: both ends by r·S/(P − 2R), R the largest r, r·S first.
+  assert.deepEqual(bubbleFit([[-10, 20], [10, 10]], -10, 10, 240), [-12, 11]) // 20·20/200, 10·20/200
+  assert.deepEqual(bubbleFit([[0.1, 7]], 0.1, 0.4, 100), [0.1 - (7 * 0.30000000000000004) / 86, 0.4])
+  assert.deepEqual(bubbleFit([[0.1, 7]], -0.2, 0.1, 100), [-0.2, 0.1 + (7 * 0.30000000000000004) / 86])
+  // Never across zero: an end at or past 0 stays there; [n0, n1] again is null.
+  assert.deepEqual(bubbleFit([[0, 20], [10, 20]], 0, 10, 240), [0, 11])
+  assert.deepEqual(bubbleFit([[-10, 20], [0, 20]], -10, 0, 240), [-11, 0])
+  assert.equal(bubbleFit([[0, 20]], 0, 10, 240), null)
+  assert.equal(bubbleFit([], 0, 10, 240), null)
+  // The time pad: span·r/(length − 2r).
   assert.equal(bubblePad(10, 20, 240), 1) // 10·20 / (240 − 40)
   assert.equal(bubblePad(10, 20, 140), 2)
   assert.equal(bubblePad(0.3, 7, 100), (0.3 * 7) / 86) // span·r first, as Go and Python evaluate it

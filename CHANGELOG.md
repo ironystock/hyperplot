@@ -9,6 +9,49 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+### Fixed
+
+- Bubble charts: an automatic linear domain no longer runs far past the
+  data. Each end used to move out by span·R/(P−2R) for the largest
+  bubble wherever it was, and `Nice` then rounded the padded domain
+  outward, which in a short plot ratcheted it (the README's bubble tile
+  at 320 × 160 got 0 to 600 for latencies of 130 to 330 ms, and −500 to
+  500 with `Y.Zero`; bars of 30 to 50 beside bubbles −100 to 100). Now
+  the domain is rounded first, as for any chart, and kept, round ends
+  and all, when every bubble fits inside it (the tile: 0 to 400, with or
+  without `Y.Zero`); otherwise an end moves out just past the bubbles
+  that reach beyond it, at a margin of r·S/(P−2R), is not rounded again (its ends
+  may be unround, like a candle chart's padded x domain) and never
+  crosses zero, so a bubble at a zero baseline is cut by the plot's
+  edge. An extended axis keeps the tick step of the round domain, so
+  every tick it had is among its ticks, plus any multiples of the step
+  in the extension; where those would crowd a short or narrow plot (y
+  ticks less than the tick font size apart; x ticks closer than the
+  widest label plus a gap: in Go the measured width plus the gap it
+  keeps between x labels (12 px by default), half the widest more when
+  an edge label anchored at its end would still crowd, and in the
+  Python and Node examples an estimate plus 12 px), every k-th multiple
+  is drawn: the multiples of k·step, or, where every k-th from the
+  lowest would keep one more, those (never fewer than two, even when the
+  two crowd), except that when 0 is among the multiples and at least two
+  multiples of k·step are inside, those are drawn, so a 0 tick stays. Go
+  does not thin an extended x's labels again by its usual rule (every
+  k-th from the first, which could leave one label on a narrow plot).
+  Where the two labels left would still overlap in Go, an edge one
+  anchored at its end, Go takes the k whose labels clear by the gap, or
+  else leave the most space, so a 110 px chart draws −0.038 and −0.012,
+  not −0.038 and −0.008 over it; only when every k overlaps (a plot
+  narrower than two labels) are the two drawn overlapping. At
+  the threshold a domain jumps from round ends to extended ones, as a
+  candle chart's does. Fixed domains, categories and the time-axis
+  padding are unchanged, and nothing on the wire changed
+  (spec version 1, the `bubble-xy` fixture fixes both domains). Output
+  changes for bubble charts with automatic linear domains: the `bubble`
+  golden now draws x 20 to 90.13 and y 50 to 250 (was 10 to 100 and 0 to
+  300). `examples/charttypes` drops the fixed y domain it worked around
+  this with; its thumbnails are unchanged. The Python and Node examples
+  follow the same rule (docs/DESIGN.md, "Bubble padding").
+
 ## [0.8.0] - 2026-12-08
 
 Dot and end-dot radius (`Dot.Radius`, `Line.EndRadius`,

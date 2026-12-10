@@ -1070,11 +1070,12 @@ stays at f; neither has a role.
   `Waterfall` every running total, for a `Box` its whisker ends and
   outliers, and for a `Candle` its lows and highs. Include 0 if any bar,
   waterfall or area is present or if `Y.Zero` is set (boxes and candles
-  do not force it); bubbles pad it (see "Bubble padding"); then
-  `Nice()`. A fixed `Domain` overrides this. With no finite data the domain is [0, 1].
-- **X:** linear → extent then `Nice`; time → exact extent (or `TimeDomain`;
+  do not force it); then `Nice()`, after which bubbles may widen it
+  (see "Bubble padding"). A fixed `Domain` overrides this. With no finite data the domain is [0, 1].
+- **X:** linear → extent then `Nice` (after which bubbles may widen it,
+  see "Bubble padding"); time → exact extent (or `TimeDomain`;
   a `Candle` widens an automatic domain of either kind, see "Candle
-  width", and bubbles pad one, see "Bubble padding"), then drawn through its ends as float64 epoch ms, rounded outward to the
+  width", and bubbles pad an automatic one, see "Bubble padding"), then drawn through its ends as float64 epoch ms, rounded outward to the
   nearest representable numbers (`timeWire`), which is what `data-hp-x`
   writes, so the attribute describes the drawing exactly (spec.md §4.2). Ends
   at whole milliseconds are exact and unchanged; a domain a few µs wide
@@ -1125,30 +1126,146 @@ stays at f; neither has a role.
   is clipped, not drawn wider, and has no label (see "Annotations" under
   "Output structure"). A live sliding window, which sets
   `X.TimeDomain`, keeps its domain however its rules move.
-- **Bubble padding (W4, pinned; the Python and Node examples use the same
-  formula):** automatic domains are padded so the largest bubble fits:
-  x when it is time or linear, and y. `Categories` are never padded, and a
-  fixed `X.Domain`, `X.TimeDomain` or `Y.Domain` is kept exactly (the clip
-  cuts what is outside). Non-iterative:
-  1. Lay out once with the unpadded automatic domains to get the plot box;
-     `P` is its length along the axis being padded (the plot width for x,
-     the plot height for y).
-  2. `R` is the largest bubble radius in px over all drawn bubbles,
-     computed against that first box (with the quarter-of-the-shorter-side
-     clamp). With no bubble drawn, or `R` 0, nothing is padded.
-  3. Each end of the domain moves out by `span · R / (P − 2R)` in data
-     units (`P − 2R ≥ P/2 > 0` because of the clamp). On a linear axis
-     (x or y) a zero span (one point) first gets the usual one-point
-     widening, then this pad; a time axis has no one-point widening, so
-     one instant is not padded. On a time axis the pad is a duration,
-     computed exactly and rounded down to the nanosecond (Python's to the
+- **Bubble padding (W4, pinned; fit after rounding since v0.8.1, the
+  maintainer's decision of 2026-12-09; the Python and Node examples use
+  the same rule):** automatic domains make room for the bubbles: y, and x
+  when it is linear or time. `Categories` are never changed, and a fixed
+  `X.Domain`, `X.TimeDomain` or `Y.Domain` is kept exactly (the clip cuts
+  what is outside). Non-iterative:
+  1. Lay the chart out once as usual, without regard to bubbles. From it
+     take, per axis: `P`, the plot's length along it (the plot width for
+     x, the plot height for y); every drawn bubble's value `v_i` on it
+     (finite, with a finite size and a radius over 0) and radius `r_i` in
+     px in that box (with the quarter-of-the-shorter-side clamp), and
+     `R`, the largest radius; and on a linear axis the automatic domain
+     as that layout drew it, `[n0, n1]`, after the `Zero` rules, the
+     one-point widening and `Nice` (the examples: their whole-step
+     rounding), with `S = n1 − n0`. With no bubble drawn, or `R` 0,
+     nothing changes.
+  2. Linear axis (x or y), the fit test: when every bubble has
+     `v_i − r_i·S/P ≥ n0` and `v_i + r_i·S/P ≤ n1`, `[n0, n1]` is kept,
+     round ends and all.
+  3. Otherwise `lo = min(n0, min_i(v_i − r_i·S/(P − 2R)))` and
+     `hi = max(n1, max_i(v_i + r_i·S/(P − 2R)))`, evaluated left to right
+     in float64 as written (`r_i·S` first, then the division), and the
+     fit test likewise (`P − 2R ≥ P/2 > 0` because of the clamp). Once
+     any bubble fails the test, every bubble is measured with this wider
+     margin `S/(P − 2R)`, so an end moves out only past the bubbles that
+     reach beyond it at that margin; an end no bubble reaches stays put,
+     and a large bubble mid-range moves neither.
+  4. Never across zero: when `n0 ≥ 0`, `lo = max(lo, 0)`; when `n1 ≤ 0`,
+     `hi = min(hi, 0)`. A bubble at such an end is cut by the plot's
+     edge, which is accepted: all-positive data keeps its zero baseline.
+  5. `[lo, hi]` is not rounded again (no `Nice`, no whole-step widening):
+     its ends may be unround, as a `Candle`'s padded x domain is. Its
+     ticks keep the first layout's step: `step` is the tick step that
+     layout drew `[n0, n1]` with (at that layout's tick count), and the
+     ticks are every multiple `i·step` with `lo ≤ i·step ≤ hi`, `i` an
+     integer, ascending, computed as the usual ticks are (for a step
+     below 1, `i/k` with `k = round(1/step)`, so decimal ticks stay
+     exact: 0.3, not 0.30000000000000004). Since `[lo, hi]` holds
+     `[n0, n1]`, every tick the first layout drew is among them, the
+     same value, plus any multiples in the extension. A step chosen
+     afresh for the wider, unround span would often be larger than the
+     first one while the plot is short, and then no multiple of it, or
+     only one, might fall inside `[lo, hi]`: a 320 × 120 chart with y
+     −55.9 to 34.2, whose first layout draws −100, 0 and 100, would get
+     the single label "0", and the ports none at all on some short or
+     narrow plots.
+     The same step on a domain up to about twice as wide puts up to
+     about twice as many multiples into the same plot, which on a short
+     one stacks the labels (a 36 px plot, 320 × 124 with a title, drew
+     20 to 120 by 20, 7.2 px apart). So they are thinned: with `m`
+     multiples (when there are more than two) and `g` the distance in px
+     between neighbours in the final layout (`P · step / (hi − lo)`),
+     `every` is the smallest whole number with `every · g ≥ room`, but at
+     most `m − 1`, and the ticks are the multiples of `every · step`
+     (those whose `i` is a multiple of `every`, the same values: every
+     `every`-th multiple in the phase of zero's index) when they number
+     `⌈m / every⌉`, as many as any choice of every `every`-th multiple
+     can, or when zero is one of the `m` multiples and they number at
+     least two, so that zero stays a tick even at one label fewer (a 320
+     × 129 chart with a title whose y multiples −0.02 to 0.06 by 0.02 sit
+     under 12 px apart draws 0 and 0.04, not −0.02, 0.02 and 0.06);
+     otherwise they are every `every`-th multiple from the lowest, as
+     usual x labels are thinned, which keeps one more, and at least two
+     (a 320 × 120 chart whose y −0.05, 0 and 0.05 would sit 10.46 px
+     apart draws −0.05 and 0.05: the multiples of 0.1 are 0 alone, fewer
+     than two, so there zero is not drawn). Never fewer than two: when
+     even the lowest and the highest crowd, both are drawn. On y, ticks,
+     gridlines and labels alike, `room` is the tick font size (12 px by
+     default), so that no two labels' boxes overlap, about as close as
+     Go's usual layout sets y labels on a short plot: that 36 px plot
+     draws 40, 80 and 120, 14.4 px apart. On x the rule applies in Go,
+     Python and Node alike, with `room` the widest label's width plus a
+     gap: in Go the width `textwidth` measures for the multiples' labels
+     at the tick size, formatted as all of them would be, plus the gap
+     Go keeps between x labels, `max(6, f)` (12 px by default), measured
+     in the plot of the pass that draws them (the right margin's two
+     passes, see "Layout"); in Python and Node an estimate, 7 px a
+     character in Python and 6.6 in Node, + 12 px. In Go an edge label
+     whose centred box would leave the chart is anchored at its end and
+     reaches up to half its width further in, so when Go's usual
+     thinning would still drop one of the labels the rule drew, `room`
+     grows by half the widest label, which clears them whenever more
+     than two are drawn; Go does not thin these labels again (that
+     thinning keeps every k-th label from the first, ignores zero, and
+     keeps one of two that crowd). When the labels so drawn still
+     overlap (in practice two, the edge one anchored, with `every` at its
+     cap `m − 1`), Go alone goes on (the Python and Node examples centre
+     every x label, so theirs overlap only when even the lowest and the
+     highest do):
+     the ticks are the rule's choice for another `every`, from 1 to
+     `m − 1`, the smallest whose labels, drawn as they would be, clear
+     each other by the gap, or failing that the one whose labels leave
+     the most space between them, 0 px or more (the smaller `every` on a
+     tie). A 110 × 158 chart with a title and `X.Ticks` 8 whose sixteen
+     multiples run −0.038 to −0.008 by 0.002 would draw −0.038 and
+     −0.008, the latter anchored at its end and overlapping the former
+     by 5.4 px; it draws −0.038 and −0.012 (every 13th from the lowest),
+     with 10.5 px between the labels. When every choice overlaps (a 28 px plot whose labels
+     are 49 px wide), the lowest and the highest are drawn, overlapping,
+     rather than one alone: never fewer than two. Only the rule's
+     choices are tried, so a pair that is neither (a 128 px chart whose
+     14.8K and 15.4K would clear, every third from the lowest, where the
+     rule's every 3 draws the multiples of 600, 15.0K and 15.6K) is not
+     drawn. So the first layout's ticks that the
+     thinning keeps are drawn again, all of them when nothing crowds, and
+     a narrow plot keeps two labels where Go's usual thinning would keep
+     one (a 124 × 120 chart with a title whose x −0.005, 0 and 0.005 sit
+     19.4 px apart, their labels 38.5 px wide, draws −0.005 and 0.005,
+     not −0.005 alone).
+     A kept axis (step 2) is unchanged, its ticks chosen as usual and
+     never thinned by this rule. A result with an end that
+     is not a valid value (NaN, ±Inf or beyond ±1e300, see `valid()`)
+     keeps `[n0, n1]`.
+  6. Time axis: each end moves out by `span · R / (P − 2R)`, with `span`
+     the exact automatic extent; a time axis has no one-point widening,
+     so one instant is not padded. The pad is a duration, computed
+     exactly and rounded down to the nanosecond (Python's to the
      microsecond, rounding down, and Node's to the millisecond, as for
      candles).
-  4. Then the usual automatic processing (a linear domain's `Nice`
-     widening to whole tick steps), and the chart is laid out again with
-     the padded domain. There is no further iteration: the final radii use
-     the final plot box and its clamp, so a bubble may sit a pixel or two
-     off the exact edge, which the clip's 6 px padding covers.
+  7. When a domain changed, the chart is laid out again, with each
+     automatic linear domain drawn exactly as steps 2 to 5 left it (one
+     that fit keeps the first layout's `[n0, n1]`, so the second
+     layout's margins do not round it afresh; one that moved keeps the
+     first layout's tick step, step 5). There is no further
+     iteration: the final radii use the final plot box and its clamp,
+     and its margins may move the plot a little, so a bubble may sit a
+     pixel or so past the exact edge, which the clip's 6 px padding
+     covers.
+
+  The trade-off, accepted as for candles: at the fit threshold the
+  domain jumps from its round ends to extended ones, so a live chart
+  whose bubble drifts toward an edge may see its axis change from
+  round to unround ends (its ticks stay, at the same step, with more
+  where the domain grew, or every k-th of them on a plot too short for
+  all). Before v0.8.1 each end of the unrounded
+  domain moved out by `span · R / (P − 2R)` for the largest `R`
+  wherever that bubble was, then `Nice` rounded the result outward,
+  which in a short plot ratcheted the domain far past the data (the
+  charttypes tile at 320 × 160: 0 to 600 for data 130 to 330, and with
+  `Y.Zero` −500 to 500 for all-positive data).
 - **Crisp lines:** 1 px gridlines and baselines sit on half-pixels (`round(y)+0.5`).
 - **Baseline:** draw a 1 px axis-color line at y=0 if 0 is in the domain and any bar,
   waterfall or area exists, otherwise at the plot bottom. The gridline it covers is skipped.
@@ -1175,7 +1292,9 @@ Details settled during implementation:
   the width and the right margin at a third, so tiny charts still have a plot.
 - **X label thinning** applies to every x kind, not only bands: keep every k-th
   label for the smallest k at which kept labels are at least `max(6, f)` px apart
-  (f being the tick size).
+  (f being the tick size). A linear x domain the bubbles extended is the
+  exception: its ticks are thinned by the rule of "Bubble padding" step 5
+  instead, and not again.
   Edge labels whose centered box would leave the chart are anchored `start`/`end`.
   The right margin is measured in a first pass and widened (up to a quarter of the
   width) so the last tick label usually fits centered.
@@ -3345,8 +3464,10 @@ open" below.
   one pull request with the Python and Node ports, released as
   v0.7.0. Settled in the W4 design: a sized `Dot` turns the point
   table's Y column into two part columns shared by every series, and
-  automatic domains are padded for the largest bubble once, without
-  iterating (see "Layout", "Bubble padding").
+  automatic domains make room for the bubbles once, without iterating
+  (padded for the largest bubble before rounding in v0.7.0; since
+  v0.8.1 a linear domain keeps its round ends while every bubble fits
+  inside them, see "Layout", "Bubble padding").
 - Bubble hits and keys, left open after W4: the hit in mode `xy` is by
   centre within 12 CSS px (24 for touch), so on a bubble larger than
   that the pointer over its outer part activates nothing, or a nearer
@@ -3451,7 +3572,7 @@ open" below.
   plain dots, capped because the clip rect is shared by every mark and
   annotation; a direct label beside a large end dot is truncated more,
   or dropped, so that it stays inside the chart); domains are not
-  padded for plain dots, only bubbles pad. The
+  widened for plain dots, only for bubbles (see "Bubble padding"). The
   ring and the phone size need no API: the ring is a `Class` rule and
   the phone size a per-request radius from `hx.Size` (see "CSS"). Known
   gaps: a `Line`'s `Points` dots stay r 4 (a `Line.PointRadius` would
@@ -3511,6 +3632,15 @@ open" below.
   already truncates to the cap, see "Layout"). Applying the same cap at
   r 4 would fix it but changes default output, so it needs its own
   golden review.
+- `scale.Linear.Nice` ratchets at a tick count of 2, for any mark. Its
+  iterative rounding grows the step as it widens the domain, so a plain
+  line over −83.4 to 413.4 with `Y.Ticks` 2 (or a plot under 125 px
+  tall, where the automatic count is 2) gets −1000 to 1000, where 3 ticks give
+  −200 to 600. Found while fixing the bubble padding (v0.8.1), which no
+  longer feeds it padded domains but does not change it. A fix (stop at
+  the first step that holds the extent, or round once with floor and
+  ceil as the Python and Node examples do) changes default output, so it
+  needs its own golden and conformance review.
 - A larger marker for an isolated point between gaps, which is drawn as a
   2 px round-cap dot and is easy to miss.
 - Render speed for charts of 1,000+ points, which take about 1 ms or more
@@ -3704,10 +3834,15 @@ open" below.
   `4.94×10⁻³²⁴`.
   The description's size range uses that compact form in the examples
   (`0 to 5K`) and Go's value form (`0 to 5,000`), and Node keeps its
-  existing "4 points." sentence. Both pad automatic domains by the
-  pinned formula after their own one-point widening and before their
-  own whole-step widening (a tick per 70 px), so padded linear domains
-  can differ from Go's; a time pad is rounded down to the microsecond in
+  existing "4 points." sentence. Both fit automatic linear domains by
+  the pinned rule ("Bubble padding": the fit test, then `r_i·S/(P − 2R)`
+  past the bubbles that do not fit, never across zero, not rounded
+  again, ticks at the first layout's step), starting from their own
+  rounded domain and tick step, after their own
+  one-point widening and one-shot whole-step rounding (a tick per
+  70 px, floor and ceil, where Go's `Nice` iterates), so `[n0, n1]`, and
+  with it the fitted domain, can differ from Go's; the rule after it is
+  the same arithmetic. A time pad is rounded down to the microsecond in
   Python and the millisecond in Node (Go: exact to the nanosecond). One
   instant on a time axis is widened by 30 s each side and then padded in
   both, where Go neither widens nor pads it. Node offsets a bubble's

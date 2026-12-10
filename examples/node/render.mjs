@@ -72,11 +72,15 @@
 // plot's shorter side. A point whose size is missing or negative is not
 // drawn and has no row. Its value has parts, the y then the size ("41 ms;
 // Requests 1.2K"), and the point table gives them two part columns. Bubbles
-// pad the automatic x (time or linear) and y domains so the largest fits:
-// each end moves out by span·R/(P − 2R), R the largest radius and P the
-// plot's length in a first layout with unpadded domains, before a linear
-// domain is rounded to whole steps (on time x, floored to whole ms); a
-// fixed domain is kept and the clip cuts.
+// fit the automatic x and y domains (bubbleFit, bubblePad), R being the
+// largest radius and P the plot's length in a first layout drawn without
+// them: a linear x or y domain, rounded to whole steps first, is kept when
+// every bubble fits inside it, and is otherwise extended by r·S/(P − 2R)
+// past each bubble that does not (S its span), never across zero and not
+// rounded again, its ticks on the first layout's step, thinned to every
+// k-th where they would crowd the plot (thinSteps); a time x is padded on
+// each end by span·R/(P − 2R), floored to whole ms. A fixed domain is kept
+// and the clip cuts.
 //
 // Three marks annotate the plot without being data (no slot, legend, tips
 // or table), as Go's RuleX, SpanX and SpanY do:
@@ -142,9 +146,9 @@
 //
 // render() runs markList, stack, chooseMode, the y mapper, the x mapper
 // (whose plot width depends on the y tick labels), the bubbles' radii
-// (bubbleRadii; with bubbles, the two mappers again on padded domains,
-// then the radii again), the drawers, the tips writer and the table
-// writer, in that order.
+// (bubbleRadii; with bubbles, the two mappers again on the domains
+// bubbleFit widens and a time x bubblePad pads, then the radii again), the
+// drawers, the tips writer and the table writer, in that order.
 //
 // Everything the extension reads is here: the root attributes and geometry
 // (spec §3.2, §4.2), stable ids (§4.1), the hover JSON (§3.5) and the table
@@ -223,6 +227,44 @@ function steps(lo, hi, step) {
   return out
 }
 
+// An extended axis's ticks keep the first layout's step, so a wider
+// domain fits up to about twice as many into the same plot: they are
+// thinned when neighbours would sit closer than the tick font size on y
+// (as Go's) or, on x, than the widest label and the font size.
+const TICK_GAP_Y = 12
+const TICK_GAP_X = 12
+
+// linearTicks returns a linear x axis's tick values: the multiples of
+// step from d0 to d1, thinned on a domain the bubbles extended (thinSteps)
+// so that every label, at textWidth, clears the next by TICK_GAP_X.
+function linearTicks(d0, d1, step, len, extended) {
+  const all = steps(d0, d1, step)
+  if (!extended) return all
+  return thinSteps(d0, d1, step, len, Math.max(...all.map((v) => textWidth(number(v)))) + TICK_GAP_X)
+}
+
+// thinSteps returns steps(lo, hi, step) on an axis len px long, thinned
+// when neighbouring multiples would sit less than room px apart, as Go
+// thins an extended y: with m multiples, k is the smallest whole number
+// that puts every k-th one room px apart or more, but at most m − 1, and
+// the ticks are the multiples of k·step (every k-th in the phase of
+// zero's index) when they are as many as every k-th from the lowest,
+// ⌈m/k⌉, or when zero is one of the m multiples and they are at least two
+// (so zero stays one); otherwise every k-th multiple from the lowest. The
+// ticks kept are steps' own.
+export function thinSteps(lo, hi, step, len, room) {
+  const all = steps(lo, hi, step)
+  if (all.length <= 2) return all
+  const n0 = Math.ceil(lo / step - 1e-9) // the index of all[0]: all[j] is (n0 + j)·step
+  const gap = (len * step) / (hi - lo)
+  let k = 1
+  while (k * gap < room && k < all.length - 1) k++
+  const kept = all.filter((_, j) => (n0 + j) % k === 0)
+  const zero = n0 <= 0 && n0 + all.length - 1 >= 0 // 0·step is one of all
+  if (kept.length === Math.floor((all.length - 1) / k) + 1 || (zero && kept.length >= 2)) return kept
+  return all.filter((_, j) => j % k === 0)
+}
+
 const TIME_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400].map((s) => s * 1000)
 
 /**
@@ -255,10 +297,24 @@ export function render(chart) {
     return { y, L, x: xMappers[xKind](series, chart, L, R, annotExtent(annots, 'x'), fit?.x) }
   }
   let { y, L, x } = layout(null)
-  // Bubbles pad the automatic domains so the largest fits (bubblePad): a
-  // second layout with the padded domains, then the radii on its plot.
+  // Bubbles: the radii on the first layout's plot. An automatic linear
+  // domain, as that layout rounded it, is kept when every bubble fits in
+  // it, else widened, not rounded again, so that they fit (bubbleFit); an
+  // automatic time x is padded (bubblePad). Then a second layout on those
+  // domains (a kept linear x as the first drew it, since its tick count
+  // follows the plot width), and the radii on its plot. A widened axis
+  // keeps the first layout's tick step: its ticks are the multiples of
+  // that step inside [lo, hi], every first-layout tick among them (a nice
+  // step for the wider span could have no multiple inside it), thinned
+  // to every k-th when they would crowd the plot (thinSteps).
   const first = bubbleRadii(series, bubble, L, R, T, B)
-  if (first.rMax > 0) ({ y, L, x } = layout({ x: { r: first.rMax, len: R - L }, y: { r: first.rMax, len: B - T } }))
+  if (first.rMax > 0) {
+    const held = (fit, step) => (fit ? [...fit, step, true] : null)
+    const fy = y.fixed ? null : held(bubbleFit(bubblePoints(series, 'y'), y.y0, y.y1, B - T), y.step)
+    const fx = x.kind === 'linear' && x.auto ? held(bubbleFit(bubblePoints(series, 'x'), x.d0, x.d1, R - L), x.step) : null
+    if (x.kind === 'time') ({ y, L, x } = layout({ y: fy, x: { r: first.rMax, len: R - L } }))
+    else if (fy || fx) ({ y, L, x } = layout({ y: fy, x: fx ?? (x.kind === 'linear' && x.auto ? [x.d0, x.d1, x.step] : null) }))
+  }
   bubbleRadii(series, bubble, L, R, T, B)
   for (const s of series) project(s, x, y)
 
@@ -847,11 +903,11 @@ const MAX_DOMAIN_MS = 253_402_300_800_000 // 9999-12-31T23:59:59.999999999Z as a
 
 const xMappers = {
   // extra holds the annotations' x values (annotExtent), which join an
-  // automatic domain as the data's do. fit ({ r, len }, or none) is the
-  // largest bubble radius and the plot width of the first layout: each end
-  // of an automatic time or linear domain moves out by bubblePad of its
-  // span, after a one-point widening and before a linear domain is rounded
-  // to whole steps; a fixed domain is kept.
+  // automatic domain as the data's do.
+  // time's fit ({ r, len }, or none) is the largest bubble radius and the
+  // plot width of the first layout: each end of an automatic time domain
+  // moves out by bubblePad of its span, after a one-point widening; a
+  // fixed domain is kept.
   time(series, chart, L, R, extra = [], fit = null) {
     let [d0, d1] = chart.x?.timeDomain ?? extent([...series.flatMap((s) => s.xs), ...extra])
     // An automatic domain with a candle is the extent of every x value,
@@ -880,21 +936,29 @@ const xMappers = {
     }
   },
 
-  linear(series, chart, L, R, extra = [], fit = null) {
+  // linear's over ([d0, d1, step, extended], or none) is an automatic
+  // domain the bubbles set (bubbleFit) or kept, used as given: not
+  // rounded, not widened for candles again, its ticks the multiples of
+  // step (the first layout's) inside it, thinned on one they extended
+  // (thinSteps) so that every label clears the next by TICK_GAP_X, with
+  // room for the widest. auto is false on a fixed domain.
+  linear(series, chart, L, R, extra = [], over = null) {
     const count = Math.max(2, Math.floor((R - L) / 70))
     const fixed = chart.x?.domain
+    const auto = !(fixed && finite(fixed[0]) && finite(fixed[1]) && fixed[0] !== fixed[1])
     let d0 = null
     let d1 = null
     let step = 1
-    if (fixed && finite(fixed[0]) && finite(fixed[1]) && fixed[0] !== fixed[1]) {
+    if (!auto) {
       [d0, d1] = [Math.min(...fixed), Math.max(...fixed)]
       step = nice(d1 - d0, count)
+    } else if (over) {
+      [d0, d1] = over
+      step = over[2] ?? nice(d1 - d0, count)
     } else {
       const [lo, hi] = extent([...series.flatMap((s) => s.xs), ...extra])
       if (lo !== null) {
-        let [a, b] = widen(lo, hi)
-        const by = fit ? bubblePad(b - a, fit.r, fit.len) : 0
-        if (by > 0) [a, b] = [a - by, b + by]
+        const [a, b] = widen(lo, hi)
         step = nice(b - a, count)
         d0 = Math.min(clean(Math.floor(a / step) * step), a)
         d1 = Math.max(clean(Math.ceil(b / step) * step), b)
@@ -912,12 +976,14 @@ const xMappers = {
       attr: d0 === null ? null : `linear ${number(d0)} ${number(d1)}`, // drawn through exactly these (spec §4.2)
       d0,
       d1,
+      step,
+      auto,
       map,
       inDomain: (v) => v >= d0 && v <= d1,
       key: number, // the number form; -0 is "0"
       text: chart.x?.format ?? ((v) => number(Number(v.toPrecision(6))) + xUnit),
       order: (a, b) => a - b,
-      ticks: d0 === null ? [] : steps(d0, d1, step).map((v) => [map(v), number(v)]),
+      ticks: d0 === null ? [] : linearTicks(d0, d1, step, R - L, over?.[3]).map((v) => [map(v), number(v)]),
       describe: () => (d0 === null ? 'No x values.' : `X axis ${number(d0)} to ${number(d1)}${xUnit}.`),
     }
   },
@@ -993,11 +1059,11 @@ const yMappers = {
   // waterfalls and y.zero. A waterfall's edges are its running totals, so
   // every one is in the domain.
   // extra holds the ends of the y spans (annotExtent), which join as rules do.
-  // fit ({ r, len }, or none) is the largest bubble radius and the plot
-  // height of the first layout: each end of an automatic domain moves out
-  // by bubblePad of its span, after a degenerate domain is widened and
-  // before it is rounded to whole steps.
-  linear(series, rules, axis, T, B, extra = [], fit = null) {
+  // over ([y0, y1, step, extended], or none) is an automatic domain the
+  // bubbles set (bubbleFit), used as given: not rounded, its ticks the
+  // multiples of step (the first layout's) inside it, thinned (thinSteps)
+  // so that they sit TICK_GAP_Y apart or more.
+  linear(series, rules, axis, T, B, extra = [], over = null) {
     let lo = Infinity
     let hi = -Infinity
     const take = (v) => {
@@ -1014,21 +1080,23 @@ const yMappers = {
     if (lo > hi) [lo, hi] = [0, 1]
     if (axis.zero || series.some((s) => s.type === 'bar' || s.type === 'area' || s.type === 'waterfall')) [lo, hi] = [Math.min(lo, 0), Math.max(hi, 0)]
     if (lo === hi) [lo, hi] = [lo - 1, hi + 1] // a degenerate domain is widened (spec §4.2)
-    const by = fit && !axis.domain ? bubblePad(hi - lo, fit.r, fit.len) : 0
-    if (by > 0) [lo, hi] = [lo - by, hi + by]
     const count = Math.max(2, Math.floor((B - T) / 32))
     let y0, y1, step
     if (axis.domain) {
       [y0, y1] = axis.domain
       step = nice(y1 - y0, count)
+    } else if (over) {
+      [y0, y1] = over
+      step = over[2] ?? nice(y1 - y0, count)
     } else {
       step = nice(hi - lo, count)
       y0 = clean(Math.floor(lo / step) * step)
       y1 = clean(Math.ceil(hi / step) * step)
     }
-    const ticks = []
-    for (let v = y0; v <= y1 + step / 1e6; v = clean(v + step)) ticks.push(v)
-    return { y0, y1, ticks, fixed: Boolean(axis.domain), map: (v) => B - ((v - y0) / (y1 - y0)) * (B - T) }
+    let ticks = []
+    if (over && !axis.domain) ticks = over[3] ? thinSteps(y0, y1, step, B - T, TICK_GAP_Y) : steps(y0, y1, step)
+    else for (let v = y0; v <= y1 + step / 1e6; v = clean(v + step)) ticks.push(v)
+    return { y0, y1, step, ticks, fixed: Boolean(axis.domain), map: (v) => B - ((v - y0) / (y1 - y0)) * (B - T) }
   },
 }
 
@@ -1127,18 +1195,62 @@ export function bubbleRadii(series, b, L, R, T, B) {
 }
 
 /**
- * bubblePad returns how far each end of an automatic domain of width span
- * moves out, in data units, so a bubble of radius r px at its end fits in
- * a plot length px long: span·r / (length − 2r), evaluated left to right
- * as in Go and Python; 0 when that is not a finite positive number. r and
- * length are the first layout's, with unpadded domains; the padded layout
- * is not iterated, so a bubble may sit a pixel past the plot's edge,
- * inside the clip's 6 px. r is at most a quarter of the shorter side, so
- * length − 2r ≥ length/2.
+ * bubblePad returns how far each end of an automatic time domain of width
+ * span moves out, in data units, so a bubble of radius r px at its end
+ * fits in a plot length px long: span·r / (length − 2r), evaluated left to
+ * right as in Go and Python; 0 when that is not a finite positive number.
+ * r and length are the first layout's, with unpadded domains; the padded
+ * layout is not iterated, so a bubble may sit a pixel past the plot's
+ * edge, inside the clip's 6 px. r is at most a quarter of the shorter
+ * side, so length − 2r ≥ length/2. A linear domain is fitted by bubbleFit.
  */
 export function bubblePad(span, r, length) {
   const pad = (span * r) / (length - 2 * r)
   return Number.isFinite(pad) && pad > 0 ? pad : 0
+}
+
+// bubblePoints returns each drawn bubble of radius above 0 as [v, r]: its
+// value on axis ('x' or 'y') and its radius in px (the last bubbleRadii's).
+function bubblePoints(series, axis) {
+  const out = []
+  for (const s of series) {
+    if (!s.size) continue
+    s.r.forEach((r, i) => { if (r > 0) out.push([axis === 'x' ? s.xs[i] : s.hi[i], r]) })
+  }
+  return out
+}
+
+/**
+ * bubbleFit returns the domain an automatic linear axis draws so that its
+ * bubbles fit, or null to keep [n0, n1], the domain the first layout drew
+ * (rounded to whole steps, zero and a one-point widening in it). points
+ * are the drawn bubbles as [v, r] (bubblePoints), length the plot's
+ * length along the axis in px (P), and S = n1 − n0. When every bubble
+ * fits, v − r·S/P ≥ n0 and v + r·S/P ≤ n1, the domain is kept. Otherwise,
+ * with R the largest r, it is [lo, hi]: lo the least of n0 and every
+ * v − r·S/(P − 2R), hi the greatest of n1 and every v + r·S/(P − 2R),
+ * each evaluated left to right (r·S first) as in Go and Python. It never
+ * crosses zero: lo is at least 0 when n0 ≥ 0, hi at most 0 when n1 ≤ 0
+ * (a bubble at zero is then cut by the plot's edge). [lo, hi] is not
+ * rounded again; with the second layout's margins a bubble may sit a pixel
+ * or two past the plot's edge, inside the clip's 6 px. null too when
+ * [lo, hi] is [n0, n1] or its span is not finite. r is at most a quarter
+ * of the shorter side, so P − 2R ≥ P/2.
+ */
+export function bubbleFit(points, n0, n1, length) {
+  const S = n1 - n0
+  if (points.every(([v, r]) => v - (r * S) / length >= n0 && v + (r * S) / length <= n1)) return null
+  const R = Math.max(...points.map(([, r]) => r))
+  let lo = n0
+  let hi = n1
+  for (const [v, r] of points) {
+    lo = Math.min(lo, v - (r * S) / (length - 2 * R))
+    hi = Math.max(hi, v + (r * S) / (length - 2 * R))
+  }
+  if (n0 >= 0) lo = Math.max(lo, 0)
+  if (n1 <= 0) hi = Math.min(hi, 0)
+  if ((lo === n0 && hi === n1) || !Number.isFinite(hi - lo)) return null
+  return [lo, hi]
 }
 
 const COMPACT = [[1e12, 'T'], [1e9, 'B'], [1e6, 'M'], [1e3, 'K']]
