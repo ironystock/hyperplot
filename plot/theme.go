@@ -5,9 +5,10 @@ import (
 	"strings"
 )
 
-// Palette is one set of color tokens: the surface, ink and the eight
-// categorical series colors. Values are CSS colors such as "#257de0",
-// "rgb(37 125 224)", "rebeccapurple", "var(--brand, #0b6bcb)" or
+// Palette is one set of color tokens: the surface, ink, the eight
+// categorical series colors and the seven steps of the sequential ramp.
+// Values are CSS colors such as "#257de0", "rgb(37 125 224)",
+// "rebeccapurple", "var(--brand, #0b6bcb)" or
 // "color-mix(in srgb, #0b6bcb 80%, white)". [Theme.CSS] silently
 // replaces a value that is not shaped like a color (including any
 // function other than the color functions, var(), calc(), min(), max()
@@ -32,6 +33,15 @@ type Palette struct {
 	// order. The order is part of the color-vision safety of the palette:
 	// adjacent slots are chosen to stay distinguishable.
 	Series [8]string
+	// Sequential holds the seven steps of the sequential ramp that colors
+	// [Cells] (the hp-q1 to hp-q7 classes, tokens --hp-seq-1 to
+	// --hp-seq-7), from the lowest values to the highest. Each step should
+	// lie further from the surface in lightness than the one before it,
+	// so that the ramp reads as an order: darker on a light surface,
+	// lighter on a dark one. An empty step takes the default theme's
+	// value for the same mode, step by step, so a palette written before
+	// the ramp existed keeps working.
+	Sequential [7]string
 }
 
 // Theme is a pair of palettes: Light, and Dark for readers who select a
@@ -60,6 +70,11 @@ func DefaultTheme() Theme {
 				"#257de0", "#f47230", "#00b894", "#f2a600",
 				"#ee7fac", "#008a17", "#6a4ce2", "#ec4647",
 			},
+			// ColorBrewer Blues, from its second step: the first is too
+			// close to the surface (TestRampTokens).
+			Sequential: [7]string{
+				"#deebf7", "#9ecae1", "#6baed6", "#4292c6", "#2171b5", "#08519c", "#08306b",
+			},
 		},
 		Dark: Palette{
 			Surface:   "#191919",
@@ -70,6 +85,11 @@ func DefaultTheme() Theme {
 			Series: [8]string{
 				"#338ced", "#e76624", "#00a888", "#d28e05",
 				"#e24d8b", "#0aac23", "#9887ef", "#eb6263",
+			},
+			// The light ramp's colors, reversed: the highest values are
+			// the lightest against the dark surface.
+			Sequential: [7]string{
+				"#08306b", "#08519c", "#2171b5", "#4292c6", "#6baed6", "#9ecae1", "#deebf7",
 			},
 		},
 	}
@@ -105,6 +125,11 @@ func TraceTheme() Theme {
 				"#a88d00", "#239cbe", "#940080", "#df7100",
 				"#3080c5", "#904900", "#4936b6", "#008a2a",
 			},
+			// The brand yellow's hue, from pale to deep olive, step 4
+			// near slot 1.
+			Sequential: [7]string{
+				"#ffe17c", "#e3c33e", "#c3a60d", "#a38a01", "#846f01", "#665501", "#483d0c",
+			},
 		},
 		Dark: Palette{
 			Surface:   "#111a1a", // glass
@@ -115,6 +140,10 @@ func TraceTheme() Theme {
 			Series: [8]string{
 				"#fae431", "#00aed4", "#ad368a", "#e77c00",
 				"#3f8ed3", "#995602", "#6054d4", "#24ae56",
+			},
+			// The phosphor's hue, from dim on the glass to pale.
+			Sequential: [7]string{
+				"#3b3501", "#575001", "#756c01", "#958a02", "#b5a830", "#d5c672", "#f1e6b6",
 			},
 		},
 	}
@@ -230,6 +259,9 @@ func (pl Palette) vars(def Palette) string {
 	for i, c := range pl.Series {
 		decl("series-"+strconv.Itoa(i+1), c, def.Series[i])
 	}
+	for i, c := range pl.Sequential {
+		decl("seq-"+strconv.Itoa(i+1), c, def.Sequential[i])
+	}
 	return b.String()
 }
 
@@ -306,6 +338,18 @@ func (t Theme) CSS() string {
 	w(".hp .hp-crosshair{", edge, "pointer-events:none}")
 	w(".hp .hp-band-hl{fill:var(--hp-text);fill-opacity:.06;", edge, "pointer-events:none}")
 	w(".hp .hp-brush{fill:currentColor;fill-opacity:.1;", edge, "pointer-events:none}")
+	// The ring the client draws round the active point in mode xy
+	// (circle.hp-focus, a 2 px stroke in the text ink) gets a 1 px halo
+	// in the surface color on both sides. Over a cell of the ramp's
+	// darkest steps the bare ring all but vanished (about 1.4:1 on hp-q7
+	// in light, 1.05:1 in dark); with the halo one of its two inks always
+	// stands off what lies under it, by at least the square root of the
+	// text's contrast with the surface. Over the surface the halo is
+	// invisible. Four crisp drop shadows, not a blur, so the halo is a
+	// whole pixel; a browser without filters on SVG shows the bare ring.
+	// Circles only: mode el's planned path.hp-focus draws its own halo
+	// path (docs/design/new-marks.md, W5).
+	w(".hp circle.hp-focus{filter:", focusHalo("var(--hp-surface)"), "}")
 	w(`:is([hx-plot\:brush],[data-hx-plot\:brush]) .hp{cursor:crosshair}`)
 
 	// Series colors. Marks paint with currentColor.
@@ -336,11 +380,24 @@ func (t Theme) CSS() string {
 	// stay readable, inside a 1 px ring; the ring's surface color is
 	// .hp .hp-dot's, here and in forced colors (Canvas).
 	w(".hp .hp-bubble{fill-opacity:.55;stroke-width:1px}")
+	// The sequential ramp (Cells): each step class fills from its token,
+	// opaque, over the fill-opacity steps a cell carries as its fallback
+	// without the stylesheet; legend keys carry the same classes. Cells
+	// are parted by a hairline in the surface color.
+	for i := 1; i <= 7; i++ {
+		n := strconv.Itoa(i)
+		w(".hp-q", n, "{fill:var(--hp-seq-", n, ");fill-opacity:1}")
+	}
+	w(".hp .hp-cell{stroke:var(--hp-surface)}")
 
 	// Motion: animate morph updates only for readers who allow motion.
 	w("@media (prefers-reduced-motion:no-preference){",
 		".hp-anim path,.hp-anim circle,.hp-anim rect,.hp-anim text{",
-		"transition:d .35s ease-out,x .35s ease-out,y .35s ease-out,cx .35s ease-out,cy .35s ease-out,r .35s ease-out,opacity .35s ease-out}}")
+		"transition:d .35s ease-out,x .35s ease-out,y .35s ease-out,cx .35s ease-out,cy .35s ease-out,r .35s ease-out,opacity .35s ease-out}",
+		// A cell that changes step fades to its new fill rather than snap.
+		// transition is a shorthand, so the rule lists everything a cell
+		// animates.
+		".hp-anim .hp-cell{transition:d .35s ease-out,fill .35s ease-out,opacity .35s ease-out}}")
 	// Keep the frame while a refetch is in flight, dimmed only once the
 	// request has taken half a second: htmx marks a polling wrapper (an
 	// element without hx-indicator) with htmx-request on every poll, and
@@ -387,7 +444,9 @@ func (t Theme) CSS() string {
 	// active category on the plot. Shaded ranges get the same wash, for
 	// the same reason. Shapes are repainted in CanvasText, as the
 	// baseline and rules are: how far forcing reaches SVG strokes and
-	// fills varies by engine.
+	// fills varies by engine. Cells keep their ramp (g.hp-marks opts out),
+	// parted by Canvas hairlines, so the focus ring, in CanvasText, keeps
+	// its halo in Canvas: the theme's surface may not be the system's.
 	w("@media (forced-colors:active){",
 		".hp,.hp-spark{color:CanvasText}",
 		".hp .hp-marks,.hp .hp-key,.hp .hp-end,.hp-spark .hp-end{forced-color-adjust:none}",
@@ -399,7 +458,14 @@ func (t Theme) CSS() string {
 		".hp .hp-brush{fill:Highlight;fill-opacity:.25;stroke:Highlight}",
 		".hp .hp-span{fill:Highlight;fill-opacity:.25}",
 		".hp .hp-shape{stroke:CanvasText}.hp .hp-shape-fill{fill:CanvasText;stroke:none}",
+		".hp .hp-cell{stroke:Canvas}.hp circle.hp-focus{filter:", focusHalo("Canvas"), "}",
 		".hp-tip{border:1px solid CanvasText;forced-color-adjust:none;background:Canvas;color:CanvasText}",
 		".hp-tip-t,.hp-tip-v,.hp-tip-n{color:CanvasText}}")
 	return b.String()
+}
+
+// focusHalo is the filter that edges the focus ring with a 1 px halo in
+// color c on both sides: four unblurred drop shadows, one per direction.
+func focusHalo(c string) string {
+	return "drop-shadow(1px 0 " + c + ") drop-shadow(-1px 0 " + c + ") drop-shadow(0 1px " + c + ") drop-shadow(0 -1px " + c + ")"
 }

@@ -626,7 +626,7 @@ def _check_no_transform(r: list[str], root: Node):
         if n.attr('transform') is not None:
             r.append(f'§3.3: {n.path()} carries a transform attribute')
     check(root)
-    for s in ('g.hp-annot', 'g.hp-marks', 'g.hp-labels', 'g.hp-axis-x', 'g.hp-hover'):
+    for s in ('g.hp-annot', 'g.hp-overlay', 'g.hp-marks', 'g.hp-labels', 'g.hp-axis-x', 'g.hp-hover'):
         for g in query(root, s):
             for n in g.walk():
                 check(n)
@@ -670,6 +670,31 @@ def _check_annotations(r: list[str], root: Node, cid: str):
             aid = n.get('id')
             if not aid.startswith(cid + '-a-') or len(aid) == len(cid) + 3:
                 r.append(f'§4.1: {s} id {aid!r} is not {cid}-a-{{annKey}}')
+    _check_overlay(r, root, cid)
+
+
+def _check_overlay(r: list[str], root: Node, cid: str):
+    """As Go's checkOverlay: g.hp-overlay (§3.3, ADR 0008) is a child of
+    the root straight after g.hp-marks, carries the plot's clip path and
+    holds only shapes (path.hp-shape). _check_no_transform covers its
+    transforms."""
+    clip = f'url(#{cid}-clip)'
+    for g in query(root, 'g.hp-overlay'):
+        if g.parent is not root:
+            r.append(f'§3.3: {g.path()} is not a child of the root')
+        if g.attr('clip-path') != clip:
+            r.append(f'§3.3: {g.path()} clip-path = {g.get("clip-path")!r}, want {clip!r}')
+        prev = None
+        if g.parent is not None:
+            for c in g.parent.elements():
+                if c is g:
+                    break
+                prev = c
+        if prev is None or prev.name != 'g' or not prev.has_class('hp-marks'):
+            r.append(f'§3.3: {g.path()} does not come straight after g.hp-marks')
+        for c in g.elements():
+            if c.name != 'path' or not c.has_class('hp-shape'):
+                r.append(f'§3.3: {g.path()} holds {c.path()}, not a path.hp-shape')
 
 
 def _canonical(r: list[str], attr: str, s: str) -> float:

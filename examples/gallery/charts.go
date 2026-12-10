@@ -466,6 +466,47 @@ func bubblesAndDots() *plot.Chart {
 	}
 }
 
+// ---- Binned cells -----------------------------------------------------------
+
+// roomHeat shows where people spent their time in the meeting room, in
+// minutes per 2 m square from its ceiling sensor. Cells colors each
+// square by its step of the ramp and leaves a NaN one out; the walls and
+// the table are a Shape drawn Over the opaque cells. EqualScale keeps the
+// squares square. With positions rather than counts, plot.BinXY bins
+// them, and plot.NiceThresholds picks the edges.
+func roomHeat() *plot.Chart {
+	nan := math.NaN() // no one there: not drawn
+	return &plot.Chart{
+		ID:         "room-heat",
+		Title:      "Time spent in the meeting room",
+		EqualScale: true,
+		X:          plot.Axis{Label: "m", Domain: [2]float64{0, 12}, NoLine: true},
+		Y:          plot.Axis{Label: "m", Domain: [2]float64{0, 8}, NoGrid: true},
+		Marks: []plot.Mark{
+			plot.Cells{
+				Name: "minutes", X0: 0, Y0: 0, Size: 2, Cols: 6,
+				Values: []float64{ // row by row, from the bottom
+					4, 12, 9, 3, nan, 18,
+					22, 41, 37, 15, 6, 9,
+					25, 46, 40, 12, nan, 2,
+					8, 19, 14, 5, 3, 1,
+				},
+				Thresholds: []float64{10, 20, 30, 40}, // five steps
+			},
+			plot.Shape{
+				Figures: []plot.Figure{
+					plot.ShapeRect(0, 0, 12, 8, 0),     // the walls
+					plot.ShapeCircle(4, 4, 1.5),        // the table
+					plot.ShapeLine(10, 0, 10, 0.9),     // the door, open
+					plot.ShapeArc(10, 0, 0.9, 90, 180), // and its swing
+				},
+				Over:  true, // over the cells, which are opaque
+				Label: "Drawn over the room's plan",
+			},
+		},
+	}
+}
+
 // ---- Rules, shapes, domains and formats -------------------------------------
 
 // rules adds RuleY marks: reference lines for targets and thresholds.

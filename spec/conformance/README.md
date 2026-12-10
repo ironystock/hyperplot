@@ -38,6 +38,7 @@ with a handful of points, and the times are all on 2026-03-03 in UTC.
 | `annotations-linear/` | 2 | a game chart on a linear x with an explicit domain: rules and shaded x ranges with author classes (`class`) after their `hp-*` classes and never on labels, a rule outside the domain (drawn, clipped, unlabelled), overlapping ranges, a short range, a range to the domain's end, `-a-` ids unique, no rows or table rows for annotations |
 | `annotations-shape/` | 2 | shapes on a linear x with explicit domains: lines, circles, arcs and rounded rectangles in data units as one `path.hp-shape.hp-xa` per shape mark in `g.hp-annot`, a filled one with `hp-shape-fill`, author classes after the `hp-*` classes, figures that are not drawn (a reversed arc, a missing coordinate, a zero radius) and a shape that draws nothing; shapes have no id, take no annotation key, no `<title>`, no `tabindex`, no rows, and are never hovered |
 | `bubble-xy/` | 3 | a bubble chart: two dot series with sizes on one fixed scale (`bubble.max` drawn at `bubble.radius`), both domains fixed, a big bubble with a small one of the other series over it, a size of zero (r 0, still a point) and a `null` size (not plotted, no row): `circle.hp-bubble` radii (`should`), mode `xy` with values in parts (the y, then the size), native `<title>`s, a one-row point-table head whose y and size part columns (`th[data-hp-part]`) join back to each value, hover and select where the small bubble sits inside the big one |
+| `cells-xy/` | 3 | binned cells beside dots on a linear x with both domains fixed: one `path.hp-cell.hp-q{N}` per drawn cell (four steps take `hp-q1`, `hp-q3`, `hp-q5` and `hp-q7`, a value on a threshold the step above it) with its fallback `fill-opacity`, ids (`-c-`) and table row ids keyed by the cell's centre, a `null` value not drawn, cells outside the x domain drawn (clipped) with no metadata or table row, mode `xy` with the cells' entries in slot 0 beside the dots', the legend's ramp keys in place of the cells' series entry, a heading and a text on single cells, a `shape` with `over` alone in `g.hp-overlay` straight after `g.hp-marks`, and hover, tooltip and select of a cell and of a dot |
 | `params.json` | 2, 3 | what the extension adds to requests, and how servers read `hp-*` parameters |
 
 Each chart directory holds:
@@ -69,7 +70,7 @@ fixtures use:
 | `y.domain` | two numbers: the y domain, exactly (`data-hp-y="linear y0 y1"`) | the data's extent, widened as the server likes |
 | `y.unit` | a suffix on every formatted y value (`" ms"`) | none |
 | `bubble` | the size scale shared by every `dot` with `size`: `{"max", "radius", "label", "unit"}`, each optional. A point of size s is drawn with radius `radius`·sqrt(s / `max`), so its area shows the size; `max` 0 or absent is the largest drawn size in the chart, and `radius` 0 or absent is 20. A radius is at most a quarter of the plot's shorter side. The size is the value's second part, `{label} {size}` (`label` defaults to `"Size"`, the size formatted as the server likes, then `unit` as `y.unit` is appended). With automatic domains the reference pads them so the largest bubble fits; a fixed `x.domain` or `y.domain` is kept exactly. Ignored when no `dot` has `size` | none |
-| `marks[].type` | `line`, `bar`, `dot`, `waterfall`, `box` or `candle`, or an annotation: `rulex`, `spanx`, `spany` or `shape` (below) | |
+| `marks[].type` | `line`, `bar`, `dot`, `waterfall`, `box`, `candle` or `cells` (below), or an annotation: `rulex`, `spanx`, `spany` or `shape` (below) | |
 | `marks[].name` | the series name | an unnamed series |
 | `marks[].x` | `{"times": […]}` (RFC 3339), `{"floats": […]}` or `{"categories": […]}` | |
 | `marks[].y` | numbers; `null` is a missing value (for a `waterfall`, the change at each step: `null` skips the step and the running total carries over); a `box` has no `y`, and a `candle` has none either (its prices are `open`, `high`, `low`, `close`) | |
@@ -84,6 +85,11 @@ fixtures use:
 | `marks[].from`, `marks[].to` | `spanx`: two x-value objects like `x` (`times`, `floats` or `categories`, the chart's x kind), of one length: range i runs from `from` i to `to` i. `spany`: two numbers, a y range | |
 | `marks[].figures` | `shape` only: its figures, in data units, each an object with one key: `{"line": [x0, y0, x1, y1]}`, a straight line; `{"circle": [cx, cy, r]}`; `{"arc": [cx, cy, r, from, to]}`, the arc of that circle counter-clockwise (as drawn, y growing upward) from the angle `from` to the angle `to` in degrees, 0 along +x and 90 along +y, the whole circle when `to − from` ≥ 360; `{"rect": [x0, y0, x1, y1, r]}`, the rectangle with those opposite corners (in either order) and corners rounded with radius `r` (0 square), held to half of each side. Without equal scales a circle is drawn as the ellipse the two axes imply. A figure with a `null` or non-finite number, a radius under 0 (or 0, for a circle or an arc), or an arc whose `to` is not after its `from` is not drawn (and is not an error) | |
 | `marks[].fill` | `shape` only: `true` fills the figures with a faint wash (`hp-shape-fill`) instead of stroking them | `false` |
+| `marks[].over` | `shape` only: `true` draws the shape over the data, in `g.hp-overlay` straight after `g.hp-marks`, instead of under it in `g.hp-annot` | `false` |
+| `marks[].x0`, `marks[].y0`, `marks[].cellSize`, `marks[].cols` | `cells` only: the grid's lower-left corner in data units, the width and height of a cell in data units (finite and positive), and the number of cells in a row (at least 1). Cell i covers [`x0` + c·`cellSize`, `x0` + (c+1)·`cellSize`) × [`y0` + r·`cellSize`, `y0` + (r+1)·`cellSize`), with c = i mod `cols` and r = ⌊i / `cols`⌋ | |
+| `marks[].values` | `cells` only: one number per cell, row-major with the bottom row first, a whole number of rows; `null` is an empty cell: not drawn, no row | |
+| `marks[].thresholds` | `cells` only: 1 to 6 numbers, strictly ascending, splitting the values into 2 to 7 steps: a value is in step 1 below the first, in step i+1 at or above the i-th and below the next. Steps take the ramp classes of spec §3.3 | |
+| `marks[].headings`, `marks[].texts` | `cells` only: one string per value; a non-empty heading replaces the cell's x and y ranges as its row's heading, and a non-empty text replaces its formatted value | none |
 
 The annotation marks (spec §3.3 "Annotations") are not series: no slot,
 legend entry, metadata row or table row. A `rulex` draws a vertical rule
@@ -102,13 +108,22 @@ leave the plot, and left out when neither fits; a `spanx` label likewise
 at the range's left edge, inside it; a `spany` label at the plot's right
 end, as a reference line's.
 
+A `cells` mark (spec §3.3 "Cells") is a series: it takes a slot and a
+name like any data mark, needs a linear x (no `x` of its own), comes
+first among the marks and shares the chart only with `dot` marks and
+annotations. Its whole grid joins the automatic x and y extents, empty
+cells included. With a fixed `x.domain`, a cell whose centre is outside
+it is drawn, clipped, but has no metadata or table row. A cell's key
+input is `"{cx}/{cy}"`, its centre in the number form.
+
 A `shape` (spec §3.3 "Shapes") needs a linear x (`floats`, or no x values
 yet). Each `shape` mark is drawn as one path of its figures, one subpath
 each, in `g.hp-annot` before every rule and range; a shape none of whose
 figures is drawn writes nothing. Its figures join the automatic x and y
 extents by their bounding boxes. It has no id and takes no annotation key,
 so the ids of the rules and ranges beside it are those they would have
-without it, and it never has a label drawn.
+without it, and it never has a label drawn. A shape with `over` is drawn
+in `g.hp-overlay` instead, in mark order with the other over-shapes.
 
 Formatted text (headings, values, tick labels, the description) is
 presentation and is never asserted, except where an assertion quotes a

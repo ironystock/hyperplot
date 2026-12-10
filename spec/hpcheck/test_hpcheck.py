@@ -884,6 +884,58 @@ class AnnotationTest(unittest.TestCase):
                                    f'§3.3: svg#an > g.hp-annot holds <{el[1:4].rstrip("/")}')
 
 
+# Shapes drawn over the data (ADR 0008): g.hp-overlay straight after
+# g.hp-marks, with the plot's clip path, holding only shapes.
+OVERLAY = ('<g class="hp-overlay" clip-path="url(#an-clip)" aria-hidden="true">'
+           '<path class="hp-shape hp-xa boards" d="M20,10H220V90H20Z" fill="none" stroke="currentColor"/></g>')
+
+
+class OverlayTest(unittest.TestCase):
+    """ADR 0008: g.hp-overlay is a child of the root straight after
+    g.hp-marks, carries the plot's clip path and holds only path.hp-shape;
+    nothing in it carries a transform (§3.3). The cases of Go's checkSpec."""
+
+    def assertReports(self, chart: bytes, want: str):
+        v = hpcheck.check_spec(chart)
+        self.assertTrue(any(m.startswith(want) for m in v), f'want {want!r} in {v}')
+        self.assertEqual([m for m in v if not m.startswith(want)], [], v)
+
+    def test_valid(self):
+        self.assertEqual(hpcheck.check_spec(annot_chart(after_marks=OVERLAY)), [])
+        empty = '<g class="hp-overlay" clip-path="url(#an-clip)" aria-hidden="true"></g>'
+        self.assertEqual(hpcheck.check_spec(annot_chart(after_marks=empty)), [])
+
+    def test_position_and_clip(self):
+        late = annot_chart().replace(b'<g class="hp-hover"', OVERLAY.encode() + b'<g class="hp-hover"', 1)
+        self.assertReports(late, '§3.3: svg#an > g.hp-overlay does not come straight after g.hp-marks')
+        # The last child of g.hp-marks, after the series group.
+        inside = annot_chart().replace(b'"/></g></g>', b'"/></g>' + OVERLAY.encode() + b'</g>', 1)
+        self.assertNotEqual(inside, annot_chart())
+        v = hpcheck.check_spec(inside)
+        self.assertIn('§3.3: svg#an > g.hp-marks > g.hp-overlay is not a child of the root', v)
+        self.assertIn('§3.3: svg#an > g.hp-marks > g.hp-overlay does not come straight after g.hp-marks', v)
+        for old, new in [(' clip-path="url(#an-clip)"', ''), ('url(#an-clip)', 'url(#an-other)')]:
+            with self.subTest(clip=new):
+                chart = annot_chart(after_marks=OVERLAY.replace(old, new),
+                                    defs='<clipPath id="an-other"><rect width="1" height="1"/></clipPath>')
+                self.assertReports(chart, '§3.3: svg#an > g.hp-overlay clip-path = ')
+
+    def test_only_shapes(self):
+        chart = annot_chart(after_marks=OVERLAY.replace('</g>', '<circle r="1"/></g>'))
+        self.assertReports(chart, '§3.3: svg#an > g.hp-overlay holds ')
+
+    def test_no_transform(self):
+        for name, ov in [
+            ('on g.hp-overlay', OVERLAY.replace('<g class="hp-overlay"', '<g transform="translate(1,0)" class="hp-overlay"')),
+            ('on a shape', OVERLAY.replace('<path class=', '<path transform="scale(2)" class=')),
+        ]:
+            with self.subTest(name=name):
+                chart = annot_chart(after_marks=ov)
+                self.assertReports(chart, '§3.3: ')
+                self.assertTrue(any('transform' in m for m in hpcheck.check_spec(chart)))
+        self.assertReports(annot_chart(after_marks=OVERLAY.replace('</g>', '<use href="#an-clip"/></g>')), '§3.3: ')
+
+
 class FixturesTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix='hpcheck-')

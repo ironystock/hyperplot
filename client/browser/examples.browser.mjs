@@ -60,7 +60,7 @@ const examples = [
   { name: 'dashboard', go: 'dashboard', args: ['-speed', SPEED], charts: 8, live: '#throughput' },
   { name: 'sensors', go: 'sensors', args: ['-speed', SPEED], charts: 14, live: '#tiles svg.hp-spark', shot: true },
   { name: 'builds', go: 'builds', args: ['-speed', SPEED], charts: 5, check: selectDay, shot: true },
-  { name: 'gallery', go: 'gallery', charts: 36, check: darkTheme, shot: true },
+  { name: 'gallery', go: 'gallery', charts: 37, check: all(darkTheme, cellFocus), shot: true },
   { name: 'variants-line', go: 'variants', path: '/line', charts: 15, live: ['#line-stream', '#line-poll'], liveTimeout: 25000, check: all(variantsMatrix, variantsSelect('line-select'), variantsBrush('line-brush')), shot: true },
   { name: 'variants-area', go: 'variants', path: '/area', charts: 12, live: ['#area-stream', '#area-poll'], liveTimeout: 25000, check: variantsSelect('area-select') },
   { name: 'variants-bar', go: 'variants', path: '/bar', charts: 11, live: '#bar-poll', liveTimeout: 25000, check: variantsSelect('bar-select') },
@@ -68,7 +68,7 @@ const examples = [
   { name: 'variants-box', go: 'variants', path: '/box', charts: 11, live: '#box-poll', liveTimeout: 25000, check: variantsSelect('box-select') },
   { name: 'variants-candle', go: 'variants', path: '/candle', charts: 11, live: ['#candle-stream', '#candle-poll'], liveTimeout: 25000, check: all(variantsSelect('candle-select'), variantsBrush('candle-brush')), shot: true },
   { name: 'variants-scatter', go: 'variants', path: '/scatter', charts: 13, live: ['#scatter-stream', '#scatter-poll'], liveTimeout: 25000, check: all(variantsSelect('scatter-select'), variantsBrush('scatter-brush')) },
-  { name: 'variants-annotations', go: 'variants', path: '/annotations', charts: 20, live: ['#annotations-stream', '#annotations-poll'], liveTimeout: 25000, check: variantsBrush('annotations-brush') },
+  { name: 'variants-annotations', go: 'variants', path: '/annotations', charts: 21, live: ['#annotations-stream', '#annotations-poll'], liveTimeout: 25000, check: variantsBrush('annotations-brush') },
   { name: 'variants-compact', go: 'variants', path: '/compact', charts: 20, live: ['#compact-live-table', '#compact-live-sparks-body'], liveTimeout: 25000, check: variantsDark, shot: true },
   { name: 'polling-ptag', go: 'recipes/polling-ptag', charts: 1, live: '#connections', liveTimeout: 25000, check: notModified },
   { name: 'sse-stream', go: 'recipes/sse-stream', charts: 1, live: '#throughput' },
@@ -82,7 +82,7 @@ const examples = [
   { name: 'theming', go: 'recipes/theming', charts: 3, check: darkTheme },
   { name: 'trace-theme', go: 'recipes/trace-theme', charts: 3, check: darkTheme },
   { name: 'sparkline-table', go: 'recipes/sparkline-table', charts: 10, kbd: false },
-  { name: 'shot-map', go: 'recipes/shot-map', charts: 2, check: all(rinkColors, darkTheme), shot: true },
+  { name: 'shot-map', go: 'recipes/shot-map', charts: 4, check: all(rinkColors, heatCells, darkTheme), shot: true },
   // charttypes and standalone-svg write files: their own tests below.
 ]
 
@@ -481,6 +481,127 @@ async function rinkColors(page, url) {
   } finally {
     await page.emulateMedia({ forcedColors: 'none' })
   }
+}
+
+// shot-map's heat map: each cell fills from its step's token of the
+// rink theme's ramp, opaque (the light ramp's step 1 is the recipe's own
+// #cfe1f2), and the rink's lines sit over the cells in g.hp-overlay, still
+// colored by rink.css.
+async function heatCells(page, url) {
+  const res = await page.goto(url + '/?theme=light')
+  assert.equal(res.status(), 200)
+  const got = await page.evaluate(() => {
+    const style = (sel) => getComputedStyle(document.querySelector(sel))
+    const q1 = style('#heat path.hp-cell.hp-q1')
+    return {
+      q1: q1.fill,
+      opacity: q1.fillOpacity,
+      red: style('#heat g.hp-overlay path.hp-shape.red').stroke,
+      washes: [...document.querySelectorAll('#heat g.hp-annot path.hp-shape')].map((p) => p.classList[p.classList.length - 1]),
+    }
+  })
+  assert.equal(got.q1, 'rgb(207, 225, 242)', 'step 1 fills from the rink theme\'s ramp')
+  assert.equal(got.opacity, '1', 'cells are opaque')
+  assert.equal(got.red, 'rgb(200, 16, 46)', 'the lines over the cells keep rink.css\'s colors')
+  assert.deepEqual(got.washes, ['ice', 'crease-area'], 'only the washes stay under the cells')
+}
+
+// gallery's room heat map (cells in the default theme): hovering a cell of
+// the ramp's darkest steps rings it with circle.hp-focus, and the ring
+// stays visible over it (ADR 0008, "Reading limits"). The bare ring, in
+// the text ink, measured about 1.4:1 against hp-q7 in light and 1.05:1 in
+// dark; the stylesheet edges it with a surface-colored halo (Canvas under
+// forced colors), so some pixel of the ring reaches 3:1 against the cell
+// (WCAG 1.4.11) whatever the step. This measures the pixels Chrome draws,
+// along a ray from the ring's centre through the ring and its halo, in
+// both schemes, with and without forced colors. Under forced colors the
+// cells also keep their ramp (g.hp-marks opts out of forcing) and are
+// parted by Canvas hairlines.
+async function cellFocus(page, url) {
+  // A second page with no policy decodes the screenshots on a canvas.
+  const decoder = await page.context().newPage()
+  try {
+    for (const theme of ['light', 'dark']) {
+      for (const forced of ['none', 'active']) {
+        await page.emulateMedia({ forcedColors: forced })
+        const res = await page.goto(`${url}/?theme=${theme}`)
+        assert.equal(res.status(), 200)
+        for (const q of ['hp-q7', 'hp-q6']) {
+          const what = `room-heat ${q}, ${theme}, forced colors ${forced}`
+          const cell = page.locator(`#room-heat path.hp-cell.${q}`).first()
+          await cell.scrollIntoViewIfNeeded()
+          const box = await cell.boundingBox()
+          await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+          await waitFor(page, () => document.querySelector('#room-heat .hp-focus')?.getAttribute('visibility') === 'visible', null, {
+            what: `the ring on ${what}`,
+          })
+          const got = await page.evaluate((q) => {
+            // color resolves a CSS color to rgb(), unforced as the marks
+            // are (the CSSOM is not inline markup, so the page's policy
+            // allows it).
+            const color = (c, parent = document.body) => {
+              const probe = document.createElement('div')
+              probe.style.forcedColorAdjust = 'none'
+              probe.style.color = c
+              parent.append(probe)
+              const out = getComputedStyle(probe).color
+              probe.remove()
+              return out
+            }
+            const svg = document.querySelector('#room-heat')
+            const r = svg.querySelector('.hp-focus').getBoundingClientRect()
+            const cell = getComputedStyle(svg.querySelector(`path.hp-cell.${q}`))
+            return {
+              x: r.x + r.width / 2,
+              y: r.y + r.height / 2,
+              fill: cell.fill,
+              stroke: cell.stroke,
+              canvas: color('Canvas'),
+              step: color(getComputedStyle(svg).getPropertyValue(`--hp-seq-${q.slice(4)}`).trim(), svg.parentNode),
+            }
+          }, q)
+          if (forced === 'active') {
+            assert.equal(got.stroke, got.canvas, `${what}: Canvas hairlines part the cells`)
+            assert.equal(got.fill, got.step, `${what}: the cell keeps its step of the ramp`)
+          }
+          const png = await page.screenshot({ clip: { x: Math.round(got.x) - 16, y: Math.round(got.y) - 16, width: 32, height: 32 } })
+          const ray = await decoder.evaluate(async (b64) => {
+            const img = new Image()
+            img.src = 'data:image/png;base64,' + b64
+            await img.decode()
+            const c = document.createElement('canvas')
+            c.width = img.width
+            c.height = img.height
+            const g = c.getContext('2d')
+            g.drawImage(img, 0, 0)
+            // 3 to 10 CSS px right of the centre: the ring (r 7, 2 px wide)
+            // and its halo on both sides, and no further, since the
+            // tooltip sits 12 px off the centre.
+            const k = img.width / 32
+            return Array.from({ length: Math.round(8 * k) }, (_, i) => [...g.getImageData(Math.round(19 * k) + i, Math.round(16 * k), 1, 1).data].slice(0, 3))
+          }, png.toString('base64'))
+          const fill = got.fill.match(/\d+/g).map(Number)
+          const best = Math.max(...ray.map((p) => contrast(p, fill)))
+          assert.ok(best >= 3, `${what}: the focus ring reaches ${best.toFixed(2)}:1 against the cell (${got.fill}), under 3:1`)
+        }
+        await page.mouse.move(0, 0)
+      }
+    }
+  } finally {
+    await page.emulateMedia({ forcedColors: 'none' })
+    await decoder.close()
+  }
+}
+
+// contrast is the WCAG contrast ratio of two sRGB colors, each [r, g, b]
+// in 0 to 255.
+function contrast(a, b) {
+  const lum = (c) => {
+    const [r, g, bl] = c.map((v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl
+  }
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x)
+  return (hi + 0.05) / (lo + 0.05)
 }
 
 // all runs checks one after another, as one example's check.

@@ -121,17 +121,54 @@ type confMark struct {
 	// whether it is filled.
 	Figures []map[string][]*float64 `json:"figures"`
 	Fill    bool                    `json:"fill"`
+	// Over draws a shape over the data (g.hp-overlay).
+	Over bool `json:"over"`
+	// A cells mark's grid: its lower left corner, cell size and columns,
+	// its values row by row (null for a missing one), thresholds, and
+	// optional headings and texts, one per value.
+	X0         *float64   `json:"x0"`
+	Y0         *float64   `json:"y0"`
+	CellSize   float64    `json:"cellSize"`
+	Cols       int        `json:"cols"`
+	Values     []*float64 `json:"values"`
+	Thresholds []float64  `json:"thresholds"`
+	Headings   []string   `json:"headings"`
+	Texts      []string   `json:"texts"`
+}
+
+// cellsFields reports whether any of a cells mark's own keys is set.
+func (m *confMark) cellsFields() bool {
+	return m.X0 != nil || m.Y0 != nil || m.CellSize != 0 || m.Cols != 0 || m.Values != nil ||
+		m.Thresholds != nil || m.Headings != nil || m.Texts != nil
+}
+
+// cells maps a fixture's cells mark (spec/conformance README): name,
+// x0, y0, cellSize, cols, values, thresholds, and optional headings, texts
+// and class.
+func (m *confMark) cells(mi int, name string) (Cells, error) {
+	if m.Y != nil || m.Labels != nil || m.Totals != nil || m.Samples != nil || m.Stats != nil || m.MinMax ||
+		m.Open != nil || m.High != nil || m.Low != nil || m.Close != nil || m.Size != nil || m.Figures != nil || m.Fill || m.Over ||
+		m.X.Times != nil || m.X.Floats != nil || m.X.Categories != nil {
+		return Cells{}, fmt.Errorf("mark %d: a cells mark has only name, x0, y0, cellSize, cols, values, thresholds, headings, texts and class", mi)
+	}
+	if m.X0 == nil || m.Y0 == nil {
+		return Cells{}, fmt.Errorf("mark %d: a cells mark needs x0 and y0", mi)
+	}
+	return Cells{
+		Name: name, X0: *m.X0, Y0: *m.Y0, Size: m.CellSize, Cols: m.Cols, Values: numbers(m.Values),
+		Thresholds: m.Thresholds, Headings: m.Headings, Texts: m.Texts, Class: m.Class,
+	}, nil
 }
 
 // shape maps a fixture's shape mark (spec/conformance README): figures,
-// fill, class and at most one label, the description's sentence.
+// fill, over, class and at most one label, the description's sentence.
 func (m *confMark) shape(mi int) (Shape, error) {
-	if m.Y != nil || m.Name != nil || m.Totals != nil || m.Samples != nil || m.Stats != nil || m.MinMax ||
+	if m.cellsFields() || m.Y != nil || m.Name != nil || m.Totals != nil || m.Samples != nil || m.Stats != nil || m.MinMax ||
 		m.Open != nil || m.High != nil || m.Low != nil || m.Close != nil || m.Size != nil ||
 		m.X.Times != nil || m.X.Floats != nil || m.X.Categories != nil || m.From != nil || m.To != nil || len(m.Labels) > 1 {
-		return Shape{}, fmt.Errorf("mark %d: a shape has only figures, fill, class and at most one label", mi)
+		return Shape{}, fmt.Errorf("mark %d: a shape has only figures, fill, over, class and at most one label", mi)
 	}
-	s := Shape{Fill: m.Fill, Class: m.Class}
+	s := Shape{Fill: m.Fill, Over: m.Over, Class: m.Class}
 	if len(m.Labels) == 1 {
 		s.Label = m.Labels[0]
 	}
@@ -208,8 +245,8 @@ func (m *confMark) box(mi int, name string, cats Categories) (Box, error) {
 // x; spany's from and to are numbers and its labels hold at most one
 // entry, its Label. labels and class are optional.
 func (m *confMark) annotation(mi int) (Mark, error) {
-	if m.Y != nil || m.Name != nil || m.Totals != nil || m.Samples != nil || m.Stats != nil || m.MinMax ||
-		m.Open != nil || m.High != nil || m.Low != nil || m.Close != nil || m.Figures != nil || m.Fill {
+	if m.cellsFields() || m.Y != nil || m.Name != nil || m.Totals != nil || m.Samples != nil || m.Stats != nil || m.MinMax ||
+		m.Open != nil || m.High != nil || m.Low != nil || m.Close != nil || m.Figures != nil || m.Fill || m.Over {
 		return nil, fmt.Errorf("mark %d: a %s has only x, from, to, labels and class", mi, m.Type)
 	}
 	x, err := m.X.values()
@@ -322,9 +359,19 @@ func (in *confChart) chart() (*Chart, error) {
 			}
 			c.Marks = append(c.Marks, s)
 			continue
+		case "cells":
+			cl, err := m.cells(mi, name)
+			if err != nil {
+				return nil, err
+			}
+			c.Marks = append(c.Marks, cl)
+			continue
 		}
-		if m.Figures != nil || m.Fill {
-			return nil, fmt.Errorf("mark %d: figures and fill belong to a shape, not a %s", mi, m.Type)
+		if m.Figures != nil || m.Fill || m.Over {
+			return nil, fmt.Errorf("mark %d: figures, fill and over belong to a shape, not a %s", mi, m.Type)
+		}
+		if m.cellsFields() {
+			return nil, fmt.Errorf("mark %d: x0, y0, cellSize, cols, values, thresholds, headings and texts belong to a cells mark, not a %s", mi, m.Type)
 		}
 		x, err := m.X.values()
 		if err != nil {

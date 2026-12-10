@@ -53,8 +53,8 @@ func r2(v float64) float64 {
 
 // tipMode returns the hover mode (spec/spec.md §3.5): "band" for charts
 // with bars, a waterfall, boxes or a candle over Categories, "xy" for
-// charts with only dots, and "x" otherwise (lines, areas, and a candle
-// over time or linear x).
+// charts with only dots and cells, and "x" otherwise (lines, areas, and a
+// candle over time or linear x).
 func (p *plan) tipMode() string {
 	if p.has(kindBar, kindWaterfall, kindBox) || p.has(kindCandle) && p.xk == xBand {
 		return "band"
@@ -292,8 +292,14 @@ func (p *plan) tipsXY() tipsXY {
 			if i < len(s.labels) && s.labels[i] != "" {
 				head = s.labels[i] + " · " + head
 			}
+			// A cell's entry shows no color key (slot 0): the ramp, not
+			// the slot, colors it (ADR 0008).
+			slot := s.slot
+			if s.kind == kindCells {
+				slot = 0
+			}
 			t.pts = append(t.pts, [2]float64{r2(s.px[i]), r2(s.pyHi[i])})
-			t.rows = append(t.rows, tipRow{head, k.rowKey(p.xk), []tipEntry{{s.slot, tipName(s.label), p.pointValue(s, i)}}})
+			t.rows = append(t.rows, tipRow{head, k.rowKey(p.xk), []tipEntry{{slot, tipName(s.label), p.pointValue(s, i)}}})
 		}
 	}
 	return t

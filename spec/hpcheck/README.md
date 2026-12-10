@@ -20,7 +20,7 @@ python3 spec/hpcheck/hpcheck.py fixtures
 
 # Your renderer's output for the fixtures: OUT/<fixture>/chart.svg,
 # table.html, or frame-a.svg and frame-b.svg for slide and annotations-time.
-python3 spec/hpcheck/hpcheck.py fixtures --out OUT --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape
+python3 spec/hpcheck/hpcheck.py fixtures --out OUT --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy
 
 # Charts saved as files, or HTML pages and fragments that hold charts.
 # A .svg file, or a file that is one <svg> element, is one chart; anything

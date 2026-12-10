@@ -33,11 +33,12 @@ func (k keyShape) width() float64 {
 // step's, its label in full and its key shape. Legends of things other
 // than series reuse the layout and the markup through it.
 type legendEntry struct {
-	slot  int    // color slot 1–8, used when class is ""
-	class string // the key's color class, in place of the slot's
-	extra string // the series' author classes (Class), after the others
-	label string
-	key   keyShape
+	slot    int    // color slot 1–8, used when class is ""
+	class   string // the key's color class, in place of the slot's
+	opacity string // the key's fill-opacity, "" for none (a ramp step's fallback)
+	extra   string // the series' author classes (Class), after the others
+	label   string
+	key     keyShape
 }
 
 // keyClass returns the class attribute of the entry's key.
@@ -72,7 +73,8 @@ func (k seriesKind) keyShape() keyShape {
 
 // seriesLegend returns one legend entry per series, in series order, or
 // for a waterfall chart the keys of its encoding. A Candle's entry is the
-// keys of its encoding too, beside the entries of the lines that join it.
+// keys of its encoding too, beside the entries of the lines that join it,
+// and a Cells' entry its ramp keys, one per step, beside the dots'.
 func (p *plan) seriesLegend() []legendEntry {
 	for _, s := range p.series {
 		if s.kind == kindWaterfall {
@@ -81,8 +83,12 @@ func (p *plan) seriesLegend() []legendEntry {
 	}
 	es := make([]legendEntry, 0, len(p.series)+1)
 	for _, s := range p.series {
-		if s.kind == kindCandle {
+		switch s.kind {
+		case kindCandle:
 			es = append(es, s.candleLegend()...)
+			continue
+		case kindCells:
+			es = append(es, s.cellLegend()...)
 			continue
 		}
 		es = append(es, legendEntry{slot: s.slot, extra: s.css, label: s.label, key: s.kind.keyShape()})
@@ -134,8 +140,14 @@ func (p *plan) writeLegend(w *svg.Writer) {
 				svg.N("width", 10-upStroke), svg.N("height", 10-upStroke), svg.A("rx", "1.5"),
 				svg.A("fill", "none"), svg.A("stroke", "currentColor"), svg.A("stroke-width", "1.5"))
 		default:
-			w.Void("rect", svg.A("class", cls), svg.N("x", it.x), svg.N("y", it.y-5), svg.A("width", "10"), svg.A("height", "10"),
-				svg.A("rx", "2"), svg.A("fill", "currentColor"))
+			attrs := []svg.Attr{
+				svg.A("class", cls), svg.N("x", it.x), svg.N("y", it.y-5), svg.A("width", "10"), svg.A("height", "10"),
+				svg.A("rx", "2"), svg.A("fill", "currentColor"),
+			}
+			if it.opacity != "" {
+				attrs = append(attrs, svg.A("fill-opacity", it.opacity))
+			}
+			w.Void("rect", attrs...)
 		}
 		w.Elem("text", it.text, svg.A("class", "hp-legend-label"), svg.N("x", it.x+kw+keyGap), svg.N("y", it.y), svg.A("dy", "0.32em"),
 			svg.A("fill", "currentColor"), svg.A("fill-opacity", "0.7"))

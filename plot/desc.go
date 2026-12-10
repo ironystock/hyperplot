@@ -18,6 +18,12 @@ func (p *plan) chartType() string {
 	if p.has(kindCandle) {
 		return "Candlestick chart" // drawn only with lines (checkSharing)
 	}
+	if p.has(kindCells) {
+		if p.has(kindDot) { // the only marks cells share a chart with (checkSharing)
+			return "Heatmap and scatter plot"
+		}
+		return "Heatmap"
+	}
 	if p.allBubbles() {
 		return "Bubble chart"
 	}
@@ -103,8 +109,11 @@ func (p *plan) description() string {
 		}
 	}
 	for _, s := range p.series {
-		if s.kind == kindCandle {
+		switch s.kind {
+		case kindCandle:
 			b.WriteString(p.describeCandles(s))
+		case kindCells:
+			b.WriteString(p.describeCells(s))
 		}
 	}
 	p.describeRules(&b)

@@ -432,6 +432,74 @@ func ExampleShape() {
 	// true
 }
 
+func ExampleCells() {
+	// A heat map of shots on a rink: BinXY counts them in 10 ft cells,
+	// NiceThresholds picks round steps once for the period, and Cells
+	// draws each cell with a shot in its step's class of the ramp.
+	// The shots are drawn over the cells (listed after them, their slot
+	// pinned), and the rink's center line over both (Shape.Over).
+	xs := []float64{62, 65, 71, 74, 78, 80, 84, 85, 86, -70}
+	ys := []float64{-12, 8, 4, -3, 2, -1, 1, 0, -2, 20}
+	counts := plot.BinXY(xs, ys, -100, -45, 10, 20, 9)
+	chart := plot.Chart{
+		ID: "heat", Title: "Shots", EqualScale: true,
+		X: plot.Axis{Domain: [2]float64{-100, 100}, Hide: true, NoLine: true},
+		Y: plot.Axis{Domain: [2]float64{-42.5, 42.5}, Hide: true, NoGrid: true},
+		Marks: []plot.Mark{
+			plot.Cells{
+				Name: "Shot count", X0: -100, Y0: -45, Size: 10, Cols: 20,
+				Values: counts, Thresholds: plot.NiceThresholds(counts, 3),
+			},
+			plot.Dot{Name: "Shots", Slot: 1, X: plot.Floats(xs), Y: ys},
+			plot.Shape{Figures: []plot.Figure{plot.ShapeLine(0, -42.5, 0, 42.5)}, Class: "red", Over: true},
+		},
+	}
+	svg, err := chart.Render()
+	if err != nil {
+		log.Fatal(err)
+	}
+	s := string(svg)
+	fmt.Println(plot.NiceThresholds(counts, 3))
+	fmt.Println(strings.Count(s, `class="hp-cell `), strings.Count(s, `class="hp-cell hp-q7"`))
+	fmt.Println(strings.Contains(s, `<g class="hp-overlay"`))
+	fmt.Println(strings.Contains(s, `[0,"Shot count","4"]`)) // no color key: slot 0
+	// Output:
+	// [2 3]
+	// 5 2
+	// true
+	// true
+}
+
+func ExampleBinXY() {
+	// Two columns and two rows of 5 by 5: a point on a cell's lower or
+	// left edge counts in that cell, and one on the grid's far edge in the
+	// last; a point outside is skipped, and a cell with none is NaN.
+	counts := plot.BinXY(
+		[]float64{0, 4.9, 5, 10, 11},
+		[]float64{0, 0, 5, 10, 1},
+		0, 0, 5, 2, 2)
+	fmt.Println(counts)
+	// Output:
+	// [2 NaN NaN 2]
+}
+
+func ExampleRatio() {
+	// Goals per shot: a cell with shots and no goals (NaN from BinXY) is
+	// 0%, one with fewer shots than the minimum is left empty.
+	goals := []float64{math.NaN(), 2, 1}
+	shots := []float64{12, 8, 2}
+	fmt.Println(plot.Ratio(goals, shots, 3))
+	// Output:
+	// [0 0.25 NaN]
+}
+
+func ExampleNiceThresholds() {
+	// Five steps over a season's rates: four round edges.
+	fmt.Println(plot.NiceThresholds([]float64{0.02, 0.31, 0.17, 0.08}, 5))
+	// Output:
+	// [0.1 0.2 0.3 0.4]
+}
+
 func ExampleTypeSizes() {
 	// A design that draws chart text at 16 on a 640-wide chart keeps the
 	// base FontSize at 12 and sizes each kind of text: the layout makes

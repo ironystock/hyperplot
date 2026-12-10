@@ -1,5 +1,6 @@
 // Command shot-map serves a hockey shot map: shots drawn as dots over an
-// NHL rink, the whole rink and its attacking half, light and dark.
+// NHL rink, the whole rink and its attacking half, and a season's shots
+// binned into a heat map on the same rink, light and dark.
 //
 //	go run ./examples/recipes/shot-map            # http://localhost:8080
 //	go run ./examples/recipes/shot-map -addr :9000
@@ -26,6 +27,14 @@
 // the system colors the core stylesheet gives every shape. rinkTheme() is
 // the default palette with an ice-colored surface, served in place of
 // plot.Stylesheet(), so the dots' rings and the tooltip match the ice.
+//
+// The heat map: plot.BinXY counts the shots in square cells, NaN where a
+// cell has none; plot.NiceThresholds picks round edges between five steps
+// of color; plot.Cells draws each counted cell in its step's color, and an
+// empty one not at all. The cells are opaque, so heatRink() is rink() with
+// its lines drawn Over them. A chart for reading holds cells or dots, not
+// both: the pointer and the keys reach both alike, so the chart of
+// tonight's shots over the season's cells is for display only.
 package main
 
 import (
@@ -216,16 +225,36 @@ func rink() []plot.Mark {
 // colors each.
 var rinkClasses = []string{"ice", "crease-area", "red", "blue", "goal", "trapezoid", "crease", "net", "faceoff", "center", "spot", "center-spot", "boards"}
 
+// heatRink is rink() for a chart with Cells, whose cells are opaque: the
+// markings are drawn Over, above the cells, so the lines show through the
+// heat. The two washes, the ice and the creases' fill, stay under the
+// cells, where they show only through the empty ones.
+func heatRink() []plot.Mark {
+	marks := rink()
+	for i, m := range marks {
+		if s, ok := m.(plot.Shape); ok && s.Class != "ice" && s.Class != "crease-area" {
+			s.Over = true
+			marks[i] = s
+		}
+	}
+	return marks
+}
+
 // rinkTheme is the default palette with an ice-colored surface, light and
-// dark. The surface is what the dots' rings, the labels' halos and the
-// tooltip paint with, so it matches the ice that rink.css fills inside the
-// boards. Axis, the ink every Shape gets without rink.css (in a
-// standalone file, say), is darkened to 3:1 against the ice; nothing else
-// on these charts uses it, since their axis lines are hidden.
+// dark. The surface is what the dots' rings, the labels' halos, the
+// tooltip and the lines between cells paint with, so it matches the ice
+// that rink.css fills inside the boards. Axis, the ink every Shape gets
+// without rink.css (in a standalone file, say), is darkened to 3:1
+// against the ice; nothing else on these charts uses it, since their axis
+// lines are hidden. The light ramp's first step is darkened too: the
+// default's #deebf7 is 1.13:1 against the ice, too close to the surface
+// for the lowest cells to show (plot's TestRampTokens asks 1.2:1 of a
+// ramp's first step).
 func rinkTheme() plot.Theme {
 	t := plot.DefaultTheme()
 	t.Light.Surface, t.Light.Axis = "#f4f8fb", "#7a8590"
 	t.Dark.Surface, t.Dark.Axis = "#0f1923", "#75828f"
+	t.Light.Sequential[0] = "#cfe1f2" // 1.25:1 against the ice
 	return t
 }
 
@@ -284,6 +313,85 @@ func halfRink() *plot.Chart {
 	return shotMap("half", "Shots on goal, attacking half", [2]float64{0, rinkX}, 480, 421)
 }
 
+// seasonShots returns a season's shots at the right-hand goal, as the
+// points the heat maps bin: 1,200 of them, from the same kind of
+// deterministic noise as shots() but their own, since one game's 51 shots
+// leave most cells empty. The square roots spread them farther from the
+// net than shots() does, so the counts fill all five steps. Like shots(),
+// every one is on the ice.
+func seasonShots() (xs, ys []float64) {
+	for i := range int64(1200) {
+		d := 6 + 58*math.Sqrt(noise("season-distance", i)*noise("season-near", i))
+		a := (noise("season-angle", i)*2 - 1) * 70 * math.Pi / 180
+		xs = append(xs, math.Round(goalLineX-d*math.Cos(a)))
+		ys = append(ys, math.Max(-38, math.Min(38, math.Round(d*math.Sin(a)))))
+	}
+	return xs, ys
+}
+
+// heatCells bins the season's shots into a grid of size-foot cells from
+// (x0, y0), cols by rows, as a Cells mark in the given number of steps.
+// NiceThresholds runs here because the season is fixed; on a live chart,
+// run it once per period (over last season's counts, say) and pass its
+// result to every frame, or a cell changes color while its count does
+// not.
+func heatCells(name string, x0, y0, size float64, cols, rows, steps int) plot.Cells {
+	xs, ys := seasonShots()
+	counts := plot.BinXY(xs, ys, x0, y0, size, cols, rows)
+	return plot.Cells{
+		Name: name, X0: x0, Y0: y0, Size: size, Cols: cols,
+		Values:     counts, // NaN where a cell has no shots: not drawn
+		Thresholds: plot.NiceThresholds(counts, steps),
+	}
+}
+
+// heatMap is the season's shots counted in 5 ft cells over the whole
+// rink, 40 by 17: a chart for reading. It holds cells only, so the pointer
+// and the arrow keys reach each cell; at this size a cell is about 15 px
+// wide, and the 12 px the pointer reaches from a cell's center covers all
+// of it. The markings are drawn over the cells (heatRink). Its size is
+// fullRink's: the ramp's legend takes the row the shots' legend does.
+func heatMap() *plot.Chart {
+	return &plot.Chart{
+		ID: "heat", Title: "Shot density, season, 5 ft cells", Width: 640, Height: 294,
+		EqualScale: true,
+		X:          plot.Axis{Domain: [2]float64{-rinkX, rinkX}, Unit: " ft", Hide: true, NoLine: true},
+		Y:          plot.Axis{Domain: [2]float64{-rinkY, rinkY}, Unit: " ft", Hide: true, NoGrid: true},
+		Marks:      append(heatRink(), heatCells("Shots", -rinkX, -rinkY, 5, 40, 17, 5)),
+	}
+}
+
+// heatOverlay is tonight's shots over the season's, on the attacking
+// half: the season in 10 ft cells (10 by 9, the outer rows overhanging
+// the boards and clipped), the game as dots on top, for a stream overlay.
+// 10 ft cells keep a live frame small. It is for display, not for
+// reading: the pointer and the arrow keys reach cells and dots alike, so
+// a dot near a cell's center reads in its place. A chart for reading
+// shows cells (heatMap) or dots (halfRink), not both. Its size is
+// halfRink's.
+func heatOverlay() *plot.Chart {
+	saved, goals := shots()
+	// The shots move from blue, which would sink into the blue ramp, to
+	// teal; the goals keep their orange. Not red: the face-off spots are
+	// red dots drawn over everything.
+	saved.Slot = 3
+	return &plot.Chart{
+		ID: "overlay", Title: "Tonight's shots over the season's (display only)", Width: 480, Height: 421,
+		EqualScale: true,
+		X:          plot.Axis{Domain: [2]float64{0, rinkX}, Unit: " ft", Hide: true, NoLine: true},
+		Y:          plot.Axis{Domain: [2]float64{-rinkY, rinkY}, Unit: " ft", Hide: true, NoGrid: true},
+		// The cells before the dots, so the dots paint over them. Four
+		// steps: with five, the top one (80 shots and up) would be empty.
+		Marks: append(heatRink(), heatCells("Season", 0, -45, 10, 10, 9, 4), saved, goals),
+	}
+}
+
+// charts returns the page's charts in order: the shot map, whole and
+// half, then the heat map and the overlay.
+func charts() []*plot.Chart {
+	return []*plot.Chart{fullRink(), halfRink(), heatMap(), heatOverlay()}
+}
+
 type server struct{}
 
 func (s *server) routes() http.Handler {
@@ -302,8 +410,18 @@ type link struct {
 }
 
 type figure struct {
-	ID, Title  string
-	SVG, Table template.HTML
+	ID, Title, Note string
+	SVG, Table      template.HTML
+}
+
+// notes are the lines the page prints under a chart's heading, by id.
+var notes = map[string]string{
+	"heat": "A season's shots counted in 5 ft cells (BinXY), colored in five steps of round counts " +
+		"(NiceThresholds), under the rink's lines (Shape.Over). Hover a cell, or focus the chart and press " +
+		"the arrow keys: each cell reads as its x and y ranges and its count.",
+	"overlay": "For display, such as a stream overlay. The pointer and the arrow keys reach cells and dots " +
+		"alike, so a shot near a cell's center reads in the cell's place: to read the data, use a chart " +
+		"with cells only or dots only, as above. 10 ft cells keep a live frame small.",
 }
 
 func (s *server) page(w http.ResponseWriter, r *http.Request) {
@@ -346,7 +464,7 @@ func (s *server) render(w io.Writer, theme string, href func(theme string) strin
 			{"Dark", href("dark"), theme == "dark"},
 		},
 	}
-	for _, c := range []*plot.Chart{fullRink(), halfRink()} {
+	for _, c := range charts() {
 		svg, err := c.HTML()
 		if err != nil {
 			return err
@@ -355,7 +473,7 @@ func (s *server) render(w io.Writer, theme string, href func(theme string) strin
 		if err != nil {
 			return err
 		}
-		data.Figures = append(data.Figures, figure{c.ID, c.Title, svg, table})
+		data.Figures = append(data.Figures, figure{c.ID, c.Title, notes[c.ID], svg, table})
 	}
 	return page.Execute(w, data)
 }

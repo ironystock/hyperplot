@@ -418,6 +418,12 @@ var markTypes = []func(Mark) (markView, bool){
 	viewAs(func(m Candle) markView {
 		return markView{s: &series{kind: kindCandle, name: m.Name, x: m.X, y: m.Close, slot: m.Slot, open: m.Open, high: m.High, low: m.Low, css: m.Class}}
 	}),
+	viewAs(func(m Cells) markView {
+		return markView{s: &series{kind: kindCells, name: m.Name, slot: m.Slot, css: m.Class, cells: &cellGrid{
+			x0: m.X0, y0: m.Y0, size: m.Size, cols: m.Cols, vals: m.Values, edges: m.Thresholds,
+			format: m.Format, headings: m.Headings, texts: m.Texts,
+		}}}
+	}),
 	viewAs(func(m RuleY) markView { return markView{kind: "RuleY", rule: m} }),
 	viewAs(func(m RuleX) markView {
 		return markView{kind: "RuleX", ann: &annot{kind: annRuleX, x: m.X, labels: m.Labels, css: m.Class}}
@@ -429,7 +435,7 @@ var markTypes = []func(Mark) (markView, bool){
 		return markView{kind: "SpanY", ann: &annot{kind: annSpanY, yFrom: m.From, yTo: m.To, label: m.Label, css: m.Class}}
 	}),
 	viewAs(func(m Shape) markView {
-		return markView{kind: "Shape", ann: &annot{kind: annShape, figs: m.Figures, fill: m.Fill, label: m.Label, css: m.Class}}
+		return markView{kind: "Shape", ann: &annot{kind: annShape, figs: m.Figures, fill: m.Fill, over: m.Over, label: m.Label, css: m.Class}}
 	}),
 }
 
@@ -608,6 +614,11 @@ func (p *plan) checkSeries(s *series) error {
 		if err := s.checkCandle(n, desc); err != nil {
 			return err
 		}
+	case kindCells:
+		// Cells have a grid, whose cells' centers become x and y.
+		if err := p.checkCells(s, desc); err != nil {
+			return err
+		}
 	default:
 		if s.x == nil && len(s.y) > 0 {
 			return fmt.Errorf("hyperplot: %s: X is nil but Y has %d values", desc(), len(s.y))
@@ -668,8 +679,9 @@ func markRadius(r float64, field string, desc func() string) (float64, error) {
 // §3.5): a Waterfall is the only data mark of its chart, so at most one,
 // with annotations only; a Box shares a chart only with other Box marks
 // and annotations; a chart holds at most one Candle, with lines and
-// annotations only. The later of two marks that cannot share is named
-// first.
+// annotations only; a chart holds at most one Cells, with dots and
+// annotations only (ADR 0008). The later of two marks that cannot share is
+// named first.
 func (p *plan) checkSharing() error {
 	first := func(k seriesKind) *series {
 		for _, s := range p.series {
@@ -715,6 +727,18 @@ func (p *plan) checkSharing() error {
 					markDesc(s.mark, s.kind.String(), s.name))
 			default:
 				return cannot(s, cd, "a Candle shares a chart only with lines and annotations")
+			}
+		}
+	}
+	if cl := first(kindCells); cl != nil {
+		for _, s := range p.series {
+			switch {
+			case s == cl, s.kind == kindDot:
+			case s.kind == kindCells:
+				return fmt.Errorf("hyperplot: %s: a chart holds at most one Cells; use small multiples",
+					markDesc(s.mark, s.kind.String(), s.name))
+			default:
+				return cannot(s, cl, "Cells share a chart only with dots and annotations")
 			}
 		}
 	}
@@ -902,6 +926,9 @@ func (p *plan) computeEdges() {
 		case kindCandle:
 			candleEdges(s)
 			continue
+		case kindCells:
+			cellEdges(s)
+			continue
 		}
 		n := len(s.y)
 		s.lo = make([]float64, n)
@@ -1050,6 +1077,10 @@ func (p *plan) extents() {
 	p.xMin, p.xMax = math.Inf(1), math.Inf(-1)
 	p.yLo, p.yHi = math.Inf(1), math.Inf(-1)
 	for _, s := range p.series {
+		if s.kind == kindCells {
+			p.cellExtents(s)
+			continue
+		}
 		for i := range s.y {
 			switch x := s.x.(type) {
 			case Floats:

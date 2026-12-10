@@ -1,7 +1,8 @@
 // The annotations page: reference lines (RuleY) for targets and
 // thresholds, vertical rules (RuleX) and shaded ranges (SpanX, SpanY),
-// shapes at equal scale (Shape, EqualScale), fixed domains and your own
-// formats, beside lines, bars, areas and dots, in every mode the
+// shapes at equal scale (Shape, EqualScale), drawn over binned cells
+// too (Shape.Over), fixed domains and your own formats, beside lines,
+// bars, areas, dots and cells, in every mode the
 // extension gives a chart. Each card names one
 // func of this file, which the page shows beside the chart it returns
 // (source.go). A func's name in kebab case is its chart's ID and its
@@ -26,8 +27,8 @@ var annotationsPage = Page{
 	Slug:  "annotations",
 	Title: "Annotations",
 	Lede: "Reference lines for targets and thresholds, vertical rules and shaded " +
-		"ranges, shapes at equal scale, fixed domains and your own formats, on " +
-		"lines, bars, areas and dots; " +
+		"ranges, shapes at equal scale (also over binned cells), fixed domains and " +
+		"your own formats, on lines, bars, areas, dots and cells; " +
 		"streamed, sliding, polled, selected, brushed, sized and themed.",
 	File: "annotations.go",
 	Sections: []Section{
@@ -71,6 +72,10 @@ var annotationsPage = Page{
 			{
 				Title: "Shapes at equal scale", Modes: []Mode{Static}, Chart: annotationsCourt,
 				Note: "Shape draws a half court in feet under the shots: lines, circles, an arc and the key's wash. EqualScale gives a foot the same length across and up, so the circles stay round; the plot narrows and centers. Shapes take no slot, legend entry or tooltip; the description says what they are.",
+			},
+			{
+				Title: "Lines over binned shots", Modes: []Mode{Static}, Chart: annotationsCourtHeat,
+				Note: "A season's shots counted in 5 ft cells (BinXY), colored in five round steps (NiceThresholds) and drawn as Cells, which are opaque. Shape.Over draws the court over them, in g.hp-overlay after the marks. Hover a cell for its ranges and its count; the legend shows the steps. A chart for reading holds cells or dots, not both: the pointer reaches each alike.",
 			},
 		}},
 		{Title: "Live", Cards: []Card{
@@ -358,6 +363,67 @@ func annotationsCourt(Frame) *plot.Chart {
 			},
 		},
 	}
+}
+
+// annotationsCourtHeat bins a season's shots on the same half court into
+// 5 ft cells. BinXY counts them (NaN where there are none: not drawn),
+// NiceThresholds picks five round steps, and Cells colors each cell by
+// its step. The cells are opaque, so the court is a Shape with Over: its
+// lines are drawn over the cells, in a group of their own.
+func annotationsCourtHeat(Frame) *plot.Chart {
+	const hoop = 5.25 // the hoop's center, in feet from the baseline
+	xs, ys := courtShots()
+	// 10 by 10 cells of 5 ft: 50 by 50 ft, the top row clipped at 47.
+	counts := plot.BinXY(xs, ys, -25, 0, 5, 10, 10)
+	return &plot.Chart{
+		ID:         "annotations-court-heat",
+		Title:      "A season's shots on a half court, in 5 ft cells",
+		EqualScale: true,
+		X:          plot.Axis{Domain: [2]float64{-25, 25}, Hide: true, NoLine: true},
+		Y:          plot.Axis{Domain: [2]float64{0, 47}, Hide: true, NoGrid: true},
+		Marks: []plot.Mark{
+			plot.Cells{
+				Name: "shots", X0: -25, Y0: 0, Size: 5, Cols: 10,
+				Values:     counts,
+				Thresholds: plot.NiceThresholds(counts, 5),
+			},
+			plot.Shape{
+				Figures: []plot.Figure{
+					plot.ShapeRect(-25, 0, 25, 47, 0),
+					plot.ShapeRect(-8, 0, 8, 19, 0),
+					plot.ShapeCircle(0, 19, 6),
+					plot.ShapeCircle(0, hoop, 0.75),
+					plot.ShapeLine(-3, 4, 3, 4), // the backboard
+					plot.ShapeLine(-22, 0, -22, 14.2),
+					plot.ShapeLine(22, 0, 22, 14.2),
+					plot.ShapeArc(0, hoop, 23.75, 22.15, 157.85),
+				},
+				Over:  true, // over the opaque cells
+				Label: "Drawn over a basketball half court",
+			},
+		},
+	}
+}
+
+// courtShots returns a season's shots on the half court, from
+// deterministic noise: a quarter near the rim, the rest from mid-range
+// and around the three-point line, every one on the court.
+func courtShots() (xs, ys []float64) {
+	const hoop = 5.25
+	for i := range int64(300) {
+		d := 1 + 7*noise("court-distance", i) // near the rim
+		switch zone := noise("court-zone", i); {
+		case zone > 0.6: // threes
+			d = 22.5 + 3.5*noise("court-distance", i)
+		case zone > 0.25: // mid-range
+			d = 8 + 13*noise("court-distance", i)
+		}
+		// Toward half court, a little behind the hoop at either side.
+		a := (1.2*noise("court-angle", i) - 0.1) * math.Pi
+		xs = append(xs, round1(math.Max(-24.5, math.Min(24.5, d*math.Cos(a)))))
+		ys = append(ys, round1(math.Max(0.5, hoop+d*math.Sin(a))))
+	}
+	return xs, ys
 }
 
 // ---- Live -------------------------------------------------------------------

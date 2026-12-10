@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -544,6 +545,38 @@ var goldenCases = []goldenCase{
 				Shape{Figures: []Figure{ShapeArc(0, 15, 12, -90, 90), ShapeArc(50, 15, 12, 90, 270)}, Class: "arc"},
 				Shape{Figures: []Figure{ShapeCircle(25, 15, 6)}, Fill: true, Class: "center"},
 			},
+		}
+	}},
+	{"cells_rink", true, func() *Chart {
+		// A heat map of shots on the rink (testHeat): counts in 10 ft
+		// cells from BinXY, five steps from NiceThresholds, empty cells
+		// left out, the shots pinned to slot 1 over them and the rink's
+		// lines in g.hp-overlay (Shape.Over) above both, the ice under
+		// them in g.hp-annot. The legend shows the ramp keys.
+		return testHeat("heat")
+	}},
+	{"cells_axes", false, func() *Chart {
+		// Cells alone with their axes: a 4 × 3 grid of rates with Format,
+		// Headings and Texts on some cells, a missing value and an
+		// infinite one (not drawn), a column outside X.Domain (drawn,
+		// clipped, no row), seven steps, an author class, and a
+		// generated description naming the three highest cells.
+		pct := func(v float64) string { return strconv.FormatFloat(v*100, 'f', 0, 64) + "%" }
+		return &Chart{
+			ID: "rates", Title: "Goal rate",
+			X: Axis{Domain: [2]float64{0, 30}, Label: "ft"}, Y: Axis{Label: "ft"},
+			Marks: []Mark{Cells{
+				Name: "Goal rate", X0: 0, Y0: 0, Size: 10, Cols: 4, Class: "rate",
+				Values: []float64{
+					0.02, 0.05, 0.08, 0.30,
+					0.11, nan, 0.17, 0.25,
+					0.21, 0.26, math.Inf(1), 0.12,
+				},
+				Thresholds: []float64{0.05, 0.1, 0.15, 0.2, 0.25, 0.3},
+				Format:     pct,
+				Headings:   []string{"Point", "", "", "", "", "", "", "", "Slot", "", "", ""},
+				Texts:      []string{"", "", "", "", "", "", "", "", "21%; Goals 4; Shots 19", "", "", ""},
+			}},
 		}
 	}},
 }

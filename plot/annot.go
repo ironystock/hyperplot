@@ -54,6 +54,7 @@ type annot struct {
 	height     float64  // SpanX's Height, 0 for the full plot height
 	figs       []Figure // a Shape's Figures
 	fill       bool     // a Shape's Fill
+	over       bool     // a Shape's Over: drawn in g.hp-overlay
 }
 
 // annotGap is the space between a rule (or a span's left edge) and its
@@ -571,30 +572,23 @@ func (p *plan) placeAnnotLabels() {
 	}
 }
 
-// writeAnnot writes g.hp-annot, after g.hp-grid: every drawn shape, in
-// mark order, then every drawn rule and span, clipped to the plot.
-// Shapes come first so that they paint under the rules and ranges, and
-// so that their positions, by which a morph matches these id-less paths,
-// stay the same while rules and ranges come and go. It writes nothing
-// for a chart without RuleX, SpanX, SpanY or Shape marks.
+// writeAnnot writes g.hp-annot, after g.hp-grid: every drawn shape
+// without Over, in mark order, then every drawn rule and span, clipped to
+// the plot. Shapes come first so that they paint under the rules and
+// ranges, and so that their positions, by which a morph matches these
+// id-less paths, stay the same while rules and ranges come and go. It
+// writes nothing for a chart without RuleX, SpanX, SpanY or Shape marks,
+// or whose only annotations are shapes with Over (see writeOverlay).
 func (p *plan) writeAnnot(w *svg.Writer) {
-	if len(p.annots) == 0 {
+	under := false
+	for _, a := range p.annots {
+		under = under || !a.over
+	}
+	if !under {
 		return
 	}
 	w.Open("g", svg.A("class", "hp-annot"), svg.A("clip-path", "url(#"+p.id+"-clip)"), svg.A("aria-hidden", "true"))
-	for i := range p.annItems {
-		it := &p.annItems[i]
-		if it.a.kind != annShape {
-			continue
-		}
-		if it.a.fill {
-			w.Void("path", svg.A("class", it.a.withCSS("hp-shape hp-shape-fill hp-xa")), svg.A("d", it.d),
-				svg.A("fill", "currentColor"), svg.A("fill-opacity", "0.04"))
-		} else {
-			w.Void("path", svg.A("class", it.a.withCSS("hp-shape hp-xa")), svg.A("d", it.d),
-				svg.A("fill", "none"), svg.A("stroke", "currentColor"), svg.A("stroke-opacity", "0.3"))
-		}
-	}
+	p.writeShapes(w, false)
 	for i := range p.annItems {
 		it := &p.annItems[i]
 		switch it.a.kind {
@@ -611,6 +605,42 @@ func (p *plan) writeAnnot(w *svg.Writer) {
 		}
 	}
 	w.Close("g")
+}
+
+// writeOverlay writes g.hp-overlay, straight after g.hp-marks: every
+// drawn shape with Over, in mark order, clipped to the plot as
+// g.hp-annot is, so that it paints over the data (a rink's lines over
+// opaque cells) and under the axes, rules and labels. It is written
+// whenever a Shape has Over, even when none of its figures is drawn, so
+// that the group stays put from frame to frame, and never otherwise.
+func (p *plan) writeOverlay(w *svg.Writer) {
+	over := false
+	for _, a := range p.annots {
+		over = over || a.over
+	}
+	if !over {
+		return
+	}
+	w.Open("g", svg.A("class", "hp-overlay"), svg.A("clip-path", "url(#"+p.id+"-clip)"), svg.A("aria-hidden", "true"))
+	p.writeShapes(w, true)
+	w.Close("g")
+}
+
+// writeShapes writes the drawn shapes whose Over is over, in mark order.
+func (p *plan) writeShapes(w *svg.Writer, over bool) {
+	for i := range p.annItems {
+		it := &p.annItems[i]
+		if it.a.kind != annShape || it.a.over != over {
+			continue
+		}
+		if it.a.fill {
+			w.Void("path", svg.A("class", it.a.withCSS("hp-shape hp-shape-fill hp-xa")), svg.A("d", it.d),
+				svg.A("fill", "currentColor"), svg.A("fill-opacity", "0.04"))
+		} else {
+			w.Void("path", svg.A("class", it.a.withCSS("hp-shape hp-xa")), svg.A("d", it.d),
+				svg.A("fill", "none"), svg.A("stroke", "currentColor"), svg.A("stroke-opacity", "0.3"))
+		}
+	}
 }
 
 // withCSS returns the class attribute cls followed by the mark's author

@@ -32,6 +32,7 @@ const CHARTS = [
   'annotations-linear',
   'annotations-shape',
   'bubble-xy',
+  'cells-xy',
 ]
 
 // SLIDES are the fixtures drawn as frames of a sliding window: their client
@@ -125,10 +126,12 @@ for (const name of CHARTS) {
         rows.map((r, i) => {
           const [key, value, label] = r.children
           // keys, when given, is each key's whole class: hp-key, hp-s{slot}
-          // and the author classes of the series group with that slot.
-          const want = h.keys ? h.keys[i] : `hp-key hp-s${h.rows[i]?.[0]}`
+          // and the author classes of the series group with that slot. A
+          // slot 0 entry's key is hp-key alone.
+          const slot = h.rows[i]?.[0]
+          const want = h.keys ? h.keys[i] : slot === 0 ? 'hp-key' : `hp-key hp-s${slot}`
           assert.deepEqual([r.className, key.className, value.localName, label.className], ['hp-tip-row', want, 'b', 'hp-tip-n'])
-          return [Number(key.className.match(/hp-s(\d)/)?.[1]), label.textContent, value.textContent]
+          return [Number(key.className.match(/hp-s(\d)/)?.[1] ?? 0), label.textContent, value.textContent]
         }),
         h.rows,
       )

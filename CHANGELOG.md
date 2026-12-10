@@ -9,6 +9,71 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+The rink's Phase 2 (ADR 0008): a binned heat map of shot counts or
+rates, drawn under the shots and over the ice, with the rink's lines
+over it, in the Go server and in the Python and Node example servers,
+with a heat view in the shot-map recipe and a cells card in the gallery
+and the variants. Spec version 1 stands: cells and `g.hp-overlay` are
+additive (spec.md §2.3), and a version-1 client reads cells as scatter
+points. `hx-plot.css` gains the ramp and a halo on the focus ring; the
+scripts are unchanged.
+
+### Added
+
+- `plot.Cells`, a grid of square cells in data units coloured in 2 to 7
+  steps of a sequential ramp by caller-chosen `Thresholds` (an edge
+  starts the step above it): one `path.hp-cell.hp-q{N}` per cell with a
+  value, row-major from the bottom row, with an id keyed by the cell's
+  centre (`{id}-c-{series}-{cell}`) so it stays put as other cells empty,
+  a native title and a fallback opacity per step. A missing value is not
+  drawn. Hover is the scatter mode at cell centres, with the cell's x
+  and y ranges (or `Headings`) as the heading and its formatted value (or
+  `Texts`) without a colour key; the legend shows one key per step with
+  its range; the table has a row per cell; the description names the
+  highest cells. A chart holds at most one `Cells`, beside dots and
+  annotations only, on `Floats` x; grids are capped at 2,000 cells, and
+  a fixed `X.Domain` edge must sit on a grid line. Values never make
+  `Render` fail.
+- `plot.BinXY`, `plot.Ratio` and `plot.NiceThresholds`: count points
+  into a grid exactly as `Cells` draws it, divide two grids (a goal
+  rate, with a minimum number of shots), and pick round thresholds once
+  for a live chart. Each returns nil for bad arguments, never an error.
+- `Palette.Sequential`, the ramp's seven steps (`--hp-seq-1` to
+  `--hp-seq-7`, classes `hp-q1` to `hp-q7`): ColorBrewer Blues in the
+  default theme and a phosphor ramp in `TraceTheme()`, each moving away
+  from the surface in both schemes and checked under three colour-vision
+  simulations. An empty step falls back to the default theme's.
+- `Shape.Over`: draws a shape over the data, in a new `g.hp-overlay`
+  right after `g.hp-marks` (clipped, `aria-hidden`), so a rink's lines
+  show over opaque cells. The validators check its place, clip and
+  children.
+- The `cells-xy` conformance fixture: cells beside dots, a missing
+  value, cells outside the x domain, a heading and a text, and an
+  over-shape. The Python and Node example servers draw `cells` and a
+  shape's `over`, and `cells-xy` joins the fixtures every port must
+  pass (`HPREQUIRE`).
+- The shot-map recipe's heat view: a season's shots binned in 5 ft
+  cells over the whole rink, and, for display only (a stream overlay),
+  tonight's shots over the season's 10 ft cells on the attacking half.
+  The gallery gains a room heat map and the variants' annotations page
+  a court with its lines over binned shots.
+
+### Changed
+
+- **Breaking:** `Palette` has a new field, `Sequential`, so a `Palette`
+  literal without field names no longer compiles; name the fields. A
+  keyed literal that leaves it empty gets the default ramp.
+- `LegendAuto` shows the legend for a chart with cells even when it has
+  one series, since the ramp's keys are its only scale.
+- The stylesheet edges the mode-`xy` focus ring (`circle.hp-focus`) with
+  a 1 px halo in the surface colour (`Canvas` under forced colours). Over
+  the ramp's darkest steps the bare ring was all but invisible (1.38:1
+  on the light theme's darkest step, about 1.05:1 in dark); a browser
+  test now measures it at 3:1 or more over the two darkest steps in both
+  schemes, with and without forced colours. Over the bare surface the
+  halo does not show; on scatter charts it shows only where the ring
+  crosses a dot or a bubble, parting the two.
+
 ## [0.9.1] - 2026-12-10
 
 `Chart.Class`, author classes on the root `<svg>`, for a page that

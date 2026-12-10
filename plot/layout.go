@@ -228,7 +228,8 @@ func (p *plan) layoutHeader(budget float64) float64 {
 	case LegendShow:
 		p.showLegend = len(p.series) > 0
 	case LegendAuto:
-		p.showLegend = len(p.series) >= 2
+		// Cells' ramp keys are the only key to their colors.
+		p.showLegend = len(p.series) >= 2 || p.has(kindCells)
 	}
 	maxName := math.Max(40, math.Min(200, cw-24))
 	var entries []legendEntry

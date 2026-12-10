@@ -28,10 +28,12 @@ from typing import Optional
 
 from hp_wire import parse_time_value
 from hp_wire import epoch_ms, number, time_value
-from render import (MINUS, TICK_GAP_X, TICK_GAP_Y, Bubble, Chart, Figure, Mark, Rule, RuleX, Shape, SpanX, SpanY,
-                    bubble_fit, candle_prices, choose_mode, compact, cos_sin_deg, equal_scale, figure_extent, fnv1a,
-                    keys, mark_list, num, plan, quantile7, render, shape_arc, shape_circle, shape_line, shape_path,
-                    shape_rect, stack, stats_summary, summarize, thin_steps, x_band, x_linear, x_time)
+from render import (MINUS, RAMP_CLASSES, RAMP_OPACITY, TICK_GAP_X, TICK_GAP_Y, Bubble, Cells, Chart, Figure, Mark,
+                    Rule, RuleX, Shape, SpanX, SpanY, annot_list, bin_xy, bubble_fit, candle_prices, choose_mode,
+                    compact, cos_sin_deg, draw_cells, draw_overlay, equal_scale, figure_extent, fnv1a, keys,
+                    mark_list, nice_thresholds, num, plan, quantile7, ratio, render, shape_arc, shape_circle,
+                    shape_line, shape_path, shape_rect, stack, stats_summary, summarize, thin_steps, value_form,
+                    x_band, x_linear, x_time)
 from render_fixtures import FIXTURES, HERE, chart_from_input
 
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'spec', 'hpcheck'))
@@ -40,7 +42,8 @@ import hpcheck  # noqa: E402  (the language-neutral checker, standard library on
 SVG = '{http://www.w3.org/2000/svg}'
 NUMBER = r'-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?'  # spec §1.1
 SUPPORTED = ['line-time', 'bars-band', 'empty', 'escaping', 'collisions', 'scatter-xy', 'waterfall-band', 'box-band',
-             'candle-time', 'series-class', 'annotations-time', 'annotations-linear', 'bubble-xy', 'annotations-shape']
+             'candle-time', 'series-class', 'annotations-time', 'annotations-linear', 'bubble-xy', 'annotations-shape',
+             'cells-xy']
 T0 = parse_time_value('2026-03-03T14:00:00Z')
 
 
@@ -469,6 +472,19 @@ def corpus() -> dict[str, Chart]:
         'shapes-live': Chart('sl', 'Live', [Mark('line', 'p', [0, 10, 20, 30], [1, 3, 2, 4]),
                                             Shape([shape_rect(5, 0.5, 25, 3.5, 2), shape_arc(15, 2, 1, 0, 270)]),
                                             RuleX([15], ['mid'])], x_domain=(5, 30), animate=True),
+        # Cells: binned shots on a rink under its lines (over) with the
+        # shots on top, equal scales; cells alone on automatic domains,
+        # with a missing value and a rule; cells none of which has a
+        # value; a grid with no values yet; and an overlay alone beside
+        # dots, its shape drawing nothing.
+        'cells-rink': cell_rink('cr'),
+        'cells-only': Chart('co', 'Rates', [Cells('rate', 0, 0, 5, 3, [0.1, None, 0.3, 0.45, 0.2, 0.05],
+                                                  [0.1, 0.2, 0.4], css='rate'), Rule(4, 'cap')]),
+        'cells-missing': Chart('cm', 'Missing', [Cells('n', 0, 0, 1, 2, [None, float('nan')], [1]),
+                                                 Mark('dot', 'd', [], [])]),
+        'cells-none': Chart('cn', 'None', [Cells('n', 0, 0, 1, 4, [], [1, 2])], x_domain=(0, 4), y_domain=(0, 2)),
+        'cells-overlay': Chart('ov', 'Over', [Mark('dot', 'd', [1, 2], [1, 2]),
+                                              Shape([shape_circle(0, 0, -1)], over=True)]),
     }
 
 
@@ -486,6 +502,23 @@ def rink(cid: str, x_domain: tuple = (-100, 100), shots: tuple = ([-60, -20, 35,
         Shape([shape_line(-25, -42.5, -25, 42.5), shape_line(25, -42.5, 25, 42.5)], css='blue'),
         Shape([shape_circle(0, 0, 15)], css='blue'),
     ], x_domain=x_domain, y_domain=(-42.5, 42.5), equal_scale=True, x_no_line=True)
+
+
+def cell_rink(cid: str, values: Optional[list] = None, **kw) -> Chart:
+    """Goals per shot in 25 ft cells over a 200 × 85 ft rink (8 × 4 cells,
+    the top row past the boards, clipped): the ice
+    under the cells, the boards and the centre line over them (over), and
+    shots over the cells, equal scales and no x axis line, as Go's
+    cells_rink golden."""
+    shots = ([-60, -20, 35, 77], [10, -30, 5, 22])
+    goals = bin_xy(shots[0][:2], shots[1][:2], -100, -42.5, 25, 8, 4)  # the first two shots scored
+    rates = values if values is not None else ratio(goals, bin_xy(*shots, -100, -42.5, 25, 8, 4), 1)
+    return Chart(cid, 'Shots', [
+        Shape([shape_rect(-100, -42.5, 100, 42.5, 28)], fill=True, css='ice'),
+        Cells('Rate', -100, -42.5, 25, 8, rates, [0.5, 1], format=lambda v: f'{v:.0%}'),
+        Mark('dot', 'Shots', *shots),
+        Shape([shape_rect(-100, -42.5, 100, 42.5, 28), shape_line(0, -42.5, 0, 42.5)], css='lines', over=True),
+    ], x_domain=(-100, 100), y_domain=(-42.5, 42.5), equal_scale=True, x_no_line=True, **kw)
 
 
 def game(**kw) -> Chart:
@@ -1963,7 +1996,8 @@ class Annotations(unittest.TestCase):
                     render(Chart('r', 'x', [line, m]))
         with self.assertRaisesRegex(ValueError, r'^mark 2 \(rulex\)'):  # indexed among all marks, rules included
             render(Chart('r', 'x', [Rule(1), line, RuleX(['c'])]))
-        with self.assertRaisesRegex(ValueError, "^marks: draw Mark, Rule, RuleX, SpanX, SpanY and Shape values$"):
+        with self.assertRaisesRegex(ValueError,
+                                    "^marks: draw Mark, Cells, Rule, RuleX, SpanX, SpanY and Shape values$"):
             render(Chart('r', 'x', [line, 'rule']))
         # A chart whose data marks have no x values draws no x annotations,
         # and takes any kind for them, even with an x domain (as Go).
@@ -2932,6 +2966,374 @@ class Shapes(unittest.TestCase):
             with self.subTest(mark=m):
                 with self.assertRaisesRegex(ValueError, want):
                     chart_from_input({'id': 'fs', 'marks': [dict(m, type='shape')]})
+
+
+def cell_els(root: ET.Element) -> list[ET.Element]:
+    return [el for el in root.iter() if 'hp-cell' in (el.get('class') or '').split()]
+
+
+def nan_equal(got: Optional[list], want: Optional[list]) -> bool:
+    """Whether two lists of floats are equal, NaN equal to NaN."""
+    if got is None or want is None:
+        return got is want
+    return len(got) == len(want) and all(a == b or (math.isnan(a) and math.isnan(b)) for a, b in zip(got, want))
+
+
+NAN = math.nan
+
+
+class CellsTests(unittest.TestCase):
+    """Cells (Go's Cells, ADR 0008) and Shape.over: the cells-xy fixture
+    (every server assertion, the should ones too, and the reference's
+    table, tooltip rows, legend and description), the ramp's steps and
+    classes, missing values, keys, domains, validation, sharing, the
+    overlay, and the binning helpers on Go's test tables. The cells-*
+    charts of the corpus also pass the checker's spec checks
+    (test_spec_checks)."""
+
+    def reference(self) -> tuple[ET.Element, str]:
+        with open(os.path.join(FIXTURES, 'cells-xy', 'chart.svg'), encoding='utf-8') as f:
+            svg = f.read()
+        with open(os.path.join(FIXTURES, 'cells-xy', 'table.html'), encoding='utf-8') as f:
+            return ET.fromstring(svg), f.read()
+
+    def test_fixture_assertions(self):
+        """Every server assertion of cells-xy, the should ones too (the
+        checker only warns on those). None pins path data in pixels, which
+        depend on the layout (this renderer's plot box is 26 26 216 98, the
+        reference's 24 44 228 98: its own y margin and a one-row legend);
+        test_reference_geometry checks the paths on the reference's box."""
+        _, checks = fixture('cells-xy')
+        svg, table = rendered('cells-xy')['chart']
+        docs = {'chart': hpcheck.parse_xml(svg.encode()), 'table': hpcheck.parse_table(table.encode())}
+        for a in checks['server']:
+            with self.subTest(sel=a['sel'], note=a.get('note', '')):
+                self.assertEqual(hpcheck.check_assert(a, docs[a.get('in', 'chart')]), [])
+
+    def test_reference_geometry(self):
+        """On the reference's plot box (the fixture's client geometry) the
+        cells' and the overlay's path data are the reference's bytes."""
+        doc, checks = fixture('cells-xy')
+        ref, _ = self.reference()
+        p = plan(chart_from_input(doc['chart']))
+        p.left, p.top, p.right, p.bottom = checks['client']['geometry']['plot']
+        p.x.bind(p.left, p.right)
+        p.y.bind(p.top, p.bottom)
+        (s,) = [s for s in p.series if s.kind == 'cells']
+        got = ET.fromstring(f'<g xmlns="http://www.w3.org/2000/svg">{"".join(draw_cells(p, s))}</g>')
+        self.assertEqual([(el.get('id'), el.get('d')) for el in cell_els(got)],
+                         [(el.get('id'), el.get('d')) for el in cell_els(ref)])
+        p.annots = annot_list(p, [m for m in p.c.marks if isinstance(m, Shape)])
+        over = ET.fromstring(''.join(draw_overlay(p)).replace('<g ', '<g xmlns="http://www.w3.org/2000/svg" ', 1))
+        (want,) = [el for el in ref if el.get('class') == 'hp-overlay']
+        self.assertEqual([el.get('d') for el in over], [el.get('d') for el in want])
+
+    def test_reference_text(self):
+        """What does not depend on the layout is the reference's: the
+        table, byte for byte, the tooltip rows, the cells' classes, ids,
+        fallback opacities and titles, the legend's keys and labels, and
+        the description's sentences on the cells."""
+        ref, ref_table = self.reference()
+        svg, table = rendered('cells-xy')['chart']
+        root = ET.fromstring(svg)
+        self.assertEqual(table, ref_table)
+        self.assertEqual(tips(root)['rows'], tips(ref)['rows'])
+
+        def cells_of(r):
+            return [(el.get('id'), el.get('class'), el.get('fill-opacity'), el.find(SVG + 'title').text)
+                    for el in cell_els(r)]
+        self.assertEqual(cells_of(root), cells_of(ref))
+
+        def legend(r):
+            (g,) = [el for el in r if el.get('class') == 'hp-legend']
+            return [(item[0].get('class'), item[0].get('fill-opacity'), item[1].text) for item in g]
+        self.assertEqual(legend(root), legend(ref))
+        self.assertEqual(desc(root).split(' Cells of ')[1], desc(ref).split(' Cells of ')[1])
+        self.assertTrue(desc(root).startswith('Heatmap and scatter plot of Rate, Shots. '))
+
+    def test_steps(self):
+        """n steps take RAMP_CLASSES[n], spread over the seven classes; a
+        value on a threshold is in the step above it, below the first in
+        step 1; each class has its fallback opacity."""
+        self.assertEqual(RAMP_CLASSES, {2: (2, 6), 3: (1, 4, 7), 4: (1, 3, 5, 7), 5: (1, 2, 4, 6, 7),
+                                        6: (1, 2, 3, 5, 6, 7), 7: (1, 2, 3, 4, 5, 6, 7)})
+        for n in range(2, 8):
+            with self.subTest(steps=n):
+                values = [k + 0.5 for k in range(n)] + list(range(1, n))  # inside each step, then on each edge
+                root = ET.fromstring(render(Chart('st', 'S', [Cells('v', 0, 0, 1, len(values), values,
+                                                                    list(range(1, n)))]))[0])
+                classes = [el.get('class') for el in cell_els(root)]
+                want = [f'hp-cell hp-q{q}' for q in RAMP_CLASSES[n]]
+                self.assertEqual(classes, want + want[1:])
+                self.assertEqual([el.get('fill-opacity') for el in cell_els(root)][:n],
+                                 [RAMP_OPACITY[q] for q in RAMP_CLASSES[n]])
+
+    def test_missing_values_and_keys(self):
+        """None, NaN, ±inf and values beyond ±1e300 draw no cell and have no
+        row, but never raise; a cell's key is its centre's, so the others
+        keep their ids and rows as a cell empties."""
+        full = [1, 2, 3, 4, 5, 6]
+        ids = {}
+        for gap in (None, NAN, math.inf, -math.inf, 1e301, '1'):
+            with self.subTest(gap=gap):
+                vals = [full[0], gap, *full[2:]]
+                svg, table = render(Chart('mv', 'M', [Cells('v', 0, 0, 2, 3, vals, [3])]))
+                root = ET.fromstring(svg)
+                self.assertEqual(len(cell_els(root)), 5)
+                self.assertEqual(len(tips(root)['rows']), 5)
+                self.assertEqual(table.count('<tr id='), 5)
+                ids[repr(gap)] = [el.get('id') for el in cell_els(root)]
+        root = ET.fromstring(render(Chart('mv', 'M', [Cells('v', 0, 0, 2, 3, full, [3])]))[0])
+        every = [el.get('id') for el in cell_els(root)]
+        self.assertTrue(all(got == every[:1] + every[2:] for got in ids.values()))
+        self.assertEqual(every[0], 'mv-c-' + fnv1a('v') + '-' + fnv1a('1/1'))
+        self.assertEqual(every[4], 'mv-c-' + fnv1a('v') + '-' + fnv1a('3/3'))
+
+    def test_domains(self):
+        """The automatic domains cover the whole grid, empty cells and the
+        empty top row included, so the axes stay put as cells fill; a grid
+        with no values has no x."""
+        for vals in ([1, None, None, None, None, None], [1, 2, 3, 4, 5, 6]):
+            with self.subTest(values=vals):
+                root = ET.fromstring(render(Chart('d', 'D', [Cells('v', 10, 20, 5, 2, vals, [2])]))[0])
+                self.assertLessEqual(domain(root, 'data-hp-x')[0], 10)
+                self.assertGreaterEqual(domain(root, 'data-hp-x')[1], 20)
+                self.assertLessEqual(domain(root, 'data-hp-y')[0], 20)
+                self.assertGreaterEqual(domain(root, 'data-hp-y')[1], 35)
+        root = ET.fromstring(render(Chart('d', 'D', [Cells('v', 10, 20, 5, 2, [], [2])]))[0])
+        self.assertIsNone(root.get('data-hp-x'))
+        self.assertEqual(desc(root), 'Heatmap of v. No data. Cells of v: none with a value.')
+
+    def test_alone(self):
+        """Cells alone: a legend all the same (the ramp is the only key to
+        the colours), mode xy, a table of "Cell" and the series' name, the
+        "Heatmap" description, its unit on the y ranges and a format on the
+        values and the legend (an empty text the missing form), and "No
+        data" when no cell has a value."""
+        c = Chart('al', 'Alone', [Cells('Rate', 0, 0, 10, 2, [0.25, 0.5], [0.4], format=lambda v: f'{v:.0%}' if v
+                                        else '')], unit=' ft')
+        svg, table = render(c)
+        root = ET.fromstring(svg)
+        self.assertEqual([item[1].text for g in root if g.get('class') == 'hp-legend' for item in g],
+                         ['< 40%', '≥ 40%'])
+        self.assertEqual(tips(root)['mode'], 'xy')
+        self.assertEqual(tips(root)['rows'][0], {'t': '0–10, 0–10 ft', 'k': '5', 'v': [[0, 'Rate', '25%']]})
+        self.assertIn('<th scope="col">Cell</th><th scope="col">Rate</th>', table)
+        self.assertIn('Highest: 50% at 10–20, 0–10 ft; 25% at 0–10, 0–10 ft.', desc(root))
+        self.assertTrue(desc(root).startswith('Heatmap of Rate. '))
+        zero = render(dataclasses.replace(c, marks=[dataclasses.replace(c.marks[0], values=[0, 1])]))[0]
+        self.assertIn(f'<title>Rate · 0–10, 0–10 ft: {chr(0x2013)}</title>', zero)
+        root = ET.fromstring(render(corpus()['cells-missing'])[0])
+        self.assertIn('No data', [el.text for el in root.iter() if el.get('class') == 'hp-label hp-empty'])
+        self.assertEqual(cell_els(root), [])
+        self.assertTrue(desc(root).endswith('Cells of n: none with a value.'))
+        one = ET.fromstring(render(Chart('o', 'O', [Cells('n', 0, 0, 1, 2, [None, 3], [1])]))[0])
+        self.assertIn('Cells of n: 1 cell of 1 by 1 over x 0 to 2 and y 0 to 1; values 3 to 3 in 2 steps.', desc(one))
+
+    def test_outside_the_domain(self):
+        """A cell whose centre is outside the x domain is drawn, clipped,
+        but has no row, nor a place in the description."""
+        c = Chart('od', 'O', [Cells('v', 0, 0, 10, 4, [1, 2, 3, 4], [2])], x_domain=(10, 30))
+        svg, table = render(c)
+        root = ET.fromstring(svg)
+        self.assertEqual(len(cell_els(root)), 4)
+        self.assertEqual([r['k'] for r in tips(root)['rows']], ['15', '25'])
+        self.assertEqual(table.count('<tr id='), 2)
+        self.assertIn('Cells of v: 2 cells of 10 by 10', desc(root))
+
+    def test_rejects(self):
+        """The grid's shape, as Go checks it; values never raise."""
+        bad = [
+            (Cells('v', None, 0, 1, 1, [1], [1]), r'x0 None and y0 0 must be finite'),
+            (Cells('v', 0, math.inf, 1, 1, [1], [1]), r'must be finite and within'),
+            (Cells('v', 0, 0, 0, 1, [1], [1]), r'size 0 must be finite and positive'),
+            (Cells('v', 0, 0, NAN, 1, [1], [1]), r'size nan must be finite and positive'),
+            (Cells('v', 0, 0, 1, 0, [1], [1]), r'cols 0 must be a whole number, at least 1'),
+            (Cells('v', 0, 0, 1, 2.0, [1, 1], [1]), r'cols 2.0 must be a whole number'),
+            (Cells('v', 0, 0, 1, 2, [1, 2, 3], [1]), r'values has 3 values, not a whole number of rows of cols 2'),
+            (Cells('v', 0, 0, 1, 1, [1] * 2001, [1]), r'the grid has 2001 cells, more than 2000'),
+            (Cells('v', 0, 0, 1e300, 2, [1, 1], [1]), r"the grid's far edges"),
+            (Cells('v', 0, 0, 1, 1, [1], []), r'thresholds has 0 edges; give 1 to 6'),
+            (Cells('v', 0, 0, 1, 1, [1], [1, 2, 3, 4, 5, 6, 7]), r'thresholds has 7 edges'),
+            (Cells('v', 0, 0, 1, 1, [1], [2, 1]), r'must be finite and strictly ascending'),
+            (Cells('v', 0, 0, 1, 1, [1], [1, 1]), r'must be finite and strictly ascending'),
+            (Cells('v', 0, 0, 1, 1, [1], [None]), r'must be finite and strictly ascending'),
+            (Cells('v', 0, 0, 1, 1, [1], [1], headings=['a', 'b']), r'headings has 2 values but values has 1'),
+            (Cells('v', 0, 0, 1, 1, [1], [1], texts=[]), r'texts has 0 values but values has 1'),
+            (Cells('v', 0, 0, 1, 1, [1], [1], css='hp-x'), r"css name 'hp-x' is reserved"),
+        ]
+        for m, want in bad:
+            with self.subTest(mark=m):
+                with self.assertRaisesRegex(ValueError, r"^mark 0 \(cells 'v'\): .*" + want):
+                    render(Chart('r', 'x', [m]))
+        # A fixed x domain's edges inside the grid lie on its grid lines.
+        cells = Cells('v', 0, 0, 10, 4, [1, 2, 3, 4], [2])
+        for d in ((10, 30), (0, 40), (-5, 45), (0.0, 20.000000000001)):
+            with self.subTest(domain=d):
+                render(Chart('r', 'x', [cells], x_domain=d))
+        with self.assertRaisesRegex(ValueError, r'^mark 0 \(cells .v.\): x_domain edge 15 cuts through a column'):
+            render(Chart('r', 'x', [cells], x_domain=(15, 30)))
+
+    def test_sharing(self):
+        """A chart holds one cells mark, beside dots, rules and annotations
+        only, on numbers for x; the later of two marks is named first."""
+        cells = Cells('c', 0, 0, 1, 1, [1], [1])
+        t = [T0]
+        for marks, want in (
+            ([cells, Cells('d', 0, 0, 1, 1, [1], [1])], r"^mark 1 \(cells 'd'\): a chart holds at most one cells"),
+            ([Mark('line', 'l', [0], [1]), cells], r"^mark 1 \(cells 'c'\) cannot share a chart with mark 0 \(line"),
+            ([cells, Mark('bar', 'b', ['a'], [1])], r"^mark 1 \(bar 'b'\) cannot share a chart with mark 0 \(cells"),
+            ([cells, Mark('dot', 'd', t, [1])], r'^x kinds'),
+            ([Cells('c', 0, 0, 1, 1, [], [1]), Mark('dot', 'd', t, [1])], r"^mark 0 \(cells 'c'\): cells need numbers"),
+        ):
+            with self.subTest(marks=[m.kind for m in marks]):
+                with self.assertRaisesRegex(ValueError, want):
+                    render(Chart('s', 'S', marks))
+        root = ET.fromstring(render(Chart('s', 'S', [cells, Mark('dot', 'd', [0.5], [0.5]), Rule(0.5),
+                                                     RuleX([0.5]), SpanY(0, 1)]))[0])
+        self.assertEqual(len(cell_els(root)), 1)
+
+    def test_beside_bubbles(self):
+        """Beside labelled bubbles the point table keeps one header row: a
+        cell's size part is the missing form, its label empty, and a
+        labelled dot's row heading its x alone (the label has its column);
+        the chart passes the spec checks."""
+        c = Chart('cb', 'B', [Cells('c', 0, 0, 1, 2, [1, 2], [1.5]),
+                              Mark('dot', 'b', [0.5, 1.5], [0.5, 0.5], size=[1, 4], labels=['x', ''])])
+        svg, table = render(c)
+        self.assertEqual(hpcheck.check_spec(svg.encode(), table.encode()), [])
+        self.assertIn('<th scope="col" data-hp-part="">Value</th><th scope="col" data-hp-part="Size">Size</th>', table)
+        rows = [[el.text or '' for el in tr] for tr in ET.fromstring(table).iter('tr') if tr.get('id')]
+        self.assertEqual(rows[0][:4], ['', 'c', '0–1, 0–1', '1'])
+        self.assertEqual(rows[2][:5], ['x', 'b', '0.5', '0.5', '1'])
+        self.assertEqual(tips(ET.fromstring(svg))['rows'][2]['t'], 'x · 0.5')
+
+    def test_overlay(self):
+        """A shape with over is drawn in g.hp-overlay straight after
+        g.hp-marks, whenever a shape has over, even when it draws nothing;
+        g.hp-annot is left out when every annotation is a shape with over,
+        and the output without over shapes is unchanged."""
+        def groups(c):
+            return [el.get('class') for el in ET.fromstring(render(c)[0]) if local(el) == 'g']
+
+        dots = Mark('dot', 'd', [1, 2], [1, 2])
+        self.assertEqual(groups(corpus()['cells-overlay']),
+                         ['hp-grid', 'hp-marks', 'hp-overlay', 'hp-axis hp-axis-x', 'hp-axis hp-axis-y', 'hp-labels',
+                          'hp-hover'])
+        self.assertNotIn('<path', render(corpus()['cells-overlay'])[0].split('hp-overlay')[1].split('</g>')[0])
+        both = Chart('ob', 'B', [dots, Shape([shape_line(0, 0, 3, 3)], css='a', over=True),
+                                 Shape([shape_line(0, 3, 3, 0)], css='b')])
+        root = ET.fromstring(render(both)[0])
+        self.assertEqual([el.get('class') for el in root if local(el) == 'g'][1:4], ['hp-annot', 'hp-marks',
+                                                                                    'hp-overlay'])
+        (over,) = [el for el in root if el.get('class') == 'hp-overlay']
+        self.assertEqual([el.get('class') for el in over], ['hp-shape hp-xa a'])
+        self.assertEqual((over.get('clip-path'), over.get('aria-hidden')), ('url(#ob-clip)', 'true'))
+        under = render(Chart('ob', 'B', [dots, Shape([shape_line(0, 3, 3, 0)], css='b')]))[0]
+        self.assertNotIn('hp-overlay', under)
+        self.assertEqual(hpcheck.check_spec(*(d.encode() for d in render(both))), [])
+
+    def test_cells_rink(self):
+        """The rink: the ice under the cells, its lines over them and the
+        shots on top, the cells clipped at the boards, the legend's ramp
+        keys before the shots' key, with the format's percentages."""
+        root = ET.fromstring(render(corpus()['cells-rink'])[0])
+        self.assertEqual([el.get('class') for el in root if local(el) == 'g'][1:5],
+                         ['hp-grid', 'hp-annot', 'hp-marks', 'hp-overlay'])
+        self.assertEqual([el.get('class') for el in cell_els(root)],
+                         ['hp-cell hp-q7', 'hp-cell hp-q1', 'hp-cell hp-q7', 'hp-cell hp-q1'])  # row-major
+        (g,) = [el for el in root if el.get('class') == 'hp-legend']
+        self.assertEqual([(item[0].get('class'), item[1].text) for item in g],
+                         [('hp-key hp-q1', '< 50%'), ('hp-key hp-q4', '50%–100%'), ('hp-key hp-q7', '≥ 100%'),
+                          ('hp-key hp-s2', 'Shots')])
+
+    def test_value_form(self):
+        """value_form is Go's formatValue."""
+        for v, want in ((0, '0'), (-0.0, '0'), (0.05, '0.05'), (0.41666, '0.4167'), (12.5, '12.5'),
+                        (999.96, '1,000'), (1234.5, '1,235'), (-12345, MINUS + '12,345'), (99999.4, '99,999'),
+                        (123456, '123.5K'), (999960, '1M'), (-2.5e9, MINUS + '2.5B'), (0.00001234, '1.23×10⁻⁵'),
+                        (1.5e15, '1.5×10¹⁵')):
+            with self.subTest(v=v):
+                self.assertEqual(value_form(v), want)
+
+    def test_bin_xy(self):
+        """Go's TestBinXY table."""
+        for name, xs, ys, x0, y0, sz, cols, rows, want in (
+            ('empty', [], [], 0, 0, 1, 2, 1, [NAN, NAN]),
+            ('one per cell', [0.5, 1.5], [0.5, 0.5], 0, 0, 1, 2, 1, [1, 1]),
+            ('edges go up', [1, 1], [0, 1], 0, 0, 1, 2, 2, [NAN, 1, NAN, 1]),
+            ('last column and row closed', [2, 2, 0], [2, 0, 2], 0, 0, 1, 2, 2, [NAN, 1, 1, 1]),
+            ('outside and missing skipped', [-0.1, 2.1, NAN, math.inf, 1, None], [0, 0, 0, 0, -1, 0], 0, 0, 1, 2, 1,
+             [NAN, NAN]),
+            ('unpaired points ignored', [0.5, 0.5, 0.5], [0.5], 0, 0, 1, 1, 1, [1]),
+            ('tenths follow the computed edges', [0.1, 0.2, 0.3], [0, 0, 0], 0, 0, 0.1, 4, 1, [NAN, 1, 2, NAN]),
+            ('zero size', [1], [1], 0, 0, 0, 1, 1, None),
+            ('NaN size', [1], [1], 0, 0, NAN, 1, 1, None),
+            ('no columns', [1], [1], 0, 0, 1, 0, 1, None),
+            ('no rows', [1], [1], 0, 0, 1, 1, 0, None),
+            ('too many cells', [], [], 0, 0, 1, 50, 41, None),
+            ('missing corner', [], [], NAN, 0, 1, 1, 1, None),
+            ('far edge beyond 1e300', [], [], 0, 0, 1e300, 2, 1, None),
+        ):
+            with self.subTest(name):
+                self.assertTrue(nan_equal(bin_xy(xs, ys, x0, y0, sz, cols, rows), want))
+        got = bin_xy([-100, -95, 99.9, 100], [-42.5, 0, 42.5, 47.5], -100, -42.5, 5, 40, 18)
+        self.assertEqual((len(got), got[0], got[8 * 40 + 1], got[17 * 40 + 39]), (720, 1, 1, 2))
+
+    def test_ratio(self):
+        """Go's TestRatio table; a None numerator counts as NaN does."""
+        for name, num_, den, min_den, want in (
+            ('rates', [1, 3], [4, 12], 0, [0.25, 0.25]),
+            ('no goals is zero', [NAN], [12], 3, [0]),
+            ('None is no goals', [None], [12], 3, [0]),
+            ('below the minimum', [1, 1], [1, 3], 3, [NAN, 1 / 3]),
+            ('no shots', [NAN, 1], [NAN, 0], 0, [NAN, NAN]),
+            ('short numerator', [2], [4, 5], 0, [0.5, 0]),
+            ('infinite numerator', [math.inf], [4], 0, [NAN]),
+            ('infinite denominator', [1], [math.inf], 0, [NAN]),
+            ('none', [], [], 0, []),
+        ):
+            with self.subTest(name):
+                self.assertTrue(nan_equal(ratio(num_, den, min_den), want))
+
+    def test_nice_thresholds(self):
+        """Go's TestNiceThresholds table; each result is valid thresholds."""
+        for name, values, n, want in (
+            ('rates', [0, 0.37, 0.12, NAN], 5, [0.1, 0.2, 0.3, 0.4]),
+            ('counts', [1, 47, 3], 5, [10, 20, 30, 40]),
+            ('counts in fours', [1, 9], 4, [2.5, 5, 7.5]),
+            ('two steps', [3, 17], 2, [10]),
+            ('seven steps', [0, 1], 7, [0.2, 0.4, 0.6, 0.8, 1, 1.2]),
+            ('negative', [-7, 3], 5, [-5, -2.5, 0, 2.5]),
+            ('one value', [3, 3], 4, [4, 5, 6]),
+            ('zero only', [0], 2, [0.5]),
+            ('step reaches the top', [0, 10], 2, [5]),
+            ('no valid value', [NAN, math.inf, None], 5, None),
+            ('one step', [0, 1], 1, None),
+            ('eight steps', [0, 1], 8, None),
+            ('edges beyond 1e300', [1e300], 2, None),
+        ):
+            with self.subTest(name):
+                got = nice_thresholds(values, n)
+                self.assertEqual(got, want)
+                if got is not None:
+                    render(Chart('nt', 'N', [Cells('v', 0, 0, 1, 1, [1], got)]))
+
+    def test_fixture_reader(self):
+        """A cells mark: name, x0, y0, cellSize, cols, values (null:
+        missing), thresholds, headings, texts and class; any other key, or
+        a missing corner, raises. A shape's over."""
+        c = chart_from_input({'id': 'fc', 'marks': [
+            {'type': 'cells', 'name': 'r', 'class': 'k', 'x0': 1, 'y0': 2, 'cellSize': 3, 'cols': 2,
+             'values': [1, None], 'thresholds': [1], 'headings': ['', 'h'], 'texts': ['t', '']},
+            {'type': 'shape', 'over': True, 'figures': []}]})
+        self.assertEqual(c.marks, [Cells('r', 1, 2, 3, 2, [1, None], [1], headings=['', 'h'], texts=['t', ''],
+                                         css='k'), Shape([], over=True)])
+        for m, want in (({'size': [1]}, 'not size'), ({'x': {'floats': [1]}}, 'not x'),
+                        ({'slot': 1}, 'not slot'), ({'x0': None}, 'needs x0 and y0')):
+            with self.subTest(mark=m):
+                with self.assertRaisesRegex(ValueError, want):
+                    chart_from_input({'id': 'fc', 'marks': [dict({'type': 'cells', 'x0': 0, 'y0': 0}, **m)]})
 
 
 if __name__ == '__main__':

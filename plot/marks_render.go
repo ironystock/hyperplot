@@ -88,6 +88,8 @@ func (p *plan) writeMarks(w *svg.Writer) {
 			boxIndex++
 		case kindCandle:
 			p.writeCandles(w, s)
+		case kindCells:
+			p.writeCells(w, s)
 		}
 		w.Close("g")
 	}

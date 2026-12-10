@@ -229,7 +229,10 @@ budget").
   annotations `RuleX`, `SpanX` and `SpanY` (W13), and the internal
   `series` view. `Shape` and its `Figure`s (`ShapeLine`, `ShapeCircle`,
   `ShapeArc`, `ShapeRect`) are in `shape.go`, and `Chart.EqualScale` in
-  `equalscale.go`.
+  `equalscale.go`. `Cells` (binned positions, ADR 0008; shares W10's cell names)
+  is in `cells.go` and its helpers `BinXY`, `Ratio` and `NiceThresholds`
+  in `bin.go`; the ramp it is coloured by is `Palette.Sequential`
+  (`theme.go`, checked by `TestRampTokens` in `ramp_test.go`).
 - `hx/`: done and tested (see "htmx 4 integration"). The SSE framing tests
   parse `Stream` output with `sseparse_test.go`, a Go port of `parseSSE` from
   hx-sse 4.0.2 made by hand; it has not been checked mechanically against the
@@ -405,7 +408,8 @@ func (c *Chart) Component() Component                    // satisfies templ.Comp
 //   type Component interface{ Render(ctx context.Context, w io.Writer) error }  (no templ import!)
 func (c *Chart) Table() (template.HTML, error)          // accessible <table> equivalent of the data
 func Stylesheet() string                                 // DefaultTheme().CSS()
-type Palette struct { Surface, Text, TextMuted, Grid, Axis string; Series [8]string }
+type Palette struct { Surface, Text, TextMuted, Grid, Axis string; Series [8]string
+    Sequential [7]string }   // the cells' ramp, --hp-seq-1 … 7, from near the surface to far from it; "" falls back to the default's step
 type Theme struct { Light, Dark Palette }
 func DefaultTheme() Theme; func (t Theme) CSS() string
 func TraceTheme() Theme                                  // opt-in branded palette (see "Trace theme")
@@ -416,7 +420,7 @@ func (s Sparkline) HTML() (template.HTML, error)        // for html/template, so
 func (s Sparkline) Component() Component
 var ErrTooManySeries error  // >8 series: fold into "Other" or use small multiples
 
-type Mark interface{ /* sealed */ }    // Line, Area, Bar, Dot, Waterfall, Box, Candle, RuleY, RuleX, SpanX, SpanY, Shape, or pointers to them
+type Mark interface{ /* sealed */ }    // Line, Area, Bar, Dot, Waterfall, Box, Candle, Cells, RuleY, RuleX, SpanX, SpanY, Shape, or pointers to them
 type Line struct { Name string; X Values; Y []float64; Curve Curve; Slot int; Points bool; Class string
     EndRadius float64 }      // px of the end dot; 0 = 4, otherwise in [0.5, 100]; no effect with Points (their dots are r 4)
 type Area struct { Name string; X Values; Y []float64; Curve Curve; Slot int; Class string; Base []float64
@@ -461,6 +465,22 @@ type Candle struct {         // one candlestick per x (W3): wick Low–High, bod
     Slot                   int
     Class                  string
 }
+type Cells struct {          // binned positions on a grid of square cells (W10, ADR 0008): a shot map's counts or rates
+    Name       string
+    X0, Y0     float64           // the grid's lower-left corner, data units
+    Size       float64           // a cell's width and height, data units; finite, > 0
+    Cols       int               // cells per row, ≥ 1
+    Values     []float64         // row-major, bottom row first; a whole number of rows, ≤ 2,000 cells; missing = not drawn
+    Thresholds []float64         // 1 to 6 edges, strictly ascending: 2 to 7 steps; an edge starts the step above it
+    Format     func(float64) string // a value's and a threshold's text; nil = a plain number (not Y.Format)
+    Headings   []string          // optional, one per value: a cell's heading instead of its x and y ranges
+    Texts      []string          // optional, one per value: a cell's value text instead of Format's
+    Slot       int
+    Class      string
+}
+func BinXY(xs, ys []float64, x0, y0, size float64, cols, rows int) []float64 // counts per cell (NaN when empty) for Cells; nil on bad arguments
+func Ratio(num, den []float64, minDen float64) []float64                    // num/den per cell; NaN where den is missing, 0 or below minDen
+func NiceThresholds(values []float64, n int) []float64                      // n−1 round edges (1, 2, 2.5, 5 × 10^k) over the values; nil if it cannot
 type RuleY struct { Y float64; Label string }
 type RuleX struct {          // vertical rules (W13): deploys, incidents, period ends; an annotation, not a series
     X      Values            // the chart's x kind: Times, Floats, or Categories (drawn at the band centre)
@@ -483,6 +503,7 @@ type Shape struct {          // lines, arcs, circles and rectangles in data unit
     Fill    bool             // a faint wash (hp-shape-fill) instead of outlines
     Class   string           // author classes on the path (a rink's red, blue, crease…)
     Label   string           // a sentence the generated description adds ("Drawn over an NHL rink."); not drawn
+    Over    bool             // drawn over the data, in g.hp-overlay (a rink's lines over opaque cells)
 }
 type Figure struct{ /* opaque; the zero Figure draws nothing */ }
 func ShapeLine(x0, y0, x1, y1 float64) Figure
@@ -524,7 +545,16 @@ outside 0–8 or two series pinned to the same slot, an unknown `Curve`, a nil m
 a `Class` with an invalid, reserved or over-long name (see below), a
 `Shape` on a chart whose x values are `Times` or `Categories`
 (`hyperplot: mark 2 (Shape): a Shape needs Floats x values, but the
-chart's x values are Times`), `EqualScale` without both `X.Domain` and
+chart's x values are Times`), a `Cells` whose grid is malformed (a
+`Size` that is not finite and positive, `Cols` under 1, `Values` not a
+whole number of rows or over 2,000 cells, a non-finite corner or far
+edge, `Thresholds` not 1 to 6 finite ascending edges, `Headings` or
+`Texts` not matching `Values` in length: `hyperplot: mark 0 (Cells
+"h"): Size 0 must be finite and positive`), a fixed `X.Domain` edge that
+cuts through a column of cells (it must sit on a grid line), a second
+`Cells` (`a chart holds at most one Cells`) or a `Cells` beside a data
+mark other than `Dot` (`Cells share a chart only with dots and
+annotations`), or on `Times` or `Categories` x, `EqualScale` without both `X.Domain` and
 `Y.Domain` (`hyperplot: EqualScale needs X.Domain and Y.Domain`) or on
 such a chart (`hyperplot: EqualScale needs Floats x values, but the
 chart's x values are Categories`),
@@ -672,7 +702,7 @@ the Go renderer's exact output, which meets Level 3.
   <g class="hp-legend" aria-hidden="true">…</g>               (when shown)
   <text class="hp-axis-label hp-ylabel" …>…</text>           (Y.Label)
   <g class="hp-grid" aria-hidden="true"><line …/>…</g>
-  <g class="hp-annot" clip-path="url(#{ID}-clip)" aria-hidden="true">  (RuleX, SpanX, SpanY; W13; Shape)
+  <g class="hp-annot" clip-path="url(#{ID}-clip)" aria-hidden="true">  (RuleX, SpanX, SpanY; W13; Shape without Over; left out when it would be empty)
     <path class="hp-shape hp-xa [{Class}]" d="…" fill="none" stroke="currentColor" stroke-opacity="0.3"/>   (Shape: every one first, in mark order; no id)
     <path class="hp-shape hp-shape-fill hp-xa [{Class}]" d="…" fill="currentColor" fill-opacity="0.04"/>   (Shape with Fill)
     <path id="{ID}-a-{annKey}" class="hp-span hp-xa [{Class}]" …/>      (SpanX)
@@ -691,7 +721,11 @@ the Go renderer's exact output, which meets Level 3.
       <path class="hp-median" id="{ID}-m-{key}-{catkey}" …/>                                            (Box median)
       <circle class="hp-outlier" …><title>…</title></circle>                                          (Box outliers, no id)
       <path class="hp-candle hp-up|hp-down [hp-ohlc]" id="{ID}-b-{key}-{xkey}" …><title>…</title></path> (Candle: wick and body)
+      <path id="{ID}-c-{key}-{cellkey}" class="hp-cell hp-q{N}" d="M l,b H r V t H l Z" fill="currentColor" fill-opacity="…"><title>…</title></path>  (Cells: one per cell with a value, row-major from the bottom row; cellkey hashes "{cx}/{cy}")
     </g>
+  </g>
+  <g class="hp-overlay" clip-path="url(#{ID}-clip)" aria-hidden="true">  (when a Shape has Over)
+    <path class="hp-shape hp-xa [{Class}]" …/>                (each Shape with Over, in mark order, as in g.hp-annot)
   </g>
   <g class="hp-axis hp-axis-x" aria-hidden="true">baseline + tick labels</g>
   <g class="hp-axis hp-axis-y" aria-hidden="true">tick labels</g>
@@ -1047,6 +1081,61 @@ the Go renderer's exact output, which meets Level 3.
   `ANCHORED` already selects `.hp-xa`, and `startTransform` gives a path
   `translateX … scaleX`, so a shape slides with its data on a sliding
   linear x (0 client bytes).
+- **Shapes over the data (`Shape.Over`).** A `Shape` with `Over` is
+  written the same way but in `g.hp-overlay`, a root child straight after
+  `g.hp-marks` with the plot's clip and `aria-hidden="true"`, holding
+  only those shapes in mark order: a rink's lines show over the opaque
+  cells (and dots) and stay under the axes, labels and hover machinery.
+  The group is written whenever some `Shape` has `Over`, even if it draws
+  nothing (so live frames keep one structure), and `g.hp-annot` is left
+  out when every annotation is an over-shape. No transform on it or in it
+  (spec.md §3.3); `checkSpec` and hpcheck check its place, clip and
+  children.
+- **Cells (`Cells`, ADR 0008; W10's cell names).** One `path.hp-cell.hp-q{N}` per
+  cell with a value, in the series group, row-major from the bottom row:
+  `M l,b H r V t H l Z` with edges `X0 + float64(float64(c)*Size)` (and
+  centres `X0 + float64((float64(c)+0.5)*Size)`, wrapped against FMA as
+  shapes are), `fill="currentColor"` and the class's fallback
+  `fill-opacity` (q1 0.15, q2 0.3, q3 0.42, q4 0.55, q5 0.7, q6 0.85, q7
+  1), and a `<title>` `"{Name} · {heading}: {value}"`. The id is
+  `{ID}-c-{seriesKey}-{cellKey}`, the key set the drawn cells in order,
+  the key input `"{cx}/{cy}"` in the number form (`wireNumber`), so a
+  cell keeps its id while others empty; its table row is
+  `{ID}-r-{seriesKey}-{cellKey}`. Steps: a value below `Thresholds[0]` is
+  step 1, at or above the last edge step n, an edge starts the step above
+  it, and step j of n takes the class of spec.md §3.3's table
+  (`rampClasses`), spreading few steps over the seven colours. A missing
+  value (NaN, ±Inf, beyond ±1e300) is not drawn and has no row. The
+  automatic domains cover the whole grid, empty cells included, so a
+  live chart's axes stay put. With a fixed `X.Domain`, a domain edge
+  strictly inside the grid must sit on a grid line (within 1e-9·`Size`),
+  so no cell straddles it; a cell whose centre is outside the domain is
+  drawn, clipped, with no `pts` entry and no table row. Hover is mode
+  `xy` at the centres (only dots and cells give `xy`): `t` is the
+  heading (`Headings[i]`, or `"{x0}–{x1}, {y0}–{y1}"` through the axes'
+  formats and units), `k` the centre x's key, `v` `[[0, Name, Texts[i]
+  or Format(v)]]` with slot 0, since the ramp, not the slot, colours a
+  cell. The legend (shown by `LegendAuto` whenever a chart has cells)
+  replaces the cells' entry with one `rect.hp-key.hp-q{N}` per step with
+  its fallback opacity, labelled `"< t1"`, `"a–b"`, `"≥ tn"` through
+  `Format`. The description names the chart a heatmap ("Heatmap and
+  scatter plot" with dots) and adds one sentence: how many cells inside
+  the x domain, the grid and its extent, the range of values and the
+  number of steps, and the three highest cells with their headings
+  (ties in row-major order). The point table treats a cell as a point:
+  with cells alone its heads are "Cell" and the series name; beside dots
+  "Value". A chart holds at most one `Cells`, shares it only with `Dot`s
+  and annotations, needs `Floats` x, and should list the `Cells` before
+  the dots (with their `Slot` pinned) so dots paint over it. The client
+  needs nothing (0 bytes): version-1 clients read cells as scatter
+  points. `BinXY` counts points into a grid as `Cells` draws it (each
+  coordinate placed against the computed edges, the last row and column
+  closed, outside or missing points skipped, empty cells NaN), `Ratio`
+  divides two such grids (NaN where the denominator is missing, 0, not
+  finite or under `minDen`; a missing numerator counts as 0), and
+  `NiceThresholds` picks n−1 edges on a step of 1, 2, 2.5 or 5 × 10^k
+  from the valid values' range (a single value v spreads over v to 2v);
+  each returns nil rather than an error for bad arguments.
 - **Text in `hp-labels`.** Direct labels are `<text class="hp-label hp-direct">`,
   Dot labels `<text class="hp-label hp-dot-label">`, and end dots
   `<circle class="hp-end hp-s{slot} [{Class}]">`. Tick labels are `text.hp-tick`, legend
@@ -1664,7 +1753,22 @@ Details settled during implementation:
   primary ink, fainter than a span's, so the data drawn over it keeps
   its contrast. Like the other annotations it takes no slot and no
   legend entry. A page colours groups of markings with `Class`
-  (see "CSS"); with `EqualScale` its circles stay round.
+  (see "CSS"); with `EqualScale` its circles stay round. Over opaque
+  cells, the markings that must show go in a `Shape` with `Over`.
+- **Cells: stepped, never continuous.** A heat map's colour is a ramp of
+  seven steps of one hue (`Palette.Sequential`), lightness moving away
+  from the surface as values grow, in both schemes, and a chart uses 2
+  to 7 of them, spread by spec.md §3.3's table so that few steps stay far
+  apart. Thresholds are the caller's (`NiceThresholds` picks round ones),
+  fixed across a live chart's frames so a cell keeps its colour while its
+  value does; the legend shows each step's range. Cells are outlined in
+  the surface colour and empty cells are not drawn, so an empty bin shows
+  the plot, never the lowest step. `TestRampTokens` measures every
+  palette's ramp: under normal vision and the three simulations each
+  step's CIELAB L* moves away from the surface, adjacent steps differ by
+  at least 8 L* (normal vision), the ramp spans at least 55 L*, step 7 is
+  farther from the surface than step 1, and step 1 has at least 1.2:1
+  contrast against the surface, so it is not lost on it.
 - **Typography:** system-ui stack, with no display or serif faces. Axis ticks use
   `font-variant-numeric: tabular-nums` (via CSS). One size (`FontSize`, 12) by
   default; `TypeSizes` sets each role's size apart (a design that reads at 16
@@ -1689,6 +1793,11 @@ Details settled during implementation:
 | series 6 green | `#008a17` | `#0aac23` |
 | series 7 violet | `#6a4ce2` | `#9887ef` |
 | series 8 red | `#ec4647` | `#eb6263` |
+| sequential 1 … 7 (`--hp-seq-N`) | `#deebf7` `#9ecae1` `#6baed6` `#4292c6` `#2171b5` `#08519c` `#08306b` | `#08306b` `#08519c` `#2171b5` `#4292c6` `#6baed6` `#9ecae1` `#deebf7` |
+
+The sequential ramp is ColorBrewer's Blues from its second step, reversed
+in dark mode so that step 7 is always farthest from the surface (see
+"Cells: stepped, never continuous").
 
 The order is the colorblind-safety mechanism; don't reorder it. For scatter plots,
 more than 3 series fails the all-pairs color-vision checks, so document this in
@@ -1767,6 +1876,7 @@ shows the opt-in on a page and in standalone files.
 | series 6 umber | `#904900` | `#995602` |
 | series 7 violet | `#4936b6` | `#6054d4` |
 | series 8 green | `#008a2a` | `#24ae56` |
+| sequential 1 … 7 | `#ffe17c` `#e3c33e` `#c3a60d` `#a38a01` `#846f01` `#665501` `#483d0c` | `#3b3501` `#575001` `#756c01` `#958a02` `#b5a830` `#d5c672` `#f1e6b6` |
 
 Rules:
 - **Slot 1 is the brand color** in both modes. On glass it is the phosphor
@@ -1785,7 +1895,7 @@ Rules:
 ### CSS (Theme.CSS)
 
 - Custom properties `--hp-surface`, `--hp-text`, `--hp-text-muted`, `--hp-grid`,
-  `--hp-axis`, `--hp-series-1..8` are declared on `.hp, .hp-spark, .hp-tip, .hp-table`.
+  `--hp-axis`, `--hp-series-1..8`, `--hp-seq-1..7` are declared on `.hp, .hp-spark, .hp-tip, .hp-table`.
 - Dark mode is a **selected** palette, not an inversion, applied two ways:
   `@media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) .hp {…} }`
   and `:root[data-theme="dark"] .hp {…}` (and likewise for `.hp-spark`, `.hp-tip` and `.hp-table`).
@@ -1970,6 +2080,37 @@ Rules:
   3:1 against the surface (`#c2c2c2` light, `#474747` dark), which is
   fine for a backdrop; where the markings carry meaning (a shot map's
   boards), the page colours them for 3:1, as the shot-map recipe does.
+- Cells (`Cells`): `--hp-seq-1` … `--hp-seq-7` are declared with the other
+  tokens (light and dark, from `Palette.Sequential`), then
+  `.hp-q1{fill:var(--hp-seq-1);fill-opacity:1}` … `.hp-q7{…}` (one
+  class, so legend keys and cells take them alike; `fill-opacity:1`
+  overrides the presentation fallback) and `.hp .hp-cell{stroke:var(--hp-surface)}`,
+  a hairline in the surface colour between neighbouring cells. Inside the
+  reduced-motion block, `.hp-anim .hp-cell{transition:d .35s
+  ease-out,fill .35s ease-out,opacity .35s ease-out}`, so a cell that
+  changes step fades to its new colour. In the forced-colours block
+  `.hp .hp-cell{stroke:Canvas}`; cells sit in `.hp-marks`, which keeps its
+  colours (`forced-color-adjust: none`), so the ramp stays readable.
+  `.hp .hp-shape` already has `pointer-events: none`, so over-shapes in
+  `g.hp-overlay` let the pointer through to the data. The client's focus
+  ring (`circle.hp-focus`, a 2 px stroke in `currentColor`, the text ink)
+  gets `.hp circle.hp-focus{filter:drop-shadow(1px 0 var(--hp-surface))
+  drop-shadow(-1px 0 …) drop-shadow(0 1px …) drop-shadow(0 -1px …)}`
+  (`focusHalo`), a 1 px halo in the surface colour on both sides of the
+  ring, and the same in `Canvas` in the forced-colours block (circles
+  only: mode `el`'s planned `path.hp-focus` brings its own
+  `path.hp-halo`, new-marks.md). Over the
+  ramp's darkest steps the bare ring measured 1.38:1 (`hp-q7`, light)
+  and about 1.05:1 (dark); with the halo one of its two inks stands off
+  any colour under it by at least the square root of text against
+  surface. Over the bare surface the halo is invisible; on a scatter
+  chart it shows only where the ring crosses a dot or a bubble. Four unblurred shadows, not a blur, so the halo is a
+  whole pixel; a browser without CSS filters on SVG elements shows the
+  bare ring. `TestCellRules` pins both rules, and the gallery case of
+  `client/browser/examples.browser.mjs` (`cellFocus`) measures Chrome's
+  pixels over `hp-q7` and `hp-q6` in both schemes, with and without
+  forced colours, at 3:1 or more, and checks that the cells keep their
+  ramp and `Canvas` separators under forced colours.
 - `.hp-table`: a visually tidy table that is also screen-reader friendly, with
   tabular numerals. `.hp-sr` is visually hidden text for screen readers (1 px,
   `clip-path: inset(50%)`).
@@ -1989,7 +2130,9 @@ Rules:
   antialiasing never thins below 75% of a pixel (`#666` on white: 3.4:1 at
   worst; dark `#9c9c9c` on `#191919`: 4.2:1). The washes alone measured
   about 1.1:1 to 1.6:1 in Chrome. `TestActivePointIndicatorsContrast`
-  checks both default palettes.
+  checks both default palettes. In mode `xy` the focus state is the
+  client's ring, `circle.hp-focus`, with a halo in the surface colour so
+  that it shows over cells of any step (see "CSS", cells).
 - The auto description is factual and brief, for example: "Line chart with 2 series:
   p50, p99. X axis time from Mar 3, 2026 2:00 PM to Mar 3, 2026 3:00 PM. Y axis
   Latency, 0 to 120 ms." It names the chart type(s), the series, and the range of
@@ -2523,9 +2666,11 @@ readable, vendorable files.
   client appends to `g.hp-hover` on first use (`r="7"` around the 4 px dots,
   `fill="none"`, `stroke="currentColor"`, `stroke-width="2"`,
   `pointer-events="none"`, `aria-hidden="true"`, and `transition: none` through
-  the CSSOM so it keeps up with the tooltip). It is styled by presentation
-  attributes only, which any stylesheet rule overrides, and `currentColor` makes
-  it `CanvasText` in forced colors. The server does not write it, so a morph
+  the CSSOM so it keeps up with the tooltip). The client styles it by
+  presentation attributes only, which any stylesheet rule overrides, and
+  `currentColor` makes it `CanvasText` in forced colors; the reference
+  stylesheet adds a 1 px halo in the surface colour (`Canvas` in forced
+  colors) so that it shows over cells (see "CSS"). The server does not write it, so a morph
   removes it and the next render adds it again. Fill one
   global `div.hp-tip` appended to `document.body` (or to the open `<dialog>` or
   popover holding the chart, which is in the top layer), `position: fixed`, flipping to
@@ -3071,7 +3216,7 @@ Python.
   `make conformance` (in `make test`, `make check` and a CI job) runs the
   checker on what those tests never read: the files the Python and Node
   fixture renderers write (`hpcheck fixtures --out DIR --require
-  line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy`), the
+  line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy`), the
   gallery's and the variants' `-out` exports (`hpcheck file`, every chart
   kind against the universal rules), and the dashboard, variants, Python
   and Node servers through their configs (`spec/hpcheck/targets/` and
@@ -3454,7 +3599,8 @@ open" below.
    pipelines, wave W1 of ADR 0007's plan, drew dots on a linear axis),
    `waterfall-band` (W2), `box-band` and `candle-time` (W3),
    `series-class` (author classes, v0.4.0), `annotations-time` and
-   `annotations-linear` (W13), and `bubble-xy` (W4), and both servers, like the dashboard, pass the server checks (`make
+   `annotations-linear` (W13), `bubble-xy` (W4), `annotations-shape` (shot map, Phase 1) and `cells-xy`
+   (Phase 2), and both servers, like the dashboard, pass the server checks (`make
    conformance`, also a CI job that has not run on GitHub yet). ADR 0005's
    confirmation names this item.
 3. **Stable right margin.** Reserve half the widest x tick label on time
@@ -3545,6 +3691,16 @@ open" below.
   class"), additive in spec 1. The extension moved to 0.9.1 with it: its
   scripts are unchanged apart from the version, and its stylesheet is
   unchanged.
+- **Unreleased:** the rink's Phase 2 ("Shot map, Phase 2"): `Cells`,
+  `Palette.Sequential` (a new field: unkeyed `Palette` literals stop
+  compiling, the one breaking change), `BinXY`, `Ratio`,
+  `NiceThresholds`, `Shape.Over` and `g.hp-overlay`, all additive in
+  spec 1; the `cells-xy` fixture, drawn by the Python and Node ports and
+  required of them (`HPREQUIRE`); the shot-map recipe's heat and overlay
+  charts; the gallery's room heat map and the variants' court heat card.
+  The stylesheet gains the ramp tokens, the `.hp-q*` and `.hp-cell`
+  rules and the focus ring's halo; the scripts are unchanged (0 client
+  bytes).
 - Publish `client/` to npm as `htmx-ext-plot`, then add SRI hashes to the
   pinned jsDelivr URLs in `client/README.md` and remove the notes there,
   in the examples and in `README.md` that say the package is not
@@ -3833,6 +3989,38 @@ open" below.
   standalone, invalid and reserved names, `checkSpec` on each),
   `ExampleChart_class`, and `FuzzRender`'s classed render, which now
   sets the chart's `Class` too.
+- **Shot map, Phase 2 (binned heatmap): done, unreleased**, as
+  ADR 0008 decided (D6 to D14 accepted as recommended; hover is mode `xy`
+  at cell centres, a chart of cells and dots is for display, all
+  additive in spec 1). Done: `Palette.Sequential` with the `--hp-seq-N`
+  tokens and `.hp-q1` … `.hp-q7` rules (`TestRampTokens`,
+  `TestRampFallsBackByStep`, `TestCellRules`), `Cells` (see "Public
+  API", "Output structure", "Visual spec" and "CSS"), the helpers
+  `BinXY`, `Ratio` and `NiceThresholds`, `Shape.Over` and
+  `g.hp-overlay` (with `checkSpec` and hpcheck checks of its place, clip
+  and children, and both validators' no-transform lists), the
+  `cells_rink` (preview) and `cells_axes` goldens, the cells tests and
+  `ExampleCells`, `ExampleBinXY`, `ExampleRatio` and
+  `ExampleNiceThresholds`, `FuzzRender` cases (flags bit 16 for
+  `Over`; opt bit 25 with flags bit 128 and `flags/3%7 == 3` for
+  `Cells`), the `cells-xy` fixture (Go reference, client
+  expectations), the Python and Node ports (a `cells` mark and a shape's
+  `over` in each renderer; `cells-xy` in `HPREQUIRE` and
+  `fixtureRequire`), the shot-map recipe's heat map and display-only
+  overlay, the gallery's `room-heat` and the variants' court heat card,
+  and the focus ring's halo with its browser measurement (`cellFocus`;
+  see "CSS"). Known
+  gaps: a cell's y cannot be selected in spec 1 (a select on a cell
+  sends its centre x and no `hp-series`; an additive `hp-y` is W9's
+  plan); cells larger than the 12 px hit radius are reached at their
+  corners by their native titles only; the focus ring's halo needs CSS
+  filters on SVG elements (Chrome measured; a browser without them shows
+  the bare ring, nearly invisible on the darkest steps); a keyboard
+  reader kept across a live update by the row key `k`, the centre x,
+  may move to another cell of the same column; the cells' headings put
+  an en dash next to a minus sign on negative ranges (`−5–0`);
+  and `Render` does not enforce that the `Cells` comes before the dots
+  (the godoc asks for it).
 - Classed series beyond 8. With author classes a page could tell more
   than eight series apart by its own colours, but each series still
   needs one of the eight slots (`ErrTooManySeries`), because the hover

@@ -19,6 +19,59 @@ import (
 
 func TestAnnotationsPage(t *testing.T) { testPage(t, &annotationsPage) }
 
+// TestAnnotationsCourtHeat checks what the binned court card says: one
+// cell per bin with shots and none for an empty bin, each in a step of
+// the ramp; the court in g.hp-overlay, after the cells, with no g.hp-annot
+// left under them; rows with no color key (slot 0); the ramp's steps in
+// the legend; a foot the same pixels both ways; and the description.
+func TestAnnotationsCourtHeat(t *testing.T) {
+	svg := annotationsRender(t, annotationsCourtHeat)
+	cells := annotationsCourtHeat(sample).Marks[0].(plot.Cells)
+	counted := 0
+	for _, v := range cells.Values {
+		if !math.IsNaN(v) {
+			counted++
+		}
+	}
+	if len(cells.Values) != 100 || counted == 0 || counted == 100 {
+		t.Fatalf("court heat: %d of %d bins with shots; want some empty", counted, len(cells.Values))
+	}
+	if n := strings.Count(svg, `class="hp-cell hp-q`); n != counted {
+		t.Errorf("court heat: %d cells drawn, %d bins with shots", n, counted)
+	}
+	if got := cells.Thresholds; len(got) != 4 || got[0] != 5 || got[3] != 20 {
+		t.Errorf("court heat: thresholds %v, want 5 to 20", got)
+	}
+	marks := strings.Index(svg, `<g class="hp-marks"`)
+	overlay := strings.Index(svg, `<g class="hp-overlay"`)
+	if marks < 0 || overlay < marks || strings.Contains(svg, `class="hp-annot"`) {
+		t.Errorf("court heat: want the court in g.hp-overlay after g.hp-marks, and no g.hp-annot")
+	}
+	if n := strings.Count(svg[overlay:], `<path class="hp-shape hp-xa"`); n != 1 {
+		t.Errorf("court heat: %d shape paths over the cells, want the court's one", n)
+	}
+	if n := strings.Count(svg, `[0,"shots",`); n != counted {
+		t.Errorf("court heat: %d tooltip rows without a color key, want %d", n, counted)
+	}
+	if n := strings.Count(svg, `<rect class="hp-key hp-q`); n != 5 {
+		t.Errorf("court heat: %d ramp keys in the legend, want 5", n)
+	}
+	m := regexp.MustCompile(`data-hp-plot="(\S+) (\S+) (\S+) (\S+)"`).FindStringSubmatch(svg)
+	if m == nil {
+		t.Fatal("court heat: no data-hp-plot")
+	}
+	var p [4]float64
+	for i := range p {
+		p[i], _ = strconv.ParseFloat(m[i+1], 64)
+	}
+	if kx, ky := (p[2]-p[0])/50, (p[3]-p[1])/47; math.Abs(kx-ky) >= 0.005 {
+		t.Errorf("court heat: %.4f px per foot across, %.4f up; want them equal", kx, ky)
+	}
+	if d := annotationsDesc(svg); !strings.HasPrefix(d, "Heatmap") || !strings.Contains(d, "Drawn over a basketball half court.") {
+		t.Errorf("court heat: description %q", d)
+	}
+}
+
 // TestAnnotationsCourt checks what the court card says: the shapes are
 // two paths under the dots (one a wash), with no slot or legend entry;
 // a foot spans the same pixels across and up, so the hoop is round; the

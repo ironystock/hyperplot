@@ -3,14 +3,14 @@
     python3 examples/python/render_fixtures.py OUT [--fixtures spec/conformance]
 
 For every fixture in spec/conformance/ (its marks are lines, bars, dots
-and bubbles, waterfalls, boxes and candles, on a time, linear or band axis, and the
+and bubbles, waterfalls, boxes, candles and cells, on a time, linear or band axis, and the
 annotations rulex, spanx, spany and shape), it reads
 input.json and writes OUT/<fixture>/chart.svg and table.html, or one
 OUT/slide/<frame>.svg per frame. A fixture whose input it cannot read is skipped, with a note.
 The language-neutral checker then runs each fixture's checks.json against
 them:
 
-    python3 spec/hpcheck/hpcheck.py fixtures --out OUT --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape
+    python3 spec/hpcheck/hpcheck.py fixtures --out OUT --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy
 """
 
 from __future__ import annotations
@@ -21,8 +21,8 @@ import os
 import sys
 
 from hp_wire import parse_time_value
-from render import (FIGURE_SIZES, Bubble, Chart, Figure, Mark, Rule, RuleX, Shape, SpanX, SpanY, render, shape_arc,
-                    shape_circle, shape_line, shape_rect)
+from render import (FIGURE_SIZES, Bubble, Cells, Chart, Figure, Mark, Rule, RuleX, Shape, SpanX, SpanY, render,
+                    shape_arc, shape_circle, shape_line, shape_rect)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIXTURES = os.path.join(HERE, '..', '..', 'spec', 'conformance')
@@ -46,13 +46,13 @@ FIGURE_MAKERS = {'line': shape_line, 'circle': shape_circle, 'arc': shape_arc, '
 def shape_from_input(i: int, m: dict) -> Shape:
     """A Shape from a fixture's shape mark: figures, each an object with
     one key, "line", "circle", "arc" or "rect", holding its numbers (null
-    for a missing one), fill, class and at most one label, the
+    for a missing one), fill, over, class and at most one label, the
     description's sentence. Raises ValueError for anything else, as Go's
     conformance runner does."""
-    extra = sorted(set(m) - {'type', 'figures', 'fill', 'class', 'labels'})
+    extra = sorted(set(m) - {'type', 'figures', 'fill', 'over', 'class', 'labels'})
     labels = m.get('labels') or []
     if extra or len(labels) > 1:
-        raise ValueError(f'mark {i}: a shape has only figures, fill, class and at most one label')
+        raise ValueError(f'mark {i}: a shape has only figures, fill, over, class and at most one label')
     figures: list[Figure] = []
     for j, f in enumerate(m.get('figures') or []):
         if not isinstance(f, dict) or len(f) != 1:
@@ -62,7 +62,27 @@ def shape_from_input(i: int, m: dict) -> Shape:
             raise ValueError(f'mark {i}: figures[{j}]: {kind!r} with {len(nums) if isinstance(nums, list) else 0} '
                              'numbers')
         figures.append(FIGURE_MAKERS[kind](*nums))
-    return Shape(figures, bool(m.get('fill', False)), m.get('class') or '', labels[0] if labels else '')
+    return Shape(figures, bool(m.get('fill', False)), m.get('class') or '', labels[0] if labels else '',
+                 bool(m.get('over', False)))
+
+
+CELLS_KEYS = {'type', 'name', 'class', 'x0', 'y0', 'cellSize', 'cols', 'values', 'thresholds', 'headings', 'texts'}
+
+
+def cells_from_input(i: int, m: dict) -> Cells:
+    """A Cells from a fixture's cells mark: name, x0, y0, cellSize (not
+    size, which is a dot's sizes), cols, values (null for a missing one),
+    thresholds, and optional headings, texts and class. Raises ValueError
+    for any other key and for a missing x0 or y0, as Go's conformance
+    runner does."""
+    if extra := sorted(set(m) - CELLS_KEYS):
+        raise ValueError(f'mark {i}: a cells mark has only name, x0, y0, cellSize, cols, values, thresholds, '
+                         f'headings, texts and class, not {", ".join(extra)}')
+    if m.get('x0') is None or m.get('y0') is None:
+        raise ValueError(f'mark {i}: a cells mark needs x0 and y0')
+    return Cells(m.get('name'), m['x0'], m['y0'], m.get('cellSize', 0), m.get('cols', 0), m.get('values') or [],
+                 m.get('thresholds') or [], headings=m.get('headings'), texts=m.get('texts'),
+                 css=m.get('class') or '')
 
 
 def chart_from_input(c: dict) -> Chart:
@@ -76,7 +96,9 @@ def chart_from_input(c: dict) -> Chart:
     "spanx" with from and to, x-value objects like a mark's x, and type
     "spany" with numbers from and to, each with optional labels (a spany's
     at most one, its label) and class, among them, and type "shape" with
-    figures, fill, class and at most one label: shape_from_input), plus
+    figures, fill, over, class and at most one label: shape_from_input),
+    type "cells" with x0, y0, cellSize, cols, values, thresholds, headings
+    and texts (cells_from_input), plus
     x.domain (which Go's conformance runner reads too) and the fields the Node example's reader
     passes through and no fixture uses yet: type "area" with base, type
     "rule" with y and label, and the chart's stack. Raises ValueError for
@@ -96,6 +118,9 @@ def chart_from_input(c: dict) -> Chart:
             continue
         if m.get('type') == 'shape':
             marks.append(shape_from_input(len(marks), m))
+            continue
+        if m.get('type') == 'cells':
+            marks.append(cells_from_input(len(marks), m))
             continue
         if m.get('type') == 'spany':
             labels = m.get('labels') or []

@@ -23,19 +23,23 @@
 <link rel="stylesheet" href="static/rink.css">
 <link rel="stylesheet" href="static/app.css">
 <!-- hx-plot.js without htmx (spec/spec.md §6.10): tooltips and keyboard
-     reading for the shots. The rink is decoration: never hovered. -->
+     reading for the shots and the cells. The rink is decoration: never
+     hovered. -->
 <script defer src="static/hx-plot.js"></script>
 </head>
 <body>
 <main>
   <h1>Shot map</h1>
-  <p class="lede">One game's shots on an NHL rink drawn from <code>Shape</code> marks. <code>EqualScale</code> keeps a foot the same length both ways, so the circles stay round; the half rink is the same chart with x from 0 to 100.</p>
+  <p class="lede">One game's shots on an NHL rink drawn from <code>Shape</code> marks. <code>EqualScale</code> keeps a foot the same length both ways, so the circles stay round; the half rink is the same chart with x from 0 to 100. Below them, a season's shots binned into a heat map of <code>Cells</code>, with the rink's lines drawn over it.</p>
   <nav class="switches" aria-label="Color scheme"><span class="label">Scheme</span>
     {{- range .Themes}} <a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}
   </nav>
   {{- range .Figures}}
   <section aria-labelledby="{{.ID}}-heading">
     <h2 id="{{.ID}}-heading">{{.Title}}</h2>
+    {{- with .Note}}
+    <p class="note">{{.}}</p>
+    {{- end}}
     {{.SVG}}
     <details><summary>View as table</summary>{{.Table}}</details>
   </section>
