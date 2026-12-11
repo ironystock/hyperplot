@@ -139,9 +139,10 @@ budget").
 
 - Package `plot` (the reference server, `plot/`): complete. `chart.go` (API), `build.go`
   (validation, slots, keys, stacking, extents), `layout.go`, `legend.go`,
-  `axes.go`, `axisscale.go`, `curve.go`, `marks_render.go`, `annot.go`, `labels.go`, `hover.go` +
+  `axes.go`, `axisscale.go`, `curve.go`, `marks_render.go`, `annot.go`, `labels.go` +
+  `labellines.go`, `hover.go` +
   `tipsjson.go`, `desc.go`, `format.go`, `theme.go`, `table.go`,
-  `sparkline.go`, `render.go`. Covered by 32 golden files (plus 13 standalone
+  `sparkline.go`, `render.go`. Covered by 41 golden files (plus 17 standalone
   previews), unit and robustness tests, the well-formedness fuzz test,
   `Example*` functions and benchmarks (see "Testing standards").
   - **Internals that new marks build on** (wave W0 of ADR 0007's plan,
@@ -446,6 +447,8 @@ type Dot struct {            // one point per value: a scatter plot, or with Siz
                              // a missing or negative size leaves the point out; drawn in data order (large first)
     Radius float64           // px of every plain dot; 0 = 4, otherwise in [0.5, 100]; ignored (still validated)
                              // for a sized Dot, whose radius is Chart.Bubble's
+    LabelsAvoidLines bool    // move Labels off series lines, area edges, RuleX and RuleY lines where a free
+                             // position is clear of them; never drops a label (see "Visual spec", Dot labels)
 }
 type Waterfall struct {      // a running total as floating bars (W2); the chart's only data mark
     Name   string
@@ -1750,29 +1753,78 @@ Details settled during implementation:
   below it (descenders), at the rule-label size, and as wide as its drawn,
   possibly truncated, text. `RuleY` and `SpanY` labels come from one helper
   (`ruleYLabel`) for both the drawing and the obstacle, so the two cannot
-  drift apart. End dots and a `Line`'s `Points` dots are not obstacles
-  (see "Roadmap"). Since W4 the offset and the obstacle are
+  drift apart. **The dots that are obstacles** are every dot drawn: a
+  `Dot`'s (plain or bubble), a `Line`'s `Points` dots at `PointRadius`,
+  and (since labels PR 3, a fix: a label used to be drawn over them) the
+  end dot of each line without `Points` and each area, at its
+  `EndRadius`, found by the same helper (`endDot`) that draws it. Since W4 the offset and the obstacle are
   per point: a label sits `r + 3` px from its point and each dot's
   obstacle is `r + 0.5`, where r is a plain dot's `Radius` (4 by default, so
   placement among default dots is unchanged) and the bubble's radius for a bubble,
-  so a label never sits on a large dot or bubble. A label that fits nowhere is skipped (greedy,
+  so a label never sits on a large dot or bubble.
+  **Far rings** (since labels PR 3, always on): those eight positions are
+  the near ring. A label the near ring cannot place tries the same eight
+  at twice the offsets (`2(r + 3)` beside, `2(r + 2 + f/2)` above or
+  below), then at three times, by the same rules, in a second pass that
+  runs after every label has tried the near ring. So the far rings move no
+  label the near ring places: only labels that were dropped before can
+  appear, and `TestDotLabelFarRingsMoveNoLabel` checks it by blanking the
+  far labels and comparing. A far position is taken only where the
+  label's own dot is strictly the nearest drawn dot to it, edge to edge
+  (from each dot's obstacle, as a circle, to the nearest point of the
+  label's box), so that a far label still reads as its dot's; there is no
+  leader line. Two times and three times were measured on Puckdelta's OBS
+  strip, where twice the offset rescues nothing and "Marchand P3 14:48"
+  fits below-left at three times. The nearest-dot test scans a separate
+  grid of the dots alone, built when a far position is first free, with
+  its products rounded explicitly (ADR 0008) so that ties break alike on
+  every platform. A label that fits nowhere is skipped (greedy,
   in mark order). Its full text stays in the tooltip and table. Label boxes
   and gaps are measured at the dot-label size (`TypeSizes.DotLabel` or
   `FontSize`). Staying inside
   the plot keeps labels out of the Y tick column; avoiding dots means a label
   never hides another point. Placed boxes live in a uniform grid (at most
   256 × 256 cells), so placement stays near linear: 50,000 labeled dots on a
-  4096 × 4096 chart render in about 0.15 s. Clustered dots are bounded too:
+  4096 × 4096 chart render in about 0.16 s (the far rings add about a
+  quarter there, trying 16 more positions for each of the 16,000 labels the
+  near ring drops; none fits). Clustered dots are bounded too:
   dot obstacles are centered on the nearest whole pixel and grown by half a
   pixel (so each still covers its dot), dots on the same pixel are one
   obstacle, and a cell holding 64 boxes counts as full (no label fits there
   at the default size). 80,000 labeled dots on one point took 15 s when each
   label scanned the whole pile. The regression test counts the box
   comparisons the renderer's own grid makes.
+  **`Dot.LabelsAvoidLines`** (labels PR 3, opt-in, Go-only, D7's soft
+  priority) keeps a mark's labels off the chart's lines where it can. The
+  lines are the stroked upper edge of each `Line` and `Area` (rebuilt from
+  its points as `linePath` draws it: straight pieces, step pairs, monotone
+  pieces flattened to 8 segments, an isolated point as a zero-length
+  segment; an area's unstroked base is no line), and each `RuleX` and
+  drawn `RuleY` line, beyond D7's series lines because Puckdelta's crossings
+  are its period rules. A label crosses a line when the segment enters its
+  box grown by 1 px (half a series line's stroke). It runs as a third pass,
+  after the near and far rings: each placed label of such a Dot that
+  crosses a line moves to the first position, near ring first, that the
+  usual rules allow and that crosses no line; with none it stays, across
+  the line, legible through its halo. The pass repeats while a round moves
+  a label (a move frees room for an earlier one), at most 3 rounds, each
+  after the first retrying only the labels whose positions reach a box the
+  last round freed. So the option never drops or adds a label (the
+  `FuzzRender` check), and the labels of Dots without it stay where they
+  would be without it. Segments live in a grid with the box grid's cells,
+  each recorded only in the cells it passes within 1 px of (a long
+  diagonal costs a line of cells, not its bounding box), at most 64 per
+  cell (a full cell counts as crossed); the grid is built only when a Dot
+  sets the option. The segment test rejects by bounding box, then misses
+  when the box's corners all lie strictly on one side of the segment's
+  line, with its side products rounded explicitly (ADR 0008). The work
+  test runs 20,000 labels beside four 1,000-point lines at about 100
+  comparisons per label (the bound is 200).
 - **Label halo:** `.hp-label` and `.hp-rule-label` get a 3 px stroke in the
   surface color painted under the fill (`paint-order: stroke`, CSS only), so a
   line passing behind a label (a spike through a rule label) does not make it
-  illegible.
+  illegible. A chart that wants its dot labels kept off lines where
+  possible sets `Dot.LabelsAvoidLines` (see "Dot labels").
 - **Waterfall (W2): direction without hue.** Each step's bar spans from the
   running total before it to the total after it, with square ends and a
   single bar's width (at most `BarWidth`). An increase (or no change) is
@@ -4229,12 +4281,65 @@ open" below.
   option; and the 160 px label cap still applies to whole and staggered
   labels, so a one-line label over 160 px is cut even where wrapping it
   would fit.
-- Puckdelta's labels, PR 3 (planned): `Dot.LabelsAvoidLines bool` (#3, D7),
-  opt-in and Go-only. The stroked edges of lines and areas become dot-label
-  obstacles with soft priority (a position clear of lines first, else
-  today's rules), in a segment grid beside the box grid, with a
-  work-bound test. Prototype it on Puckdelta's flow chart first, whose
-  data would also verify "Trocheck P3 0:49".
+- **Puckdelta's labels, PR 3: done**, unreleased. Three dot-label
+  changes, all Go-only placement with no new markup, so spec 1 stands
+  with no spec text, fixture, port or client change (see "Visual spec",
+  Dot labels):
+  - End dots and a `Line`'s `Points` dots are obstacles, always on, a
+    fix (Puckdelta's request #6, which folded the old "Better dot-label
+    placement" end-dot gap into this PR). It moves one committed label:
+    `dot_radius.svg`'s "OT" goes from left of its dot, where it covered
+    the Shots line's end dot, to below-left (a diagonal; the spike
+    predicted a drop, before PR 1 added the diagonals).
+  - Far rings, always on: the eight positions at twice and three times
+    the offset, in a second pass for the labels the near ring drops, and
+    only where the label's own dot is the nearest dot (no leader line).
+    They move no committed file: every golden, preview, conformance
+    reference and the gallery, variants and recipe exports are unchanged.
+    Five coincident labeled points now draw five labels
+    (`TestDotLabelsAvoidCollisions`). On Puckdelta's OBS strip (640 ×
+    168) "Marchand P3 14:48" is kept, below-left at three times the
+    offset and clear of the P3 rule label, with no other label moved; on
+    the 480 × 160 golden, Marchand's and Reinhart's free far spots are
+    all nearer McDavid's or Marchand's dot, so both stay dropped
+    (`TestDotLabelsPuckdeltaFlow`).
+  - `Dot.LabelsAvoidLines bool` (#3, D7), opt-in: soft priority as a
+    relocation pass, so it never drops or adds a label. Its lines include
+    `RuleX` and `RuleY` lines beside D7's series lines and area edges,
+    because Puckdelta's crossings in its minimal repro are the period
+    rules. On the narrow twin (366 × 220) two labels move off the
+    rules, "Keller P1 10:11" and "Keller P2 3:03", and five have no
+    position that is free, clear of the lines and, in a far ring,
+    nearest their own dot, so they stay across one: "Lowry P1 15:55",
+    "Barron P2 15:44", "Iafallo P3 13:38", "Trocheck P3 0:49" (4 px left
+    of the OT rule, its label 1.9 px too wide for the room left of it
+    before the P3 rule) and "Lowry P2 16:08" (20 px right of the P2 rule,
+    its label and gap 87.7 px against the 82 px before the P3 rule, so no
+    near position fits). "Lowry P2 16:08" and "Barron P2 15:44" each have
+    a free, line-clear spot above-left in the third ring, but it is
+    refused because "Trocheck P1 1:05"'s dot is nearer it (for Lowry's,
+    Barron's dot is too). New
+    golden `dot_labels_avoid_lines.svg` with a preview, whose six labels
+    all clear the lines.
+
+  Tests: `labelobst_test.go` (end dots, `EndRadius` and `Points` dots as
+  obstacles; Puckdelta's request #6, checking that the below-right spot
+  covers the end dot and the near ring's four sides are taken; the far
+  rings' order and offsets; the nearest-dot rule; far rings moving no
+  near-ring label on Puckdelta's charts, the `scatter_labels` golden and
+  random scatters; the flow charts; `LabelsAvoidLines` on the golden's
+  flow, the narrow twin, a monotone line, an area edge and a `RuleY`,
+  checking that labels left across a line have no clear free position;
+  the segment test and the segment grid against testing every segment),
+  `TestDotLabelPlacementWork` with four 1,000-point lines,
+  `ExampleDot_labelsAvoidLines`, and `FuzzRender`, which renders every
+  input with labeled dots again with `LabelsAvoidLines` set (well-formed,
+  spec checks, as many dot labels). `BenchmarkDotLabels50kAt4096` (none
+  of its 16,000 dropped labels fits a far ring) went from about 131 to
+  162 ms per render, 182 to 195 MB, and 1.77 to 1.89 million
+  allocations (the dots-only grid). Known gaps: Puckdelta's real flow
+  data was not tried, only its minimal repros; and a far label is
+  placed by the nearest-dot rule alone, with no leader line.
 - Classed series beyond 8. With author classes a page could tell more
   than eight series apart by its own colours, but each series still
   needs one of the eight slots (`ErrTooManySeries`), because the hover
@@ -4265,13 +4370,10 @@ open" below.
   `Axis.Format`, `Axis.TimeFormat` and `Axis.TimeValueFormat`.
 - Stacked areas with separate positive and negative stacks. Areas stack the
   raw signed sum today, and `Area.Base` is ignored when `Chart.Stack` is set.
-- Better dot-label placement. Placement is greedy (eight positions since
-  PR 1 above, first fit wins), so labels in dense scatters are dropped;
-  they stay in the tooltip and the table. End dots and a `Line`'s
-  `Points` dots are not obstacles yet, so a dot label may cover one
-  (`dot_radius.svg`'s "OT" overlaps an end dot today, and would drop);
-  making them obstacles changes default output and needs its own golden
-  review.
+- Better dot-label placement. Placement is greedy (eight positions in
+  each of three rings since PR 3 above, first fit wins), so labels in
+  dense scatters are dropped; they stay in the tooltip and the table. A
+  global placement (or leader lines for far labels) would keep more.
 - Two-line time ticks, after PR 2's band labels (`X.WrapLabels` applies
   to band axes only); the slide reads a time tick's `x`, so a wrapped
   time tick must keep it on its `text`, as spec §3.3 now requires.
@@ -4439,12 +4541,14 @@ open" below.
   and Node places dot labels so they do not overlap each other or a dot
   (right, left, above or below), where Python puts each to the right of
   its point; Go also tries the four diagonals and keeps dot labels off
-  rule labels (since v0.11.0; neither example does). `X.CategoryFormat`,
-  `X.KeepTick`, `X.WrapLabels` and `Line.PointRadius` are Go-only, as
+  rule labels (since v0.11.0; neither example does) and, since labels
+  PR 3, off end dots and `Points` dots, with far rings (neither example
+  does). `X.CategoryFormat`, `X.KeepTick`, `X.WrapLabels`,
+  `Line.PointRadius` and `Dot.LabelsAvoidLines` are Go-only, as
   `Dot.Radius` is (no fixture sets them; tick text, kept ticks, tick
-  lines and `r` are presentation the client never reads): Python thins
-  band ticks by count and never truncates or wraps them, and Node draws
-  every band tick on one row. Waterfalls (W2): the examples write
+  lines, `r` and dot-label placement are presentation the client never
+  reads): Python thins band ticks by count and never truncates or wraps
+  them, and Node draws every band tick on one row. Waterfalls (W2): the examples write
   U+2212 only in waterfall, box and candle values and titles and in a
   waterfall's description ("-" elsewhere, so a waterfall below zero mixes
   the two, and a moving-average line beside a candle writes "-"), draw no value labels (Go's

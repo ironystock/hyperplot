@@ -416,7 +416,7 @@ var markTypes = []func(Mark) (markView, bool){
 		return markView{s: &series{kind: kindBar, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, css: m.Class}}
 	}),
 	viewAs(func(m Dot) markView {
-		return markView{s: &series{kind: kindDot, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, labels: m.Labels, size: m.Size, css: m.Class, dotRad: m.Radius}}
+		return markView{s: &series{kind: kindDot, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, labels: m.Labels, size: m.Size, css: m.Class, dotRad: m.Radius, avoidLines: m.LabelsAvoidLines}}
 	}),
 	viewAs(func(m Waterfall) markView {
 		return markView{s: &series{kind: kindWaterfall, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, totals: m.Totals, css: m.Class}}

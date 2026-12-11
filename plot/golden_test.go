@@ -343,6 +343,8 @@ var goldenCases = []goldenCase{
 		// marks (each label r + 3 from its dot), a line whose end dot is r
 		// 4.5, and an r 9 dot on the fixed x domain's right edge, which the
 		// clip rect's overhang (max(6, min(9 + 2, 12)) = 11) keeps whole.
+		// The end dot is an obstacle (since labels PR 3), so "OT" goes
+		// below-left of its dot rather than left, onto the end dot.
 		return &Chart{
 			ID: "game", Title: "Shots on goal", Width: 480, Height: 240,
 			X: Axis{Label: "Minute", Domain: [2]float64{0, 60}},
@@ -354,6 +356,12 @@ var goldenCases = []goldenCase{
 				Dot{Name: "Winner", X: Floats{60}, Y: []float64{26}, Radius: 9, Labels: []string{"OT"}},
 			},
 		}
+	}},
+	{"dot_labels_avoid_lines", true, func() *Chart {
+		// Dot.LabelsAvoidLines on a game's flow: goals as labeled dots on
+		// two step lines, with period rules. Every label moves off the
+		// lines and rules it would cross (see TestDotLabelsAvoidLines).
+		return avoidLinesGolden(true)
 	}},
 	{"band_area_negative", false, func() *Chart {
 		return &Chart{

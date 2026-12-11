@@ -6,6 +6,8 @@ import (
 	"log"
 	"math"
 	"net/http"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -276,6 +278,64 @@ func ExampleLine_pointRadius() {
 	// Output:
 	// 4 dots, 4 at r 3
 	// hyperplot: mark 0 (Line "Shots"): PointRadius 0.25 is out of range (0.5 to 100)
+}
+
+func ExampleDot_labelsAvoidLines() {
+	chart := func(avoid bool) *plot.Chart {
+		return &plot.Chart{
+			ID: "flow", Width: 480, Height: 240,
+			X: plot.Axis{Domain: [2]float64{0, 60}},
+			Marks: []plot.Mark{
+				plot.Line{Name: "Shots", X: plot.Floats{0, 10, 20, 30, 40, 50}, Y: []float64{0, 6, 11, 17, 22, 28}, Curve: plot.CurveStep},
+				// Each goal sits on the line, at a step's corner: a label
+				// right of it runs along the line's next step.
+				plot.Dot{
+					Name: "Goals", X: plot.Floats{20, 40}, Y: []float64{11, 22},
+					Labels: []string{"Nyman 1–0", "Okafor 2–1"}, LabelsAvoidLines: avoid,
+				},
+			},
+		}
+	}
+	dot := regexp.MustCompile(`<circle class="hp-dot" cx="[^"]+" cy="([^"]+)"`)
+	label := regexp.MustCompile(`<text class="hp-label hp-dot-label" x="[^"]+" y="([^"]+)"[^>]*text-anchor="([^"]+)"[^>]*>([^<]*)<`)
+	for _, avoid := range []bool{false, true} {
+		svg, err := chart(avoid).Render()
+		if err != nil {
+			log.Fatal(err)
+		}
+		dots, labels := dot.FindAllStringSubmatch(string(svg), -1), label.FindAllStringSubmatch(string(svg), -1)
+		for i, l := range labels {
+			// The side of its dot a label is on: its anchor says right or
+			// left, its y above or below.
+			var where []string
+			if dy := attrFloat(l[1]) - attrFloat(dots[i][1]); dy < 0 {
+				where = append(where, "above")
+			} else if dy > 0 {
+				where = append(where, "below")
+			}
+			switch l[2] {
+			case "start":
+				where = append(where, "right")
+			case "end":
+				where = append(where, "left")
+			}
+			fmt.Printf("LabelsAvoidLines %v: %s %s of its dot\n", avoid, l[3], strings.Join(where, "-"))
+		}
+	}
+	// Output:
+	// LabelsAvoidLines false: Nyman 1–0 right of its dot
+	// LabelsAvoidLines false: Okafor 2–1 right of its dot
+	// LabelsAvoidLines true: Nyman 1–0 left of its dot
+	// LabelsAvoidLines true: Okafor 2–1 left of its dot
+}
+
+// attrFloat returns the number in the SVG attribute value s, or NaN.
+func attrFloat(s string) float64 {
+	v, err := strconv.ParseFloat(s, 64)
+	if err != nil {
+		return math.NaN()
+	}
+	return v
 }
 
 func ExampleCandle() {

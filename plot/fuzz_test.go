@@ -110,6 +110,9 @@ func FuzzRender(f *testing.F) {
 	f.Add("tor", " team-tor  rival ", 1.0, 2.0, 3.0, uint8(0), uint32(2+8*4+96*0b10000))
 	f.Add("wf", "ok hp-s3", 1.0, -2.0, 3.0, uint8(20), uint32(8*4))
 	f.Add("sp", "   ", 1.0, 2.0, 3.0, uint8(3), uint32(1+8*3))
+	// Labeled dots among lines, where Dot.LabelsAvoidLines moves a label
+	// (found by the fuzzer).
+	f.Add("0", "0", 1.7e9, 1.7000006e9, 1.7000012e9, uint8(26), uint32(704643108))
 	// Layout controls: type sizes, a square bar radius, hidden direct
 	// labels and floor-band spans, on lines (with RuleX and SpanX), on
 	// bars and on a waterfall.
@@ -603,6 +606,36 @@ func FuzzRender(f *testing.F) {
 				if msg := crowdedTicks(p.xTicks, math.Max(minLabelGap, p.fTick)); msg != "" {
 					t.Fatalf("inputs %s: %s", inputs(), msg)
 				}
+			}
+		}
+		// Dot.LabelsAvoidLines (opt-in, Go-only) moves dot labels off the
+		// lines but draws the same ones: rendered again with it set on
+		// every labeled Dot, the output stays well-formed and within the
+		// spec, with as many dot labels.
+		avoiding := *ch
+		avoiding.Marks = make([]Mark, len(ch.Marks))
+		copy(avoiding.Marks, ch.Marks)
+		labeled := false
+		for i, m := range avoiding.Marks {
+			if d, ok := m.(Dot); ok && d.Labels != nil {
+				d.LabelsAvoidLines, labeled = true, true
+				avoiding.Marks[i] = d
+			}
+		}
+		if labeled {
+			out3, err := avoiding.Render()
+			if err != nil {
+				t.Fatalf("inputs %s: with LabelsAvoidLines: %v", inputs(), err)
+			}
+			p3, err := parseSVG(out3)
+			if err != nil {
+				t.Fatalf("inputs %s: with LabelsAvoidLines: %v\n%s", inputs(), err, out3)
+			}
+			if p1, _ := parseSVG(out); p3.classes["hp-dot-label"] != p1.classes["hp-dot-label"] {
+				t.Fatalf("inputs %s: %d dot labels with LabelsAvoidLines, %d without", inputs(), p3.classes["hp-dot-label"], p1.classes["hp-dot-label"])
+			}
+			if v := checkSpec(out3, []byte(table)); len(v) > 0 {
+				t.Fatalf("inputs %s: with LabelsAvoidLines: spec violations:\n%s\n%s", inputs(), strings.Join(v, "\n"), out3)
 			}
 		}
 		if _, err := (Sparkline{Values: vals[:], Label: name, Area: true}).Render(); err != nil {
