@@ -9,6 +9,17 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-11
+
+A minor release with one addition, Puckdelta's request #8: a Dot can
+draw a shorter text beside its points than the label its tooltips,
+native `<title>`, keyboard reading and table show. Additive, Go-only
+and off the wire: spec version 1 stands, with no spec text, fixture,
+client or example-server change, and no output changes unless the new
+field is set. The extension moves to 0.13.0 with the module: its
+scripts are unchanged apart from the version, and its stylesheet is
+unchanged.
+
 ### Added
 
 - `Dot.LabelFormat func(i int, label string) string` sets the text drawn
@@ -1222,7 +1233,8 @@ published.
 - The client README's jsDelivr URLs for `htmx-ext-plot` are marked as not
   working until the package is published.
 
-[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.12.2...HEAD
+[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/ironystock/hyperplot/compare/v0.12.2...v0.13.0
 [0.12.2]: https://github.com/ironystock/hyperplot/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/ironystock/hyperplot/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/ironystock/hyperplot/compare/v0.11.0...v0.12.0

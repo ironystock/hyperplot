@@ -95,9 +95,9 @@ promoted later without breaking anything.
 
 v0 (everything below) is implemented, documented and tested against this
 document. The first module version was `v0.2.0` (2026-11-29); the latest
-is `v0.12.2` (2026-12-11: `Dot.LabelsAvoidLines` keeps the labels it
-moves on their dot's side of rule lines), shared with the extension's
-0.12.2; the npm
+is `v0.13.0` (2026-12-11: `Dot.LabelFormat` draws a dot label's text
+apart from `Labels`), shared with the extension's
+0.13.0; the npm
 package is not published yet. Known gaps
 and planned work are listed under [Roadmap](#roadmap).
 
@@ -241,7 +241,7 @@ budget").
   JavaScript original. `TestStreamOutlivesWriteTimeout` and
   `TestStreamDisconnectOverHTTP` depend on timing (about 360 ms of sleeps,
   with a 15 s safety timeout) and could be slow on a heavily loaded machine.
-- `client/`: `hx-plot.js` 0.12.2 (npm `htmx-ext-plot`), its companions
+- `client/`: `hx-plot.js` 0.13.0 (npm `htmx-ext-plot`), its companions
   `hx-plot-brush.js` and `hx-plot-tween.js`, and the Go package that embeds
   and serves all three. `node --test` covers the pure helpers, the
   conformance fixtures' client expectations and, through `fakedom.mjs`, the
@@ -3154,7 +3154,7 @@ while building:
   (still the double-load guard, and the documented exception to htmx's
   no-globals pattern). Events `htmx:plot:resize`, `htmx:plot:select`,
   `htmx:plot:brush`. `client/package.json`: name `htmx-ext-plot`, version
-  0.12.2 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
+  0.13.0 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
   `files` `hx-plot.js`, `hx-plot.min.js`, `hx-plot.min.js.map`,
   `hx-plot.css`, `README.md`, `peerDependencies`
   `{"htmx.org": ">=4.0.2 <5"}` (4.0.2 is the only release the tests run
@@ -3995,6 +3995,13 @@ open" below.
   changed. Go-only and off the wire. The extension moved to 0.12.2 with
   it: its scripts are unchanged apart from the version, and its
   stylesheet is unchanged.
+- **Done:** `v0.13.0` (2026-12-11), a minor release with
+  `Dot.LabelFormat` (Puckdelta's request #8): the text drawn beside a
+  point, apart from its label, which tooltips, the native `<title>`,
+  keyboard reading and the table keep. Additive, Go-only and off the
+  wire; no golden, preview or export changed. The extension moved to
+  0.13.0 with it: its scripts are unchanged apart from the version, and
+  its stylesheet is unchanged.
 - Publish `client/` to npm as `htmx-ext-plot`, then add SRI hashes to the
   pinned jsDelivr URLs in `client/README.md` and remove the notes there,
   in the examples and in `README.md` that say the package is not
@@ -4556,7 +4563,7 @@ open" below.
   so a near label can sit nearer another dot than its own ("Lowry P2
   16:08", 12.7 px from its dot and 12.5 px from "Barron P2 15:44"'s).
 - **Puckdelta's request #8, drawn dot-label text apart from `Labels`:
-  done** (unreleased). Puckdelta's MCP game card loads no hx-plot.js,
+  done**, released in v0.13.0. Puckdelta's MCP game card loads no hx-plot.js,
   so the native `<title>` is its only tooltip, and wants the scorer's
   name drawn ("Keller") with the full key ("Keller P2 3:03") everywhere
   else. `Dot.LabelFormat func(i int, label string) string`, as
