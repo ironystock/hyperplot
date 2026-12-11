@@ -95,9 +95,9 @@ promoted later without breaking anything.
 
 v0 (everything below) is implemented, documented and tested against this
 document. The first module version was `v0.2.0` (2026-11-29); the latest
-is `v0.11.0` (2026-12-10: `Axis.CategoryFormat`, `Axis.KeepTick`, dot
-labels clear of rule labels, `Line.PointRadius`), shared with the
-extension's 0.11.0; the npm
+is `v0.12.0` (2026-12-10: `Axis.WrapLabels`, end dots as dot-label
+obstacles, far label rings, `Dot.LabelsAvoidLines`, the `KeepTick`
+pairwise fix), shared with the extension's 0.12.0; the npm
 package is not published yet. Known gaps
 and planned work are listed under [Roadmap](#roadmap).
 
@@ -241,7 +241,7 @@ budget").
   JavaScript original. `TestStreamOutlivesWriteTimeout` and
   `TestStreamDisconnectOverHTTP` depend on timing (about 360 ms of sleeps,
   with a 15 s safety timeout) and could be slow on a heavily loaded machine.
-- `client/`: `hx-plot.js` 0.11.0 (npm `htmx-ext-plot`), its companions
+- `client/`: `hx-plot.js` 0.12.0 (npm `htmx-ext-plot`), its companions
   `hx-plot-brush.js` and `hx-plot-tween.js`, and the Go package that embeds
   and serves all three. `node --test` covers the pure helpers, the
   conformance fixtures' client expectations and, through `fakedom.mjs`, the
@@ -3075,7 +3075,7 @@ while building:
   (still the double-load guard, and the documented exception to htmx's
   no-globals pattern). Events `htmx:plot:resize`, `htmx:plot:select`,
   `htmx:plot:brush`. `client/package.json`: name `htmx-ext-plot`, version
-  0.11.0 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
+  0.12.0 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
   `files` `hx-plot.js`, `hx-plot.min.js`, `hx-plot.min.js.map`,
   `hx-plot.css`, `README.md`, `peerDependencies`
   `{"htmx.org": ">=4.0.2 <5"}` (4.0.2 is the only release the tests run
@@ -3893,6 +3893,14 @@ open" below.
   labels and try diagonals, and `Line.PointRadius`, all Go-only and off
   the wire. The extension moved to 0.11.0 with it: its scripts are
   unchanged apart from the version, and its stylesheet is unchanged.
+- **Done:** `v0.12.0` (2026-12-10), a minor release with Puckdelta's
+  labels PR 2 and PR 3 and request #7: `Axis.WrapLabels` (wrapped and
+  staggered band tick labels; one additive spec §3.3 paragraph on
+  `tspan` tick lines, spec 1 stands), end dots and `Points` dots as
+  dot-label obstacles and far label rings (both always on; one golden
+  label moved), `Dot.LabelsAvoidLines`, and `KeepTick`'s pairwise,
+  later-wins rule. The extension moved to 0.12.0 with it: its scripts
+  are unchanged apart from the version, and its stylesheet is unchanged.
 - Publish `client/` to npm as `htmx-ext-plot`, then add SRI hashes to the
   pinned jsDelivr URLs in `client/README.md` and remove the notes there,
   in the examples and in `README.md` that say the package is not
@@ -4260,7 +4268,7 @@ open" below.
   and `P3` rule labels) is tested on synthetic data only. (`FuzzRender`
   sets `CategoryFormat` and `KeepTick` since PR 2, and Puckdelta has
   since sent its real categories and presets.)
-- **Puckdelta's labels, PR 2: done**, unreleased: wrapped and staggered
+- **Puckdelta's labels, PR 2: done**, released in v0.12.0: wrapped and staggered
   band tick labels (#2), `Axis.WrapLabels bool` (D3: wrapping and
   staggering together). A band label wider than its step less the gap
   splits once, after a space or an en dash (D2: not a hyphen), into two
@@ -4298,7 +4306,7 @@ open" below.
   option; and the 160 px label cap still applies to whole and staggered
   labels, so a one-line label over 160 px is cut even where wrapping it
   would fit.
-- **Puckdelta's labels, PR 3: done**, unreleased. Three dot-label
+- **Puckdelta's labels, PR 3: done**, released in v0.12.0. Three dot-label
   changes, all Go-only placement with no new markup, so spec 1 stands
   with no spec text, fixture, port or client change (see "Visual spec",
   Dot labels):
@@ -4358,7 +4366,7 @@ open" below.
   data was not tried, only its minimal repros; and a far label is
   placed by the nearest-dot rule alone, with no leader line.
 - **Puckdelta's request #7, kept tick labels that collide: fixed**,
-  unreleased. `X.KeepTick`'s godoc promised that kept labels drop only
+  released in v0.12.0. `X.KeepTick`'s godoc promised that kept labels drop only
   where they collide with each other, but `thinKeep` thinned the whole
   kept set every k-th from the first as soon as one pair collided, so
   on Puckdelta's lead chart (kept "P1", "P2", "P3", "OT"; only "P3" and

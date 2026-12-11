@@ -9,6 +9,8 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-10
+
 Labels for Puckdelta's narrow charts, the second and third of three
 pull requests from the 2026-12-10 labels spike: wrapped and staggered
 band tick labels (PR 2), and dot labels that keep off end dots, try far
@@ -20,7 +22,9 @@ paragraph; dot-label placement is presentation and off the wire. Spec
 version 1 stands, with no fixture, client or example-server change.
 `Axis.KeepTick` now resolves kept labels that collide pair by pair, the
 later winning, so a kept label that collides with no other is always
-drawn (Puckdelta's request #7; see Fixed).
+drawn (Puckdelta's request #7; see Fixed). The extension moves to 0.12.0
+with the module: its scripts are unchanged apart from the version, and
+its stylesheet is unchanged.
 
 ### Added
 
@@ -1135,7 +1139,8 @@ published.
 - The client README's jsDelivr URLs for `htmx-ext-plot` are marked as not
   working until the package is published.
 
-[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/ironystock/hyperplot/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/ironystock/hyperplot/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/ironystock/hyperplot/compare/v0.9.1...v0.10.0
 [0.9.1]: https://github.com/ironystock/hyperplot/compare/v0.9.0...v0.9.1

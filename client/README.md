@@ -29,8 +29,8 @@ paragraph).
 ```html
 <script src="https://cdn.jsdelivr.net/npm/htmx.org@4.0.2/dist/htmx.min.js"></script>
 <!-- Not published yet: these two URLs work once htmx-ext-plot is on npm. -->
-<script src="https://cdn.jsdelivr.net/npm/htmx-ext-plot@0.11.0/hx-plot.js"></script>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/htmx-ext-plot@0.11.0/hx-plot.css">
+<script src="https://cdn.jsdelivr.net/npm/htmx-ext-plot@0.12.0/hx-plot.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/htmx-ext-plot@0.12.0/hx-plot.css">
 ```
 
 Until the package is on npm, copy `hx-plot.js` (and the
