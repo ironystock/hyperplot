@@ -34,7 +34,7 @@ redraw at the box's size.
 | [theming](theming/) | 1 | a custom palette with `Theme.CSS()`, light and dark, switched with plain links, and per-series colours from the page's CSS through `Class` | `go run ./examples/recipes/theming` |
 | [trace-theme](trace-theme/) | 1 | hyperplot's branded palette, `plot.TraceTheme()`, served in place of `Stylesheet()`: paper and glass, switched with plain links | `go run ./examples/recipes/trace-theme` |
 | [sparkline-table](sparkline-table/) | n/a | a KPI table with a sparkline per row and no JavaScript | `go run ./examples/recipes/sparkline-table` |
-| [shot-map](shot-map/) | 1 | a hockey shot map: dots over an NHL rink built from `Shape` marks (no rink in the core), kept round by `EqualScale`, with a half-rink view (`X.Domain` 0 to 100); the page's `rink.css` colours the markings, light and dark, and a contrast theme gets system colours | `go run ./examples/recipes/shot-map` |
+| [shot-map](shot-map/) | 1 | a hockey shot map: dots over an NHL rink built from `Shape` marks (no rink in the core), kept round by `EqualScale`, with a half-rink view (`X.Domain` 0 to 100), and a season's shots as a heat map (`Cells`, `BinXY`) with the rink's lines over it (`Shape.Over`); the page's `rink.css` colours the markings, light and dark, and a contrast theme gets system colours | `go run ./examples/recipes/shot-map` |
 | [sizing](sizing/) | 2 | scaled by CSS, drawn at the box's width with `hx-plot:autosize`, and at its width and height with `hx-plot:autosize="both"` (`hx.Size`) | `go run ./examples/recipes/sizing` |
 | [standalone-svg](standalone-svg/) | 1 | self-contained `.svg` files for a README, a report or an `<img>` | `go run ./examples/recipes/standalone-svg -out DIR` |
 

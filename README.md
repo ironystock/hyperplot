@@ -38,9 +38,10 @@ this repository is the reference server, and the
 
 ## What it draws
 
-Every chart type, drawn by the Go reference server
+The main chart types, drawn by the Go reference server
 ([examples/charttypes](examples/charttypes/)). Each name opens its live
-charts; [Chart types](#chart-types) lists the marks in detail.
+charts; [Chart types](#chart-types) lists every mark in detail, including
+heat-map cells and shapes.
 
 <table>
 <tr>
@@ -523,27 +524,30 @@ keeps its slot colour ([DESIGN.md](docs/DESIGN.md#css-themecss)).
 | `Line` | A 2 px line per series | Linear, monotone or step curves; breaks at `NaN`; end dot (`EndRadius` sizes it), optional point dots (`PointRadius` sizes them) |
 | `Area` | A filled wash with a line on top | Stacks with `Chart.Stack`; `Base` draws a band between two series; end dot (`EndRadius` sizes it) |
 | `Bar` | One column per category | Grouped side by side, or stacked with `Chart.Stack`; rounded data ends |
-| `Dot` | One point per value | Scatter plots; optional per-point labels for tooltips and the table; `Radius` sizes the dots; with `Size`, bubbles whose area shows a third value on one scale for every series (`Chart.Bubble`); tooltips read "41 ms; Requests 1.2K" |
+| `Dot` | One point per value | Scatter plots; optional per-point `Labels`, drawn beside the dots where they fit and read in full by tooltips and the table (`LabelFormat` draws shorter text; `LabelsAvoidLines` moves them off lines); `Radius` sizes the dots; with `Size`, bubbles whose area shows a third value on one scale for every series (`Chart.Bubble`); tooltips read "41 ms; Requests 1.2K" |
 | `Waterfall` | A running total as floating bars | Increases hollow, decreases filled, totals from zero in neutral ink, 1 px links between steps; `Totals` marks opening balances and subtotals; tooltips read "Change +12; Total 140" |
 | `Box` | A box plot: quartiles, median and whiskers per category | From raw `Samples` (R-7 quartiles, Tukey 1.5 IQR whiskers, outliers as hollow dots; `MinMax` for whiskers to the extremes) or precomputed `Stats`; several `Box` marks sit side by side; tooltips read "Low 2; Q1 4; Median 5; Q3 7; High 9; Outliers 2 (21, 40); n 40" |
 | `Candle` | A candlestick per x value: wick from low to high, body from open to close | Up hollow, down filled, in one colour (never red and green); OHLC bars when bodies are under 5 px wide; time, linear or category x; tooltips read "Open 10.2; High 12; Low 9.8; Close 11.5; Change +1.3" |
+| `Cells` | A heat map: square cells in data units, coloured by value in 2 to 7 steps of a sequential ramp | Counts binned with `BinXY`, rates from them with `Ratio`, steps from `NiceThresholds`; an empty cell is not drawn; the legend keys each step |
 | `RuleY` | A horizontal reference line | Targets, thresholds, averages; not a series |
 | `RuleX` | Vertical reference lines at x values | Deploys, incidents, period ends; optional labels at the top; not a series |
 | `SpanX` | Shaded x ranges | Maintenance windows, power plays; whole bands over categories; at least 1 px wide |
 | `SpanY` | A shaded y range across the plot | Target zones; optional label at its right end |
-| `Shape` | Lines, arcs, circles and rounded rectangles in data units, under the data | A rink's or a court's markings under a shot map; `Chart.EqualScale` keeps circles round; styled by `Class`; not a series |
+| `Shape` | Lines, arcs, circles and rounded rectangles in data units, under the data or, with `Over`, over it | A rink's or a court's markings under a shot map or over a heat map; `Chart.EqualScale` keeps circles round; styled by `Class`; not a series |
 | `Sparkline` | A compact, axis-free line | For stat tiles; separate type, same stylesheet |
 
 Marks share the chart's scales, so you can combine them, for example bars with
 a `RuleY` target; a `Waterfall` is drawn alone, with annotations only,
-`Box` marks only with each other and annotations, and a `Candle` (one per
-chart) with lines, such as a moving average, and annotations. The x
+`Box` marks only with each other and annotations, a `Candle` (one per
+chart) with lines, such as a moving average, and annotations, and a `Cells`
+(one per chart) with dots and annotations on `Floats` x. The x
 values pick the scale: `Floats` (linear), `Times`
 (time) or `Categories` (band). `Chart.Table()` renders the accessible
 `<table>` equivalent of any chart. The defaults follow data-visualization
-practice: a colourblind-aware 8-colour palette in a fixed order with its own
-dark mode, recessive gridlines, direct labels when they fit, and a legend
-only when it is needed.
+practice: a colourblind-aware 8-colour palette in a fixed order (and a
+7-step sequential ramp for cells), each with its own dark mode, recessive
+gridlines, direct labels when they fit, and a legend only when it is
+needed.
 
 A `Dot` with `Size` draws a bubble chart: each size is the circle's area,
 on one scale shared by every sized `Dot`, so bubbles compare across
@@ -629,11 +633,21 @@ chart := plot.Chart{
 
 `DirectLabels: plot.DirectLabelsHide` drops the series names at line
 ends (the legend and end dots stay), and `SpanX.Height` draws a span as a
-band that many pixels tall on the plot's floor. With none of them set, a
-chart is drawn exactly as before.
+band that many pixels tall on the plot's floor. With none of them set, the
+defaults apply.
 
-Deliberately not included: pie charts, dual y-axes, 3D, maps and canvas
-output. See the goals and non-goals in the [design document](docs/DESIGN.md).
+On narrow charts, band x tick labels can be shortened, kept and wrapped:
+`X.CategoryFormat` draws a shorter label than the category that tooltips
+and the table read ("Bkhd" for "Backhand"), `X.KeepTick` names the
+categories whose labels survive thinning, and `X.WrapLabels` wraps or
+staggers labels that collide before they are truncated or thinned. All
+three apply to a band x axis only. `Dot.LabelFormat` likewise draws a
+shorter text beside each point, and the opt-in `Dot.LabelsAvoidLines`
+moves dot labels off lines and rules where a free position allows.
+
+Deliberately not included: pie charts, dual y-axes, 3D, geographic maps
+and canvas output. See the goals and non-goals in the
+[design document](docs/DESIGN.md).
 
 ## Implement a server in your language
 
@@ -675,7 +689,7 @@ lists them all.
 | Go demos | the [dashboard](examples/dashboard/) (every pattern on one page), [sensors](examples/sensors/) (SSE sparkline tiles, select, brush, alerts) and [builds](examples/builds/) (polling, scatter with brush, stacked bars with select, filters) | `go run ./examples/dashboard` |
 | Chart gallery | the [gallery](examples/gallery/): every mark and variant, each beside the Go code that drew it, in light and dark; `-out` writes it as static files. The [chart types](examples/charttypes/) draw the thumbnails [above](#what-it-draws) | `go run ./examples/gallery` |
 | Live gallery | the [variants](examples/variants/): every chart type in every mode the extension gives it (SSE, polling, select, brush, autosize, themes), each card beside its code, with a type × mode matrix | `go run ./examples/variants` |
-| Go recipes | [fourteen recipes](examples/recipes/README.md), one pattern each: polling with ptag, SSE, named SSE events, filters, select, brush, server errors, a static page, sizing, theming, the Trace palette, a sparkline table, standalone SVG files, a shot map over a rink | `go run ./examples/recipes/polling-ptag` |
+| Go recipes | [fourteen recipes](examples/recipes/README.md), one pattern each: polling with ptag, SSE, named SSE events, filters, select, brush, server errors, a static page, sizing, theming, the Trace palette, a sparkline table, standalone SVG files, a shot map and a heat map over a rink | `go run ./examples/recipes/polling-ptag` |
 
 Each has its own tests, and a [browser test](client/browser/examples.browser.mjs)
 opens every one in Chrome and checks that its charts draw, that live ones
@@ -696,14 +710,14 @@ Known gaps, all on the [roadmap](docs/DESIGN.md#roadmap):
 - The extension is tested in Node against a fake DOM and in Chrome. Firefox
   and Safari are untested, and the Safari tween companion has never run in
   Safari.
-- The core script is about 18 KiB minified and 7.6 KiB gzipped (the
+- The core script is about 18 KiB minified and 7.8 KiB gzipped (the
   extension's [size table](client/README.md#size)), larger than first
   planned; its budget was raised to 20 KiB and 8.5 KiB rather than cut,
   and it has not been trimmed yet.
 - Touch readers can't brush, and mobile screen-reader users can't select or
   brush, in spec 1; pages should offer the plain HTML equivalents.
 - The Go renderer has no horizontal bars, bars on a time axis, log scale,
-  small multiples, annotations beyond a horizontal rule, or locale option
+  small multiples, labeled-point annotations, or locale option
   (labels follow US conventions).
 
 Until v1.0.0, minor versions may change the API and the markup; changes are
