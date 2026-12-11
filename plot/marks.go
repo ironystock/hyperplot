@@ -182,17 +182,21 @@ type Dot struct {
 	// radius per request from the chart's size (hx.Size).
 	Radius float64
 	// LabelsAvoidLines moves the mark's Labels off the chart's lines where
-	// it can: a label that crosses the stroked line of a Line or of an
-	// Area's upper edge, or a RuleX or RuleY line, moves to the first
-	// position beside its dot, in the usual order, that crosses none and
-	// is free of dots, rule labels and other labels; a far position (at
-	// twice or three times the usual distance) must also, as always, have
-	// no RuleX or RuleY line across it from the label's dot and the
-	// label's own dot clearly the nearest dot to it, so a free spot clear
-	// of the lines that lies across a rule, or about as near another dot,
-	// is refused. A label with no such position stays where it was
-	// placed, across the line (the label's halo keeps it legible), so the
-	// option moves labels but never drops one. It is off by default
+	// it can, and keeps them on their dot's side of rule lines: a label
+	// that crosses the stroked line of a Line or of an Area's upper edge,
+	// or a RuleX or RuleY line, or that has a RuleX or RuleY line between
+	// it and its dot, moves to the first position beside its dot, in the
+	// usual order, that crosses none, has no RuleX or RuleY line across it
+	// from the dot, and is free of dots, rule labels and other labels; a
+	// far position (at twice or three times the usual distance) must also,
+	// as always, have the label's own dot clearly the nearest dot to it,
+	// so a free spot clear of the lines that is about as near another dot
+	// is refused. A label that crosses a line and has no such position
+	// takes the first free position at the usual distance that crosses
+	// no line, even across a rule line, as getting off the lines comes
+	// first. A label with neither stays where it was placed, across the
+	// line or rule (the label's halo keeps it legible), so the option
+	// moves labels but never drops or adds one. It is off by default
 	// because a label then may sit farther from its dot.
 	LabelsAvoidLines bool
 }

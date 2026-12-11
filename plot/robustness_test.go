@@ -310,11 +310,12 @@ func TestDotLabelPlacementWork(t *testing.T) {
 			}
 			// Each label tries at most 24 positions (8 in each of three
 			// rings; with LabelsAvoidLines, 24 more in each of up to
-			// avoidRounds rounds), each touching a few cells of at most
-			// maxCellBoxes boxes or maxCellSegs segments; a far position
-			// also scans the dots near it once it is free. A quadratic
-			// placement makes tens of thousands of comparisons per label
-			// here.
+			// avoidRounds rounds, and the near ring's 8 again for a label
+			// on a line where the chart has rule lines), each touching a
+			// few cells of at most maxCellBoxes boxes or maxCellSegs
+			// segments; a far position also scans the dots near it once
+			// it is free. A quadratic placement makes tens of thousands of
+			// comparisons per label here.
 			avg := float64(g.checks) / float64(tt.n)
 			t.Logf("%.1f comparisons per labeled dot", avg)
 			if avg > 200 {

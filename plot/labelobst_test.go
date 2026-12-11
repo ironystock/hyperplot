@@ -764,13 +764,136 @@ func avoiding(c *Chart) *Chart {
 	return c
 }
 
+// besideRule returns, with LabelsAvoidLines set or not, a chart on axes
+// from 0 to 100 of the labeled dot "Trocheck P1 1:05" at (x, 50) and the
+// marks of more, which places them with at: the data values dx and dy
+// pixels right of and below the dot, as the chart of the dot alone lays
+// it out. (TestDotLabelsAvoidLinesRules checks that the marks leave the
+// dot where it was.)
+func besideRule(avoid bool, x float64, more func(at func(dx, dy float64) (float64, float64)) []Mark) *Chart {
+	c := &Chart{
+		Legend: LegendHide, X: Axis{Domain: [2]float64{0, 100}}, Y: Axis{Domain: [2]float64{0, 100}},
+		Marks: []Mark{Dot{Name: "Goals", X: Floats{x}, Y: []float64{50}, Labels: []string{"Trocheck P1 1:05"}, LabelsAvoidLines: avoid}},
+	}
+	p, err := newPlan(c)
+	if err != nil {
+		panic(err) // a fixed, valid chart
+	}
+	px, py := p.series[0].px[0], p.series[0].pyHi[0]
+	ux, uy := (p.r-p.l)/100, (p.b-p.t)/100
+	c.Marks = append(c.Marks, more(func(dx, dy float64) (float64, float64) { return (px + dx - p.l) / ux, (p.b - py - dy) / uy })...)
+	return c
+}
+
+// The charts below, of TestDotLabelsAvoidLinesRules, each have a RuleX
+// line 5 px right of the labeled dot: between the dot (radius 4) and the
+// boxes on its right (7 px from its center), clear of both.
+
+// ruleClearFirst is Puckdelta's intermission-narrow case, where v0.12.1's
+// LabelsAvoidLines moved "Trocheck P1 1:05" wholly past the P2 rule:
+// other dots take the spots right and left of the dot, so its label goes
+// above, across the rule line, and the first near position clear of the
+// lines, below-right, lies past the rule.
+func ruleClearFirst(avoid bool) *Chart {
+	return besideRule(avoid, 50, func(at func(dx, dy float64) (float64, float64)) []Mark {
+		rx, _ := at(5, 0)
+		lx, y := at(-15, 0)
+		r, _ := at(15, 0)
+		return []Mark{Dot{Name: "Others", X: Floats{lx, r}, Y: []float64{y, y}}, RuleX{X: Floats{rx}}}
+	})
+}
+
+// acrossRule is a label right of its dot, past the rule line but clear of
+// it: across the rule, crossing no line.
+func acrossRule(avoid bool) *Chart {
+	return besideRule(avoid, 50, func(at func(dx, dy float64) (float64, float64)) []Mark {
+		rx, _ := at(5, 0)
+		return []Mark{RuleX{X: Floats{rx}}}
+	})
+}
+
+// acrossRuleOnLine is a dot by the plot's left edge, so that only the
+// positions on its right fit, all past the rule; its label, right of it,
+// also crosses a series line through the dot.
+func acrossRuleOnLine(avoid bool) *Chart {
+	return besideRule(avoid, 2, func(at func(dx, dy float64) (float64, float64)) []Mark {
+		rx, _ := at(5, 0)
+		return []Mark{Line{Name: "Load", X: Floats{0, 100}, Y: []float64{50, 50}}, RuleX{X: Floats{rx}}}
+	})
+}
+
+// spotOf returns the ring and side of the placed label l.
+func spotOf(t *testing.T, p *plan, l dotLabel) (ring, side uint8) {
+	t.Helper()
+	it := labelItem(t, p, l.text)
+	for side, c := range it.positions(p.fDot, l.ring) {
+		if c.tx == l.x && c.ty == l.y && c.anchor == l.anchor {
+			return l.ring, uint8(side)
+		}
+	}
+	t.Fatalf("%+v is in no position of ring %d", l, l.ring)
+	return 0, 0
+}
+
+// checkAvoidRules checks, by brute force over every rule line, dot and
+// position, that LabelsAvoidLines leaves a label of a Dot with it across
+// a rule line from its dot (see ruleWhy) only where it must: no position
+// of such a label fits the plot, is free (of dots, rule labels and the
+// other labels as drawn), crosses no line and has no rule line across it,
+// with its own dot clearly the nearest in a far ring (see nearWhy); and if
+// the option moved it (from where it is in unset, the labels placed
+// without the option), it moved from a position that crossed a line to
+// one in the near ring, the fallback that keeps it off the lines. It
+// tests the final layout: a label that fell back is not tried again when
+// a later move frees room, so a chart where a later move frees a position
+// clear of both for it would fail the check without a placement bug.
+func checkAvoidRules(t *testing.T, p *plan, unset, set []dotLabel) {
+	t.Helper()
+	segs := lineGrid(p)
+	taken, dots := obstacles(p)
+	for i, l := range set {
+		it := labelItem(t, p, l.text)
+		x, y := it.s.px[it.i], it.s.pyHi[it.i]
+		why := ruleWhy(p, x, y, placedBox(l, p.fDot))
+		if !it.s.avoidLines || why == "" {
+			continue
+		}
+		if was := unset[i]; l != was {
+			if l.ring != nearRing {
+				t.Errorf("%q moved to ring %d, %s", l.text, l.ring, why)
+			}
+			if segs.clear(placedBox(was, p.fDot)) {
+				t.Errorf("%q moved from %+v, clear of the lines, to %+v, %s", l.text, was, l, why)
+			}
+		}
+		others := taken
+		for _, o := range set {
+			if o.text != l.text {
+				others = append(others, placedBox(o, p.fDot))
+			}
+		}
+		for ring := uint8(nearRing); ring <= lastRing; ring++ {
+			for side, c := range it.positions(p.fDot, ring) {
+				if !p.labelFits(c.b) || !segs.clear(c.b) || ruleWhy(p, x, y, c.b) != "" || slices.ContainsFunc(others, c.b.overlaps) {
+					continue
+				}
+				if ring > nearRing && nearWhy(dots, it.own(), c.b) != "" {
+					continue
+				}
+				t.Errorf("%q stays %s, but ring %d side %d %v is clear of the lines and rules, and free", l.text, why, ring, side, c.b)
+			}
+		}
+	}
+}
+
 // TestDotLabelsAvoidLines checks Dot.LabelsAvoidLines: with it set, the
 // same labels are drawn as without it; every label of a Dot with it is
 // clear of the lines (series lines, area edges, RuleX and RuleY lines)
 // except those listed, which cross a line in every position that fits
 // the plot and is free (of dots, rule labels and the other labels as
 // drawn) and, in a far ring, allowed by the rule-line and nearest-dot
-// tests (see farWhy). Every far label obeys those two tests.
+// tests (see farWhy). Every far label obeys those two tests, and a label
+// with it lies across a rule line only where checkAvoidRules allows.
 func TestDotLabelsAvoidLines(t *testing.T) {
 	pd := func(c func() *Chart) func(bool) *Chart {
 		return func(avoid bool) *Chart {
@@ -817,6 +940,10 @@ func TestDotLabelsAvoidLines(t *testing.T) {
 		{"monotone line", under(Line{Name: "Load", X: Floats{0, 30, 50, 70, 100}, Y: []float64{20, 45, 51, 60, 90}, Curve: CurveMonotone}), nil, nil, false},
 		{"area edge", under(Area{Name: "Load", X: Floats{0, 30, 60, 100}, Y: []float64{20, 45, 52, 90}}), nil, nil, false},
 		{"RuleY", under(RuleY{Y: 49.5}), nil, nil, false},
+		// The cases of TestDotLabelsAvoidLinesRules.
+		{"rule clear first", ruleClearFirst, nil, nil, false},
+		{"across a rule", acrossRule, nil, nil, false},
+		{"across a rule, on a line", acrossRuleOnLine, nil, nil, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -859,6 +986,7 @@ func TestDotLabelsAvoidLines(t *testing.T) {
 				t.Errorf("%d labels moved, want none", moved)
 			}
 			checkFarLabels(t, p, set)
+			checkAvoidRules(t, p, unset, set)
 			// What a crossing label could not move to: dots, rule labels
 			// and the other labels as drawn.
 			taken, dots := obstacles(p)
@@ -884,6 +1012,161 @@ func TestDotLabelsAvoidLines(t *testing.T) {
 			}
 			checkSVG(t, mustRender(t, tt.c(true)))
 		})
+	}
+}
+
+// TestDotLabelsAvoidLinesRules checks where LabelsAvoidLines puts a label
+// near a rule line: a label across a line goes to a position clear of the
+// lines and, in the near ring too, with no rule line across it from its
+// dot, where v0.12.1 took the first near position clear of the lines,
+// even past a rule; a label across a rule line alone moves too; and a
+// label on a line with no position clear of both still gets off the line,
+// to the first near position clear of the lines, though past the rule.
+// Without the option each label stays where pass 1 put it.
+func TestDotLabelsAvoidLinesRules(t *testing.T) {
+	type spot struct{ ring, side uint8 }
+	tests := []struct {
+		name         string
+		c            func(avoid bool) *Chart
+		off, on, old spot // without the option, with it, and with v0.12.1's
+		onAcross     bool // with the option, the label lies across the rule
+	}{
+		// Above, across the rule line, to below-left, not below-right.
+		{"rule clear first", ruleClearFirst, spot{1, 2}, spot{1, 5}, spot{1, 4}, false},
+		// Right, past the rule, to left; v0.12.1 left it.
+		{"across a rule", acrossRule, spot{1, 0}, spot{1, 1}, spot{1, 0}, false},
+		// Right, on the line and past the rule, to below-right.
+		{"across a rule, on a line", acrossRuleOnLine, spot{1, 0}, spot{1, 4}, spot{1, 4}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			alone := *tt.c(false)
+			alone.Marks = alone.Marks[:1]
+			a, _ := placed(t, &alone)
+			p, off := placed(t, tt.c(false))
+			q, on := placed(t, tt.c(true))
+			for _, r := range []*plan{p, q} {
+				if r.series[0].px[0] != a.series[0].px[0] || r.series[0].pyHi[0] != a.series[0].pyHi[0] {
+					t.Fatal("the other marks moved the dot: the rule is misplaced")
+				}
+			}
+			if len(off) != 1 || len(on) != 1 {
+				t.Fatalf("labels %+v without the option, %+v with it; want one", off, on)
+			}
+			it := labelItem(t, p, off[0].text)
+			x, y := it.s.px[it.i], it.s.pyHi[it.i]
+			segs := lineGrid(p)
+			ob, nb := placedBox(off[0], p.fDot), placedBox(on[0], p.fDot)
+			if r, s := spotOf(t, p, off[0]); (spot{r, s}) != tt.off {
+				t.Errorf("without the option at %+v, want %+v", spot{r, s}, tt.off)
+			}
+			if ruleWhy(p, x, y, ob) == "" {
+				t.Errorf("without the option %v is not across the rule: the case tests nothing", ob)
+			}
+			if r, s := spotOf(t, q, on[0]); (spot{r, s}) != tt.on {
+				t.Errorf("with the option at %+v, want %+v", spot{r, s}, tt.on)
+			}
+			if !segs.clear(nb) {
+				t.Errorf("with the option %v crosses a line", nb)
+			}
+			if got := ruleWhy(p, x, y, nb) != ""; got != tt.onAcross {
+				t.Errorf("with the option %v across the rule: %v, want %v", nb, got, tt.onAcross)
+			}
+			// v0.12.1 moved only a label across a line, to the first near
+			// position that fits, is free and crosses no line.
+			old := tt.off
+			if !segs.clear(ob) {
+				taken, _ := obstacles(p)
+				old = spot{}
+				for side, c := range it.positions(p.fDot, nearRing) {
+					if p.labelFits(c.b) && segs.clear(c.b) && !slices.ContainsFunc(taken, c.b.overlaps) {
+						old = spot{nearRing, uint8(side)}
+						break
+					}
+				}
+			}
+			if old != tt.old {
+				t.Errorf("v0.12.1 would put it at %+v, want %+v", old, tt.old)
+			}
+		})
+	}
+}
+
+// TestDotLabelsAvoidLinesRandom checks LabelsAvoidLines on random charts
+// of labeled dots among a step line and RuleX and RuleY lines: the same
+// labels are drawn as without it, every far label obeys the far rings'
+// tests (see checkFarLabels), and a label lies across a rule line only
+// where checkAvoidRules allows. The labels are unique, so that each can
+// be found by its text (FuzzRender's inputs repeat them).
+func TestDotLabelsAvoidLinesRandom(t *testing.T) {
+	chart := func(seed uint64, avoid bool) *Chart {
+		rng := rand.New(rand.NewPCG(seed, 11))
+		c := &Chart{
+			Width: float64(320 + rng.IntN(481)), Height: float64(160 + rng.IntN(241)), Legend: LegendHide,
+			X: Axis{Domain: [2]float64{0, 60}}, Y: Axis{Domain: [2]float64{0, 100}},
+		}
+		if rng.IntN(2) == 0 {
+			n := 10 + rng.IntN(40)
+			xs, ys := make(Floats, n), make([]float64, n)
+			for i := range n {
+				xs[i], ys[i] = 60*float64(i)/float64(n-1), 100*float64(i)/float64(n-1)+rng.Float64()*10-5
+			}
+			c.Marks = append(c.Marks, Line{Name: "Attempts", X: xs, Y: ys, Curve: CurveStep})
+		}
+		k := 0
+		for s := range 1 + rng.IntN(3) {
+			n := 5 + rng.IntN(21)
+			xs, ys, labels := make(Floats, n), make([]float64, n), make([]string, n)
+			for i := range n {
+				xs[i], ys[i], labels[i] = rng.Float64()*60, rng.Float64()*100, fmt.Sprintf("goal %d", k)
+				k++
+			}
+			c.Marks = append(c.Marks, Dot{Name: fmt.Sprintf("Goals %d", s), X: xs, Y: ys, Labels: labels, LabelsAvoidLines: avoid})
+		}
+		var rx Floats
+		for range rng.IntN(5) {
+			rx = append(rx, 2+rng.Float64()*56)
+		}
+		if rx != nil {
+			c.Marks = append(c.Marks, RuleX{X: rx})
+		}
+		for range rng.IntN(3) {
+			c.Marks = append(c.Marks, RuleY{Y: 5 + rng.Float64()*90})
+		}
+		return c
+	}
+	moved, across, still := 0, 0, 0
+	for seed := range uint64(300) {
+		_, unset := placed(t, chart(seed, false))
+		p, set := placed(t, chart(seed, true))
+		if len(set) != len(unset) {
+			t.Fatalf("seed %d: %d labels with LabelsAvoidLines, %d without", seed, len(set), len(unset))
+		}
+		for i, l := range set {
+			if l.text != unset[i].text {
+				t.Fatalf("seed %d: label %d is %q with LabelsAvoidLines, %q without", seed, i, l.text, unset[i].text)
+			}
+			if l != unset[i] {
+				moved++
+				it := labelItem(t, p, l.text)
+				x, y := it.s.px[it.i], it.s.pyHi[it.i]
+				if ruleWhy(p, x, y, placedBox(unset[i], p.fDot)) != "" {
+					across++
+				}
+				if ruleWhy(p, x, y, placedBox(l, p.fDot)) != "" {
+					still++
+				}
+			}
+		}
+		checkFarLabels(t, p, set)
+		checkAvoidRules(t, p, unset, set)
+		if t.Failed() {
+			t.Fatalf("seed %d", seed)
+		}
+	}
+	t.Logf("%d labels moved, %d of them from across a rule, %d to across one", moved, across, still)
+	if across == 0 || still == 0 {
+		t.Error("no label moved from across a rule, or none to across one: the test checks little")
 	}
 }
 
