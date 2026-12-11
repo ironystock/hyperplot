@@ -95,9 +95,9 @@ promoted later without breaking anything.
 
 v0 (everything below) is implemented, documented and tested against this
 document. The first module version was `v0.2.0` (2026-11-29); the latest
-is `v0.12.0` (2026-12-10: `Axis.WrapLabels`, end dots as dot-label
-obstacles, far label rings, `Dot.LabelsAvoidLines`, the `KeepTick`
-pairwise fix), shared with the extension's 0.12.0; the npm
+is `v0.12.1` (2026-12-10: far dot labels stay on their dot's side of
+rule lines and nearest it by a margin), shared with the extension's
+0.12.1; the npm
 package is not published yet. Known gaps
 and planned work are listed under [Roadmap](#roadmap).
 
@@ -241,7 +241,7 @@ budget").
   JavaScript original. `TestStreamOutlivesWriteTimeout` and
   `TestStreamDisconnectOverHTTP` depend on timing (about 360 ms of sleeps,
   with a 15 s safety timeout) and could be slow on a heavily loaded machine.
-- `client/`: `hx-plot.js` 0.12.0 (npm `htmx-ext-plot`), its companions
+- `client/`: `hx-plot.js` 0.12.1 (npm `htmx-ext-plot`), its companions
   `hx-plot-brush.js` and `hx-plot-tween.js`, and the Go package that embeds
   and serves all three. `node --test` covers the pure helpers, the
   conformance fixtures' client expectations and, through `fakedom.mjs`, the
@@ -1792,7 +1792,7 @@ Details settled during implementation:
   appear, and `TestDotLabelFarRingsMoveNoLabel` checks it by blanking the
   far labels and comparing. A far label must still read as its dot's
   (there is no leader line), so a far position is taken only where two
-  more tests pass (added after v0.12.0; neither applies to the near
+  more tests pass (since v0.12.1; neither applies to the near
   ring, whose positions sit beside their dot). **No rule line across
   it:** no drawn `RuleX` line, and no `RuleY` line inside the Y domain,
   passes through the label's box or between the box and its dot's
@@ -3103,7 +3103,7 @@ while building:
   (still the double-load guard, and the documented exception to htmx's
   no-globals pattern). Events `htmx:plot:resize`, `htmx:plot:select`,
   `htmx:plot:brush`. `client/package.json`: name `htmx-ext-plot`, version
-  0.12.0 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
+  0.12.1 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
   `files` `hx-plot.js`, `hx-plot.min.js`, `hx-plot.min.js.map`,
   `hx-plot.css`, `README.md`, `peerDependencies`
   `{"htmx.org": ">=4.0.2 <5"}` (4.0.2 is the only release the tests run
@@ -3929,6 +3929,13 @@ open" below.
   label moved), `Dot.LabelsAvoidLines`, and `KeepTick`'s pairwise,
   later-wins rule. The extension moved to 0.12.0 with it: its scripts
   are unchanged apart from the version, and its stylesheet is unchanged.
+- **Done:** `v0.12.1` (2026-12-10), a patch release with the fix for
+  findings 1 and 4 of Puckdelta's v0.12.0 report: a far dot label must
+  sit on its dot's side of every rule line and have its own dot nearer
+  than any other by max(4 px, 25%). Go-only and off the wire; the
+  `dot_labels_avoid_lines` golden and its preview changed. The extension
+  moved to 0.12.1 with it: its scripts are unchanged apart from the
+  version, and its stylesheet is unchanged.
 - Publish `client/` to npm as `htmx-ext-plot`, then add SRI hashes to the
   pinned jsDelivr URLs in `client/README.md` and remove the notes there,
   in the examples and in `README.md` that say the package is not
@@ -4423,7 +4430,7 @@ open" below.
   (a 158 px name on a 160 px chart) is drawn past the chart's edge,
   kept or not, as anchoring it at either end cannot fit it.
 - **Puckdelta's v0.12.0 report, far dot labels: findings 1 and 4
-  fixed**, unreleased. Puckdelta tried v0.12.0 on its real flow data
+  fixed**, released in v0.12.1. Puckdelta tried v0.12.0 on its real flow data
   and reported five findings on dot labels. Two were far labels that
   read as another goal's, and are fixed: a far position (rings 2 and 3,
   in the pass for dropped labels and in `LabelsAvoidLines`' pass alike)
