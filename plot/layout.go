@@ -3,6 +3,7 @@ package plot
 import (
 	"math"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/ironystock/hyperplot/internal/textwidth"
@@ -31,6 +32,11 @@ type tickLabel struct {
 	w      float64 // estimated width
 	anchor string  // "start", "middle" or "end" (x labels only)
 	i      int     // the category's index (band x labels only)
+	// line2 is a wrapped band label's second line, under text, and w the
+	// wider line's width; row is 1 for a staggered label drawn on the
+	// second row (X.WrapLabels only).
+	line2 string
+	row   int
 }
 
 // extent returns the horizontal extent of an x tick label.
@@ -86,7 +92,7 @@ func (p *plan) layout() {
 		bottom -= fa + 8
 	}
 	if !c.X.Hide {
-		bottom -= ft + 10
+		bottom -= ft + 10 + p.xRow2()
 	} else {
 		bottom -= 4
 	}
@@ -107,7 +113,7 @@ func (p *plan) layout() {
 	if c.X.Label != "" {
 		p.xLabelY = p.b + fa + 2
 		if !c.X.Hide {
-			p.xLabelY += ft + 10
+			p.xLabelY += ft + 10 + p.xRow2()
 		}
 	}
 
@@ -195,6 +201,10 @@ func (p *plan) finishX() {
 	case p.xStepped():
 		// Spaced by xStepTicks, at least two of them; thin would keep
 		// one of two that crowd, and would not keep zero.
+		p.xTicks = p.anchorTicks(p.xTicks)
+	case p.xSpaced:
+		// Spaced by wrapLabels, which checked each row; thin knows one
+		// row only, and would undo a stagger.
 		p.xTicks = p.anchorTicks(p.xTicks)
 	case p.xk == xBand && p.catKeep != nil:
 		p.xTicks, _ = thinKeep(p.anchorTicks(p.xTicks), p.catKeep, math.Max(minLabelGap, ft))
@@ -340,6 +350,7 @@ func (p *plan) setXScale() {
 // xTickLabels returns the x tick labels, centered on their ticks.
 func (p *plan) xTickLabels() []tickLabel {
 	c, f := p.c, p.fTick
+	p.xSpaced = false
 	var out []tickLabel
 	add := func(x float64, s string) {
 		out = append(out, tickLabel{v: x, text: s, w: textwidth.Width(s, f), anchor: "middle"})
@@ -378,6 +389,9 @@ func (p *plan) xTickLabels() []tickLabel {
 		// band), so that never happens.
 		gap := math.Max(minLabelGap, f)
 		full := labels(160)
+		if p.xRow2() > 0 {
+			return p.wrapLabels(full, labels, gap)
+		}
 		if len(thin(p.anchorTicks(slices.Clone(full)), gap)) == len(full) {
 			return full
 		}
@@ -420,6 +434,131 @@ func (p *plan) anchorTicks(ts []tickLabel) []tickLabel {
 		}
 	}
 	return ts
+}
+
+// xRow2 returns the height of the second row of x tick labels that
+// X.WrapLabels reserves on a visible band axis (the tick size plus 2 px,
+// whether or not anything wraps, so the plot does not move with the
+// data), or 0.
+func (p *plan) xRow2() float64 {
+	if p.c.X.WrapLabels && p.xk == xBand && !p.c.X.Hide {
+		return p.fTick + 2
+	}
+	return 0
+}
+
+// wrapLabels is xTickLabels' band cascade with X.WrapLabels set, given
+// the whole labels (full), the labels truncated to a width, and the
+// label gap. The first that fits wins: the whole labels on one row; the
+// labels wider than the band step less the gap split into two lines
+// (see splitLabel); the whole labels staggered, every odd band's on the
+// second row; the labels truncated to the step less the gap, when that
+// is at least 40 px. Each of those is marked spaced, so finishX does not
+// thin it again. Otherwise it returns the wrapped labels, which finishX
+// thins (by thin or thinKeep) as it thins the whole labels without
+// WrapLabels.
+func (p *plan) wrapLabels(full []tickLabel, labels func(float64) []tickLabel, gap float64) []tickLabel {
+	f := p.fTick
+	fits := func(ts []tickLabel) bool {
+		if p.rowsClear(ts, gap) {
+			p.xSpaced = true
+			return true
+		}
+		return false
+	}
+	if fits(full) {
+		return full
+	}
+	maxW := p.x.band.Step() - gap
+	wrapped := slices.Clone(full)
+	split := false
+	for j := range wrapped {
+		t := &wrapped[j]
+		if t.w <= maxW {
+			continue
+		}
+		text := p.cats[t.i]
+		if p.catLabels != nil {
+			text = p.catLabels[t.i]
+		}
+		if a, b, ok := splitLabel(text, f); ok {
+			a, b = textwidth.Truncate(a, f, 160), textwidth.Truncate(b, f, 160)
+			t.text, t.line2, t.w = a, b, math.Max(textwidth.Width(a, f), textwidth.Width(b, f))
+			split = true
+		}
+	}
+	if split && fits(wrapped) {
+		return wrapped
+	}
+	staggered := slices.Clone(full)
+	for j := range staggered {
+		staggered[j].row = staggered[j].i % 2
+	}
+	if fits(staggered) {
+		return staggered
+	}
+	if maxW >= 40 {
+		if short := labels(maxW); fits(short) {
+			return short
+		}
+	}
+	return wrapped
+}
+
+// rowsClear reports whether every x tick label in ts, anchored as
+// finishX anchors it, clears the label before it on its row by gap.
+func (p *plan) rowsClear(ts []tickLabel, gap float64) bool {
+	ts = p.anchorTicks(slices.Clone(ts))
+	var last [2]*tickLabel
+	for j := range ts {
+		t := &ts[j]
+		if l := last[t.row]; l != nil && !clears(*l, *t, gap) {
+			return false
+		}
+		last[t.row] = t
+	}
+	return true
+}
+
+// splitLabel splits a tick label into two lines at the break that makes
+// the wider line shortest at font size f, the earliest of equals: after
+// a run of spaces, which is dropped, or after an en dash "–", which ends
+// the first line (spaces after it are dropped). A break that would leave
+// a line empty is not one. It reports false for a label with no break.
+// It measures each rune a few times at most, so a long label costs
+// linear time.
+func splitLabel(s string, f float64) (line1, line2 string, ok bool) {
+	const dash = "–"
+	total := textwidth.Width(s, f)
+	best := math.Inf(1)
+	var pre float64 // the width of s[:j]
+	last := 0
+	for j, r := range s {
+		pre += textwidth.Width(s[last:j], f)
+		last = j
+		var end int // where the first line ends and the dropped text, if any, starts
+		switch {
+		case r == ' ' && j > 0 && s[j-1] != ' ':
+			end = j
+		case r == '–':
+			end = j + len(dash)
+		default:
+			continue
+		}
+		rest := strings.TrimLeft(s[end:], " ") // the second line
+		if end == 0 || rest == "" {
+			continue
+		}
+		w1 := pre + textwidth.Width(s[j:end], f)
+		w2 := total - pre - textwidth.Width(s[j:len(s)-len(rest)], f)
+		// Widths are sums in different orders, so equal lines may differ
+		// in their last bits: a later break must be shorter by more than
+		// rounding to win.
+		if w := math.Max(w1, w2); w < best-1e-9 {
+			best, line1, line2, ok = w, s[:end], rest, true
+		}
+	}
+	return line1, line2, ok
 }
 
 // thin keeps every k-th label, for the smallest k at which every two kept

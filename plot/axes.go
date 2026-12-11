@@ -70,8 +70,22 @@ func (p *plan) writeXAxis(w *svg.Writer) {
 	}
 	// The group holds two roles, so each text carries its own size.
 	size := fontSize(p.fTick, p.f)
+	// X.WrapLabels: a staggered label sits one line lower, on the
+	// reserved second row, and a wrapped label's two lines are tspans of
+	// one text, so a morph matches ticks by position as before (spec
+	// §4.4) whether or not a label wraps.
+	lineH := p.fTick + 2
 	for _, t := range p.xTicks {
-		w.Elem("text", t.text, mutedText("hp-tick", t.v, p.xTickY, append([]svg.Attr{svg.A("text-anchor", t.anchor)}, size...)...)...)
+		y := p.xTickY + float64(t.row)*lineH
+		attrs := mutedText("hp-tick", t.v, y, append([]svg.Attr{svg.A("text-anchor", t.anchor)}, size...)...)
+		if t.line2 == "" {
+			w.Elem("text", t.text, attrs...)
+			continue
+		}
+		w.Open("text", attrs...)
+		w.Elem("tspan", t.text, svg.N("x", t.v), svg.N("y", y))
+		w.Elem("tspan", t.line2, svg.N("x", t.v), svg.N("y", y+lineH))
+		w.Close("text")
 	}
 	if p.xLabel != "" {
 		extra := append([]svg.Attr{svg.A("text-anchor", "end")}, fontSize(p.fAxis, p.f)...)

@@ -9,6 +9,32 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+Wrapped and staggered band tick labels for Puckdelta's narrow charts
+(the second of three pull requests from the 2026-12-10 labels spike).
+Unset, the output is unchanged byte for byte. `X.WrapLabels` writes a
+wrapped tick label as `tspan` lines in one `text.hp-tick`, which spec
+§3.3 now allows in one additive paragraph: spec version 1 stands, with
+no fixture, client or example-server change.
+
+### Added
+
+- `Axis.WrapLabels`: band X tick labels that collide wrap or stagger
+  before they are truncated or thinned. A label wider than its band
+  splits once into two lines, after a space or an en dash ("10–" over
+  "20 ft"; never at a hyphen); where that is not enough, every second
+  band's label moves to a second row, whole (up to the usual 160 px
+  label cap). Only when neither fits are
+  labels truncated to their band, or, wrapped where they can be, thinned
+  (with `KeepTick` honored). It wraps `CategoryFormat`'s text. The second
+  row is kept whenever the option is set on a visible band X axis, so the
+  plot is the tick size plus 2 px shorter even when nothing wraps, and
+  does not move as the data changes. A wrapped label is one
+  `text.hp-tick` holding a `tspan` per line. It does nothing on Y, on
+  time and numeric axes, or with `Hide`. Requested by Puckdelta for its
+  narrow (366 px) render: its eight shot types, thinned to four, all
+  show whole; at 640 px with 16 px ticks, "Backhand", "Deflected" and
+  "Wrap-around" are no longer truncated.
+
 ## [0.11.0] - 2026-12-10
 
 Tick and dot labels for Puckdelta's narrow charts (the first of three

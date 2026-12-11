@@ -376,6 +376,24 @@ var goldenCases = []goldenCase{
 			},
 		}
 	}},
+	{"band_stagger", false, func() *Chart {
+		// X.WrapLabels on Puckdelta's narrow twin: the shot types have no
+		// break, so every second band's label moves to the second row.
+		return &Chart{
+			ID: "shots", Width: 366, Height: 220, TypeSizes: TypeSizes{Tick: 12, AxisLabel: 11},
+			X:     Axis{Label: "Shot type", WrapLabels: true},
+			Marks: []Mark{Bar{Name: "Goals", X: shotTypes, Y: []float64{9, 4, 3, 2, 5, 2, 1, 1}}},
+		}
+	}},
+	{"band_wrap", false, func() *Chart {
+		// X.WrapLabels with eight distance buckets at 366: each wraps
+		// after its en dash.
+		return &Chart{
+			ID: "distance", Width: 366, Height: 220, TypeSizes: TypeSizes{Tick: 12, AxisLabel: 11},
+			X:     Axis{Label: "Distance from the net", WrapLabels: true},
+			Marks: []Mark{Bar{Name: "Shots", X: distances8, Y: []float64{14, 22, 17, 11, 8, 5, 3, 2}}},
+		}
+	}},
 	{"series_class", false, func() *Chart {
 		// Author classes, normalised, on the groups, legend keys and end
 		// dots of two lines; a third line has none.

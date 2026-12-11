@@ -280,6 +280,26 @@ type Axis struct {
 	// must be pure and safe for concurrent use. It applies to an X band
 	// axis only, and does nothing with Hide set.
 	KeepTick func(string) bool
+	// WrapLabels lets band tick labels that do not fit take two lines,
+	// for narrow charts with long categories. When the labels collide
+	// whole, a label wider than its band step (less the label gap)
+	// splits once into two lines, after a space (dropped) or an en dash
+	// "–" (kept), at the break that makes the wider line shortest, as
+	// "10–" over "20 ft"; a label without either stays on one line. If
+	// labels still collide, every second band's label moves to a second
+	// row below the first (staggering), on one line and whole up to the
+	// usual 160 px label cap, so that
+	// one long label staggers the whole axis rather than losing
+	// characters. Only when neither fits are labels truncated to their
+	// step (where that leaves at least 40 px), or as a last resort
+	// (wrapped where they were too wide) thinned, as without it. The
+	// labels it wraps are those CategoryFormat returns, and KeepTick
+	// still picks the labels that survive that thinning. The second
+	// row's room (the tick size plus 2 px) is kept whenever it is set,
+	// even when nothing wraps, so the plot is that much shorter but does
+	// not move as the data changes. It applies to an X band axis only,
+	// and does nothing on Y, on time and numeric axes, or with Hide set.
+	WrapLabels bool
 	// Domain fixes a numeric domain instead of fitting the data. It is
 	// used when Domain[0] != Domain[1]; both must then be finite and
 	// within ±1e300, the largest magnitude hyperplot plots (a number that

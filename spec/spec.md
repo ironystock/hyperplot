@@ -331,6 +331,16 @@ Position these elements with `x`, `y`, `cx`, `cy`, `x1`…`y2`, `width`,
 labels cannot do it with `transform` in spec 1; it SHOULD thin the ticks
 instead. Elsewhere (the legend, the y axis) `transform` is allowed.
 
+A tick label MAY hold its text in `tspan` lines, such as a long category
+split after a space, each `tspan` placed with its own `x` and `y` in root
+viewBox units, and the `text.hp-tick` keeping its own `x` and `y` (the
+first line's), which the slide reads (§6.8.3). A label's lines stay in
+one `text`, so that a morph matches tick labels by position whether or
+not one wraps (§4.4); a server that alternates crowded labels between
+two rows draws each as one `text` at its row's `y`. Tick lines were added
+within spec version 1: a version-1 client never reads tick text, and
+moves a tick's lines with its `text`.
+
 What the stylesheet and the slide (§6.8.3) rely on, and so what a server
 SHOULD use when it draws these things: `path.hp-line`, `path.hp-area`,
 `path.hp-bar`, `circle.hp-dot` inside series groups, with `hp-bubble` on a
