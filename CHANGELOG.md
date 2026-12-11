@@ -9,6 +9,14 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-10
+
+A patch for two gaps Puckdelta found on real data in v0.12.0's far dot
+labels. Go-only placement, off the wire: spec version 1 stands, with no
+spec text, fixture, client or example-server change. The extension
+moves to 0.12.1 with the module: its scripts are unchanged apart from
+the version, and its stylesheet is unchanged.
+
 ### Fixed
 
 - A dot label at twice or three times the usual distance from its dot
@@ -1164,7 +1172,8 @@ published.
 - The client README's jsDelivr URLs for `htmx-ext-plot` are marked as not
   working until the package is published.
 
-[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.12.1...HEAD
+[0.12.1]: https://github.com/ironystock/hyperplot/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/ironystock/hyperplot/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/ironystock/hyperplot/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/ironystock/hyperplot/compare/v0.9.1...v0.10.0
