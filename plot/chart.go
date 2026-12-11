@@ -273,12 +273,16 @@ type Axis struct {
 	// among the goals of a game. It is passed the category itself, not
 	// the label CategoryFormat returns. When the labels collide and some
 	// must be dropped, labels it keeps are dropped only where they
-	// collide with each other (they are then thinned among themselves),
-	// and the other labels are thinned between them, each clear of its
-	// neighbors by the usual gap; labels that fit are all drawn, as with
-	// nil. It is called at most once per category on each render, so it
-	// must be pure and safe for concurrent use. It applies to an X band
-	// axis only, and does nothing with Hide set.
+	// collide with each other, and then the later wins: going from the
+	// last kept label to the first, each is drawn if it clears the last
+	// one drawn by the usual gap. So the last kept label is always drawn,
+	// and so is every kept label that collides with no other kept label
+	// ("OT" wins over "P3" just before it, and "P1" and "P2" still show).
+	// The other labels are thinned between the drawn kept labels, each
+	// clear of its neighbors by the usual gap; labels that fit are all
+	// drawn, as with nil. It is called at most once per category on each
+	// render, so it must be pure and safe for concurrent use. It applies
+	// to an X band axis only, and does nothing with Hide set.
 	KeepTick func(string) bool
 	// WrapLabels lets band tick labels that do not fit take two lines,
 	// for narrow charts with long categories. When the labels collide

@@ -202,6 +202,9 @@ func TestWrapLabels(t *testing.T) {
 		// without the option (wrapped, so they are narrower), the period
 		// ends kept.
 		{"thinned, kept", 366, game(), nil, isEnd, nil, false},
+		// Two kept labels that collide there: the later wins, and the
+		// other kept labels are still drawn.
+		{"thinned, kept collide", 366, game(), nil, func(c string) bool { return isEnd(c) || c == "P3 01:01" }, nil, false},
 		{"thinned", 366, game(), nil, nil, nil, false},
 		// Long labels with no break and no room on either row are
 		// truncated to their step, as without the option.
@@ -233,6 +236,18 @@ func TestWrapLabels(t *testing.T) {
 				for _, end := range []string{"End/P1", "End/P2", "End/P3"} {
 					if !slices.Contains(got, end) {
 						t.Errorf("labels %q lack kept %q", got, end)
+					}
+				}
+				fallthrough
+			case "thinned, kept collide":
+				if tt.name == "thinned, kept collide" {
+					for _, k := range []string{"End/P1", "P3/01:01", "End/P3"} {
+						if !slices.Contains(got, k) {
+							t.Errorf("labels %q lack kept %q", got, k)
+						}
+					}
+					if slices.Contains(got, "End/P2") {
+						t.Errorf("labels %q draw End P2, which collides with the later P3 01:01", got)
 					}
 				}
 				fallthrough

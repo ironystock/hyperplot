@@ -3,6 +3,7 @@ package plot
 import (
 	"bytes"
 	"math"
+	"math/rand/v2"
 	"regexp"
 	"slices"
 	"strings"
@@ -274,9 +275,9 @@ func TestKeepTick(t *testing.T) {
 		{"period ends", 366, cats, isEnd, nil, ends, nil},
 		{"period ends at 640", 640, cats, isEnd, nil, ends, nil},
 		{"both ends of the axis", 366, cats, func(c string) bool { return c == cats[0] || c == cats[len(cats)-1] }, nil, []string{cats[0], "End P3"}, nil},
-		// Every label kept: they collide, so they are thinned among
-		// themselves, as with nil.
-		{"all kept", 366, cats, func(string) bool { return true }, nil, nil, labelsOf(t, 366, cats, nil, nil)},
+		// Every label kept: they collide, so the later wins: from the
+		// last label leftwards, each that clears the last drawn.
+		{"all kept", 366, cats, func(string) bool { return true }, nil, nil, []string{"P1 07:45", "End P1", "P2 13:13", "P3 08:08", "End P3"}},
 		{"none kept", 366, cats, func(string) bool { return false }, nil, nil, labelsOf(t, 366, cats, nil, nil)},
 		// Labels that fit are all drawn.
 		{"all fit", 640, Categories{"a", "End P1", "b"}, isEnd, nil, nil, []string{"a", "End P1", "b"}},
@@ -287,9 +288,9 @@ func TestKeepTick(t *testing.T) {
 			}
 			return c[3:]
 		}, []string{"■P1", "■P2", "■P3"}, nil},
-		// The second period's labels are all kept and collide: they are
-		// thinned among themselves, from the first.
-		{"kept collide", 366, cats, func(c string) bool { return strings.HasPrefix(c, "P2 ") }, nil, []string{"P2 02:10"}, nil},
+		// The second period's labels are all kept and collide: the last
+		// wins.
+		{"kept collide", 366, cats, func(c string) bool { return strings.HasPrefix(c, "P2 ") }, nil, []string{"P2 13:13"}, nil},
 		{"blank kept band", 366, cats, isEnd, func(c string) string {
 			if c == "End P2" {
 				return ""
@@ -353,6 +354,83 @@ func labelsOf(t *testing.T, width float64, cats Categories, keep func(string) bo
 	return labelTexts(p.xTicks)
 }
 
+// leadGame returns categories shaped like Puckdelta's lead chart in its
+// request #7, on made-up keys (the request gives the geometry, not the
+// categories): ten goals and four period ends, 14 bands, the last two
+// ends adjacent. At 366 px with Tick 12 its bands are about 23.5 px
+// apart, and v0.11.0 drew "P1" and "P3" of the kept ends, as reported.
+func leadGame() Categories {
+	return Categories{
+		"WPG 15:55", "UTA 18:02", "End P1",
+		"UTA 04:12", "WPG 09:30", "WPG 16:44", "End P2",
+		"UTA 01:20", "WPG 03:03", "UTA 07:57", "WPG 11:11", "UTA 14:41", "End P3",
+		"End OT",
+	}
+}
+
+// leadFormat is a CategoryFormat for leadGame like Puckdelta's: a
+// goal's time, or the period of a period end ("P1", …, "OT").
+func leadFormat(c string) string {
+	if p, ok := strings.CutPrefix(c, "End "); ok {
+		return p
+	}
+	return c[4:]
+}
+
+func leadIsEnd(c string) bool { return strings.HasPrefix(c, "End ") }
+
+// TestKeepTickPuckdelta is Puckdelta's request #7: of the four kept
+// period ends only P3 and OT collide, so only P3 (the earlier) drops;
+// P1 and P2, which collide with no kept label, are drawn.
+func TestKeepTickPuckdelta(t *testing.T) {
+	c := &Chart{
+		ID: "lead", Width: 366, Height: 220, TypeSizes: TypeSizes{Tick: 12},
+		X:     Axis{CategoryFormat: leadFormat, KeepTick: leadIsEnd},
+		Marks: []Mark{Bar{X: leadGame(), Y: make([]float64, len(leadGame()))}},
+	}
+	p, err := newPlan(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkXTicks(t, p)
+	// The setting the request reports: P3 and OT about 23.5 px apart,
+	// closer than their half widths and the gap.
+	step := p.x.band.Step()
+	if math.Abs(step-23.5) > 0.5 {
+		t.Errorf("band step %v, want about 23.5", step)
+	}
+	// And P3 and OT are the only kept labels that collide.
+	var ends []tickLabel
+	for _, tk := range p.anchorTicks(p.xTickLabels()) {
+		if p.catKeep[tk.i] {
+			ends = append(ends, tk)
+		}
+	}
+	gap := math.Max(minLabelGap, p.fTick)
+	var pairs []string
+	for i := range ends {
+		for j := i + 1; j < len(ends); j++ {
+			if !clears(ends[i], ends[j], gap) {
+				pairs = append(pairs, ends[i].text+"-"+ends[j].text)
+			}
+		}
+	}
+	if !slices.Equal(pairs, []string{"P3-OT"}) {
+		t.Errorf("kept labels colliding: %q, want only P3-OT", pairs)
+	}
+	got := labelTexts(p.xTicks)
+	for _, m := range []string{"P1", "P2", "OT"} {
+		if !slices.Contains(got, m) {
+			t.Errorf("labels %q lack kept %q", got, m)
+		}
+	}
+	if slices.Contains(got, "P3") {
+		t.Errorf("labels %q draw P3, which collides with the later OT", got)
+	}
+	t.Logf("labels %q", got)
+	checkTickChart(t, c)
+}
+
 // A KeepTick that keeps nothing, or keeps labels that fit anyway,
 // changes no byte.
 func TestKeepTickUnusedIsIdentical(t *testing.T) {
@@ -366,6 +444,75 @@ func TestKeepTickUnusedIsIdentical(t *testing.T) {
 		if a, b := mustRender(t, plain), mustRender(t, &kept); !bytes.Equal(a, b) {
 			t.Errorf("at %v: KeepTick changed the output:\n%s\n%s", tc.width, a, b)
 		}
+	}
+}
+
+// The truncate-or-thin trial asks whether every label fits, where
+// KeepTick changes nothing: across widths, a chart truncates its labels
+// with KeepTick set exactly when it does without, and where every band
+// keeps a label (whole or truncated) the output is the same byte for
+// byte. Where labels are thinned, every kept label that collides with no
+// other kept label is drawn. (On narrower charts the 158 px long names
+// are drawn past the chart's edge, kept or not, which checkXTicks
+// rejects; see the Roadmap.)
+func TestKeepTickTruncateTrial(t *testing.T) {
+	keepEvery3 := func(cats Categories) func(string) bool {
+		return func(c string) bool { return slices.Index(cats, c)%3 == 1 }
+	}
+	sets := []Categories{longNames(6), game(), leadGame(), shotTypes}
+	var truncated, thinned int
+	for _, cats := range sets {
+		for width := 240.0; width <= 960; width += 20 {
+			plain := &Chart{ID: "g", Width: width, Height: 220, TypeSizes: TypeSizes{Tick: 12}, Marks: []Mark{Bar{X: cats, Y: make([]float64, len(cats))}}}
+			kept := *plain
+			kept.X.KeepTick = keepEvery3(cats)
+			a, b := mustRender(t, plain), mustRender(t, &kept)
+			ta, tb := xTickTexts(t, string(a)), xTickTexts(t, string(b))
+			cut := func(ts []string) bool { return strings.Contains(strings.Join(ts, " "), "…") && len(ts) == len(cats) }
+			if cut(ta) != cut(tb) {
+				t.Errorf("%d bands at %v: truncated %v without KeepTick, %v with", len(cats), width, cut(ta), cut(tb))
+			}
+			if cut(tb) {
+				truncated++
+			}
+			if len(tb) < len(cats) {
+				thinned++
+			}
+			if len(ta) == len(cats) && !bytes.Equal(a, b) {
+				t.Errorf("%d bands at %v: every band labeled, but KeepTick changed the output:\n%q\n%q", len(cats), width, ta, tb)
+			}
+			p, err := newPlan(&kept)
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkXTicks(t, p)
+			if len(p.xTicks) == len(cats) {
+				continue
+			}
+			// The kept labels as thinKeep sees them, and those that
+			// collide with no other.
+			var ks []tickLabel
+			for _, tk := range p.anchorTicks(p.xTickLabels()) {
+				if p.catKeep[tk.i] {
+					ks = append(ks, tk)
+				}
+			}
+			gap := math.Max(minLabelGap, p.fTick)
+			for i, k := range ks {
+				alone := true
+				for j, o := range ks {
+					if j < i && !clears(o, k, gap) || j > i && !clears(k, o, gap) {
+						alone = false
+					}
+				}
+				if alone && !slices.ContainsFunc(p.xTicks, func(d tickLabel) bool { return d.i == k.i }) {
+					t.Errorf("%d bands at %v: kept %q collides with no kept label but is not drawn", len(cats), width, k.text)
+				}
+			}
+		}
+	}
+	if truncated == 0 || thinned == 0 {
+		t.Errorf("%d charts truncated and %d thinned: the sweep misses a case", truncated, thinned)
 	}
 }
 
@@ -399,11 +546,13 @@ func TestThinKeep(t *testing.T) {
 		// start from the first that clears it.
 		{"one kept", 12, 15, []int{4}, []int{0, 4, 7, 10}},
 		{"both ends kept", 12, 15, []int{0, 11}, []int{0, 3, 6, 11}},
-		// Kept labels that collide are thinned among themselves; the kept
-		// labels this drops stay dropped.
+		// Where kept labels collide the later wins (see TestKeepClear);
+		// the kept labels this drops stay dropped, and no unkept label
+		// is drawn in their place unless it clears its drawn neighbors.
 		{"kept collide", 12, 15, []int{0, 1, 2, 3}, []int{0, 3, 6, 9}},
-		{"two kept collide", 3, 15, []int{0, 2}, []int{0}},
-		{"all kept", 12, 15, []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}, []int{0, 3, 6, 9}},
+		{"two kept collide", 3, 15, []int{0, 2}, []int{2}},
+		{"one kept pair collides", 12, 15, []int{0, 5, 6, 11}, []int{0, 3, 6, 11}},
+		{"all kept", 12, 15, []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}, []int{2, 5, 8, 11}},
 		// A run with room for one label draws it.
 		{"one between", 7, 15, []int{0, 6}, []int{0, 3, 6}},
 		// A run with no room draws nothing.
@@ -429,6 +578,95 @@ func TestThinKeep(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestKeepClear checks how kept labels that collide are resolved: the
+// later wins, and a kept label that collides with no other is drawn.
+func TestKeepClear(t *testing.T) {
+	// 15 px labels 10 px apart with a 6 px gap: labels clear each other
+	// three or more apart.
+	tests := []struct {
+		name string
+		keep []int
+		want []int
+	}{
+		{"no labels", nil, nil},
+		{"one label", []int{4}, []int{4}},
+		{"no collisions", []int{0, 3, 7, 11}, []int{0, 3, 7, 11}},
+		// Puckdelta's P1, P2, P3 and OT: only the last two collide.
+		{"one pair", []int{0, 4, 8, 9}, []int{0, 4, 9}},
+		{"one pair first", []int{0, 1, 5, 9}, []int{1, 5, 9}},
+		{"one pair last", []int{0, 4, 10, 11}, []int{0, 4, 11}},
+		// 2 collides with 4, which collides with 6, but 2 clears 6.
+		{"chain of 3", []int{2, 4, 6}, []int{2, 6}},
+		{"chain of 3 among others", []int{0, 5, 7, 9}, []int{0, 5, 9}},
+		// 9 loses to 11, so 7 is drawn, and 5 loses to it.
+		{"chain of 4", []int{0, 5, 7, 9, 11}, []int{0, 7, 11}},
+		{"all collide", []int{3, 4, 5}, []int{5}},
+		{"every label", []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}, []int{2, 5, 8, 11}},
+	}
+	all := synthLabels(12, 15)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var kept []tickLabel
+			for _, i := range tt.keep {
+				kept = append(kept, all[i])
+			}
+			got, work := keepClear(kept, 6)
+			idx := []int(nil)
+			for _, l := range got {
+				idx = append(idx, l.i)
+			}
+			if !slices.Equal(idx, tt.want) {
+				t.Errorf("kept %v: drew %v, want %v", tt.keep, idx, tt.want)
+			}
+			if want := max(len(tt.keep)-1, 0); work != want {
+				t.Errorf("kept %v: %d comparisons, want %d", tt.keep, work, want)
+			}
+		})
+	}
+}
+
+// TestKeepClearRule checks keepClear's promises on random labels of
+// mixed widths, against every pair: what it draws is in order and clear,
+// the last kept label is drawn, and so is every kept label that
+// collides with no other.
+func TestKeepClearRule(t *testing.T) {
+	r := rand.New(rand.NewPCG(7, 11))
+	for range 2000 {
+		n := 1 + r.IntN(12)
+		kept := make([]tickLabel, n)
+		v := 0.0
+		for i := range kept {
+			v += 1 + r.Float64()*40
+			kept[i] = tickLabel{v: v, w: 2 + r.Float64()*40, anchor: "middle", i: i}
+		}
+		in := slices.Clone(kept)
+		got, _ := keepClear(kept, 6)
+		alone := func(i int) bool {
+			for j := range in {
+				if j < i && !clears(in[j], in[i], 6) || j > i && !clears(in[i], in[j], 6) {
+					return false
+				}
+			}
+			return true
+		}
+		drawn := make([]bool, n)
+		for j, l := range got {
+			drawn[l.i] = true
+			if j > 0 && (got[j-1].i >= l.i || !clears(got[j-1], l, 6)) {
+				t.Fatalf("labels %v: drew %d after %d", in, l.i, got[j-1].i)
+			}
+		}
+		if !drawn[n-1] {
+			t.Fatalf("labels %v: the last is not drawn", in)
+		}
+		for i := range in {
+			if alone(i) && !drawn[i] {
+				t.Fatalf("labels %v: %d collides with none but is not drawn", in, i)
+			}
+		}
 	}
 }
 

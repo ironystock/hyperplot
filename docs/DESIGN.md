@@ -1596,14 +1596,31 @@ Details settled during implementation:
   instead, and not again.
   On a band axis with `X.KeepTick` set, this final thinning (reached only
   when whole labels need it and truncating to the step is not tried, its
-  width being under 40 px, or needs it too; those trials ignore keeps)
-  never drops a label for an unkept one. `KeepTick`
+  width being under 40 px, or needs it too) never drops a label for an
+  unkept one. The truncation trials ask only whether every label fits
+  (`rowsClear`, the test `wrapLabels` uses), and where every label fits
+  thinning with keeps draws them all, as thinning without does, so keeps
+  cannot change a trial (`TestKeepTickTruncateTrial`). `KeepTick`
   is evaluated once per category while the plan is built, on the
-  category, not its label. If every label fits, or no drawn label is
+  category, not its label. If every label fits, or no label is
   kept, the result is exactly the rule above. Otherwise the kept labels
-  are drawn; if two of them collide they are first thinned among
-  themselves by that rule, so the gap always holds, and a kept label
-  dropped there is not drawn at all. Each run of unkept labels between
+  are drawn, except where two of them collide, and there the later
+  wins (`keepClear`): from the last kept label to the first, each is
+  drawn if it clears the last one drawn by the gap (and so every drawn
+  label after it), so the gap always holds. The last kept label is
+  always drawn, and so is every kept label that collides with no other
+  kept label; of a chain of kept labels that each collide with the next,
+  the last is drawn and then, leftwards, each that clears it. This is
+  one comparison per kept label, and it does not promise the most
+  labels (one wide late label can cost two narrow earlier ones). On the
+  geometry of Puckdelta's lead chart (14 bands at 366 px, Tick 12, kept
+  period ends "P1", "P2", "P3" and "OT", only the last two colliding,
+  about 23.5 px apart; `TestKeepTickPuckdelta` rebuilds it on made-up keys)
+  it draws "P1", "P2" and "OT"; thinning the kept labels every k-th
+  from the first, as v0.11.0 did, drew "P1" and "P3", dropping "P2",
+  which collided with nothing. A kept label dropped there is not
+  drawn at all, nor counted among the unkept labels of the run around
+  it. Each run of unkept labels between
   two drawn kept labels (or one and an end of the axis) is thinned on
   its own: from the first label that clears the kept label on its left
   by the gap, keep every k-th label for the smallest k ≥ 1 at which they
@@ -4203,7 +4220,7 @@ open" below.
   requests. PR 1: `Axis.CategoryFormat` (#4, D9: computed once in
   build, `""` draws no label, everything but the tick keeps the
   category) and `Axis.KeepTick` (#4, D8, with D4's rule for kept labels
-  that collide), see "Public API", "Output structure" and "Layout"; dot
+  that collide, since superseded by request #7's), see "Public API", "Output structure" and "Layout"; dot
   labels that keep off rule labels (#3, D6, always on, a fix) and try
   the four diagonals below-first (D5, always on), see "Visual spec"; and
   `Line.PointRadius` (#5), which takes `Dot.Radius`'s path, so a set
@@ -4340,6 +4357,33 @@ open" below.
   allocations (the dots-only grid). Known gaps: Puckdelta's real flow
   data was not tried, only its minimal repros; and a far label is
   placed by the nearest-dot rule alone, with no leader line.
+- **Puckdelta's request #7, kept tick labels that collide: fixed**,
+  unreleased. `X.KeepTick`'s godoc promised that kept labels drop only
+  where they collide with each other, but `thinKeep` thinned the whole
+  kept set every k-th from the first as soon as one pair collided, so
+  on Puckdelta's lead chart (kept "P1", "P2", "P3", "OT"; only "P3" and
+  "OT" collide) "P2" dropped too, and the first of a pair always won.
+  Now `keepClear` resolves kept labels pairwise, the later winning (the
+  owner's decision: "OT" over "P3", "End P3" over "End P2"; no priority
+  hook): from the last to the first, each is drawn if it clears the last
+  one drawn, so a kept label that collides with no other is always drawn
+  and the cost is one comparison per kept label (see "Layout"). The
+  truncate-or-thin trial in `xTickLabels` now uses `rowsClear` instead of
+  `thin`, the same fit test `wrapLabels` uses: a change of wording, not
+  of output, as only "does every label fit" was ever asked and `thin`
+  and `thinKeep` agree on it. Go-only, off the wire, spec 1 unchanged.
+  With `KeepTick` unset no byte changes; with it set, only charts whose
+  kept labels collide change, and no committed golden, preview, export
+  or fixture sets it. Tests: `TestKeepClear` (no collisions, one pair,
+  first and last pairs, chains, all colliding), `TestKeepClearRule`
+  (random mixed widths against every pair), `TestKeepTickPuckdelta`,
+  `TestKeepTickTruncateTrial`, a `TestWrapLabels` case with colliding
+  keeps in the thinned fallback, and `TestKeepTick` and `TestThinKeep`
+  cases that encoded the first winning (all labels kept now draws from
+  the last, not as with `KeepTick` nil). Known gap, found on the way and
+  not new: on a narrow chart a band label nearly as wide as the chart
+  (a 158 px name on a 160 px chart) is drawn past the chart's edge,
+  kept or not, as anchoring it at either end cannot fit it.
 - Classed series beyond 8. With author classes a page could tell more
   than eight series apart by its own colours, but each series still
   needs one of the eight slots (`ErrTooManySeries`), because the hover
