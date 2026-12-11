@@ -54,7 +54,7 @@ clock that starts at a fixed instant and draws in UTC
 
 | Example | Shows | Run |
 |---|---|---|
-| [gallery](gallery/) | every mark and variant the Go renderer draws (lines, areas, bars, a waterfall, a box plot, candlesticks, scatter, bubbles, rules, vertical rules, shaded ranges, shapes at equal scale, fixed domains, formats, type sizes, square bars and floor bands, edge cases, sparklines, a data table), each card beside the Go function that drew it, in light and dark | `go run ./examples/gallery` |
+| [gallery](gallery/) | every mark and variant the Go renderer draws (lines, areas, bars, a waterfall, a box plot, candlesticks, scatter, bubbles, rules, vertical rules, shaded ranges, shapes at equal scale, binned heat cells, fixed domains, formats, type sizes, square bars and floor bands, edge cases, sparklines, a data table), each card beside the Go function that drew it, in light and dark | `go run ./examples/gallery` |
 | [variants](variants/) | a live gallery: one page per chart type (line, area, bar, waterfall, box, candle, scatter (with bubbles), annotations, compact), each card beside the Go function that drew it and the modes it supports (static, a sliding window over SSE, polling with content tags, select, brush, autosize, themes), with an index matrix of chart type × mode | `go run ./examples/variants` |
 | [charttypes](charttypes/) | the chart-type thumbnails at the top of the repository README: one small standalone SVG per type, light and dark, kept current by its test and `make golden` | `go run ./examples/charttypes -out DIR` |
 
@@ -87,7 +87,7 @@ each one is.
 | [theming](recipes/theming/) | a custom palette with `Theme.CSS()`, light and dark, switched with plain links, and per-series colours from the page's CSS through `Class` | `go run ./examples/recipes/theming` |
 | [trace-theme](recipes/trace-theme/) | hyperplot's branded palette, `plot.TraceTheme()`, served in place of `Stylesheet()`, light and dark | `go run ./examples/recipes/trace-theme` |
 | [sparkline-table](recipes/sparkline-table/) | a KPI table with a sparkline per row and no JavaScript | `go run ./examples/recipes/sparkline-table` |
-| [shot-map](recipes/shot-map/) | a hockey shot map: dots over an NHL rink built from `Shape` marks, with `EqualScale` and a half-rink view; the rink's colours from the page's CSS | `go run ./examples/recipes/shot-map` |
+| [shot-map](recipes/shot-map/) | a hockey shot map: dots over an NHL rink built from `Shape` marks, with `EqualScale` and a half-rink view, and a season's shots as a heat map (`Cells`, `BinXY`) with the rink's lines over it (`Shape.Over`); the rink's colours from the page's CSS | `go run ./examples/recipes/shot-map` |
 | [standalone-svg](recipes/standalone-svg/) | self-contained `.svg` files for a README, report or `<img>` | `go run ./examples/recipes/standalone-svg -out DIR` |
 | [basic](basic/) | the README quick start: one bar chart from `net/http` | `go run ./examples/basic` |
 
