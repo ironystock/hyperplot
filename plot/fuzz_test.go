@@ -637,6 +637,24 @@ func FuzzRender(f *testing.F) {
 			if v := checkSpec(out3, []byte(table)); len(v) > 0 {
 				t.Fatalf("inputs %s: with LabelsAvoidLines: spec violations:\n%s\n%s", inputs(), strings.Join(v, "\n"), out3)
 			}
+			// Not just as many: the same labels, in the same order, as the
+			// option moves labels but never drops or adds one. (Where a
+			// moved label may lie across a rule line is checked by brute
+			// force in TestDotLabelsAvoidLinesRandom, whose labels are
+			// unique, so that each can be found by its text.)
+			q1, err1 := newPlan(ch)
+			q3, err3 := newPlan(&avoiding)
+			if err1 == nil && err3 == nil {
+				l1, _ := q1.placeDotLabels()
+				l3, _ := q3.placeDotLabels()
+				same := len(l1) == len(l3)
+				for i := 0; same && i < len(l1); i++ {
+					same = l1[i].text == l3[i].text
+				}
+				if !same {
+					t.Fatalf("inputs %s: dot labels %+v with LabelsAvoidLines, %+v without", inputs(), l3, l1)
+				}
+			}
 		}
 		if _, err := (Sparkline{Values: vals[:], Label: name, Area: true}).Render(); err != nil {
 			t.Fatalf("inputs %s: Sparkline: %v", inputs(), err)

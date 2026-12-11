@@ -447,8 +447,9 @@ type Dot struct {            // one point per value: a scatter plot, or with Siz
                              // a missing or negative size leaves the point out; drawn in data order (large first)
     Radius float64           // px of every plain dot; 0 = 4, otherwise in [0.5, 100]; ignored (still validated)
                              // for a sized Dot, whose radius is Chart.Bubble's
-    LabelsAvoidLines bool    // move Labels off series lines, area edges, RuleX and RuleY lines where a free
-                             // position is clear of them; never drops a label (see "Visual spec", Dot labels)
+    LabelsAvoidLines bool    // move Labels off series lines, area edges, RuleX and RuleY lines, and onto their
+                             // dot's side of rule lines, where a free position allows; never drops or adds a
+                             // label (see "Visual spec", Dot labels)
 }
 type Waterfall struct {      // a running total as floating bars (W2); the chart's only data mark
     Name   string
@@ -1792,8 +1793,10 @@ Details settled during implementation:
   appear, and `TestDotLabelFarRingsMoveNoLabel` checks it by blanking the
   far labels and comparing. A far label must still read as its dot's
   (there is no leader line), so a far position is taken only where two
-  more tests pass (since v0.12.1; neither applies to the near
-  ring, whose positions sit beside their dot). **No rule line across
+  more tests pass (since v0.12.1; by default neither applies to the near
+  ring, whose positions sit beside their dot, so a near label may lie
+  across a rule line: see the Roadmap; `LabelsAvoidLines` applies the
+  rule-line test to the near ring too, below). **No rule line across
   it:** no drawn `RuleX` line, and no `RuleY` line inside the Y domain,
   passes through the label's box or between the box and its dot's
   center, the line taken across the whole plot. A line touching the
@@ -1849,9 +1852,26 @@ Details settled during implementation:
   are its period rules. A label crosses a line when the segment enters its
   box grown by 1 px (half a series line's stroke). It runs as a third pass,
   after the near and far rings: each placed label of such a Dot that
-  crosses a line moves to the first position, near ring first, that the
-  usual rules allow and that crosses no line; with none it stays, across
-  the line, legible through its halo. The pass repeats while a round moves
+  crosses a line, or that has a rule line across it from its dot (a rule
+  between the label and its dot, clear of both), moves to the first
+  position, near ring first, that the usual rules allow, that crosses no
+  line and that, in the near ring too, has no rule line across it from
+  its dot (the far rings' rule-line test). So such a move keeps the label
+  on its dot's side of the rules: v0.12.1 tested the near ring for lines
+  only, and on Puckdelta's narrow intermission state moved "Trocheck P1
+  1:05" off a step line from left of its dot to above-right, wholly past
+  the P2 rule (dot at x 128.0, rule at 134.5, box from 136.2), where it
+  now goes above-left. A label that crosses a line and finds no such
+  position falls back to the first near position the usual rules allow that
+  crosses no line, even one across a rule line, since getting off the
+  lines is the option's first purpose (without the fallback, labels on a
+  line beside a rule would stay on the line). With none it stays, across
+  the line or rule, legible through its halo. So a moved label lies
+  across a rule line only if it crossed a line and had no position clear
+  of both when it moved (room a later move frees is not offered to a
+  label that fell back), which `TestDotLabelsAvoidLines` and
+  `TestDotLabelsAvoidLinesRandom` check by brute force (see the Roadmap
+  for the default near ring). The pass repeats while a round moves
   a label (a move frees room for an earlier one), at most 3 rounds, each
   after the first retrying only the labels whose positions reach a box the
   last round freed. So the option never drops or adds a label (the
@@ -4509,6 +4529,56 @@ open" below.
   real narrow final). A possible later improvement, not done: when no
   position is clear, take the free one with the fewest series-line
   crossings. It would not change Keller's label.
+- **Ring-1 (near) dot labels may sit across a rule line by default**;
+  open (Puckdelta's v0.12.1 edge case 4, "ring 1 never gets the rule
+  check"). The near ring has neither far-ring test, so a label beside
+  its dot can straddle a `RuleX` or `RuleY` line, or sit past it, and
+  read as the next period's: "Keller P1 10:11", right of its dot and
+  18% to 43% past the P2 rule on Puckdelta's charts, and "Marchand P1
+  10:48", 30% to 33% past it on the flow chart. A spike (2026-12-11, 244
+  charts: the goldens, 40 Puckdelta charts and 200 random ones) measured
+  three default variants. None fixes the named cases cleanly; each
+  trades them for a neighbour misread, moving Keller and Marchand
+  centred above their dots, level with the next goal's dot and just
+  left of it (1.9 px from "Trocheck P1 1:05"'s dot on the narrow final,
+  ambiguous on the wide states). Refusing such near positions outright
+  leaves no label across a rule but drops 928 labels net (1,033 gross,
+  among them Puckdelta's narrow final's five). Preferring the near
+  ring's rule-clear positions drops 27 net (86 gross), puts 51 others
+  newly across a rule through knock-on moves and costs 32% more grid
+  comparisons; cascading to the far rings before a near position across
+  a rule drops 44 net (202 gross), puts 62 newly across and costs 40%
+  more. Revisiting the default needs a test that a near position other
+  than the first reads as its own dot's, such as refusing a box level
+  with another dot within a few px of its end; a centre-or-majority
+  "across" criterion would not catch Keller or Marchand. Related: (2)
+  and (5) of Puckdelta's v0.12.0 report above, and the end-dot entry
+  just above. Meanwhile `Dot.LabelsAvoidLines` narrows it for charts
+  that opt in (unreleased; see "Visual spec", Dot labels), though Keller
+  and Marchand stay across the rule with it too, having no position it
+  allows: its
+  pass also moves a label that lies across a rule line from its dot, and
+  tries every ring, the near one first, with the rule-line test before
+  falling back, for a label on a line only, to a near position across a
+  rule. On the spike's corpus it moves 9 labels (8 now clear of the
+  rules, among them "Trocheck P1 1:05" on the narrow intermission state;
+  one knock-on newly across a rule, falling back off a line), puts none
+  newly on a series line, changes no committed output and no label
+  without the option, and costs 12.8% more grid comparisons; rule-clear
+  is a preference there, not a guarantee. `RuleX` and `RuleY` count
+  alike, as in the far rings, though a `RuleY` is often a threshold
+  where a label straddling it beside its dot is conventional. Tests:
+  `TestDotLabelsAvoidLinesRules` (a label above its dot across the rule
+  line goes below-left, clear of the rule, where v0.12.1 took
+  below-right, past it; a label past a rule, clear of every line, moves
+  back to its dot's side; a label on a line past a rule with no position
+  clear of both still gets off the line), those three cases and a
+  brute-force check (`checkAvoidRules`: a label left or moved across a
+  rule had no position clear of the lines and rules, and one moved
+  there crossed a line before) in `TestDotLabelsAvoidLines`, the same
+  check on 300 random charts (`TestDotLabelsAvoidLinesRandom`), and
+  `FuzzRender`, which now compares the labels placed with and without
+  the option, text by text, not just their count.
 - Classed series beyond 8. With author classes a page could tell more
   than eight series apart by its own colours, but each series still
   needs one of the eight slots (`ErrTooManySeries`), because the hover

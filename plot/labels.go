@@ -121,6 +121,25 @@ const (
 	farRatio  = 0.25
 )
 
+// dotPlaceMode is the set of tests a dot label's position must pass, by
+// pass of placeDotLabels, besides fitting the plot and being free. In a
+// far ring every mode also asks for no rule line across the position from
+// its dot and for its own dot clearly the nearest.
+type dotPlaceMode uint8
+
+const (
+	// placeUsual, for passes 1 and 2, asks nothing more.
+	placeUsual dotPlaceMode = iota
+	// placeOffLines, for pass 3 (LabelsAvoidLines), asks that the position
+	// cross no line and, in the near ring too, have no rule line across it
+	// from its dot.
+	placeOffLines
+	// placeOffLinesAnySide, pass 3's fallback for a label on a line, asks
+	// only that the position cross no line: in the near ring it may lie
+	// across a rule line.
+	placeOffLinesAnySide
+)
+
 // dotRing returns ring k of the positions a label tw wide at size f may
 // take beside a dot of radius r at (x, y), in order of preference: right,
 // left, above, below, then the diagonals below-right, below-left,
@@ -208,14 +227,22 @@ func (it *dotLabelItem) own() box {
 //     before any far one, so the far rings move no label that pass 1
 //     places. A label with no position left is dropped.
 //  3. With Dot.LabelsAvoidLines, each placed label of that Dot that
-//     crosses a line (see addLineSegments) moves to the first position,
-//     near ring first, that the same rules allow (in a far ring, the
-//     rule-line and nearest-dot tests too) and that crosses no line; with
-//     none, it stays. The pass repeats, up to avoidRounds rounds, while
-//     a round moves a label, since a move can free room for an earlier
-//     label. So the option moves labels but never drops or adds one, and
-//     every label of a Dot without it stays where it would be without the
-//     option.
+//     crosses a line (see addLineSegments; the rule lines are lines too)
+//     or has a rule line across it from its dot (a rule between the label
+//     and its dot) moves to the first position, near ring first, that the
+//     same rules allow (in a far ring, the nearest-dot test too), that
+//     crosses no line and that, in every ring, has no rule line across it
+//     from its dot. A label that crosses a line and finds no such
+//     position takes the first near position that the same rules allow
+//     and that crosses no line, even one across a rule line, since
+//     keeping labels off the lines comes first. With none, a label stays
+//     where it is: so a moved label lies across a rule line only if it
+//     crossed a line and had no spot clear of both when it moved (room a
+//     later move frees is not offered to it again). The pass repeats, up
+//     to avoidRounds rounds, while a round moves a label, since a move
+//     can free room for an earlier label. So the option moves labels but
+//     never drops or adds one, and every label of a Dot without it stays
+//     where it would be without the option.
 //
 // The labels come back in mark and point order. placeDotLabels also
 // returns the collision grid it used (nil when no Dot has labels), whose
@@ -306,19 +333,20 @@ func (p *plan) placeDotLabels() ([]dotLabel, *boxGrid) {
 	var dots *boxGrid
 	var segs *segGrid
 	rules := p.ruleLines()
-	// try places it at the first position of ring k that fits the plot and
-	// is free; in a far ring, with no rule line across it from its dot and
-	// clearly nearest its own dot; with lines, clear of them. It reports
-	// whether it placed it.
-	try := func(it *dotLabelItem, k uint8, lines bool) bool {
+	// try places it at the first position of ring k that fits the plot, is
+	// free and passes the tests of mode (see dotPlaceMode): in a far ring,
+	// always with no rule line across it from its dot and clearly nearest
+	// its own dot. It reports whether it placed it.
+	try := func(it *dotLabelItem, k uint8, mode dotPlaceMode) bool {
+		lines := mode != placeUsual
 		for side, c := range it.positions(f, k) {
 			if !p.labelFits(c.b) || !placed.free(c.b) || lines && !segs.clear(c.b) {
 				continue
 			}
+			if (k > nearRing || mode == placeOffLines) && rules.across(it.s.px[it.i], it.s.pyHi[it.i], c.b) {
+				continue
+			}
 			if k > nearRing {
-				if rules.across(it.s.px[it.i], it.s.pyHi[it.i], c.b) {
-					continue
-				}
 				if dots == nil {
 					dots = newBoxGrid(placed.area, f)
 					for _, d := range dotList {
@@ -338,28 +366,33 @@ func (p *plan) placeDotLabels() ([]dotLabel, *boxGrid) {
 	// Pass 1: the near ring.
 	pending := false
 	for k := range items {
-		pending = !try(&items[k], nearRing, false) || pending
+		pending = !try(&items[k], nearRing, placeUsual) || pending
 	}
 	// Pass 2: the far rings, for the labels pass 1 dropped.
 	if pending {
 		for k := range items {
 			it := &items[k]
 			for ring := uint8(nearRing + 1); ring <= lastRing && it.ring == 0; ring++ {
-				try(it, ring, false)
+				try(it, ring, placeUsual)
 			}
 		}
 	}
-	// Pass 3: the labels that LabelsAvoidLines moves off the lines. A label
-	// only ever moves from across a line to clear of the lines, so a round
-	// that moves one can free room for one before it: the pass repeats
-	// while a round moves a label, up to avoidRounds rounds, each after the
-	// first trying only the labels that room is within reach of.
+	// Pass 3: the labels that LabelsAvoidLines moves off the lines, and off
+	// the far side of rule lines. A label only ever moves from across a
+	// line, or across a rule line from its dot, to clear of the lines, so a
+	// round that moves one can free room for one before it: the pass
+	// repeats while a round moves a label, up to avoidRounds rounds, each
+	// after the first trying only the labels that room is within reach of.
 	if avoid {
 		segs = newSegGrid(placed)
 		p.addLineSegments(segs)
 		var crossing []int
 		for k := range items {
-			if it := &items[k]; it.ring != 0 && it.s.avoidLines && !segs.clear(it.at(f).b) {
+			it := &items[k]
+			if it.ring == 0 || !it.s.avoidLines {
+				continue
+			}
+			if b := it.at(f).b; !segs.clear(b) || rules.across(it.s.px[it.i], it.s.pyHi[it.i], b) {
 				crossing = append(crossing, k)
 			}
 		}
@@ -380,7 +413,15 @@ func (p *plan) placeDotLabels() ([]dotLabel, *boxGrid) {
 				placed.remove(at)
 				moved := false
 				for r := uint8(nearRing); r <= lastRing && !moved; r++ {
-					moved = try(it, r, true)
+					moved = try(it, r, placeOffLines)
+				}
+				// A label on a line with no spot clear of the rules still
+				// gets off the line, beside its dot if it can, even across
+				// a rule line: keeping labels off the lines comes first.
+				// (Without rule lines the near ring has nothing new to
+				// offer.)
+				if !moved && rules.any() && !segs.clear(at) {
+					moved = try(it, nearRing, placeOffLinesAnySide)
 				}
 				if moved {
 					if next == nil {
@@ -644,6 +685,9 @@ func (p *plan) ruleLines() ruleLines {
 	sort.Float64s(r.ys)
 	return r
 }
+
+// any reports whether the chart draws a rule line.
+func (r ruleLines) any() bool { return len(r.xs) > 0 || len(r.ys) > 0 }
 
 // across reports whether a rule line lies across the label box b from its
 // dot at (x, y), so that the label would read as the next period's or

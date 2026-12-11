@@ -9,6 +9,28 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+### Fixed
+
+- `Dot.LabelsAvoidLines` keeps the labels it moves on their dot's side
+  of rule lines, and also moves labels that lie across one. It tested
+  the positions beside the dot for lines only, so it could move a label
+  off a line to a spot wholly past a `RuleX` or `RuleY` line, where it
+  read as the next period's: on Puckdelta's narrow intermission state
+  "Trocheck P1 1:05" went from a step line to above-right of its dot,
+  past the P2 rule; it now goes above-left. Every position the option
+  moves a label to, beside the dot as at twice or three times the
+  distance, must now have no rule line across it from the dot, and a
+  label with a rule line between it and its dot moves too, where a free
+  position is clear of both. Getting off the lines still comes first: a
+  label that crosses a line and has no such position takes, as before,
+  the first free position beside its dot that crosses no line, even
+  past a rule. The option still never drops or adds a label. With
+  `LabelsAvoidLines` unset no output changes, and no committed golden,
+  preview or export changes. Placement only: no markup or spec change.
+  Labels beside their dots may still sit across a rule line by default,
+  and with the option where no free position allows otherwise (see the
+  Roadmap in `docs/DESIGN.md`).
+
 ## [0.12.1] - 2026-12-10
 
 A patch for two gaps Puckdelta found on real data in v0.12.0's far dot
