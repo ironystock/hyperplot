@@ -386,18 +386,22 @@ func (p *plan) xTickLabels() []tickLabel {
 		// lets every band keep a label, do that instead: one long
 		// category then cannot hide its neighbors. Truncating and still
 		// thinning would be the worst of both ("10:3…" on every other
-		// band), so that never happens.
+		// band), so that never happens. Each trial asks only whether
+		// every label fits (rowsClear: on one row here), which is when
+		// thin and thinKeep both draw every label, so X.KeepTick cannot
+		// change a trial; the whole labels returned last are thinned in
+		// finishX, by thinKeep when KeepTick is set, as wrapLabels'
+		// last resort is.
 		gap := math.Max(minLabelGap, f)
 		full := labels(160)
 		if p.xRow2() > 0 {
 			return p.wrapLabels(full, labels, gap)
 		}
-		if len(thin(p.anchorTicks(slices.Clone(full)), gap)) == len(full) {
+		if p.rowsClear(full, gap) {
 			return full
 		}
 		if maxW := p.x.band.Step() - gap; maxW >= 40 {
-			short := labels(maxW)
-			if len(thin(p.anchorTicks(slices.Clone(short)), gap)) == len(short) {
+			if short := labels(maxW); p.rowsClear(short, gap) {
 				return short
 			}
 		}
@@ -605,17 +609,18 @@ func clears(a, b tickLabel, gap float64) bool {
 // thinKeep thins band x labels as thin does, except that it never drops
 // a label for an unkept one: keep[t.i] reports whether X.KeepTick keeps
 // label t. Labels that all fit are returned as they are. Otherwise the
-// kept labels are drawn, thinned among themselves (by thin) only if two
-// of them collide; a kept label that drops is not drawn. Between two
-// drawn kept labels, or a drawn kept label and an end of the axis, each
-// run of unkept labels is thinned on its own: from the first that clears
-// the kept label on its left by gap, it keeps every k-th label up to the
+// kept labels are drawn, except those keepClear drops where two of them
+// collide; a kept label that drops is not drawn. Between two drawn kept
+// labels, or a drawn kept label and an end of the axis, each run of
+// unkept labels is thinned on its own: from the first that clears the
+// kept label on its left by gap, it keeps every k-th label up to the
 // last that clears the kept label on its right, for the smallest k at
 // which those clear each other. With no label kept it is thin.
 //
 // It also returns the number of label pairs it compared (see
-// TestThinKeepWork): each k scans at most about n/k labels of a run of n
-// before it fails, so a run costs O(n log n), as thin does.
+// TestThinKeepWork): keepClear compares each kept label once, and each
+// k scans at most about n/k labels of a run of n before it fails, so a
+// run costs O(n log n), as thin does.
 func thinKeep(ts []tickLabel, keep []bool, gap float64) ([]tickLabel, int) {
 	work := 0
 	fits := true
@@ -636,15 +641,9 @@ func thinKeep(ts []tickLabel, keep []bool, gap float64) ([]tickLabel, int) {
 		out, w := thinWork(ts, gap)
 		return out, work + w
 	}
-	for j := 1; j < len(kept); j++ {
-		work++
-		if !clears(kept[j-1], kept[j], gap) {
-			var w int
-			kept, w = thinWork(kept, gap)
-			work += w
-			break
-		}
-	}
+	var w int
+	kept, w = keepClear(kept, gap)
+	work += w
 
 	out := make([]tickLabel, 0, len(kept)*2)
 	var run []tickLabel // the unkept labels since the last drawn kept one
@@ -665,6 +664,31 @@ func thinKeep(ts []tickLabel, keep []bool, gap float64) ([]tickLabel, int) {
 	}
 	out, work = thinRun(out, run, &kept[len(kept)-1], nil, gap, work)
 	return out, work
+}
+
+// keepClear returns the labels thinKeep draws of the kept labels kept
+// (in axis order), where two of them may collide: the later label wins,
+// as "OT" over "P3" where both do not fit. It scans from the last label
+// to the first, drawing the last and then each label that clears, by
+// gap, the one it drew before (the nearest drawn label on its right,
+// and so every drawn label on its right). So the last kept label is
+// always drawn, and so is every kept label that collides with no other
+// kept label; of labels that collide in a chain, the last is drawn and
+// then, leftwards, each that clears the last drawn. It overwrites kept,
+// and also returns the number of label pairs it compared, one per label
+// after the first.
+func keepClear(kept []tickLabel, gap float64) ([]tickLabel, int) {
+	if len(kept) < 2 {
+		return kept, 0
+	}
+	d := len(kept) - 1 // kept[d:] are drawn
+	for j := d - 1; j >= 0; j-- {
+		if clears(kept[j], kept[d], gap) {
+			d--
+			kept[d] = kept[j]
+		}
+	}
+	return kept[d:], len(kept) - 1
 }
 
 // thinRun appends to out the labels thinKeep draws of run, the unkept

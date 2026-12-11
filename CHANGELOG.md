@@ -18,6 +18,9 @@ label (see Fixed). `X.WrapLabels` writes a wrapped tick label as `tspan`
 lines in one `text.hp-tick`, which spec §3.3 now allows in one additive
 paragraph; dot-label placement is presentation and off the wire. Spec
 version 1 stands, with no fixture, client or example-server change.
+`Axis.KeepTick` now resolves kept labels that collide pair by pair, the
+later winning, so a kept label that collides with no other is always
+drawn (Puckdelta's request #7; see Fixed).
 
 ### Added
 
@@ -76,6 +79,22 @@ version 1 stands, with no fixture, client or example-server change.
   Requested by Puckdelta (a goal label touching the end dot). One
   committed label moves: in `plot/testdata/dot_radius.svg`, "OT" goes
   from left of its dot, over the Shots line's end dot, to below-left.
+
+### Fixed
+
+- `Axis.KeepTick`: kept tick labels that collide with each other no
+  longer drop kept labels that collide with nothing. One colliding pair
+  used to thin the whole kept set from the first label, so on
+  Puckdelta's lead chart (kept "P1", "P2", "P3" and "OT", only the last
+  two too close) "P1" and "P3" were drawn. Now the later of two
+  colliding kept labels wins: going from the last kept label to the
+  first, each is drawn if it clears the last one drawn, so the last
+  kept label and every kept label that collides with no other are
+  always drawn ("P1", "P2" and "OT" there). Charts whose kept labels
+  collide may draw different labels, and a `KeepTick` that keeps every
+  label may draw different labels than nil does: the labels are counted
+  from the last instead of the first. Without `KeepTick`, or where kept labels do
+  not collide, the output is unchanged. Reported by Puckdelta.
 
 ## [0.11.0] - 2026-12-10
 
