@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -654,6 +655,62 @@ func FuzzRender(f *testing.F) {
 				if !same {
 					t.Fatalf("inputs %s: dot labels %+v with LabelsAvoidLines, %+v without", inputs(), l3, l1)
 				}
+			}
+			// Dot.LabelFormat (Go-only) changes the drawn text alone:
+			// rendered again with one on every labeled Dot (blanking some
+			// labels, cutting some mid-rune, adding invalid UTF-8 and markup
+			// to others), the output stays well-formed and within the
+			// spec, everything but the dot labels is the same, the table
+			// is the same, and the dot labels are those of Labels holding
+			// the formatted text.
+			format := func(i int, l string) string {
+				switch i % 4 {
+				case 0:
+					return ""
+				case 1:
+					return l[:len(l)/2]
+				case 2:
+					return l + "\xff<&"
+				}
+				return l
+			}
+			formatted, premapped := *ch, *ch
+			formatted.Marks, premapped.Marks = slices.Clone(ch.Marks), slices.Clone(ch.Marks)
+			for i, m := range ch.Marks {
+				if d, ok := m.(Dot); ok && d.Labels != nil {
+					d.LabelFormat = format
+					formatted.Marks[i] = d
+					d.LabelFormat, d.Labels = nil, make([]string, len(d.Labels))
+					for j, l := range m.(Dot).Labels {
+						if l != "" {
+							d.Labels[j] = validText(format(j, l))
+						}
+					}
+					premapped.Marks[i] = d
+				}
+			}
+			out4, err := formatted.Render()
+			if err != nil {
+				t.Fatalf("inputs %s: with LabelFormat: %v", inputs(), err)
+			}
+			if _, err := parseSVG(out4); err != nil {
+				t.Fatalf("inputs %s: with LabelFormat: %v\n%s", inputs(), err, out4)
+			}
+			if v := checkSpec(out4, []byte(table)); len(v) > 0 {
+				t.Fatalf("inputs %s: with LabelFormat: spec violations:\n%s\n%s", inputs(), strings.Join(v, "\n"), out4)
+			}
+			if stripDotLabels(out4) != stripDotLabels(out) {
+				t.Fatalf("inputs %s: LabelFormat changed more than the dot labels:\n%s\n%s", inputs(), out, out4)
+			}
+			if table4, err := formatted.Table(); err != nil || table4 != table {
+				t.Fatalf("inputs %s: LabelFormat changed the table (%v):\n%s\n%s", inputs(), err, table, table4)
+			}
+			out5, err := premapped.Render()
+			if err != nil {
+				t.Fatalf("inputs %s: with formatted Labels: %v", inputs(), err)
+			}
+			if a, b := dotLabelEls(out4), dotLabelEls(out5); !slices.Equal(a, b) {
+				t.Fatalf("inputs %s: dot labels %q with LabelFormat, %q with its text as Labels", inputs(), a, b)
 			}
 		}
 		if _, err := (Sparkline{Values: vals[:], Label: name, Area: true}).Render(); err != nil {
