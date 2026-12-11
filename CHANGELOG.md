@@ -9,12 +9,15 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
-Wrapped and staggered band tick labels for Puckdelta's narrow charts
-(the second of three pull requests from the 2026-12-10 labels spike).
-Unset, the output is unchanged byte for byte. `X.WrapLabels` writes a
-wrapped tick label as `tspan` lines in one `text.hp-tick`, which spec
-§3.3 now allows in one additive paragraph: spec version 1 stands, with
-no fixture, client or example-server change.
+Labels for Puckdelta's narrow charts, the second and third of three
+pull requests from the 2026-12-10 labels spike: wrapped and staggered
+band tick labels (PR 2), and dot labels that keep off end dots, try far
+positions and, opt-in, move off lines (PR 3). With `X.WrapLabels` and
+`Dot.LabelsAvoidLines` unset, the only output change is one golden dot
+label (see Fixed). `X.WrapLabels` writes a wrapped tick label as `tspan`
+lines in one `text.hp-tick`, which spec §3.3 now allows in one additive
+paragraph; dot-label placement is presentation and off the wire. Spec
+version 1 stands, with no fixture, client or example-server change.
 
 ### Added
 
@@ -34,6 +37,45 @@ no fixture, client or example-server change.
   narrow (366 px) render: its eight shot types, thinned to four, all
   show whole; at 640 px with 16 px ticks, "Backhand", "Deflected" and
   "Wrap-around" are no longer truncated.
+- `Dot.LabelsAvoidLines`: moves the mark's labels off the chart's lines
+  where it can. A label that crosses the stroked line of a `Line`, an
+  `Area`'s upper edge, or a `RuleX` or `RuleY` line moves to the first
+  position beside its dot, in the usual order, that crosses none and is
+  free of dots, rule labels and other labels (and, at twice or three
+  times the distance, nearest its own dot, as for any far label); a
+  label with no such position stays where it was, across the line. So
+  it never drops or adds a label. Off by default, because a label then
+  may sit farther from its dot. Requested by Puckdelta, whose goal
+  labels cross its period rules on narrow charts. On its 366 px minimal
+  repro two labels move off the rules ("Keller P1 10:11" and "Keller P2
+  3:03") and five have no such position and stay. For "Trocheck P3
+  0:49" and "Lowry P2 16:08" no position beside the dot fits between
+  the rules; "Lowry P2 16:08" and "Barron P2 15:44" do have a free spot
+  clear of the lines above-left at three times the distance, but
+  "Trocheck P1 1:05"'s dot is nearer it than their own. New golden
+  `plot/testdata/dot_labels_avoid_lines.svg`, with a preview.
+
+### Changed
+
+- Dot labels the eight positions beside their dots cannot place now try
+  the same eight at twice and then three times the distance, before
+  they are dropped, and take such a far position only where their own
+  dot is the nearest dot to it (there is no leader line). This runs
+  after every label has tried the near positions, so it moves no label
+  that was drawn before: only labels that were dropped can appear. No
+  committed output changed (goldens, previews, fixtures and the gallery,
+  variants and recipe exports). Five labeled points on one spot now draw
+  five labels, and Puckdelta's "Marchand P3 14:48" is kept on its
+  640 px flow chart.
+
+### Fixed
+
+- Dot labels could be drawn over the end dot of a line or an area, or
+  over a `Line`'s `Points` dots. Every drawn dot is now an obstacle for
+  dot labels, at its drawn radius (`EndRadius`, `PointRadius`).
+  Requested by Puckdelta (a goal label touching the end dot). One
+  committed label moves: in `plot/testdata/dot_radius.svg`, "OT" goes
+  from left of its dot, over the Shots line's end dot, to below-left.
 
 ## [0.11.0] - 2026-12-10
 

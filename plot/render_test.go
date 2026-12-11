@@ -360,11 +360,22 @@ func TestDotLabelsAvoidCollisions(t *testing.T) {
 	}}}
 	out := mustRender(t, c)
 	p := checkSVG(t, out)
-	if got := p.classes["hp-dot-label"]; got != 4 {
-		t.Errorf("%d labels drawn for 5 coincident points, want 4 (right, left, above, below)", got)
+	if got := p.classes["hp-dot-label"]; got != 5 {
+		t.Errorf("%d labels drawn for 5 coincident points, want 5", got)
 	}
-	if strings.Contains(string(out), ">fifth<") {
-		t.Error("the fifth coincident label was drawn; it has no free position")
+	// The first four take the near ring's right, left, above and below,
+	// whose boxes block its diagonals; the fifth takes a far ring.
+	pl, err := newPlan(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	labels, _ := pl.placeDotLabels()
+	var rings []uint8
+	for _, l := range labels {
+		rings = append(rings, l.ring)
+	}
+	if len(rings) != 5 || rings[0] != 1 || rings[1] != 1 || rings[2] != 1 || rings[3] != 1 || rings[4] < 2 {
+		t.Errorf("labels in rings %v, want the near ring for four and a far ring for the fifth", rings)
 	}
 }
 

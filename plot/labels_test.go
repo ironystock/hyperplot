@@ -34,9 +34,10 @@ func drawnLabels(t *testing.T, out []byte, fRule, fDot float64) (rules, dots []l
 		class, x, y, anchor, text := string(m[1]), num(m[2]), num(m[3]), string(m[4]), html.UnescapeString(string(m[5]))
 		var f float64
 		var top, bottom float64
+		rule := false
 		switch {
 		case regexp.MustCompile(`(^| )hp-rule-label( |$)`).MatchString(class):
-			f = fRule
+			f, rule = fRule, true
 			top, bottom = y-f, y+0.2*f
 		case regexp.MustCompile(`(^| )hp-dot-label( |$)`).MatchString(class):
 			f = fDot
@@ -53,7 +54,7 @@ func drawnLabels(t *testing.T, out []byte, fRule, fDot float64) (rules, dots []l
 			x0 = x - tw/2
 		}
 		lb := labelBox{text, box{x0, top, x0 + tw, bottom}}
-		if f == fRule {
+		if rule {
 			rules = append(rules, lb)
 		} else {
 			dots = append(dots, lb)

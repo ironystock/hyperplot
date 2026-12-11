@@ -181,6 +181,19 @@ type Dot struct {
 	// end dot, which carries the class itself). For phones, pick the
 	// radius per request from the chart's size (hx.Size).
 	Radius float64
+	// LabelsAvoidLines moves the mark's Labels off the chart's lines where
+	// it can: a label that crosses the stroked line of a Line or of an
+	// Area's upper edge, or a RuleX or RuleY line, moves to the first
+	// position beside its dot, in the usual order, that crosses none and
+	// is free of dots, rule labels and other labels; a far position (at
+	// twice or three times the usual distance) must also, as always, have
+	// the label's own dot as the nearest dot to it, so a free spot clear
+	// of the lines that lies nearer another dot is refused. A label with
+	// no such position stays where it was placed, across the line (the
+	// label's halo keeps it legible), so the option moves labels but never
+	// drops one. It is off by default because a label then may sit farther
+	// from its dot.
+	LabelsAvoidLines bool
 }
 
 // Waterfall draws a running total as floating bars: each step's bar spans
@@ -463,6 +476,7 @@ type series struct {
 	dotRad, endRad float64
 	kind           seriesKind
 	points         bool
+	avoidLines     bool   // kindDot: Dot.LabelsAvoidLines
 	key            string // stable id fragment
 	// css is the mark's Class, normalised by checkSeries: author classes
 	// written after the hp-* classes wherever the series' hp-s{slot} goes

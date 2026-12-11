@@ -25,11 +25,8 @@ func (p *plan) writeLabels(w *svg.Writer) {
 	w.Open("g", svg.A("class", "hp-labels"), svg.A("aria-hidden", "true"))
 	// End dots: every line (without Points) and area, on its last point.
 	for _, s := range p.series {
-		if s.kind == kindArea || s.kind == kindLine && !s.points {
-			i := lastValid(s.pyHi)
-			if i >= 0 && p.inPlot(s.px[i], s.pyHi[i]) {
-				w.Void("circle", dotAttrs(s.withCSS("hp-end hp-s"+strconv.Itoa(s.slot)), s.px[i], s.pyHi[i], s.endRad)...)
-			}
+		if x, y, ok := p.endDot(s); ok {
+			w.Void("circle", dotAttrs(s.withCSS("hp-end hp-s"+strconv.Itoa(s.slot)), x, y, s.endRad)...)
 		}
 	}
 	// The group holds several roles (and the "No data" message, at
@@ -53,6 +50,22 @@ func (p *plan) writeLabels(w *svg.Writer) {
 	w.Close("g")
 }
 
+// endDot returns where the end dot of s is drawn: on the last valid point
+// of a line without Points or of an area, when that point lies inside the
+// clip-padded plot (see inPlot). ok is false when s draws no end dot.
+// Drawing and dot-label placement both use it, so the obstacle an end dot
+// makes is where the dot is drawn.
+func (p *plan) endDot(s *series) (x, y float64, ok bool) {
+	if s.kind != kindArea && (s.kind != kindLine || s.points) {
+		return 0, 0, false
+	}
+	i := lastValid(s.pyHi)
+	if i < 0 || !p.inPlot(s.px[i], s.pyHi[i]) {
+		return 0, 0, false
+	}
+	return s.px[i], s.pyHi[i], true
+}
+
 // hasData reports whether any series has at least one valid value.
 func (p *plan) hasData() bool {
 	for _, s := range p.series {
@@ -65,11 +78,13 @@ func (p *plan) hasData() bool {
 	return false
 }
 
-// dotLabel is a Dot label placed beside its point.
+// dotLabel is a Dot label placed beside its point, in ring ring (see
+// dotRing).
 type dotLabel struct {
 	text   string
 	x, y   float64
 	anchor string
+	ring   uint8
 }
 
 // writeDotLabels draws Dot labels beside their points.
@@ -82,22 +97,132 @@ func (p *plan) writeDotLabels(w *svg.Writer) {
 	}
 }
 
+// labelCand is a position a dot label may take: the box it covers, and
+// where its text is drawn and anchored.
+type labelCand struct {
+	b      box
+	tx, ty float64
+	anchor string
+}
+
+// Dot-label rings: ring 1 is the near ring every label tries; rings 2 and
+// 3, the far rings, are tried only for labels ring 1 cannot place.
+const (
+	nearRing  = 1
+	lastRing  = 3
+	ringSides = 8
+	// avoidRounds bounds the rounds of LabelsAvoidLines' pass.
+	avoidRounds = 3
+)
+
+// dotRing returns ring k of the positions a label tw wide at size f may
+// take beside a dot of radius r at (x, y), in order of preference: right,
+// left, above, below, then the diagonals below-right, below-left,
+// above-right and above-left. Ring 1 sits r + 3 px beside the dot and
+// r + 2 + f/2 px above or below it (to the label's center); ring k sits k
+// times as far on both axes.
+func dotRing(x, y, r, tw, f, k float64) [ringSides]labelCand {
+	// The explicit conversions round each product, so no platform fuses
+	// it into an addition (ADR 0008); ring 1's offsets are r + 3 and
+	// r + 2 + f/2 exactly, as before the far rings.
+	gap := float64(k * (r + 3))
+	vgap := float64(k * (r + 2 + f/2)) // center offset above or below
+	return [ringSides]labelCand{
+		{box{x + gap, y - f/2, x + gap + tw, y + f/2}, x + gap, y, "start"},
+		{box{x - gap - tw, y - f/2, x - gap, y + f/2}, x - gap, y, "end"},
+		{box{x - tw/2, y - vgap - f/2, x + tw/2, y - vgap + f/2}, x, y - vgap, "middle"},
+		{box{x - tw/2, y + vgap - f/2, x + tw/2, y + vgap + f/2}, x, y + vgap, "middle"},
+		{box{x + gap, y + vgap - f/2, x + gap + tw, y + vgap + f/2}, x + gap, y + vgap, "start"},
+		{box{x - gap - tw, y + vgap - f/2, x - gap, y + vgap + f/2}, x - gap, y + vgap, "end"},
+		{box{x + gap, y - vgap - f/2, x + gap + tw, y - vgap + f/2}, x + gap, y - vgap, "start"},
+		{box{x - gap - tw, y - vgap - f/2, x - gap, y - vgap + f/2}, x - gap, y - vgap, "end"},
+	}
+}
+
+// labelFits reports whether a dot label's box stays inside the plot
+// horizontally and within clipPad of it vertically, so that it never runs
+// into the tick labels or the margins.
+func (p *plan) labelFits(b box) bool {
+	if b.x0 < p.l || b.x1 > p.r || b.y0 < p.t-clipPad || b.y1 > p.b+clipPad {
+		return false
+	}
+	return true
+}
+
+// dotLabelItem is one Dot label being placed: its point, its text and,
+// once placed, the ring and side of its position (ring 0 while it has
+// none). It keeps indices rather than boxes, so that 50,000 labels cost
+// little memory; the position is recomputed when needed.
+type dotLabelItem struct {
+	s          *series
+	i          int
+	text       string
+	tw         float64
+	ring, side uint8
+}
+
+// positions returns ring k of the item's positions (see dotRing).
+func (it *dotLabelItem) positions(f float64, k uint8) [ringSides]labelCand {
+	return dotRing(it.s.px[it.i], it.s.pyHi[it.i], it.s.dotR(it.i), it.tw, f, float64(k))
+}
+
+// at returns the item's position; it must have one.
+func (it *dotLabelItem) at(f float64) labelCand {
+	return it.positions(f, it.ring)[it.side]
+}
+
+// reach returns the box that holds every position of the item, the
+// boxes of the last ring's.
+func (it *dotLabelItem) reach(f float64) box {
+	ps := it.positions(f, lastRing)
+	r := ps[0].b
+	for _, c := range ps[1:] {
+		r = box{math.Min(r.x0, c.b.x0), math.Min(r.y0, c.b.y0), math.Max(r.x1, c.b.x1), math.Max(r.y1, c.b.y1)}
+	}
+	return r
+}
+
+// own returns the obstacle of the item's dot (see dotBox).
+func (it *dotLabelItem) own() box {
+	return dotBox(it.s.px[it.i], it.s.pyHi[it.i], it.s.dotR(it.i))
+}
+
 // placeDotLabels places Dot labels beside their points, greedily in mark
-// and point order: to the right when there is room, then left, above or
-// below, then diagonally (below-right, below-left, above-right,
-// above-left), skipping any label that would overlap a dot, a rule label
-// (RuleX, RuleY, SpanX or SpanY) or a label already placed, and dropping
-// a label with no free position. It also returns the collision
-// grid it used (nil when no Dot has labels), so tests can measure the
-// work placement did.
+// and point order, in up to three passes:
+//
+//  1. Each label takes the first position of the near ring (see dotRing)
+//     that fits the plot (labelFits) and overlaps no dot (a Dot's, a
+//     Line's Points or an end dot), no rule label (RuleX, RuleY, SpanX or
+//     SpanY) and no label already placed.
+//  2. Each label pass 1 could not place tries the far rings, 2 then 3, by
+//     the same rules, and takes a far position only if its own dot is the
+//     nearest dot to it (see boxGrid.nearest), so that it reads as that
+//     dot's label. Every label pass 1 placed was placed before any far
+//     one, so the far rings move no label that pass 1 places. A label
+//     with no position left is dropped.
+//  3. With Dot.LabelsAvoidLines, each placed label of that Dot that
+//     crosses a line (see addLineSegments) moves to the first position,
+//     near ring first, that the same rules allow and that crosses no line;
+//     with none, it stays. The pass repeats, up to avoidRounds rounds, while
+//     a round moves a label, since a move can free room for an earlier
+//     label. So the option moves labels but never drops or adds one, and
+//     every label of a Dot without it stays where it would be without the
+//     option.
+//
+// The labels come back in mark and point order. placeDotLabels also
+// returns the collision grid it used (nil when no Dot has labels), whose
+// checks count every comparison placement made, so tests can measure its
+// work.
 func (p *plan) placeDotLabels() ([]dotLabel, *boxGrid) {
 	f := p.fDot
 	// Every dot is an obstacle, so that no label covers another point
 	// (its surface-colored ring may be touched). A label's own dot is
 	// never hit: the gap clears it.
-	hasLabels := false
+	hasLabels, avoid := false, false
 	for _, s := range p.series {
-		hasLabels = hasLabels || s.kind == kindDot && s.labels != nil
+		if s.kind == kindDot && s.labels != nil {
+			hasLabels, avoid = true, avoid || s.avoidLines
+		}
 	}
 	if !hasLabels {
 		return nil, nil
@@ -114,27 +239,46 @@ func (p *plan) placeDotLabels() ([]dotLabel, *boxGrid) {
 	// radius (clipPad + dotRadius for dots of r 4 or less).
 	edge := p.clip + p.dotMax
 	placed := newBoxGrid(box{p.l - edge, p.t - edge, p.r + edge, p.b + edge}, f)
-	seen := make(map[box]struct{})
+	seen := make(map[box]bool)
+	nDots := 0
 	for _, s := range p.series {
-		if s.kind != kindDot {
-			continue
+		if s.kind == kindDot || s.kind == kindLine && s.points {
+			nDots += len(s.px)
+		} else {
+			nDots++
 		}
-		for i, x := range s.px {
-			if y := s.pyHi[i]; !math.IsNaN(y) && p.inPlot(x, y) {
-				r := s.dotR(i) + 0.5
-				cx, cy := math.Round(x), math.Round(y)
-				b := box{cx - r, cy - r, cx + r, cy + r}
-				if _, dup := seen[b]; !dup {
-					seen[b] = struct{}{}
-					placed.add(b)
+	}
+	dotList := make([]box, 0, nDots) // the dot obstacles, for the far rings
+	addDot := func(x, y, r float64) {
+		if b := dotBox(x, y, r); !seen[b] {
+			seen[b] = true
+			placed.add(b)
+			dotList = append(dotList, b)
+		}
+	}
+	// The dots drawn: a Dot's (plain or bubble) and a Line's Points dots,
+	// and the end dot of a line without Points or of an area.
+	for _, s := range p.series {
+		if s.kind == kindDot || s.kind == kindLine && s.points {
+			for i, x := range s.px {
+				if y := s.pyHi[i]; !math.IsNaN(y) && p.inPlot(x, y) {
+					addDot(x, y, s.dotR(i))
 				}
 			}
+		} else if x, y, ok := p.endDot(s); ok {
+			addDot(x, y, s.endRad)
 		}
 	}
 	// Rule labels are drawn before dot labels and never move, so a dot
 	// label keeps clear of them as it does of a dot.
 	p.addRuleLabels(placed)
-	var out []dotLabel
+	n := 0
+	for _, s := range p.series {
+		if s.kind == kindDot {
+			n += len(s.labels)
+		}
+	}
+	items := make([]dotLabelItem, 0, n)
 	maxW := math.Max(40, (p.r-p.l)/3)
 	for _, s := range p.series {
 		if s.kind != kindDot || s.labels == nil {
@@ -146,43 +290,128 @@ func (p *plan) placeDotLabels() ([]dotLabel, *boxGrid) {
 				continue
 			}
 			text := textwidth.Truncate(label, f, maxW)
-			tw := textwidth.Width(text, f)
-			r := s.dotR(i)
-			gap := r + 3
-			vgap := r + 2 + f/2 // center offset above or below
-			// Candidates in order of preference: right, left, above,
-			// below, then the diagonals below-right, below-left,
-			// above-right and above-left. The first that stays inside
-			// the plot (so it never runs into the tick labels or the
-			// margins) and overlaps no placed label, no rule label and
-			// no dot wins.
-			cands := [...]struct {
-				b      box
-				tx, ty float64
-				anchor string
-			}{
-				{box{x + gap, y - f/2, x + gap + tw, y + f/2}, x + gap, y, "start"},
-				{box{x - gap - tw, y - f/2, x - gap, y + f/2}, x - gap, y, "end"},
-				{box{x - tw/2, y - vgap - f/2, x + tw/2, y - vgap + f/2}, x, y - vgap, "middle"},
-				{box{x - tw/2, y + vgap - f/2, x + tw/2, y + vgap + f/2}, x, y + vgap, "middle"},
-				{box{x + gap, y + vgap - f/2, x + gap + tw, y + vgap + f/2}, x + gap, y + vgap, "start"},
-				{box{x - gap - tw, y + vgap - f/2, x - gap, y + vgap + f/2}, x - gap, y + vgap, "end"},
-				{box{x + gap, y - vgap - f/2, x + gap + tw, y - vgap + f/2}, x + gap, y - vgap, "start"},
-				{box{x - gap - tw, y - vgap - f/2, x - gap, y - vgap + f/2}, x - gap, y - vgap, "end"},
+			items = append(items, dotLabelItem{s: s, i: i, text: text, tw: textwidth.Width(text, f)})
+		}
+	}
+	// The dots alone, for the nearest-dot rule of the far rings, go in a
+	// grid of their own, built when a far position is first free.
+	var dots *boxGrid
+	var segs *segGrid
+	// try places it at the first position of ring k that fits the plot and
+	// is free; in a far ring, nearest its own dot; with lines, clear of
+	// them. It reports whether it placed it.
+	try := func(it *dotLabelItem, k uint8, lines bool) bool {
+		for side, c := range it.positions(f, k) {
+			if !p.labelFits(c.b) || !placed.free(c.b) || lines && !segs.clear(c.b) {
+				continue
 			}
-			for i := range cands {
-				c := &cands[i]
-				b := c.b
-				if b.x0 < p.l || b.x1 > p.r || b.y0 < p.t-clipPad || b.y1 > p.b+clipPad || !placed.free(b) {
+			if k > nearRing {
+				if dots == nil {
+					dots = newBoxGrid(placed.area, f)
+					for _, d := range dotList {
+						dots.add(d)
+					}
+				}
+				if !dots.nearest(it.own(), c.b) {
 					continue
 				}
-				placed.add(b)
-				out = append(out, dotLabel{text, c.tx, c.ty, c.anchor})
-				break
+			}
+			placed.add(c.b)
+			it.ring, it.side = k, uint8(side)
+			return true
+		}
+		return false
+	}
+	// Pass 1: the near ring.
+	pending := false
+	for k := range items {
+		pending = !try(&items[k], nearRing, false) || pending
+	}
+	// Pass 2: the far rings, for the labels pass 1 dropped.
+	if pending {
+		for k := range items {
+			it := &items[k]
+			for ring := uint8(nearRing + 1); ring <= lastRing && it.ring == 0; ring++ {
+				try(it, ring, false)
 			}
 		}
 	}
+	// Pass 3: the labels that LabelsAvoidLines moves off the lines. A label
+	// only ever moves from across a line to clear of the lines, so a round
+	// that moves one can free room for one before it: the pass repeats
+	// while a round moves a label, up to avoidRounds rounds, each after the
+	// first trying only the labels that room is within reach of.
+	if avoid {
+		segs = newSegGrid(placed)
+		p.addLineSegments(segs)
+		var crossing []int
+		for k := range items {
+			if it := &items[k]; it.ring != 0 && it.s.avoidLines && !segs.clear(it.at(f).b) {
+				crossing = append(crossing, k)
+			}
+		}
+		// freed holds the boxes the last round's moves left: lines and
+		// other labels never free room otherwise, so a later round tries
+		// again only the labels that could reach one of them.
+		var freed *boxGrid
+		for round := 0; round < avoidRounds && len(crossing) > 0; round++ {
+			var next *boxGrid
+			left := crossing[:0]
+			for _, k := range crossing {
+				it := &items[k]
+				if freed != nil && freed.free(it.reach(f)) {
+					left = append(left, k)
+					continue
+				}
+				at := it.at(f).b
+				placed.remove(at)
+				moved := false
+				for r := uint8(nearRing); r <= lastRing && !moved; r++ {
+					moved = try(it, r, true)
+				}
+				if moved {
+					if next == nil {
+						next = newBoxGrid(placed.area, f)
+					}
+					next.add(at)
+				} else {
+					placed.add(at)
+					left = append(left, k)
+				}
+			}
+			if freed != nil {
+				placed.checks += freed.checks
+			}
+			if next == nil {
+				break // nothing moved, so nothing more can
+			}
+			freed, crossing = next, left
+		}
+	}
+	if dots != nil {
+		placed.checks += dots.checks
+	}
+	if segs != nil {
+		placed.checks += segs.checks
+	}
+	var out []dotLabel
+	for k := range items {
+		if it := &items[k]; it.ring != 0 {
+			c := it.at(f)
+			out = append(out, dotLabel{it.text, c.tx, c.ty, c.anchor, it.ring})
+		}
+	}
 	return out, placed
+}
+
+// dotBox returns the label obstacle of a dot of radius r at (x, y): a
+// square centered on the nearest whole pixel and grown by half a pixel, so
+// that it still covers the dot and dots within a pixel of each other make
+// one obstacle.
+func dotBox(x, y, r float64) box {
+	r += 0.5
+	cx, cy := math.Round(x), math.Round(y)
+	return box{cx - r, cy - r, cx + r, cy + r}
 }
 
 // addRuleLabels adds to g the box of every drawn rule label: the RuleX,
@@ -325,4 +554,66 @@ func (g *boxGrid) free(b box) bool {
 		}
 	}
 	return true
+}
+
+// remove takes b, added before, out of the grid. A full cell keeps it: it
+// may hold boxes it did not record, so it stays full, and adding b again
+// leaves the grid as it was.
+func (g *boxGrid) remove(b box) {
+	c0, c1, r0, r1 := g.span(b)
+	for r := r0; r <= r1; r++ {
+		for c := c0; c <= c1; c++ {
+			i := r*g.cols + c
+			cell := g.cells[i]
+			if len(cell) >= maxCellBoxes {
+				continue
+			}
+			for j, o := range cell {
+				if o == b {
+					g.cells[i] = append(cell[:j], cell[j+1:]...)
+					break
+				}
+			}
+		}
+	}
+}
+
+// nearest reports whether own, a dot's obstacle in a grid of dot obstacles
+// (see dotBox), is strictly the nearest dot to the label box b, edge to
+// edge: no other dot comes as near to b, so a label there reads as own's.
+// A full cell within reach counts as holding a nearer dot.
+func (g *boxGrid) nearest(own, b box) bool {
+	d := edgeDist(own, b)
+	// A dot as near as own has its obstacle within d of b on both axes.
+	q := box{b.x0 - d, b.y0 - d, b.x1 + d, b.y1 + d}
+	c0, c1, r0, r1 := g.span(q)
+	for r := r0; r <= r1; r++ {
+		for c := c0; c <= c1; c++ {
+			cell := g.cells[r*g.cols+c]
+			if len(cell) >= maxCellBoxes {
+				return false
+			}
+			for _, o := range cell {
+				g.checks++
+				if o == own || o.x0 > q.x1 || o.x1 < q.x0 || o.y0 > q.y1 || o.y1 < q.y0 {
+					continue
+				}
+				if edgeDist(o, b) <= d {
+					return false
+				}
+			}
+		}
+	}
+	return true
+}
+
+// edgeDist returns how far the dot whose obstacle is o (see dotBox) lies
+// from the box b: from the obstacle's edge, as a circle, to the nearest
+// point of b. The products are rounded explicitly (ADR 0008), so that a
+// tie between two dots breaks alike on every platform.
+func edgeDist(o, b box) float64 {
+	cx, cy := (o.x0+o.x1)/2, (o.y0+o.y1)/2
+	dx := math.Max(0, math.Max(b.x0-cx, cx-b.x1))
+	dy := math.Max(0, math.Max(b.y0-cy, cy-b.y1))
+	return math.Sqrt(float64(dx*dx)+float64(dy*dy)) - (o.x1-o.x0)/2
 }

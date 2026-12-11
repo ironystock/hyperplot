@@ -264,6 +264,29 @@ func TestDotLabelPlacementWork(t *testing.T) {
 		xs[n+1], ys[n+1] = 2, 2
 		return &Chart{ID: "pile", Marks: []Mark{Dot{X: xs, Y: ys, Labels: labels}}}
 	}
+	// avoiding sets LabelsAvoidLines and adds 1,000-point lines across
+	// the dots' range: a step sawtooth from bottom to top and back (long
+	// verticals), a linear one (long diagonals), a monotone curve and an
+	// area, so that many labels cross lines and segments crowd the cells.
+	avoiding := func(c *Chart, x0, x1, y0, y1 float64) *Chart {
+		d := c.Marks[0].(Dot)
+		d.LabelsAvoidLines = true
+		const n = 1000
+		xs, saw, wave := make(Floats, n), make([]float64, n), make([]float64, n)
+		for i := range n {
+			xs[i] = x0 + (x1-x0)*float64(i)/(n-1)
+			saw[i] = []float64{y0, y1}[i%2]
+			wave[i] = y0 + (y1-y0)*(0.5+0.5*math.Sin(float64(i)/7))
+		}
+		c.Marks = []Mark{
+			Line{Name: "steps", X: xs, Y: saw, Curve: CurveStep},
+			Line{Name: "saw", X: xs, Y: saw},
+			Line{Name: "wave", X: xs, Y: wave, Curve: CurveMonotone},
+			Area{Name: "area", X: xs, Y: wave},
+			d,
+		}
+		return c
+	}
 	tests := []struct {
 		name string
 		c    *Chart
@@ -272,6 +295,8 @@ func TestDotLabelPlacementWork(t *testing.T) {
 		{"sparse on a large chart", sparseLabeledDots(20_000), 20_000},
 		{"piled on one point", piled(80_000, 0), 80_000},
 		{"piled within a pixel", piled(80_000, 1e-7), 80_000},
+		{"sparse, avoiding dense lines", avoiding(sparseLabeledDots(20_000), 0, 996, 0, 1008), 20_000},
+		{"piled, avoiding dense lines", avoiding(piled(80_000, 0), 0, 2, 0, 2), 80_000},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -283,11 +308,17 @@ func TestDotLabelPlacementWork(t *testing.T) {
 			if g == nil || len(labels) == 0 {
 				t.Fatalf("placed %d labels", len(labels))
 			}
-			// Each label tries at most 8 positions, each touching a few
-			// cells of at most maxCellBoxes boxes; a quadratic placement
-			// makes tens of thousands of comparisons per label here.
-			if avg := float64(g.checks) / float64(tt.n); avg > 200 {
-				t.Errorf("placement made %.0f box comparisons per labeled dot", avg)
+			// Each label tries at most 24 positions (8 in each of three
+			// rings; with LabelsAvoidLines, 24 more in each of up to
+			// avoidRounds rounds), each touching a few cells of at most
+			// maxCellBoxes boxes or maxCellSegs segments; a far position
+			// also scans the dots near it once it is free. A quadratic
+			// placement makes tens of thousands of comparisons per label
+			// here.
+			avg := float64(g.checks) / float64(tt.n)
+			t.Logf("%.1f comparisons per labeled dot", avg)
+			if avg > 200 {
+				t.Errorf("placement made %.0f comparisons per labeled dot", avg)
 			}
 		})
 	}
