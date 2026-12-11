@@ -416,7 +416,7 @@ var markTypes = []func(Mark) (markView, bool){
 		return markView{s: &series{kind: kindBar, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, css: m.Class}}
 	}),
 	viewAs(func(m Dot) markView {
-		return markView{s: &series{kind: kindDot, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, labels: m.Labels, size: m.Size, css: m.Class, dotRad: m.Radius, avoidLines: m.LabelsAvoidLines}}
+		return markView{s: &series{kind: kindDot, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, labels: m.Labels, labelFmt: m.LabelFormat, size: m.Size, css: m.Class, dotRad: m.Radius, avoidLines: m.LabelsAvoidLines}}
 	}),
 	viewAs(func(m Waterfall) markView {
 		return markView{s: &series{kind: kindWaterfall, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, totals: m.Totals, css: m.Class}}
@@ -586,7 +586,32 @@ func (p *plan) buildSeries() error {
 		}
 		p.tickOptions()
 	}
+	for _, s := range p.series {
+		s.dotLabelText()
+	}
 	return nil
+}
+
+// dotLabelText sets a Dot's drawn label text: its Labels, or with
+// Dot.LabelFormat the text that returns (through validText) for each
+// label that is not "", called once per such label in point order, so
+// that layout and placement never call it again. The Labels themselves
+// are never written: tooltips, titles, the table and the description
+// keep them.
+func (s *series) dotLabelText() {
+	if s.kind != kindDot || s.labels == nil {
+		return
+	}
+	if s.labelFmt == nil {
+		s.drawn = s.labels
+		return
+	}
+	s.drawn = make([]string, len(s.labels))
+	for i, l := range s.labels {
+		if l != "" {
+			s.drawn[i] = validText(s.labelFmt(i, l))
+		}
+	}
 }
 
 // tickOptions calls X.CategoryFormat and X.KeepTick once per category,

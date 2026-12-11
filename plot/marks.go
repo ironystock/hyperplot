@@ -154,8 +154,22 @@ type Dot struct {
 	// of the data table. In tooltips, native titles and keyboard reading
 	// a label heads the point's row, ahead of its x value, in a chart of
 	// only dots, and follows the series name in charts with lines, areas
-	// or bars. If set, it must have one entry per point.
+	// or bars. If set, it must have one entry per point. LabelFormat
+	// changes the drawn text alone.
 	Labels []string
+	// LabelFormat returns the text drawn beside point i in place of its
+	// label, such as "Keller" for "Keller P2 3:03" on a small card; ""
+	// draws no label for that point. It affects the drawn labels only:
+	// tooltips, native titles, keyboard reading and the data table keep
+	// Labels, and no other output changes. The text it returns is what
+	// placement measures, truncates and keeps clear of other labels and
+	// dots, so shorter text can place labels that would otherwise be
+	// dropped, and two points may share one. It is called only for points
+	// whose label is not "", at most once per point on each render (and
+	// on each Table call), in point order, and renders may run
+	// concurrently, so it must be pure and safe for concurrent use. It
+	// does nothing without Labels. nil draws each label as it is.
+	LabelFormat func(i int, label string) string
 	// Size makes the dots bubbles: one value per point, drawn as the dot's
 	// area (the radius grows with the square root of the size) on the
 	// scale Chart.Bubble sets for every Dot, so bubbles in different series
@@ -459,7 +473,11 @@ type series struct {
 	base   []float64 // area lower edge, or nil
 	curve  Curve
 	labels []string
-	totals []bool // kindWaterfall: Waterfall.Totals, or nil
+	// drawn is a kindDot's drawn label text (see dotLabelText): labels
+	// itself without Dot.LabelFormat, else a slice the renderer owns.
+	drawn    []string
+	labelFmt func(int, string) string // kindDot: Dot.LabelFormat
+	totals   []bool                   // kindWaterfall: Waterfall.Totals, or nil
 	// kindBox: Box.Samples or Box.Stats (one of them nil), and Box.MinMax.
 	samples [][]float64
 	stats   []BoxStats

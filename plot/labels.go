@@ -255,7 +255,7 @@ func (p *plan) placeDotLabels() ([]dotLabel, *boxGrid) {
 	// never hit: the gap clears it.
 	hasLabels, avoid := false, false
 	for _, s := range p.series {
-		if s.kind == kindDot && s.labels != nil {
+		if s.kind == kindDot && s.drawn != nil {
 			hasLabels, avoid = true, avoid || s.avoidLines
 		}
 	}
@@ -310,16 +310,16 @@ func (p *plan) placeDotLabels() ([]dotLabel, *boxGrid) {
 	n := 0
 	for _, s := range p.series {
 		if s.kind == kindDot {
-			n += len(s.labels)
+			n += len(s.drawn)
 		}
 	}
 	items := make([]dotLabelItem, 0, n)
 	maxW := math.Max(40, (p.r-p.l)/3)
 	for _, s := range p.series {
-		if s.kind != kindDot || s.labels == nil {
+		if s.kind != kindDot || s.drawn == nil {
 			continue
 		}
-		for i, label := range s.labels {
+		for i, label := range s.drawn {
 			x, y := s.px[i], s.pyHi[i]
 			if label == "" || math.IsNaN(y) || !p.inPlot(x, y) {
 				continue

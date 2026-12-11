@@ -9,6 +9,22 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+### Added
+
+- `Dot.LabelFormat func(i int, label string) string` sets the text drawn
+  beside a point apart from its label, as `X.CategoryFormat` does for
+  band ticks (Puckdelta's request #8): a card can draw "Keller" while
+  tooltips, the native `<title>` (the only tooltip on a page without
+  hx-plot.js), keyboard reading and the data table
+  keep "Keller P2 3:03". The drawn text is what placement measures,
+  truncates and keeps clear of dots and other labels, so shorter text
+  places labels that the full ones lost; `""` draws no label for that
+  point, and two points may share a text. It is called once per point
+  whose label is not `""`, in point order, on each render (and each
+  `Table` call), so it must be pure and safe for concurrent use. Unset,
+  no output changes. Go-only and off the wire: no spec, fixture or
+  client change.
+
 ## [0.12.2] - 2026-12-11
 
 A patch from a design spike on Puckdelta's v0.12.1 edge case 4 (dot

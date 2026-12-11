@@ -329,6 +329,48 @@ func ExampleDot_labelsAvoidLines() {
 	// LabelsAvoidLines true: Okafor 2–1 left of its dot
 }
 
+func ExampleDot_labelFormat() {
+	// On a small card the full goal labels are cut to a third of the plot,
+	// and one is crowded out. Drawing the scorer's name alone places
+	// them all whole, and the native titles (the card's only tooltip
+	// without hx-plot.js), the tooltips and the data table keep the full
+	// labels. Two goals by one scorer may both read "Keller".
+	scorer := func(_ int, label string) string {
+		name, _, _ := strings.Cut(label, " ")
+		return name
+	}
+	chart := plot.Chart{ID: "card", Width: 260, Height: 140}
+	label := regexp.MustCompile(`<text class="hp-label hp-dot-label"[^>]*>([^<]*)<`)
+	for _, format := range []func(int, string) string{nil, scorer} {
+		chart.Marks = []plot.Mark{plot.Dot{
+			Name: "Goals",
+			X:    plot.Floats{3.2, 10.2, 21.5, 23.1, 33, 41.4, 47.9},
+			Y:    []float64{1, 2, 3, 2, 4, 3, 5},
+			Labels: []string{
+				"Keller P1 3:12", "Trocheck P1 10:11", "Lowry P2 1:30", "Barron P2 3:03",
+				"McDavid P2 13:00", "Keller P3 1:24", "Marchand P3 7:55",
+			},
+			LabelFormat: format,
+		}}
+		svg, err := chart.Render()
+		if err != nil {
+			log.Fatal(err)
+		}
+		var drawn []string
+		for _, m := range label.FindAllStringSubmatch(string(svg), -1) {
+			drawn = append(drawn, m[1])
+		}
+		fmt.Printf("%q\n", drawn)
+		if format != nil {
+			fmt.Println(strings.Contains(string(svg), "<title>Goals · Keller P3 1:24 · "))
+		}
+	}
+	// Output:
+	// ["Keller P1 3…" "Trocheck…" "Lowry P2…" "Barron P2…" "McDavid P…" "Marchand…"]
+	// ["Keller" "Trocheck" "Lowry" "Barron" "McDavid" "Keller" "Marchand"]
+	// true
+}
+
 // attrFloat returns the number in the SVG attribute value s, or NaN.
 func attrFloat(s string) float64 {
 	v, err := strconv.ParseFloat(s, 64)

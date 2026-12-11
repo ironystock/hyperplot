@@ -443,6 +443,8 @@ type Dot struct {            // one point per value: a scatter plot, or with Siz
     Slot   int
     Class  string
     Labels []string
+    LabelFormat func(i int, label string) string // the drawn text of a label that is not "" ("" = none); tooltips,
+                             // titles and the table keep Labels; nothing else changes (see "Visual spec", Dot labels)
     Size   []float64         // one size per point, drawn as the area on Chart.Bubble's scale; nil = plain dots;
                              // a missing or negative size leaves the point out; drawn in data order (large first)
     Radius float64           // px of every plain dot; 0 = 4, otherwise in [0.5, 100]; ignored (still validated)
@@ -683,7 +685,7 @@ FNV-1a of these, which a meet-in-the-middle search inverts in milliseconds: a
 user who could name a series found a name that gave their chart a victim
 chart's id, and with it the victim's accessible name, description and clip
 path; `TestDefaultIDResistsChosenNames`). It does not depend on data, size or
-styling (`Class`, `Dot.Radius`, `PointRadius`, `EndRadius`, `CategoryFormat`, `KeepTick` and `WrapLabels` included), so a chart keeps its id across live updates and autosizing. Charts
+styling (`Class`, `Dot.Radius`, `Dot.LabelFormat`, `PointRadius`, `EndRadius`, `CategoryFormat`, `KeepTick` and `WrapLabels` included), so a chart keeps its id across live updates and autosizing. Charts
 that agree on all of those inputs (untitled charts of unnamed series, one chart
 rendered for two filters, or a user copying another chart's title and names)
 still collide, and duplicate ids cross-wire `aria-labelledby`, `clip-path` and
@@ -1151,7 +1153,9 @@ the Go renderer's exact output, which meets Level 3.
   from the valid values' range (a single value v spreads over v to 2v);
   each returns nil rather than an error for bad arguments.
 - **Text in `hp-labels`.** Direct labels are `<text class="hp-label hp-direct">`,
-  Dot labels `<text class="hp-label hp-dot-label">`, and end dots
+  Dot labels `<text class="hp-label hp-dot-label">` (holding
+  `Dot.LabelFormat`'s text where it is set; a point whose text is `""`
+  has none, and no other element changes), and end dots
   `<circle class="hp-end hp-s{slot} [{Class}]">`. Tick labels are `text.hp-tick`
   (on a band axis, `X.CategoryFormat`'s text where it is set; a band whose
   label is `""` or thinned away has none, and no other element changes;
@@ -1885,6 +1889,33 @@ Details settled during implementation:
   line, with its side products rounded explicitly (ADR 0008). The work
   test runs 20,000 labels beside four 1,000-point lines at about 100
   comparisons per label (the bound is 200).
+  **`Dot.LabelFormat`** (Puckdelta's request #8, Go-only) sets the drawn
+  text apart from the label, as `X.CategoryFormat` does for band ticks:
+  a point's label is drawn as the text it returns (through `validText`),
+  and everything above applies to that text, not to the label: it is
+  measured, truncated to the larger of 40 px and a third of the plot
+  width, kept clear of dots, rule labels and other labels, tried in the
+  far rings and moved by `LabelsAvoidLines`. A `""` result draws no
+  label for that point, which then takes no room; two points may share
+  a text ("Keller" for two of Keller's goals). The function is called
+  only for labels that are not `""` (a point without a label stays
+  without one, and without `Labels` it is never called), once per such
+  label in mark and point order while the plan is built
+  (`dotLabelText`, beside `tickOptions`; `Table()` builds its own plan
+  and calls it too), and it is never recovered from, as no
+  caller-supplied function is. Without it the drawn text is `Labels`
+  itself, so no byte changes. Tooltip rows, `<title>`, keyboard
+  reading and the table keep `Labels`, and nothing else changes
+  (`TestDotLabelFormatDrawsOnlyTheLabel`: everything outside the
+  `text.hp-dot-label` elements and the table are byte for byte the
+  same with and without it, and those elements are byte for byte those
+  of a chart whose `Labels` hold the formatted text). On a 260 × 140
+  card with a step line and two period rules, nine Puckdelta-style goal
+  labels ("Keller P1 3:12") place four, all truncated; the scorer's
+  name alone places six, whole (`TestDotLabelFormatPlacesMore`;
+  Puckdelta measured 4 to 9 on its 520 × 220 game card). A card without
+  hx-plot.js, whose only tooltip is the native `<title>`, so draws
+  "Keller" and keeps "Keller P2 3:03" in the title and the table.
 - **Label halo:** `.hp-label` and `.hp-rule-label` get a 3 px stroke in the
   surface color painted under the fill (`paint-order: stroke`, CSS only), so a
   line passing behind a label (a spike through a rule label) does not make it
@@ -4524,6 +4555,44 @@ open" below.
   clustered goals; (5), not new, the near ring has no nearest-dot test,
   so a near label can sit nearer another dot than its own ("Lowry P2
   16:08", 12.7 px from its dot and 12.5 px from "Barron P2 15:44"'s).
+- **Puckdelta's request #8, drawn dot-label text apart from `Labels`:
+  done** (unreleased). Puckdelta's MCP game card loads no hx-plot.js,
+  so the native `<title>` is its only tooltip, and wants the scorer's
+  name drawn ("Keller") with the full key ("Keller P2 3:03") everywhere
+  else. `Dot.LabelFormat func(i int, label string) string`, as
+  Puckdelta asked, mirrors `X.CategoryFormat`: computed once in build
+  through `validText`, `""` draws no label, everything but the drawn
+  label keeps `Labels`, and the drawn text is what placement measures
+  (see "Visual spec", Dot labels). Decisions: it is called only for
+  labels that are not `""`, so it cannot label an unlabelled point and
+  does nothing without `Labels` (no error, as `CategoryFormat` does
+  nothing on a non-band axis); it is on `Dot` only, the one mark with
+  point labels (bubbles are `Dot`s; `Line` has no `Labels`, and
+  `RuleX` and `SpanX` labels are annotation labels, placed and
+  truncated by their own rules); it gets the point's index as well as its
+  label, so a page can draw from its own data; and it is not recovered
+  from, as `CategoryFormat` is not. Go-only and off the wire: the spec
+  says nothing of a dot label's text (§3.3 lists the class; the
+  `scatter-xy` fixture's dot-label check is a SHOULD on its own input),
+  no other element or attribute depends on it, and the client reads
+  only a dot label's `x` (to slide it, §6.8.3), so spec 1 stands with
+  no spec text, fixture, client or port change. Unset, no byte
+  changes: every golden, preview and conformance reference is
+  unchanged, and an identity function changes no byte
+  (`TestDotLabelFormatIdentity`). Tests: `labelformat_test.go` (the
+  equivalence and keep-the-label checks on scatters, a narrow scatter,
+  a step line with rules with and without `LabelsAvoidLines`, bubbles
+  and two Dots on categories; blank, shared, invalid UTF-8 and markup
+  text; calls in order, once per render and per `Table`, none for an
+  invalid chart, `Labels` not written; more labels placed on a card;
+  concurrent renders), `ExampleDot_labelFormat`, and `FuzzRender`,
+  which renders every input with labeled dots again with a
+  `LabelFormat` that blanks, cuts mid-rune, and adds invalid UTF-8 and
+  markup, and checks the output against the plain render, the table
+  and a render of the formatted text as `Labels`. It also eases (3)
+  of Puckdelta's v0.12.0 report above where short text is acceptable:
+  shorter labels fit where long ones were dropped or truncated. No
+  golden: it adds no markup, and the equivalence test covers placement.
 - **End-dot obstacles can trade a rule crossing for a series-line
   crossing**, a v0.12.0 side effect found in Puckdelta's real data;
   open. Since v0.12.0 every end dot is an obstacle, always on, so a
