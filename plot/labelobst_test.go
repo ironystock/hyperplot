@@ -297,9 +297,12 @@ func TestDotLabelFarRings(t *testing.T) {
 }
 
 // TestDotLabelFarRingsNearestDot checks that a far label is taken only
-// where its own dot is the nearest dot to it: with a lone dot just above
-// the fifth label's first far spot (above, ring 2), that spot reads as the
-// lone dot's, and the label goes below instead.
+// where its own dot is clearly the nearest dot to it: with a lone dot
+// above the fifth label's first far spot (above, ring 2), that spot is
+// refused when the lone dot is nearer it, and also when it is farther but
+// by less than the margin (4 px here, more than a quarter of the own
+// dot's 13.5 px), and the label goes below instead; a lone dot farther by
+// more than the margin leaves the spot to the label.
 func TestDotLabelFarRingsNearestDot(t *testing.T) {
 	c := coincident(5)
 	c.X.Domain, c.Y.Domain = [2]float64{0, 100}, [2]float64{0, 100}
@@ -308,29 +311,178 @@ func TestDotLabelFarRingsNearestDot(t *testing.T) {
 	if l.ring != 2 || l.anchor != "middle" || l.y >= p.series[0].pyHi[2] {
 		t.Fatalf("the fifth label is at %+v: want ring 2 above", l)
 	}
-	// The lone dot sits 6 px above the label's box (its r 4.5 obstacle
-	// clear of it), 1.5 px from it edge to edge, against 13.5 px for the
-	// label's own dot.
 	b := placedBox(l, p.fDot)
-	py := b.y0 - 6
-	ux := (p.r - p.l) / 100
-	uy := (p.b - p.t) / 100
-	lone := Dot{Name: "Lone", X: Floats{(l.x - p.l) / ux}, Y: []float64{(p.b - py) / uy}}
-	c.Marks = append(c.Marks, lone)
-	p, labels = placed(t, c)
-	if got := p.series[1].pyHi[0]; math.Abs(got-py) > 1e-6 {
-		t.Fatalf("lone dot at y %v, want %v", got, py)
+	own := dotBox(p.series[0].px[2], p.series[0].pyHi[2], dotRadius)
+	dOwn := edgeDist(own, b)
+	tests := []struct {
+		name  string
+		gap   float64 // from the lone dot's edge to the box, about
+		lo    float64 // the least and most the gap may be, after rounding
+		hi    float64
+		above bool
+	}{
+		// 1.5 px against the label's own dot's 13.5.
+		{"nearer", 1.5, 0, dOwn, false},
+		// Farther than the own dot, as v0.12.0's strict test asked, but
+		// by less than the margin.
+		{"near tie", dOwn + 2, dOwn, dOwn + 4, false},
+		{"clearly farther", dOwn + 6, dOwn + math.Max(4, dOwn/4), math.Inf(1), true},
 	}
-	if !p.labelFits(b) || b.overlaps(dotBox(p.series[1].px[0], py, dotRadius)) {
-		t.Fatal("the lone dot covers the spot: the case tests nothing")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// The lone dot sits straight above the label's box, its r 4.5
+			// obstacle tt.gap clear of it.
+			py := b.y0 - tt.gap - (dotRadius + 0.5)
+			ux := (p.r - p.l) / 100
+			uy := (p.b - p.t) / 100
+			c := coincident(5)
+			c.X.Domain, c.Y.Domain = [2]float64{0, 100}, [2]float64{0, 100}
+			c.Marks = append(c.Marks, Dot{Name: "Lone", X: Floats{(l.x - p.l) / ux}, Y: []float64{(p.b - py) / uy}})
+			q, labels := placed(t, c)
+			if got := q.series[1].pyHi[0]; math.Abs(got-py) > 1e-6 {
+				t.Fatalf("lone dot at y %v, want %v", got, py)
+			}
+			lone := dotBox(q.series[1].px[0], py, dotRadius)
+			if d := edgeDist(lone, b); d <= tt.lo || d >= tt.hi {
+				t.Fatalf("the lone dot is %v from the spot, want between %v and %v (its own %v)", d, tt.lo, tt.hi, dOwn)
+			}
+			if !q.labelFits(b) || b.overlaps(lone) {
+				t.Fatal("the lone dot covers the spot: the case tests nothing")
+			}
+			if len(labels) != 5 {
+				t.Fatalf("placed %d labels, want 5", len(labels))
+			}
+			got := labels[4]
+			if tt.above && got != l {
+				t.Errorf("the fifth label is at %+v: want %+v, ring 2 above", got, l)
+			}
+			if !tt.above && (got.ring != 2 || got.y <= q.series[0].pyHi[2]) {
+				t.Errorf("the fifth label is at %+v: want ring 2 below, the spot above not clearly its dot's", got)
+			}
+			checkFarLabels(t, q, labels)
+		})
 	}
-	if len(labels) != 5 {
-		t.Fatalf("placed %d labels, want 5", len(labels))
+}
+
+// TestDotLabelFarRingsRules checks that a far label is taken only where no
+// rule line lies across it from its dot, on labels on one point (see
+// TestDotLabelFarRings: the fifth takes ring 2 above, the near ring being
+// full). A RuleX or RuleY line through the far spot, or between it and
+// the dot, refuses the spot; a line within 1 px of the dot's center (a
+// rule at the dot's own value, drawn on the half pixel) runs through the
+// dot, and refuses only the spots it crosses; a line beyond the spot, on
+// the dot's side, refuses nothing. The near ring's labels never move, even
+// where a rule crosses them.
+func TestDotLabelFarRingsRules(t *testing.T) {
+	c := coincident(5)
+	c.X.Domain, c.Y.Domain = [2]float64{0, 100}, [2]float64{0, 100}
+	p, base := placed(t, c)
+	x, y := p.series[0].px[2], p.series[0].pyHi[2]
+	ux, uy := (p.r-p.l)/100, (p.b-p.t)/100
+	// The data values of the pixels x+dx and y+dy.
+	vx := func(dx float64) Floats { return Floats{(x + dx - p.l) / ux} }
+	vy := func(dy float64) float64 { return (p.b - y - dy) / uy }
+	vgap := dotRadius + 2 + p.fDot/2 // the near ring's offset above and below
+	type spot struct {
+		ring   uint8
+		dx, dy int // the side: the sign of the label's offset from its dot
 	}
-	if l := labels[4]; l.ring != 2 || l.y <= p.series[0].pyHi[2] {
-		t.Errorf("the fifth label is at %+v: want ring 2 below, the spot above being the lone dot's", l)
+	tests := []struct {
+		name string
+		rule Mark
+		want spot
+	}{
+		{"none", nil, spot{2, 0, -1}},
+		// Across the near label above (which stays), so between the far
+		// spot above and the dot.
+		{"RuleY between", RuleY{Y: vy(-vgap)}, spot{2, 0, 1}},
+		{"RuleY through the spot", RuleY{Y: vy(-2 * vgap)}, spot{2, 0, 1}},
+		{"RuleY beyond the spot", RuleY{Y: vy(-2*vgap - 10)}, spot{2, 0, -1}},
+		{"RuleY through the dot", RuleY{Y: 50}, spot{2, 0, -1}},
+		{"RuleY 2.5 px above the dot", RuleY{Y: vy(-2.5)}, spot{2, 0, 1}},
+		{"RuleY 2.5 px below the dot", RuleY{Y: vy(2.5)}, spot{2, 0, -1}},
+		// A RuleX through the dot crosses the far spots above and below
+		// it, which are centered on it.
+		{"RuleX through the dot", RuleX{X: Floats{50}}, spot{2, 1, 1}},
+		{"RuleX through the spot", RuleX{X: vx(-10)}, spot{2, 1, 1}},
+		{"RuleX clear of the spot", RuleX{X: vx(-40)}, spot{2, 0, -1}},
 	}
-	checkFarLabelsNearest(t, p, labels)
+	sign := func(v float64) int {
+		switch {
+		case v > 1e-9:
+			return 1
+		case v < -1e-9:
+			return -1
+		}
+		return 0
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := coincident(5)
+			c.X.Domain, c.Y.Domain = [2]float64{0, 100}, [2]float64{0, 100}
+			if tt.rule != nil {
+				c.Marks = append(c.Marks, tt.rule)
+			}
+			q, labels := placed(t, c)
+			if q.series[0].px[2] != x || q.series[0].pyHi[2] != y {
+				t.Fatal("the rule moved the dot")
+			}
+			if len(labels) != 5 {
+				t.Fatalf("placed %d labels, want 5", len(labels))
+			}
+			if !slices.Equal(labels[:4], base[:4]) {
+				t.Errorf("near-ring labels %+v, want %+v", labels[:4], base[:4])
+			}
+			l := labels[4]
+			if got := (spot{l.ring, sign(l.x - x), sign(l.y - y)}); got != tt.want {
+				t.Errorf("the fifth label is at %+v, %+v: want %+v", l, got, tt.want)
+			}
+			checkFarLabels(t, q, labels)
+		})
+	}
+}
+
+// TestRuleLinesAcross checks the far rings' rule test against boxes beside
+// a dot at (100, 100), with RuleX lines at x 60.5 and 150.5, or a RuleY
+// line at y 99.5, through the dot.
+func TestRuleLinesAcross(t *testing.T) {
+	rx := ruleLines{xs: []float64{60.5, 150.5}}
+	ry := ruleLines{ys: []float64{99.5}}
+	tests := []struct {
+		name string
+		r    ruleLines
+		b    box
+		want bool
+	}{
+		{"right, before the rule", rx, box{110, 94, 150, 106}, false},
+		{"right, touching the rule", rx, box{110, 94, 150.5, 106}, false},
+		{"right, through the rule", rx, box{110, 94, 151, 106}, true},
+		{"right, past the rule", rx, box{160, 94, 200, 106}, true},
+		{"left, before the rule", rx, box{70, 80, 90, 92}, false},
+		{"left, past the rule", rx, box{20, 80, 60, 92}, true},
+		{"above, through the dot's rule", ry, box{80, 70, 120, 100}, true},
+		{"above, clear of the dot's rule", ry, box{80, 70, 120, 99.5}, false},
+		{"below the dot's rule", ry, box{80, 101, 120, 113}, false},
+		{"right, across the dot's rule", ry, box{110, 94, 150, 106}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.r.across(100, 100, tt.b); got != tt.want {
+				t.Errorf("across(%v) = %v, want %v", tt.b, got, tt.want)
+			}
+		})
+	}
+	// A line 1 px from the dot's center runs through it; 1.5 px does not.
+	for _, tt := range []struct {
+		rx   float64
+		want bool
+	}{{99, false}, {101, false}, {98.5, true}, {101.5, true}} {
+		r := ruleLines{xs: []float64{tt.rx}}
+		right, left := box{110, 94, 150, 106}, box{50, 94, 90, 106}
+		if got := r.across(100, 100, right) || r.across(100, 100, left); got != tt.want {
+			t.Errorf("a rule at x %v: across one side %v, want %v", tt.rx, got, tt.want)
+		}
+	}
 }
 
 // obstacles returns what a dot label keeps clear of besides other labels:
@@ -352,55 +504,97 @@ func obstacles(p *plan) (taken, dots []box) {
 	return append(slices.Clone(dots), g.cells[0]...), dots
 }
 
-// nearestOf reports whether own is strictly the nearest of dots to b,
-// edge to edge.
-func nearestOf(dots []box, own, b box) bool {
-	for _, o := range dots {
-		if o != own && edgeDist(o, b) <= edgeDist(own, b) {
-			return false
+// ruleXY returns the x of every drawn RuleX line and the y of every drawn
+// RuleY line, as drawn.
+func ruleXY(p *plan) (xs, ys []float64) {
+	for i := range p.annItems {
+		if it := &p.annItems[i]; it.a.kind == annRuleX {
+			xs = append(xs, it.x)
 		}
 	}
-	return true
+	_, ys = p.visibleRules()
+	return xs, ys
 }
 
-// checkFarLabelsNearest checks that the own dot of every label placed in a
-// far ring is strictly the nearest drawn dot to it, edge to edge.
-func checkFarLabelsNearest(t *testing.T, p *plan, labels []dotLabel) {
-	t.Helper()
-	var dots []box
-	owners := map[string]box{}
-	for _, s := range p.series {
-		if s.kind == kindDot || s.kind == kindLine && s.points {
-			for i := range s.px {
-				if y := s.pyHi[i]; !math.IsNaN(y) && p.inPlot(s.px[i], y) {
-					b := dotBox(s.px[i], y, s.dotR(i))
-					dots = append(dots, b)
-					if i < len(s.labels) {
-						owners[s.labels[i]] = b
-					}
-				}
-			}
-		} else if x, y, ok := p.endDot(s); ok {
-			dots = append(dots, dotBox(x, y, s.endRad))
+// farWhy returns why the far rings refuse the position b for the label of
+// the dot at (x, y) whose obstacle is own, among the drawn dots, or "" if
+// they allow it: ruleWhy's reason, else nearWhy's.
+func farWhy(p *plan, dots []box, x, y float64, own, b box) string {
+	if why := ruleWhy(p, x, y, b); why != "" {
+		return why
+	}
+	return nearWhy(dots, own, b)
+}
+
+// ruleWhy returns the first drawn rule line that lies across the box b
+// from its dot at (x, y), or "" if none does. It tests every rule line by
+// the rule as documented: no rule line passes through b or between b and
+// the dot; a line within 1 px of the dot's center runs through the dot,
+// so b may lie on either side of it, but not across it.
+func ruleWhy(p *plan, x, y float64, b box) string {
+	// across reports whether a line at v lies across the box from lo to hi
+	// from a dot centered at c.
+	across := func(c, v, lo, hi float64) bool {
+		switch {
+		case lo < v && v < hi:
+			return true // through the box
+		case c > v+1:
+			return lo < v // the dot after the line, the box before it
+		case c < v-1:
+			return hi > v
+		}
+		return false // through the dot, the box on one side
+	}
+	rxs, rys := ruleXY(p)
+	for _, rx := range rxs {
+		if across(x, rx, b.x0, b.x1) {
+			return fmt.Sprintf("across the rule x %v", rx)
 		}
 	}
+	for _, ry := range rys {
+		if across(y, ry, b.y0, b.y1) {
+			return fmt.Sprintf("across the rule y %v", ry)
+		}
+	}
+	return ""
+}
+
+// nearWhy returns the first of dots too near the box b for own's label,
+// or "" if none is: every other dot must be farther from b than own,
+// edge to edge, by at least 4 px or a quarter of own's distance,
+// whichever is more.
+func nearWhy(dots []box, own, b box) string {
+	d := edgeDist(own, b)
+	for _, o := range dots {
+		if o != own && edgeDist(o, b) < d+math.Max(4, d/4) {
+			return fmt.Sprintf("the dot %v is %v from it, its own %v", o, edgeDist(o, b), d)
+		}
+	}
+	return ""
+}
+
+// checkFarLabels checks that every label placed in a far ring is in a
+// position the far rings allow (see farWhy).
+func checkFarLabels(t *testing.T, p *plan, labels []dotLabel) {
+	t.Helper()
+	_, dots := obstacles(p)
 	for _, l := range labels {
 		if l.ring == nearRing {
 			continue
 		}
-		b, own := placedBox(l, p.fDot), owners[l.text]
-		for _, o := range dots {
-			if o != own && edgeDist(o, b) <= edgeDist(own, b) {
-				t.Errorf("far label %q %v is as near the dot %v as its own %v", l.text, b, o, own)
-			}
+		it := labelItem(t, p, l.text)
+		b := placedBox(l, p.fDot)
+		if why := farWhy(p, dots, it.s.px[it.i], it.s.pyHi[it.i], it.own(), b); why != "" {
+			t.Errorf("far label %q %v: %s", l.text, b, why)
 		}
 	}
 }
 
 // TestDotLabelFarRingsMoveNoLabel checks that the far rings move no label
 // the near ring places: blanking every label placed in a far ring changes
-// no near-ring label. It also checks that each far label is nearest its
-// own dot, and that the charts use the far rings at all.
+// no near-ring label. It also checks that each far label is in a position
+// the far rings allow (see farWhy), and that the charts use the far rings
+// at all.
 func TestDotLabelFarRingsMoveNoLabel(t *testing.T) {
 	scatter := func(seed uint64, n int) *Chart {
 		rng := rand.New(rand.NewPCG(seed, 7))
@@ -435,7 +629,7 @@ func TestDotLabelFarRingsMoveNoLabel(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			p, labels := placed(t, tt.c)
-			checkFarLabelsNearest(t, p, labels)
+			checkFarLabels(t, p, labels)
 			blank := map[string]bool{}
 			var near []dotLabel
 			for _, l := range labels {
@@ -479,13 +673,17 @@ func TestDotLabelFarRingsMoveNoLabel(t *testing.T) {
 
 // TestDotLabelsPuckdeltaFlow checks Puckdelta's overlay flow chart. On the
 // real OBS strip (640 × 168) the P3 rule label takes "Marchand P3 14:48"'s
-// near ring, and a far ring keeps it (below-left, three times the near
-// offset), clear of the rule label. On the 480 × 160 golden, Marchand's
-// and Reinhart's free far spots are all nearer McDavid's or Marchand's
-// dot than their own (Marchand's below-left spot in ring 3, the one that
-// would be nearest, is taken by Bennett's label by 1.9 px), so both stay
-// dropped, as before.
+// near ring. v0.12.0 kept it below-left at three times the near offset,
+// but that spot lies across the P3 rule from its dot (x 428.5), mostly in
+// P2, where it reads as a P2 goal's label: the far rings now refuse it,
+// though it is free and clearly nearest its own dot, so Marchand is
+// dropped again, with LabelsAvoidLines too. On the 480 × 160 golden,
+// Marchand's and Reinhart's free far spots are all nearer McDavid's or
+// Marchand's dot than their own (Marchand's below-left spot in ring 3,
+// the one that would be nearest, is taken by Bennett's label by 1.9 px),
+// so both stay dropped, as before.
 func TestDotLabelsPuckdeltaFlow(t *testing.T) {
+	const marchand = "Marchand P3 14:48"
 	tests := []struct {
 		name          string
 		c             *Chart
@@ -493,13 +691,18 @@ func TestDotLabelsPuckdeltaFlow(t *testing.T) {
 	}{
 		{
 			"OBS strip 640", pdFlow(640, 168, pdWide, 10),
-			[]string{"McDavid P3 12:36", "Marchand P1 10:48", "Bennett P1 1:54", "Marchand P3 14:48"},
-			[]string{"Perry P3 3:13", "Reinhart P3 11:50", "Luostarinen P3 1:19"},
+			[]string{"McDavid P3 12:36", "Marchand P1 10:48", "Bennett P1 1:54"},
+			[]string{"Perry P3 3:13", marchand, "Reinhart P3 11:50", "Luostarinen P3 1:19"},
+		},
+		{
+			"OBS strip 640, LabelsAvoidLines", avoiding(pdFlow(640, 168, pdWide, 10)),
+			[]string{"McDavid P3 12:36", "Marchand P1 10:48", "Bennett P1 1:54"},
+			[]string{"Perry P3 3:13", marchand, "Reinhart P3 11:50", "Luostarinen P3 1:19"},
 		},
 		{
 			"golden 480", pdFlow(480, 160, TypeSizes{}, 0),
 			[]string{"McDavid P3 12:36", "Marchand P1 10:48", "Bennett P1 1:54"},
-			[]string{"Perry P3 3:13", "Marchand P3 14:48", "Reinhart P3 11:50", "Luostarinen P3 1:19"},
+			[]string{"Perry P3 3:13", marchand, "Reinhart P3 11:50", "Luostarinen P3 1:19"},
 		},
 	}
 	for _, tt := range tests {
@@ -525,11 +728,40 @@ func TestDotLabelsPuckdeltaFlow(t *testing.T) {
 					}
 				}
 			}
-			if m, ok := findLabel(labels, "Marchand P3 14:48"); ok && m.ring == nearRing {
-				t.Errorf("Marchand P3 14:48 is in the near ring: %+v", m)
+			checkFarLabels(t, p, labels)
+			if p.w != 640 {
+				return
+			}
+			// v0.12.0's spot for Marchand: ring 3, below-left.
+			it := labelItem(t, p, marchand)
+			c := it.positions(p.fDot, 3)[5].b
+			taken, all := obstacles(p)
+			for _, l := range labels {
+				taken = append(taken, placedBox(l, p.fDot))
+			}
+			if !p.labelFits(c) || slices.ContainsFunc(taken, c.overlaps) {
+				t.Fatalf("%s's ring 3 below-left spot %v does not fit or is taken: the case tests nothing", marchand, c)
+			}
+			if why := nearWhy(all, it.own(), c); why != "" {
+				t.Errorf("%s's spot %v: %s; want its own dot clearly nearest", marchand, c, why)
+			}
+			if why := ruleWhy(p, it.s.px[it.i], it.s.pyHi[it.i], c); why != "across the rule x 428.5" {
+				t.Errorf("%s's spot %v: %q, want across the P3 rule", marchand, c, why)
 			}
 		})
 	}
+}
+
+// avoiding returns c with LabelsAvoidLines set on every Dot.
+func avoiding(c *Chart) *Chart {
+	c.Marks = slices.Clone(c.Marks)
+	for i, m := range c.Marks {
+		if d, ok := m.(Dot); ok {
+			d.LabelsAvoidLines = true
+			c.Marks[i] = d
+		}
+	}
+	return c
 }
 
 // TestDotLabelsAvoidLines checks Dot.LabelsAvoidLines: with it set, the
@@ -537,18 +769,18 @@ func TestDotLabelsPuckdeltaFlow(t *testing.T) {
 // clear of the lines (series lines, area edges, RuleX and RuleY lines)
 // except those listed, which cross a line in every position that fits
 // the plot and is free (of dots, rule labels and the other labels as
-// drawn, and nearest its dot in a far ring).
+// drawn) and, in a far ring, allowed by the rule-line and nearest-dot
+// tests (see farWhy). Every far label obeys those two tests.
 func TestDotLabelsAvoidLines(t *testing.T) {
-	narrow := func(avoid bool) *Chart {
-		c := pdMin(366, 220, pdNarrow, 5.15, 2.6)
-		for i, m := range c.Marks {
-			if d, ok := m.(Dot); ok {
-				d.LabelsAvoidLines = avoid
-				c.Marks[i] = d
+	pd := func(c func() *Chart) func(bool) *Chart {
+		return func(avoid bool) *Chart {
+			if avoid {
+				return avoiding(c())
 			}
+			return c()
 		}
-		return c
 	}
+	narrow := pd(func() *Chart { return pdMin(366, 220, pdNarrow, 5.15, 2.6) })
 	// One labeled dot just under a line: its right label would cross the
 	// line (a monotone curve, an area's edge) or a RuleY line.
 	under := func(m Mark) func(bool) *Chart {
@@ -563,18 +795,28 @@ func TestDotLabelsAvoidLines(t *testing.T) {
 		name  string
 		c     func(avoid bool) *Chart
 		cross []string // labels that stay across a line
+		far   []string // labels the option moves from the near ring to a far one
+		still bool     // no label moves
 	}{
-		{"flow golden", avoidLinesGolden, nil},
+		// "Guenther 2–1"'s free, line-clear far spots are about as near
+		// "Connor 2–2"'s dot as its own, and Connor's lie across the P3
+		// rule from its dot.
+		{"flow golden", avoidLinesGolden, []string{"Guenther 2–1", "Connor 2–2"}, []string{"Ehlers 3–3"}, false},
 		// Puckdelta's narrow twin: the lines run along the plot's bottom
 		// and right edges, so the labels cross the period rules; "Trocheck
 		// P3 0:49" sits 4 px left of the OT rule, 1.9 px too close to the
 		// P3 rule for its label to fit between them.
 		{"Puckdelta narrow", narrow, []string{
 			"Trocheck P3 0:49", "Lowry P1 15:55", "Lowry P2 16:08", "Barron P2 15:44", "Iafallo P3 13:38",
-		}},
-		{"monotone line", under(Line{Name: "Load", X: Floats{0, 30, 50, 70, 100}, Y: []float64{20, 45, 51, 60, 90}, Curve: CurveMonotone}), nil},
-		{"area edge", under(Area{Name: "Load", X: Floats{0, 30, 60, 100}, Y: []float64{20, 45, 52, 90}}), nil},
-		{"RuleY", under(RuleY{Y: 49.5}), nil},
+		}, nil, false},
+		// The minimal repro at Puckdelta's live size (640 × 168, 16 px,
+		// r 4): v0.12.0 moved "Trocheck P1 1:05" off the lines to a far
+		// spot 19.8 px from its dot and 21.4 px from "Keller P1 10:11"'s,
+		// a near tie; now no label moves.
+		{"Puckdelta 640 × 168", pd(func() *Chart { return pdMin(640, 168, pdWide, 4, 4) }), []string{"Trocheck P1 1:05", "Keller P2 3:03"}, nil, true},
+		{"monotone line", under(Line{Name: "Load", X: Floats{0, 30, 50, 70, 100}, Y: []float64{20, 45, 51, 60, 90}, Curve: CurveMonotone}), nil, nil, false},
+		{"area edge", under(Area{Name: "Load", X: Floats{0, 30, 60, 100}, Y: []float64{20, 45, 52, 90}}), nil, nil, false},
+		{"RuleY", under(RuleY{Y: 49.5}), nil, nil, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -592,10 +834,13 @@ func TestDotLabelsAvoidLines(t *testing.T) {
 			}
 			segs := lineGrid(p)
 			moved := 0
-			var crossing []string
+			var crossing, far []string
 			for i, l := range set {
 				if l != unset[i] {
 					moved++
+				}
+				if unset[i].ring == nearRing && l.ring != nearRing {
+					far = append(far, l.text)
 				}
 				if !segs.clear(placedBox(l, p.fDot)) {
 					crossing = append(crossing, l.text)
@@ -604,9 +849,16 @@ func TestDotLabelsAvoidLines(t *testing.T) {
 			if !slices.Equal(crossing, tt.cross) {
 				t.Errorf("labels %q cross a line, want %q", crossing, tt.cross)
 			}
-			if moved == 0 {
+			if !slices.Equal(far, tt.far) {
+				t.Errorf("labels %q move to a far ring, want %q", far, tt.far)
+			}
+			if moved == 0 && !tt.still {
 				t.Error("no label moved: the case tests nothing")
 			}
+			if moved != 0 && tt.still {
+				t.Errorf("%d labels moved, want none", moved)
+			}
+			checkFarLabels(t, p, set)
 			// What a crossing label could not move to: dots, rule labels
 			// and the other labels as drawn.
 			taken, dots := obstacles(p)
@@ -623,7 +875,7 @@ func TestDotLabelsAvoidLines(t *testing.T) {
 						if !p.labelFits(c.b) || !segs.clear(c.b) || slices.ContainsFunc(others, c.b.overlaps) {
 							continue
 						}
-						if ring > nearRing && !nearestOf(dots, it.own(), c.b) {
+						if ring > nearRing && farWhy(p, dots, it.s.px[it.i], it.s.pyHi[it.i], it.own(), c.b) != "" {
 							continue
 						}
 						t.Errorf("%q stays across a line, but ring %d side %d %v is clear and free", text, ring, side, c.b)

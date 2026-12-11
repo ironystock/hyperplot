@@ -1774,11 +1774,15 @@ Details settled during implementation:
   `Dot`'s (plain or bubble), a `Line`'s `Points` dots at `PointRadius`,
   and (since labels PR 3, a fix: a label used to be drawn over them) the
   end dot of each line without `Points` and each area, at its
-  `EndRadius`, found by the same helper (`endDot`) that draws it. Since W4 the offset and the obstacle are
-  per point: a label sits `r + 3` px from its point and each dot's
-  obstacle is `r + 0.5`, where r is a plain dot's `Radius` (4 by default, so
-  placement among default dots is unchanged) and the bubble's radius for a bubble,
-  so a label never sits on a large dot or bubble.
+  `EndRadius`, found by the same helper (`endDot`) that draws it. As
+  the end dots are always obstacles, one can push a label off a spot
+  that crossed only a rule onto one that crosses a series line
+  (Puckdelta's "Keller P1 10:11", see the Roadmap). Since W4 the offset
+  and the obstacle are per point: a label sits `r + 3` px from its
+  point and each dot's obstacle is `r + 0.5`, where r is a plain dot's
+  `Radius` (4 by default, so placement among default dots is unchanged)
+  and the bubble's radius for a bubble, so a label never sits on a
+  large dot or bubble.
   **Far rings** (since labels PR 3, always on): those eight positions are
   the near ring. A label the near ring cannot place tries the same eight
   at twice the offsets (`2(r + 3)` beside, `2(r + 2 + f/2)` above or
@@ -1786,18 +1790,42 @@ Details settled during implementation:
   runs after every label has tried the near ring. So the far rings move no
   label the near ring places: only labels that were dropped before can
   appear, and `TestDotLabelFarRingsMoveNoLabel` checks it by blanking the
-  far labels and comparing. A far position is taken only where the
-  label's own dot is strictly the nearest drawn dot to it, edge to edge
-  (from each dot's obstacle, as a circle, to the nearest point of the
-  label's box), so that a far label still reads as its dot's; there is no
-  leader line. Two times and three times were measured on Puckdelta's OBS
-  strip, where twice the offset rescues nothing and "Marchand P3 14:48"
-  fits below-left at three times. The nearest-dot test scans a separate
-  grid of the dots alone, built when a far position is first free, with
-  its products rounded explicitly (ADR 0008) so that ties break alike on
-  every platform. A label that fits nowhere is skipped (greedy,
-  in mark order). Its full text stays in the tooltip and table. Label boxes
-  and gaps are measured at the dot-label size (`TypeSizes.DotLabel` or
+  far labels and comparing. A far label must still read as its dot's
+  (there is no leader line), so a far position is taken only where two
+  more tests pass (added after v0.12.0; neither applies to the near
+  ring, whose positions sit beside their dot). **No rule line across
+  it:** no drawn `RuleX` line, and no `RuleY` line inside the Y domain,
+  passes through the label's box or between the box and its dot's
+  center, the line taken across the whole plot. A line touching the
+  box's far edge, away from the dot, does not count, nor one touching a
+  side edge of a box centered above, below or beside the dot (the test
+  asks which side of the line the box is on, where `LabelsAvoidLines`
+  keeps a label 1 px clear of a line); one touching its near edge lies
+  between the box and the dot, and is refused. A line within 1 px of
+  the dot's center (a rule at the dot's own value, drawn on the half
+  pixel) runs through the dot, so the box may lie on either side of it
+  but not across it: a `RuleX` through a dot refuses its far spots
+  above and below, which are centered on it. On Puckdelta's OBS strip
+  v0.12.0 put "Marchand P3 14:48" below-left at three times the offset,
+  across the P3 rule and mostly in P2, where it read as a P2 goal's
+  label. The rule positions are kept sorted, so the test is two binary
+  searches. **Its own dot clearly nearest:** every other drawn dot is
+  farther from the box than the label's own dot, edge to edge (from
+  each dot's obstacle, as a circle, to the nearest point of the box),
+  by at least 4 px or a quarter of the own dot's distance, whichever is
+  more (`farMargin`, `farRatio`). v0.12.0 asked only that the own dot
+  be strictly nearest, which let Puckdelta's "Trocheck P1 1:05" take a
+  spot 40.0 px from its dot and 41.9 px from another goal's. The 4 px
+  floor rules where the own dot is under 16 px away (most of ring 2);
+  the quarter beyond, in ring 3 and beside large dots, where 4 px is
+  too fine a difference to read. Two times and three times were
+  measured on Puckdelta's OBS strip, where twice the offset rescued
+  nothing. The nearest-dot test scans a separate grid of the dots
+  alone, built when a far position is first free, with its products
+  rounded explicitly (ADR 0008) so that ties break alike on every
+  platform. A label that fits nowhere is skipped (greedy, in mark
+  order). Its full text stays in the tooltip and table. Label boxes and
+  gaps are measured at the dot-label size (`TypeSizes.DotLabel` or
   `FontSize`). Staying inside
   the plot keeps labels out of the Y tick column; avoiding dots means a label
   never hides another point. Placed boxes live in a uniform grid (at most
@@ -4324,10 +4352,11 @@ open" below.
     Five coincident labeled points now draw five labels
     (`TestDotLabelsAvoidCollisions`). On Puckdelta's OBS strip (640 ×
     168) "Marchand P3 14:48" is kept, below-left at three times the
-    offset and clear of the P3 rule label, with no other label moved; on
-    the 480 × 160 golden, Marchand's and Reinhart's free far spots are
-    all nearer McDavid's or Marchand's dot, so both stay dropped
-    (`TestDotLabelsPuckdeltaFlow`).
+    offset and clear of the P3 rule label, with no other label moved
+    (dropped again since, as that spot is across the P3 rule: see
+    Puckdelta's v0.12.0 report below); on the 480 × 160 golden,
+    Marchand's and Reinhart's free far spots are all nearer McDavid's or
+    Marchand's dot, so both stay dropped (`TestDotLabelsPuckdeltaFlow`).
   - `Dot.LabelsAvoidLines bool` (#3, D7), opt-in: soft priority as a
     relocation pass, so it never drops or adds a label. Its lines include
     `RuleX` and `RuleY` lines beside D7's series lines and area edges,
@@ -4345,7 +4374,8 @@ open" below.
     refused because "Trocheck P1 1:05"'s dot is nearer it (for Lowry's,
     Barron's dot is too). New
     golden `dot_labels_avoid_lines.svg` with a preview, whose six labels
-    all clear the lines.
+    all clear the lines (four in the golden and two in the preview since
+    the fix for Puckdelta's v0.12.0 report below).
 
   Tests: `labelobst_test.go` (end dots, `EndRadius` and `Points` dots as
   obstacles; Puckdelta's request #6, checking that the below-right spot
@@ -4392,6 +4422,86 @@ open" below.
   not new: on a narrow chart a band label nearly as wide as the chart
   (a 158 px name on a 160 px chart) is drawn past the chart's edge,
   kept or not, as anchoring it at either end cannot fit it.
+- **Puckdelta's v0.12.0 report, far dot labels: findings 1 and 4
+  fixed**, unreleased. Puckdelta tried v0.12.0 on its real flow data
+  and reported five findings on dot labels. Two were far labels that
+  read as another goal's, and are fixed: a far position (rings 2 and 3,
+  in the pass for dropped labels and in `LabelsAvoidLines`' pass alike)
+  now needs no `RuleX` or `RuleY` line across it from its dot (finding
+  1: "Marchand P3 14:48" across the P3 rule on the 640 × 168 strip) and
+  its own dot nearer it than every other dot by 4 px or a quarter of
+  its own distance, whichever is more, not just strictly nearer
+  (finding 4: "Trocheck P1 1:05" 40.0 px from its dot and 41.9 px from
+  Keller's). See "Visual spec", Dot labels. Go-only placement, off the
+  wire: spec 1 stands, with no spec text, fixture, client or port
+  change. The near ring's pass is not touched, so every label it places
+  is placed where it was (`TestDotLabelFarRingsMoveNoLabel`; in a sweep
+  of 4,000 random charts all 57,656 matched main). A refused far
+  position leaves the label to the next one that passes, or to be
+  dropped, or, under `LabelsAvoidLines`, where it was. As labels are
+  placed greedily, the room that leaves can change later labels, so the
+  fix is not strictly a removal: in the sweep it let 7 labels dropped
+  on main take a far spot that passes both tests, and under
+  `LabelsAvoidLines` 51 labels the near ring placed ended elsewhere and
+  4 were dropped, all cascades from a refused far spot. The margin also
+  closes a tie hole in v0.12.0's `boxGrid.nearest`: its bounding-box
+  prefilter grew the label's box by exactly d, the own dot's distance,
+  so float rounding could skip a dot at exactly d and place a far label
+  tied between two dots (39 to 44 in the sweep); it now grows the box
+  by at least 4 px more, so a dot that near is always compared.
+  Committed outputs: only `dot_labels_avoid_lines.svg` and its preview
+  change. In the golden "Guenther 2–1" goes from above at twice the
+  offset (13.4 px from its dot, 14.7 px from "Connor 2–2"'s) back to
+  left of its dot, and "Connor 2–2" from below-right at three times
+  (across the P3 rule) back to right of its dot, both across a line
+  again. In the preview (the standalone render, a shorter plot)
+  "Guenther 2–1" (25.6 against 29.0 px), "Scheifele 1–1" (18.2 against
+  20.3 px) and "Connor 2–2" (across the P3 rule) return to the near
+  ring, to the positions they had without the option, so there the
+  option moves no label. Every other golden, preview, conformance
+  reference and the gallery, variants and recipe exports are unchanged
+  (the exports diffed before and after). On Puckdelta's repros: the OBS
+  strip drops Marchand again, with or without `LabelsAvoidLines`; the
+  480 × 160 golden, the narrow twin and the wide chart are unchanged;
+  the minimal repro at 640 × 168 with r 4 dots no longer moves
+  "Trocheck P1 1:05" (19.8 against 21.4 px) and drops "Barron P2 15:44"
+  (its spot above at three times is across the P2 rule).
+  `BenchmarkDotLabels50kAt4096` is unchanged (same bytes and
+  allocations, time within noise; none of its labels reaches the new
+  tests). Tests: `TestDotLabelFarRingsNearestDot` (a lone dot nearer,
+  farther by less than the margin, farther by more),
+  `TestDotLabelFarRingsRules` (`RuleY` and `RuleX` lines between the
+  spot and the dot, through the spot, beyond it, through the dot and
+  2.5 px off it, with the near ring unmoved), `TestRuleLinesAcross`,
+  Marchand's v0.12.0 spot in `TestDotLabelsPuckdeltaFlow` (free and
+  clearly nearest, refused for the rule alone), and
+  `TestDotLabelsAvoidLines`, whose check that a label left across a
+  line has no allowed position, and a new check of
+  every far label, test both rules by brute force over every rule and
+  dot; its golden case also checks that the option still moves "Ehlers
+  3–3" to a far spot (twice the offset, below) that passes both. Still
+  open from the same report: (2) on the real narrow final
+  `LabelsAvoidLines` moves only "Keller P2 3:03", and "Keller P1 10:11"
+  stays across the P2 rule, having no allowed spot clear of the lines;
+  (3) at Puckdelta's site sizes the far rings rescue no dropped label
+  (two of ten on the narrow final, two of seven on game 2024030415),
+  which the nearest-dot rule, now stricter, may keep doing for
+  clustered goals; (5), not new, the near ring has no nearest-dot test,
+  so a near label can sit nearer another dot than its own ("Lowry P2
+  16:08", 12.7 px from its dot and 12.5 px from "Barron P2 15:44"'s).
+- **End-dot obstacles can trade a rule crossing for a series-line
+  crossing**, a v0.12.0 side effect found in Puckdelta's real data;
+  open. Since v0.12.0 every end dot is an obstacle, always on, so a
+  label whose spot covers one moves on to the next free spot, which can
+  cross a series line where the refused one crossed only a rule. On
+  live-pp "Keller P1 10:11" left its right-hand spot, which covered
+  WPG's end dot by 2.6 px and crossed the P2 rule, went above, and
+  crosses the UTA step line; `LabelsAvoidLines` finds no free spot
+  clear of the lines among its 24 positions, so it stays there (compare
+  finding 2 of Puckdelta's v0.12.0 report above, the same label on the
+  real narrow final). A possible later improvement, not done: when no
+  position is clear, take the free one with the fewest series-line
+  crossings. It would not change Keller's label.
 - Classed series beyond 8. With author classes a page could tell more
   than eight series apart by its own colours, but each series still
   needs one of the eight slots (`ErrTooManySeries`), because the hover

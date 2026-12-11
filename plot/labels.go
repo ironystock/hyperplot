@@ -2,6 +2,7 @@ package plot
 
 import (
 	"math"
+	"sort"
 	"strconv"
 
 	"github.com/ironystock/hyperplot/internal/svg"
@@ -113,6 +114,11 @@ const (
 	ringSides = 8
 	// avoidRounds bounds the rounds of LabelsAvoidLines' pass.
 	avoidRounds = 3
+	// farMargin and farRatio are how much nearer its own dot a far label
+	// must be than every other dot (see boxGrid.nearest): by farMargin px
+	// or by farRatio of its own distance, whichever is more.
+	farMargin = 4
+	farRatio  = 0.25
 )
 
 // dotRing returns ring k of the positions a label tw wide at size f may
@@ -195,15 +201,17 @@ func (it *dotLabelItem) own() box {
 //     Line's Points or an end dot), no rule label (RuleX, RuleY, SpanX or
 //     SpanY) and no label already placed.
 //  2. Each label pass 1 could not place tries the far rings, 2 then 3, by
-//     the same rules, and takes a far position only if its own dot is the
-//     nearest dot to it (see boxGrid.nearest), so that it reads as that
-//     dot's label. Every label pass 1 placed was placed before any far
-//     one, so the far rings move no label that pass 1 places. A label
-//     with no position left is dropped.
+//     the same rules, and takes a far position only if no rule line lies
+//     across it from its dot (see ruleLines.across) and its own dot is
+//     clearly the nearest dot to it (see boxGrid.nearest), so that it
+//     reads as that dot's label. Every label pass 1 placed was placed
+//     before any far one, so the far rings move no label that pass 1
+//     places. A label with no position left is dropped.
 //  3. With Dot.LabelsAvoidLines, each placed label of that Dot that
 //     crosses a line (see addLineSegments) moves to the first position,
-//     near ring first, that the same rules allow and that crosses no line;
-//     with none, it stays. The pass repeats, up to avoidRounds rounds, while
+//     near ring first, that the same rules allow (in a far ring, the
+//     rule-line and nearest-dot tests too) and that crosses no line; with
+//     none, it stays. The pass repeats, up to avoidRounds rounds, while
 //     a round moves a label, since a move can free room for an earlier
 //     label. So the option moves labels but never drops or adds one, and
 //     every label of a Dot without it stays where it would be without the
@@ -297,15 +305,20 @@ func (p *plan) placeDotLabels() ([]dotLabel, *boxGrid) {
 	// grid of their own, built when a far position is first free.
 	var dots *boxGrid
 	var segs *segGrid
+	rules := p.ruleLines()
 	// try places it at the first position of ring k that fits the plot and
-	// is free; in a far ring, nearest its own dot; with lines, clear of
-	// them. It reports whether it placed it.
+	// is free; in a far ring, with no rule line across it from its dot and
+	// clearly nearest its own dot; with lines, clear of them. It reports
+	// whether it placed it.
 	try := func(it *dotLabelItem, k uint8, lines bool) bool {
 		for side, c := range it.positions(f, k) {
 			if !p.labelFits(c.b) || !placed.free(c.b) || lines && !segs.clear(c.b) {
 				continue
 			}
 			if k > nearRing {
+				if rules.across(it.s.px[it.i], it.s.pyHi[it.i], c.b) {
+					continue
+				}
 				if dots == nil {
 					dots = newBoxGrid(placed.area, f)
 					for _, d := range dotList {
@@ -579,13 +592,19 @@ func (g *boxGrid) remove(b box) {
 }
 
 // nearest reports whether own, a dot's obstacle in a grid of dot obstacles
-// (see dotBox), is strictly the nearest dot to the label box b, edge to
-// edge: no other dot comes as near to b, so a label there reads as own's.
-// A full cell within reach counts as holding a nearer dot.
+// (see dotBox), is clearly the nearest dot to the label box b, edge to
+// edge: every other dot is farther from b than own is, by at least
+// farMargin px or farRatio of own's distance, whichever is more, so that
+// a label there reads as own's and not as a close neighbor's. A full cell
+// within reach counts as holding a nearer dot.
 func (g *boxGrid) nearest(own, b box) bool {
 	d := edgeDist(own, b)
-	// A dot as near as own has its obstacle within d of b on both axes.
-	q := box{b.x0 - d, b.y0 - d, b.x1 + d, b.y1 + d}
+	// The product is rounded explicitly (ADR 0008), so that no platform
+	// fuses it into the addition.
+	need := d + math.Max(farMargin, float64(d*farRatio))
+	// A dot nearer than need has its obstacle within need of b on both
+	// axes.
+	q := box{b.x0 - need, b.y0 - need, b.x1 + need, b.y1 + need}
 	c0, c1, r0, r1 := g.span(q)
 	for r := r0; r <= r1; r++ {
 		for c := c0; c <= c1; c++ {
@@ -598,13 +617,53 @@ func (g *boxGrid) nearest(own, b box) bool {
 				if o == own || o.x0 > q.x1 || o.x1 < q.x0 || o.y0 > q.y1 || o.y1 < q.y0 {
 					continue
 				}
-				if edgeDist(o, b) <= d {
+				if edgeDist(o, b) < need {
 					return false
 				}
 			}
 		}
 	}
 	return true
+}
+
+// ruleLines holds the positions of the drawn rule lines, sorted: the x of
+// each RuleX line and the y of each RuleY line inside the Y domain, as
+// drawn (on half pixels, see crisp).
+type ruleLines struct{ xs, ys []float64 }
+
+// ruleLines returns the chart's rule lines.
+func (p *plan) ruleLines() ruleLines {
+	var r ruleLines
+	for i := range p.annItems {
+		if it := &p.annItems[i]; it.a.kind == annRuleX {
+			r.xs = append(r.xs, it.x)
+		}
+	}
+	_, r.ys = p.visibleRules()
+	sort.Float64s(r.xs)
+	sort.Float64s(r.ys)
+	return r
+}
+
+// across reports whether a rule line lies across the label box b from its
+// dot at (x, y), so that the label would read as the next period's or
+// band's: whether a line passes through b, or between b and the dot. A
+// line within lineReach of the dot's center (a rule at the dot's own
+// value, drawn on the half pixel) runs through the dot, which is then on
+// both sides of it: b may lie on either side, but not across it. A line
+// touching b's far edge, away from the dot, does not count, nor one
+// touching b's edges on an axis where b spans the dot; one touching its
+// near edge lies between b and the dot, and does.
+func (r ruleLines) across(x, y float64, b box) bool {
+	return within(r.xs, math.Min(b.x0, x+lineReach), math.Max(b.x1, x-lineReach)) ||
+		within(r.ys, math.Min(b.y0, y+lineReach), math.Max(b.y1, y-lineReach))
+}
+
+// within reports whether a value of the sorted vs lies strictly between lo
+// and hi.
+func within(vs []float64, lo, hi float64) bool {
+	i := sort.Search(len(vs), func(i int) bool { return vs[i] > lo })
+	return i < len(vs) && vs[i] < hi
 }
 
 // edgeDist returns how far the dot whose obstacle is o (see dotBox) lies

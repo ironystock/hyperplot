@@ -9,6 +9,31 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+### Fixed
+
+- A dot label at twice or three times the usual distance from its dot
+  could read as another point's label. Such a far position is now taken
+  only where no `RuleX` or `RuleY` line lies across it from its dot (a
+  rule within 1 px of the dot's center runs through the dot: the label
+  may sit on either side of it, but not across it), and where its own
+  dot is nearer it than every other dot by at least 4 px or a quarter
+  of its own distance, whichever is more, not just nearer. This holds
+  for dropped labels and for `Dot.LabelsAvoidLines` alike. The first
+  pass still places labels beside their dots (the near positions) as
+  before, but as placement is greedy the room a refused far spot
+  leaves can change later labels: a label dropped before may now take
+  a far spot that passes both tests, and with `LabelsAvoidLines` even
+  labels the first pass placed may end elsewhere, or one be dropped.
+  Reported by Puckdelta on v0.12.0: on its 640 px flow chart "Marchand
+  P3 14:48" sat across the P3 rule, mostly in P2, and is dropped again;
+  with `LabelsAvoidLines`, "Trocheck P1 1:05" took a spot 40.0 px from
+  its dot and 41.9 px from another goal's. Committed output changes
+  only in `plot/testdata/dot_labels_avoid_lines.svg` and its preview:
+  there `LabelsAvoidLines` no longer moves "Guenther 2–1" and "Connor
+  2–2" (and, in the preview, "Scheifele 1–1") to far spots that were
+  across the P3 rule or about as near another goal, so they stay across
+  a line. Placement only: no markup or spec change.
+
 ## [0.12.0] - 2026-12-10
 
 Labels for Puckdelta's narrow charts, the second and third of three

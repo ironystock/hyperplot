@@ -359,8 +359,11 @@ var goldenCases = []goldenCase{
 	}},
 	{"dot_labels_avoid_lines", true, func() *Chart {
 		// Dot.LabelsAvoidLines on a game's flow: goals as labeled dots on
-		// two step lines, with period rules. Every label moves off the
-		// lines and rules it would cross (see TestDotLabelsAvoidLines).
+		// two step lines, with period rules. The option moves labels off
+		// the lines and rules they would cross where an allowed spot is
+		// clear ("Ehlers 3–3" to a far one); "Guenther 2–1" and "Connor
+		// 2–2" have none, so they stay across a line, and in the preview
+		// (a shorter plot) it moves no label (see TestDotLabelsAvoidLines).
 		return avoidLinesGolden(true)
 	}},
 	{"band_area_negative", false, func() *Chart {
