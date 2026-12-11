@@ -95,9 +95,9 @@ promoted later without breaking anything.
 
 v0 (everything below) is implemented, documented and tested against this
 document. The first module version was `v0.2.0` (2026-11-29); the latest
-is `v0.12.1` (2026-12-10: far dot labels stay on their dot's side of
-rule lines and nearest it by a margin), shared with the extension's
-0.12.1; the npm
+is `v0.12.2` (2026-12-11: `Dot.LabelsAvoidLines` keeps the labels it
+moves on their dot's side of rule lines), shared with the extension's
+0.12.2; the npm
 package is not published yet. Known gaps
 and planned work are listed under [Roadmap](#roadmap).
 
@@ -241,7 +241,7 @@ budget").
   JavaScript original. `TestStreamOutlivesWriteTimeout` and
   `TestStreamDisconnectOverHTTP` depend on timing (about 360 ms of sleeps,
   with a 15 s safety timeout) and could be slow on a heavily loaded machine.
-- `client/`: `hx-plot.js` 0.12.1 (npm `htmx-ext-plot`), its companions
+- `client/`: `hx-plot.js` 0.12.2 (npm `htmx-ext-plot`), its companions
   `hx-plot-brush.js` and `hx-plot-tween.js`, and the Go package that embeds
   and serves all three. `node --test` covers the pure helpers, the
   conformance fixtures' client expectations and, through `fakedom.mjs`, the
@@ -3123,7 +3123,7 @@ while building:
   (still the double-load guard, and the documented exception to htmx's
   no-globals pattern). Events `htmx:plot:resize`, `htmx:plot:select`,
   `htmx:plot:brush`. `client/package.json`: name `htmx-ext-plot`, version
-  0.12.1 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
+  0.12.2 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
   `files` `hx-plot.js`, `hx-plot.min.js`, `hx-plot.min.js.map`,
   `hx-plot.css`, `README.md`, `peerDependencies`
   `{"htmx.org": ">=4.0.2 <5"}` (4.0.2 is the only release the tests run
@@ -3956,6 +3956,14 @@ open" below.
   `dot_labels_avoid_lines` golden and its preview changed. The extension
   moved to 0.12.1 with it: its scripts are unchanged apart from the
   version, and its stylesheet is unchanged.
+- **Done:** `v0.12.2` (2026-12-11), a patch release from the ring-1 rule
+  spike (Puckdelta's v0.12.1 edge case 4): `Dot.LabelsAvoidLines` keeps
+  the labels it moves on their dot's side of rule lines and also moves
+  labels that lie across one. Default placement is unchanged (the near
+  ring's rule gap is a Roadmap item), and no golden, preview or export
+  changed. Go-only and off the wire. The extension moved to 0.12.2 with
+  it: its scripts are unchanged apart from the version, and its
+  stylesheet is unchanged.
 - Publish `client/` to npm as `htmx-ext-plot`, then add SRI hashes to the
   pinned jsDelivr URLs in `client/README.md` and remove the notes there,
   in the examples and in `README.md` that say the package is not
@@ -4554,7 +4562,7 @@ open" below.
   "across" criterion would not catch Keller or Marchand. Related: (2)
   and (5) of Puckdelta's v0.12.0 report above, and the end-dot entry
   just above. Meanwhile `Dot.LabelsAvoidLines` narrows it for charts
-  that opt in (unreleased; see "Visual spec", Dot labels), though Keller
+  that opt in (since v0.12.2; see "Visual spec", Dot labels), though Keller
   and Marchand stay across the rule with it too, having no position it
   allows: its
   pass also moves a label that lies across a rule line from its dot, and
