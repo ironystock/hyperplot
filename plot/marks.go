@@ -187,12 +187,13 @@ type Dot struct {
 	// position beside its dot, in the usual order, that crosses none and
 	// is free of dots, rule labels and other labels; a far position (at
 	// twice or three times the usual distance) must also, as always, have
-	// the label's own dot as the nearest dot to it, so a free spot clear
-	// of the lines that lies nearer another dot is refused. A label with
-	// no such position stays where it was placed, across the line (the
-	// label's halo keeps it legible), so the option moves labels but never
-	// drops one. It is off by default because a label then may sit farther
-	// from its dot.
+	// no RuleX or RuleY line across it from the label's dot and the
+	// label's own dot clearly the nearest dot to it, so a free spot clear
+	// of the lines that lies across a rule, or about as near another dot,
+	// is refused. A label with no such position stays where it was
+	// placed, across the line (the label's halo keeps it legible), so the
+	// option moves labels but never drops one. It is off by default
+	// because a label then may sit farther from its dot.
 	LabelsAvoidLines bool
 }
 
