@@ -117,6 +117,10 @@ type plan struct {
 	yCount int // the y axis's tick count (x's is x.count)
 	yTicks []tickLabel
 	xTicks []tickLabel
+	// xSpaced reports that xTickLabels already spaced the x tick labels
+	// (X.WrapLabels found labels that fit, perhaps on two rows), so
+	// finishX anchors them and does not thin them.
+	xSpaced bool
 
 	// yLin and xLin hold the linear scales p.y and p.x.lin point at, so
 	// that storing them in the interface allocates nothing beyond the

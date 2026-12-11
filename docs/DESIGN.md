@@ -398,6 +398,8 @@ type Axis struct {
                                   // and description keep the category; called once per category per render; nil = the category
     KeepTick func(string) bool    // X band only: the categories whose tick labels survive thinning (see "Layout"); passed the
                                   // category, not its label; called once per category per render; nil = none
+    WrapLabels bool               // X band only: labels that collide wrap in two lines (after a space or an en dash) or stagger
+                                  // on two rows before truncating (see "Layout"); keeps the second row whenever set
     Domain [2]float64             // fixed numeric domain; used when Domain[0] != Domain[1]
     TimeDomain [2]time.Time       // fixed time domain; used when both are non-zero
     Zero   bool                   // always include 0 (bars and areas always do)
@@ -677,7 +679,7 @@ FNV-1a of these, which a meet-in-the-middle search inverts in milliseconds: a
 user who could name a series found a name that gave their chart a victim
 chart's id, and with it the victim's accessible name, description and clip
 path; `TestDefaultIDResistsChosenNames`). It does not depend on data, size or
-styling (`Class`, `Dot.Radius`, `PointRadius`, `EndRadius`, `CategoryFormat` and `KeepTick` included), so a chart keeps its id across live updates and autosizing. Charts
+styling (`Class`, `Dot.Radius`, `PointRadius`, `EndRadius`, `CategoryFormat`, `KeepTick` and `WrapLabels` included), so a chart keeps its id across live updates and autosizing. Charts
 that agree on all of those inputs (untitled charts of unnamed series, one chart
 rendered for two filters, or a user copying another chart's title and names)
 still collide, and duplicate ids cross-wire `aria-labelledby`, `clip-path` and
@@ -1148,7 +1150,11 @@ the Go renderer's exact output, which meets Level 3.
   Dot labels `<text class="hp-label hp-dot-label">`, and end dots
   `<circle class="hp-end hp-s{slot} [{Class}]">`. Tick labels are `text.hp-tick`
   (on a band axis, `X.CategoryFormat`'s text where it is set; a band whose
-  label is `""` or thinned away has none, and no other element changes), legend
+  label is `""` or thinned away has none, and no other element changes;
+  with `X.WrapLabels` a wrapped label is one `text.hp-tick` holding a
+  `tspan` per line, each with its own `x` and `y` through `svg.N`, the
+  `text` keeping the first line's, and a staggered label is a one-line
+  `text.hp-tick` with the second row's `y`: additive in spec 1, spec §3.3), legend
   entries `g.hp-legend-item` holding a key (`.hp-key.hp-s{slot}`, then the
   series' `Class`), a
   `text.hp-legend-label` and, when the name was truncated, a `<title>` with the
@@ -1218,7 +1224,7 @@ each size drives:
 
 | Role (field) | Texts | Measurements |
 |---|---|---|
-| tick (`Tick`) | `text.hp-tick`, both axes | x tick widths and thinning gap `max(6, size)`, the bottom row `size + 10`, the x tick baseline, the y tick column's width, the right margin's tick overflow |
+| tick (`Tick`) | `text.hp-tick`, both axes | x tick widths and thinning gap `max(6, size)`, the bottom row `size + 10` (and `X.WrapLabels`' second row `size + 2`), the x tick baseline, the y tick column's width, the right margin's tick overflow |
 | axis label (`AxisLabel`) | `hp-xlabel`, `hp-ylabel` | the x label row `size + 8` and its baseline, the y label's row, placement and width |
 | legend (`Legend`) | `text.hp-legend-label` | label widths and wrapping, the row height `size + 6` |
 | direct label (`DirectLabel`) | `text.hp-direct` | label widths, the collision threshold `size + 2`, the right margin |
@@ -1240,7 +1246,11 @@ stays at f; neither has a role.
   at least 24 px.
   Y tick labels are right-aligned, `dy="0.32em"`, in muted ink.
 - **Bottom:** tick size + 10 for X tick labels, plus axis-label size + 8 for an
-  X label (right-aligned under the plot end).
+  X label (right-aligned under the plot end). With `X.WrapLabels` on a
+  visible band X axis, a second row of tick size + 2 under the first,
+  whether or not a label uses it (D1): the bottom margin is fixed before
+  the band step exists, and a row that came and went with the data would
+  move the plot between frames (spec §4.4).
 - **Right:** if direct end labels are drawn, the widest label (at the direct-label
   size) + 14, where a label beside an end dot of `EndRadius` r (or, on a
   `Line` with `Points`, its last point's dot of `PointRadius` r) counts as
@@ -1520,6 +1530,42 @@ Details settled during implementation:
   the label gap, and at least 40 px) lets every band keep a label, they are
   truncated to the step instead, so one long category cannot hide its
   neighbors. They are never both truncated to the step and thinned.
+- **Wrapped and staggered band labels (`X.WrapLabels`).** With it set
+  on a visible band X axis the cascade is, first that fits: (1) whole
+  labels up to 160 px on one row; (2) wrapped: each label wider than the
+  step less the gap splits once, at the break whose wider line is the
+  shortest (the earliest of equals), after a run of spaces (dropped) or
+  after an en dash "–" (kept on line 1, spaces after it dropped), never
+  at a hyphen or a no-break space (D2), and never leaving a line empty;
+  each line is truncated to 160 px, and a label with no break stays on
+  one line; (3) staggered: the whole one-line labels, odd band indices
+  on the second row (the row follows the band, so a `""` band leaves a
+  gap on its row rather than shifting its neighbors), checked row by
+  row on anchored extents; (4) truncated to the step less the gap, when
+  that is at least 40 px; (5) otherwise the wrapped labels of (2),
+  thinned in `finishX` (by `thinKeep` with `X.KeepTick`), narrower than
+  one line, so fewer bands drop. Results (1) to (4) are marked spaced,
+  and `finishX` anchors them without thinning (as for an extended linear
+  axis): its one-row `thin` would undo a stagger, and for (1) and (4) it
+  was a no-op anyway. Labels that fit whole render as without the
+  option, a row higher (the plot is `size + 2` shorter); labels that
+  were truncated wrap or stagger instead, and one over-long label among
+  short ones staggers the whole axis rather than losing characters (the
+  godoc says so). A wrapped label's lines are `tspan`s of one `text` (see
+  "Output structure"), so a morph still matches ticks by position. At a
+  space break the text content runs the lines together ("Wrap around"
+  reads "Wraparound"; an en dash break keeps "10–20 ft"), which nothing
+  reads (`g.hp-axis-x` is
+  `aria-hidden`, and the client and its companions never read band tick
+  text). Puckdelta's presets (`wrap_test.go`): at 366 × 220 (Tick 12)
+  the shot types Wrist, Snap, Slap, Backhand, Tip-in, Deflected,
+  Wrap-around and Poke, thinned to four today, all show whole,
+  staggered; at 640 × 280 with Tick 16, "Back…", "Defle…" and "Wrap…"
+  stagger whole instead; the wide distance labels ("0–10 ft", …) fit
+  whole at 640 and, at 366, wrap after the en dash ("10–" over "20 ft")
+  where they are wider than the step. Only the X axis of a band chart
+  uses it; on Y, time and numeric axes and with `X.Hide` it changes no
+  byte (`TestWrapLabelsElsewhereIsIdentical`, over every golden).
 - **Band tick labels apart from their keys (`X.CategoryFormat`).** With
   it set, a band's tick label is the text it returns for the category
   (through `validText`), and everything above applies to that text, not
@@ -1566,6 +1612,9 @@ Details settled during implementation:
   `ExampleAxis_keepTick`). Each k stops at its first collision, so a run
   of n labels costs O(n log n) comparisons, as plain thinning does
   (`TestThinKeepWork`: 10,000 labels in nine shapes, under 4·n·log2 n).
+  With `X.WrapLabels` this final thinning sees only the wrapped one-row
+  fallback (step 5 above): the labels the cascade spaced are not thinned
+  again.
   The search starts at k = 1 rather than at the spike's
   `ceil((widest + gap) / step)`, which assumes even widths and one label
   per band; blank bands and edge anchoring break both.
@@ -4137,21 +4186,50 @@ open" below.
   checking that the label's first choice would cover a rule label;
   `TestDotLabelDiagonals`), `PointRadius` rows in `radius_test.go`,
   `ExampleAxis_categoryFormat`, `ExampleAxis_keepTick`,
-  `ExampleLine_pointRadius` and `FuzzRender` (opt bit 24). Known gaps:
+  `ExampleLine_pointRadius` and `FuzzRender` (opt bit 24). Known gap:
   "Trocheck P3 0:49" (a dot label Puckdelta saw dropped beside the `P2`
-  and `P3` rule labels) is tested on synthetic data only; `FuzzRender`
-  does not set `CategoryFormat` or `KeepTick`; and Puckdelta's real
-  categories, band counts and 640 px `TypeSizes` are still to come.
-- Puckdelta's labels, PR 2: wrapped and staggered band tick labels
-  (#2). `Axis.WrapLabels bool`: a band label wider than its step splits
-  once, after a space or an en dash (D2), into two lines, and where that
-  is not enough the bands alternate between two rows (staggering), tried
-  before truncation; a second row is reserved whenever it is set on a
-  visible band X axis (D1), so the plot does not move with the data.
+  and `P3` rule labels) is tested on synthetic data only. (`FuzzRender`
+  sets `CategoryFormat` and `KeepTick` since PR 2, and Puckdelta has
+  since sent its real categories and presets.)
+- **Puckdelta's labels, PR 2: done**, unreleased: wrapped and staggered
+  band tick labels (#2), `Axis.WrapLabels bool` (D3: wrapping and
+  staggering together). A band label wider than its step less the gap
+  splits once, after a space or an en dash (D2: not a hyphen), into two
+  lines, and where that is not enough the bands alternate between two
+  rows (staggering), tried before truncation; a second row is reserved
+  whenever it is set on a visible band X axis (D1), so the plot does not
+  move with the data. See "Public API", "Output structure" and "Layout".
   Wrapped labels are `tspan` lines in one `text.hp-tick`: additive in
-  spec 1, with a §3.3 sentence and an "Output structure" line, and no
-  fixture (D10). Waits for Puckdelta's real categories.
-- Puckdelta's labels, PR 3: `Dot.LabelsAvoidLines bool` (#3, D7),
+  spec 1, with a §3.3 paragraph and no fixture (D10: other servers need
+  not wrap, and fixtures never assert tick text); Go-only, so the
+  Python and Node examples and the client are unchanged (the client
+  reads a tick's `x` only, in a slide, which band axes never do). Unset,
+  no byte changes: every golden, preview and conformance reference is
+  unchanged, and set on Y, a time or numeric X or a hidden X it changes
+  no golden either. Built on Puckdelta's real data (its shot types
+  Wrist, Snap, Slap, Backhand, Tip-in, Deflected, Wrap-around and Poke,
+  its shot distances, and its 640 × 280 Tick 16 and 366 × 220 Tick 12
+  presets): at 366 all eight shot types show whole, staggered, where
+  four did; at 640 "Backhand", "Deflected" and "Wrap-around" are no
+  longer truncated; the distance labels fit whole at 640 and wrap after
+  the en dash where they crowd. Tests: `wrap_test.go` (the cascade on
+  those presets, with `CategoryFormat`, a blank band, `KeepTick` in the
+  thinned fallback and truncation; each row's gap and bounds; the
+  symptoms without the option; the reserved row and a plot that does
+  not move with the categories; the `tspan` markup; concurrent renders;
+  `splitLabel`'s breaks, its ties at sizes 4 to 96, and its linear cost), goldens `band_stagger.svg` and
+  `band_wrap.svg`, `ExampleAxis_wrapLabels`, and `FuzzRender` (opt bits
+  10, 12 and 14 set `WrapLabels`, a `CategoryFormat` that blanks bands
+  and adds breaks, and a `KeepTick`; spaced labels must clear each other
+  on each row). Known gap: Puckdelta's hyphenated "Tip-in" and
+  "Wrap-around" never wrap (D2), so a chart of them staggers; a
+  `CategoryFormat` that returns "Wrap around" wraps it. Also: wrapping and
+  staggering are not combined, so multi-word labels that need both (six
+  NHL team names at 366 px) fall through to truncation, as without the
+  option; and the 160 px label cap still applies to whole and staggered
+  labels, so a one-line label over 160 px is cut even where wrapping it
+  would fit.
+- Puckdelta's labels, PR 3 (planned): `Dot.LabelsAvoidLines bool` (#3, D7),
   opt-in and Go-only. The stroked edges of lines and areas become dot-label
   obstacles with soft priority (a position clear of lines first, else
   today's rules), in a segment grid beside the box grid, with a
@@ -4194,8 +4272,9 @@ open" below.
   (`dot_radius.svg`'s "OT" overlaps an end dot today, and would drop);
   making them obstacles changes default output and needs its own golden
   review.
-- Two-line time ticks, after PR 2's band labels; the slide reads a time
-  tick's `x`, so a wrapped time tick must keep it on its `text`.
+- Two-line time ticks, after PR 2's band labels (`X.WrapLabels` applies
+  to band axes only); the slide reads a time tick's `x`, so a wrapped
+  time tick must keep it on its `text`, as spec §3.3 now requires.
 - Tighter clipping for fixed domains. The clip rectangle is padded 6 px (more
   for a plain `Dot`, or `Line.Points` dots, larger than r 4:
   `max(6, min(R + 2, 12))`, see "Layout") so
@@ -4361,10 +4440,11 @@ open" below.
   (right, left, above or below), where Python puts each to the right of
   its point; Go also tries the four diagonals and keeps dot labels off
   rule labels (since v0.11.0; neither example does). `X.CategoryFormat`,
-  `X.KeepTick` and `Line.PointRadius` are Go-only, as `Dot.Radius` is
-  (no fixture sets them; tick text, kept ticks and `r` are presentation
-  the client never reads): Python thins band ticks by count and never
-  truncates them, and Node draws every band tick. Waterfalls (W2): the examples write
+  `X.KeepTick`, `X.WrapLabels` and `Line.PointRadius` are Go-only, as
+  `Dot.Radius` is (no fixture sets them; tick text, kept ticks, tick
+  lines and `r` are presentation the client never reads): Python thins
+  band ticks by count and never truncates or wraps them, and Node draws
+  every band tick on one row. Waterfalls (W2): the examples write
   U+2212 only in waterfall, box and candle values and titles and in a
   waterfall's description ("-" elsewhere, so a waterfall below zero mixes
   the two, and a moving-average line beside a candle writes "-"), draw no value labels (Go's

@@ -75,3 +75,66 @@ func ExampleAxis_keepTick() {
 	// ["P1 03:12" "P1 15:30" "P2 05:44" "End P2" "P3 08:08" "End P3"]
 	// ["P1 03:12" "End P1" "End P2" "P3 08:08" "End P3"]
 }
+
+// tickRows returns the x tick labels of a rendered chart, those whose
+// baseline is y after "y=y:", each label's lines joined by "/".
+func tickRows(svg string) []string {
+	_, axis, _ := strings.Cut(svg, `<g class="hp-axis hp-axis-x"`)
+	axis, _, _ = strings.Cut(axis, "</g>")
+	var rows []string
+	byY := map[string][]string{}
+	for _, el := range strings.Split(axis, `<text class="hp-tick"`)[1:] {
+		_, y, _ := strings.Cut(el, ` y="`)
+		y, _, _ = strings.Cut(y, `"`)
+		_, el, _ = strings.Cut(el, ">")
+		el, _, _ = strings.Cut(el, "</text>")
+		var lines []string
+		for _, l := range strings.Split(el, "</tspan>") {
+			if _, line, ok := strings.Cut(l, "<tspan"); ok {
+				_, line, _ = strings.Cut(line, ">")
+				lines = append(lines, line)
+			} else if l != "" {
+				lines = append(lines, l)
+			}
+		}
+		if byY[y] == nil {
+			rows = append(rows, y)
+		}
+		byY[y] = append(byY[y], strings.Join(lines, "/"))
+	}
+	out := make([]string, len(rows))
+	for i, y := range rows {
+		out[i] = "y=" + y + ": " + strings.Join(byY[y], " ")
+	}
+	return out
+}
+
+func ExampleAxis_wrapLabels() {
+	// On a narrow chart, labels that would be thinned or truncated wrap
+	// after a space or an en dash, or, with no break to use, alternate
+	// between two rows. The second row is kept whether or not it is used.
+	for _, x := range []plot.Categories{
+		{"Wrist", "Snap", "Slap", "Backhand", "Tip-in", "Deflected", "Wrap-around", "Poke"},
+		{"0–10 ft", "10–20 ft", "20–30 ft", "30–40 ft", "40–50 ft", "50–60 ft", "60–70 ft", "70–80 ft"},
+		{"0–10", "10–20", "20–30", "30–40", "40–60", "60+"},
+	} {
+		chart := plot.Chart{
+			ID: "shots", Width: 366, Height: 220,
+			TypeSizes: plot.TypeSizes{Tick: 12},
+			X:         plot.Axis{WrapLabels: true},
+			Marks:     []plot.Mark{plot.Bar{Name: "Shots", X: x, Y: make([]float64, len(x))}},
+		}
+		svg, err := chart.Render()
+		if err != nil {
+			log.Fatal(err)
+		}
+		for _, row := range tickRows(string(svg)) {
+			fmt.Println(row)
+		}
+	}
+	// Output:
+	// y=200: Wrist Slap Tip-in Wrap-around
+	// y=214: Snap Backhand Deflected Poke
+	// y=200: 0–/10 ft 10–/20 ft 20–/30 ft 30–/40 ft 40–/50 ft 50–/60 ft 60–/70 ft 70–/80 ft
+	// y=200: 0–10 10–20 20–30 30–40 40–60 60+
+}

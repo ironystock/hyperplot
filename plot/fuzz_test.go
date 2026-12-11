@@ -51,6 +51,12 @@ func mustZone(name string) *time.Location {
 // earlier seed meets) a Cells grid from a, b and c comes first, and only
 // the dots and annotations stay beside it.
 //
+// On categories, opt bit 10 sets X.WrapLabels, opt bit 12 an
+// X.CategoryFormat that blanks some bands and adds a space or an en dash
+// to others, and opt bit 14 an X.KeepTick (bits no earlier seed sets);
+// labels the cascade spaced (whole, wrapped, staggered or truncated, not
+// thinned) must then clear each other on each row.
+//
 // Each accepted chart is rendered again with cat as the Class of every
 // data mark and annotation and of the chart itself, and a sparkline with
 // it too: that may fail, but must not
@@ -145,6 +151,12 @@ func FuzzRender(f *testing.F) {
 	f.Add("heat", "rate", -100.0, 10.0, -45.0, uint8(156), uint32(3+8*7+96*(1<<25|1)))
 	f.Add("x", "", math.NaN(), 1e300, -1e300, uint8(135), uint32(1+8*5+96*(1<<25)))
 	f.Add("t", "", 1.7e9, 1.7e9+60, 1.7e9+120, uint8(157), uint32(1+8*3+96*(1<<25)))
+	// Band tick options: wrapped labels at 366×220 (categories "10–20 ft
+	// 0" and on), staggered one-word labels with blanked, wrapped and
+	// kept bands, and all three at a large tick size.
+	f.Add("0–10 ft", "10–20 ft ", 1.0, 170.0, 316.0, uint8(2), uint32(7+8*8+96*(1<<10)))
+	f.Add("Backhand", "Deflected", 1.0, 170.0, 316.0, uint8(11), uint32(7+8*8+96*(1<<10|1<<12|1<<14)))
+	f.Add("Wrap-around", "Tip-in", 2.0, 230.0, 590.0, uint8(2), uint32(3+8*11+96*(1<<10|1<<12|1<<14|1<<16)))
 	f.Fuzz(func(t *testing.T, name, cat string, a, b, c float64, flags uint8, shape uint32) {
 		vals := [3]float64{a, b, c}
 		at := func(i int) float64 { return vals[i%3] + float64(i/3) }
@@ -495,6 +507,23 @@ func FuzzRender(f *testing.F) {
 		if opt&(1<<25) != 0 {
 			ch.EqualScale, ch.X.NoLine = true, true
 		}
+		if xKind == 2 {
+			ch.X.WrapLabels = opt&(1<<10) != 0
+			if opt&(1<<12) != 0 {
+				ch.X.CategoryFormat = func(c string) string {
+					switch len(c) % 3 {
+					case 0:
+						return ""
+					case 1:
+						return c + " " + name
+					}
+					return name + "–" + c
+				}
+			}
+			if opt&(1<<14) != 0 {
+				ch.X.KeepTick = func(c string) bool { return len(c)%2 == 0 || strings.HasPrefix(c, name) }
+			}
+		}
 		if opt&64 != 0 {
 			ch.X.Ticks, ch.Y.Ticks = int(shape>>20%30), int(shape>>25%30)
 			ch.ID = "c-" + strconv.Itoa(int(shape))
@@ -562,6 +591,17 @@ func FuzzRender(f *testing.F) {
 			for _, tk := range p.xTicks {
 				if tk.v < p.l-0.01 || tk.v > p.r+0.01 {
 					t.Fatalf("inputs %s: x tick %q at %v is outside the plot [%v, %v]", inputs(), tk.text, tk.v, p.l, p.r)
+				}
+				if (tk.row != 0 || tk.line2 != "") && !ch.X.WrapLabels {
+					t.Fatalf("inputs %s: x tick %q wrapped or staggered without WrapLabels", inputs(), tk.text)
+				}
+			}
+			// Spaced labels (X.WrapLabels) were checked row by row, and
+			// are not thinned again: they must clear each other on each
+			// row.
+			if p.xSpaced {
+				if msg := crowdedTicks(p.xTicks, math.Max(minLabelGap, p.fTick)); msg != "" {
+					t.Fatalf("inputs %s: %s", inputs(), msg)
 				}
 			}
 		}
