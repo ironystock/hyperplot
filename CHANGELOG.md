@@ -9,6 +9,18 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-12-11
+
+A patch from a design spike on Puckdelta's v0.12.1 edge case 4 (dot
+labels beside their dots can sit across a rule line). Measured on 244
+charts, no change to default placement fixed the named cases without
+making them read as the next dot's label, so default placement is
+unchanged and the gap is on the Roadmap; the fix is to the opt-in
+`Dot.LabelsAvoidLines`. Go-only placement, off the wire: spec version 1
+stands, with no spec text, fixture, client or example-server change.
+The extension moves to 0.12.2 with the module: its scripts are
+unchanged apart from the version, and its stylesheet is unchanged.
+
 ### Fixed
 
 - `Dot.LabelsAvoidLines` keeps the labels it moves on their dot's side
@@ -1194,7 +1206,8 @@ published.
 - The client README's jsDelivr URLs for `htmx-ext-plot` are marked as not
   working until the package is published.
 
-[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.12.1...HEAD
+[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.12.2...HEAD
+[0.12.2]: https://github.com/ironystock/hyperplot/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/ironystock/hyperplot/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/ironystock/hyperplot/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/ironystock/hyperplot/compare/v0.10.0...v0.11.0
