@@ -9,6 +9,18 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-13
+
+A minor release with one addition, Puckdelta's request: `Dot.Above`
+draws a Dot series over the x axis line and the rules, so goal markers
+on a zero line drawn as a heavy rule stay visible. Additive: spec
+version 1 stands, with §3.3 documenting the new
+`g.hp-marks.hp-above` group and a new conformance fixture,
+`above-time`; no existing fixture or golden changed, and output is
+byte-identical unless the new field is set. The extension moves to
+0.15.0 with the module: its scripts and stylesheet are unchanged apart
+from the version.
+
 ### Added
 
 - `Dot.Above bool` draws the series over the x axis line and the `RuleY`
@@ -1376,7 +1388,8 @@ published.
 - The client README's jsDelivr URLs for `htmx-ext-plot` are marked as not
   working until the package is published.
 
-[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/ironystock/hyperplot/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/ironystock/hyperplot/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/ironystock/hyperplot/compare/v0.12.2...v0.13.0
 [0.12.2]: https://github.com/ironystock/hyperplot/compare/v0.12.1...v0.12.2

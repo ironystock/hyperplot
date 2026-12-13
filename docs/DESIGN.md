@@ -95,9 +95,8 @@ promoted later without breaking anything.
 
 v0 (everything below) is implemented, documented and tested against this
 document. The first module version was `v0.2.0` (2026-11-29); the latest
-is `v0.14.0` (2026-12-13: `Dot.ValueFormat`, `Dot.OmitMissing`, and
-dots drawn on the rule or zero line they sit on), shared with the
-extension's 0.14.0; the npm
+is `v0.15.0` (2026-12-13: `Dot.Above` draws a Dot series over the axes
+and rules), shared with the extension's 0.15.0; the npm
 package is not published yet. Known gaps
 and planned work are listed under [Roadmap](#roadmap).
 
@@ -241,7 +240,7 @@ budget").
   JavaScript original. `TestStreamOutlivesWriteTimeout` and
   `TestStreamDisconnectOverHTTP` depend on timing (about 360 ms of sleeps,
   with a 15 s safety timeout) and could be slow on a heavily loaded machine.
-- `client/`: `hx-plot.js` 0.14.0 (npm `htmx-ext-plot`), its companions
+- `client/`: `hx-plot.js` 0.15.0 (npm `htmx-ext-plot`), its companions
   `hx-plot-brush.js` and `hx-plot-tween.js`, and the Go package that embeds
   and serves all three. `node --test` covers the pure helpers, the
   conformance fixtures' client expectations and, through `fakedom.mjs`, the
@@ -3330,7 +3329,7 @@ while building:
   (still the double-load guard, and the documented exception to htmx's
   no-globals pattern). Events `htmx:plot:resize`, `htmx:plot:select`,
   `htmx:plot:brush`. `client/package.json`: name `htmx-ext-plot`, version
-  0.14.0 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
+  0.15.0 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
   `files` `hx-plot.js`, `hx-plot.min.js`, `hx-plot.min.js.map`,
   `hx-plot.css`, `README.md`, `peerDependencies`
   `{"htmx.org": ">=4.0.2 <5"}` (4.0.2 is the only release the tests run
@@ -4044,7 +4043,7 @@ open" below.
    `series-class` (author classes, v0.4.0), `annotations-time` and
    `annotations-linear` (W13), `bubble-xy` (W4), `annotations-shape` (shot map, Phase 1) and `cells-xy`
    (Phase 2); both skip `markers-time` (v0.14.0), whose short rows and
-   empty value are MAYs they do not use, and `above-time` (v0.14.1),
+   empty value are MAYs they do not use, and `above-time` (v0.15.0),
    whose second `g.hp-marks` is a MAY they do not use, and both servers, like the dashboard, pass the server checks (`make
    conformance`, also a CI job that has not run on GitHub yet). ADR 0005's
    confirmation names this item.
@@ -4193,6 +4192,13 @@ open" below.
   its scripts are unchanged apart from the version, and its stylesheet
   gains `.hp-tip-v:empty{display:none}`, the only change in the goldens
   and previews that embed it.
+- **Done:** `v0.15.0` (2026-12-13), a minor release with `Dot.Above`
+  (Puckdelta's request): a Dot series drawn in a second
+  `g.hp-marks.hp-above`, over the axes and rules, so goal markers show
+  over a heavy zero rule. Additive; spec version 1 stands, with §3.3
+  documenting the group and a new fixture, `above-time`; with `Above`
+  false, output is byte-identical. The extension moved to 0.15.0 with
+  it: its scripts and stylesheet are unchanged apart from the version.
 - Publish `client/` to npm as `htmx-ext-plot`, then add SRI hashes to the
   pinned jsDelivr URLs in `client/README.md` and remove the notes there,
   in the examples and in `README.md` that say the package is not
@@ -4885,7 +4891,7 @@ open" below.
   `FuzzRender` (`false` changes no byte; `true` on the Dots `shape`
   picks changes only the tooltip payload, as the golden test checks).
 - **Puckdelta's request, goal markers over the zero rule: done**,
-  unreleased (planned v0.14.1). Their momentum chart marks goals with a
+  released in v0.15.0. Their momentum chart marks goals with a
   `Dot` at y 0, where it also draws `RuleY{Y: 0}` and the x axis line (a
   3 px zero rule in their CSS); `g.hp-marks` came before the axes and
   `g.hp-rules`, so the rule painted across every goal dot, while end
