@@ -95,9 +95,9 @@ promoted later without breaking anything.
 
 v0 (everything below) is implemented, documented and tested against this
 document. The first module version was `v0.2.0` (2026-11-29); the latest
-is `v0.13.0` (2026-12-11: `Dot.LabelFormat` draws a dot label's text
-apart from `Labels`), shared with the extension's
-0.13.0; the npm
+is `v0.14.0` (2026-12-13: `Dot.ValueFormat`, `Dot.OmitMissing`, and
+dots drawn on the rule or zero line they sit on), shared with the
+extension's 0.14.0; the npm
 package is not published yet. Known gaps
 and planned work are listed under [Roadmap](#roadmap).
 
@@ -241,7 +241,7 @@ budget").
   JavaScript original. `TestStreamOutlivesWriteTimeout` and
   `TestStreamDisconnectOverHTTP` depend on timing (about 360 ms of sleeps,
   with a 15 s safety timeout) and could be slow on a heavily loaded machine.
-- `client/`: `hx-plot.js` 0.13.0 (npm `htmx-ext-plot`), its companions
+- `client/`: `hx-plot.js` 0.14.0 (npm `htmx-ext-plot`), its companions
   `hx-plot-brush.js` and `hx-plot-tween.js`, and the Go package that embeds
   and serves all three. `node --test` covers the pure helpers, the
   conformance fixtures' client expectations and, through `fakedom.mjs`, the
@@ -3273,7 +3273,7 @@ while building:
   (still the double-load guard, and the documented exception to htmx's
   no-globals pattern). Events `htmx:plot:resize`, `htmx:plot:select`,
   `htmx:plot:brush`. `client/package.json`: name `htmx-ext-plot`, version
-  0.13.0 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
+  0.14.0 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
   `files` `hx-plot.js`, `hx-plot.min.js`, `hx-plot.min.js.map`,
   `hx-plot.css`, `README.md`, `peerDependencies`
   `{"htmx.org": ">=4.0.2 <5"}` (4.0.2 is the only release the tests run
@@ -4125,6 +4125,16 @@ open" below.
   wire; no golden, preview or export changed. The extension moved to
   0.13.0 with it: its scripts are unchanged apart from the version, and
   its stylesheet is unchanged.
+- **Done:** `v0.14.0` (2026-12-13), a minor release with three of
+  Puckdelta's requests for goal markers: `Dot.ValueFormat` (a point's
+  value text, `""` for none), `Dot.OmitMissing` (a sparse Dot left out of
+  tooltip rows where it has no point) and dots drawn on the crisp
+  `RuleY` or zero line they sit on. Additive; spec version 1 stands, with
+  §3.5 now allowing an empty value and rows that leave a series out, and
+  a new fixture, `markers-time`. The extension moved to 0.14.0 with it:
+  its scripts are unchanged apart from the version, and its stylesheet
+  gains `.hp-tip-v:empty{display:none}`, the only change in the goldens
+  and previews that embed it.
 - Publish `client/` to npm as `htmx-ext-plot`, then add SRI hashes to the
   pinned jsDelivr URLs in `client/README.md` and remove the notes there,
   in the examples and in `README.md` that say the package is not
@@ -4724,7 +4734,7 @@ open" below.
   shorter labels fit where long ones were dropped or truncated. No
   golden: it adds no markup, and the equivalence test covers placement.
 - **Puckdelta's request, a Dot's value text apart from `Y.Format`:
-  done**, unreleased (for v0.14.0). Goal markers drawn on a shot-flow
+  done**, released in v0.14.0. Goal markers drawn on a shot-flow
   line sit at the flow's y, a position rather than a value, so their
   tooltips, titles and table cells read a meaningless number.
   `Dot.ValueFormat func(i int, v float64) string`, modelled on
@@ -4761,7 +4771,7 @@ open" below.
   `client/hx-plot.css` and in every golden and preview that embeds the
   stylesheet.
 - **Puckdelta's request, sparse markers left out of tooltip rows:
-  done**, unreleased (for v0.14.0). Their momentum chart, an Area with
+  done**, released in v0.14.0. Their momentum chart, an Area with
   two sparse goal-marker Dot series (`Labels`, `LabelFormat` and
   `ValueFormat` returning `""`), hovers in mode `x`, where every row
   listed every series, so most rows read "UTA goals –" and "WPG goals
