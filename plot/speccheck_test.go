@@ -93,7 +93,8 @@ func checkSpec(chart, table []byte) specReport {
 	}
 	slots := map[int]bool{}
 	// order holds the groups' slots in document order (the reference's
-	// series order), when every group has exactly one, and names their
+	// series order, unless a series is drawn in g.hp-marks.hp-above,
+	// §3.3), when every group has exactly one, and names their
 	// data-hp-series; see seriesOrder.
 	var order []int
 	var names []string
@@ -327,11 +328,13 @@ func checkAnnotations(r *specReport, root *xnode, id string) {
 		}
 	}
 	checkOverlay(r, root, id)
+	checkAbove(r, root, id)
 }
 
 // checkOverlay checks g.hp-overlay (§3.3, ADR 0008): a child of the root
-// straight after g.hp-marks, carrying the plot's clip path, and holding
-// only shapes (path.hp-shape). checkNoTransform covers its transforms.
+// straight after the g.hp-marks without hp-above, carrying the plot's
+// clip path, and holding only shapes (path.hp-shape). checkNoTransform
+// covers its transforms.
 func checkOverlay(r *specReport, root *xnode, id string) {
 	for _, g := range query(root, "g.hp-overlay") {
 		if g.parent != root {
@@ -349,12 +352,58 @@ func checkOverlay(r *specReport, root *xnode, id string) {
 				prev = c
 			}
 		}
-		if prev == nil || prev.name != "g" || !prev.hasClass("hp-marks") {
+		if prev == nil || prev.name != "g" || !prev.hasClass("hp-marks") || prev.hasClass("hp-above") {
 			r.addf("§3.3: %s does not come straight after g.hp-marks", g.path())
 		}
 		for _, c := range g.elements() {
 			if c.name != "path" || !c.hasClass("hp-shape") {
 				r.addf("§3.3: %s holds %s, not a path.hp-shape", g.path(), c.path())
+			}
+		}
+	}
+}
+
+// checkAbove checks g.hp-marks.hp-above (§3.3, series over the axes and
+// rules): at most one, a child of the root whose next element sibling is
+// g.hp-labels, after a g.hp-marks without hp-above, carrying the plot's
+// clip path, and holding only series groups (g.hp-series), which the
+// series checks cover like those of the first g.hp-marks.
+// checkNoTransform covers its transforms.
+func checkAbove(r *specReport, root *xnode, id string) {
+	above := query(root, "g.hp-marks.hp-above")
+	if len(above) > 1 {
+		r.addf("§3.3: %d g.hp-marks.hp-above groups, at most 1", len(above))
+	}
+	for _, g := range above {
+		if g.parent != root {
+			r.addf("§3.3: %s is not a child of the root", g.path())
+		}
+		if v := g.get("clip-path"); v != "url(#"+id+"-clip)" {
+			r.addf("§3.3: %s clip-path = %q, want %q", g.path(), v, "url(#"+id+"-clip)")
+		}
+		first := false
+		var next *xnode
+		if g.parent != nil {
+			kids := g.parent.elements()
+			at := slices.Index(kids, g)
+			for _, c := range kids[:at] {
+				if c.name == "g" && c.hasClass("hp-marks") && !c.hasClass("hp-above") {
+					first = true
+				}
+			}
+			if at+1 < len(kids) {
+				next = kids[at+1]
+			}
+		}
+		if !first {
+			r.addf("§3.3: %s does not come after a g.hp-marks without hp-above", g.path())
+		}
+		if next == nil || next.name != "g" || !next.hasClass("hp-labels") {
+			r.addf("§3.3: %s does not come straight before g.hp-labels", g.path())
+		}
+		for _, c := range g.elements() {
+			if c.name != "g" || !c.hasClass("hp-series") {
+				r.addf("§3.3: %s holds %s, not a g.hp-series", g.path(), c.path())
 			}
 		}
 	}

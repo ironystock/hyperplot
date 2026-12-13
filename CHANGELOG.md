@@ -9,6 +9,38 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+### Added
+
+- `Dot.Above bool` draws the series over the x axis line and the `RuleY`
+  lines instead of under them (Puckdelta's request): goals marked on a
+  momentum chart's zero line, which a page may draw as a heavy rule, no
+  longer have the rule painted across them. The series group, unchanged
+  (id, classes, `data-hp-series`, dots and their native `<title>`s), goes
+  in a second `g.hp-marks`, with class `hp-above` and the plot's clip,
+  after `g.hp-rules` and straight before `g.hp-labels`: the dots paint
+  over the other series, shapes with `Over`, the axes and the rules (and
+  a rule's or tick's label where a dot reaches it), and under end dots,
+  labels and the hover crosshair and focus ring. Tooltips, keyboard
+  reading, the legend, the data table, ids, slots and series order are
+  unchanged. Unset, no output changes. The extension and its stylesheet
+  are unchanged: the client already finds series groups wherever they
+  are, and `.hp-marks` rules, the forced-colours exemption among them,
+  cover the second group.
+- Spec 1 addition: §3.3 allows that second group,
+  `g.hp-marks.hp-above`, with its place in the element order, a MUST row
+  (at most one, a root child straight before `g.hp-labels`, after the
+  first `g.hp-marks`, with the plot's clip, holding only series groups)
+  and a paragraph; the `g.hp-overlay` and `g.hp-series` rows name which
+  `g.hp-marks` they mean; §3.5 says series order is not always the
+  groups' document order; Appendix C lists `hp-above`. A version-1
+  client reads, hovers, selects and slides such series as it does the
+  others. Both checkers (`checkSpec` and hpcheck) check the group.
+- Conformance fixture `above-time`: the `slide` frames with a dot series
+  listed first, drawn above at y 0 on the x axis line (the group's
+  assertions are `should`s; rows keep series order; the client slides
+  the dots). The fixture input gains `marks[].above`. The Python and
+  Node example servers skip it, as they skip `markers-time`.
+
 ## [0.14.0] - 2026-12-13
 
 A minor release with three of Puckdelta's requests, all for goal

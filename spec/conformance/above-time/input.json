@@ -1,0 +1,64 @@
+{
+  "spec": 1,
+  "about": "The slide fixture's two frames (a 30-minute sliding window with 5-minute points, a fixed y domain and, in frame-b, one point of overscan) with a dot series listed first, its markers at y 0 on the x axis line and drawn over it (above): the dots go in g.hp-marks.hp-above, after the axes, while the tooltip rows and the table keep series order.",
+  "frames": {
+    "frame-a": {
+      "id": "ab",
+      "title": "Window",
+      "width": 240,
+      "height": 120,
+      "animate": true,
+      "x": { "timeDomain": ["2026-03-03T14:00:00Z", "2026-03-03T14:30:00Z"] },
+      "y": { "domain": [0, 100] },
+      "marks": [
+        {
+          "type": "dot",
+          "name": "Deploys",
+          "x": { "times": ["2026-03-03T14:10:00Z", "2026-03-03T14:20:00Z"] },
+          "y": [0, 0],
+          "above": true
+        },
+        {
+          "type": "line",
+          "name": "p99",
+          "x": {
+            "times": [
+              "2026-03-03T14:00:00Z", "2026-03-03T14:05:00Z", "2026-03-03T14:10:00Z", "2026-03-03T14:15:00Z",
+              "2026-03-03T14:20:00Z", "2026-03-03T14:25:00Z", "2026-03-03T14:30:00Z"
+            ]
+          },
+          "y": [10, 40, 30, 60, 50, 20, 30]
+        }
+      ]
+    },
+    "frame-b": {
+      "id": "ab",
+      "title": "Window",
+      "width": 240,
+      "height": 120,
+      "animate": true,
+      "x": { "timeDomain": ["2026-03-03T14:05:00Z", "2026-03-03T14:35:00Z"] },
+      "y": { "domain": [0, 100] },
+      "marks": [
+        {
+          "type": "dot",
+          "name": "Deploys",
+          "x": { "times": ["2026-03-03T14:10:00Z", "2026-03-03T14:20:00Z"] },
+          "y": [0, 0],
+          "above": true
+        },
+        {
+          "type": "line",
+          "name": "p99",
+          "x": {
+            "times": [
+              "2026-03-03T14:00:00Z", "2026-03-03T14:05:00Z", "2026-03-03T14:10:00Z", "2026-03-03T14:15:00Z",
+              "2026-03-03T14:20:00Z", "2026-03-03T14:25:00Z", "2026-03-03T14:30:00Z", "2026-03-03T14:35:00Z"
+            ]
+          },
+          "y": [10, 40, 30, 60, 50, 20, 30, 70]
+        }
+      ]
+    }
+  }
+}

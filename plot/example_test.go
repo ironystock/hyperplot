@@ -461,6 +461,45 @@ func ExampleDot_omitMissing() {
 	// 30: Shots 19, WPG goals · Connor P2 10:00
 }
 
+func ExampleDot_above() {
+	// Goals marked on a momentum chart's zero line, where the x axis line
+	// and a RuleY at 0 are drawn too. Above draws the goal dots over both:
+	// their series group goes in a second g.hp-marks, with class hp-above,
+	// after the axes and rules and before the labels.
+	chart := plot.Chart{
+		ID: "momentum", Width: 360, Height: 160,
+		Marks: []plot.Mark{
+			plot.Area{Name: "Momentum", X: plot.Floats{0, 10, 20, 30, 40}, Y: []float64{0, 4, -3, 2, -1}},
+			plot.RuleY{Y: 0},
+			plot.Dot{Name: "Goals", X: plot.Floats{12, 31}, Y: []float64{0, 0}, Above: true},
+		},
+	}
+	svg, err := chart.Render()
+	if err != nil {
+		log.Fatal(err)
+	}
+	// The groups at the chart's top level, in paint order, and the series
+	// in each g.hp-marks.
+	groups := regexp.MustCompile(`<g class="(hp-[^"]*)"[^>]*>|data-hp-series="([^"]*)"`).FindAllStringSubmatch(string(svg), -1)
+	for _, g := range groups {
+		switch {
+		case g[2] != "":
+			fmt.Println("  series", g[2])
+		case strings.HasPrefix(g[1], "hp-marks") || strings.HasPrefix(g[1], "hp-axis") || g[1] == "hp-rules" || g[1] == "hp-labels":
+			fmt.Println(g[1])
+		}
+	}
+	// Output:
+	// hp-marks
+	//   series Momentum
+	// hp-axis hp-axis-x
+	// hp-axis hp-axis-y
+	// hp-rules
+	// hp-marks hp-above
+	//   series Goals
+	// hp-labels
+}
+
 // attrFloat returns the number in the SVG attribute value s, or NaN.
 func attrFloat(s string) float64 {
 	v, err := strconv.ParseFloat(s, 64)

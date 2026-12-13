@@ -450,6 +450,8 @@ type Dot struct {            // one point per value: a scatter plot, or with Siz
                              // structure", hover metadata); a bubble's y part only; axes and the description keep Y.Format
     OmitMissing bool         // leave the series out of tooltip rows (modes x and band) where it has no plotted point,
                              // rather than list "–"; the table, legend, description and titles are unchanged
+    Above  bool              // draw the series over the axes and rules, in g.hp-marks.hp-above (a zero line's
+                             // goal markers); its group, tooltips, keyboard reading and table are unchanged
     Size   []float64         // one size per point, drawn as the area on Chart.Bubble's scale; nil = plain dots;
                              // a missing or negative size leaves the point out; drawn in data order (large first)
     Radius float64           // px of every plain dot; 0 = 4, otherwise in [0.5, 100]; ignored (still validated)
@@ -690,7 +692,7 @@ FNV-1a of these, which a meet-in-the-middle search inverts in milliseconds: a
 user who could name a series found a name that gave their chart a victim
 chart's id, and with it the victim's accessible name, description and clip
 path; `TestDefaultIDResistsChosenNames`). It does not depend on data, size or
-styling (`Class`, `Dot.Radius`, `Dot.LabelFormat`, `Dot.ValueFormat`, `Dot.OmitMissing`, `PointRadius`, `EndRadius`, `CategoryFormat`, `KeepTick` and `WrapLabels` included), so a chart keeps its id across live updates and autosizing. Charts
+styling (`Class`, `Dot.Radius`, `Dot.LabelFormat`, `Dot.ValueFormat`, `Dot.OmitMissing`, `Dot.Above`, `PointRadius`, `EndRadius`, `CategoryFormat`, `KeepTick` and `WrapLabels` included), so a chart keeps its id across live updates and autosizing. Charts
 that agree on all of those inputs (untitled charts of unnamed series, one chart
 rendered for two filters, or a user copying another chart's title and names)
 still collide, and duplicate ids cross-wire `aria-labelledby`, `clip-path` and
@@ -751,6 +753,9 @@ the Go renderer's exact output, which meets Level 3.
   <g class="hp-axis hp-axis-x" aria-hidden="true">baseline + tick labels</g>
   <g class="hp-axis hp-axis-y" aria-hidden="true">tick labels</g>
   <g class="hp-rules" aria-hidden="true">…</g>
+  <g class="hp-marks hp-above" clip-path="url(#{ID}-clip)">  (when a Dot has Above)
+    <g id="{ID}-s-{key}" class="hp-series hp-s{slot} [{Class}]" data-hp-series="{name}">…</g>  (each Dot with Above, in series order, as in g.hp-marks)
+  </g>
   <g class="hp-labels" aria-hidden="true">direct labels, end dots, annotation labels</g>
   <g class="hp-hover" aria-hidden="true">
     <line class="hp-crosshair" visibility="hidden" …/>
@@ -1190,6 +1195,58 @@ the Go renderer's exact output, which meets Level 3.
   out when every annotation is an over-shape. No transform on it or in it
   (spec.md §3.3); `checkSpec` and hpcheck check its place, clip and
   children.
+- **Series over the axes and rules (`Dot.Above`).** `writeMarks`,
+  `writeAbove` and `writeSeries` (marks_render.go) split the series
+  groups between two groups: `g.hp-marks` holds every series without
+  `above`, and `g.hp-marks hp-above`, a root child written after
+  `g.hp-rules` (after `g.hp-axis-y` when no rule is drawn) and straight
+  before `g.hp-labels`, with the plot's clip and no `aria-hidden`, holds
+  each Dot with `Above`, in series order. A series group is written
+  byte for byte as in the first group (id, classes, `data-hp-series`,
+  circles and `<title>`s); only its parent changes, so tooltips, keyboard
+  reading, the legend, the table, ids, slots and series order do not.
+  Bars and boxes are grouped over every series, so where a Dot is drawn
+  moves no bar. The dots paint over the other series, `g.hp-overlay`,
+  the x axis line, tick labels where a dot reaches them, `RuleY` lines
+  and their labels, and under the end dots, labels and `g.hp-hover`
+  (crosshair, focus ring, brush). The first `g.hp-marks` is always
+  written, empty when every series is above; the second only when some
+  Dot has `Above`, even with no points. The class is `hp-marks hp-above`
+  rather than a new one so that every rule for `g.hp-marks` covers it
+  unchanged: the forced-colours exemption `.hp .hp-marks{forced-color-adjust:none}`
+  in `Theme.CSS()` (a new class would have needed a new selector, which
+  changes `client/hx-plot.css` and every Standalone golden, preview and
+  export, and without it above dots would lose their series colour in
+  forced colours), the series-parent and no-transform checks, and the
+  fixtures' `g.hp-marks > g.hp-series` counts; with `Above` false the
+  output is byte-identical everywhere. The cost is a second `g.hp-marks`:
+  spec.md says the placement rules (`g.hp-annot`, `rect.hp-band-hl`,
+  `g.hp-overlay`) mean the first, and the overlay check skips the one
+  with `hp-above`. 0 client bytes: the client finds series groups as
+  `g.hp-series` anywhere (tooltip key classes and mode-xy select by
+  `g.hp-series.hp-s{N}`, select's series by `closest('g.hp-series')`,
+  the slide by `svg.querySelectorAll('g.hp-series')`, the tween by `g.hp-series
+  path`), and a group whose parent carries the clip slides as one on a
+  plain shift, its children otherwise. Decisions: `Dot` alone (the
+  mechanism is per series, `series.above`, so another mark is a
+  one-field change in build.go, but bars or lines over the axes need
+  their own design); a mark option, so the group is written in every
+  frame and a series stays in one group. `checkSpec`'s `checkAbove` and
+  hpcheck's `_check_above` check the group (at most one, a root child
+  straight before `g.hp-labels`, after the first `g.hp-marks`, the
+  plot's clip, only `g.hp-series` children). Tests: `above_test.go`
+  (`TestDotAboveGoldens` sets it on every golden chart's Dots and checks
+  that the output is the chart without it with the Dots' groups moved,
+  and nothing else changed; charts with Dots between bars, all series
+  above, bubbles, no points; the root order; the checks' mutations),
+  `ExampleDot_above`, the golden `dot_above_rule` (with a preview), the
+  sparse corpus's goal flow with the goals above and listed first (group
+  order is not series order) and a mode-`xy` chart, `FuzzRender`
+  (`false` changes no byte; `true` on the Dots `shape` picks only moves
+  their groups), the fixture `above-time`, crosscheck mutations, and
+  client tests of the slide, select and tooltip keys with a group in
+  `g.hp-marks.hp-above`, and a browser test (`above.browser.mjs`: hit
+  testing, and morphs that add and drop `g.hp-rules` beside the group).
 - **Cells (`Cells`, ADR 0008; W10's cell names).** One `path.hp-cell.hp-q{N}` per
   cell with a value, in the series group, row-major from the bottom row:
   `M l,b H r V t H l Z` with edges `X0 + float64(float64(c)*Size)` (and
@@ -3980,14 +4037,15 @@ open" below.
    script in the example's directory: it runs every fixture's
    `checks.json` and the universal checks of `checkSpec` on any renderer's
    output, and checks a running server over HTTP. Both examples' fixture
-   output passes every fixture but `markers-time`: `line-time`, `empty`, `bars-band`,
+   output passes every fixture but `markers-time` and `above-time`: `line-time`, `empty`, `bars-band`,
    `escaping`, `collisions`, `scatter-xy` (required since the
    pipelines, wave W1 of ADR 0007's plan, drew dots on a linear axis),
    `waterfall-band` (W2), `box-band` and `candle-time` (W3),
    `series-class` (author classes, v0.4.0), `annotations-time` and
    `annotations-linear` (W13), `bubble-xy` (W4), `annotations-shape` (shot map, Phase 1) and `cells-xy`
    (Phase 2); both skip `markers-time` (v0.14.0), whose short rows and
-   empty value are MAYs they do not use, and both servers, like the dashboard, pass the server checks (`make
+   empty value are MAYs they do not use, and `above-time` (v0.14.1),
+   whose second `g.hp-marks` is a MAY they do not use, and both servers, like the dashboard, pass the server checks (`make
    conformance`, also a CI job that has not run on GitHub yet). ADR 0005's
    confirmation names this item.
 3. **Stable right margin.** Reserve half the widest x tick label on time
@@ -4826,6 +4884,41 @@ open" below.
   test of rows with fewer entries than series and none at all, and
   `FuzzRender` (`false` changes no byte; `true` on the Dots `shape`
   picks changes only the tooltip payload, as the golden test checks).
+- **Puckdelta's request, goal markers over the zero rule: done**,
+  unreleased (planned v0.14.1). Their momentum chart marks goals with a
+  `Dot` at y 0, where it also draws `RuleY{Y: 0}` and the x axis line (a
+  3 px zero rule in their CSS); `g.hp-marks` came before the axes and
+  `g.hp-rules`, so the rule painted across every goal dot, while end
+  dots, in `g.hp-labels`, sat above it. `Dot.Above` draws the series in
+  `g.hp-marks.hp-above`, after the axes and rules and before
+  `g.hp-labels` (see "Output structure", "Series over the axes and
+  rules"). On the wire it is an addition within spec 1 (spec.md §2.3):
+  §3.3 gains the group, its order, its MUST row and a paragraph, §3.5
+  says that series order is not always the groups' document order, and
+  Appendix C gains `hp-above`. A version-1 client finds series groups
+  wherever they are (§6.5, §6.6, §6.8.3), so it reads, hovers, selects
+  and slides them; a client that moved only the first `g.hp-marks` would
+  leave the dots in place until a slide ends, a cosmetic difference. A
+  new fixture, `above-time`, pins it: the slide fixture's frames with a
+  Dot listed first, at y 0 on the axis line (the group's assertions are
+  `should`, as the group is a MAY; the tips names pin series order; the
+  client's anchored count includes the dots above). The fixture schema
+  has no `RuleY`, so the golden covers the rule. The Python and Node
+  example servers skip the fixture (their readers reject `above`), so it
+  is not in `HPREQUIRE`. No client code, stylesheet, golden, preview or
+  export changed apart from the new golden and its preview.
+  `client/browser/above.browser.mjs` checks it in Chrome under htmx
+  4.0.2: the pointer finds a dot above at its centre where, in
+  `g.hp-marks`, the axis line takes it; and when the id-less
+  `g.hp-rules` appears and goes beside the group (a `RuleY` entering and
+  leaving the y domain), the morph keeps the series in
+  `g.hp-marks.hp-above` and its dots as the same elements (the group
+  matched by id, its dots by position). Known limit: above dots cover a
+  `RuleY`'s label and, within the clip's overhang, tick labels where
+  they reach them.
+- **`Above` for other marks.** Only `Dot` has it; bars, lines or areas
+  drawn over the axes would need their own design (an area over the
+  axis line, a bar over a rule's label).
 - **End-dot obstacles can trade a rule crossing for a series-line
   crossing**, a v0.12.0 side effect found in Puckdelta's real data;
   open. Since v0.12.0 every end dot is an obstacle, always on, so a

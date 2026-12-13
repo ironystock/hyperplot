@@ -608,6 +608,31 @@ var goldenCases = []goldenCase{
 			}},
 		}
 	}},
+	{"dot_above_rule", true, func() *Chart {
+		// Puckdelta's momentum chart: a game's momentum as an Area crossing
+		// zero, so the x axis line is the zero line, a RuleY at 0 on it,
+		// period ends as shapes over the data (Shape.Over), and the goals
+		// marked on the zero line with Dot.Above: their group goes in
+		// g.hp-marks.hp-above, after g.hp-rules and before g.hp-labels,
+		// so the dots paint over the rule, the axis line and the shapes,
+		// and their labels over the dots.
+		return &Chart{
+			ID: "momentum", Title: "Momentum", Width: 640, Height: 240,
+			X: Axis{Domain: [2]float64{0, 60}, Label: "Minute"},
+			Marks: []Mark{
+				Area{
+					Name: "Momentum", X: Floats{0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60},
+					Y: []float64{0, 4, 7, 3, -2, -6, -3, 2, 5, 1, -4, -2, 1},
+				},
+				RuleY{Y: 0},
+				Dot{
+					Name: "Goals", X: Floats{12, 31, 47}, Y: []float64{0, 0, 0},
+					Labels: []string{"Keller", "Guenther", "Connor"}, Above: true,
+				},
+				Shape{Figures: []Figure{ShapeLine(20, -6, 20, 7), ShapeLine(40, -6, 40, 7)}, Over: true, Class: "period"},
+			},
+		}
+	}},
 }
 
 // ohlcWalk returns n deterministic candles: a random walk in steps of a

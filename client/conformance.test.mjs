@@ -38,7 +38,7 @@ const CHARTS = [
 
 // SLIDES are the fixtures drawn as frames of a sliding window: their client
 // sections hold slide decisions and the anchored elements of a slide.
-const SLIDES = ['slide', 'annotations-time']
+const SLIDES = ['slide', 'annotations-time', 'above-time']
 
 // page loads the client and a fixture's chart (or the chart xml), inside an
 // element with hx-plot:brush that is also the swap target.

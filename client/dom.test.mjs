@@ -1168,6 +1168,37 @@ test('in a scatter plot the selected point names its own series', () => {
   assert.deepEqual(selects(env), [{ chart: 'c1', x: '2', series: 'POST', index: 1 }])
 })
 
+// A series drawn over the axes and rules has its group in a second
+// g.hp-marks, g.hp-marks.hp-above (spec/spec.md §3.3): the client finds it
+// there as anywhere, for the series a click selects, the series of a
+// scatter point and its tooltip key's author classes.
+test('a series group in g.hp-marks.hp-above is found like any other', () => {
+  let env = load()
+  let svg = env.chart({ tips: KEYED })
+  env.el('g', { class: 'hp-series hp-s1', 'data-hp-series': 'p50' }, env.el('g', { class: 'hp-marks' }, svg))
+  const above = env.el('g', { class: 'hp-marks hp-above' }, svg)
+  const goals = env.el('g', { class: 'hp-series hp-s2 goal', 'data-hp-series': 'Goals' }, above)
+  const dot = env.el('circle', { class: 'hp-dot' }, goals)
+  env.click(dot, 290, 80)
+  assert.deepEqual(selects(env), [{ chart: 'c1', x: 'k2', series: 'Goals', index: 2 }])
+
+  env = load()
+  svg = env.chart({
+    tips: { mode: 'xy', pts: [[10, 10], [50, 50]], rows: [{ t: 'a', k: '1', v: [[1, 'GET', '1']] }, { t: 'b', k: '2', v: [[2, 'POST', '2']] }] },
+  })
+  env.el('g', { class: 'hp-series hp-s1', 'data-hp-series': 'GET' }, env.el('g', { class: 'hp-marks' }, svg))
+  env.el('g', { class: 'hp-series hp-s2', 'data-hp-series': 'POST' }, env.el('g', { class: 'hp-marks hp-above' }, svg))
+  env.click(svg, 150, 100)
+  assert.deepEqual(selects(env), [{ chart: 'c1', x: '2', series: 'POST', index: 1 }])
+
+  env = load()
+  svg = env.chart({ tips: TIPS })
+  env.el('g', { class: 'hp-series hp-s1 team-tor' }, env.el('g', { class: 'hp-marks' }, svg))
+  env.el('g', { class: 'hp-series hp-s2 goal' }, env.el('g', { class: 'hp-marks hp-above' }, svg))
+  hover(env, svg)
+  assert.deepEqual(keys(env), ['hp-key hp-s1 team-tor', 'hp-key hp-s2 goal'])
+})
+
 test('without htmx a select is a bubbling CustomEvent', () => {
   const env = load({ htmx: false })
   const wrap = env.el('div', {}, env.doc.body)

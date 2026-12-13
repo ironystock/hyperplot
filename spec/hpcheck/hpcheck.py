@@ -441,8 +441,9 @@ def check_spec(chart: bytes, table: bytes | None = None) -> list[str]:
     if len(series) > 8:
         r.append(f'§3.3: {len(series)} series groups, at most 8')
     slots: set[int] = set()
-    # The groups' slots in document order (the reference's series order),
-    # and their data-hp-series; see _series_order.
+    # The groups' slots in document order (the reference's series order,
+    # unless a series is drawn in g.hp-marks.hp-above, §3.3), and their
+    # data-hp-series; see _series_order.
     order: list[int] = []
     names: list[str] = []
     for g in series:
@@ -678,13 +679,14 @@ def _check_annotations(r: list[str], root: Node, cid: str):
             if not aid.startswith(cid + '-a-') or len(aid) == len(cid) + 3:
                 r.append(f'§4.1: {s} id {aid!r} is not {cid}-a-{{annKey}}')
     _check_overlay(r, root, cid)
+    _check_above(r, root, cid)
 
 
 def _check_overlay(r: list[str], root: Node, cid: str):
     """As Go's checkOverlay: g.hp-overlay (§3.3, ADR 0008) is a child of
-    the root straight after g.hp-marks, carries the plot's clip path and
-    holds only shapes (path.hp-shape). _check_no_transform covers its
-    transforms."""
+    the root straight after the g.hp-marks without hp-above, carries the
+    plot's clip path and holds only shapes (path.hp-shape).
+    _check_no_transform covers its transforms."""
     clip = f'url(#{cid}-clip)'
     for g in query(root, 'g.hp-overlay'):
         if g.parent is not root:
@@ -697,11 +699,43 @@ def _check_overlay(r: list[str], root: Node, cid: str):
                 if c is g:
                     break
                 prev = c
-        if prev is None or prev.name != 'g' or not prev.has_class('hp-marks'):
+        if prev is None or prev.name != 'g' or not prev.has_class('hp-marks') or prev.has_class('hp-above'):
             r.append(f'§3.3: {g.path()} does not come straight after g.hp-marks')
         for c in g.elements():
             if c.name != 'path' or not c.has_class('hp-shape'):
                 r.append(f'§3.3: {g.path()} holds {c.path()}, not a path.hp-shape')
+
+
+def _check_above(r: list[str], root: Node, cid: str):
+    """As Go's checkAbove: g.hp-marks.hp-above (§3.3, series over the axes
+    and rules) is at most one, a child of the root whose next element
+    sibling is g.hp-labels, after a g.hp-marks without hp-above, carries
+    the plot's clip path and holds only series groups (g.hp-series), which
+    the series checks cover like those of the first g.hp-marks.
+    _check_no_transform covers its transforms."""
+    clip = f'url(#{cid}-clip)'
+    above = query(root, 'g.hp-marks.hp-above')
+    if len(above) > 1:
+        r.append(f'§3.3: {len(above)} g.hp-marks.hp-above groups, at most 1')
+    for g in above:
+        if g.parent is not root:
+            r.append(f'§3.3: {g.path()} is not a child of the root')
+        if g.attr('clip-path') != clip:
+            r.append(f'§3.3: {g.path()} clip-path = {g.get("clip-path")!r}, want {clip!r}')
+        first, nxt = False, None
+        if g.parent is not None:
+            kids = g.parent.elements()
+            at = next(i for i, c in enumerate(kids) if c is g)
+            first = any(c.name == 'g' and c.has_class('hp-marks') and not c.has_class('hp-above') for c in kids[:at])
+            if at + 1 < len(kids):
+                nxt = kids[at + 1]
+        if not first:
+            r.append(f'§3.3: {g.path()} does not come after a g.hp-marks without hp-above')
+        if nxt is None or nxt.name != 'g' or not nxt.has_class('hp-labels'):
+            r.append(f'§3.3: {g.path()} does not come straight before g.hp-labels')
+        for c in g.elements():
+            if c.name != 'g' or not c.has_class('hp-series'):
+                r.append(f'§3.3: {g.path()} holds {c.path()}, not a g.hp-series')
 
 
 def _canonical(r: list[str], attr: str, s: str) -> float:

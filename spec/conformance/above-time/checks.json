@@ -1,0 +1,99 @@
+{
+  "fixture": "above-time",
+  "about": "Series over the axes and rules (spec/spec.md §3.3 'Series over the axes and rules', §3.5, §6.8.3): the slide fixture's frames with a dot series, Deploys, listed first, its two markers at y 0 on the x axis line. The server draws it in a second g.hp-marks, with class hp-above, straight before g.hp-labels and so after the axes (a MAY, so those assertions are should; where the group is present, the universal checks hold it to its MUSTs: a child of the root straight before g.hp-labels, after the first g.hp-marks, with the plot's clip and only series groups, and nothing in it carrying transform). The series group itself is unchanged: its id, slot and data-hp-series, and a g.hp-marks parent. Series order, which the tooltip rows follow, is mark order, Deploys then p99, though the groups' document order is p99 then Deploys. A version-1 client slides the dots with the line, wherever their group is.",
+  "level": 2,
+  "input": "input.json",
+  "reference": { "frame-a": "frame-a.svg", "frame-b": "frame-b.svg" },
+  "forbid": {
+    "elements": ["script", "foreignObject"], "attrs": ["style"], "attrPrefixes": ["on"],
+    "where": [
+      { "sel": "svg", "attrs": ["transform"] },
+      { "sel": "g.hp-marks", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-labels", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-axis-x", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-hover", "attrs": ["transform"], "deep": true },
+      { "sel": "rect.hp-band-hl", "attrs": ["transform"] }
+    ]
+  },
+  "server": [
+    {
+      "frame": "frame-a", "sel": "svg", "count": 1, "classes": ["hp", "hp-anim"],
+      "attrs": { "id": "ab", "data-hp": "1", "data-hp-x": "time 1772546400000 1772548200000", "data-hp-y": "linear 0 100" }
+    },
+    {
+      "frame": "frame-b", "sel": "svg", "count": 1, "classes": ["hp", "hp-anim"],
+      "attrs": { "id": "ab", "data-hp": "1", "data-hp-x": "time 1772546700000 1772548500000", "data-hp-y": "linear 0 100" }
+    },
+    {
+      "frame": "frame-a", "sel": "g.hp-marks > g.hp-series", "count": 2,
+      "note": "both series groups are children of a g.hp-marks, the first or the one with hp-above"
+    },
+    { "frame": "frame-b", "sel": "g.hp-marks > g.hp-series", "count": 2 },
+    { "frame": "frame-a", "sel": "g.hp-series.hp-s1", "count": 1, "attrs": { "data-hp-series": "Deploys" } },
+    { "frame": "frame-a", "sel": "g.hp-series.hp-s2", "count": 1, "attrs": { "data-hp-series": "p99" } },
+    {
+      "frame": "frame-a", "sel": "g.hp-series.hp-s1", "count": 1, "attrs": { "id": "ab-s-b43b4117" }, "should": true,
+      "note": "the RECOMMENDED key, FNV-1a of the name \"Deploys\": drawing a series above does not change its id"
+    },
+    { "frame": "frame-b", "sel": "g.hp-series.hp-s1", "count": 1, "attrs": { "id": "ab-s-b43b4117" }, "should": true },
+    {
+      "frame": "frame-a", "sel": "g.hp-marks.hp-above", "count": 1, "attrs": { "clip-path": "url(#ab-clip)" }, "should": true,
+      "note": "the series over the axes and rules MAY be drawn in g.hp-marks.hp-above, with the plot's clip path"
+    },
+    { "frame": "frame-b", "sel": "g.hp-marks.hp-above", "count": 1, "attrs": { "clip-path": "url(#ab-clip)" }, "should": true },
+    {
+      "frame": "frame-a", "sel": "g.hp-marks.hp-above > g.hp-series.hp-s1", "count": 1, "should": true,
+      "note": "Deploys, the series listed first, is drawn above; p99 stays in the first g.hp-marks"
+    },
+    { "frame": "frame-b", "sel": "g.hp-marks.hp-above > g.hp-series.hp-s1", "count": 1, "should": true },
+    { "frame": "frame-a", "sel": "g.hp-marks.hp-above > g.hp-series > circle.hp-dot", "count": 2, "should": true },
+    { "frame": "frame-b", "sel": "g.hp-marks.hp-above > g.hp-series > circle.hp-dot", "count": 2, "should": true },
+    {
+      "frame": "frame-a", "sel": "g.hp-hover > metadata.hp-tips", "count": 1,
+      "tips": {
+        "mode": "x", "count": 7,
+        "k": [
+          "2026-03-03T14:00:00Z", "2026-03-03T14:05:00Z", "2026-03-03T14:10:00Z", "2026-03-03T14:15:00Z",
+          "2026-03-03T14:20:00Z", "2026-03-03T14:25:00Z", "2026-03-03T14:30:00Z"
+        ],
+        "names": ["Deploys", "p99"]
+      },
+      "note": "rows list the series in series order, Deploys first, not in the groups' document order"
+    },
+    {
+      "frame": "frame-b", "sel": "g.hp-hover > metadata.hp-tips", "count": 1,
+      "tips": {
+        "mode": "x", "count": 7,
+        "k": [
+          "2026-03-03T14:05:00Z", "2026-03-03T14:10:00Z", "2026-03-03T14:15:00Z", "2026-03-03T14:20:00Z",
+          "2026-03-03T14:25:00Z", "2026-03-03T14:30:00Z", "2026-03-03T14:35:00Z"
+        ],
+        "names": ["Deploys", "p99"]
+      }
+    }
+  ],
+  "unique": [
+    { "sel": "g.hp-series", "attr": "id" }
+  ],
+  "stable": [
+    { "sel": "svg", "attr": "id" },
+    { "sel": "g.hp-series", "attr": "id", "note": "a series keeps its id in every frame, in either g.hp-marks" }
+  ],
+  "client": {
+    "slide": [
+      {
+        "from": "frame-a", "to": "frame-b", "result": "slide",
+        "s": 31.32333333, "a": 0.94356863, "b": 32.94968538,
+        "note": "the slide fixture's x domains and plot edges left and right (the legend row moves only the plot's top), so the same decision and map"
+      }
+    ],
+    "tolerance": 1e-6,
+    "anchored": {
+      "frame": "frame-b",
+      "count": 5,
+      "selectors": ["g.hp-series > *", "g.hp-labels text.hp-dot-label", "g.hp-axis-x text.hp-tick", ".hp-xa"],
+      "notAnchored": ["g.hp-labels > circle.hp-end", "g.hp-labels > text.hp-direct", "text.hp-empty"],
+      "note": "the line, the two Deploys dots in g.hp-marks.hp-above and the two x tick labels: a version-1 client slides a series wherever its group is"
+    }
+  }
+}

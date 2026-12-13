@@ -430,6 +430,32 @@ func sparseCorpus(t *testing.T) []sparseCase {
 	// Paired by position, WPG's value sits under UTA's head.
 	add("only WPG/paired by position", on, rep(onTable, r20[0], r20[1]), rowMismatch)
 
+	// The goal series drawn above (Dot.Above) and listed before the
+	// shots: series order, which the rows and the columns follow, is UTA,
+	// WPG, Shots, but the groups' document order is Shots, UTA, WPG, as
+	// g.hp-marks.hp-above comes after g.hp-marks.
+	first := goalFlow(true)
+	uta, wpg = first.Marks[1].(Dot), first.Marks[2].(Dot)
+	uta.Above, wpg.Above = true, true
+	first.Marks = []Mark{uta, wpg, first.Marks[0]}
+	ab, abTable := renderChecked(t, first)
+	if !regexp.MustCompile(`data-hp-series="Shots".*class="hp-marks hp-above".*data-hp-series="UTA goals".*data-hp-series="WPG goals"`).Match(ab) {
+		t.Fatalf("the goal groups are not after the shots' in\n%s", ab)
+	}
+	add("goals above", ab, abTable, "")
+	add("goals above, unnamed", ab, unname(abTable), "")
+	// UTA's and WPG's cells swapped in the row at 10.
+	r10a := [2]string{"<td></td>" + missingTD + "<td>6</td>", missingTD + "<td></td><td>6</td>"}
+	add("goals above/a value in another series' column", ab, rep(abTable, r10a[0], r10a[1]), rowMismatch)
+	// Mode xy, only dots: the first series drawn above, so the groups'
+	// document order is the reverse of series order.
+	xy := &Chart{ID: "xy", Width: 480, Height: 200, Marks: []Mark{
+		Dot{Name: "Goals", X: Floats{2}, Y: []float64{2}, Labels: []string{"Keller"}, Above: true},
+		Dot{Name: "Shots", X: Floats{1, 2, 3}, Y: []float64{1, 2, 3}},
+	}}
+	xo, xoTable := renderChecked(t, xy)
+	add("dots above, mode xy", xo, xoTable, "")
+
 	many := &Chart{ID: "m", Width: 480, Height: 200, Marks: []Mark{
 		Area{Name: "Shots", X: Floats{1, 2, 3, 4, 5, 6, 7}, Y: []float64{1, 2, 3, 4, 5, 6, 7}},
 	}}

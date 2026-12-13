@@ -812,6 +812,37 @@ func FuzzRender(f *testing.F) {
 			if v := checkSpec(out8, []byte(table8)); len(v) > 0 {
 				t.Fatalf("inputs %s: with OmitMissing: spec violations:\n%s\n%s\n%s", inputs(), strings.Join(v, "\n"), out8, table8)
 			}
+			// Dot.Above draws a Dot's series group in g.hp-marks.hp-above,
+			// straight before g.hp-labels: false changes no byte, and true,
+			// on the Dots that shape picks, moves their groups unchanged
+			// (movedAbove) and changes nothing else, the table and the
+			// tooltip payload included, and keeps the chart within the
+			// spec.
+			if off, err := withAbove(ch, false).Render(); err != nil || !bytes.Equal(off, out) {
+				t.Fatalf("inputs %s: Above false changed the chart (%v):\n%s\n%s", inputs(), err, out, off)
+			}
+			above := *ch
+			above.Marks = slices.Clone(ch.Marks)
+			for i, m := range above.Marks {
+				if d, ok := m.(Dot); ok && shape>>((i+16)%32)&1 == 0 {
+					d.Above = true
+					above.Marks[i] = d
+				}
+			}
+			out9, err := above.Render()
+			if err != nil {
+				t.Fatalf("inputs %s: with Above: %v", inputs(), err)
+			}
+			table9, err := above.Table()
+			if err != nil || table9 != table {
+				t.Fatalf("inputs %s: Above changed the table (%v):\n%s\n%s", inputs(), err, table, table9)
+			}
+			if want := movedAbove(t, &above, out); !bytes.Equal(out9, want) {
+				t.Fatalf("inputs %s: Above did more than move the Dots' groups:\n got %s\nwant %s", inputs(), out9, want)
+			}
+			if v := checkSpec(out9, []byte(table9)); len(v) > 0 {
+				t.Fatalf("inputs %s: with Above: spec violations:\n%s\n%s\n%s", inputs(), strings.Join(v, "\n"), out9, table9)
+			}
 		}
 		if _, err := (Sparkline{Values: vals[:], Label: name, Area: true}).Render(); err != nil {
 			t.Fatalf("inputs %s: Sparkline: %v", inputs(), err)

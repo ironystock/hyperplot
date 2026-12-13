@@ -19,7 +19,7 @@ From the repository root (on Windows, type `python` or `py` for `python3`):
 python3 spec/hpcheck/hpcheck.py fixtures
 
 # Your renderer's output for the fixtures: OUT/<fixture>/chart.svg,
-# table.html, or frame-a.svg and frame-b.svg for slide and annotations-time.
+# table.html, or frame-a.svg and frame-b.svg for slide, annotations-time and above-time.
 python3 spec/hpcheck/hpcheck.py fixtures --out OUT --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy
 
 # Charts saved as files, or HTML pages and fragments that hold charts.
@@ -96,7 +96,12 @@ a `<style>` element (a standalone file's theme) with no `@import` and no
 warns, as a strict CSP refuses it (§7); no
 `transform` where positions must be absolute, nor on any ancestor of an
 `hp-xa` element (§3.3); `g.hp-annot`, where there is one, a child of the
-root, before `g.hp-marks` and carrying the plot's clip path (§3.3); ids
+root, before `g.hp-marks` and carrying the plot's clip path (§3.3);
+`g.hp-overlay`, where there is one, straight after the `g.hp-marks`
+without `hp-above`, and `g.hp-marks.hp-above` (series over the axes and
+rules), at most one, straight before `g.hp-labels` and after the first
+`g.hp-marks`, holding only series groups, both carrying the plot's clip
+path (§3.3); ids
 unique and in the chart's namespace, series, bar (with boxes and
 candles), box median (`path.hp-median`), connector (`path.hp-link`) and
 annotation (`line.hp-rule-x`, `path.hp-span`) ids (§4.1); across an HTML page or
@@ -154,7 +159,10 @@ python3 -m unittest discover spec/hpcheck
 passes and that the checker is not vacuous: mutations of a valid chart and
 table (each with the `§` it must report; for annotations, a group after
 the marks or without the clip, a bad `-a-` id and a transform in
-`g.hp-annot` or above an `hp-xa` element), of fixture output, and of a small
+`g.hp-annot` or above an `hp-xa` element; for `g.hp-marks.hp-above`, on
+the `above-time` reference, a group without the clip, out of place,
+wrapped, doubled, holding a circle or carrying a transform, and an
+overlay after it), of fixture output, and of a small
 fake server (no `304`, a `5xx` on a junk brush, a CR in a stream, no
 `retry:`, a fixed width, a brush that is ignored, a `NaN` width for junk
 `hp-w`), a stream with CRLF line ends that must pass, pages with a chart

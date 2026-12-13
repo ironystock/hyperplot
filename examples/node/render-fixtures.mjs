@@ -5,7 +5,7 @@
 //   node examples/node/render-fixtures.mjs OUT
 //
 // writes OUT/<fixture>/chart.svg and table.html (or frame-*.svg for the
-// slide fixture). Every fixture of spec 1 but markers-time is supported: line-time, empty,
+// slide fixture). Every fixture of spec 1 but markers-time and above-time is supported: line-time, empty,
 // bars-band, escaping, collisions, scatter-xy, slide, waterfall-band (a
 // waterfall's type "waterfall" and its "totals"), box-band (a box's
 // type "box" with "samples" or "stats", and "minMax"), candle-time (a
@@ -21,7 +21,9 @@
 // a shape with "over" in g.hp-overlay). A fixture with a mark this
 // renderer does not draw is skipped, and so is markers-time, whose dot
 // sets "valueTexts" and "omitMissing": this renderer lists every series
-// in every row and formats every value, as spec §3.5 allows.
+// in every row and formats every value, as spec §3.5 allows. So is
+// above-time, whose dot sets "above": this renderer draws every series
+// in g.hp-marks, as spec §3.3 allows.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -58,10 +60,11 @@ export function chartFromInput(c) {
  * Any data mark or annotation may carry a class (series-class); render()
  * validates it, a shape's figures, a cells grid, and a dot's size and the
  * chart's bubble scale. A dot's valueTexts and omitMissing (markers-time)
- * are not read, so a chart with either is not supported.
+ * and above (above-time) are not read, so a chart with any of them is not
+ * supported.
  */
 export function supported(c) {
-  return (c.marks ?? []).every((m) => !('valueTexts' in m || 'omitMissing' in m)) &&
+  return (c.marks ?? []).every((m) => !('valueTexts' in m || 'omitMissing' in m || 'above' in m)) &&
     (c.marks ?? []).every((m) => ['rule', 'rulex', 'spanx', 'spany', 'shape', 'cells'].includes(m.type) ||
     (['line', 'area', 'dot', 'candle'].includes(m.type) && Boolean(m.x?.times ?? m.x?.floats ?? m.x?.categories)) ||
     (['bar', 'waterfall', 'box'].includes(m.type) && Boolean(m.x?.categories)))

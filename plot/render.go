@@ -85,6 +85,7 @@ func (p *plan) render() []byte {
 	p.writeXAxis(&w)
 	p.writeYAxis(&w)
 	p.writeRules(&w)
+	p.writeAbove(&w) // series over the axes and rules (Dot.Above)
 	p.writeLabels(&w)
 	p.writeHover(&w)
 	w.Close("svg")
