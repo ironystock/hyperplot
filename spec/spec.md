@@ -447,14 +447,21 @@ its entry's slot 0.
 | `rows` | all | array of ROW | exactly one per entry of `xs` (or `pts`), in the same order |
 | `t` | ROW | string | the heading, preformatted; may be empty |
 | `k` | ROW | string, a **key** (§1.1) | the row's x value (Level 2: MUST; Level 1: MAY be omitted) |
-| `v` | ROW | array of `[slot, name, value]` | slot: the series' slot (1–8), or 0 for a cell row (§3.3); clients MUST tolerate 0 and show no colour key; name: the series name (MAY be shortened); value: preformatted, `"–"` (U+2013) when missing |
+| `v` | ROW | array of `[slot, name, value]` | slot: the series' slot (1–8), or 0 for a cell row (§3.3); clients MUST tolerate 0 and show no colour key; name: the series name (MAY be shortened); value: preformatted, `"–"` (U+2013) when missing, MAY be `""` (below) |
 
 Rules:
 
-- In modes `x` and `band` every row lists **every** series, in series
-  order. In mode `xy`, `pts` and `rows` list the plotted points series by
-  series in mark order, and in data order within a series; a row lists only
-  the point's own series, and `k` is the point's x value.
+- In modes `x` and `band` a row lists the series in series order, each
+  at most once: every series, with `"–"` for one that has no value there,
+  or fewer, as a server MAY leave out of a row a series that has no
+  plotted point at that row's x (sparse markers, such as goals on a
+  game's shot flow, whose `"–"` would fill most rows). The entries that
+  are present keep series order. A row MAY then have no entries (a
+  heading alone). Clients MUST identify an entry by its slot and name,
+  never by its position in the row. In mode `xy`, `pts` and `rows` list
+  the plotted points series by series in mark order, and in data order
+  within a series; a row lists only the point's own series, and `k` is
+  the point's x value.
 - A point with a missing x or y value is not plotted and has no entry.
 - A point whose x lies outside the x domain in `data-hp-x` (§4.2), for
   example the overscan point of a sliding window (§4.4), is drawn only
@@ -465,6 +472,13 @@ Rules:
 - Coordinates SHOULD be rounded to 2 decimals. All numbers MUST be finite.
 - Values are preformatted by the server, with units. The client never
   formats data.
+- A value MAY be the empty string when the server has no value worth
+  showing for a plotted point, such as a marker whose y only places it (a
+  goal drawn on a shot-flow line); its entry still names the series and
+  any label. An empty value is not missing: clients show it as nothing,
+  never as `"–"` or `strings.noData`, and the keyboard announcement
+  (§6.5) reads the entry's name alone. Within values with parts (below)
+  a part with no value is left out instead, as always.
 - **Values with parts.** A value that holds several numbers (a box's
   quartiles, a candle's prices, a total beside a change) writes them as
   **parts**: `{label} {value}`, or `{value}` alone for an unlabelled main
@@ -527,7 +541,8 @@ every channel. Appendix B has `xml_text` and `xml_attr` in Python.
 
 Each data element that reads one x (a bar, box, candle, waterfall step,
 dot, bubble, cell or outlier) SHOULD have a `<title>` child,
-`"{series} · {x label}: {value}"`, with the value's parts (§3.5), so
+`"{series} · {x label}: {value}"`, with the value's parts (§3.5), or
+`"{series} · {x label}"` when the value is empty, so
 browsers show a native tooltip with no script, in
 standalone files and through `<img>`. A browser may show a title's own
 tooltip beside the client's; that is expected. Lines and areas have no
@@ -557,7 +572,13 @@ table:
 - in a chart with modes `x` or `band`, MUST have one row per entry of the
   metadata's `rows`, in the same (axis) order, each headed by
   `<th scope="row">` with the x label, and SHOULD have one column per
-  series in series order (or, for a series with parts, its part columns);
+  series in series order (or, for a series with parts, its part columns),
+  every series in every row: a series a metadata row leaves out (§3.5)
+  has the missing form there; a series' plain column, and the
+  `colgroup` cell over a series' part columns where the head has one
+  (below), SHOULD be headed by the series' name as `data-hp-series`
+  holds it, which tells a reader, and a checker, whose column is whose
+  when no row lists every series;
 - in a chart of only dots and cells, MUST have one row per point (a cell
   is a point), in the metadata's
   order (series by series, data order); its columns and where its
@@ -571,7 +592,10 @@ table:
 - MUST write a missing value as
   `<td><span aria-hidden="true">–</span><span class="hp-sr"> no data</span></td>`,
   because screen readers skip a bare en dash;
-- MUST use the same formatted values as the metadata;
+- MUST use the same formatted values as the metadata; an empty value
+  (§3.5) is an empty cell, not the missing form, and an empty cell is
+  an empty part when part cells are joined, so only the missing form
+  leaves a part out;
 - MAY give each part of a value (§3.5) its own column. A part column is
   headed `<th scope="col" data-hp-part="{label}">` (an empty label for
   the unlabelled part), whose text is the label, or a name for the value
@@ -1072,7 +1096,11 @@ malformed JSON (the chart is then inert) and MUST NOT throw.
   ArrowRight, Home and End; Escape hides. Modes `x` and `band` step in index
   order; mode `xy` steps left to right, then bottom to top at equal x. Each
   step is announced through a `role="status"` region as
-  `"{t}: {name} {value}, …"`, with `"–"` spoken as `strings.noData`.
+  `"{t}: {name} {value}, …"`, with `"–"` spoken as `strings.noData` and
+  an entry whose value is empty (§3.5) read as `"{name}"` alone, so a
+  row of one such entry reads `"{t}: {name}"`; the entries are the
+  row's, so a series a row leaves out (§3.5) is not read, and a row with
+  no entries reads `"{t}"`.
   Refreshes are never announced. Focus that leaves the chart hides the
   keyboard tooltip, but only once it has really moved (the client decides a
   frame later): a swap that removes a focused chart blurs it first, and the

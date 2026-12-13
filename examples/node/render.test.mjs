@@ -10,8 +10,28 @@ import { elements, fixture, fixtureProblems, parseXml, select, text } from './te
 
 const NUMBER = /^-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$/
 
-// Every fixture of spec 1: the fifteen this example must pass (the
-// Makefile's HPREQUIRE), and slide.
+// Every fixture of spec 1 but markers-time: the fifteen this example must
+// pass (the Makefile's HPREQUIRE), and slide.
+test('fixture markers-time is skipped: a dot\'s valueTexts and omitMissing are not read', () => {
+  assert.equal(supported(JSON.parse(fixture('markers-time/input.json')).chart), false)
+  // The checker still reads its assertions, tips entries included: the
+  // reference output passes, and a row that lists the markers with "–"
+  // fails the entries (a should) and nothing else.
+  const docs = { chart: fixture('markers-time/chart.svg'), table: fixture('markers-time/table.html') }
+  assert.deepEqual(fixtureProblems('markers-time', docs), [])
+  const full = docs.chart.replace('"v":[[1,"Shots","3"]]', '"v":[[1,"Shots","3"],[2,"Goals","–"]]')
+  assert.notEqual(full, docs.chart)
+  const problems = fixtureProblems('markers-time', { ...docs, chart: full })
+  assert.equal(problems.length, 1)
+  assert.match(problems[0], /tips entries/)
+  // An entry that is not [slot, name, value] fails the entries too, even
+  // where any value would match, as in Go's and hpcheck's engines.
+  const short = docs.chart.replace('"v":[[1,"Shots","3"]]', '"v":[[1,"Shots"]]')
+  assert.notEqual(short, docs.chart)
+  const shortProblems = fixtureProblems('markers-time', { ...docs, chart: short })
+  assert.ok(shortProblems.some((p) => /tips entries/.test(p)), shortProblems)
+})
+
 for (const name of ['line-time', 'empty', 'bars-band', 'escaping', 'collisions', 'scatter-xy', 'slide', 'waterfall-band', 'box-band', 'candle-time', 'series-class', 'annotations-time', 'annotations-linear', 'bubble-xy', 'annotations-shape', 'cells-xy']) {
   test(`fixture ${name}: every server assertion passes, should included`, () => {
     const input = JSON.parse(fixture(`${name}/input.json`))

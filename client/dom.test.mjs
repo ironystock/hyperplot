@@ -156,6 +156,70 @@ test('keyboard steps are announced through the persistent status region', () => 
   assert.equal(env.tip.textContent, '12:00:0110 msp5040 msp99')
 })
 
+test('an empty value shows and reads as nothing, never as no data', () => {
+  // Goal markers whose values the server leaves empty (spec/spec.md §3.5).
+  const env = load()
+  const tips = {
+    mode: 'x',
+    xs: [0, 100],
+    top: 0,
+    bottom: 100,
+    rows: [
+      { t: '10', v: [[1, 'Shots', '6'], [2, 'Goals · Keller', '']] },
+      { t: '20', v: [[1, 'Shots', '11'], [2, 'Goals', '–']] },
+    ],
+  }
+  const svg = env.chart({ tips })
+  svg.focus()
+  env.key('ArrowRight')
+  assert.equal(env.live.textContent, '10: Shots 6, Goals · Keller')
+  assert.equal(env.tip.textContent, '106ShotsGoals · Keller')
+  const vals = env.tip.querySelectorAll('.hp-tip-v')
+  assert.equal(vals.length, 2, 'the entry keeps its row')
+  assert.equal(vals[1].textContent, '')
+  env.key('ArrowRight')
+  assert.equal(env.live.textContent, '20: Shots 11, Goals no data', 'a missing value still reads as no data')
+})
+
+test('a row that leaves series out shows and reads the entries it has, keyed by slot', () => {
+  // Sparse goal markers the server leaves out where they have no point
+  // (spec/spec.md §3.5, Dot.OmitMissing): rows list fewer entries than
+  // there are series, so an entry is known by its slot, never its place.
+  const env = load()
+  const tips = {
+    mode: 'band',
+    xs: [0, 100, 200],
+    bw: 80,
+    top: 0,
+    bottom: 100,
+    rows: [
+      { t: '10', v: [[1, 'Shots', '6'], [3, 'WPG goals · Connor', '']] },
+      { t: '20', v: [[1, 'Shots', '11']] },
+      { t: '30', v: [] },
+    ],
+  }
+  const svg = env.chart({ tips })
+  const marks = env.el('g', { class: 'hp-marks' }, svg)
+  env.el('g', { class: 'hp-series hp-s1' }, marks)
+  env.el('g', { class: 'hp-series hp-s2 uta' }, marks)
+  env.el('g', { class: 'hp-series hp-s3 wpg' }, marks)
+  const keyClasses = () => env.tip.children.filter((r) => r.className === 'hp-tip-row').map((r) => r.children[0].className)
+  svg.focus()
+  env.key('ArrowRight')
+  assert.equal(env.live.textContent, '10: Shots 6, WPG goals · Connor')
+  assert.equal(env.tip.style.display, '')
+  assert.deepEqual(keyClasses(), ['hp-key hp-s1', 'hp-key hp-s3 wpg'], 'the second entry is keyed by its slot, 3')
+  env.key('ArrowRight')
+  assert.equal(env.live.textContent, '20: Shots 11')
+  assert.deepEqual(keyClasses(), ['hp-key hp-s1'])
+  // A row with no entries at all reads and shows its heading alone.
+  env.key('ArrowRight')
+  assert.equal(env.live.textContent, '30')
+  assert.equal(env.tip.style.display, '')
+  assert.equal(env.tip.textContent, '30')
+  assert.deepEqual(keyClasses(), [])
+})
+
 test('ArrowLeft without an active point starts from the last point', () => {
   const { env } = focused()
   env.key('ArrowLeft')

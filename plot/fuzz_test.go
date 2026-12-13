@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 	_ "time/tzdata" // zones with clock changes for FuzzRender, even without system zoneinfo
+	"unicode/utf8"
 )
 
 // fuzzZones are the time zones FuzzRender picks from. The embedded tzdata
@@ -711,6 +712,105 @@ func FuzzRender(f *testing.F) {
 			}
 			if a, b := dotLabelEls(out4), dotLabelEls(out5); !slices.Equal(a, b) {
 				t.Fatalf("inputs %s: dot labels %q with LabelFormat, %q with its text as Labels", inputs(), a, b)
+			}
+		}
+		// Dot.ValueFormat (Go-only) changes the values the dots read out:
+		// one returning the value Y.Format and Y.Unit write changes no
+		// byte of the chart or its table, and one that blanks some values,
+		// cuts others mid-rune and adds invalid UTF-8 and markup keeps the
+		// chart well-formed and within the spec, its own table included
+		// (part cells joining to the values).
+		if q, err := newPlan(ch); err == nil && slices.ContainsFunc(ch.Marks, func(m Mark) bool { _, ok := m.(Dot); return ok }) {
+			// A unit of invalid UTF-8 reads the same both ways, but the
+			// tooltip JSON spells its U+FFFD differently (\ufffd for the
+			// invalid bytes, the character once validText has made it).
+			if utf8.ValidString(ch.Y.Unit) {
+				same := withValueFormat(ch, func(_ int, v float64) string { return q.yValue(v) })
+				if out6, err := same.Render(); err != nil || !bytes.Equal(out6, out) {
+					t.Fatalf("inputs %s: an identity ValueFormat changed the chart (%v):\n%s\n%s", inputs(), err, out, out6)
+				}
+				if table6, err := same.Table(); err != nil || table6 != table {
+					t.Fatalf("inputs %s: an identity ValueFormat changed the table (%v):\n%s\n%s", inputs(), err, table, table6)
+				}
+			}
+			valued := withValueFormat(ch, func(i int, v float64) string {
+				s := q.yValue(v)
+				switch i % 4 {
+				case 0:
+					return ""
+				case 1:
+					return s[:len(s)/2]
+				case 2:
+					return s + "\xff<&" + name
+				}
+				return s
+			})
+			out7, err := valued.Render()
+			if err != nil {
+				t.Fatalf("inputs %s: with ValueFormat: %v", inputs(), err)
+			}
+			if _, err := parseSVG(out7); err != nil {
+				t.Fatalf("inputs %s: with ValueFormat: %v\n%s", inputs(), err, out7)
+			}
+			table7, err := valued.Table()
+			if err != nil {
+				t.Fatalf("inputs %s: ValueFormat table: %v", inputs(), err)
+			}
+			if v := checkSpec(out7, []byte(table7)); len(v) > 0 {
+				t.Fatalf("inputs %s: with ValueFormat: spec violations:\n%s\n%s\n%s", inputs(), strings.Join(v, "\n"), out7, table7)
+			}
+		}
+		// Dot.OmitMissing (Go-only) leaves a Dot out of the tooltip rows of
+		// modes x and band where it has no plotted point: false changes no
+		// byte, and true, on the Dots that shape picks, changes the tooltip
+		// payload alone, whose rows are the old ones less those Dots' "–"
+		// entries (matched by slot, which is unique), each row keeping an
+		// entry, and keeps the chart and its own table within the spec.
+		if slices.ContainsFunc(ch.Marks, func(m Mark) bool { _, ok := m.(Dot); return ok }) {
+			if off, err := withOmitMissing(ch, false).Render(); err != nil || !bytes.Equal(off, out) {
+				t.Fatalf("inputs %s: OmitMissing false changed the chart (%v):\n%s\n%s", inputs(), err, out, off)
+			}
+			omitted := *ch
+			omitted.Marks = slices.Clone(ch.Marks)
+			for i, m := range omitted.Marks {
+				if d, ok := m.(Dot); ok && shape>>(i%32)&1 == 0 {
+					d.OmitMissing = true
+					omitted.Marks[i] = d
+				}
+			}
+			out8, err := omitted.Render()
+			if err != nil {
+				t.Fatalf("inputs %s: with OmitMissing: %v", inputs(), err)
+			}
+			table8, err := omitted.Table()
+			if err != nil || table8 != table {
+				t.Fatalf("inputs %s: OmitMissing changed the table (%v):\n%s\n%s", inputs(), err, table, table8)
+			}
+			if a, b := tipsPayload.ReplaceAll(out, nil), tipsPayload.ReplaceAll(out8, nil); !bytes.Equal(a, b) {
+				t.Fatalf("inputs %s: OmitMissing changed the chart outside its tooltip payload:\n%s\n%s", inputs(), out, out8)
+			}
+			q, err := newPlan(&omitted)
+			if err != nil {
+				t.Fatalf("inputs %s: OmitMissing plan: %v", inputs(), err)
+			}
+			slots := map[int]bool{}
+			for _, s := range q.series {
+				if s.omitMissing {
+					slots[s.slot] = true
+				}
+			}
+			before, after := tipEntries(t, out), tipEntries(t, out8)
+			for i, row := range before {
+				row = slices.DeleteFunc(row, func(e tipEntry) bool { return slots[e.slot] && e.value == missing })
+				if i >= len(after) || !slices.Equal(after[i], row) || len(row) == 0 && len(before[i]) > 0 {
+					t.Fatalf("inputs %s: with OmitMissing, row %d reads\n%v\nwant %v\n%s", inputs(), i, after, row, out8)
+				}
+			}
+			if len(after) != len(before) {
+				t.Fatalf("inputs %s: OmitMissing changed the rows from %d to %d", inputs(), len(before), len(after))
+			}
+			if v := checkSpec(out8, []byte(table8)); len(v) > 0 {
+				t.Fatalf("inputs %s: with OmitMissing: spec violations:\n%s\n%s\n%s", inputs(), strings.Join(v, "\n"), out8, table8)
 			}
 		}
 		if _, err := (Sparkline{Values: vals[:], Label: name, Area: true}).Render(); err != nil {

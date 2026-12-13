@@ -441,10 +441,14 @@ def check_spec(chart: bytes, table: bytes | None = None) -> list[str]:
     if len(series) > 8:
         r.append(f'§3.3: {len(series)} series groups, at most 8')
     slots: set[int] = set()
+    # The groups' slots in document order (the reference's series order),
+    # and their data-hp-series; see _series_order.
+    order: list[int] = []
+    names: list[str] = []
     for g in series:
         if g.parent is None or g.parent.name != 'g' or not g.parent.has_class('hp-marks'):
             r.append(f'§3.3: {g.path()} is not a child of g.hp-marks')
-        n = 0
+        n, slot = 0, 0
         for c in g.get('class').split():
             m = SLOT.fullmatch(c)
             if m:
@@ -452,9 +456,12 @@ def check_spec(chart: bytes, table: bytes | None = None) -> list[str]:
                 if s < 1 or s > 8 or s in slots:
                     r.append(f'§3.3: {g.path()} has slot {s} (1 to 8, unique)')
                 slots.add(s)
+                slot = s
                 n += 1
         if n != 1:
             r.append(f'§3.3: {g.path()} has {n} hp-sN classes, want 1')
+        order.append(slot)
+        names.append(g.get('data-hp-series'))
         gid = g.get('id')
         key = gid[len(cid) + 3:] if gid.startswith(cid + '-s-') else ''
         if not key:
@@ -488,7 +495,7 @@ def check_spec(chart: bytes, table: bytes | None = None) -> list[str]:
     geo = _check_geometry(r, root)
     tips = _check_tips(r, root, chart, geo, len(series), slots)
     if table is not None:
-        _check_table(r, table, cid, tips)
+        _check_table(r, table, cid, tips, order, names)
     return r
 
 
@@ -908,6 +915,10 @@ def _check_tips(r: list[str], root: Node, raw: bytes, geo: Geometry, n_series: i
     if n > 0 and geo.x_kind == '':
         r.append(f'§4.2: {n} rows but no data-hp-x')
     keys = set()
+    # Each pair of slots seen in one row, the first before the second:
+    # entries keep series order, so no other row lists the two the other
+    # way round.
+    after: set[tuple[int, int]] = set()
     for i, row in enumerate(rows):
         if row.get('t') is None:
             r.append(f'§3.5: row {i} has no t')
@@ -921,16 +932,32 @@ def _check_tips(r: list[str], root: Node, raw: bytes, geo: Geometry, n_series: i
             keys.add(k)
         _check_key(r, k, geo)
         v = row.get('v') or []
-        want = 1 if mode == 'xy' else n_series
-        if len(v) != want:
-            r.append(f'§3.5: row {i} lists {len(v)} series, want {want}')
+        # Mode xy lists the point's own series. Modes x and band list the
+        # series in series order, each at most once: every series, or
+        # fewer where a server leaves out one with no point at that x.
+        if mode == 'xy' and len(v) != 1:
+            r.append(f'§3.5: row {i} lists {len(v)} series, want 1')
+        elif mode != 'xy' and len(v) > n_series:
+            r.append(f'§3.5: row {i} lists {len(v)} series, want at most {n_series}')
+        seen: list[int] = []
         for e in v:
             ent = _entry(e)
             if ent is None:
                 r.append(f'§3.5: row {i} entry is not [slot, name, value]')
                 continue
-            if ent[0] != 0 and ent[0] not in slots:
-                r.append(f'§3.5: row {i} names slot {ent[0]}, which no series group has')
+            slot = ent[0]
+            if slot != 0 and slot not in slots:
+                r.append(f'§3.5: row {i} names slot {slot}, which no series group has')
+            if mode == 'xy' or slot == 0:
+                continue
+            if slot in seen:
+                r.append(f'§3.5: row {i} lists slot {slot} twice')
+                continue
+            for s in seen:
+                if (slot, s) in after:
+                    r.append(f'§3.5: row {i} lists slot {s} before slot {slot}, another row the other way round')
+                after.add((s, slot))
+            seen.append(slot)
         drawn = None
         if mode == 'x' and i < len(xs):
             drawn = xs[i]
@@ -951,7 +978,8 @@ def _cell_values(cells: list[Node]) -> list[str]:
     return out
 
 
-def _check_table(r: list[str], b: bytes, cid: str, tips: dict):
+def _check_table(r: list[str], b: bytes, cid: str, tips: dict, order: list[int] | None = None,
+                 names: list[str] | None = None):
     if b'\r' in b:
         r.append('§3.6: the table holds a raw CR byte')
     try:
@@ -972,6 +1000,7 @@ def _check_table(r: list[str], b: bytes, cid: str, tips: dict):
     meta = tips.get('rows', [])
     if len(rows) != len(meta):
         r.append(f'§3.8: {len(rows)} table rows for {len(meta)} metadata rows')
+    order = _series_order(r, tips, order or [], names or [], root, rows, cols)
     ids = set()
     for i, tr in enumerate(rows):
         rid = tr.get('id')
@@ -981,7 +1010,7 @@ def _check_table(r: list[str], b: bytes, cid: str, tips: dict):
         if tips.get('mode') != 'xy' and len(query(tr, 'tr > th[scope="row"]')) != 1:
             r.append(f'§3.8: row {rid} is not headed by one th[scope=row]')
         if i < len(meta):
-            _check_table_row(r, tr, rid, tips.get('mode'), meta[i], cols)
+            _check_table_row(r, tr, rid, tips.get('mode'), meta[i], cols, order)
         for td in query(tr, 'td'):
             if td.text().strip() == MISSING:
                 r.append(f'§3.8: row {rid} writes a missing value as a bare dash')
@@ -1092,7 +1121,7 @@ def _joined_values(r: list[str], rid: str, cells: list[Node], cols: list[tuple[i
 
 
 def _check_table_row(r: list[str], tr: Node, rid: str, mode: str, row: dict,
-                     cols: list[tuple[int, str | None]] | None = None):
+                     cols: list[tuple[int, str | None]] | None = None, order: list[int] | None = None):
     heading = xml_chars(row['t']) if row.get('t') is not None else ''
     values = [xml_chars(e[2]) for e in (row.get('v') or []) if _entry(e)]
     heads = query(tr, 'tr > th[scope="row"]')
@@ -1121,6 +1150,7 @@ def _check_table_row(r: list[str], tr: Node, rid: str, mode: str, row: dict,
             r.append(f'§3.8: row {rid} is headed {heads[0].text()!r}, but its metadata row reads {heading!r}')
         cells = tr.elements()
         at = cells.index(heads[0])
+        values = _place_values(row, order or []) or values
         if cols is None:
             got = _cell_values(cells[at + 1:])
         else:
@@ -1128,6 +1158,134 @@ def _check_table_row(r: list[str], tr: Node, rid: str, mode: str, row: dict,
             _check_dashed_parts(r, rid, cols[at + 1:], values)
     if got != values:
         r.append(f'§3.8: row {rid} holds {got!r}, but its metadata row {values!r}')
+
+
+def _row_cells(tr: Node, cols: list[tuple[int, str | None]] | None) -> list[str] | None:
+    """The values a table row of modes x and band holds after its
+    th[scope=row], one per column (a series' part cells joined), or None
+    when it has no single row heading."""
+    heads = query(tr, 'tr > th[scope="row"]')
+    if len(heads) != 1:
+        return None
+    cells = tr.elements()
+    at = cells.index(heads[0])
+    if cols is None:
+        return _cell_values(cells[at + 1:])
+    return _joined_values([], '', cells[at + 1:], cols[at + 1:])
+
+
+def _series_order(r: list[str], tips: dict, order: list[int], names: list[str], root: Node, rows: list[Node],
+                  cols: list[tuple[int, str | None]] | None) -> list[int]:
+    """The slots of the chart's series in series order, one per table
+    column (or group of part columns) in modes x and band. When the table
+    head names every series once (each of names, the groups'
+    data-hp-series, distinct and the text of exactly one of the head's
+    th[scope=colgroup] and non-part th[scope=col]; §3.8 recommends it),
+    the head's order is the columns' order, and an order the rows
+    contradict (§3.8: columns in series order) is reported. Otherwise,
+    each row lists its series in series order (§3.5), so two slots in one
+    row fix those two series' order, and a row listing every series fixes
+    them all. The
+    spec does not pin the series groups' document order, and with sparse
+    series (§3.5) no row may relate two of them, so this is an order that
+    keeps every row's pairs and puts each row's values in their columns
+    (rows whose cells or entries cannot be placed aside), preferring
+    order, the groups' slots in document order, where it may choose. The
+    search is exact: whether the columns from p on can be filled depends
+    only on which series are left, so each set of series is tried once.
+    When no order fits the table, the first that keeps the rows' pairs,
+    whose mismatches _check_table_row then reports. order itself in mode
+    xy, when a slot repeats in order, or when the rows contradict one
+    another (reported by _check_tips)."""
+    if tips.get('mode') == 'xy' or not order or len(set(order)) != len(order):
+        return order
+    before: set[tuple[int, int]] = set()
+    placed: list[tuple[list[str], dict[int, str]]] = []  # rows that fix columns: (cells, value by slot)
+    for tr, row in zip(rows, tips.get('rows', [])):
+        seq: list[int] = []
+        vals: dict[int, str] = {}
+        for e in row.get('v') or []:
+            ent = _entry(e)
+            if ent is not None and ent[0] in order and ent[0] not in seq:
+                seq.append(ent[0])
+                vals[ent[0]] = xml_chars(ent[2])
+        before.update((a, b) for i, a in enumerate(seq) for b in seq[i + 1:])
+        got = _row_cells(tr, cols)
+        if got is not None and len(got) == len(order) and len(vals) == len(row.get('v') or []):
+            placed.append((got, vals))
+    head = _head_order(root, order, names)
+    if head is not None:
+        for i, a in enumerate(head):
+            for b in head[:i]:
+                if (a, b) in before and (b, a) not in before:
+                    r.append(f'§3.8: the table head puts slot {b} before slot {a}, '
+                             'which the metadata rows list the other way round')
+        return head
+
+    def walk(done: list[int], left: list[int], fit: bool, dead: set[frozenset[int]]) -> list[int] | None:
+        if not left:
+            return done
+        if frozenset(left) in dead:
+            return None
+        p = len(done)
+        for s in left:
+            if any((t, s) in before for t in left):
+                continue
+            if fit and any(got[p] != vals.get(s, MISSING) for got, vals in placed):
+                continue
+            found = walk(done + [s], [t for t in left if t != s], fit, dead)
+            if found is not None:
+                return found
+        dead.add(frozenset(left))
+        return None
+
+    return walk([], order, True, set()) or walk([], order, False, set()) or order
+
+
+def _head_order(root: Node, order: list[int], names: list[str]) -> list[int] | None:
+    """order sorted by where the table head names each series, or None
+    when it does not name every series exactly once: names[i], the
+    data-hp-series of the group with slot order[i], must be distinct and
+    each the text of exactly one head cell that heads a series (§3.8): a
+    th[scope=colgroup], or a th[scope=col] that is not a part column.
+    Other head cells (the row heading's, a label column's) match no name
+    unless a series shares their text, and then the head does not pin the
+    order. Go's headOrder is the same."""
+    if len(names) != len(order) or len(set(names)) != len(names):
+        return None
+    texts = [th.text() for th in query(root, 'table > thead > tr > th')
+             if th.get('scope') == 'colgroup' or (th.get('scope') == 'col' and th.attr('data-hp-part') is None)]
+    at = []
+    for n in names:
+        if texts.count(n) != 1:
+            return None
+        at.append(texts.index(n))
+    return [s for _, s in sorted(zip(at, order))]
+
+
+def _place_values(row: dict, order: list[int]) -> list[str] | None:
+    """A metadata row's values in modes x and band put in their series'
+    columns: the value of the entry with slot order[i] at i, and the
+    missing form for each series the row leaves out (§3.5: a series with
+    no point at that x MAY be left out; the table keeps its column, whose
+    cell is then missing). Entries are placed by slot, never by position,
+    so a table that pairs a short row with its columns by position fails
+    (unless its head does not name the series and a series order the rows
+    allow explains it: _series_order). None when an entry cannot be placed (slot 0, a slot no series has, a
+    slot listed twice), and the row is then compared by position."""
+    if not order:
+        return None
+    want = [MISSING] * len(order)
+    placed = [False] * len(order)
+    for e in row.get('v') or []:
+        ent = _entry(e)
+        if ent is None or ent[0] == 0 or ent[0] not in order:
+            return None
+        i = order.index(ent[0])
+        if placed[i]:
+            return None
+        want[i], placed[i] = xml_chars(ent[2]), True
+    return want
 
 
 def _check_dashed_parts(r: list[str], rid: str, cols: list[tuple[int, str | None]], values: list[str]):
@@ -1224,6 +1382,18 @@ def _check_tips_assert(w: dict, n: Node) -> list[str]:
         want = [f'{_fmt(p[0])}|{p[1]}' for p in w['slots']]
         if slots != want:
             errs.append(f'tips slots {slots}, want {want}')
+    if w.get('entries') is not None:
+        # Every row's entries, in order, as [name, value]; a null value
+        # matches any (the server formats numbers as it likes).
+        want_rows = w['entries']
+        ok = len(rows) == len(want_rows)
+        for row, want_row in zip(rows, want_rows):
+            got = row.get('v') or []
+            ok = ok and len(got) == len(want_row) and all(
+                isinstance(e, list) and len(e) == 3 and e[1] == n and (v is None or e[2] == v)
+                for e, (n, v) in zip(got, want_row))
+        if not ok:
+            errs.append(f'tips entries {[row.get("v") for row in rows]}, want {want_rows}')
     return errs
 
 

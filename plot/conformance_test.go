@@ -116,6 +116,10 @@ type confMark struct {
 	Close []*float64 `json:"close"`
 	// A dot's sizes (W4), one per x value, null for a missing one.
 	Size []*float64 `json:"size"`
+	// A dot's value texts, one per point ("" an empty value), and whether
+	// it leaves its series out of rows where it has no point (spec §3.5).
+	ValueTexts  []string `json:"valueTexts"`
+	OmitMissing bool     `json:"omitMissing"`
 	// A shape's figures, each an object with one key, "line", "circle",
 	// "arc" or "rect", holding its numbers (null for a missing one), and
 	// whether it is filled.
@@ -389,8 +393,11 @@ func (in *confChart) chart() (*Chart, error) {
 		if (m.Open != nil || m.High != nil || m.Low != nil || m.Close != nil) && m.Type != "candle" {
 			return nil, fmt.Errorf("mark %d: open, high, low and close belong to a candle, not a %s", mi, m.Type)
 		}
-		if m.Size != nil && m.Type != "dot" {
-			return nil, fmt.Errorf("mark %d: size belongs to a dot, not a %s", mi, m.Type)
+		if (m.Size != nil || m.ValueTexts != nil || m.OmitMissing) && m.Type != "dot" {
+			return nil, fmt.Errorf("mark %d: size, valueTexts and omitMissing belong to a dot, not a %s", mi, m.Type)
+		}
+		if m.ValueTexts != nil && len(m.ValueTexts) != len(m.Y) {
+			return nil, fmt.Errorf("mark %d: %d valueTexts for %d points", mi, len(m.ValueTexts), len(m.Y))
 		}
 		switch m.Type {
 		case "line":
@@ -398,9 +405,12 @@ func (in *confChart) chart() (*Chart, error) {
 		case "area":
 			c.Marks = append(c.Marks, Area{Name: name, X: x, Y: y, Class: m.Class})
 		case "dot":
-			d := Dot{Name: name, X: x, Y: y, Labels: m.Labels, Class: m.Class}
+			d := Dot{Name: name, X: x, Y: y, Labels: m.Labels, Class: m.Class, OmitMissing: m.OmitMissing}
 			if m.Size != nil {
 				d.Size = numbers(m.Size)
+			}
+			if texts := m.ValueTexts; texts != nil {
+				d.ValueFormat = func(i int, _ float64) string { return texts[i] }
 			}
 			c.Marks = append(c.Marks, d)
 		case "bar":
@@ -491,6 +501,9 @@ type confAssert struct {
 		K     *[]string `json:"k"`
 		Names *[]string `json:"names"`
 		Slots *[][2]any `json:"slots"`
+		// Entries is every row's entries, in order, as [name, value],
+		// a null value matching any.
+		Entries *[][][2]any `json:"entries"`
 	} `json:"tips"`
 	Should bool   `json:"should"`
 	Note   string `json:"note"`
@@ -798,6 +811,64 @@ func checkAssert(a *confAssert, root *xnode) []string {
 	return errs
 }
 
+// TestTipsEntriesAssertion checks the fixtures' tips "entries" assertion
+// (markers-time) on the reference and on wrong wants and wrong charts, as
+// hpcheck's test_tips_entries_assertion and the Node example's
+// render.test.mjs do: every row's entries as [name, value], a null value
+// matching any, each entry [slot, name, value].
+func TestTipsEntriesAssertion(t *testing.T) {
+	chart := readFile(t, "../spec/conformance/markers-time/chart.svg")
+	const want = `[[["Shots",null]],[["Shots",null],["Goals",""]],[["Shots",null]],[["Shots",null],["Goals","PP"]]]`
+	check := func(chart []byte, entries string) []string {
+		t.Helper()
+		root, err := parseDOM(chart)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tips := query(root, "metadata.hp-tips")
+		if len(tips) != 1 {
+			t.Fatalf("%d metadata.hp-tips", len(tips))
+		}
+		var a confAssert
+		if err := json.Unmarshal([]byte(`{"sel":"metadata.hp-tips","tips":{"entries":`+entries+`}}`), &a); err != nil {
+			t.Fatal(err)
+		}
+		return checkTipsAssert(&a, tips[0])
+	}
+	if errs := check(chart, want); len(errs) > 0 {
+		t.Fatalf("reference: %q", errs)
+	}
+	for _, tt := range []struct {
+		name, from, to string // a change to want, or with chart to the chart
+		chart          bool
+	}{
+		{"a value", `["Goals",""]`, `["Goals","–"]`, false},
+		{"an entry too many", `[["Shots",null]],[["Shots",null],["Goals",""]]`, `[["Shots",null],["Goals",null]],[["Shots",null],["Goals",""]]`, false},
+		{"a name", `["Goals",""]`, `["Goal",""]`, false},
+		{"a row too few", `,[["Shots",null],["Goals","PP"]]]`, `]`, false},
+		{"a full row with –", `"v":[[1,"Shots","3"]]`, `"v":[[1,"Shots","3"],[2,"Goals","–"]]`, true},
+		{"– in place of an empty value", `[2,"Goals",""]`, `[2,"Goals","–"]`, true},
+		{"a null value", `[2,"Goals",""]`, `[2,"Goals",null]`, true},
+		{"an entry of two", `[1,"Shots","3"]`, `[1,"Shots"]`, true},
+	} {
+		c, w := chart, want
+		if tt.chart {
+			if !bytes.Contains(c, []byte(tt.from)) {
+				t.Fatalf("%s: no %s in the chart", tt.name, tt.from)
+			}
+			c = bytes.Replace(c, []byte(tt.from), []byte(tt.to), 1)
+		} else {
+			if !strings.Contains(w, tt.from) {
+				t.Fatalf("%s: no %s in %s", tt.name, tt.from, w)
+			}
+			w = strings.Replace(w, tt.from, tt.to, 1)
+		}
+		if errs := check(c, w); !slices.ContainsFunc(errs, func(e string) bool { return strings.HasPrefix(e, "tips entries") }) {
+			t.Errorf("%s: %q, want a tips entries failure", tt.name, errs)
+		}
+	}
+}
+
 func checkTipsAssert(a *confAssert, n *xnode) []string {
 	var tips struct {
 		Mode string `json:"mode"`
@@ -856,6 +927,23 @@ func checkTipsAssert(a *confAssert, n *xnode) []string {
 		}
 		if !slices.Equal(slots, want) {
 			errs = append(errs, fmt.Sprintf("tips slots %q, want %q", slots, want))
+		}
+	}
+	if w.Entries != nil {
+		ok := len(tips.Rows) == len(*w.Entries)
+		for i := 0; ok && i < len(tips.Rows); i++ {
+			got, want := tips.Rows[i].V, (*w.Entries)[i]
+			ok = len(got) == len(want)
+			for j := 0; ok && j < len(got); j++ {
+				ok = len(got[j]) == 3 && got[j][1] == want[j][0] && (want[j][1] == nil || got[j][2] == want[j][1])
+			}
+		}
+		if !ok {
+			var rows [][][]any
+			for _, r := range tips.Rows {
+				rows = append(rows, r.V)
+			}
+			errs = append(errs, fmt.Sprintf("tips entries %v, want %v", rows, *w.Entries))
 		}
 	}
 	return errs

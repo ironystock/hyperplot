@@ -55,8 +55,13 @@ func (p *plan) parts(s *series, i int) []string {
 	case kindDot:
 		// A bubble: its y value, then its size. A point that is not
 		// plotted (a missing y, size or x) has no parts.
+		// With Dot.ValueFormat its text is the y part, and "" leaves the
+		// part out.
 		if !math.IsNaN(s.hi[i]) {
 			out[0], out[1] = p.yValue(s.y[i]), p.sizeValue(s.size[i])
+			if s.valueFmt != nil {
+				out[0] = s.fvals[i]
+			}
 		}
 	case kindWaterfall:
 		if !valid(s.total[i]) {
@@ -131,7 +136,8 @@ func joinParts(labels, values []string) string {
 }
 
 // pointValue returns the value of point i of s as tooltips, native titles
-// and the table read it: its parts joined, or its y value. A value in
+// and the table read it: its parts joined, or its y value, which for a
+// plain Dot with ValueFormat is that text, "" included. A value in
 // parts (a candle's five numbers, a box's summary) is formatted once per
 // render and reused: the native title and the tooltip row both read it.
 // The cache lives in the plan's series, never in the Chart, and the plan
@@ -142,6 +148,9 @@ func (p *plan) pointValue(s *series, i int) string {
 	}
 	labels := s.partLabels()
 	if labels == nil {
+		if s.valueFmt != nil {
+			return s.fvals[i] // plotted points only: entries, titles and rows read no others
+		}
 		return p.yValue(s.y[i])
 	}
 	if i < 0 || i >= len(s.y) {

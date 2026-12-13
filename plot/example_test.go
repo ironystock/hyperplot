@@ -1,6 +1,7 @@
 package plot_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"html/template"
 	"log"
@@ -369,6 +370,95 @@ func ExampleDot_labelFormat() {
 	// ["Keller P1 3…" "Trocheck…" "Lowry P2…" "Barron P2…" "McDavid P…" "Marchand…"]
 	// ["Keller" "Trocheck" "Lowry" "Barron" "McDavid" "Keller" "Marchand"]
 	// true
+}
+
+func ExampleDot_valueFormat() {
+	// Goal markers on a game's shot flow: each goal sits on the flow at
+	// the minute it was scored, so its y is a position, not a value worth
+	// reading. ValueFormat returning "" reads the scorer alone in the
+	// tooltip, the keyboard reading, the native title and the table, and
+	// LabelFormat returning "" draws no label, keeping a small card clean.
+	chart := plot.Chart{
+		ID: "flow", Width: 360, Height: 160,
+		Marks: []plot.Mark{
+			plot.Area{Name: "Shots", X: plot.Floats{0, 10, 20, 30}, Y: []float64{0, 6, 11, 19}},
+			plot.Dot{
+				Name:        "Goals",
+				X:           plot.Floats{10, 30},
+				Y:           []float64{6, 19},
+				Labels:      []string{"Keller P1 10:00", "Lowry P2 10:00"},
+				LabelFormat: func(int, string) string { return "" },
+				ValueFormat: func(int, float64) string { return "" },
+			},
+		},
+	}
+	svg, err := chart.Render()
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, m := range regexp.MustCompile(`<title>([^<]*)</title>`).FindAllStringSubmatch(string(svg), -1) {
+		fmt.Println(m[1])
+	}
+	// The tooltip entry: the goal's labels, and an empty value.
+	fmt.Println(strings.Contains(string(svg), `[2,"Goals · Keller P1 10:00",""]`))
+	fmt.Println(strings.Contains(string(svg), "hp-dot-label"))
+	// Output:
+	// Goals · Keller P1 10:00 · 10
+	// Goals · Lowry P2 10:00 · 30
+	// true
+	// false
+}
+
+func ExampleDot_omitMissing() {
+	// The goal markers again, now one series per team. Goals are sparse,
+	// so most tooltip rows would read "UTA goals –" and "WPG goals –";
+	// OmitMissing leaves a series out of the rows where it has no point.
+	// The data table keeps both columns, with their missing cells.
+	none := func(int, float64) string { return "" }
+	noLabel := func(int, string) string { return "" }
+	chart := plot.Chart{
+		ID: "flow", Width: 360, Height: 160,
+		Marks: []plot.Mark{
+			plot.Area{Name: "Shots", X: plot.Floats{0, 10, 20, 30}, Y: []float64{0, 6, 11, 19}},
+			plot.Dot{
+				Name: "UTA goals", X: plot.Floats{10}, Y: []float64{6},
+				Labels: []string{"Keller P1 10:00"}, LabelFormat: noLabel, ValueFormat: none,
+				OmitMissing: true,
+			},
+			plot.Dot{
+				Name: "WPG goals", X: plot.Floats{30}, Y: []float64{19},
+				Labels: []string{"Connor P2 10:00"}, LabelFormat: noLabel, ValueFormat: none,
+				OmitMissing: true,
+			},
+		},
+	}
+	svg, err := chart.Render()
+	if err != nil {
+		log.Fatal(err)
+	}
+	// What each tooltip row reads: its heading, then its entries.
+	payload := regexp.MustCompile(`<metadata class="hp-tips">(.*?)</metadata>`).FindStringSubmatch(string(svg))[1]
+	var tips struct {
+		Rows []struct {
+			T string
+			V [][3]any
+		}
+	}
+	if err := json.Unmarshal([]byte(payload), &tips); err != nil {
+		log.Fatal(err)
+	}
+	for _, row := range tips.Rows {
+		var entries []string
+		for _, e := range row.V {
+			entries = append(entries, strings.TrimSpace(fmt.Sprint(e[1], " ", e[2])))
+		}
+		fmt.Printf("%s: %s\n", row.T, strings.Join(entries, ", "))
+	}
+	// Output:
+	// 0: Shots 0
+	// 10: Shots 6, UTA goals · Keller P1 10:00
+	// 20: Shots 11
+	// 30: Shots 19, WPG goals · Connor P2 10:00
 }
 
 // attrFloat returns the number in the SVG attribute value s, or NaN.

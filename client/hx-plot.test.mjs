@@ -333,6 +333,9 @@ test('announcement', () => {
     ['heading only', { t: 'Mar 3', v: [] }, 'Mar 3'],
     ['unnamed value', { t: 'a', v: [[0, '', '5']] }, 'a: 5'],
     ['empty entries are skipped', { t: 'a', v: [[0, '', ''], [1, 'n', '']] }, 'a: n'],
+    // A point that shows no value (Dot.ValueFormat's "") reads its name alone.
+    ['empty value', { t: '10', v: [[1, 'Shots', '6'], [2, 'Goals · Keller', '']] }, '10: Shots 6, Goals · Keller'],
+    ['empty value alone', { t: 'Keller · 10', v: [[1, 'Goals', '']] }, 'Keller · 10: Goals'],
     ['empty row', { t: '', v: [] }, ''],
     ['missing value is spoken', { t: '2 PM', v: [[1, 'p50', '12 ms'], [2, 'p99', '–']] }, '2 PM: p50 12 ms, p99 no data'],
   ]

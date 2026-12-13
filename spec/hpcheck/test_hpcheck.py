@@ -423,6 +423,214 @@ class PartsTest(unittest.TestCase):
                 self.assertEqual([m for m in v if not m.startswith('§4.1: link id')], [], v)
 
 
+OMIT_SERIES = [('a1', 'Shots'), ('b2', 'Goals')]
+OMIT_HEAD = '<tr><th scope="col">Step</th><th scope="col">Shots</th><th scope="col">Goals</th></tr>'
+
+
+def omit_chart(rows: list[tuple[str, list[tuple[int, str]]]]) -> bytes:
+    """band_chart over OMIT_SERIES whose rows are (category, entries), each
+    entry (series index, value), so a row may leave a series out (§3.5)."""
+    doc = band_chart(OMIT_SERIES, [(c, ['0'] * len(OMIT_SERIES)) for c, _ in rows]).decode()
+    head, rest = doc.split('<metadata class="hp-tips">')
+    body, tail = rest.split('</metadata>')
+    tips = json.loads(body)
+    for row, (_, entries) in zip(tips['rows'], rows):
+        row['v'] = [[s + 1, OMIT_SERIES[s][1], v] for s, v in entries]
+    return (head + '<metadata class="hp-tips">' + json.dumps(tips, ensure_ascii=False, separators=(',', ':'))
+            + '</metadata>' + tail).encode()
+
+
+class OmitTest(unittest.TestCase):
+    """Modes x and band: a row MAY leave out a series with no point at its
+    x (a sparse marker), keeping the others in series order; the table
+    keeps the series' column, whose cell is then missing (§3.5, §3.8)."""
+
+    ROWS = [('Q1', [(0, '5'), (1, 'goal')]), ('Q2', [(0, '6')])]
+    CELLS = [('Q1', ['5', 'goal']), ('Q2', ['6', None])]
+
+    def check(self, rows=ROWS, cells=CELLS):
+        return hpcheck.check_spec(omit_chart(rows), band_table(OMIT_HEAD, cells))
+
+    def assertReports(self, v: list[str], want: str):
+        self.assertTrue(any(want in m for m in v), f'want {want!r} in {v}')
+
+    def test_valid(self):
+        for name, rows, cells in [
+            ('a series left out where it is missing', self.ROWS, self.CELLS),
+            ('the first series left out', [('Q1', [(1, 'goal')]), ('Q2', [(0, '6'), (1, '')])],
+             [('Q1', [None, 'goal']), ('Q2', ['6', ''])]),
+            ('a row with no entries', [('Q1', [(0, '5'), (1, 'goal')]), ('Q2', [])],
+             [('Q1', ['5', 'goal']), ('Q2', [None, None])]),
+            ('a missing value listed as well as left out', [('Q1', [(0, hpcheck.MISSING)]), ('Q2', [(0, '6')])],
+             [('Q1', [None, None]), ('Q2', ['6', None])]),
+        ]:
+            with self.subTest(name=name):
+                self.assertEqual(self.check(rows, cells), [])
+
+    def test_violations(self):
+        for name, rows, cells, want in [
+            ('a left-out series whose cell holds a value', self.ROWS, [('Q1', ['5', 'goal']), ('Q2', ['6', '3'])],
+             "§3.8: row wf-r-Q2 holds ['6', '3'], but its metadata row ['6', '–']"),
+            # A server that pairs a short row with the columns by position:
+            # the left-out series' cell dropped, or a value in the column
+            # of the series before it.
+            ('a short table row', self.ROWS, [('Q1', ['5', 'goal']), ('Q2', ['6'])],
+             "§3.8: row wf-r-Q2 holds ['6'], but its metadata row ['6', '–']"),
+            ('a value in another series\' column', [('Q1', [(0, '5'), (1, 'goal')]), ('Q2', [(1, 'goal')])],
+             [('Q1', ['5', 'goal']), ('Q2', ['goal', None])],
+             "§3.8: row wf-r-Q2 holds ['goal', '–'], but its metadata row ['–', 'goal']"),
+            ('a cell that is neither the value nor missing', self.ROWS, [('Q1', ['5', 'goal']), ('Q2', ['7', None])],
+             "§3.8: row wf-r-Q2 holds ['7', '–']"),
+            ('a series listed twice', [('Q1', [(0, '5'), (0, '5')]), ('Q2', [(0, '6')])], self.CELLS,
+             '§3.5: row 0 lists slot 1 twice'),
+            ('more entries than series', [('Q1', [(0, '5'), (1, 'goal'), (1, 'goal')]), ('Q2', [(0, '6')])],
+             self.CELLS, '§3.5: row 0 lists 3 series, want at most 2'),
+            ('series order differing between rows', [('Q1', [(0, '5'), (1, 'goal')]), ('Q2', [(1, 'goal'), (0, '6')])],
+             [('Q1', ['5', 'goal']), ('Q2', ['6', 'goal'])],
+             '§3.5: row 1 lists slot 2 before slot 1, another row the other way round'),
+        ]:
+            with self.subTest(name=name):
+                self.assertReports(self.check(rows, cells), want)
+
+
+class SeriesOrderTest(unittest.TestCase):
+    """The spec pins series order in rows (§3.5) but not the series
+    groups' document order, and with sparse series no row may list every
+    series: here B's group is drawn before A's, and no row relates A and
+    B. A head that names each series (§3.8) fixes the columns' order;
+    without names (UNNAMED), the table is checked against each order the
+    rows allow."""
+
+    SERIES = [('s', 'Shots'), ('a', 'A goals'), ('b', 'B goals')]
+    HEAD = '<tr><th scope="col">Step</th>' + ''.join(f'<th scope="col">{n}</th>' for _, n in SERIES) + '</tr>'
+    UNNAMED = '<tr><th scope="col">Step</th><th scope="col">Shots</th><th scope="col">Home</th><th scope="col">Away</th></tr>'
+    ROWS = [('Q1', [(0, '5'), (1, 'a')]), ('Q2', [(0, '6'), (2, 'b')]), ('Q3', [(0, '7')])]
+    CELLS = [('Q1', ['5', 'a', None]), ('Q2', ['6', None, 'b']), ('Q3', ['7', None, None])]
+
+    def check(self, cells, rows=ROWS, th=HEAD):
+        doc = band_chart(self.SERIES, [(c, ['0'] * len(self.SERIES)) for c, _ in rows]).decode()
+        a = re.search(r'<g id="wf-s-a".*?</g>', doc).group(0)
+        b = re.search(r'<g id="wf-s-b".*?</g>', doc).group(0)
+        self.assertIn(a + b, doc)
+        doc = doc.replace(a + b, b + a)
+        head, rest = doc.split('<metadata class="hp-tips">')
+        body, tail = rest.split('</metadata>')
+        tips = json.loads(body)
+        for row, (_, entries) in zip(tips['rows'], rows):
+            row['v'] = [[s + 1, self.SERIES[s][1], v] for s, v in entries]
+        chart = (head + '<metadata class="hp-tips">' + json.dumps(tips, ensure_ascii=False, separators=(',', ':'))
+                 + '</metadata>' + tail).encode()
+        return hpcheck.check_spec(chart, band_table(th, cells))
+
+    def test_valid(self):
+        for head in (self.HEAD, self.UNNAMED):
+            with self.subTest(head=head):
+                self.assertEqual(self.check(self.CELLS, th=head), [])
+                # A row listing every series fixes the order, and still passes.
+                rows = self.ROWS + [('Q4', [(0, '8'), (1, 'a'), (2, 'b')])]
+                self.assertEqual(self.check(self.CELLS + [('Q4', ['8', 'a', 'b'])], rows, head), [])
+
+    def test_violations(self):
+        only_b = [('Q1', [(0, '5')]), ('Q2', [(0, '6'), (2, 'b')]), ('Q3', [(0, '7')])]
+        full = self.ROWS + [('Q4', [(0, '8'), (1, 'a'), (2, 'b')])]
+        for name, cells, rows, head, want in [
+            # Paired by position, each row fits one order, but no order
+            # fits both.
+            ('a short row paired with the columns by position',
+             [('Q1', ['5', 'a', None]), ('Q2', ['6', 'b', None]), ('Q3', ['7', None, None])], self.ROWS,
+             self.HEAD, '§3.8: row wf-r-Q'),
+            ('a short row paired with the columns by position, unnamed',
+             [('Q1', ['5', 'a', None]), ('Q2', ['6', 'b', None]), ('Q3', ['7', None, None])], self.ROWS,
+             self.UNNAMED, '§3.8: row wf-r-Q'),
+            # The order [Shots, B, A] fits every row, but the head names
+            # the columns.
+            ('A\'s and B\'s cells swapped under kept heads',
+             [('Q1', ['5', None, 'a']), ('Q2', ['6', 'b', None]), ('Q3', ['7', None, None])], self.ROWS,
+             self.HEAD, '§3.8: row wf-r-Q'),
+            # Only B has a point: paired by position, its value sits under
+            # A's head.
+            ('only the second sparse series, paired by position',
+             [('Q1', ['5', None, None]), ('Q2', ['6', 'b', None]), ('Q3', ['7', None, None])], only_b,
+             self.HEAD, "§3.8: row wf-r-Q2 holds ['6', 'b', '–']"),
+            # The head names B before A, which the full row Q4 lists the
+            # other way round, its cells following the head.
+            ('a head in an order a row contradicts',
+             [('Q1', ['5', None, 'a']), ('Q2', ['6', 'b', None]), ('Q3', ['7', None, None]), ('Q4', ['8', 'b', 'a'])],
+             full, '<tr><th scope="col">Step</th><th scope="col">Shots</th><th scope="col">B goals</th>'
+             '<th scope="col">A goals</th></tr>', '§3.8: the table head puts slot 3 before slot 2'),
+            ('a wrong value', [('Q1', ['5', 'a', None]), ('Q2', ['6', None, 'b']), ('Q3', ['9', None, None])],
+             self.ROWS, self.HEAD, "§3.8: row wf-r-Q3 holds ['9', '–', '–']"),
+            ('columns in another order than a full row fixes',
+             [('Q1', ['5', None, 'a']), ('Q2', ['6', 'b', None]), ('Q3', ['7', None, None]), ('Q4', ['8', 'b', 'a'])],
+             full, self.UNNAMED, '§3.8: row wf-r-Q'),
+        ]:
+            with self.subTest(name=name):
+                v = self.check(cells, rows, head)
+                self.assertTrue(any(want in m for m in v), f'want {want!r} in {v}')
+
+    def test_tips_entries_assertion(self):
+        # The fixtures' tips "entries" (markers-time): every row's entries
+        # as [name, value], a null value matching any.
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'conformance', 'markers-time',
+                               'chart.svg'), 'rb') as f:
+            chart = f.read()
+        tips = hpcheck.query(hpcheck.parse_xml(chart), 'metadata.hp-tips')[0]
+        want = [[['Shots', None]], [['Shots', None], ['Goals', '']], [['Shots', None]], [['Shots', None], ['Goals', 'PP']]]
+        self.assertEqual(hpcheck._check_tips_assert({'entries': want}, tips), [])
+        for name, bad in [
+            ('a value', [want[0], [['Shots', '5'], ['Goals', '–']], want[2], want[3]]),
+            ('an entry too many', [want[0] + [['Goals', None]], want[1], want[2], want[3]]),
+            ('a name', [want[0], [['Shots', None], ['Goal', '']], want[2], want[3]]),
+            ('a row too few', want[:3]),
+        ]:
+            with self.subTest(name=name):
+                errs = hpcheck._check_tips_assert({'entries': bad}, tips)
+                self.assertEqual(len(errs), 1, errs)
+                self.assertIn('tips entries', errs[0])
+        # Wrong charts, as Go's TestTipsEntriesAssertion and the Node
+        # example's render.test.mjs: each entry is [slot, name, value].
+        for name, old, new in [
+            ('a full row with –', '"v":[[1,"Shots","3"]]', '"v":[[1,"Shots","3"],[2,"Goals","–"]]'),
+            ('– in place of an empty value', '[2,"Goals",""]', '[2,"Goals","–"]'),
+            ('a null value', '[2,"Goals",""]', '[2,"Goals",null]'),
+            ('an entry of two', '[1,"Shots","3"]', '[1,"Shots"]'),
+        ]:
+            with self.subTest(name=name):
+                self.assertIn(old.encode(), chart)
+                bad = hpcheck.query(hpcheck.parse_xml(chart.replace(old.encode(), new.encode(), 1)), 'metadata.hp-tips')[0]
+                errs = hpcheck._check_tips_assert({'entries': want}, bad)
+                self.assertTrue(any(e.startswith('tips entries') for e in errs), errs)
+
+    def test_many_sparse_series(self):
+        # One series in every row and seven sparse ones, never two in a
+        # row, drawn in reverse: 5,040 orders keep the rows' pairs, and the
+        # search finds the one the table fits without trying them all.
+        series = [('s', 'Shots')] + [(f'm{i}', f'M{i}') for i in range(1, 8)]
+        rows = [(f'Q{i}', [(0, str(i)), (i, f'g{i}')]) for i in range(1, 8)]
+        cells = [(f'Q{i}', [str(i)] + [f'g{i}' if j == i else None for j in range(1, 8)]) for i in range(1, 8)]
+        doc = band_chart(series, [(c, ['0'] * len(series)) for c, _ in rows]).decode()
+        groups = re.findall(r'<g id="wf-s-.*?</g>', doc)
+        self.assertEqual(len(groups), 8)
+        doc = doc.replace(''.join(groups), groups[0] + ''.join(reversed(groups[1:])))
+        head, rest = doc.split('<metadata class="hp-tips">')
+        body, tail = rest.split('</metadata>')
+        tips = json.loads(body)
+        for row, (_, entries) in zip(tips['rows'], rows):
+            row['v'] = [[s + 1, series[s][1], v] for s, v in entries]
+        chart = (head + '<metadata class="hp-tips">' + json.dumps(tips, ensure_ascii=False, separators=(',', ':'))
+                 + '</metadata>' + tail).encode()
+        # A head that names the markers fixes the order; one that does not
+        # leaves it to the search.
+        for heads in ([n for _, n in series], ['Shots'] + [f'Marker {i}' for i in range(1, 8)]):
+            th = '<tr><th scope="col">Step</th>' + ''.join(f'<th scope="col">{n}</th>' for n in heads) + '</tr>'
+            with self.subTest(heads=heads):
+                self.assertEqual(hpcheck.check_spec(chart, band_table(th, cells)), [])
+                # Swap two markers' cells in one row: no order fits.
+                bad = [(c, [v[0], v[2], v[1]] + v[3:]) if c == 'Q1' else (c, v) for c, v in cells]
+                v = hpcheck.check_spec(chart, band_table(th, bad))
+                self.assertTrue(any('§3.8: row wf-r-' in m for m in v), v)
+
+
 def hp_chart(cid: str, x: str, y: str, marks: str, hover: str, tips: dict, before: str = '') -> bytes:
     """A chart root around hand-built marks: x and y are data-hp-x and
     data-hp-y, hover is what g.hp-hover holds before the metadata, before

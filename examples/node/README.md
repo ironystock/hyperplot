@@ -145,11 +145,14 @@ cd examples/node && node --test
 
 `wire.test.mjs` checks the helpers against the spec's examples and every
 server case of [`params.json`](../../spec/conformance/params.json).
-`render.test.mjs` renders every fixture (`line-time`, `empty`,
+`render.test.mjs` renders every fixture but `markers-time` (`line-time`, `empty`,
 `bars-band`, `escaping`, `collisions`, `scatter-xy`, `slide`,
 `waterfall-band`, `box-band`, `candle-time`, `series-class`,
 `annotations-time`, `annotations-linear`, `bubble-xy`,
-`annotations-shape` and `cells-xy`) and runs
+`annotations-shape` and `cells-xy`; `markers-time`'s dot sets
+`valueTexts` and `omitMissing`, which this renderer does not read: it
+lists every series in every row and formats every value, as spec §3.5
+allows) and runs
 their `checks.json` assertions, `should` ones included, with a small XML
 parser and selector matcher in `testing.mjs` (Node has no XML parser built
 in). It also tests each stage of the pipeline: every drawer, the mode

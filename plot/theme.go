@@ -417,6 +417,10 @@ func (t Theme) CSS() string {
 	w(".hp-tip-t{color:var(--hp-text-muted);margin-bottom:4px;overflow-wrap:anywhere}")
 	w(".hp-tip-row{display:flex;align-items:center;gap:6px}")
 	w(".hp-tip-v{font-weight:600;color:var(--hp-text);min-width:0;overflow-wrap:anywhere}")
+	// An empty value (a marker with no value worth reading, spec §3.5)
+	// takes no part in the row's gap, so its name sits beside its key as
+	// in other rows.
+	w(".hp-tip-v:empty{display:none}")
 	w(".hp-tip-n{flex:none;max-width:60%;color:var(--hp-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}")
 	w(".hp-tip .hp-key{flex:none;width:12px;height:2px;border-radius:1px;background:currentColor}")
 

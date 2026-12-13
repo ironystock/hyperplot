@@ -15,7 +15,8 @@ import (
 // title, and the x column is headed by X.Label ("Time", "Step" for a
 // [Waterfall], or "X" when it is empty). There is one row per x value and
 // one column per series, with values formatted like the tooltips
-// (Y.Format plus Y.Unit) and "–" for missing values; Dot labels, when
+// (Y.Format plus Y.Unit, or a Dot's ValueFormat, whose "" leaves the cell
+// empty) and "–" for missing values; Dot labels, when
 // present, fill the first column. A series whose values have parts (a
 // Waterfall's change and running total, a [Box]'s quartiles, a
 // [Candle]'s prices) has one column per part, headed with data-hp-part,
@@ -146,7 +147,7 @@ func (p *plan) seriesTable(t *tableWriter, xHead string) {
 			t.cell("td", "", strings.Join(labels, ", "))
 		}
 		t.cell("th", "row", r.head)
-		for si, e := range p.entries(idx, r.k) {
+		for si, e := range p.entries(idx, r.k, false) {
 			s := p.series[si]
 			if s.partLabels() == nil {
 				t.value(e.value)

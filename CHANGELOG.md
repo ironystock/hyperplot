@@ -9,6 +9,102 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+### Added
+
+- `Dot.ValueFormat func(i int, v float64) string` sets the value text a
+  Dot's point reads out, apart from `Y.Format` (Puckdelta's request): its
+  tooltip entry (and so keyboard reading), its native `<title>` and its
+  data table cell, for markers whose y only places them, such as goals
+  drawn on a shot-flow line. `""` shows no value: the tooltip value is
+  empty (not `"–"`, which reads as "no data"), the title reads
+  `"Goals · Keller P1 10:00 · 10"` with no `": "`, the table cell is
+  empty, and the label still reads. On a bubble it formats the y part
+  alone, and `""` leaves that part out (`"Size 4"`); repeated points at
+  one x join their values that are not `""`. Axes and the chart
+  description keep `Y.Format`. It is called once per plotted point, in
+  point order, on each render (and each `Table` call), so it must be
+  pure and safe for concurrent use. Unset, no output changes. Spec 1
+  stands: spec §3.5 now says a value MAY be `""` (with notes in §3.7,
+  §3.8 and §6.5), which version-1 clients already show as nothing and
+  announce as the name alone; no client code changed, and new client
+  tests and the `markers-time` fixture (below) pin that reading.
+- `Dot.OmitMissing bool` leaves the series out of a tooltip row (and so
+  the keyboard reading) in hover modes `x` and `band` wherever it has no
+  plotted point at that x, rather than list it with `"–"` (Puckdelta's
+  request): sparse markers, such as two teams' goals on a shot flow, no
+  longer fill most rows with "UTA goals –" and "WPG goals –". The data
+  table keeps the series' column and its missing cells; the legend,
+  description, titles and mode `xy` are unchanged. Unset, no output
+  changes. Spec 1 stands: spec §3.5 now allows a row of modes `x` and
+  `band` to leave out a series with no point at its x (the rest keep
+  series order, and clients MUST identify an entry by its slot and name,
+  never its position), with notes in §3.8 and §6.5. The reference
+  client, and any client that iterates a row's entries and keys colour
+  by slot, reads such rows unchanged. A client that paired entries with
+  series by position, which the old text allowed but never asked for,
+  would misread one; that is why only charts that set OmitMissing send
+  them, and rows listing every series stay valid. Both spec
+  checkers (`checkSpec` and `hpcheck`) now accept such rows and still
+  check order and duplicates, and they check the table by slot: each
+  entry's value MUST be in its own series' column, every other column
+  holds the missing form, and a row has a value per series column. The
+  series order they place by never comes from the series groups'
+  document order, which the spec does not pin: when the table head names
+  every series once, it is the head's order (a head order that a row
+  contradicts is reported), so two sparse series' cells swapped under
+  their heads fail; otherwise it comes from the rows (two series in one
+  row keep series order), and where no row relates two series, the table
+  passes if any order the rows allow fits every row (an exact search,
+  with no cap, even for eight series). Spec §3.8 gains a SHOULD (spec 1
+  stands, as it asks nothing new of a version-1 client): a series'
+  plain column, and its colgroup cell where the head has one, is headed
+  by its name as `data-hp-series` holds it, as the reference's already
+  were.
+- The `markers-time` conformance fixture pins both new forms on the
+  wire: a time-x line beside a marker Dot with `omitMissing` and
+  `valueTexts` (new `input.json` fields, read by the Go runner), whose
+  rows leave the markers out where they have no point and whose first
+  marker's value is `""`; the table keeps a cell per series. Its `tips`
+  assertion of the rows' entries (a new `entries` key, in `TestConformance`
+  and `hpcheck`) is a `should`, as both forms are MAYs, and its client
+  expectations pin the tooltip and the keyboard reading (a new
+  `keyboard` expectation in `client/conformance.test.mjs`). The Python
+  and Node example servers skip it, since they list every series in
+  every row and format every value, so it is not among the fixtures
+  every port must pass.
+
+### Changed
+
+- The stylesheet hides an empty tooltip value
+  (`.hp-tip-v:empty{display:none}`), so an entry with no value, such as
+  a goal marker's with `Dot.ValueFormat` returning `""`, has its name
+  beside its colour key, as in other rows, rather than 6 px further
+  away. `client/hx-plot.css` and the standalone SVGs that embed the
+  stylesheet gain that one rule.
+
+### Fixed
+
+- A `Dot`'s point at a horizontal line's value is drawn on the line
+  (reported by Puckdelta: goal markers at 0 on an area chart with
+  `RuleY{Y: 0}` sat beside the line, 1 px at 2× on their cards; the
+  offset, `round(v)+0.5 − v`, can reach 1 px at 1×). Rules and the
+  baseline are drawn on half pixels (`round(v)+0.5`) and dots were drawn
+  where their values map. Now a dot or bubble moves in y, onto the line
+  as drawn, when its y equals a drawn `RuleY`'s `Y`, or is 0 where the
+  baseline is the zero line (bars, areas or a waterfall, 0 in the Y
+  domain, `X.NoLine` unset). Values are compared exactly, not by pixel
+  distance. The circle, its hover point, its label and the label's
+  obstacles all use the moved centre, and a label keeps the side it
+  takes around the mapped point (a dot at 0 at the bottom of the Y
+  domain moves half a pixel below the plot, and its label still fits
+  beside it). Only y moves: a dot at a `RuleX` value stays at the x its
+  value maps to, up to 1 px beside the line, since spec §4.2 has a
+  row's key map through `data-hp-x` to where the row is drawn.
+  Gridlines, ticks, the baseline at the plot bottom and a `Line`'s
+  `Points` and end dots are unchanged. Charts with no dot on a `RuleY`
+  or a zero baseline render byte for byte as before: no golden, preview
+  or conformance fixture changed, and the wire is unchanged.
+
 ## [0.13.0] - 2026-12-11
 
 A minor release with one addition, Puckdelta's request #8: a Dot can
