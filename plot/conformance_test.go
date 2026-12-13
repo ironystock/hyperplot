@@ -120,6 +120,9 @@ type confMark struct {
 	// it leaves its series out of rows where it has no point (spec §3.5).
 	ValueTexts  []string `json:"valueTexts"`
 	OmitMissing bool     `json:"omitMissing"`
+	// Above draws a dot's series over the axes and rules, in
+	// g.hp-marks.hp-above (spec §3.3).
+	Above bool `json:"above"`
 	// A shape's figures, each an object with one key, "line", "circle",
 	// "arc" or "rect", holding its numbers (null for a missing one), and
 	// whether it is filled.
@@ -348,6 +351,9 @@ func (in *confChart) chart() (*Chart, error) {
 		if (m.From != nil || m.To != nil) && m.Type != "spanx" && m.Type != "spany" {
 			return nil, fmt.Errorf("mark %d: from and to belong to a spanx or spany, not a %s", mi, m.Type)
 		}
+		if m.Above && m.Type != "dot" {
+			return nil, fmt.Errorf("mark %d: above belongs to a dot, not a %s", mi, m.Type)
+		}
 		switch m.Type {
 		case "rulex", "spanx", "spany":
 			a, err := m.annotation(mi)
@@ -405,7 +411,7 @@ func (in *confChart) chart() (*Chart, error) {
 		case "area":
 			c.Marks = append(c.Marks, Area{Name: name, X: x, Y: y, Class: m.Class})
 		case "dot":
-			d := Dot{Name: name, X: x, Y: y, Labels: m.Labels, Class: m.Class, OmitMissing: m.OmitMissing}
+			d := Dot{Name: name, X: x, Y: y, Labels: m.Labels, Class: m.Class, OmitMissing: m.OmitMissing, Above: m.Above}
 			if m.Size != nil {
 				d.Size = numbers(m.Size)
 			}

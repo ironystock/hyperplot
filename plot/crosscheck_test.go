@@ -375,6 +375,41 @@ func crossCorpus(t *testing.T) map[string]crossInput {
 		add("annotations/"+m.name, bad, nil, true)
 	}
 
+	// Series over the axes and rules (§3.3): the above-time reference's
+	// frame-a, and mutations that break the rules of
+	// g.hp-marks.hp-above (a child of the root straight before
+	// g.hp-labels, after the first g.hp-marks, with the plot's clip, no
+	// transform, only series groups, at most one) or that put
+	// g.hp-overlay after it.
+	above := readFile(t, "../spec/conformance/above-time/frame-a.svg")
+	aboveGroup := regexp.MustCompile(`<g class="hp-marks hp-above"[^>]*>.*?</g></g>`).Find(above)
+	if aboveGroup == nil {
+		t.Fatal("no g.hp-marks.hp-above in the above-time reference")
+	}
+	aboveOpen := `<g class="hp-marks hp-above" clip-path="url(#ab-clip)">`
+	aboveWithout := bytes.Replace(above, aboveGroup, nil, 1)
+	overlay := `<g class="hp-overlay" clip-path="url(#ab-clip)" aria-hidden="true"></g>`
+	for _, m := range []struct {
+		name     string
+		in       []byte
+		from, to string
+	}{
+		{"no clip", above, aboveOpen, `<g class="hp-marks hp-above">`},
+		{"another clip", above, aboveOpen, `<g class="hp-marks hp-above" clip-path="url(#ab-other)">`},
+		{"transform on the group", above, aboveOpen, `<g class="hp-marks hp-above" clip-path="url(#ab-clip)" transform="translate(1,0)">`},
+		{"wrapped in a g", above, string(aboveGroup), "<g>" + string(aboveGroup) + "</g>"},
+		{"before the x axis", aboveWithout, `<g class="hp-axis hp-axis-x"`, string(aboveGroup) + `<g class="hp-axis hp-axis-x"`},
+		{"before the first g.hp-marks", aboveWithout, `<g class="hp-marks" `, string(aboveGroup) + `<g class="hp-marks" `},
+		{"a circle child", above, aboveOpen, aboveOpen + `<circle cx="1" cy="1" r="1"/>`},
+		{"two groups", above, string(aboveGroup), string(aboveGroup) + strings.Replace(string(aboveGroup), `id="ab-s-`, `id="ab-t-`, 1)},
+		{"an overlay after it", above, string(aboveGroup), string(aboveGroup) + overlay},
+	} {
+		if !bytes.Contains(m.in, []byte(m.from)) {
+			t.Fatalf("above/%s: %q not in the chart", m.name, m.from)
+		}
+		add("above/"+m.name, bytes.Replace(m.in, []byte(m.from), []byte(m.to), 1), nil, true)
+	}
+
 	// Sparse series (§3.5) and the table's series order (§3.8): charts
 	// whose rows leave series out, with series groups drawn in reverse,
 	// heads that name the series or not, and tables paired by position or

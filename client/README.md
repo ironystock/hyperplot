@@ -207,8 +207,8 @@ mux.HandleFunc("GET /charts/latency", func(w http.ResponseWriter, r *http.Reques
 |---|---|---|
 | [hyperplot](https://github.com/ironystock/hyperplot) (the reference) | Go | 3 |
 | [the server guide's example](../docs/implementing-a-server.md) (line charts on a time axis) | Python, standard library | 3 |
-| [`examples/python`](../examples/python/) (every fixture but `markers-time`, whose forms are optional; pages with lines, grouped bars, SSE) | Python, standard library | 3 |
-| [`examples/node`](../examples/node/) (every fixture but `markers-time`, whose forms are optional; pages with lines, grouped bars, SSE) | Node, `node:` built-ins | 3 |
+| [`examples/python`](../examples/python/) (every fixture but `markers-time`, whose forms are optional, and `above-time`, whose `g.hp-marks.hp-above` is optional; pages with lines, grouped bars, SSE) | Python, standard library | 3 |
+| [`examples/node`](../examples/node/) (every fixture but `markers-time`, whose forms are optional, and `above-time`, whose `g.hp-marks.hp-above` is optional; pages with lines, grouped bars, SSE) | Node, `node:` built-ins | 3 |
 
 To add yours, check it against the
 [conformance fixtures](../spec/conformance/README.md) with
@@ -416,7 +416,10 @@ edge cases found in review (marks through settle delays and view
 transitions, a module htmx, `hx-targets`, a polled chart in a dialog, a bad
 easing, `hx-history-cache` under a strict CSP, transformed dialogs, the client
 without htmx on added content, a cancelled tween, a brush across a slide,
-the band highlight, a hoverable tooltip);
+the band highlight, a hoverable tooltip); `above.browser.mjs` checks, on
+the `above-time` fixture's frames, that a dot in `g.hp-marks.hp-above`
+takes the pointer over the x axis line, and that the morph keeps the
+series and its dots there when `g.hp-rules` appears and goes beside it;
 `tables.browser.mjs`, `slide.browser.mjs`, `dashboard.browser.mjs` and
 `dashboard-a11y.browser.mjs` build and run the Go dashboard.
 `recipe-sse-events.browser.mjs` runs the sse-events recipe (a named SSE event

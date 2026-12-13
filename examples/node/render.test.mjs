@@ -10,8 +10,8 @@ import { elements, fixture, fixtureProblems, parseXml, select, text } from './te
 
 const NUMBER = /^-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$/
 
-// Every fixture of spec 1 but markers-time: the fifteen this example must
-// pass (the Makefile's HPREQUIRE), and slide.
+// Every fixture of spec 1 but markers-time and above-time: the fifteen
+// this example must pass (the Makefile's HPREQUIRE), and slide.
 test('fixture markers-time is skipped: a dot\'s valueTexts and omitMissing are not read', () => {
   assert.equal(supported(JSON.parse(fixture('markers-time/input.json')).chart), false)
   // The checker still reads its assertions, tips entries included: the
@@ -30,6 +30,27 @@ test('fixture markers-time is skipped: a dot\'s valueTexts and omitMissing are n
   assert.notEqual(short, docs.chart)
   const shortProblems = fixtureProblems('markers-time', { ...docs, chart: short })
   assert.ok(shortProblems.some((p) => /tips entries/.test(p)), shortProblems)
+})
+
+test('fixture above-time is skipped: a dot\'s above is not read', () => {
+  const input = JSON.parse(fixture('above-time/input.json'))
+  for (const c of Object.values(input.frames)) assert.equal(supported(c), false)
+  // The checker still reads its assertions: the reference frames pass,
+  // and frames that draw the dots in the first g.hp-marks, as this
+  // renderer would, fail only the shoulds of g.hp-marks.hp-above.
+  const docs = { 'frame-a': fixture('above-time/frame-a.svg'), 'frame-b': fixture('above-time/frame-b.svg') }
+  assert.deepEqual(fixtureProblems('above-time', docs), [])
+  const inMarks = (svg) => {
+    const group = svg.match(/<g class="hp-marks hp-above"[^>]*>(.*?<\/g>)<\/g>/)
+    assert.ok(group, 'no g.hp-marks.hp-above')
+    const out = svg.replace(group[0], '').replace('</g></g><g class="hp-axis hp-axis-x"', `</g>${group[1]}</g><g class="hp-axis hp-axis-x"`)
+    assert.notEqual(out, svg)
+    return out
+  }
+  const flat = { 'frame-a': inMarks(docs['frame-a']), 'frame-b': inMarks(docs['frame-b']) }
+  const problems = fixtureProblems('above-time', flat)
+  assert.equal(problems.length, 6, problems.join('\n'))
+  for (const p of problems) assert.match(p, /hp-above/)
 })
 
 for (const name of ['line-time', 'empty', 'bars-band', 'escaping', 'collisions', 'scatter-xy', 'slide', 'waterfall-band', 'box-band', 'candle-time', 'series-class', 'annotations-time', 'annotations-linear', 'bubble-xy', 'annotations-shape', 'cells-xy']) {

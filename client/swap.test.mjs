@@ -284,6 +284,44 @@ test('a task copied by another extension after before_swap still slides and foll
   assert.equal(box.scrollTop, 2427, 'the table follows')
 })
 
+// withAbove adds a second series, drawn over the axes and rules: its group
+// in g.hp-marks.hp-above, which carries the clip path, straight before
+// g.hp-labels (spec/spec.md §3.3).
+function withAbove(env, svg) {
+  const above = env.el('g', { class: 'hp-marks hp-above', 'clip-path': 'url(#sl-clip)' })
+  svg.insertBefore(above, svg.querySelector('g.hp-labels'))
+  const series = env.el('g', { id: 'sl-s-2', class: 'hp-series hp-s2' }, above)
+  env.el('circle', { class: 'hp-dot', cx: '150', cy: '98', r: '4' }, series)
+  return series
+}
+
+test('a series in g.hp-marks.hp-above slides with the others', () => {
+  // A plain shift moves the group as one; its parent keeps the clip.
+  let env = load()
+  let wrap = env.el('div', {}, env.doc.body)
+  let svg = liveChart(env, { parent: wrap, frame: { plot: '0 8 600 98', x: 'time 0 600000' } })
+  let series = withAbove(env, svg)
+  swap(env, wrap, () => setFrame(svg, { plot: '0 8 600 98', x: 'time 60000 660000' }))
+  let byEl = new Map(env.doc.animations.map((a) => [a.el, a]))
+  assert.equal(byEl.get(series).keyframes[0].transform, 'translateX(60px) scaleX(1)')
+  assert.equal(byEl.has(series.parentNode), false, 'g.hp-marks.hp-above stays put')
+  assert.equal(env.doc.animations.length, 4, 'two series groups and two ticks')
+
+  // A window that also rescales moves the dot alone, by (a - 1)·x + b.
+  env = load()
+  wrap = env.el('div', {}, env.doc.body)
+  svg = liveChart(env, { parent: wrap })
+  series = withAbove(env, svg)
+  swap(env, wrap, () => setFrame(svg, B))
+  byEl = new Map(env.doc.animations.map((a) => [a.el, a]))
+  const dot = byEl.get(series.querySelector('circle.hp-dot'))
+  assert.ok(dot, 'the dot above slides')
+  assert.deepEqual(transformOf(dot.keyframes[0].transform).slice(1), [1])
+  near(transformOf(dot.keyframes[0].transform)[0], (AB.a - 1) * 150 + AB.b, 'dot above')
+  assert.equal(byEl.has(series), false)
+  assert.equal(env.doc.animations.length, 5, 'line, two dots and two ticks')
+})
+
 test('a series group with its own clip path or mask slides its children, not itself', () => {
   for (const attr of ['clip-path', 'mask']) {
     const env = load()

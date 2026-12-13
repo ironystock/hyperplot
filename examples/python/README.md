@@ -286,5 +286,7 @@ python3 spec/hpcheck/hpcheck.py server http://127.0.0.1:8080 \
 `annotations-shape` and `cells-xy`, and skips, with a note, one whose
 marks it does not draw: `markers-time`, whose dot sets `valueTexts` and
 `omitMissing`, which this renderer does not read (it lists every series
-in every row and formats every value, as spec §3.5 allows).
+in every row and formats every value, as spec §3.5 allows), and
+`above-time`, whose dot sets `above`, which it does not read either (it
+draws every series in `g.hp-marks`, as spec §3.3 allows).
 [`hpcheck.json`](hpcheck.json) tells the checker which URLs to exercise.

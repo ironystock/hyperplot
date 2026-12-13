@@ -36,6 +36,7 @@ with a handful of points, and the times are all on 2026-03-03 in UTC.
 | `markers-time/` | 1 | a time-x line with sparse markers, a dot series with `omitMissing` and `valueTexts`: rows of mode `x` that leave the markers out where they have no point, and a marker whose value is the empty string (both MAYs of spec §3.5, so their `tips` assertion is a `should`); the table keeps a cell per series, the missing form where a row leaves the markers out and an empty cell for the empty value; the client shows and reads each row's own entries, an empty value as nothing and as the entry's name alone |
 | `slide/` | 2 | the sliding-window decision between frames, the elements that slide and how, an overscan point, and a pointer brush across a swap |
 | `annotations-time/` | 2 | the `slide` frames with vertical rules, a shaded x range and a shaded y range: `g.hp-annot` before `g.hp-marks` with the plot's clip, annotation (`-a-`) ids unique and stable across frames, rules outside the window still drawn (clipped, unlabelled), no `transform` in `g.hp-annot` or above an `hp-xa` element, no rows for annotations; the client slides the rules, the x range and their labels with the data, and not the y range |
+| `above-time/` | 2 | the `slide` frames with a dot series listed first, its markers at y 0 on the x axis line and drawn over it (`above`): the dots in a second `g.hp-marks`, `g.hp-marks.hp-above`, with the plot's clip, straight before `g.hp-labels` (a MAY of spec §3.3, so those assertions are `should`s; where the group is present, the universal checks hold it to its MUSTs), both series groups children of a `g.hp-marks` with their ids, slots and names unchanged, and rows in series order (the dots first), not the groups' document order; the client slides the dots above with the line |
 | `annotations-linear/` | 2 | a game chart on a linear x with an explicit domain: rules and shaded x ranges with author classes (`class`) after their `hp-*` classes and never on labels, a rule outside the domain (drawn, clipped, unlabelled), overlapping ranges, a short range, a range to the domain's end, `-a-` ids unique, no rows or table rows for annotations |
 | `annotations-shape/` | 2 | shapes on a linear x with explicit domains: lines, circles, arcs and rounded rectangles in data units as one `path.hp-shape.hp-xa` per shape mark in `g.hp-annot`, a filled one with `hp-shape-fill`, author classes after the `hp-*` classes, figures that are not drawn (a reversed arc, a missing coordinate, a zero radius) and a shape that draws nothing; shapes have no id, take no annotation key, no `<title>`, no `tabindex`, no rows, and are never hovered |
 | `bubble-xy/` | 3 | a bubble chart: two dot series with sizes on one fixed scale (`bubble.max` drawn at `bubble.radius`), both domains fixed, a big bubble with a small one of the other series over it, a size of zero (r 0, still a point) and a `null` size (not plotted, no row): `circle.hp-bubble` radii (`should`), mode `xy` with values in parts (the y, then the size), native `<title>`s, a one-row point-table head whose y and size part columns (`th[data-hp-part]`) join back to each value, hover and select where the small bubble sits inside the big one |
@@ -56,7 +57,7 @@ Each chart directory holds:
 ```
 
 `table: true` means the fixture also covers the table equivalent.
-`slide/input.json` and `annotations-time/input.json` hold several charts
+`slide/input.json`, `annotations-time/input.json` and `above-time/input.json` hold several charts
 under `frames`. The fields the
 fixtures use:
 
@@ -83,6 +84,7 @@ fixtures use:
 | `marks[].size` | `dot` only: one number per point, its size, which makes the dots bubbles (`circle.hp-dot.hp-bubble`) on the chart's `bubble` scale; `null` (or a negative or non-finite size) makes the point missing, as a `null` y does: no circle, no point, no row. The point's value is the parts `{y}; {label} {size}` | none: plain dots |
 | `marks[].valueTexts` | `dot` only: one string per point, the value text of a plotted point in place of its formatted y: in its metadata entry, its native `<title>` (`"{series} · {x label}"` alone when the text is `""`) and its table cell. `""` is an empty value (spec §3.5), not a missing one: an empty table cell, never `"–"`. Unlike a cells mark's `texts`, where only a non-empty text replaces, every entry here replaces. On a bubble it is the y part alone, and `""` leaves that part out | none: the formatted y |
 | `marks[].omitMissing` | `dot` only: `true` leaves the series out of a metadata row of modes `x` and `band` where it has no plotted point (spec §3.5); the other entries keep series order, and the table keeps the series' column, with the missing form in that row | `false`: every row lists every series |
+| `marks[].above` | `dot` only: `true` draws the series over the axes and rules, its group in `g.hp-marks.hp-above` straight before `g.hp-labels` (spec §3.3), unchanged; nothing else changes, rows and the table keep series order | `false`: the series is drawn in `g.hp-marks` |
 | `marks[].labels` | dot labels, one per point; for `rulex` one per rule and for `spanx` one per range; for `spany` at most one, its label; for `shape` at most one, a sentence the description may add (it is not drawn); `""` for none | none |
 | `marks[].class` | author classes (spec §3.3): names separated by spaces, never `hp` or `hp-*`. For a series, a server that writes them puts them on the series group after `hp-series` and `hp-s{N}`, and SHOULD repeat them on that series' legend keys and end dot. For an annotation, on each of its rules' `line` or ranges' `path`, or a shape's `path`, after the `hp-*` classes, and never on its labels | none |
 | `marks[].from`, `marks[].to` | `spanx`: two x-value objects like `x` (`times`, `floats` or `categories`, the chart's x kind), of one length: range i runs from `from` i to `to` i. `spany`: two numbers, a y range | |
@@ -161,7 +163,7 @@ them.
     local names, ignoring namespaces) and `*`, `.class`, `#id`, `[attr]` and
     `[attr="value"]`, compounds of these, and the descendant (space) and
     child (`>`) combinators. `svg` matches the root.
-  - `in`: `"chart"` (default) or `"table"`; `frame` picks a frame in `slide/` or `annotations-time/`.
+  - `in`: `"chart"` (default) or `"table"`; `frame` picks a frame in `slide/`, `annotations-time/` or `above-time/`.
     A server that offers no table (spec §3.8 is a SHOULD) skips the `table`
     assertions.
   - `count`: the exact number of matches. Without it, at least one.

@@ -700,6 +700,17 @@ class Stages(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     chart_from_input({'id': 'fx', 'marks': [], **bad})
 
+    def test_fixture_reader_skips(self):
+        """The fixtures whose dot sets what this renderer does not read
+        are skipped: markers-time (valueTexts, omitMissing) and above-time
+        (above, every frame)."""
+        cases = [('markers-time', fixture('markers-time')[0]['chart'], 'valueTexts and omitMissing')]
+        cases += [('above-time ' + n, c, 'above') for n, c in fixture('above-time')[0]['frames'].items()]
+        for name, c, want in cases:
+            with self.subTest(name):
+                with self.assertRaisesRegex(ValueError, want):
+                    chart_from_input(c)
+
 
 class Drawers(unittest.TestCase):
     """Each drawer, through render(), and the spec checks on every chart no

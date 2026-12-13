@@ -1144,6 +1144,70 @@ class OverlayTest(unittest.TestCase):
         self.assertReports(annot_chart(after_marks=OVERLAY.replace('</g>', '<use href="#an-clip"/></g>')), '§3.3: ')
 
 
+class AboveTest(unittest.TestCase):
+    """Series over the axes and rules (§3.3): g.hp-marks.hp-above is at
+    most one, a child of the root straight before g.hp-labels, after the
+    first g.hp-marks, carries the plot's clip path and holds only series
+    groups; g.hp-overlay stays straight after the first g.hp-marks. The
+    cases of Go's TestSpecCheckAbove, on the above-time fixture's frame-a."""
+
+    OPEN = b'<g class="hp-marks hp-above" clip-path="url(#ab-clip)">'
+
+    def setUp(self):
+        with open(os.path.join(FIX, 'above-time', 'frame-a.svg'), 'rb') as f:
+            self.chart = f.read()
+        m = re.search(rb'<g class="hp-marks hp-above"[^>]*>.*?</g></g>', self.chart)
+        self.assertIsNotNone(m)
+        self.group = m.group(0)
+        self.without = self.chart.replace(self.group, b'', 1)
+
+    def assertReports(self, chart: bytes, want: str):
+        self.assertNotEqual(chart, self.chart)
+        v = hpcheck.check_spec(chart)
+        self.assertTrue(any(want in m for m in v), f'want {want!r} in {v}')
+
+    def test_valid(self):
+        self.assertEqual(hpcheck.check_spec(self.chart), [])
+        # The first g.hp-marks empty, every series above.
+        marks = re.search(rb'<g class="hp-marks" clip-path="url\(#ab-clip\)">(.*?</g>)</g>', self.chart)
+        moved = self.chart.replace(marks.group(1), b'', 1).replace(self.OPEN, self.OPEN + marks.group(1), 1)
+        self.assertNotEqual(moved, self.chart)
+        self.assertEqual(hpcheck.check_spec(moved), [])
+
+    def test_place_and_clip(self):
+        for name, chart, want in [
+            ('no clip', self.chart.replace(self.OPEN, b'<g class="hp-marks hp-above">'),
+             "clip-path = '', want 'url(#ab-clip)'"),
+            ('another clip', self.chart.replace(self.OPEN, b'<g class="hp-marks hp-above" clip-path="url(#ab-other)">'),
+             "want 'url(#ab-clip)'"),
+            ('wrapped in a g', self.chart.replace(self.group, b'<g>' + self.group + b'</g>'),
+             'g.hp-marks.hp-above is not a child of the root'),
+            ('before the x axis', self.without.replace(b'<g class="hp-axis hp-axis-x"',
+                                                       self.group + b'<g class="hp-axis hp-axis-x"', 1),
+             'does not come straight before g.hp-labels'),
+            ('before the first g.hp-marks',
+             self.without.replace(b'<g class="hp-marks" ', self.group + b'<g class="hp-marks" ', 1),
+             'does not come after a g.hp-marks without hp-above'),
+            ('two groups', self.chart.replace(self.group, self.group + self.group.replace(b'id="ab-s-', b'id="ab-t-'), 1),
+             '2 g.hp-marks.hp-above groups, at most 1'),
+            ('a shape over the data after it', self.chart.replace(
+                self.group, self.group + b'<g class="hp-overlay" clip-path="url(#ab-clip)" aria-hidden="true"></g>', 1),
+             'g.hp-overlay does not come straight after g.hp-marks'),
+        ]:
+            with self.subTest(name=name):
+                self.assertReports(chart, want)
+
+    def test_only_series(self):
+        self.assertReports(self.chart.replace(self.OPEN, self.OPEN + b'<circle cx="1" cy="1" r="1"/>'),
+                           'circle, not a g.hp-series')
+
+    def test_no_transform(self):
+        self.assertReports(self.chart.replace(self.OPEN, self.OPEN[:-1] + b' transform="translate(1,0)">'),
+                           'carries a transform attribute')
+        self.assertReports(self.chart.replace(b'<circle class="hp-dot"', b'<circle transform="scale(2)" class="hp-dot"', 1),
+                           'carries a transform attribute')
+
+
 class FixturesTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix='hpcheck-')

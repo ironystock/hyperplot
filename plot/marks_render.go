@@ -2,6 +2,7 @@ package plot
 
 import (
 	"math"
+	"slices"
 	"strconv"
 
 	"github.com/ironystock/hyperplot/internal/svg"
@@ -53,8 +54,32 @@ func (s *series) withCSS(cls string) string {
 	return cls + " " + s.css
 }
 
+// writeMarks writes g.hp-marks, the clipped data group, with every series
+// group not drawn above (see writeAbove), in series order.
 func (p *plan) writeMarks(w *svg.Writer) {
 	w.Open("g", svg.A("class", "hp-marks"), svg.A("clip-path", "url(#"+p.id+"-clip)"))
+	p.writeSeries(w, false)
+	w.Close("g")
+}
+
+// writeAbove writes g.hp-marks.hp-above (spec/spec.md §3.3), the second
+// clipped data group, with the series drawn over the axes and rules
+// (Dot.Above), in series order. render writes it after g.hp-rules and
+// straight before g.hp-labels. It writes nothing when no series is drawn
+// above.
+func (p *plan) writeAbove(w *svg.Writer) {
+	if !slices.ContainsFunc(p.series, func(s *series) bool { return s.above }) {
+		return
+	}
+	w.Open("g", svg.A("class", "hp-marks hp-above"), svg.A("clip-path", "url(#"+p.id+"-clip)"))
+	p.writeSeries(w, true)
+	w.Close("g")
+}
+
+// writeSeries writes the group of every series whose above is above, in
+// series order. Bars and boxes are grouped over every series, wherever
+// each is drawn, so where a series is drawn moves no bar or box.
+func (p *plan) writeSeries(w *svg.Writer, above bool) {
 	barIndex, bars, boxIndex, boxes := 0, 0, 0, 0
 	for _, s := range p.series {
 		switch s.kind {
@@ -65,6 +90,18 @@ func (p *plan) writeMarks(w *svg.Writer) {
 		}
 	}
 	for _, s := range p.series {
+		gi := 0
+		switch s.kind {
+		case kindBar:
+			gi = barIndex
+			barIndex++
+		case kindBox:
+			gi = boxIndex
+			boxIndex++
+		}
+		if s.above != above {
+			continue
+		}
 		w.Open("g", svg.A("id", p.id+"-s-"+s.key), svg.A("class", s.class()), svg.A("data-hp-series", s.label))
 		switch s.kind {
 		case kindLine:
@@ -77,15 +114,13 @@ func (p *plan) writeMarks(w *svg.Writer) {
 				svg.A("fill", "currentColor"), svg.A("fill-opacity", "0.1"))
 			p.writeLine(w, s)
 		case kindBar:
-			p.writeBars(w, s, barIndex, bars)
-			barIndex++
+			p.writeBars(w, s, gi, bars)
 		case kindDot:
 			p.writeDots(w, s)
 		case kindWaterfall:
 			p.writeWaterfall(w, s)
 		case kindBox:
-			p.writeBox(w, s, boxIndex, boxes)
-			boxIndex++
+			p.writeBox(w, s, gi, boxes)
 		case kindCandle:
 			p.writeCandles(w, s)
 		case kindCells:
@@ -93,7 +128,6 @@ func (p *plan) writeMarks(w *svg.Writer) {
 		}
 		w.Close("g")
 	}
-	w.Close("g")
 }
 
 func (p *plan) writeLine(w *svg.Writer, s *series) {

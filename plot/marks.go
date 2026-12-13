@@ -213,6 +213,18 @@ type Dot struct {
 	// titles are unchanged; mode "xy" rows already list only their
 	// point's own series. false lists the series in every row.
 	OmitMissing bool
+	// Above draws the series over the x axis line and the RuleY lines
+	// instead of under them, such as goals marked on a momentum chart's
+	// zero line, which a page may draw heavier than the dots' ring. Its
+	// group, unchanged (id, classes, data-hp-series, native titles), goes
+	// in a second g.hp-marks with class hp-above, clipped as the first,
+	// after g.hp-rules and before g.hp-labels: its dots paint over the
+	// other series, shapes with Over, the axes and the rules (and over a
+	// RuleY's label or a tick label where a dot reaches it), and under end
+	// dots, labels, and the hover crosshair and focus ring. Tooltips,
+	// keyboard reading, the legend, the data table, ids and series order
+	// are unchanged. false draws the series in g.hp-marks with the others.
+	Above bool
 	// Size makes the dots bubbles: one value per point, drawn as the dot's
 	// area (the radius grows with the square root of the size) on the
 	// scale Chart.Bubble sets for every Dot, so bubbles in different series
@@ -554,6 +566,7 @@ type series struct {
 	points         bool
 	avoidLines     bool   // kindDot: Dot.LabelsAvoidLines
 	omitMissing    bool   // kindDot: Dot.OmitMissing
+	above          bool   // kindDot: Dot.Above, drawn in g.hp-marks.hp-above
 	key            string // stable id fragment
 	// css is the mark's Class, normalised by checkSeries: author classes
 	// written after the hp-* classes wherever the series' hp-s{slot} goes

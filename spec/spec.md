@@ -190,6 +190,9 @@ stable (§4.4):
   <g class="hp-axis hp-axis-x" aria-hidden="true">…<text class="hp-tick">…</text></g>
   <g class="hp-axis hp-axis-y" aria-hidden="true">…</g>
   <g class="hp-rules" aria-hidden="true">…</g>
+  <g class="hp-marks hp-above" clip-path="url(#{id}-clip)">        series over the axes and rules
+    <g id="{id}-s-{key}" class="hp-series hp-s{N}" data-hp-series="{name}">…marks…</g>
+  </g>
   <g class="hp-labels" aria-hidden="true">…</g>
   <g class="hp-hover" aria-hidden="true">
     <line class="hp-crosshair" visibility="hidden" …/>               mode x
@@ -206,8 +209,9 @@ What the client relies on, and so what a server MUST emit:
 | `line.hp-crosshair` in `g.hp-hover` | in mode `x`: exactly one, `visibility="hidden"` |
 | `rect.hp-band-hl` | in mode `band`: exactly one, `visibility="hidden"`, before `g.hp-marks` so it paints under the bars |
 | `g.hp-annot` | when present: a child of the root, before `g.hp-marks`, carrying the plot's clip path, `clip-path="url(#{id}-clip)"` (annotations, below) |
-| `g.hp-overlay` | when present: a child of the root whose previous element sibling is `g.hp-marks`, carrying the plot's clip path, `clip-path="url(#{id}-clip)"`, and holding only `path.hp-shape` children (shapes over the data, below) |
-| `g.hp-series` | one per data mark, at most 8 per chart, inside `g.hp-marks`, with class `hp-s{N}` and `data-hp-series` holding the series' full display name |
+| `g.hp-overlay` | when present: a child of the root whose previous element sibling is the `g.hp-marks` without `hp-above`, carrying the plot's clip path, `clip-path="url(#{id}-clip)"`, and holding only `path.hp-shape` children (shapes over the data, below) |
+| `g.hp-marks.hp-above` | when present: at most one, a child of the root whose next element sibling is `g.hp-labels` (which a server that writes this group MUST write too, empty if need be), after the `g.hp-marks` without `hp-above`, carrying the plot's clip path, `clip-path="url(#{id}-clip)"`, and holding only `g.hp-series` children (series over the axes and rules, below) |
+| `g.hp-series` | one per data mark, at most 8 per chart, inside `g.hp-marks` (either one, below), with class `hp-s{N}` and `data-hp-series` holding the series' full display name |
 
 N, the series' **slot**, is an integer from 1 to 8, unique in the chart; the
 stylesheet colours series by slot. Slots SHOULD be assigned in series order
@@ -275,6 +279,33 @@ reaches the data through it (the client hit-tests by position, §6.5). A
 server writes `g.hp-overlay` only when a chart has such a shape, and
 SHOULD then write it in every frame. `g.hp-overlay` was added within spec
 version 1: a version-1 client reads a chart with it correctly.
+
+**Series over the axes and rules.** A series whose marks must show over
+the x axis line and the horizontal rules (event markers on a zero line
+that a page draws as a heavy rule) MAY be drawn in a second `g.hp-marks`,
+with class `hp-marks hp-above`: a child of the root straight before
+`g.hp-labels`, and so after the axes and `g.hp-rules`, with the plot's
+clip path and, like the first, no `aria-hidden`, holding nothing but
+series groups. Each is written exactly as in the first `g.hp-marks` (id,
+classes, author classes, `data-hp-series`, marks and their `<title>`s,
+and no `clip-path` or `mask` of its own); only its parent differs. It
+paints over the other marks, `g.hp-overlay`, the axes and the rules, and
+under the labels, end dots and `g.hp-hover`. `g.hp-labels` is otherwise
+a SHOULD (below), but a server that writes this group MUST write
+`g.hp-labels` too, empty when the chart has no labels, so that the group
+has its place. What this document says of
+`g.hp-marks` holds for both groups, except where it places the first:
+`g.hp-annot` and `rect.hp-band-hl` come before it, and `g.hp-overlay`
+straight after it. A chart with the second group still has the first,
+empty when every series is drawn above. A server writes the group only
+when a chart has such a series, SHOULD then write it in every frame, and
+SHOULD keep each series in the same group from frame to frame (the morph
+would otherwise move it between groups by its id). The group was added
+within spec version 1: a version-1 client finds series groups wherever
+they are (§6.5, §6.6, §6.8.3), so it reads, hovers, selects and slides
+these series as it does the others. A client that moved only the first
+`g.hp-marks` during a slide would leave them in place until the slide
+ends, a cosmetic difference, not a misreading.
 
 **Cells** are a data mark for binned positions (a shot map's counts or
 rates): a grid of square cells in data units on a linear x axis, each
@@ -458,7 +489,11 @@ Rules:
   game's shot flow, whose `"–"` would fill most rows). The entries that
   are present keep series order. A row MAY then have no entries (a
   heading alone). Clients MUST identify an entry by its slot and name,
-  never by its position in the row. In mode `xy`, `pts` and `rows` list
+  never by its position in the row. Series order is the order of the
+  chart's series (in the reference server, mark order), which slots
+  follow by default; it is not always the document order of the series
+  groups, as a group in `g.hp-marks.hp-above` (§3.3) comes after those
+  in the first `g.hp-marks`. In mode `xy`, `pts` and `rows` list
   the plotted points series by series in mark order, and in data order
   within a series; a row lists only the point's own series, and `k` is
   the point's x value.
@@ -1800,7 +1835,7 @@ pages may style them.
 | `hp-tick` † | `text` | tick labels |
 | `hp-baseline` | `line` in `hp-axis-x` | the x axis line |
 | `hp-axis-label`, `hp-ylabel` | `text` | axis titles |
-| `hp-marks` † | `g` | the clipped data group |
+| `hp-marks` † | `g` | the clipped data group; with `hp-above`, a second one for series over the axes and rules (§3.3) |
 | `hp-series` † | `g` | one series |
 | `hp-line`, `hp-area`, `hp-bar`, `hp-dot` | `path`, `path`, `path`, `circle` | data marks |
 | `hp-bubble` | `circle` (with `hp-dot`) | a dot drawn with a size, a bubble: its area shows the size; hovered by its centre like any dot (§3.7) |
@@ -1814,6 +1849,7 @@ pages may style them.
 | `hp-rules`, `hp-rule`, `hp-rule-label` | `g`, `line`, `text` | reference lines; `hp-rule` and `hp-rule-label` also on vertical rules and the labels of annotations |
 | `hp-annot` | `g` | annotations: shapes, vertical rules and shaded ranges, clipped, under the marks (§3.3) |
 | `hp-overlay` | `g` | shapes over the data, clipped, straight after the marks (§3.3) |
+| `hp-above` | `g` (with `hp-marks`) | series drawn over the axes and rules, clipped, straight before `g.hp-labels` (§3.3) |
 | `hp-rule-x` | `line` (with `hp-rule` and `hp-xa`) | a vertical rule at an x value |
 | `hp-span` | `path` (with `hp-xa` for an x range) | a shaded range: an x range, or a y range across the plot |
 | `hp-shape` | `path` (with `hp-xa`) | a shape: lines, arcs, circles and rectangles in data units, under the data or, in `g.hp-overlay`, over it (a rink's markings, a court's lines); decoration, never hovered or focused |

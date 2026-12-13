@@ -7,7 +7,7 @@ and bubbles, waterfalls, boxes, candles and cells, on a time, linear or band axi
 annotations rulex, spanx, spany and shape), it reads
 input.json and writes OUT/<fixture>/chart.svg and table.html, or one
 OUT/slide/<frame>.svg per frame. A fixture whose input it cannot read is skipped, with a note:
-markers-time, whose dot sets valueTexts and omitMissing.
+markers-time, whose dot sets valueTexts and omitMissing, and above-time, whose dot sets above.
 The language-neutral checker then runs each fixture's checks.json against
 them:
 
@@ -104,7 +104,8 @@ def chart_from_input(c: dict) -> Chart:
     passes through and no fixture uses yet: type "area" with base, type
     "rule" with y and label, and the chart's stack. Raises ValueError for
     marks this renderer does not draw, and for a dot's valueTexts and
-    omitMissing (markers-time), which it does not read."""
+    omitMissing (markers-time) and above (above-time), which it does not
+    read."""
     marks: list = []
     for m in c.get('marks', []):
         x = m.get('x', {})
@@ -136,6 +137,10 @@ def chart_from_input(c: dict) -> Chart:
             # markers-time: this renderer lists every series in every row
             # and formats every value (both allowed by spec §3.5).
             raise ValueError("a dot's valueTexts and omitMissing are not supported")
+        if 'above' in m:
+            # above-time: this renderer draws every series in g.hp-marks
+            # (allowed by spec §3.3).
+            raise ValueError("a dot's above is not supported")
         xs = x_values(x, f"{m.get('type')} mark")
         marks.append(Mark(m['type'], m.get('name'), xs, m.get('y', []), labels=m.get('labels'), base=m.get('base'),
                           totals=m.get('totals'), samples=m.get('samples'), stats=m.get('stats'),
