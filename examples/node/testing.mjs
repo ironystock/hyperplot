@@ -220,8 +220,17 @@ export function fixtureProblems(name, docs) {
           names: [...new Set(entries.map((e) => e[1]))],
           slots: [...new Set(entries.map((e) => JSON.stringify([e[0], e[1]])))].map((s) => JSON.parse(s)),
         }
+        // entries: every row's entries as [name, value], a null value
+        // matching any (servers format numbers their own way); an entry
+        // that is not [slot, name, value] matches nothing.
+        got.entries = tips.rows.map((r) => r.v.map((e) => [e[1], e[2]]))
+        const ok = (e) => Array.isArray(e) && e.length === 3
+        const same = (key) => key !== 'entries'
+          ? JSON.stringify(got[key]) === JSON.stringify(a.tips[key])
+          : a.tips.entries.length === got.entries.length && a.tips.entries.every((row, i) => row.length === got.entries[i].length &&
+            row.every(([n, v], j) => ok(tips.rows[i].v[j]) && got.entries[i][j][0] === n && (v === null || got.entries[i][j][1] === v)))
         for (const key of Object.keys(a.tips)) {
-          if (JSON.stringify(got[key]) !== JSON.stringify(a.tips[key])) problems.push(`${where}: tips ${key} ${JSON.stringify(got[key])}, want ${JSON.stringify(a.tips[key])}`)
+          if (!same(key)) problems.push(`${where}: tips ${key} ${JSON.stringify(got[key])}, want ${JSON.stringify(a.tips[key])}`)
         }
       }
     }

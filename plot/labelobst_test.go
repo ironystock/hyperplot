@@ -372,7 +372,10 @@ func TestDotLabelFarRingsNearestDot(t *testing.T) {
 // rule at the dot's own value, drawn on the half pixel) runs through the
 // dot, and refuses only the spots it crosses; a line beyond the spot, on
 // the dot's side, refuses nothing. The near ring's labels never move, even
-// where a rule crosses them.
+// where a rule crosses them, except with the dot: a RuleY at the dot's own
+// value centers the dot on its line (see snapDots), and the labels follow.
+// A RuleX at the dot's value moves nothing: the dot stays where its x
+// maps, beside the line.
 func TestDotLabelFarRingsRules(t *testing.T) {
 	c := coincident(5)
 	c.X.Domain, c.Y.Domain = [2]float64{0, 100}, [2]float64{0, 100}
@@ -391,21 +394,25 @@ func TestDotLabelFarRingsRules(t *testing.T) {
 		name string
 		rule Mark
 		want spot
+		// snapY: the rule is a RuleY at the dot's value, so the dot moves
+		// onto its line.
+		snapY bool
 	}{
-		{"none", nil, spot{2, 0, -1}},
+		{"none", nil, spot{2, 0, -1}, false},
 		// Across the near label above (which stays), so between the far
 		// spot above and the dot.
-		{"RuleY between", RuleY{Y: vy(-vgap)}, spot{2, 0, 1}},
-		{"RuleY through the spot", RuleY{Y: vy(-2 * vgap)}, spot{2, 0, 1}},
-		{"RuleY beyond the spot", RuleY{Y: vy(-2*vgap - 10)}, spot{2, 0, -1}},
-		{"RuleY through the dot", RuleY{Y: 50}, spot{2, 0, -1}},
-		{"RuleY 2.5 px above the dot", RuleY{Y: vy(-2.5)}, spot{2, 0, 1}},
-		{"RuleY 2.5 px below the dot", RuleY{Y: vy(2.5)}, spot{2, 0, -1}},
-		// A RuleX through the dot crosses the far spots above and below
-		// it, which are centered on it.
-		{"RuleX through the dot", RuleX{X: Floats{50}}, spot{2, 1, 1}},
-		{"RuleX through the spot", RuleX{X: vx(-10)}, spot{2, 1, 1}},
-		{"RuleX clear of the spot", RuleX{X: vx(-40)}, spot{2, 0, -1}},
+		{"RuleY between", RuleY{Y: vy(-vgap)}, spot{2, 0, 1}, false},
+		{"RuleY through the spot", RuleY{Y: vy(-2 * vgap)}, spot{2, 0, 1}, false},
+		{"RuleY beyond the spot", RuleY{Y: vy(-2*vgap - 10)}, spot{2, 0, -1}, false},
+		{"RuleY through the dot", RuleY{Y: 50}, spot{2, 0, -1}, true},
+		{"RuleY 2.5 px above the dot", RuleY{Y: vy(-2.5)}, spot{2, 0, 1}, false},
+		{"RuleY 2.5 px below the dot", RuleY{Y: vy(2.5)}, spot{2, 0, -1}, false},
+		// A RuleX through the dot (at its value, drawn beside its center:
+		// the dot does not move in x) crosses the far spots above and
+		// below it, which are centered on it.
+		{"RuleX through the dot", RuleX{X: Floats{50}}, spot{2, 1, 1}, false},
+		{"RuleX through the spot", RuleX{X: vx(-10)}, spot{2, 1, 1}, false},
+		{"RuleX clear of the spot", RuleX{X: vx(-40)}, spot{2, 0, -1}, false},
 	}
 	sign := func(v float64) int {
 		switch {
@@ -424,17 +431,26 @@ func TestDotLabelFarRingsRules(t *testing.T) {
 				c.Marks = append(c.Marks, tt.rule)
 			}
 			q, labels := placed(t, c)
-			if q.series[0].px[2] != x || q.series[0].pyHi[2] != y {
-				t.Fatal("the rule moved the dot")
+			wx, wy := x, y
+			if tt.snapY {
+				wy = crisp(y)
+			}
+			if q.series[0].px[2] != wx || q.series[0].pyHi[2] != wy {
+				t.Fatalf("the dot is at (%v, %v), want (%v, %v)", q.series[0].px[2], q.series[0].pyHi[2], wx, wy)
 			}
 			if len(labels) != 5 {
 				t.Fatalf("placed %d labels, want 5", len(labels))
 			}
-			if !slices.Equal(labels[:4], base[:4]) {
-				t.Errorf("near-ring labels %+v, want %+v", labels[:4], base[:4])
+			near := slices.Clone(base[:4])
+			for i := range near {
+				near[i].x += wx - x
+				near[i].y += wy - y
+			}
+			if !slices.Equal(labels[:4], near) {
+				t.Errorf("near-ring labels %+v, want %+v", labels[:4], near)
 			}
 			l := labels[4]
-			if got := (spot{l.ring, sign(l.x - x), sign(l.y - y)}); got != tt.want {
+			if got := (spot{l.ring, sign(l.x - wx), sign(l.y - wy)}); got != tt.want {
 				t.Errorf("the fifth label is at %+v, %+v: want %+v", l, got, tt.want)
 			}
 			checkFarLabels(t, q, labels)

@@ -15,14 +15,20 @@ func crisp(y float64) float64 { return math.Round(y) + 0.5 }
 // has bars, areas or a waterfall and 0 is in the domain, and the plot
 // bottom otherwise.
 func (p *plan) baselineY() float64 {
-	if p.has(kindBar, kindArea, kindWaterfall) {
-		d := p.y.Domain()
-		lo, hi := math.Min(d[0], d[1]), math.Max(d[0], d[1])
-		if lo <= 0 && hi >= 0 {
-			return crisp(p.y.Map(0))
-		}
+	if p.zeroLine() {
+		return crisp(p.y.Map(0))
 	}
 	return crisp(p.b)
+}
+
+// zeroLine reports whether the baseline is the zero line (see baselineY).
+func (p *plan) zeroLine() bool {
+	if !p.has(kindBar, kindArea, kindWaterfall) {
+		return false
+	}
+	d := p.y.Domain()
+	lo, hi := math.Min(d[0], d[1]), math.Max(d[0], d[1])
+	return lo <= 0 && hi >= 0
 }
 
 func (p *plan) writeGrid(w *svg.Writer) {

@@ -6,7 +6,8 @@ For every fixture in spec/conformance/ (its marks are lines, bars, dots
 and bubbles, waterfalls, boxes, candles and cells, on a time, linear or band axis, and the
 annotations rulex, spanx, spany and shape), it reads
 input.json and writes OUT/<fixture>/chart.svg and table.html, or one
-OUT/slide/<frame>.svg per frame. A fixture whose input it cannot read is skipped, with a note.
+OUT/slide/<frame>.svg per frame. A fixture whose input it cannot read is skipped, with a note:
+markers-time, whose dot sets valueTexts and omitMissing.
 The language-neutral checker then runs each fixture's checks.json against
 them:
 
@@ -102,7 +103,8 @@ def chart_from_input(c: dict) -> Chart:
     x.domain (which Go's conformance runner reads too) and the fields the Node example's reader
     passes through and no fixture uses yet: type "area" with base, type
     "rule" with y and label, and the chart's stack. Raises ValueError for
-    marks this renderer does not draw."""
+    marks this renderer does not draw, and for a dot's valueTexts and
+    omitMissing (markers-time), which it does not read."""
     marks: list = []
     for m in c.get('marks', []):
         x = m.get('x', {})
@@ -130,6 +132,10 @@ def chart_from_input(c: dict) -> Chart:
             continue
         if m.get('type') not in ('line', 'area', 'bar', 'dot', 'waterfall', 'box', 'candle'):
             raise ValueError(f"a {m.get('type')} mark is not supported")
+        if 'valueTexts' in m or 'omitMissing' in m:
+            # markers-time: this renderer lists every series in every row
+            # and formats every value (both allowed by spec §3.5).
+            raise ValueError("a dot's valueTexts and omitMissing are not supported")
         xs = x_values(x, f"{m.get('type')} mark")
         marks.append(Mark(m['type'], m.get('name'), xs, m.get('y', []), labels=m.get('labels'), base=m.get('base'),
                           totals=m.get('totals'), samples=m.get('samples'), stats=m.get('stats'),

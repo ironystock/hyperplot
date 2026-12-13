@@ -284,5 +284,7 @@ python3 spec/hpcheck/hpcheck.py server http://127.0.0.1:8080 \
 `waterfall-band`, `box-band`, `candle-time`, `series-class`,
 `annotations-time`, `annotations-linear`, `bubble-xy`,
 `annotations-shape` and `cells-xy`, and skips, with a note, one whose
-marks it does not draw.
+marks it does not draw: `markers-time`, whose dot sets `valueTexts` and
+`omitMissing`, which this renderer does not read (it lists every series
+in every row and formats every value, as spec §3.5 allows).
 [`hpcheck.json`](hpcheck.json) tells the checker which URLs to exercise.

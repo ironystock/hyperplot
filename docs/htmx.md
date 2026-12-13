@@ -1017,7 +1017,7 @@ without htmx, and the [gallery](../examples/gallery/) on every kind of chart.
 
 - **Hover**: a crosshair (line and area charts), a band highlight (bar
   charts) or the nearest point within 12 px, marked by a ring (scatter
-  plots), with a tooltip card listing every series at that x. On touch, a
+  plots), with a tooltip card listing the series at that x. On touch, a
   tap shows the tooltip until a tap outside the chart, and a sideways drag
   scrubs it along the chart.
 - **Keyboard**: charts have `tabindex="0"`. With a chart focused, ArrowLeft

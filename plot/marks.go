@@ -138,6 +138,18 @@ type Bar struct {
 // kept, and the plot's edge cuts a bubble that reaches past it. The
 // pointer activates a bubble near its center, as it does a dot; its
 // native title reads anywhere over it.
+//
+// Rules and the baseline are drawn on half pixels, so that they stay
+// crisp, up to 1 px from where their values map. A point (dot or bubble)
+// whose y is on a horizontal line is drawn on that line, so that a
+// marker at a [RuleY] of 0 sits on it: its y when it equals a RuleY's Y,
+// or is 0 on a chart whose baseline is the zero line (one with bars,
+// areas or a waterfall and 0 in its Y domain, unless X.NoLine hides it).
+// The values are compared exactly; its hover point and label follow it.
+// Only y moves: a point at a [RuleX] value stays at the x its value maps
+// to, which may be up to 1 px beside the rule's line. Gridlines, ticks
+// and the baseline at the plot's bottom move no point, and a [Line]'s
+// Points stay where they map, on the line.
 type Dot struct {
 	// Name identifies the series in the legend, tooltips and data table.
 	Name string
@@ -170,6 +182,37 @@ type Dot struct {
 	// concurrently, so it must be pure and safe for concurrent use. It
 	// does nothing without Labels. nil draws each label as it is.
 	LabelFormat func(i int, label string) string
+	// ValueFormat returns the value text of point i, whose y value is v,
+	// wherever the chart reads its value out: its tooltip entry (and so
+	// keyboard reading), its native title and its data table cell, in
+	// place of the value Y.Format and Y.Unit write, such as "goal 3" for
+	// a marker drawn at 3. "" means the point shows no value: its tooltip
+	// value is empty, its native title reads "{series} · {x}" with no
+	// ": " and no value, and its table cell is empty, while its label
+	// still shows. On a bubble (a Dot with Size) it formats the y part
+	// alone, and "" leaves that part out, so the value reads the size
+	// only. Where several points share an x value in one tooltip row, the
+	// row joins their values that are not "". The axes and the chart
+	// description, whose summaries span the series, keep Y.Format. It is
+	// called only for plotted points (not those whose x, y or size is
+	// missing), once per point on each render (and on each Table call),
+	// in point order, and renders may run concurrently, so it must be pure
+	// and safe for concurrent use. nil reads each value through Y.Format
+	// and Y.Unit.
+	ValueFormat func(i int, v float64) string
+	// OmitMissing leaves the series out of a tooltip row, and so out of
+	// the keyboard reading, wherever it has no plotted point at the row's
+	// x value (no point there, or only points with a missing x, y or size,
+	// which are not plotted), in hover modes "x" and "band" (a chart with
+	// a line, area or bar beside the dots): a row then lists the
+	// series that have a point there, in series order, rather than every
+	// series with "–" for the others. It is for sparse markers, such as
+	// goals drawn on a game's shot flow, whose "–" would fill most rows.
+	// It changes nothing else: the data table keeps the series' column
+	// and its missing cells, and the legend, description and native
+	// titles are unchanged; mode "xy" rows already list only their
+	// point's own series. false lists the series in every row.
+	OmitMissing bool
 	// Size makes the dots bubbles: one value per point, drawn as the dot's
 	// area (the radius grows with the square root of the size) on the
 	// scale Chart.Bubble sets for every Dot, so bubbles in different series
@@ -361,7 +404,8 @@ type Candle struct {
 // RuleY draws a horizontal reference line across the plot, such as a
 // target, threshold or average. It is an annotation, not a series: it
 // takes no color slot and does not appear in the legend. A rule outside a
-// fixed Y domain is not drawn.
+// fixed Y domain is not drawn. A [Dot]'s point at the rule's Y is drawn
+// on the rule's line (its y moves onto the line; its x does not).
 type RuleY struct {
 	// Y is the value at which the rule is drawn.
 	Y float64
@@ -380,7 +424,10 @@ type RuleY struct {
 // is cut off by the plot's edge, without its label. On Categories a rule
 // is drawn at the center of its category's band; a category the chart's
 // data marks do not have is not drawn, and neither is a missing value. A
-// chart whose data marks have no x values draws no x annotations.
+// chart whose data marks have no x values draws no x annotations. A
+// [Dot]'s point at a rule's x value is not moved onto the rule's line,
+// as it is onto a RuleY's: it stays at the x its value maps to, up to
+// 1 px beside the line, which is drawn on a half pixel.
 type RuleX struct {
 	// X holds the x values: Times, Floats or Categories, the same kind
 	// as the chart's data marks.
@@ -476,8 +523,14 @@ type series struct {
 	// drawn is a kindDot's drawn label text (see dotLabelText): labels
 	// itself without Dot.LabelFormat, else a slice the renderer owns.
 	drawn    []string
-	labelFmt func(int, string) string // kindDot: Dot.LabelFormat
-	totals   []bool                   // kindWaterfall: Waterfall.Totals, or nil
+	labelFmt func(int, string) string  // kindDot: Dot.LabelFormat
+	valueFmt func(int, float64) string // kindDot: Dot.ValueFormat
+	// fvals is a kindDot's value text per point from Dot.ValueFormat (see
+	// dotValueText), owned by the renderer, "" for points not plotted; nil
+	// without ValueFormat. "" is a value too: read fvals only when
+	// valueFmt is set.
+	fvals  []string
+	totals []bool // kindWaterfall: Waterfall.Totals, or nil
 	// kindBox: Box.Samples or Box.Stats (one of them nil), and Box.MinMax.
 	samples [][]float64
 	stats   []BoxStats
@@ -500,6 +553,7 @@ type series struct {
 	kind           seriesKind
 	points         bool
 	avoidLines     bool   // kindDot: Dot.LabelsAvoidLines
+	omitMissing    bool   // kindDot: Dot.OmitMissing
 	key            string // stable id fragment
 	// css is the mark's Class, normalised by checkSeries: author classes
 	// written after the hp-* classes wherever the series' hp-s{slot} goes
@@ -511,7 +565,10 @@ type series struct {
 	lo, hi []float64
 	// px, pyLo and pyHi are pixel positions, NaN when missing.
 	px, pyLo, pyHi []float64
-	round          []bool // kindBar: whether a bar's data end is rounded
+	// snapY is how far snapDots moved each point of a kindDot onto a
+	// line in y (drawn minus mapped position), nil when it moved none.
+	snapY []float64
+	round []bool // kindBar: whether a bar's data end is rounded
 	// total is kindWaterfall's running total after each step, owned by
 	// the renderer; NaN where a step is skipped.
 	total []float64

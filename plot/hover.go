@@ -21,7 +21,8 @@ type tipEntry struct {
 }
 
 // tipRow is one tooltip: a heading, the key of its x value
-// (spec/spec.md §4.3) and one entry per series.
+// (spec/spec.md §4.3) and one entry per series (in modes x and band, less
+// any Dot with OmitMissing that has no point there).
 type tipRow struct {
 	t, k string
 	v    []tipEntry
@@ -94,14 +95,23 @@ func (p *plan) tipsJSON(dst []byte) []byte {
 // points at k (a scatter of repeated observations) lists every value, in
 // data order, joined by ", ", so tooltips and the table show all the data
 // the chart draws; repeated bubbles join each part's values instead (see
-// partsAt). A labeled Dot's labels at k follow its series name
+// partsAt), and the values of a Dot with ValueFormat leave out each that
+// is "" (all of them "" give ""). A labeled Dot's labels at k follow its series name
 // ("deploys · v2.1 rollout"), so the tooltip and keyboard reading carry
-// them in charts where the heading is the x value.
-func (p *plan) entries(idx []pointIdx, k xkey) []tipEntry {
-	v := make([]tipEntry, len(p.series))
-	for si, s := range p.series {
+// them in charts where the heading is the x value. With omit, a Dot with
+// OmitMissing that has no plotted point at k has no entry, so the entries
+// are a subsequence of the series, in series order, and no longer line up
+// with p.series by index: the tooltip rows of modes x and band pass omit,
+// and the table, which zips entries with series, does not.
+func (p *plan) entries(idx []pointIdx, k xkey, omit bool) []tipEntry {
+	v := make([]tipEntry, 0, len(p.series))
+	for _, s := range p.series {
 		val, name := missing, tipName(s.label)
-		if i := idx[s.index].at(k); i >= 0 {
+		i := idx[s.index].at(k)
+		if i < 0 && omit && s.omitMissing {
+			continue
+		}
+		if i >= 0 {
 			val = p.pointValue(s, i)
 			labels := s.pointLabels(i, nil)
 			if j := idx[s.index].after(i); j >= 0 && s.partLabels() != nil {
@@ -117,13 +127,17 @@ func (p *plan) entries(idx []pointIdx, k xkey) []tipEntry {
 					vals = append(vals, p.pointValue(s, j))
 					labels = s.pointLabels(j, labels)
 				}
+				if s.valueFmt != nil {
+					// Points that show no value add none to the row.
+					vals = slices.DeleteFunc(vals, func(v string) bool { return v == "" })
+				}
 				val = strings.Join(vals, ", ")
 			}
 			if len(labels) > 0 {
 				name += " · " + strings.Join(labels, ", ")
 			}
 		}
-		v[si] = tipEntry{s.slot, name, val}
+		v = append(v, tipEntry{s.slot, name, val})
 	}
 	return v
 }
@@ -218,7 +232,7 @@ func (p *plan) tipsBand() tipsAxis {
 	idx := p.pointIndex()
 	for ci, cat := range p.cats {
 		t.xs[ci] = r2(p.bandCenter(ci))
-		t.rows[ci] = tipRow{cat, cat, p.entries(idx, xkey{s: cat})}
+		t.rows[ci] = tipRow{cat, cat, p.entries(idx, xkey{s: cat}, true)}
 	}
 	return t
 }
@@ -273,7 +287,7 @@ func (p *plan) tipsX() tipsAxis {
 	t := tipsAxis{mode: "x", xs: make([]float64, len(cols)), top: r2(p.t), bottom: r2(p.b), rows: make([]tipRow, len(cols))}
 	for ci, c := range cols {
 		t.xs[ci] = r2(c.px)
-		t.rows[ci] = tipRow{p.xValue(c.s, c.i), c.k.rowKey(p.xk), p.entries(idx, c.k)}
+		t.rows[ci] = tipRow{p.xValue(c.s, c.i), c.k.rowKey(p.xk), p.entries(idx, c.k, true)}
 	}
 	return t
 }

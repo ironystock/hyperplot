@@ -233,6 +233,9 @@ func newPlan(c *Chart) (*plan, error) {
 		p.id = defaultID(p.defaultIDKey())
 	}
 	p.computeEdges()
+	for _, s := range p.series {
+		s.dotValueText()
+	}
 	p.extents()
 	p.bubMax = p.bubbleMax()
 	var pre *plan
@@ -245,6 +248,7 @@ func newPlan(c *Chart) (*plan, error) {
 		p.equalScale(pre)
 	}
 	p.annotLayout()
+	p.snapDots()
 	return p, nil
 }
 
@@ -416,7 +420,7 @@ var markTypes = []func(Mark) (markView, bool){
 		return markView{s: &series{kind: kindBar, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, css: m.Class}}
 	}),
 	viewAs(func(m Dot) markView {
-		return markView{s: &series{kind: kindDot, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, labels: m.Labels, labelFmt: m.LabelFormat, size: m.Size, css: m.Class, dotRad: m.Radius, avoidLines: m.LabelsAvoidLines}}
+		return markView{s: &series{kind: kindDot, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, labels: m.Labels, labelFmt: m.LabelFormat, valueFmt: m.ValueFormat, omitMissing: m.OmitMissing, size: m.Size, css: m.Class, dotRad: m.Radius, avoidLines: m.LabelsAvoidLines}}
 	}),
 	viewAs(func(m Waterfall) markView {
 		return markView{s: &series{kind: kindWaterfall, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, totals: m.Totals, css: m.Class}}
@@ -610,6 +614,24 @@ func (s *series) dotLabelText() {
 	for i, l := range s.labels {
 		if l != "" {
 			s.drawn[i] = validText(s.labelFmt(i, l))
+		}
+	}
+}
+
+// dotValueText sets a Dot's value text with Dot.ValueFormat: the text it
+// returns (through validText) for each plotted point, those whose edges
+// (computeEdges) have a value, called once per such point in point order,
+// after every check, so that tooltips, titles and the table read the
+// cache and never call it again. Points outside the x domain are plotted
+// (drawn, clipped, with a title), so they are formatted too.
+func (s *series) dotValueText() {
+	if s.kind != kindDot || s.valueFmt == nil {
+		return
+	}
+	s.fvals = make([]string, len(s.y))
+	for i, y := range s.y {
+		if !math.IsNaN(s.hi[i]) {
+			s.fvals[i] = validText(s.valueFmt(i, y))
 		}
 	}
 }

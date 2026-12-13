@@ -92,12 +92,17 @@ func checkSpec(chart, table []byte) specReport {
 		r.addf("§3.3: %d series groups, at most 8", len(series))
 	}
 	slots := map[int]bool{}
+	// order holds the groups' slots in document order (the reference's
+	// series order), when every group has exactly one, and names their
+	// data-hp-series; see seriesOrder.
+	var order []int
+	var names []string
 	seriesKeys := map[string]bool{}
 	for _, g := range series {
 		if g.parent == nil || g.parent.name != "g" || !g.parent.hasClass("hp-marks") {
 			r.addf("§3.3: %s is not a child of g.hp-marks", g.path())
 		}
-		n := 0
+		n, slot := 0, 0
 		for _, c := range strings.Fields(g.get("class")) {
 			if m := slotRe.FindStringSubmatch(c); m != nil {
 				s, _ := strconv.Atoi(m[1])
@@ -105,12 +110,15 @@ func checkSpec(chart, table []byte) specReport {
 					r.addf("§3.3: %s has slot %d (1 to 8, unique)", g.path(), s)
 				}
 				slots[s] = true
+				slot = s
 				n++
 			}
 		}
 		if n != 1 {
 			r.addf("§3.3: %s has %d hp-sN classes, want 1", g.path(), n)
 		}
+		order = append(order, slot)
+		names = append(names, g.get("data-hp-series"))
 		key, ok := strings.CutPrefix(g.get("id"), id+"-s-")
 		if !ok || key == "" {
 			r.addf("§4.1: series group id %q is not %s-s-{key}", g.get("id"), id)
@@ -155,7 +163,7 @@ func checkSpec(chart, table []byte) specReport {
 	tips := checkTips(&r, root, chart, geo, len(series), slots)
 
 	if table != nil {
-		checkTable(&r, table, id, tips)
+		checkTable(&r, table, id, tips, order, names)
 	}
 	return r
 }
@@ -505,6 +513,10 @@ func checkTips(r *specReport, root *xnode, raw []byte, geo wireGeometry, nSeries
 		r.addf("§4.2: %d rows but no data-hp-x", n)
 	}
 	keys := map[string]bool{}
+	// after records each pair of slots seen in one row, the first before
+	// the second: entries keep series order, so no other row may list
+	// the two the other way round.
+	after := map[[2]int]bool{}
 	for i, row := range tips.Rows {
 		if row.T == nil {
 			r.addf("§3.5: row %d has no t", i)
@@ -521,13 +533,16 @@ func checkTips(r *specReport, root *xnode, raw []byte, geo wireGeometry, nSeries
 			keys[k] = true
 		}
 		checkKey(r, k, geo)
-		want := nSeries
-		if tips.Mode == "xy" {
-			want = 1
+		// Mode xy lists the point's own series. Modes x and band list the
+		// series in series order, each at most once: every series, or
+		// fewer where a server leaves out one with no point at that x
+		// (§3.5).
+		if tips.Mode == "xy" && len(row.V) != 1 {
+			r.addf("§3.5: row %d lists %d series, want 1", i, len(row.V))
+		} else if tips.Mode != "xy" && len(row.V) > nSeries {
+			r.addf("§3.5: row %d lists %d series, want at most %d", i, len(row.V), nSeries)
 		}
-		if len(row.V) != want {
-			r.addf("§3.5: row %d lists %d series, want %d", i, len(row.V), want)
-		}
+		var seen []int
 		for _, e := range row.V {
 			var slot int
 			var name, val string
@@ -538,6 +553,20 @@ func checkTips(r *specReport, root *xnode, raw []byte, geo wireGeometry, nSeries
 			if slot != 0 && !slots[slot] {
 				r.addf("§3.5: row %d names slot %d, which no series group has", i, slot)
 			}
+			if tips.Mode == "xy" || slot == 0 {
+				continue
+			}
+			if slices.Contains(seen, slot) {
+				r.addf("§3.5: row %d lists slot %d twice", i, slot)
+				continue
+			}
+			for _, s := range seen {
+				if after[[2]int{slot, s}] {
+					r.addf("§3.5: row %d lists slot %d before slot %d, another row the other way round", i, s, slot)
+				}
+				after[[2]int{s, slot}] = true
+			}
+			seen = append(seen, slot)
 		}
 		// §4.2: the geometry attributes describe the scales actually
 		// used, so a key mapped through them lands where its row is drawn.
@@ -639,8 +668,10 @@ func before(root, n *xnode, sel string) bool {
 	return ni >= 0 && (si < 0 || ni < si)
 }
 
-// checkTable checks §3.8 and the table ids of §4.1.
-func checkTable(r *specReport, b []byte, id string, tips wireTipsPayload) {
+// checkTable checks §3.8 and the table ids of §4.1. order is the chart's
+// series group slots in document order and names their data-hp-series
+// (see seriesOrder).
+func checkTable(r *specReport, b []byte, id string, tips wireTipsPayload, order []int, names []string) {
 	if bytes.IndexByte(b, '\r') >= 0 {
 		r.addf("§3.6: the table holds a raw CR byte")
 	}
@@ -666,6 +697,7 @@ func checkTable(r *specReport, b []byte, id string, tips wireTipsPayload) {
 	if len(rows) != len(tips.Rows) {
 		r.addf("§3.8: %d table rows for %d metadata rows", len(rows), len(tips.Rows))
 	}
+	order = seriesOrder(r, tips, order, names, root, rows, cols)
 	ids := map[string]bool{}
 	for i, tr := range rows {
 		rid := tr.get("id")
@@ -681,7 +713,7 @@ func checkTable(r *specReport, b []byte, id string, tips wireTipsPayload) {
 			}
 		}
 		if i < len(tips.Rows) {
-			checkTableRow(r, tr, rid, tips.Mode, tips.Rows[i], cols)
+			checkTableRow(r, tr, rid, tips.Mode, tips.Rows[i], cols, order)
 		}
 		for _, td := range query(tr, "td") {
 			if strings.TrimSpace(td.text()) == "–" {
@@ -700,7 +732,10 @@ func checkTable(r *specReport, b []byte, id string, tips wireTipsPayload) {
 // position (§3.8): in modes x and band, its th[scope=row] is the row's
 // heading t and the cells after it hold the row's values, one per series
 // in series order (the column layout §3.8 recommends, which the reference
-// follows); in a chart of only dots, whose columns are the server's
+// follows), each entry's value in its series' column by slot and a series
+// the row leaves out (§3.5) in the missing form (see placeValues), so a
+// row holds a cell (or a group of part cells) per series; in a chart of
+// only dots, whose columns are the server's
 // choice, a cell holds the point's value, or, when the head has part
 // columns (bubbles, W4), the row's part cells join to it, and the row
 // header is part of its heading (the reference heads a labeled point
@@ -708,7 +743,7 @@ func checkTable(r *specReport, b []byte, id string, tips wireTipsPayload) {
 // rows are compared in order, this also checks the order §3.8 requires.
 // Text is compared as XML carries it: the controls §3.6 drops are dropped
 // from the metadata's strings too.
-func checkTableRow(r *specReport, tr *xnode, rid, mode string, row wireTipsRow, cols []tableColumn) {
+func checkTableRow(r *specReport, tr *xnode, rid, mode string, row wireTipsRow, cols []tableColumn, order []int) {
 	heading := ""
 	if row.T != nil {
 		heading = xmlChars(*row.T)
@@ -767,9 +802,225 @@ func checkTableRow(r *specReport, tr *xnode, rid, mode string, row wireTipsRow, 
 		}
 		got = joinedValues(cells[at+1:], cols[at+1:])
 	}
+	if want, ok := placeValues(row, order); ok {
+		values = want
+	}
 	if !slices.Equal(got, values) {
 		r.addf("§3.8: row %s holds %q, but its metadata row %q", rid, got, values)
 	}
+}
+
+// rowCells returns the values a table row of modes x and band holds
+// after its th[scope=row], one per column (a series' part cells joined),
+// and false when it has no single row heading or its cells do not match
+// a head with part columns (both reported by checkTableRow).
+func rowCells(tr *xnode, cols []tableColumn) ([]string, bool) {
+	heads := query(tr, `tr > th[scope="row"]`)
+	if len(heads) != 1 {
+		return nil, false
+	}
+	cells := tr.elements()
+	at := slices.Index(cells, heads[0])
+	if !hasParts(cols) {
+		return cellValues(cells[at+1:]), true
+	}
+	if len(cols) != len(cells) {
+		return nil, false
+	}
+	return joinedValues(cells[at+1:], cols[at+1:]), true
+}
+
+// seriesOrder returns the slots of the chart's series in series order,
+// one per table column (or group of part columns) in modes x and band.
+// When the table head names every series once (each name of names, the
+// groups' data-hp-series, distinct and the text of exactly one of the
+// head's th[scope=colgroup] and non-part th[scope=col]; §3.8 recommends
+// it), the head's order is the columns' order, and an order the rows
+// contradict (§3.8: columns in series order) is reported. Otherwise,
+// each row lists its series in series order (§3.5), so two slots in one
+// row fix those two series' order, and a row listing every series fixes
+// them all. The spec does not pin the series groups' document order, and
+// with sparse series (§3.5) no row may relate two of them, so this is an
+// order that keeps every row's pairs and puts each row's values in their
+// columns (rows whose cells or entries cannot be placed aside),
+// preferring order, the groups' slots in document order, where it may
+// choose. The search is exact: whether the columns from p on can be
+// filled depends only on which series are left, so each set of series
+// is tried once. When no order fits the table, it is the first that
+// keeps the rows' pairs, whose mismatches checkTableRow then reports;
+// order itself in mode xy, when a slot repeats in order, or when the
+// rows contradict one another (reported by checkTips). hpcheck's
+// _series_order is the same.
+func seriesOrder(r *specReport, tips wireTipsPayload, order []int, names []string, root *xnode, rows []*xnode, cols []tableColumn) []int {
+	seen := map[int]bool{}
+	for _, s := range order {
+		seen[s] = true
+	}
+	if tips.Mode == "xy" || len(order) == 0 || len(seen) != len(order) {
+		return order
+	}
+	type placedRow struct {
+		cells []string
+		vals  map[int]string // value by slot
+	}
+	before := map[[2]int]bool{}
+	var placed []placedRow
+	for i, row := range tips.Rows {
+		var seq []int
+		vals := map[int]string{}
+		for _, e := range row.V {
+			var slot int
+			var v string
+			if len(e) == 3 && json.Unmarshal(e[0], &slot) == nil && json.Unmarshal(e[2], &v) == nil &&
+				seen[slot] && !slices.Contains(seq, slot) {
+				seq = append(seq, slot)
+				vals[slot] = xmlChars(v)
+			}
+		}
+		for j, a := range seq {
+			for _, b := range seq[j+1:] {
+				before[[2]int{a, b}] = true
+			}
+		}
+		if i >= len(rows) || len(vals) != len(row.V) {
+			continue
+		}
+		if got, ok := rowCells(rows[i], cols); ok && len(got) == len(order) {
+			placed = append(placed, placedRow{got, vals})
+		}
+	}
+	if head := headOrder(root, order, names); head != nil {
+		for i, a := range head {
+			for _, b := range head[:i] {
+				if before[[2]int{a, b}] && !before[[2]int{b, a}] {
+					r.addf("§3.8: the table head puts slot %d before slot %d, which the metadata rows list the other way round", b, a)
+				}
+			}
+		}
+		return head
+	}
+	// left always keeps order's order, so its text names the set.
+	var walk func(done, left []int, fit bool, dead map[string]bool) []int
+	walk = func(done, left []int, fit bool, dead map[string]bool) []int {
+		if len(left) == 0 {
+			return done
+		}
+		if dead[fmt.Sprint(left)] {
+			return nil
+		}
+		p := len(done)
+		for _, s := range left {
+			if slices.ContainsFunc(left, func(t int) bool { return before[[2]int{t, s}] }) {
+				continue
+			}
+			if fit && slices.ContainsFunc(placed, func(r placedRow) bool {
+				want, ok := r.vals[s]
+				if !ok {
+					want = missing
+				}
+				return r.cells[p] != want
+			}) {
+				continue
+			}
+			rest := slices.DeleteFunc(slices.Clone(left), func(t int) bool { return t == s })
+			if found := walk(append(slices.Clone(done), s), rest, fit, dead); found != nil {
+				return found
+			}
+		}
+		dead[fmt.Sprint(left)] = true
+		return nil
+	}
+	if found := walk(nil, order, true, map[string]bool{}); found != nil {
+		return found
+	}
+	if found := walk(nil, order, false, map[string]bool{}); found != nil {
+		return found
+	}
+	return order
+}
+
+// headOrder returns order sorted by where the table head names each
+// series, or nil when it does not name every series exactly once:
+// names[i], the data-hp-series of the group with slot order[i], must be
+// distinct and each the text of exactly one head cell that heads a series
+// (§3.8): a th[scope=colgroup], or a th[scope=col] that is not a part
+// column. Other head cells (the row heading's, a label column's) match
+// no name unless a series shares their text, and then the head does not
+// pin the order. hpcheck's _head_order is the same.
+func headOrder(root *xnode, order []int, names []string) []int {
+	if len(names) != len(order) {
+		return nil
+	}
+	var texts []string
+	for _, th := range query(root, "table > thead > tr > th") {
+		_, part := th.attr("data-hp-part")
+		if s := th.get("scope"); s == "colgroup" || s == "col" && !part {
+			texts = append(texts, th.text())
+		}
+	}
+	at := make([]int, len(names))
+	for i, n := range names {
+		if slices.Index(names, n) != i {
+			return nil
+		}
+		at[i] = -1
+		for j, t := range texts {
+			if t != n {
+				continue
+			}
+			if at[i] >= 0 {
+				return nil
+			}
+			at[i] = j
+		}
+		if at[i] < 0 {
+			return nil
+		}
+	}
+	idx := make([]int, len(order))
+	for i := range idx {
+		idx[i] = i
+	}
+	slices.SortFunc(idx, func(a, b int) int { return at[a] - at[b] })
+	head := make([]int, len(order))
+	for k, i := range idx {
+		head[k] = order[i]
+	}
+	return head
+}
+
+// placeValues returns a metadata row's values in modes x and band put in
+// their series' columns: the value of the entry with slot order[i] at i,
+// and the missing form for each series the row leaves out (§3.5: a
+// series with no point at that x MAY be left out; the table keeps its
+// column, whose cell is then missing). Entries are placed by slot, never
+// by position, so a table that pairs a short row with its columns by
+// position fails (unless its head does not name the series and a series
+// order the rows allow explains it: see seriesOrder). ok is false when an entry cannot be placed (slot 0, a
+// slot no series has, a slot listed twice), and the row is then compared
+// by position.
+func placeValues(row wireTipsRow, order []int) (want []string, ok bool) {
+	if len(order) == 0 {
+		return nil, false
+	}
+	want = make([]string, len(order))
+	placed := make([]bool, len(order))
+	for i := range want {
+		want[i] = missing
+	}
+	for _, e := range row.V {
+		var slot int
+		var v string
+		if len(e) != 3 || json.Unmarshal(e[0], &slot) != nil || json.Unmarshal(e[2], &v) != nil {
+			return nil, false
+		}
+		i := slices.Index(order, slot)
+		if slot == 0 || i < 0 || placed[i] {
+			return nil, false
+		}
+		want[i], placed[i] = xmlChars(v), true
+	}
+	return want, true
 }
 
 // tableColumn is one column of a table's head: a plain column, or a part

@@ -630,7 +630,8 @@ func TestStatusColorsDifferFromSeries(t *testing.T) {
 
 // TestTooltipContentWraps checks the tooltip rules that keep long content
 // inside the card: headings and values wrap, and the series name keeps a
-// width of its own instead of shrinking to nothing.
+// width of its own instead of shrinking to nothing; and that an empty
+// value is not displayed, so the row's gap does not push its name away.
 func TestTooltipContentWraps(t *testing.T) {
 	css := Stylesheet()
 	rule := func(sel string) string {
@@ -642,10 +643,11 @@ func TestTooltipContentWraps(t *testing.T) {
 		return r
 	}
 	for sel, wants := range map[string][]string{
-		".hp-tip-t":   {"overflow-wrap:anywhere"},
-		".hp-tip-row": {"display:flex"},
-		".hp-tip-v":   {"min-width:0", "overflow-wrap:anywhere"},
-		".hp-tip-n":   {"flex:none", "max-width:60%", "text-overflow:ellipsis"},
+		".hp-tip-t":       {"overflow-wrap:anywhere"},
+		".hp-tip-row":     {"display:flex"},
+		".hp-tip-v":       {"min-width:0", "overflow-wrap:anywhere"},
+		".hp-tip-v:empty": {"display:none"},
+		".hp-tip-n":       {"flex:none", "max-width:60%", "text-overflow:ellipsis"},
 	} {
 		r := rule(sel)
 		for _, want := range wants {

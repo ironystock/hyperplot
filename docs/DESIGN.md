@@ -445,6 +445,11 @@ type Dot struct {            // one point per value: a scatter plot, or with Siz
     Labels []string
     LabelFormat func(i int, label string) string // the drawn text of a label that is not "" ("" = none); tooltips,
                              // titles and the table keep Labels; nothing else changes (see "Visual spec", Dot labels)
+    ValueFormat func(i int, v float64) string // the value text of plotted point i (y v) in its tooltip entry,
+                             // <title> and table cell, in place of Y.Format+Y.Unit; "" = no value (see "Output
+                             // structure", hover metadata); a bubble's y part only; axes and the description keep Y.Format
+    OmitMissing bool         // leave the series out of tooltip rows (modes x and band) where it has no plotted point,
+                             // rather than list "–"; the table, legend, description and titles are unchanged
     Size   []float64         // one size per point, drawn as the area on Chart.Bubble's scale; nil = plain dots;
                              // a missing or negative size leaves the point out; drawn in data order (large first)
     Radius float64           // px of every plain dot; 0 = 4, otherwise in [0.5, 100]; ignored (still validated)
@@ -685,7 +690,7 @@ FNV-1a of these, which a meet-in-the-middle search inverts in milliseconds: a
 user who could name a series found a name that gave their chart a victim
 chart's id, and with it the victim's accessible name, description and clip
 path; `TestDefaultIDResistsChosenNames`). It does not depend on data, size or
-styling (`Class`, `Dot.Radius`, `Dot.LabelFormat`, `PointRadius`, `EndRadius`, `CategoryFormat`, `KeepTick` and `WrapLabels` included), so a chart keeps its id across live updates and autosizing. Charts
+styling (`Class`, `Dot.Radius`, `Dot.LabelFormat`, `Dot.ValueFormat`, `Dot.OmitMissing`, `PointRadius`, `EndRadius`, `CategoryFormat`, `KeepTick` and `WrapLabels` included), so a chart keeps its id across live updates and autosizing. Charts
 that agree on all of those inputs (untitled charts of unnamed series, one chart
 rendered for two filters, or a user copying another chart's title and names)
 still collide, and duplicate ids cross-wire `aria-labelledby`, `clip-path` and
@@ -843,10 +848,10 @@ the Go renderer's exact output, which meets Level 3.
   (crosshair snaps to the nearest x). Mode `band`
   covers charts with bars, boxes, a waterfall or candles over categories
   (the band under the pointer is
-  highlighted and every series is listed). Mode `xy` covers dot-only charts, bubbles
+  highlighted and the series are listed). Mode `xy` covers dot-only charts, bubbles
   included (nearest point in 2-D, hit radius ≥ 12 px; a bubble's `pts`
   entry is its centre, see "Bubble" below for what that leaves out). Row `v` lists **every** series at that x, in series order,
-  with `"–"` for missing values. A series with several points at one x (repeated
+  with `"–"` for missing values, except a Dot with `OmitMissing` (below). A series with several points at one x (repeated
   observations in a scatter beside a line) lists every value in data order, joined
   by `", "` (`"8, 10, 12"`), here and in the table. The series name in `v` (and in
   each bar's and dot's `<title>`) is shortened with an ellipsis past 100 runes,
@@ -856,6 +861,82 @@ the Go renderer's exact output, which meets Level 3.
   the description carries them whole. A labeled Dot in mode `x` or `band`
   adds its labels at that x after its series name (`[2,"deploys · v2.1
   rollout","30"]`), so the tooltip and keyboard reading carry them.
+  **`Dot.ValueFormat`** (Go-only) replaces a Dot's value text: the text it
+  returns (through `validText`) is the value of point i in its `v` entry,
+  its `<title>` and its table cell, for markers whose y is a position
+  rather than a value (a goal drawn on a shot-flow line). `""` shows no
+  value: the entry's value is `""` (not `"–"`, which says data is
+  missing; spec §3.5 allows an empty value), the `<title>` reads
+  `"{series} · {x}"` with no `": "`, the table cell is an empty `<td>`,
+  and the label still heads or follows the name, so the client reads
+  `"Keller · 10: Goals"`. Repeated points at one x join only their values
+  that are not `""` (all `""` gives `""`). On a bubble it is the y part
+  alone, and `""` leaves that part out by the parts rule (`"Size 4"`), so
+  the table's y part cell holds the missing form and the row still joins
+  to the value; a plain dot beside bubbles with `""` has an empty y cell
+  and the missing size cell, which join to `""` (spec §3.8: only the
+  missing form is a missing part). The function is called once per
+  plotted point (x, y and size present; points outside the x domain
+  included, as they are drawn with a title), in mark and point order,
+  right after the edges are computed (`dotValueText`, so after every
+  check; `Table()` builds its own plan and calls it too), cached in the
+  plan's series (`fvals`) and never recovered from. Unset, no byte
+  changes; one returning what `Y.Format` and `Y.Unit` write changes no
+  byte either when `Y.Unit` is valid UTF-8 (`TestDotValueFormatIdentity`,
+  and `FuzzRender`; with invalid bytes in the unit the text reads the
+  same, but the tooltip JSON spells the U+FFFD that `validText` makes as
+  the character rather than `\ufffd`). The
+  description summarises the chart (its type, series and axis ranges),
+  not points, so it keeps `Y.Format`, as the axes do, and never calls
+  `ValueFormat`.
+  **`Dot.OmitMissing`** (Go-only) leaves the Dot out of a row of modes
+  `x` and `band` where it has no plotted point at that x (none there, or
+  only points with a missing x, y or size), rather than list it with
+  `"–"`: sparse markers (goals on a shot flow) would otherwise put a
+  `"–"` entry for each team in nearly every row. Spec §3.5 allows a row
+  to leave out a series with no point at its x; the entries that remain
+  keep series order, and clients identify an entry by its slot and name,
+  never its position (the reference client iterates `v` and keys colour
+  by slot). `entries(idx, k, omit)` skips such a series only with
+  `omit`, which `tipsBand` and `tipsX` pass; `seriesTable`, which zips
+  entries with `p.series` by index, does not, so the table keeps the
+  series' column and its missing cells, and the checkers place a row's
+  values in the table's columns by slot, with the missing form for each
+  series left out (`placeValues` in `speccheck_test.go`,
+  `_place_values` in `hpcheck`), so a table that pairs a short row with
+  its columns by position fails. They never take series order from the
+  series groups' document order, which the spec does not pin. When the
+  table head names every series once (spec §3.8 now recommends heading
+  a series' column, or colgroup, with its `data-hp-series`, as the
+  reference does), the head's order is the columns' order
+  (`headOrder`, `_head_order`), and a head order that a row listing two
+  series contradicts is reported, as columns out of series order always
+  were. So a table whose sparse columns' cells are swapped under kept
+  heads fails, and so does one paired by position when only the second
+  sparse series has points (every game until both teams score). When
+  the head does not name them (duplicate names, part columns under a
+  one-row head, other text), the order comes from the rows: two series
+  in one row keep series order, and where no row relates two series
+  (sparse markers that never share an x), the table passes if any order
+  the rows allow fits every row, the document order preferred
+  (`seriesOrder`, `_series_order`); such a table can swap two sparse
+  series' columns unnoticed. The search is exact, with no cap: it fills
+  the columns left to right, and whether the columns from one on can be
+  filled depends only on which series are left, so it tries each of at
+  most 2⁸ sets once. `sparseCorpus` (`TestSpecCheckSeriesOrder`, and
+  `TestCheckersAgree` for both checkers) and `SeriesOrderTest` cover
+  both ways, named and unnamed heads, with seven markers in reverse,
+  which 5,040 orders keep. Mode `xy` rows already list only their
+  point's own series, so nothing changes there, nor in the legend,
+  description, titles or table. A row always keeps an entry: mode
+  `band` needs a bar, waterfall, box or candle, and mode `x` a line,
+  area or candle, none of which has the field, and an `x` column exists
+  only where some series has a point. The spec allows a row with no
+  entries (from another server), which the reference client shows and
+  reads as its heading alone (`client/dom.test.mjs`). `false` changes no
+  byte (`TestDotOmitMissingGoldens` sets it on every golden chart's Dots:
+  `false` changes nothing, `true` only the tooltip payload, less those
+  Dots' `"–"` entries; `FuzzRender` likewise).
   Values are formatted server-side with the Y
   formatter plus `Y.Unit`; with no formatter, about four significant digits
   (`0.01235`, `12.35`, `123.5`, `1,235`, `12,345`, `575.4K`, `1.25M`). From
@@ -885,7 +966,9 @@ the Go renderer's exact output, which meets Level 3.
   value has its parts (`"Cash flow · Q2: Change −30; Total 110"`), as do a
   box's (`"Latency · eu: Low 2 ms; …; n 40"`), a candle's and a bubble's
   (`"eu-west · 2: 40; Requests 5K"`, W4); an outlier
-  reads `"Latency · eu: outlier 40 ms"`.
+  reads `"Latency · eu: outlier 40 ms"`. A plain dot whose
+  `Dot.ValueFormat` returns `""` reads `"{series} · {label} · {x label}"`,
+  with no `": "`.
 - **Waterfall (W2).** One `g.hp-series`; each drawn step is a
   `path.hp-bar` with `hp-up` (an increase or no change), `hp-down` (a
   decrease) or `hp-total` (a `Totals` step), id `{ID}-b-{key}-{catkey}`
@@ -1524,6 +1607,36 @@ stays at f; neither has a role.
 - **Crisp lines:** 1 px gridlines and baselines sit on half-pixels (`round(y)+0.5`).
 - **Baseline:** draw a 1 px axis-color line at y=0 if 0 is in the domain and any bar,
   waterfall or area exists, otherwise at the plot bottom. The gridline it covers is skipped.
+- **Dots on lines** (`snapDots`, `plot/dotsnap.go`): a crisp line sits up to
+  1 px from where its value maps (`round(v)+0.5 − v` is in (0, 1]), so a
+  dot at its value would sit beside it (Puckdelta: goal markers at 0 on
+  an area chart with a `RuleY` at 0, 1 px off at 2×). A `Dot`'s point
+  (plain or bubble) is drawn on the line as drawn, in y only, when its y
+  value equals the `Y` of a `RuleY` inside the Y domain, or is 0 where
+  the baseline is the zero line and drawn (not `X.NoLine`). Values are
+  compared exactly, never by pixel distance. The snap runs once at the
+  end of the build, after `annotLayout`, on the plan's own `pyHi`, so the
+  circle, its `<title>`-bearing element, the hover point (`pts`, mode
+  `xy`), dot labels and their obstacles and `LabelsAvoidLines`' rule
+  test all read the same centre. `snapDots` keeps each move (`snapY`),
+  and a dot label's fit to the plot (`labelFits`) is tested where the
+  position would be around the mapped point (`dotLabelItem.fits`), so
+  the label moves rigidly with its dot: a dot at the bottom of the Y
+  domain moves half a pixel below the plot (the bottom is usually a
+  whole number) and would otherwise lose its right-hand spot to
+  `labelFits`' bottom limit. No point moves in x, not even one at a
+  `RuleX` value: spec.md §4.2 says a row's key maps through `data-hp-x`
+  to where the row is drawn (its `pts` x in mode `xy`, within 0.05), and
+  a point moved onto a vertical rule's line would break that (the
+  maintainer chose y only over a §4.2 exception; see the Roadmap).
+  Out of scope: the baseline at the plot bottom (a scatter's point at
+  the domain's lower end would move, and with it the `scatter-xy`
+  fixture, whose bytes the Python and Node servers and the client tests
+  reproduce), gridlines and ticks (faint lines, much churn), and a
+  `Line`'s `Points` and end dots (the line itself passes through the
+  exact position). §4.2's "a key lands where its row is drawn" is about
+  the key, an x value, so the y snap needs no spec change. Charts with
+  no dot on a `RuleY` or a zero baseline render byte for byte as before.
 - No tick marks; the gridlines and labels are enough.
 
 Details settled during implementation:
@@ -1810,7 +1923,8 @@ Details settled during implementation:
   keeps a label 1 px clear of a line); one touching its near edge lies
   between the box and the dot, and is refused. A line within 1 px of
   the dot's center (a rule at the dot's own value, drawn on the half
-  pixel) runs through the dot, so the box may lie on either side of it
+  pixel: since `snapDots`, a `RuleY` exactly through a `Dot`'s center,
+  and still beside a `Line`'s point; a `RuleX` beside either) runs through the dot, so the box may lie on either side of it
   but not across it: a `RuleX` through a dot refuses its far spots
   above and below, which are centered on it. On Puckdelta's OBS strip
   v0.12.0 put "Marchand P3 14:48" below-left at three times the offset,
@@ -2245,6 +2359,8 @@ Rules:
   Each row is keyed by a short colored line (`.hp-key` using `.hp-sN`). The client
   builds `div.hp-tip > div.hp-tip-t` (heading) and `div.hp-tip-row > span.hp-key.hp-sN
   + b.hp-tip-v + span.hp-tip-n`; the stylesheet styles exactly these classes.
+  An empty value (`b.hp-tip-v:empty`, spec §3.5) is not displayed, so the
+  row's 6 px gap does not push its name away from the key.
   The key also carries the series group's author classes (see "Tooltip DOM").
   The card is at most 320 px wide and long content wraps inside it: the heading
   (a band category the axis truncates) and values (repeated observations)
@@ -2482,6 +2598,9 @@ Rules:
   with no value. A table cell holds `<span aria-hidden="true">–</span><span
   class="hp-sr"> no data</span>`, and the client's announcement speaks a `"–"`
   value as "no data". (Without the stylesheet the cell reads "– no data".)
+  An empty value (`Dot.ValueFormat`'s `""`, a marker with no value worth
+  reading) is not missing: its cell is empty and the announcement reads
+  the entry's name alone (`"Keller · 10: Goals"`), never "no data".
 - **Screen-reader browse mode.** NVDA and JAWS stay in browse mode on a focused
   `role="img"`, where the arrow keys move their virtual cursor and never reach
   the page, so keyboard reading works for screen-reader users only after they
@@ -3647,12 +3766,15 @@ Python.
   the canonical number form with `d0 < d1`, one hover group and payload,
   `xs` ascending and inside the plot, `top`/`bottom` equal to the plot,
   every row with a key in the x domain (canonical time value or number),
-  unique keys in modes `x` and `band`, one entry per series, the
+  unique keys in modes `x` and `band`, at most one entry per series
+  in a consistent order (a series with no point at that x may be left
+  out, §3.5), the
   crosshair or band highlight, no raw CR, and the table (id, caption,
   `th[scope]`, one row per payload row with a unique `{id}-r-` id, missing
   values spelled out, and each row compared in order with its payload row:
   in modes `x` and `band` the `th[scope=row]` is the row's `t` and the
-  cells after it are its values in series order; in a chart of only dots
+  cells after it are its values in series order, a series the row
+  leaves out in the missing form; in a chart of only dots
   a cell holds the value and the row header is part of `t`, and since W4,
   when the head has part columns, the row's one payload value must equal
   the join of its part cells), and (W13)
@@ -3858,13 +3980,14 @@ open" below.
    script in the example's directory: it runs every fixture's
    `checks.json` and the universal checks of `checkSpec` on any renderer's
    output, and checks a running server over HTTP. Both examples' fixture
-   output passes every fixture: `line-time`, `empty`, `bars-band`,
+   output passes every fixture but `markers-time`: `line-time`, `empty`, `bars-band`,
    `escaping`, `collisions`, `scatter-xy` (required since the
    pipelines, wave W1 of ADR 0007's plan, drew dots on a linear axis),
    `waterfall-band` (W2), `box-band` and `candle-time` (W3),
    `series-class` (author classes, v0.4.0), `annotations-time` and
    `annotations-linear` (W13), `bubble-xy` (W4), `annotations-shape` (shot map, Phase 1) and `cells-xy`
-   (Phase 2), and both servers, like the dashboard, pass the server checks (`make
+   (Phase 2); both skip `markers-time` (v0.14.0), whose short rows and
+   empty value are MAYs they do not use, and both servers, like the dashboard, pass the server checks (`make
    conformance`, also a CI job that has not run on GitHub yet). ADR 0005's
    confirmation names this item.
 3. **Stable right margin.** Reserve half the widest x tick label on time
@@ -4600,6 +4723,99 @@ open" below.
   of Puckdelta's v0.12.0 report above where short text is acceptable:
   shorter labels fit where long ones were dropped or truncated. No
   golden: it adds no markup, and the equivalence test covers placement.
+- **Puckdelta's request, a Dot's value text apart from `Y.Format`:
+  done**, unreleased (for v0.14.0). Goal markers drawn on a shot-flow
+  line sit at the flow's y, a position rather than a value, so their
+  tooltips, titles and table cells read a meaningless number.
+  `Dot.ValueFormat func(i int, v float64) string`, modelled on
+  `LabelFormat`, sets the value text per plotted point, and `""` shows
+  none (see "Output structure", hover metadata, for every channel).
+  Decisions: `""` is an empty value, not `"–"`, because nothing is
+  missing (the point is plotted and its label still reads), and "no
+  data" would be read aloud; on a bubble it formats the y part only and
+  `""` drops that part by the parts rule, since the size is still a
+  value worth reading; repeated points at one x join only their values
+  that are not `""`; other marks have no such field (their y is a
+  value); the description and the axes keep `Y.Format`. On the wire
+  this is one additive sentence in spec §3.5 (a value MAY be `""`), with
+  matching notes in §3.7, §3.8 and §6.5, so spec 1 stands: version-1
+  clients already show an empty value as nothing and announce the name
+  alone (`announcement` drops an empty value; `client/dom.test.mjs`
+  and `hx-plot.test.mjs` now pin it), and both checkers already read an
+  empty cell as an empty part. No client code, existing fixture, golden,
+  preview or export changed; the `markers-time` fixture (in the
+  `OmitMissing` entry below) pins the empty value on the wire. Tests: `valueformat_test.go` (a scatter, a Dot over
+  an Area with repeated points, bubbles beside a plain dot, repeated
+  bubbles, identity on the LabelFormat charts with the description
+  unchanged, invalid UTF-8 and markup, calls once per plotted point per
+  render and per `Table` with none for missing x, y or size or an
+  invalid chart, concurrent renders; each with `checkSpec` on the
+  chart and its own table), `ExampleDot_valueFormat`, and `FuzzRender`
+  (an identity `ValueFormat` changes no byte when `Y.Unit` is valid
+  UTF-8; one that blanks, cuts
+  mid-rune and adds invalid UTF-8 and markup stays within the spec,
+  table included). An empty `.hp-tip-v` took part in the tooltip row's
+  flex `gap`, so the name sat 6 px further from the key than in other
+  rows; the stylesheet now hides it (`.hp-tip-v:empty{display:none}`,
+  added with `Dot.OmitMissing` below), which changed only that rule in
+  `client/hx-plot.css` and in every golden and preview that embeds the
+  stylesheet.
+- **Puckdelta's request, sparse markers left out of tooltip rows:
+  done**, unreleased (for v0.14.0). Their momentum chart, an Area with
+  two sparse goal-marker Dot series (`Labels`, `LabelFormat` and
+  `ValueFormat` returning `""`), hovers in mode `x`, where every row
+  listed every series, so most rows read "UTA goals –" and "WPG goals
+  –". `Dot.OmitMissing bool` leaves the series out of a row of modes
+  `x` and `band` where it has no plotted point (see "Output structure",
+  hover metadata). Decisions: a field on `Dot` alone, since the request
+  is about markers and the other marks are the series a row exists for
+  (with them in every row, a row is never empty); the table keeps the
+  series' column and its missing cells, as it is the complete record and
+  §3.8 pins one column per series, and native titles, the legend and the
+  description are per point or per series, so unchanged; mode `xy` is
+  untouched. On the wire, spec §3.5's "every row lists every series, in
+  series order" becomes a MAY: a server may leave out a series with no
+  point at the row's x, the rest keep series order, a row may then have
+  no entries, and clients MUST identify an entry by its slot and name,
+  never its position; §3.8 says a series left out has the missing form
+  in its table cell, and §6.5 that it is not read. Spec 1 stands
+  (§2.3): the reference client, and any client that iterates a row's
+  entries and keys colour by slot, reads such a row unchanged (the
+  reference iterates `v`, keys colour by slot, reads each entry's own
+  name and value, and shows a row with no entries as its heading); a
+  client that paired entries with series by position, which the old
+  text allowed but never asked for, would misread one, so only charts
+  that set `OmitMissing` send such rows; every row that listed every series is
+  still valid, so other servers and the existing conformance fixtures are
+  unaffected, and the Python and Node servers keep listing every
+  series. Keeping spec 1 rests on that reading of §2.3: only a client
+  relying on what the old text never asked for misreads such a row. Both checkers changed together: a row of modes `x` and `band`
+  lists at most one entry per series, no slot twice, the slots in the
+  same order in every row, and its table row lines up with it once the
+  missing form is put back for each series left out
+  (`TestSpecCheckOmittedEntries`, `OmitTest` in `test_hpcheck.py`). No
+  client code changed. A new fixture, `markers-time`, pins both forms
+  on the wire (spec/conformance/README.md): a line beside a marker Dot
+  with the input fields `omitMissing` and `valueTexts` (the Go runner
+  maps them to `OmitMissing` and a `ValueFormat` returning each text),
+  two short rows and an empty value; a `tips` `entries` assertion
+  (new, in `checkTipsAssert` and hpcheck's `_check_tips_assert`) that is
+  a `should`, as both forms are MAYs; and client expectations for the
+  tooltip and a new `keyboard` expectation (the status region's
+  reading). The Python and Node example servers skip it (their readers
+  reject the two fields), so it is not in `HPREQUIRE`. With it, the stylesheet gained
+  `.hp-tip-v:empty{display:none}`, closing the cosmetic gap the
+  `ValueFormat` entry above found (the goal entries' empty values had
+  pushed their names 6 px from the key); the 55 goldens and previews
+  that embed the stylesheet changed by that rule alone, and nothing
+  else in them. Tests:
+  `omitmissing_test.go` (every golden chart with `false` and `true`, the
+  goal flow, a Dot without it beside one with it and points that are not
+  plotted, a Dot over bars, a chart of only dots; each with `checkSpec`
+  on the chart and its own table), `ExampleDot_omitMissing`, a client
+  test of rows with fewer entries than series and none at all, and
+  `FuzzRender` (`false` changes no byte; `true` on the Dots `shape`
+  picks changes only the tooltip payload, as the golden test checks).
 - **End-dot obstacles can trade a rule crossing for a series-line
   crossing**, a v0.12.0 side effect found in Puckdelta's real data;
   open. Since v0.12.0 every end dot is an obstacle, always on, so a
@@ -4727,6 +4943,23 @@ open" below.
 - Render speed for charts of 1,000+ points, which take about 1 ms or more
   (see "Testing standards"): format tooltip values lazily or in bulk, and
   avoid the per-row lookup maps.
+- Dots on a `RuleX`: `snapDots` moves a `Dot` in y only, so a dot at a
+  `RuleX`'s x is still drawn up to 1 px off the crisp vertical line (the
+  rule on its half pixel, the dot where its value maps). Snapping x
+  would move a point off where its key maps through `data-hp-x`, which
+  spec.md §4.2 requires of the hover metadata (mode `xy` `pts`, and the
+  checkers' 0.05 tolerance); doing it needs a §4.2 exception (a spec
+  decision) and matching checker changes.
+- Dots on the baseline at the plot bottom: `snapDots` centres a `Dot` on
+  a `RuleY` and the zero line, but not on the baseline drawn
+  at the plot bottom (a chart without bars, areas or a waterfall, or
+  whose Y domain leaves out 0), where a point at the domain's lower end
+  sits up to 1 px above the line. Snapping there changes the
+  `scatter-xy` fixture (its first point is at the plot bottom, y 98 →
+  98.5), so it needs the same snap in `examples/python/render.py` and
+  `examples/node/render.mjs` (drawing, `pts` and dot labels), the
+  client's conformance expectations for that fixture reviewed, and its
+  own golden review. Gridlines and ticks stay out (faint lines).
 
 **Client**
 

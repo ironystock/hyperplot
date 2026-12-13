@@ -339,7 +339,7 @@ func TestPartsTableTwoSeries(t *testing.T) {
 	}
 	check := func(table string) specReport {
 		var r specReport
-		checkTable(&r, []byte(table), "w", tips)
+		checkTable(&r, []byte(table), "w", tips, []int{1, 2}, []string{"A", "B"})
 		return r
 	}
 	if v := check(table); len(v) > 0 {

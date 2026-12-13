@@ -191,6 +191,19 @@ func (it *dotLabelItem) positions(f float64, k uint8) [ringSides]labelCand {
 	return dotRing(it.s.px[it.i], it.s.pyHi[it.i], it.s.dotR(it.i), it.tw, f, float64(k))
 }
 
+// fits reports whether position b of the item fits the plot (see
+// labelFits), tested where it would be around the dot's mapped point: a
+// dot that snapDots moved onto a line (in y only) takes its label with
+// it, on the same side, even where the move takes it half a pixel past
+// the plot's edge (a dot at 0 on the zero line at the plot bottom).
+func (it *dotLabelItem) fits(p *plan, b box) bool {
+	if s := it.s; s.snapY != nil {
+		dy := s.snapY[it.i]
+		b = box{b.x0, b.y0 - dy, b.x1, b.y1 - dy}
+	}
+	return p.labelFits(b)
+}
+
 // at returns the item's position; it must have one.
 func (it *dotLabelItem) at(f float64) labelCand {
 	return it.positions(f, it.ring)[it.side]
@@ -216,9 +229,10 @@ func (it *dotLabelItem) own() box {
 // and point order, in up to three passes:
 //
 //  1. Each label takes the first position of the near ring (see dotRing)
-//     that fits the plot (labelFits) and overlaps no dot (a Dot's, a
-//     Line's Points or an end dot), no rule label (RuleX, RuleY, SpanX or
-//     SpanY) and no label already placed.
+//     that fits the plot (labelFits, tested around the mapped point of a
+//     dot snapDots moved: see dotLabelItem.fits) and overlaps no dot (a
+//     Dot's, a Line's Points or an end dot), no rule label (RuleX, RuleY,
+//     SpanX or SpanY) and no label already placed.
 //  2. Each label pass 1 could not place tries the far rings, 2 then 3, by
 //     the same rules, and takes a far position only if no rule line lies
 //     across it from its dot (see ruleLines.across) and its own dot is
@@ -340,7 +354,7 @@ func (p *plan) placeDotLabels() ([]dotLabel, *boxGrid) {
 	try := func(it *dotLabelItem, k uint8, mode dotPlaceMode) bool {
 		lines := mode != placeUsual
 		for side, c := range it.positions(f, k) {
-			if !p.labelFits(c.b) || !placed.free(c.b) || lines && !segs.clear(c.b) {
+			if !it.fits(p, c.b) || !placed.free(c.b) || lines && !segs.clear(c.b) {
 				continue
 			}
 			if (k > nearRing || mode == placeOffLines) && rules.across(it.s.px[it.i], it.s.pyHi[it.i], c.b) {
@@ -693,7 +707,9 @@ func (r ruleLines) any() bool { return len(r.xs) > 0 || len(r.ys) > 0 }
 // dot at (x, y), so that the label would read as the next period's or
 // band's: whether a line passes through b, or between b and the dot. A
 // line within lineReach of the dot's center (a rule at the dot's own
-// value, drawn on the half pixel) runs through the dot, which is then on
+// value, drawn on the half pixel: a RuleY through a Dot's center, which
+// snapDots moves onto it, or beside a Line's point, or a RuleX beside
+// either) runs through the dot, which is then on
 // both sides of it: b may lie on either side, but not across it. A line
 // touching b's far edge, away from the dot, does not count, nor one
 // touching b's edges on an axis where b spans the dot; one touching its

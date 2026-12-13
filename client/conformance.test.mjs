@@ -29,6 +29,7 @@ const CHARTS = [
   'box-band',
   'candle-time',
   'series-class',
+  'markers-time',
   'annotations-linear',
   'annotations-shape',
   'bubble-xy',
@@ -137,6 +138,15 @@ for (const name of CHARTS) {
       )
       // Nothing in the tooltip was made from data: only the client's elements.
       for (const el of env.tip.descendants()) assert.ok(/^(div|span|b)$/.test(el.localName) && el.children.length <= 3)
+    })
+  }
+
+  for (const k of c.keyboard || []) {
+    test(`${name}: keyboard ${k.keys.join(', ')}`, () => {
+      const { env, svg } = page(file)
+      svg.focus()
+      for (const key of k.keys) env.key(key)
+      assert.equal(env.live.textContent, k.live, k.note)
     })
   }
 

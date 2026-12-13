@@ -105,13 +105,18 @@ func (p *plan) writeLine(w *svg.Writer, s *series) {
 // pointTitle is the native-tooltip text of a point: "{series} · {x}: {y}",
 // or "{series} · {label} · {x}: {y}" for a labeled Dot, with the value in
 // parts where it has them ("Change +12; Total 140"), and a long
-// series name shortened as in tooltips (see tipName).
+// series name shortened as in tooltips (see tipName). A plain Dot point
+// whose ValueFormat returns "" shows no value: "{series} · {x}".
 func (p *plan) pointTitle(s *series, i int) string {
 	x := p.xValue(s, i)
 	if i < len(s.labels) && s.labels[i] != "" {
 		x = s.labels[i] + " · " + x
 	}
-	return tipName(s.label) + " · " + x + ": " + p.pointValue(s, i)
+	v := p.pointValue(s, i)
+	if v == "" && s.valueFmt != nil {
+		return tipName(s.label) + " · " + x
+	}
+	return tipName(s.label) + " · " + x + ": " + v
 }
 
 // dotAttrs returns the attributes of a dot or an end dot of radius r.

@@ -784,9 +784,11 @@ keyboard reading on any page.
       groups or anything inside them; no `svg`, `symbol` or `use` there.
 - [ ] The payload follows [§3.5](../spec/spec.md#35-hover-metadata): the mode rule,
       `xs` non-decreasing, one row per entry, every series in every row in
-      modes `x` and `band`, preformatted values, `"–"` for missing ones,
-      values with several numbers written as parts (`"; "`, missing parts
-      left out), `<`, `>` and `&` escaped in the JSON.
+      modes `x` and `band` (a series with no plotted point at that x MAY
+      be left out), the entries in series order, preformatted values,
+      `"–"` for missing ones, values with several numbers written as
+      parts (`"; "`, missing parts left out), `<`, `>` and `&` escaped in
+      the JSON.
 - [ ] Every string from data is escaped per [§3.6](../spec/spec.md#36-text-and-safety),
       including control characters; no `<script>`, `<foreignObject>`,
       `style` or `on*` attributes, and no external references.
