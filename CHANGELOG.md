@@ -9,6 +9,21 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-13
+
+A minor release with three of Puckdelta's requests, all for goal
+markers drawn as a Dot on a chart's zero line: `Dot.ValueFormat` sets
+or blanks a point's value text, `Dot.OmitMissing` leaves a sparse Dot
+out of tooltip rows where it has no point, and a dot on a `RuleY` or
+the zero line is drawn on that line's crisp pixel. Additive: spec
+version 1 stands. §3.5 now allows an empty value and rows that leave
+a series out, with a new conformance fixture, `markers-time`; no
+existing fixture changed. Output changes only where the new options
+are set or a dot sits on a rule or the zero line, apart from one new
+stylesheet rule. The extension moves to 0.14.0 with the module: its
+scripts are unchanged apart from the version, and its stylesheet gains
+`.hp-tip-v:empty{display:none}`.
+
 ### Added
 
 - `Dot.ValueFormat func(i int, v float64) string` sets the value text a
@@ -1329,7 +1344,8 @@ published.
 - The client README's jsDelivr URLs for `htmx-ext-plot` are marked as not
   working until the package is published.
 
-[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/ironystock/hyperplot/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/ironystock/hyperplot/compare/v0.12.2...v0.13.0
 [0.12.2]: https://github.com/ironystock/hyperplot/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/ironystock/hyperplot/compare/v0.12.0...v0.12.1
