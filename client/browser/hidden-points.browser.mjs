@@ -128,6 +128,11 @@ test('dots hidden by a stylesheet are skipped by the pointer, the keyboard and s
   await page.waitForTimeout(50)
   assert.equal(await tip(), null, 'no shown dot within reach of a hidden one')
   await page.mouse.click(x, y)
+  // Park the pointer off the chart and outlast the tooltip trap's 300 ms
+  // grace, whose replayed pointer move would otherwise take over from the
+  // keyboard point on a slow runner.
+  await page.mouse.move(1, 1)
+  await page.waitForTimeout(400)
 
   // The keyboard reads only misses, left to right, bottom to top.
   await page.focus('#ev')
