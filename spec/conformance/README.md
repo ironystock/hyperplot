@@ -42,6 +42,7 @@ with a handful of points, and the times are all on 2026-03-03 in UTC.
 | `bubble-xy/` | 3 | a bubble chart: two dot series with sizes on one fixed scale (`bubble.max` drawn at `bubble.radius`), both domains fixed, a big bubble with a small one of the other series over it, a size of zero (r 0, still a point) and a `null` size (not plotted, no row): `circle.hp-bubble` radii (`should`), mode `xy` with values in parts (the y, then the size), native `<title>`s, a one-row point-table head whose y and size part columns (`th[data-hp-part]`) join back to each value, hover and select where the small bubble sits inside the big one |
 | `cells-xy/` | 3 | binned cells beside dots on a linear x with both domains fixed: one `path.hp-cell.hp-q{N}` per drawn cell (four steps take `hp-q1`, `hp-q3`, `hp-q5` and `hp-q7`, a value on a threshold the step above it) with its fallback `fill-opacity`, ids (`-c-`) and table row ids keyed by the cell's centre, a `null` value not drawn, cells outside the x domain drawn (clipped) with no metadata or table row, mode `xy` with the cells' entries in slot 0 beside the dots', the legend's ramp keys in place of the cells' series entry, a heading and a text on single cells, a `shape` with `over` alone in `g.hp-overlay` straight after `g.hp-marks`, and hover, tooltip and select of a cell and of a dot |
 | `dot-keys-xy/` | 3 | two dot series on a linear x with both domains fixed whose points carry author classes and keys of their own (`classes`, `keys`): a point with two classes, a labelled point whose label takes its classes, a point with an empty key (none), and a point with no y, whose class and key go nowhere. The classes after `hp-dot` on each drawn point's circle and on its label, never on the series group or the legend, and `data-hp-key` on its circle (spec §3.3, a MAY, so `should`s); `p` in each mode `xy` row whose point has a key (spec §3.5, optional, so a `should`), in the plotted points' order; the table unchanged. The client sends the selected row's `p` as `hp-key`, and nothing for a row without one |
+| `keyorder-xy/` | 3 | two dot series on a linear x with both domains fixed whose chart asks the keyboard to step top to bottom (`keyOrder` `"y-desc"`), with three points at one y from both series: `ko` `"y-desc"` in the mode `xy` payload (spec §3.5, optional, so a `should`), and nothing else changed (rows in the plotted points' order, the table as without it). The client steps through the points top to bottom, left to right at equal y, on the `pts` coordinates: Home, End, the arrows, the announcement and a select by keys |
 | `params.json` | 2, 3 | what the extension adds to requests, and how servers read `hp-*` parameters |
 
 Each chart directory holds:
@@ -68,6 +69,7 @@ fixtures use:
 | `title` | the accessible name (`<title>`, table `<caption>`) | none |
 | `width`, `height` | the viewBox size | 640, 320 |
 | `animate` | `true` adds class `hp-anim` | `false` |
+| `keyOrder` | the keyboard order of a mode `xy` chart (spec §3.5, §6.5): `"x"` left to right, `"y"` bottom to top, `"y-desc"` top to bottom. A server that writes it puts `"y"` or `"y-desc"` in the payload as `ko`, and nothing for `"x"`; in modes `x` and `band` it has no effect | `"x"` |
 | `x.timeDomain` | two RFC 3339 times: the x domain, exactly (`data-hp-x` is those two instants in epoch ms) | the data's extent, widened as the server likes |
 | `x.domain` | two numbers: the linear x domain, exactly (`data-hp-x="linear d0 d1"`); give `x.timeDomain` or `x.domain`, not both | the data's extent, widened as the server likes |
 | `y.domain` | two numbers: the y domain, exactly (`data-hp-y="linear y0 y1"`) | the data's extent, widened as the server likes |
@@ -183,8 +185,9 @@ them.
     order of first appearance), `slots` (the distinct `[slot, name]`
     pairs, in order of first appearance), `entries` (every row's
     entries, in order, as `[name, value]`; a `null` value matches any, as
-    servers format numbers their own way) and `p` (every row's point key
-    `p`, in order, `null` for a row without one).
+    servers format numbers their own way), `p` (every row's point key
+    `p`, in order, `null` for a row without one) and `ko` (the payload's
+    keyboard order, which must be present and equal).
   - `should: true` marks an assertion of a SHOULD or a RECOMMENDED
     derivation (for example the FNV-1a ids). A server may fail it and still
     conform; the Go reference must pass it.

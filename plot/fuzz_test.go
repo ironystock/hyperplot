@@ -864,6 +864,54 @@ func FuzzRender(f *testing.F) {
 			if v := checkSpec(out10, []byte(table10)); len(v) > 0 {
 				t.Fatalf("inputs %s: with Classes and Keys: spec violations:\n%s\n%s\n%s", inputs(), strings.Join(v, "\n"), out10, table10)
 			}
+			// Dot.XFormat, Chart.KeyOrder and Chart.NoEmptyText (v0.17.0).
+			// An identity XFormat changes no byte. One that writes the
+			// fuzzed category, or "" for the points shape picks, changes
+			// only the headings and native titles (stripHeadsAndTitles),
+			// never the table. KeyOrder, from shape, writes ko in mode xy
+			// alone ("" and "x" change no byte), and NoEmptyText leaves
+			// out the "No data" message alone. All of them together keep
+			// the chart within the spec. (An x text that is already "", an
+			// empty category, is left out by an identity XFormat too, with
+			// its " · ", so there only headings and titles may change.)
+			if same, err := withXFormat(ch, func(_ int, x string) string { return x }).Render(); err != nil ||
+				!bytes.Equal(same, out) && (!hasEmptyDotX(t, ch) || !bytes.Equal(stripHeadsAndTitles(same), stripHeadsAndTitles(out))) {
+				t.Fatalf("inputs %s: an identity XFormat changed the chart (%v):\n%s\n%s", inputs(), err, out, same)
+			}
+			v17 := withXFormat(ch, func(i int, _ string) string {
+				if shape>>((i+4)%32)&1 == 1 {
+					return ""
+				}
+				return cat
+			})
+			v17.KeyOrder = []string{"", "x", "y", "y-desc"}[shape>>12&3]
+			v17.NoEmptyText = shape>>14&1 == 1
+			out11, err := v17.Render()
+			if err != nil {
+				t.Fatalf("inputs %s: with XFormat, KeyOrder and NoEmptyText: %v", inputs(), err)
+			}
+			table11, err := v17.Table()
+			if err != nil || table11 != table {
+				t.Fatalf("inputs %s: XFormat, KeyOrder or NoEmptyText changed the table (%v):\n%s\n%s", inputs(), err, table, table11)
+			}
+			back := koField.ReplaceAll(out11, nil)
+			if v17.KeyOrder != "y" && v17.KeyOrder != "y-desc" || !bytes.Contains(out, []byte(`{"mode":"xy"`)) {
+				if !bytes.Equal(back, out11) {
+					t.Fatalf("inputs %s: KeyOrder %q wrote ko outside mode xy:\n%s", inputs(), v17.KeyOrder, out11)
+				}
+			} else if bytes.Equal(back, out11) {
+				t.Fatalf("inputs %s: KeyOrder %q wrote no ko in mode xy:\n%s", inputs(), v17.KeyOrder, out11)
+			}
+			want := out
+			if v17.NoEmptyText {
+				want = emptyText.ReplaceAll(out, nil)
+			}
+			if a, b := stripHeadsAndTitles(back), stripHeadsAndTitles(want); !bytes.Equal(a, b) {
+				t.Fatalf("inputs %s: XFormat, KeyOrder or NoEmptyText did more than they should:\n got %s\nwant %s", inputs(), a, b)
+			}
+			if v := checkSpec(out11, []byte(table11)); len(v) > 0 {
+				t.Fatalf("inputs %s: with XFormat, KeyOrder and NoEmptyText: spec violations:\n%s\n%s\n%s", inputs(), strings.Join(v, "\n"), out11, table11)
+			}
 		}
 		if _, err := (Sparkline{Values: vals[:], Label: name, Area: true}).Render(); err != nil {
 			t.Fatalf("inputs %s: Sparkline: %v", inputs(), err)

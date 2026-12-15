@@ -101,11 +101,15 @@ func (p *plan) description() string {
 			b.WriteString(p.describeBubbles())
 		}
 	} else {
-		// The plot says "No data", and so does the description. Its axis
-		// ranges would be fallbacks, except for x values that exist.
+		// The plot says "No data" (unless NoEmptyText leaves that to the
+		// page), and so does the description. Its axis ranges would be
+		// fallbacks, except for x values that exist (a shape's, on an x
+		// kind that describeX may have no words for).
 		b.WriteString(" No data.")
 		if p.hasX || p.xk == xBand && len(p.cats) > 0 {
-			b.WriteString(" " + p.describeX())
+			if x := p.describeX(); x != "" {
+				b.WriteString(" " + x)
+			}
 		}
 	}
 	for _, s := range p.series {

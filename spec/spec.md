@@ -119,7 +119,8 @@ attribute, a new JSON field) keep version 1: point classes and point keys
 (`data-hp-key`, the row field `p`, the select detail's `key` and the
 parameter `hp-key`; §3.3, §3.5, §5.1, §6.6) were added that way, and a
 version-1 client that knows nothing of them reads such a chart correctly
-and selects without a key. Any change that would make a
+and selects without a key; so was the keyboard order `ko` (§3.5, §6.5),
+which such a client ignores, stepping left to right. Any change that would make a
 version-1 client misread a chart increments it. A client that meets a chart
 whose `data-hp` is a version it does not know MUST NOT use that chart's
 geometry (§4.2) and MAY still offer Level 1 behaviour if the metadata
@@ -152,7 +153,7 @@ gets only the native fallback (§3.7).
 | `role` | `img` | MUST |
 | `aria-labelledby` | `{id}-title` | MUST |
 | `aria-describedby` | `{id}-desc` (not also in `aria-labelledby`, which would make browsers read the description twice: in the name and again as the description) | MUST |
-| `tabindex` | `0` | MUST |
+| `tabindex` | `0` (a client MAY set `-1` while CSS hides every point, §6.5) | MUST |
 | `data-hp` | `1` | MUST |
 | `data-hp-plot` | the plot rectangle (§4.2) | MUST at Level 2 |
 | `data-hp-x` | the x scale (§4.2) | MUST at Level 2 when the chart has x values; MAY be omitted otherwise |
@@ -412,8 +413,12 @@ drawn as an OHLC bar; a cell as `path.hp-cell` with its ramp class
 `hp-shape-fill` on a filled one, with `hp-xa` on those placed on x), and
 shapes over the data in `g.hp-overlay`;
 `g.hp-labels` for direct labels (`text.hp-direct`), dot labels
-(`text.hp-dot-label`), annotation labels (`text.hp-rule-label`) and end
-dots (`circle.hp-end`); `text.hp-tick` in `g.hp-axis-x` for x tick labels
+(`text.hp-dot-label`), annotation labels (`text.hp-rule-label`), end
+dots (`circle.hp-end`) and the message of a chart with no data
+(`text.hp-label.hp-empty`, "No data", at the plot's centre; a server MAY
+leave it out where the page shows an empty chart its own way, such as an
+empty rink before the first event, and SHOULD then still say in the
+description that the chart has no data); `text.hp-tick` in `g.hp-axis-x` for x tick labels
 (directly or in a plain `g`); the plot's clip path on `g.hp-marks`, not on a
 `g.hp-series` (a slide may move a series group, and its own clip with it);
 and the group classes above. Decorative groups SHOULD carry
@@ -484,6 +489,7 @@ hovered and what each position reads. Its shape depends on `mode`:
 {"mode":"xy",  "pts":[[24,98],[126,26]],                             "rows":[ROW, …]}
 ROW = {"t":"Mar 3, 2026 2:10 PM", "k":"2026-03-03T14:10:00Z", "v":[[1,"p50","45 ms"], …]}
 ROW = {"t":"Keller · 64 ft", "k":"64", "p":"ev-117", "v":[[1,"Home","3 ft"]]}     mode xy, with a point key
+{"mode":"xy",  "ko":"y-desc", "pts":[[24,26],[126,98]],                    "rows":[ROW, …]}   with a keyboard order
 ```
 
 The mode follows from the chart's data marks: **`band`** if it has any
@@ -501,6 +507,7 @@ its entry's slot 0.
 | `xs` | x, band | array of numbers | x positions in viewBox units, **non-decreasing**: data x values in mode x (only those where some series has a value), band centres in mode band, in axis order |
 | `bw` | x, band | number ≥ 0 | 0 in mode x; the band step in mode band |
 | `top`, `bottom` | x, band | numbers | the plot's vertical span in viewBox units; the pointer is active only between them |
+| `ko` | xy | `"y"` or `"y-desc"` | the keyboard order (§6.5): optional, absent for left to right (below) |
 | `pts` | xy | array of `[x, y]` | point positions in viewBox units |
 | `rows` | all | array of ROW | exactly one per entry of `xs` (or `pts`), in the same order |
 | `t` | ROW | string | the heading, preformatted; may be empty |
@@ -531,6 +538,23 @@ Rules:
   out of a row whose point has no key. Keys need not be unique, and `k`
   stays the x value whatever `p` holds. A client treats an empty `p` as
   none.
+- In mode `xy` a row's `t` is the server's words for its point, not
+  necessarily its x label: the reference writes the point's label and x
+  label (`"Keller · 64 ft"`), but MAY write other words in place of the x
+  label (a game clock for an event on a rink: `"Keller · P2 14:05"`), the
+  label alone, or nothing (`""`). `k` stays the x value, and the table
+  (§3.8) keeps its x labels. A client shows an empty `t` as no heading.
+- `ko` is optional and belongs to mode `xy`: it sets the order in which
+  the keyboard steps through the points (§6.5). `"y"` steps bottom to
+  top, by data y ascending, which is `pts` y descending (viewBox y grows
+  downward); `"y-desc"` steps top to bottom, by `pts` y ascending. Points
+  at equal y go left to right (`pts` x ascending), then in `pts` order.
+  Without `ko` the order is left to right, then bottom to top at equal
+  x, then in `pts` order. A server MUST NOT write `ko` in modes `x` and
+  `band`, whose keyboard steps through the rows in axis order, nor any
+  other value, and writes none for left to right. `ko` was added within
+  spec version 1: a version-1 client that knows nothing of it ignores
+  it, as it ignores any unknown field, and steps left to right.
 - A point with a missing x or y value is not plotted and has no entry.
 - A point whose x lies outside the x domain in `data-hp-x` (§4.2), for
   example the overscan point of a sliding window (§4.4), is drawn only
@@ -614,7 +638,12 @@ dot, bubble, cell or outlier) SHOULD have a `<title>` child,
 `"{series} · {x label}: {value}"`, with the value's parts (§3.5), or
 `"{series} · {x label}"` when the value is empty, so
 browsers show a native tooltip with no script, in
-standalone files and through `<img>`. A browser may show a title's own
+standalone files and through `<img>`. A dot with a label writes it before
+the x label (`"{series} · {label} · {x label}: {value}"`). As in a mode
+`xy` heading (§3.5), a server MAY write words of its own in place of a
+dot's x label, or leave the x label out: `"{series} · {label}: {value}"`,
+or `"{series}: {value}"` without a label, and `"{series} · {label}"` or
+`"{series}"` when the value is empty as well. A browser may show a title's own
 tooltip beside the client's; that is expected. Lines and areas have no
 native tooltip, so for a line chart without the client the table (§3.8) is
 the only way to read values.
@@ -652,7 +681,9 @@ table:
 - in a chart of only dots and cells, MUST have one row per point (a cell
   is a point), in the metadata's
   order (series by series, data order); its columns and where its
-  `<th scope="row">` sits are the server's choice. When the points' values
+  `<th scope="row">` sits are the server's choice, and its row header
+  need not appear in the point's heading `t`, which may hold other
+  words (§3.5). When the points' values
   have parts (bubbles: the y, then the size), it MAY give them part
   columns (below) under a head of one row, one run of part columns that
   every series shares; joining a row's part cells then MUST give that
@@ -1138,6 +1169,14 @@ malformed JSON (the chart is then inert) and MUST NOT throw.
   `xs[n−1] + bw/2`) and between `top` and `bottom`, and shows
   `rect.hp-band-hl` over that band. In mode `xy` it activates the nearest
   point within 12 CSS px (24 for touch) and rings it with `circle.hp-focus`.
+  Of points at exactly the same distance, the one drawn on top wins: the
+  one whose element (found as under Hidden points, below) comes later in
+  document order, which is paint order (within a series, data order; a
+  series in `g.hp-marks.hp-above` over those in the first `g.hp-marks`).
+  Where either point has no element, the later point in `pts` wins. Only
+  exact ties are decided this way; a nearer point always wins, and select
+  (§6.6) takes the same point. (Before v0.17.0 the reference client took
+  the earlier point; this is client behaviour within spec version 1.)
 - **Tooltip.** One `div.hp-tip` (`aria-hidden="true"`) for the page:
   `div.hp-tip-t` with `t`, then per entry `div.hp-tip-row` holding
   `span.hp-key.hp-s{slot}`, `b.hp-tip-v` (value) and `span.hp-tip-n` (name).
@@ -1173,9 +1212,14 @@ malformed JSON (the chart is then inert) and MUST NOT throw.
   point at once, with no CSS transition.
 - **Keyboard.** A focused chart steps through its points with ArrowLeft and
   ArrowRight, Home and End; Escape hides. Modes `x` and `band` step in index
-  order; mode `xy` steps left to right, then bottom to top at equal x. Each
+  order; mode `xy` steps in the order the payload's `ko` gives (§3.5), on
+  the `pts` coordinates: without it left to right, then bottom to top at
+  equal x; with `"y"` bottom to top and with `"y-desc"` top to bottom,
+  then left to right at equal y; and points at the same position in
+  `pts` order. A client that meets a `ko` value it does not know steps
+  left to right, and ignores `ko` in modes `x` and `band`. Each
   step is announced through a `role="status"` region as
-  `"{t}: {name} {value}, …"`, with `"–"` spoken as `strings.noData` and
+  `"{t}: {name} {value}, …"` (an empty `t` is left out with its `": "`), with `"–"` spoken as `strings.noData` and
   an entry whose value is empty (§3.5) read as `"{name}"` alone, so a
   row of one such entry reads `"{t}: {name}"`; the entries are the
   row's, so a series a row leaves out (§3.5) is not read, and a row with
@@ -1208,7 +1252,24 @@ malformed JSON (the chart is then inert) and MUST NOT throw.
   and it is never selected (§6.6). A keyboard point that becomes hidden
   shows no tooltip or marks, and the next step starts from it. Visibility
   is read again on every pointer move and key press, so a CSS toggle needs
-  no event. The reference client does this; other clients SHOULD. A
+  no event there; the tab stop alone (next) is updated on the events
+  named below. A rendered chart whose points CSS all hides (in mode `xy`
+  every point that has a position; in modes `x` and `band` every row,
+  each having entries, all of them hidden) is taken out of the tab order:
+  the client sets the root `svg`'s `tabindex` from `"0"` to `"-1"`, and
+  back to `"0"` once a point shows again. It changes only a `tabindex` of
+  `"0"`, and restores only one it changed itself that still reads `"-1"`.
+  A chart with no positioned points keeps its tab stop, and so does a
+  chart that is not rendered at all (in a closed dialog or a hidden
+  panel: its own `checkVisibility()` is false). A chart that has focus
+  keeps the focus. The reference client checks at load, after every swap,
+  and one animation frame after each `change` and `click` event at the
+  document (listened for in the capture phase, so that no handler can
+  stop it, and read a frame later, so that the page's own handlers have
+  toggled their classes); a filter that script toggles with no such event
+  is seen only at the next one. Before htmx's `hx-history-cache` saves a
+  copy of the page, it writes `"0"` back, so the copy holds the server's
+  markup. The reference client does this; other clients SHOULD. A
   client without `checkVisibility` treats every point as shown, as
   earlier clients did, and one whose `checkVisibility` lacks the
   `visibilityProperty` option sees `display: none` only. This is client
@@ -1540,13 +1601,16 @@ chart elements, and the display attributes the client writes on
 (the server's frame has only its own values), and the client re-applies
 what the current state needs after the swap. The client keeps no state of
 its own in server-rendered attributes: everything it needs survives in
-memory, keyed by chart id.
+memory, keyed by chart id. (The one server attribute it writes, a root
+`tabindex` of `-1` while CSS hides every point, §6.5, it works out again
+after every swap.)
 
 A swap can also bring back a copy of the page taken earlier (htmx's
 `hx-history-cache` extension restores one on Back). The client keeps what
 it owns out of such copies where it can: `div.hp-tip`, the status region,
 `circle.hp-focus`, `rect.hp-brush` and inline styles on chart elements are
-left out while `hx-history-cache` saves the page (its
+left out, and a `tabindex` it set to `-1` reads `0` again, while
+`hx-history-cache` saves the page (its
 `htmx:history:cache:before:save` and `…:after:save` events). After every
 swap it also removes any `div.hp-tip` or status region it does not track
 and hides any crosshair, band highlight or ring outside the active chart,
@@ -1621,8 +1685,9 @@ on the native fallback (§3.7).
 - What the page's CSS hides is never hovered, announced or selected
   (§6.5): a filter that hides points or series with `display: none` or
   `visibility: hidden` hides them from the keyboard and the status region
-  too. (The reference client did not do this at first: it read and
-  announced hidden points.)
+  too. A chart whose points are all hidden is also taken out of the tab
+  order (`tabindex="-1"`) until one shows again (§6.5). (The reference
+  client did not do this at first: it read and announced hidden points.)
 - The table (§3.8) is the equivalent for screen readers, for exact values,
   and for line charts without script. It must stay in sync with the chart:
   stable row ids, follow and keep-open (§4.1, §6.8.7) keep a live table
@@ -1943,7 +2008,7 @@ pages may style them.
 | `hp-labels` † | `g` | text over the plot |
 | `hp-label`, `hp-direct` †, `hp-dot-label` † | `text` | labels: every label, a series label at its end, a dot's label |
 | `hp-end` † | `circle` | the newest point of a line |
-| `hp-empty` † | `text` | the "No data" message |
+| `hp-empty` † | `text` | the "No data" message of a chart with no data, which a server MAY leave out (§3.3) |
 | `hp-band-hl` † | `rect` | the band highlight |
 | `hp-hover`, `hp-crosshair` †, `hp-tips` † | `g`, `line`, `metadata` | hover machinery |
 | `hp-focus`, `hp-brush` | `circle`, `rect` | written by the client only |

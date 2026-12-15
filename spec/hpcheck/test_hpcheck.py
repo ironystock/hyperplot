@@ -651,6 +651,50 @@ class SeriesOrderTest(unittest.TestCase):
         errs = hpcheck.check_spec(line.replace(old, old + b'"p":"e",', 1), None)
         self.assertTrue(any('has a p in mode x' in e for e in errs), errs)
 
+    def test_keyorder_rule(self):
+        # The payload's ko (spec 3.5) is "y" or "y-desc", and only in mode
+        # xy: the mutations of Go's TestSpecCheckKeyOrder and the
+        # crosscheck's.
+        fix = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'conformance')
+        with open(os.path.join(fix, 'keyorder-xy', 'chart.svg'), 'rb') as f:
+            ordered = f.read()
+        with open(os.path.join(fix, 'keyorder-xy', 'table.html'), 'rb') as f:
+            table = f.read()
+        self.assertEqual(hpcheck.check_spec(ordered, table), [])
+        old = b',"ko":"y-desc"'
+        self.assertIn(old, ordered)
+        for name, new, bad in [('y', b',"ko":"y"', False), ('escaped', b',"ko":"\\u0079"', False), ('none', b'', False),
+                               ('x', b',"ko":"x"', True), ('empty', b',"ko":""', True),
+                               ('upper case', b',"ko":"Y-DESC"', True), ('a number', b',"ko":1', True),
+                               ('null', b',"ko":null', True), ('an array', b',"ko":["y"]', True)]:
+            with self.subTest(name=name):
+                errs = hpcheck.check_spec(ordered.replace(old, new, 1), table)
+                self.assertEqual(any('ko' in e for e in errs), bad, errs)
+        with open(os.path.join(fix, 'line-time', 'chart.svg'), 'rb') as f:
+            line = f.read()
+        self.assertIn(b'{"mode":"x",', line)
+        errs = hpcheck.check_spec(line.replace(b'{"mode":"x",', b'{"mode":"x","ko":"y",', 1), None)
+        self.assertTrue(any('ko in mode x' in e for e in errs), errs)
+
+    def test_tips_ko_assertion(self):
+        # The fixtures' tips "ko" (keyorder-xy): the payload's keyboard
+        # order, present and equal; the cases of Go's TestTipsKoAssertion.
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'conformance', 'keyorder-xy',
+                               'chart.svg'), 'rb') as f:
+            chart = f.read()
+        tips = hpcheck.query(hpcheck.parse_xml(chart), 'metadata.hp-tips')[0]
+        self.assertEqual(hpcheck._check_tips_assert({'ko': 'y-desc'}, tips), [])
+        for name, doc, want in [
+            ('another order', chart, 'y'),
+            ('x for the default', chart, 'x'),
+            ('ko dropped', chart.replace(b',"ko":"y-desc"', b'', 1), 'y-desc'),
+            ('ko changed', chart.replace(b'"ko":"y-desc"', b'"ko":"y"', 1), 'y-desc'),
+        ]:
+            with self.subTest(name=name):
+                bad = hpcheck.query(hpcheck.parse_xml(doc), 'metadata.hp-tips')[0]
+                errs = hpcheck._check_tips_assert({'ko': want}, bad)
+                self.assertTrue(any(e.startswith('tips ko') for e in errs), errs)
+
     def test_many_sparse_series(self):
         # One series in every row and seven sparse ones, never two in a
         # row, drawn in reverse: 5,040 orders keep the rows' pairs, and the
@@ -1021,10 +1065,13 @@ class BubbleTest(unittest.TestCase):
         v = hpcheck.check_spec(bubble_chart(), bubble_table(head=head))
         self.assertOnly(v, "§3.8: row bb-r-e1-2 does not hold its metadata value '40; Requests 5K'")
 
-    def test_row_heading_rule_unchanged(self):
+    def test_point_row_header_is_the_servers(self):
+        """A point table's row header need not be part of the point's
+        heading (§3.5, §3.8): the heading is the server's words, such as
+        Go's Dot.XFormat text, and the table keeps the x value."""
         table = bubble_table().replace(b'<th scope="row">2.3</th>', b'<th scope="row">9</th>')
-        self.assertOnly(hpcheck.check_spec(bubble_chart(), table),
-                        "§3.8: row bb-r-u2-2.3 is headed '9', which its metadata heading '2.3' lacks")
+        self.assertNotEqual(table, bubble_table())
+        self.assertEqual(hpcheck.check_spec(bubble_chart(), table), [])
 
 
 # Annotations (W13) on a linear x from 0 to 65: an x range with an author

@@ -3,7 +3,8 @@
 // only what the scripts touch: elements with attributes, classes and a tree,
 // the small selector subset the scripts use, events that bubble to
 // document, listeners on document and window, getScreenCTM and DOMPoint,
-// pointer capture, ResizeObserver, timers, animation frames, a clock,
+// document order (compareDocumentPosition), pointer capture,
+// ResizeObserver, timers, animation frames, a clock,
 // inline styles, Element.animate (recorded, finished by the test),
 // Element.checkVisibility (over display and visibility flags), scroll
 // boxes, an htmx stub that honours htmx.config.extensions and dispatches
@@ -300,6 +301,18 @@ class El {
   contains(other) {
     for (let n = other; n; n = n.parentNode) if (n === this) return true
     return false
+  }
+
+  // compareDocumentPosition reports where other is in document order
+  // relative to this element: 4 (following) or 2 (preceding), as the DOM's
+  // bits; 1 (disconnected) when either is out of the document, and 0 for
+  // the element itself.
+  compareDocumentPosition(other) {
+    if (other === this) return 0
+    const all = [...this.ownerDocument.documentElement.descendants()]
+    const a = all.indexOf(this)
+    const b = all.indexOf(other)
+    return a < 0 || b < 0 ? 1 : b > a ? 4 : 2
   }
 
   *descendants() {

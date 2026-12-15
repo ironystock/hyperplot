@@ -219,6 +219,8 @@ export function fixtureProblems(name, docs) {
           k: tips.rows.map((r) => r.k),
           // p: every row's point key, null for a row without one.
           p: tips.rows.map((r) => r.p ?? null),
+          // ko: the keyboard order, null without one.
+          ko: tips.ko ?? null,
           names: [...new Set(entries.map((e) => e[1]))],
           slots: [...new Set(entries.map((e) => JSON.stringify([e[0], e[1]])))].map((s) => JSON.parse(s)),
         }

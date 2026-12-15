@@ -447,6 +447,95 @@ func ExampleDot_valueFormat() {
 	// false
 }
 
+func ExampleDot_xFormat() {
+	// Events on a rink: where an event happened is drawn, but its x in
+	// feet says nothing to a reader, so each point reads its game clock
+	// instead, and the goal, whose y only places it, reads its scorer
+	// alone. The table keeps the x in feet.
+	clock := []string{"P1 4:12", ""}
+	chart := plot.Chart{
+		ID: "events",
+		X:  plot.Axis{Unit: " ft"},
+		Marks: []plot.Mark{
+			plot.Dot{
+				Name:        "Home",
+				X:           plot.Floats{64, 80},
+				Y:           []float64{10, 3},
+				Labels:      []string{"", "Keller"},
+				XFormat:     func(i int, x string) string { return clock[i] },
+				ValueFormat: func(i int, v float64) string { return []string{"shot", ""}[i] },
+			},
+		},
+	}
+	svg, err := chart.Render()
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, m := range regexp.MustCompile(`<title>([^<]*)</title>`).FindAllStringSubmatch(string(svg), -1) {
+		fmt.Println(m[1])
+	}
+	for _, m := range regexp.MustCompile(`\{"t":"([^"]*)"`).FindAllStringSubmatch(string(svg), -1) {
+		fmt.Printf("heading %q\n", m[1])
+	}
+	table, err := chart.Table()
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(strings.Contains(string(table), `<th scope="row">80 ft</th>`))
+	// Output:
+	// Home · P1 4:12: shot
+	// Home · Keller
+	// heading "P1 4:12"
+	// heading "Keller"
+	// true
+}
+
+func ExampleChart_noEmptyText() {
+	// A rink before the first event: the page shows the empty rink, so
+	// the chart draws no "No data" message; the description still says
+	// why it is empty.
+	chart := plot.Chart{
+		ID: "events", NoEmptyText: true,
+		X: plot.Axis{Domain: [2]float64{0, 100}},
+		Y: plot.Axis{Domain: [2]float64{-42.5, 42.5}},
+		Marks: []plot.Mark{
+			plot.Shape{Figures: []plot.Figure{plot.ShapeRect(0, -42.5, 100, 42.5, 28)}},
+			plot.Dot{Name: "Shots", X: plot.Floats{}, Y: []float64{}},
+		},
+	}
+	svg, err := chart.Render()
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(strings.Contains(string(svg), "hp-empty"))
+	fmt.Println(regexp.MustCompile(`<desc[^>]*>([^<]*)</desc>`).FindStringSubmatch(string(svg))[1])
+	// Output:
+	// false
+	// Scatter plot of Shots. No data.
+}
+
+func ExampleChart_keyOrder() {
+	// A lineup drawn as a chart, read top to bottom from the keyboard:
+	// the hover metadata carries "ko", which the client follows.
+	chart := plot.Chart{
+		ID: "lineup", KeyOrder: "y-desc",
+		Marks: []plot.Mark{
+			plot.Dot{Name: "Lines", X: plot.Floats{1, 2, 3}, Y: []float64{1, 3, 2}},
+		},
+	}
+	svg, err := chart.Render()
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(strings.Contains(string(svg), `{"mode":"xy","ko":"y-desc",`))
+	chart.KeyOrder = "top"
+	_, err = chart.Render()
+	fmt.Println(err)
+	// Output:
+	// true
+	// hyperplot: unknown KeyOrder "top": use "" or "x" (left to right), "y" or "y-desc"
+}
+
 func ExampleDot_omitMissing() {
 	// The goal markers again, now one series per team. Goals are sparse,
 	// so most tooltip rows would read "UTA goals –" and "WPG goals –";

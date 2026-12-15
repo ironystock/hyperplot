@@ -20,6 +20,7 @@ func (p *plan) render() []byte {
 	points := 0
 	for _, s := range p.series {
 		points += len(s.y)
+		p.dotXText(s)
 	}
 	w.Grow(4096 + 160*points) // path data plus tooltip row per point
 	if c.Standalone {

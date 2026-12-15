@@ -194,6 +194,11 @@ func newPlan(c *Chart) (*plan, error) {
 	default:
 		return nil, fmt.Errorf("hyperplot: unknown DirectLabels %d", m)
 	}
+	switch o := c.KeyOrder; o {
+	case "", "x", "y", "y-desc":
+	default:
+		return nil, fmt.Errorf("hyperplot: unknown KeyOrder %q: use \"\" or \"x\" (left to right), \"y\" or \"y-desc\"", o)
+	}
 	switch bw := c.BarWidth; {
 	case bw == 0:
 		p.barW = defaultBarWidth
@@ -420,7 +425,7 @@ var markTypes = []func(Mark) (markView, bool){
 		return markView{s: &series{kind: kindBar, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, css: m.Class}}
 	}),
 	viewAs(func(m Dot) markView {
-		return markView{s: &series{kind: kindDot, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, labels: m.Labels, labelFmt: m.LabelFormat, valueFmt: m.ValueFormat, omitMissing: m.OmitMissing, above: m.Above, size: m.Size, css: m.Class, dotRad: m.Radius, avoidLines: m.LabelsAvoidLines, classes: m.Classes, keys: m.Keys}}
+		return markView{s: &series{kind: kindDot, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, labels: m.Labels, labelFmt: m.LabelFormat, valueFmt: m.ValueFormat, xFmt: m.XFormat, omitMissing: m.OmitMissing, above: m.Above, size: m.Size, css: m.Class, dotRad: m.Radius, avoidLines: m.LabelsAvoidLines, classes: m.Classes, keys: m.Keys}}
 	}),
 	viewAs(func(m Waterfall) markView {
 		return markView{s: &series{kind: kindWaterfall, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, totals: m.Totals, css: m.Class}}
@@ -634,6 +639,34 @@ func (s *series) dotValueText() {
 			s.fvals[i] = validText(s.valueFmt(i, y))
 		}
 	}
+}
+
+// dotXText sets a Dot's x text with Dot.XFormat: the text it returns
+// (through validText) for each plotted point, given the x text p.xValue
+// writes, called once per such point in point order, so that the mode xy
+// rows and the titles read the cache. It runs when the chart is rendered,
+// after layout (which sets the x formats xValue reads), and never for
+// Table, which keeps the x text.
+func (p *plan) dotXText(s *series) {
+	if s.kind != kindDot || s.xFmt == nil {
+		return
+	}
+	s.fxs = make([]string, len(s.y))
+	for i := range s.y {
+		if !math.IsNaN(s.hi[i]) {
+			s.fxs[i] = validText(s.xFmt(i, p.xValue(s, i)))
+		}
+	}
+}
+
+// pointX returns the x text of point i of s where the point's own reading
+// carries it (its mode xy heading and its native title): Dot.XFormat's
+// text when it is set, "" included, and otherwise p.xValue's.
+func (p *plan) pointX(s *series, i int) string {
+	if s.xFmt != nil {
+		return s.fxs[i] // plotted points only: rows and titles read no others
+	}
+	return p.xValue(s, i)
 }
 
 // tickOptions calls X.CategoryFormat and X.KeepTick once per category,

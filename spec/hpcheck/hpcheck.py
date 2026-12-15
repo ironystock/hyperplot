@@ -850,6 +850,8 @@ def _decode_tips(text: str) -> dict:
         raise ValueError('not an object')
     out = {'mode': t.get('mode', ''), 'xs': t.get('xs') or [], 'bw': t.get('bw'), 'top': t.get('top'),
            'bottom': t.get('bottom'), 'pts': t.get('pts') or [], 'rows': t.get('rows') or []}
+    if 'ko' in t:
+        out['ko'] = t['ko']  # checked by _check_tips: present only when written
     if not isinstance(out['mode'], str):
         raise ValueError('mode is not a string')
     if not isinstance(out['xs'], list) or not all(_is_num(x) for x in out['xs']):
@@ -903,6 +905,13 @@ def _check_tips(r: list[str], root: Node, raw: bytes, geo: Geometry, n_series: i
         r.append(f'§3.5: metadata is not the payload JSON: {e}')
         return {'mode': '', 'rows': [], 'xs': [], 'pts': []}
     mode, rows, xs, pts = tips['mode'], tips['rows'], tips['xs'], tips['pts']
+    # ko, the keyboard order, is "y" or "y-desc", and only in mode xy,
+    # whose rows are points.
+    if 'ko' in tips:
+        if mode != 'xy':
+            r.append(f'§3.5: ko in mode {mode}')
+        elif not isinstance(tips['ko'], str) or tips['ko'] not in ('y', 'y-desc'):
+            r.append(f'§3.5: ko {json.dumps(tips["ko"])} is not "y" or "y-desc"')
     n = len(rows)
     if mode in ('x', 'band'):
         if len(xs) != n:
@@ -1167,8 +1176,9 @@ def _check_table_row(r: list[str], tr: Node, rid: str, mode: str, row: dict,
     values = [xml_chars(e[2]) for e in (row.get('v') or []) if _entry(e)]
     heads = query(tr, 'tr > th[scope="row"]')
     if mode == 'xy':
-        if len(heads) == 1 and heads[0].text() not in heading:
-            r.append(f'§3.8: row {rid} is headed {heads[0].text()!r}, which its metadata heading {heading!r} lacks')
+        # The row header is not compared with the heading: a point's
+        # heading is the server's words (§3.5), which need not carry the x
+        # value the table's x column keeps.
         if cols is None:
             if len(values) == 1 and values[0] not in _cell_values(tr.elements()):
                 r.append(f'§3.8: row {rid} does not hold its metadata value {values[0]!r}')
@@ -1410,6 +1420,9 @@ def _check_tips_assert(w: dict, n: Node) -> list[str]:
         ps = [row.get('p') for row in rows]
         if ps != w['p']:
             errs.append(f'tips p {ps}, want {w["p"]}')
+    if w.get('ko') is not None and tips.get('ko') != w['ko']:
+        # The keyboard order, which must be present and equal.
+        errs.append(f'tips ko {tips.get("ko")!r}, want {w["ko"]!r}')
     names, slots = [], []
     for row in rows:
         for e in row.get('v') or []:

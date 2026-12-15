@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -41,7 +42,10 @@ type confChart struct {
 	Width   float64 `json:"width"`
 	Height  float64 `json:"height"`
 	Animate bool    `json:"animate"`
-	X       struct {
+	// KeyOrder is the keyboard order of a mode xy chart's points: "" or
+	// "x", "y" or "y-desc", written to the metadata as "ko" (spec §3.5).
+	KeyOrder string `json:"keyOrder"`
+	X        struct {
 		TimeDomain []string  `json:"timeDomain"`
 		Domain     []float64 `json:"domain"`
 	} `json:"x"`
@@ -312,7 +316,7 @@ func (m *confMark) annotation(mi int) (Mark, error) {
 
 // chart maps the fixture's chart to a Chart.
 func (in *confChart) chart() (*Chart, error) {
-	c := &Chart{ID: in.ID, Title: in.Title, Width: in.Width, Height: in.Height, Animate: in.Animate}
+	c := &Chart{ID: in.ID, Title: in.Title, Width: in.Width, Height: in.Height, Animate: in.Animate, KeyOrder: in.KeyOrder}
 	c.Y.Unit = in.Y.Unit
 	b := in.Bubble
 	c.Bubble = BubbleScale{Max: b.Max, Radius: b.Radius, Label: b.Label, Unit: b.Unit}
@@ -527,6 +531,9 @@ type confAssert struct {
 		// P is every row's point key "p", in order, null for a row
 		// without one.
 		P *[]*string `json:"p"`
+		// Ko is the payload's keyboard order "ko" (spec §3.5), which
+		// must be present and equal.
+		Ko *string `json:"ko"`
 	} `json:"tips"`
 	Should bool   `json:"should"`
 	Note   string `json:"note"`
@@ -949,7 +956,8 @@ func TestTipsPAssertion(t *testing.T) {
 
 func checkTipsAssert(a *confAssert, n *xnode) []string {
 	var tips struct {
-		Mode string `json:"mode"`
+		Mode string  `json:"mode"`
+		Ko   *string `json:"ko"`
 		Rows []struct {
 			K string  `json:"k"`
 			P *string `json:"p"`
@@ -963,6 +971,13 @@ func checkTipsAssert(a *confAssert, n *xnode) []string {
 	w := a.Tips
 	if w.Mode != nil && tips.Mode != *w.Mode {
 		errs = append(errs, fmt.Sprintf("tips mode %q, want %q", tips.Mode, *w.Mode))
+	}
+	if w.Ko != nil && (tips.Ko == nil || *tips.Ko != *w.Ko) {
+		got := "none"
+		if tips.Ko != nil {
+			got = strconv.Quote(*tips.Ko)
+		}
+		errs = append(errs, fmt.Sprintf("tips ko %s, want %q", got, *w.Ko))
 	}
 	if w.Count != nil && len(tips.Rows) != *w.Count {
 		errs = append(errs, fmt.Sprintf("tips: %d rows, want %d", len(tips.Rows), *w.Count))

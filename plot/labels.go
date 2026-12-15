@@ -43,8 +43,9 @@ func (p *plan) writeLabels(w *svg.Writer) {
 	p.writeDotLabels(w)
 	p.writeWaterfallLabels(w)
 	p.writeAnnotLabels(w)
-	if !p.hasData() {
-		// An empty frame looks broken; say why it is empty.
+	if !p.hasData() && !p.c.NoEmptyText {
+		// An empty frame looks broken; say why it is empty (unless the
+		// page shows that its own way: the description still says it).
 		w.Elem("text", "No data", mutedText("hp-label hp-empty", (p.l+p.r)/2, (p.t+p.b)/2,
 			svg.A("dy", "0.32em"), svg.A("text-anchor", "middle"))...)
 	}

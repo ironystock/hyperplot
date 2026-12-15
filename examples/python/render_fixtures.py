@@ -7,8 +7,8 @@ and bubbles, waterfalls, boxes, candles and cells, on a time, linear or band axi
 annotations rulex, spanx, spany and shape), it reads
 input.json and writes OUT/<fixture>/chart.svg and table.html, or one
 OUT/slide/<frame>.svg per frame. A fixture whose input it cannot read is skipped, with a note:
-markers-time, whose dot sets valueTexts and omitMissing, above-time, whose dot sets above, and
-dot-keys-xy, whose dots set classes and keys.
+markers-time, whose dot sets valueTexts and omitMissing, above-time, whose dot sets above,
+dot-keys-xy, whose dots set classes and keys, and keyorder-xy, whose chart sets keyOrder.
 The language-neutral checker then runs each fixture's checks.json against
 them:
 
@@ -106,7 +106,12 @@ def chart_from_input(c: dict) -> Chart:
     "rule" with y and label, and the chart's stack. Raises ValueError for
     marks this renderer does not draw, and for a dot's valueTexts and
     omitMissing (markers-time), above (above-time), and classes and keys
-    (dot-keys-xy), which it does not read."""
+    (dot-keys-xy), and for the chart's keyOrder (keyorder-xy), which it
+    does not read."""
+    if 'keyOrder' in c:
+        # keyorder-xy: this renderer writes no ko, so the client steps
+        # left to right (ko is optional: spec §3.5).
+        raise ValueError("a chart's keyOrder is not supported")
     marks: list = []
     for m in c.get('marks', []):
         x = m.get('x', {})

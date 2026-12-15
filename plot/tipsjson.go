@@ -26,9 +26,15 @@ func (t tipsAxis) appendJSON(dst []byte) []byte {
 	return append(appendRows(dst, t.rows), '}')
 }
 
-// appendJSON appends the payload as {"mode":"xy","pts","rows"}.
+// appendJSON appends the payload as {"mode":"xy","pts","rows"}, with
+// "ko" after "mode" when it is set.
 func (t tipsXY) appendJSON(dst []byte) []byte {
-	dst = append(dst, `{"mode":"xy","pts":[`...)
+	dst = append(dst, `{"mode":"xy"`...)
+	if t.ko != "" {
+		dst = append(dst, `,"ko":`...)
+		dst = appendJSONString(dst, t.ko)
+	}
+	dst = append(dst, `,"pts":[`...)
 	for i, pt := range t.pts {
 		if i > 0 {
 			dst = append(dst, ',')

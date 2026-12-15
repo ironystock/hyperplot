@@ -284,12 +284,14 @@ python3 spec/hpcheck/hpcheck.py server http://127.0.0.1:8080 \
 `waterfall-band`, `box-band`, `candle-time`, `series-class`,
 `annotations-time`, `annotations-linear`, `bubble-xy`,
 `annotations-shape` and `cells-xy`, and skips, with a note, one whose
-marks it does not draw: `markers-time`, whose dot sets `valueTexts` and
+input sets what it does not read: `markers-time`, whose dot sets `valueTexts` and
 `omitMissing`, which this renderer does not read (it lists every series
 in every row and formats every value, as spec §3.5 allows), and
 `above-time`, whose dot sets `above`, which it does not read either (it
 draws every series in `g.hp-marks`, as spec §3.3 allows), and
 `dot-keys-xy`, whose dots set `classes` and `keys`, which it does not
 read (it writes no point classes, no `data-hp-key` and no row `p`, which
-spec §3.3 and §3.5 make optional).
+spec §3.3 and §3.5 make optional), and `keyorder-xy`, whose chart sets
+`keyOrder`, which it does not read (it writes no `ko`, so the client
+steps left to right, as spec §3.5 allows).
 [`hpcheck.json`](hpcheck.json) tells the checker which URLs to exercise.
