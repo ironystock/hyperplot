@@ -702,10 +702,11 @@ class Stages(unittest.TestCase):
 
     def test_fixture_reader_skips(self):
         """The fixtures whose dot sets what this renderer does not read
-        are skipped: markers-time (valueTexts, omitMissing) and above-time
-        (above, every frame)."""
+        are skipped: markers-time (valueTexts, omitMissing), above-time
+        (above, every frame) and dot-keys-xy (classes, keys)."""
         cases = [('markers-time', fixture('markers-time')[0]['chart'], 'valueTexts and omitMissing')]
         cases += [('above-time ' + n, c, 'above') for n, c in fixture('above-time')[0]['frames'].items()]
+        cases += [('dot-keys-xy', fixture('dot-keys-xy')[0]['chart'], 'classes and keys')]
         for name, c, want in cases:
             with self.subTest(name):
                 with self.assertRaisesRegex(ValueError, want):

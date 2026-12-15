@@ -92,6 +92,23 @@ draws data itself.
   colour the key as well must also match under `.hp-tip`, for example
   `:is(.hp, .hp-spark, .hp-tip) .team-tor`. `hp` and `hp-*` classes are
   never copied.
+- **Hidden points.** What the page's CSS hides is never shown, read or
+  selected. A dot that is `display: none` or `visibility: hidden` (itself
+  or through an ancestor, such as its series group) is left out of the
+  pointer's nearest-point search and the keyboard's steps; in line and bar
+  charts a hidden series group leaves the tooltip and the announcement, and
+  a position where only hidden series have values is skipped. So a filter
+  can be plain CSS on author classes (a Go `Dot`'s `Classes`) and needs no
+  script or request:
+
+  ```css
+  body:has(#hide-misses:checked) .hp .miss { display: none }
+  ```
+
+  The check runs on every pointer move and key press, so a toggle needs no
+  event. It uses `Element.checkVisibility()`: a browser without it treats
+  every point as shown, as before, and one whose `checkVisibility()` is
+  older than its `visibilityProperty` option sees `display: none` only.
 - **Swaps.** The extension takes part in every htmx swap through its swap
   hooks, so polls, form responses and SSE messages all get the same
   treatment; `innerMorph` stays the swap style. A chart whose x window moved
@@ -207,8 +224,8 @@ mux.HandleFunc("GET /charts/latency", func(w http.ResponseWriter, r *http.Reques
 |---|---|---|
 | [hyperplot](https://github.com/ironystock/hyperplot) (the reference) | Go | 3 |
 | [the server guide's example](../docs/implementing-a-server.md) (line charts on a time axis) | Python, standard library | 3 |
-| [`examples/python`](../examples/python/) (every fixture but `markers-time`, whose forms are optional, and `above-time`, whose `g.hp-marks.hp-above` is optional; pages with lines, grouped bars, SSE) | Python, standard library | 3 |
-| [`examples/node`](../examples/node/) (every fixture but `markers-time`, whose forms are optional, and `above-time`, whose `g.hp-marks.hp-above` is optional; pages with lines, grouped bars, SSE) | Node, `node:` built-ins | 3 |
+| [`examples/python`](../examples/python/) (every fixture but `markers-time`, whose forms are optional, `above-time`, whose `g.hp-marks.hp-above` is optional, and `dot-keys-xy`, whose point classes, `data-hp-key` and row `p` are optional; pages with lines, grouped bars, SSE) | Python, standard library | 3 |
+| [`examples/node`](../examples/node/) (every fixture but `markers-time`, whose forms are optional, `above-time`, whose `g.hp-marks.hp-above` is optional, and `dot-keys-xy`, whose point classes, `data-hp-key` and row `p` are optional; pages with lines, grouped bars, SSE) | Node, `node:` built-ins | 3 |
 
 To add yours, check it against the
 [conformance fixtures](../spec/conformance/README.md) with
@@ -250,6 +267,7 @@ the request already has, in its body (form values, `hx-vals`) or in its URL.
 | `hp-chart` | with a select or brush | the chart's id |
 | `hp-x` | with a select | the selected row's key: a time (`2026-03-03T14:10:00Z`), a number or a category |
 | `hp-series` | with a select, when known | the series name |
+| `hp-key` | with a select, when the point has one | the point's own key (a scatter dot's, such as a Go `Dot`'s `Keys` entry), any string |
 | `hp-x0`, `hp-x1` | with a brush | the range's ends, as times or numbers (servers must order them) |
 
 ## Headers
@@ -268,8 +286,12 @@ takes part in use htmx's:
 | Event | Target | Bubbles | `detail` |
 |---|---|---|---|
 | `htmx:plot:resize` | the `hx-plot:autosize` element | no | `{width, height}` |
-| `htmx:plot:select` | the `svg.hp` | yes | `{chart, x, series, index}` |
+| `htmx:plot:select` | the `svg.hp` | yes | `{chart, x, series, index}`, plus `key` when the point has one |
 | `htmx:plot:brush` | the `svg.hp` | yes | `{chart, x0, x1}` |
+
+A select's `key` is the point's own key, the payload row's `p` (scatter
+plots whose server writes one); without one the detail has no `key`. `x`
+stays the row's x key.
 
 They go through htmx, so `htmx.config.metaCharacter` applies to their names,
 `logAll` logs them and `hx-on::plot:select="…"` works. Without htmx they are
@@ -342,7 +364,8 @@ plain length or percentage: a `calc()` that mixes the two counts as 0.
 | touch | tap, sideways scrub | second tap on the active point | no |
 
 Each keyboard step, and a keyboard range, is announced through a visually
-hidden `role="status"` region; refreshes are never announced. Offer plain
+hidden `role="status"` region; refreshes are never announced, and neither
+is what the page's CSS hides (see "Hidden points" above). Offer plain
 HTML equivalents for gestures (a link per table row, a from/to form), and
 have the server update a polite live region after a gesture: see
 [spec.md §5.5](../spec/spec.md#55-equivalents-in-plain-html).
@@ -380,7 +403,7 @@ against the budgets in `build.mjs`:
 
 | File | Minified (budget) | Minified + gzip (budget) |
 |---|---|---|
-| `hx-plot.js` | 18,728 (20,480) | 7,979 (8,704) |
+| `hx-plot.js` | 19,834 (20,480) | 8,443 (8,704) |
 | `hx-plot-brush.js` | 3,360 (4,096) | 1,736 (2,048) |
 | `hx-plot-tween.js` | 1,842 (2,048) | 1,015 (1,024) |
 
@@ -400,8 +423,8 @@ node --test
 No dependencies are needed. `hx-plot.test.mjs` covers the pure helpers;
 `dom.test.mjs`, `swap.test.mjs`, `brush.test.mjs` and `tween.test.mjs` run the
 scripts against the small fake browser in `fakedom.mjs` (registration and the
-allow-list, attributes, autosize, pointer and keyboard, select, swaps,
-brushing, tweens); `conformance.test.mjs` runs every client expectation of
+allow-list, attributes, autosize, pointer and keyboard, hidden points,
+select, swaps, brushing, tweens); `conformance.test.mjs` runs every client expectation of
 `spec/conformance`.
 
 The real-browser tests in `browser/` drive an installed Chrome through
@@ -420,6 +443,10 @@ the band highlight, a hoverable tooltip); `above.browser.mjs` checks, on
 the `above-time` fixture's frames, that a dot in `g.hp-marks.hp-above`
 takes the pointer over the x axis line, and that the morph keeps the
 series and its dots there when `g.hp-rules` appears and goes beside it;
+`hidden-points.browser.mjs` checks, on a 300-dot scatter plot with a CSS
+filter checkbox, that hidden dots are skipped by the pointer, the keyboard
+and select, that a select carries the point key, and reports what the
+visibility checks cost a pointer move;
 `tables.browser.mjs`, `slide.browser.mjs`, `dashboard.browser.mjs` and
 `dashboard-a11y.browser.mjs` build and run the Go dashboard.
 `recipe-sse-events.browser.mjs` runs the sse-events recipe (a named SSE event

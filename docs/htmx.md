@@ -220,6 +220,7 @@ place of `:`.
 | `hp-chart` | with a select or brush | the chart's id | `hx.Selected`, `hx.Brushed` |
 | `hp-x` | with a select | the selected row's key: a time (`2026-03-03T14:10:00Z`), a number or a category | `hx.Selected` |
 | `hp-series` | with a select, when the pointer was on a series | the series name | `hx.Selected` |
+| `hp-key` | with a select, when the point has a key of the server's (`Dot.Keys`, in a chart of only dots) | the point's own key | `hx.Selected` (`Selection.Key`) |
 | `hp-x0`, `hp-x1` | with a brush | the range's ends, times or numbers, in either order | `hx.Brushed` |
 
 `hx.Size` clamps the sizes to the range 50–4096 and falls back to the
@@ -728,7 +729,8 @@ A click on a point (or Enter on a keyboard point, or a second tap on touch)
 dispatches `htmx:plot:select` on the chart. It bubbles, so an `hx-trigger`
 on any ancestor turns it into a request, and the extension adds the
 selection as parameters: `hp-chart`, `hp-x` (the row's key) and, when the
-pointer was on a series, `hp-series`.
+pointer was on a series, `hp-series`; in a chart of only dots whose points
+carry keys of the server's, also `hp-key` (below).
 
 Runnable alone: the [select-drilldown recipe](../examples/recipes/select-drilldown/),
 with a plain link per bar and a live region.
@@ -768,6 +770,56 @@ Treat `hp-series` as a hint on line charts: a 2 px line is hard to hit, and
 Enter never names a series. The `#detail` element is a polite live region,
 so screen readers hear the result; the extension can't know what the
 request did.
+
+### Many points at one x: point keys
+
+`hp-x` names an x value, and in a scatter several points can share one: two
+shots from the same spot, two events in the same minute. Give each `Dot`
+point a key of your own with `Keys`, such as the event's id, and a select
+sends the chosen point's key as `hp-key` (the event's detail carries it as
+`key`). `Classes` puts classes of your own on single points, so a filter can
+be plain CSS on the page:
+
+```go
+var shots = plot.Dot{
+	Name: "Shots", X: plot.Floats{64, 64, 80}, Y: []float64{10, -5, 3},
+	Labels:  []string{"", "", "Keller"},
+	Classes: []string{"shot", "shot blocked", "goal"}, // on each circle, and on its label
+	Keys:    []string{"ev-101", "ev-102", "ev-117"},   // data-hp-key, and the row's "p"
+}
+
+// events is the game's events by id: the keys the chart's dots carry.
+var events = map[string]string{"ev-101": "Shot, saved", "ev-102": "Shot, blocked", "ev-117": "Goal, Keller"}
+
+func eventDetail(w http.ResponseWriter, r *http.Request) {
+	sel, ok := hx.Selected(r)
+	ev, known := events[sel.Key]
+	if !ok || !known {
+		w.WriteHeader(http.StatusNoContent) // no selection, or not one of our events
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(w, "<p>%s</p>", html.EscapeString(ev))
+}
+```
+
+```css
+body:has(#hide-blocked:checked) .hp .blocked { display: none }
+```
+
+A point the page's CSS hides (`display: none`, `visibility: hidden`) is
+gone for the extension too: the pointer and the keyboard pass over it, it
+is never announced and never selected, and a toggle needs no event, since
+the extension reads visibility on every move and key press (through
+`Element.checkVisibility`; a browser without it treats every point as
+shown).
+
+Keys are written only where a tooltip row is one point: in a chart of only
+dots (with sizes or without) and cells. Beside a line, area or bar, rows
+are x values, so the dots' keys stay on their circles (`data-hp-key`, for
+your own scripts) and a select sends no `hp-key`. A point without a key
+(`""`) sends none either. Keys need not be unique; an unknown one is no
+selection.
 
 Not every reader can click a point (a mobile screen reader can't). The
 parameters are plain form fields, so offer the same request as a link per

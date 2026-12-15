@@ -4,7 +4,8 @@
 // the small selector subset the scripts use, events that bubble to
 // document, listeners on document and window, getScreenCTM and DOMPoint,
 // pointer capture, ResizeObserver, timers, animation frames, a clock,
-// inline styles, Element.animate (recorded, finished by the test), scroll
+// inline styles, Element.animate (recorded, finished by the test),
+// Element.checkVisibility (over display and visibility flags), scroll
 // boxes, an htmx stub that honours htmx.config.extensions and dispatches
 // events like htmx 4's api.triggerHtmxEvent, and an XML parser for the
 // conformance fixtures.
@@ -158,6 +159,32 @@ class El {
     this.scrollTop = 0
     this.scrollHeight = 0
     this.ctm = null
+    // What a stylesheet would set: display "none" hides the element and
+    // its subtree; visibility "hidden" or "collapse" is inherited, and a
+    // descendant's own "visible" shows it again. See checkVisibility.
+    this.display = ''
+    this.visibility = ''
+  }
+
+  // checkVisibility stands in for Element.checkVisibility: false when the
+  // element is not in the document, or it or an ancestor has display
+  // "none", or, with visibilityProperty, when the nearest visibility set on
+  // it or an ancestor is "hidden" or "collapse". Each call is counted in
+  // the document's visibilityChecks. load({checkVisibility: false})
+  // removes it, as in an older browser.
+  get checkVisibility() {
+    const doc = this.ownerDocument
+    if (doc.noCheckVisibility) return undefined
+    return ({ visibilityProperty = false } = {}) => {
+      doc.visibilityChecks++
+      if (!this.isConnected) return false
+      let vis = ''
+      for (let n = this; n instanceof El; n = n.parentNode) {
+        if (n.display === 'none') return false
+        vis ||= n.visibility
+      }
+      return !visibilityProperty || !/^(hidden|collapse)$/.test(vis)
+    }
   }
 
   get parentElement() {
@@ -345,6 +372,8 @@ class Doc {
     this.animations = [] // every Element.animate call, in order
     this.captures = new Map() // pointer id → the element that captured it
     this.baseURI = 'https://example.test/dashboard'
+    this.noCheckVisibility = false // set by load({checkVisibility: false})
+    this.visibilityChecks = 0 // calls of Element.checkVisibility so far
   }
 
   createElement(tag) {
@@ -414,10 +443,12 @@ export function parseXML(doc, xml) {
  * renames events); reducedMotion sets the prefers-reduced-motion media
  * query; companions lists the companion scripts to run after it ("brush",
  * "tween"); before(env), if given, runs before the scripts (to build a page
- * that exists when they start).
+ * that exists when they start); checkVisibility false leaves
+ * Element.checkVisibility out, as an older browser does.
  */
-export function load({ htmx = true, reducedMotion = false, config = {}, companions = [], before } = {}) {
+export function load({ htmx = true, reducedMotion = false, config = {}, companions = [], before, checkVisibility = true } = {}) {
   const doc = new Doc()
+  doc.noCheckVisibility = !checkVisibility
   let timers = []
   let frames = []
   let nextId = 1

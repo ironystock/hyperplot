@@ -55,16 +55,18 @@
   /**
    * nearestPoint returns the index of the point in pts ([[x, y], …]) closest
    * to (x, y) within distance r, or -1 when none is that close. On a tie it
-   * returns the lower index. Points with NaN coordinates never match.
+   * returns the lower index. Points with NaN coordinates never match, nor
+   * do those for which skip(i), if given, is true; skip is asked only about
+   * a point that would be the closest so far, so a few times per call.
    */
-  function nearestPoint(pts, x, y, r) {
+  function nearestPoint(pts, x, y, r, skip) {
     let best = -1
     let bd = r * r
     for (let i = 0; i < (pts ? pts.length : 0); i++) {
       const dx = pts[i][0] - x
       const dy = pts[i][1] - y
       const d = dx * dx + dy * dy
-      if (d < bd || (d === bd && best < 0)) {
+      if ((d < bd || (d === bd && best < 0)) && !skip?.(i)) {
         best = i
         bd = d
       }
@@ -118,7 +120,8 @@
    * <metadata class="hp-tips">. It never throws. It returns null when the
    * text is not JSON, the mode is unknown, or an x position is not a finite
    * number. Missing optional fields get defaults (bw 0, top and bottom null,
-   * no rows; a row without a key k gets null), a malformed point gets NaN
+   * no rows; a row without a key k gets null, and one without a point key p
+   * has no p), a malformed point gets NaN
    * coordinates so that it never matches but keeps its row aligned, and
    * unknown fields are ignored. The result's ord lists the point indices in
    * keyboard order: index order for modes x and band, and keyOrder for mode
@@ -144,6 +147,8 @@
           t: str(r?.t),
           // A key is a string or a number; anything else is no key.
           k: typeof r?.k === 'string' || isNum(r?.k) ? String(r.k) : null,
+          // A point key p (mode xy) is a string; an empty one is no key.
+          ...(typeof r?.p === 'string' && r.p && { p: r.p }),
           v: arr(r?.v)
             .filter(Array.isArray)
             .map((e) => [Number.isInteger(e[0]) && e[0] > 0 && e[0] < 9 ? e[0] : 0, str(e[1]), str(e[2])]),
@@ -262,20 +267,47 @@
   /**
    * gestureParams returns the request parameters ([[name, value], …]) that
    * the request's triggering event ev adds (spec/spec.md §6.7): hp-chart,
-   * hp-x and hp-series for htmx:plot:select, hp-chart, hp-x0 and hp-x1 for
-   * htmx:plot:brush, and nothing for any other event. Event names are
-   * compared as htmx dispatches them, with the metaCharacter mc applied.
+   * hp-x, hp-series and hp-key for htmx:plot:select, hp-chart, hp-x0 and
+   * hp-x1 for htmx:plot:brush, and nothing for any other event. Event names
+   * are compared as htmx dispatches them, with the metaCharacter mc applied.
    * Empty values are left out.
    */
   function gestureParams(ev, mc) {
     const is = (name) => ev?.type === (mc ? name.replace(/:/g, mc) : name)
     const d = ev?.detail || {}
     const p = is('htmx:plot:select')
-      ? [['hp-chart', d.chart], ['hp-x', d.x], ['hp-series', d.series]]
+      ? [['hp-chart', d.chart], ['hp-x', d.x], ['hp-series', d.series], ['hp-key', d.key]]
       : is('htmx:plot:brush')
         ? [['hp-chart', d.chart], ['hp-x0', d.x0], ['hp-x1', d.x1]]
         : []
     return p.filter(([, v]) => v != null && v !== '').map(([k, v]) => [k, String(v)])
+  }
+
+  /**
+   * pointEls returns the element that draws each point of chart svg's
+   * mode-xy payload t (from parseTips), or null where it finds none. The
+   * points are listed series by series in data order (spec/spec.md §3.5),
+   * so it walks each slot's series group (slot 0: the cells) in order to
+   * the next element at the point's position: a circle's centre (within
+   * 0.03 units), or inside a cell's rectangle (M{left},{bottom}H{right}
+   * V{top}H{left}Z, §3.3). It passes over an element drawn but not listed,
+   * such as a dot outside the x domain.
+   */
+  function pointEls(svg, t) {
+    const at = {}
+    return t.pts.map(([x, y], i) => {
+      const s = t.rows[i]?.v[0]?.[0] || 0
+      const w = (at[s] ||= { els: svg.querySelectorAll(s ? 'g.hp-series.hp-s' + s + '>*' : 'path.hp-cell'), j: 0 })
+      for (let j = w.j; j < w.els.length; j++) {
+        const e = w.els[j]
+        const [a, b, c = a, d = b] = (e.getAttribute('d')?.match(/-?[\d.]+/g) || [e.getAttribute('cx'), e.getAttribute('cy')]).map(Number)
+        if ((x - a) * (x - c) < 1e-3 && (y - b) * (y - d) < 1e-3) {
+          w.j = j + 1
+          return e
+        }
+      }
+      return null
+    })
   }
 
   // (Written out in full so that the minified build can drop it.)
@@ -293,6 +325,7 @@
       slideOf,
       startTransform,
       gestureParams,
+      pointEls,
     }
   }
   // The one global: the guard against loading the script twice, and how the
@@ -386,7 +419,7 @@
   let cur = null
   let shown = null // the svg whose crosshair or band highlight is visible
   let tip = null
-  let tipFor = null // [tips, i] the tooltip was last filled for
+  let tipFor = null // [tips, i, entries] the tooltip was last filled for
   let live = null // the status region that announces keyboard steps
   let pending = null
   let frame = 0
@@ -503,9 +536,11 @@
     if (el) el.textContent = text
   }
 
-  // announce reads the active keyboard point aloud.
+  // announce reads the active keyboard point aloud, as the reader sees it
+  // (seen): what CSS hides is never read.
   function announce() {
-    const row = cur?.src === 'k' ? tipsOf(cur.svg)?.rows[cur.i] : null
+    const t = cur?.src === 'k' && tipsOf(cur.svg)
+    const row = t && seen(cur.svg, t, cur.i)
     say(row ? announcement(row, settings().strings.noData) : '')
   }
 
@@ -526,24 +561,53 @@
     el.replaceChildren(...kids)
   }
 
-  function hide() {
+  // hide hides the tooltip and the marks and forgets the active point,
+  // unless keep is set: then a keyboard reader whose point CSS hid steps
+  // on from it.
+  function hide(keep) {
     if (shown) clearMarks(shown)
     // Clearing the region lets the same row be announced again next time.
     if (cur?.src === 'k' && live?.textContent) live.textContent = ''
-    shown = cur = null
+    shown = null
+    if (!keep) cur = null
     if (tip) tip.style.display = 'none'
   }
 
-  // hit returns the point that a pointer at client (x, y) activates on a
-  // chart with payload t and screen matrix m, or -1 (spec/spec.md §6.5).
-  function hit(t, m, x, y, touch) {
+  // shows reports whether el is rendered: neither it nor an ancestor has
+  // display: none, and its visibility is not hidden or collapse. Without
+  // checkVisibility (an older browser), or without an element, it shows.
+  const shows = (el) => !el?.checkVisibility || el.checkVisibility({ visibilityProperty: true })
+
+  // seen returns row i of chart svg's payload t as the reader sees it, or
+  // null when CSS hides it (spec/spec.md §6.5). In modes x and band the
+  // entries of hidden series groups are left out, and a row that had
+  // entries and has none left is hidden. In mode xy a point is hidden when
+  // its element is not rendered; the elements are found once per payload,
+  // and again when a swap replaced them.
+  function seen(svg, t, i) {
+    const row = t.rows[i]
+    if (!row) return row
+    if (t.mode !== 'xy') {
+      const v = row.v.filter(([s]) => shows(s && svg.querySelector('g.hp-series.hp-s' + s)))
+      return v.length || !row.v.length ? { ...row, v } : null
+    }
+    let e = t.els?.[i]
+    if (!t.els || e?.isConnected === false) e = (t.els = pointEls(svg, t))[i]
+    return shows(e) ? row : null
+  }
+
+  // hit returns the point that a pointer at client (x, y) activates on
+  // chart svg with payload t and screen matrix m, or -1 (spec/spec.md
+  // §6.5). Hidden points are passed over.
+  function hit(svg, t, m, x, y, touch) {
     const p = new DOMPoint(x, y).matrixTransform(m.inverse())
-    if (t.mode === 'xy') return nearestPoint(t.pts, p.x, p.y, (touch ? 2 * HIT : HIT) / Math.hypot(m.a, m.b))
+    if (t.mode === 'xy') return nearestPoint(t.pts, p.x, p.y, (touch ? 2 * HIT : HIT) / Math.hypot(m.a, m.b), (i) => seen(svg, t, i) === null)
     // Hover counts inside the plot's vertical span and, for bands, inside
     // the outer bands.
     const half = t.mode === 'band' ? t.bw / 2 : Infinity
     const inside = (t.top == null || (p.y >= t.top && p.y <= t.bottom)) && p.x >= t.xs[0] - half && p.x <= t.xs[t.xs.length - 1] + half
-    return inside ? nearestIndex(t.xs, p.x) : -1
+    const i = inside ? nearestIndex(t.xs, p.x) : -1
+    return seen(svg, t, i) === null ? -1 : i
   }
 
   // render draws the state in cur: it resolves the chart (by id when a swap
@@ -562,12 +626,16 @@
     if (!t || !m) return hide()
     const xy = t.mode === 'xy'
     const n = xy ? t.pts.length : t.xs.length
-    const i = c.src === 'p' ? hit(t, m, c.x, c.y, c.touch) : keepIndex(t.rows, c.key, c.i, n)
+    const i = c.src === 'p' ? hit(svg, t, m, c.x, c.y, c.touch) : keepIndex(t.rows, c.key, c.i, n)
     // A kept index can land on a point with no position after an update.
     if (i < 0 || (xy && !(isNum(t.pts[i][0]) && isNum(t.pts[i][1])))) return hide()
     if (c.i !== i) c.since = now()
     c.i = i
     c.key = rowKey(t.rows[i])
+    // A keyboard point that CSS has hidden since shows nothing, and the
+    // next step starts from it.
+    const row = seen(svg, t, i)
+    if (row === null) return hide(1)
     if (shown && shown !== svg) clearMarks(shown)
     shown = svg
 
@@ -594,7 +662,6 @@
     )
 
     const el = tipEl(svg)
-    const row = t.rows[i]
     // s is the anchor in viewport coordinates (getScreenCTM's, also in a
     // transformed dialog).
     const s = new DOMPoint(ax, ay).matrixTransform(m)
@@ -617,9 +684,10 @@
       el.style.display = 'none'
       return
     }
-    if (tipFor?.[0] !== t || tipFor[1] !== i) {
+    // (The entries take part: CSS may hide a series while the row stays.)
+    if (tipFor?.[0] !== t || tipFor[1] !== i || tipFor[2] !== row.v + '') {
       fill(el, row, svg)
-      tipFor = [t, i]
+      tipFor = [t, i, row.v + '']
     }
     el.style.display = ''
     // The tooltip follows the pointer vertically, except with reduced motion,
@@ -708,12 +776,14 @@
 
   // select dispatches htmx:plot:select for point i of a chart
   // (spec/spec.md §6.6). In mode xy the series is the point's own, found by
-  // its slot; otherwise it is the series the reader clicked, if any.
+  // its slot; otherwise it is the series the reader clicked, if any. key,
+  // the row's point key p, is there only when the row has one. A point
+  // that CSS hides is never selected.
   function select(svg, t, i, series) {
-    const row = t?.rows[i]
+    const row = t && seen(svg, t, i)
     if (row?.k == null) return
     if (t.mode === 'xy') series = svg.querySelector('g.hp-series.hp-s' + row.v[0]?.[0])?.getAttribute('data-hp-series') ?? ''
-    emit(svg, 'htmx:plot:select', { chart: svg.id, x: row.k, series, index: i })
+    emit(svg, 'htmx:plot:select', { chart: svg.id, x: row.k, series, index: i, ...(row.p && { key: row.p }) })
   }
 
   // A click selects the point under it. A click from assistive technology
@@ -728,7 +798,7 @@
     let i = -1
     if (!e.detail) i = cur?.svg === svg && cur.src === 'k' ? cur.i : -1
     else if (t && m) {
-      i = hit(t, m, e.clientX, e.clientY, down?.touch)
+      i = hit(svg, t, m, e.clientX, e.clientY, down?.touch)
       if (down?.touch && (down.svg !== svg || down.i !== i)) i = -1
     }
     // The series under the click, or, when pointer capture (a brushable
@@ -761,9 +831,18 @@
     const r = cur?.svg === svg ? ord.indexOf(cur.i) : -1
     const j = { ArrowRight: r < 0 ? 0 : r + 1, ArrowLeft: r < 0 ? n - 1 : r - 1, Home: 0, End: n - 1 }[e.key]
     if (!n || j == null) return
+    // A step passes over the points CSS hides (seen), in its direction, or
+    // back from where it would land when none is left that way. With none
+    // at all, nothing happens.
+    const go = (s) => {
+      for (let q = Math.max(0, Math.min(j, n - 1)); q >= 0 && q < n; q += s) if (seen(svg, t, ord[q]) !== null) return q
+    }
+    const s = /Left|End/.test(e.key) ? -1 : 1
+    const q = go(s) ?? go(-s)
+    if (q == null) return
     e.preventDefault()
     const prev = k && { i: k.i, key: k.key }
-    cur = { svg, id: svg.id, src: 'k', i: ord[Math.max(0, Math.min(j, n - 1))] }
+    cur = { svg, id: svg.id, src: 'k', i: ord[q] }
     render()
     // With Shift on a brushable chart the brush companion extends a range
     // and announces it instead.

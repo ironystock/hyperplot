@@ -259,6 +259,44 @@ func ExampleDot_radius() {
 	// hyperplot: mark 0 (Dot "Goals"): Radius 200 is out of range (0.5 to 100)
 }
 
+// Classes and Keys tag single points: a page hides kinds of events with
+// its own CSS on the classes (.hp .blocked { display: none }), and a
+// select of a point sends its key as hp-key, which hx.Selected reads as
+// Selection.Key, so a handler finds the one event among several at one x.
+func ExampleDot_keys() {
+	chart := &plot.Chart{
+		ID: "events",
+		Marks: []plot.Mark{
+			plot.Dot{
+				Name: "Shots", X: plot.Floats{64, 64, 80}, Y: []float64{10, -5, 3},
+				Labels:  []string{"", "", "Keller"},
+				Classes: []string{"shot", "shot blocked", "goal"},
+				Keys:    []string{"ev-101", "ev-102", ""}, // "": no key
+			},
+		},
+	}
+	svg, err := chart.Render()
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, m := range regexp.MustCompile(`<(circle|text) class="([^"]+)"[^>]*?(?: data-hp-key="([^"]*)")?>`).FindAllStringSubmatch(string(svg), -1) {
+		if strings.Contains(m[2], "hp-dot") {
+			fmt.Printf("%s %q %q\n", m[1], m[2], m[3])
+		}
+	}
+	// The tooltip rows, one per point, carry the keys as "p".
+	fmt.Println(strings.Count(string(svg), `"p":"ev-10`))
+	_, err = (&plot.Chart{Marks: []plot.Mark{plot.Dot{Name: "Shots", X: plot.Floats{1}, Y: []float64{1}, Classes: []string{"hp-x"}}}}).Render()
+	fmt.Println(err)
+	// Output:
+	// circle "hp-dot shot" "ev-101"
+	// circle "hp-dot shot blocked" "ev-102"
+	// circle "hp-dot goal" ""
+	// text "hp-label hp-dot-label goal" ""
+	// 2
+	// hyperplot: mark 0 (Dot "Shots"): Classes[0] name "hp-x" is reserved (hp and hp-* are hyperplot's)
+}
+
 func ExampleLine_pointRadius() {
 	chart := &plot.Chart{
 		ID: "flow",

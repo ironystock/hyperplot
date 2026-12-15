@@ -1,0 +1,91 @@
+{
+  "fixture": "dot-keys-xy",
+  "about": "Two dot series on a linear x with both domains fixed, whose points carry author classes and keys of their own (the input's classes and keys): one point with two classes, a labelled point whose label takes its classes too, a point with an empty key (no key), and a point with a missing y, whose class and key go nowhere. Each drawn point's classes go on its circle after hp-dot (spec §3.3: a MAY, so a should), never on its series group or the legend; its key goes on its circle as data-hp-key and in its mode xy row as p (spec §3.5: an optional field, so a should), and rows keep the plotted points' order, so a key belongs to its own point, not to the n-th entry of keys. The client sends the selected row's p as hp-key, and nothing for a row without one.",
+  "level": 3,
+  "input": "input.json",
+  "reference": { "chart": "chart.svg", "table": "table.html" },
+  "forbid": {
+    "elements": ["script", "foreignObject"], "attrs": ["style"], "attrPrefixes": ["on"],
+    "where": [
+      { "sel": "svg", "attrs": ["transform"] },
+      { "sel": "g.hp-marks", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-labels", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-axis-x", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-hover", "attrs": ["transform"], "deep": true },
+      { "sel": "rect.hp-band-hl", "attrs": ["transform"] }
+    ]
+  },
+  "server": [
+    {
+      "sel": "svg", "count": 1, "classes": ["hp"],
+      "attrs": { "id": "dk", "data-hp": "1", "data-hp-x": "linear 0 4", "data-hp-y": "linear 0 30" }
+    },
+    { "sel": "g.hp-marks > g.hp-series", "count": 2 },
+    { "sel": "g.hp-series[data-hp-series=\"Shots\"]", "count": 1 },
+    { "sel": "g.hp-series[data-hp-series=\"Goals\"]", "count": 1 },
+    { "sel": "g.hp-series > circle.hp-dot", "count": 5, "should": true },
+    { "sel": "circle.hp-dot.on-goal", "count": 1, "should": true, "note": "the other on-goal point has no y: not drawn" },
+    { "sel": "circle.hp-dot.missed", "count": 2, "should": true },
+    { "sel": "circle.hp-dot.missed.blocked", "count": 1, "should": true },
+    { "sel": "g.hp-labels > text.hp-dot-label.on-goal", "count": 1, "text": "Keller", "should": true, "note": "a point's label takes its classes, so a page can hide both with one rule" },
+    { "sel": "g.hp-series.on-goal", "count": 0, "should": true, "note": "point classes stay on the point" },
+    { "sel": "g.hp-series.missed", "count": 0, "should": true },
+    { "sel": "g.hp-legend .on-goal", "count": 0, "should": true },
+    { "sel": "g.hp-legend .missed", "count": 0, "should": true },
+    { "sel": "circle.hp-dot[data-hp-key]", "count": 4, "should": true, "note": "the empty key writes nothing, and the point with no y is not drawn" },
+    { "sel": "g.hp-series.hp-s1 > circle.hp-dot.on-goal[data-hp-key=\"ev-2\"]", "count": 1, "should": true },
+    { "sel": "circle.hp-dot.missed.blocked[data-hp-key]", "count": 0, "should": true },
+    { "sel": "circle[data-hp-key=\"ev-4\"]", "count": 0 },
+    { "sel": "g.hp-series[data-hp-series=\"Goals\"] > circle.hp-dot[data-hp-key=\"ev-9\"]", "count": 1, "should": true },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1,
+      "tips": { "mode": "xy", "count": 5, "k": ["1", "2", "2", "4", "3"], "names": ["Shots", "Goals"] }
+    },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1,
+      "tips": { "p": ["ev-1", "ev-2", null, "ev-5", "ev-9"] },
+      "should": true,
+      "note": "p is optional (spec §3.5): a server that writes no keys still conforms; one that does writes the key of each row's own point, and none for an empty key"
+    },
+    { "sel": "g.hp-hover > metadata.hp-tips", "count": 1, "tips": { "slots": [[1, "Shots"], [2, "Goals"]] }, "should": true },
+    { "in": "table", "sel": "table.hp-table", "count": 1, "attrs": { "id": "dk-table" } },
+    { "in": "table", "sel": "tbody > tr", "count": 5 },
+    { "in": "table", "sel": "[data-hp-key]", "count": 0, "should": true, "note": "keys do not change the table" },
+    { "in": "table", "sel": ".on-goal", "count": 0, "should": true }
+  ],
+  "client": {
+    "geometry": { "plot": [24, 26, 228, 98], "x": ["linear", 0, 4], "y": ["linear", 0, 30] },
+    "tips": { "mode": "xy", "n": 5, "ord": [0, 2, 1, 4, 3], "k": ["1", "2", "2", "4", "3"] },
+    "hover": [
+      { "at": [126, 50], "index": 1 },
+      { "at": [126, 70], "index": 2 },
+      { "at": [177, 31], "index": 4 },
+      { "at": [100, 90], "index": -1, "note": "about 30 px from the nearest point, outside the 12 px hit radius" }
+    ],
+    "select": [
+      {
+        "click": [126, 50], "target": "svg",
+        "detail": { "chart": "dk", "x": "2", "series": "Shots", "index": 1, "key": "ev-2" },
+        "params": { "hp-chart": "dk", "hp-x": "2", "hp-series": "Shots", "hp-key": "ev-2" },
+        "note": "the row's p is the detail's key, sent as hp-key"
+      },
+      {
+        "click": [126, 70], "target": "svg",
+        "detail": { "chart": "dk", "x": "2", "series": "Shots", "index": 2 },
+        "params": { "hp-chart": "dk", "hp-x": "2", "hp-series": "Shots" },
+        "note": "a row without p: no key in the detail, no hp-key"
+      },
+      {
+        "keys": ["End", "Enter"],
+        "detail": { "chart": "dk", "x": "4", "series": "Shots", "index": 3, "key": "ev-5" },
+        "params": { "hp-chart": "dk", "hp-x": "4", "hp-series": "Shots", "hp-key": "ev-5" },
+        "note": "End goes to the rightmost point (index 3), whose key is the fifth entry of keys: the fourth point has no y and no row"
+      },
+      {
+        "keys": ["End", "ArrowLeft", "Enter"],
+        "detail": { "chart": "dk", "x": "3", "series": "Goals", "index": 4, "key": "ev-9" },
+        "params": { "hp-chart": "dk", "hp-x": "3", "hp-series": "Goals", "hp-key": "ev-9" }
+      }
+    ]
+  }
+}

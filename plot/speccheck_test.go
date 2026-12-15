@@ -46,6 +46,7 @@ type wireTipsPayload struct {
 type wireTipsRow struct {
 	T *string             `json:"t"`
 	K *string             `json:"k"`
+	P json.RawMessage     `json:"p"`
 	V [][]json.RawMessage `json:"v"`
 }
 
@@ -569,6 +570,17 @@ func checkTips(r *specReport, root *xnode, raw []byte, geo wireGeometry, nSeries
 	for i, row := range tips.Rows {
 		if row.T == nil {
 			r.addf("§3.5: row %d has no t", i)
+		}
+		// p, a point's own key, is a string, and only in mode xy, whose
+		// rows are points. (A JSON null unmarshals into a string without
+		// an error, so the first byte is checked too.)
+		if row.P != nil {
+			var p string
+			if tips.Mode != "xy" {
+				r.addf("§3.5: row %d has a p in mode %s", i, tips.Mode)
+			} else if row.P[0] != '"' || json.Unmarshal(row.P, &p) != nil {
+				r.addf("§3.5: row %d p %s is not a string", i, row.P)
+			}
 		}
 		if row.K == nil {
 			r.addf("§4.3: row %d has no k", i)

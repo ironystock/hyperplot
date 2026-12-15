@@ -166,16 +166,36 @@ func (p *plan) writeDots(w *svg.Writer, s *series) {
 		if math.IsNaN(s.pyHi[i]) {
 			continue
 		}
+		var a []svg.Attr
 		if s.rad != nil {
-			w.Open("circle", bubbleAttrs(s.px[i], s.pyHi[i], s.rad[i])...)
-			w.Elem("title", p.pointTitle(s, i))
-			w.Close("circle")
-			continue
+			a = bubbleAttrs(s.pointCSS("hp-dot hp-bubble", i), s.px[i], s.pyHi[i], s.rad[i])
+		} else {
+			a = dotAttrs(s.pointCSS("hp-dot", i), s.px[i], s.pyHi[i], s.dotRad)
 		}
-		w.Open("circle", dotAttrs("hp-dot", s.px[i], s.pyHi[i], s.dotRad)...)
+		if k := s.pointKey(i); k != "" {
+			a = append(a, svg.A("data-hp-key", k))
+		}
+		w.Open("circle", a...)
 		w.Elem("title", p.pointTitle(s, i))
 		w.Close("circle")
 	}
+}
+
+// pointCSS returns cls followed by point i's classes from Dot.Classes,
+// when it has any.
+func (s *series) pointCSS(cls string, i int) string {
+	if i < len(s.classes) && s.classes[i] != "" {
+		return cls + " " + s.classes[i]
+	}
+	return cls
+}
+
+// pointKey returns point i's key from Dot.Keys, or "" when it has none.
+func (s *series) pointKey(i int) string {
+	if i < len(s.keys) {
+		return s.keys[i]
+	}
+	return ""
 }
 
 // barGeometry returns the left edge and thickness of the bars of the

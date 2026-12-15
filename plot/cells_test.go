@@ -236,10 +236,10 @@ func TestCellsHover(t *testing.T) {
 	}
 	tips := p.tipsXY()
 	want := []tipRow{
-		{"0–5, 0–5", "2.5", []tipEntry{{0, "h", "n=1"}}},
-		{"Mid", "2.5", []tipEntry{{0, "h", "n=4"}}},
-		{"5–10, 5–10", "7.5", []tipEntry{{0, "h", "n=5"}}},
-		{"3", "3", []tipEntry{{1, "d", "3"}}},
+		{"0–5, 0–5", "2.5", []tipEntry{{0, "h", "n=1"}}, ""},
+		{"Mid", "2.5", []tipEntry{{0, "h", "n=4"}}, ""},
+		{"5–10, 5–10", "7.5", []tipEntry{{0, "h", "n=5"}}, ""},
+		{"3", "3", []tipEntry{{1, "d", "3"}}, ""},
 	}
 	if len(tips.rows) != len(want) {
 		t.Fatalf("rows %v, want %v", tips.rows, want)

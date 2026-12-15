@@ -268,6 +268,32 @@ type Dot struct {
 	// moves labels but never drops or adds one. It is off by default
 	// because a label then may sit farther from its dot.
 	LabelsAvoidLines bool
+	// Classes optionally adds CSS classes to single points: entry i holds
+	// point i's class names, separated by spaces, each name validated as
+	// Class's are; "" adds none. Point i's classes go on its circle,
+	// after hyperplot's own (hp-dot, and hp-bubble on a bubble), and on
+	// its drawn label, so that a page rule such as
+	// .hp .missed{display:none} hides a point and its label together.
+	// They go nowhere else: not on the series group, the legend, the
+	// tooltip's keys or the data table (Class styles the whole series).
+	// If set, it must have one entry per value of Y. nil adds none.
+	Classes []string
+	// Keys optionally gives each point a key of the author's, such as
+	// the id of the event it draws: entry i is point i's key, any text,
+	// and "" gives the point none. Keys need not be unique. Point i's key
+	// is written on its circle as data-hp-key and, in a chart of only
+	// dots (with sizes or without) and cells, whose tooltip rows are per
+	// point (hover mode "xy"), in its row as "p", which the client sends
+	// as the hp-key parameter when the point is selected (read it with
+	// hx.Selected, as Selection.Key). So a select names one point among
+	// several at one x value. In a chart with a line, area, bar or
+	// candle, whose rows are per x value, keys go on the circles alone.
+	// A key is text like any other: invalid UTF-8 becomes U+FFFD, and
+	// data-hp-key drops the characters XML forbids, which "p", and so
+	// hp-key, keeps. The data table is unchanged, as are the default
+	// chart id and the series' ids. If set, it must have one entry per
+	// value of Y. nil writes no keys.
+	Keys []string
 }
 
 // Waterfall draws a running total as floating bars: each step's bar spans
@@ -564,10 +590,14 @@ type series struct {
 	dotRad, endRad float64
 	kind           seriesKind
 	points         bool
-	avoidLines     bool   // kindDot: Dot.LabelsAvoidLines
-	omitMissing    bool   // kindDot: Dot.OmitMissing
-	above          bool   // kindDot: Dot.Above, drawn in g.hp-marks.hp-above
-	key            string // stable id fragment
+	avoidLines     bool // kindDot: Dot.LabelsAvoidLines
+	omitMissing    bool // kindDot: Dot.OmitMissing
+	above          bool // kindDot: Dot.Above, drawn in g.hp-marks.hp-above
+	// classes is a kindDot's Dot.Classes with each entry normalised by
+	// checkSeries, in a slice the renderer owns, or nil; keys is its
+	// Dot.Keys, or nil.
+	classes, keys []string
+	key           string // stable id fragment
 	// css is the mark's Class, normalised by checkSeries: author classes
 	// written after the hp-* classes wherever the series' hp-s{slot} goes
 	// (see withCSS). Not part of the id key.

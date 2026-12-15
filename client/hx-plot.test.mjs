@@ -5,7 +5,8 @@
 // that wiring against a small fake browser.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
+import { load } from './fakedom.mjs'
 
 globalThis.__HYPERPLOT_TEST__ = true
 await import('./hx-plot.js')
@@ -23,6 +24,7 @@ const {
   slideOf,
   startTransform,
   gestureParams,
+  pointEls,
   timeValue,
   brushValues,
 } = globalThis.__hyperplotTest
@@ -90,6 +92,22 @@ test('nearestPoint', () => {
   for (const [name, arr, x, y, r, want] of cases) {
     assert.equal(nearestPoint(arr, x, y, r), want, name)
   }
+})
+
+test('nearestPoint passes over skipped points, asking only about the closest so far', () => {
+  const pts = [
+    [0, 0],
+    [3, 0],
+    [1, 0],
+    [2, 0],
+    [50, 0],
+  ]
+  const asked = []
+  const skip = (i) => (asked.push(i), i === 2 || i === 3)
+  assert.equal(nearestPoint(pts, 1.1, 0, 12, skip), 0, 'the nearest shown point')
+  assert.deepEqual(asked, [0, 2, 3], 'not 1 (farther than 0) nor 4 (outside the radius)')
+  assert.equal(nearestPoint(pts, 1, 0, 0.5, skip), -1, 'the only point in reach is skipped')
+  assert.equal(nearestPoint(pts, 1, 0, 0.5, () => false), 2)
 })
 
 test('placeTooltip', () => {
@@ -193,6 +211,21 @@ test('parseTips reads every mode', () => {
   assert.equal(xy.bottom, null)
   assert.deepEqual(xy.rows, [{ t: 'a', k: null, v: [[3, 's', '5']] }])
   assert.deepEqual(band.ord, [0, 1])
+
+  // A point key p is a non-empty string; anything else is no key.
+  const keyed = parseTips(
+    JSON.stringify({
+      mode: 'xy',
+      pts: [[1, 2], [3, 4], [5, 6], [7, 8]],
+      rows: [{ t: 'a', k: '1', p: 'ev-17', v: [] }, { t: 'b', p: '', v: [] }, { t: 'c', p: 17, v: [] }, { t: 'd', p: { toString: 1 }, v: [] }],
+    }),
+  )
+  assert.deepEqual(keyed.rows, [
+    { t: 'a', k: '1', p: 'ev-17', v: [] },
+    { t: 'b', k: null, v: [] },
+    { t: 'c', k: null, v: [] },
+    { t: 'd', k: null, v: [] },
+  ])
   assert.deepEqual(parseTips('{"mode":"xy","pts":[[3,4],[1,2]]}').ord, [1, 0], 'xy points in keyOrder')
 })
 
@@ -352,6 +385,14 @@ test('gestureParams', () => {
     ['select', { type: 'htmx:plot:select', detail: sel }, undefined, [['hp-chart', 'bb'], ['hp-x', 'Q1'], ['hp-series', '2026']]],
     ['select, no series', { type: 'htmx:plot:select', detail: { ...sel, series: '' } }, undefined, [['hp-chart', 'bb'], ['hp-x', 'Q1']]],
     ['select, empty key', { type: 'htmx:plot:select', detail: { chart: 'c', x: '', series: '' } }, undefined, [['hp-chart', 'c']]],
+    [
+      'select with a point key',
+      { type: 'htmx:plot:select', detail: { ...sel, key: 'ev-17' } },
+      undefined,
+      [['hp-chart', 'bb'], ['hp-x', 'Q1'], ['hp-series', '2026'], ['hp-key', 'ev-17']],
+    ],
+    ['select, empty point key', { type: 'htmx:plot:select', detail: { ...sel, key: '' } }, undefined, [['hp-chart', 'bb'], ['hp-x', 'Q1'], ['hp-series', '2026']]],
+    ['brush ignores a key', { type: 'htmx:plot:brush', detail: { chart: 'lt', x0: '1', x1: '2', key: 'k' } }, undefined, [['hp-chart', 'lt'], ['hp-x0', '1'], ['hp-x1', '2']]],
     ['brush', { type: 'htmx:plot:brush', detail: { chart: 'lt', x0: '1', x1: '2' } }, undefined, [['hp-chart', 'lt'], ['hp-x0', '1'], ['hp-x1', '2']]],
     ['metaCharacter', { type: 'htmx-plot-select', detail: sel }, '-', [['hp-chart', 'bb'], ['hp-x', 'Q1'], ['hp-series', '2026']]],
     ['unadjusted name under a metaCharacter', { type: 'htmx:plot:select', detail: sel }, '-', []],
@@ -479,4 +520,74 @@ test('startTransform squeezes paths only', () => {
     assert.ok(Math.abs(p.to + dx - p.from) <= anchored.positionTolerance, `${p.text}: ${p.to + dx} != ${p.from}`)
   }
   assert.equal(startTransform('circle', NaN, 1, 5), 'translateX(5px)', 'no x: translate by b')
+})
+
+// xyCharts returns every chart in mode xy that the repository renders:
+// the goldens, their previews, the conformance fixtures and the
+// examples' previews, as [path, text].
+function xyCharts() {
+  const dirs = ['../plot/testdata/', '../plot/testdata/preview/', ...readdirSync(new URL('../spec/conformance/', import.meta.url), { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => `../spec/conformance/${d.name}/`)]
+  for (const d of readdirSync(new URL('../examples/', import.meta.url), { recursive: true })) {
+    if (/(^|[\\/])preview$/.test(d)) dirs.push(`../examples/${d.replace(/\\/g, '/')}/`)
+  }
+  return dirs.flatMap((dir) =>
+    readdirSync(new URL(dir, import.meta.url))
+      .filter((f) => f.endsWith('.svg'))
+      .map((f) => [dir + f, readFileSync(new URL(dir + f, import.meta.url), 'utf8')])
+      .filter(([, text]) => text.includes('"mode":"xy"')),
+  )
+}
+
+// The client finds the element that draws each point of a scatter plot
+// from the payload alone (spec/spec.md §3.5), to leave out the points CSS
+// hides: a dot's circle in its slot's series group, wherever that group
+// is (g.hp-marks.hp-above too), and a cell's path.
+test('pointEls finds each point’s element in every xy chart the reference renders', () => {
+  const env = load()
+  const charts = xyCharts()
+  assert.ok(charts.length >= 10, `${charts.length} charts`)
+  let points = 0
+  for (const [path, text] of charts) {
+    const svg = env.parse(text.slice(text.indexOf('<svg')))
+    const t = parseTips(svg.querySelector('metadata.hp-tips').textContent)
+    const els = pointEls(svg, t)
+    assert.equal(els.length, t.pts.length, path)
+    assert.equal(new Set(els).size, els.length, `${path}: each element once`)
+    els.forEach((el, i) => {
+      const [x, y] = t.pts[i]
+      const slot = t.rows[i].v[0][0]
+      assert.ok(el, `${path}: point ${i} has an element`)
+      if (slot) {
+        assert.equal(el.localName, 'circle', `${path}: point ${i}`)
+        assert.ok(el.parentNode.className.split(' ').includes('hp-s' + slot), `${path}: point ${i} in its slot's group`)
+        assert.ok(Math.abs(el.getAttribute('cx') - x) <= 0.01 && Math.abs(el.getAttribute('cy') - y) <= 0.01, `${path}: point ${i} at its centre`)
+      } else {
+        assert.match(el.className, /^hp-cell /, `${path}: point ${i}`)
+        const [l, b, r, top] = el.getAttribute('d').match(/-?[\d.]+/g).map(Number)
+        assert.ok(x > l && x < r && y < b && y > top, `${path}: point ${i} inside its cell`)
+      }
+    })
+    points += els.length
+  }
+  assert.ok(points >= 200, `${points} points`)
+})
+
+test('pointEls passes over dots drawn outside the x domain, and finds nothing for markup it cannot read', () => {
+  const env = load()
+  // As the reference draws Dot{X: 1, 20, 5, -3, 8} on X.Domain 0 to 10:
+  // all five dots, and only the three inside the domain in the payload.
+  const svg = env.parse(
+    '<svg class="hp"><g class="hp-marks"><g class="hp-series hp-s1" data-hp-series="a">' +
+      ['50.4,178', '552,135.5', '156,93', '-55.2,50.5', '235.2,8'].map((p) => p.split(',')).map(([x, y]) => `<circle class="hp-dot" cx="${x}" cy="${y}" r="4"/>`).join('') +
+      '</g></g></svg>',
+  )
+  const row = { t: '', k: '1', v: [[1, 'a', '1']] }
+  const circles = svg.querySelectorAll('circle')
+  let t = { pts: [[50.4, 178], [156, 93], [235.2, 8]], rows: [row, row, row] }
+  assert.deepEqual(pointEls(svg, t), [circles[0], circles[2], circles[4]])
+  // A point with no element at its position, or a slot with no group.
+  t = { pts: [[50.4, 178], [10, 10], [235.2, 8], [156, 93]], rows: [row, row, row, { ...row, v: [[2, 'b', '1']] }] }
+  assert.deepEqual(pointEls(svg, t), [circles[0], null, circles[4], null])
 })

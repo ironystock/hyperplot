@@ -420,7 +420,7 @@ var markTypes = []func(Mark) (markView, bool){
 		return markView{s: &series{kind: kindBar, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, css: m.Class}}
 	}),
 	viewAs(func(m Dot) markView {
-		return markView{s: &series{kind: kindDot, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, labels: m.Labels, labelFmt: m.LabelFormat, valueFmt: m.ValueFormat, omitMissing: m.OmitMissing, above: m.Above, size: m.Size, css: m.Class, dotRad: m.Radius, avoidLines: m.LabelsAvoidLines}}
+		return markView{s: &series{kind: kindDot, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, labels: m.Labels, labelFmt: m.LabelFormat, valueFmt: m.ValueFormat, omitMissing: m.OmitMissing, above: m.Above, size: m.Size, css: m.Class, dotRad: m.Radius, avoidLines: m.LabelsAvoidLines, classes: m.Classes, keys: m.Keys}}
 	}),
 	viewAs(func(m Waterfall) markView {
 		return markView{s: &series{kind: kindWaterfall, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, totals: m.Totals, css: m.Class}}
@@ -717,6 +717,22 @@ func (p *plan) checkSeries(s *series) error {
 	if s.labels != nil && len(s.labels) != len(s.y) {
 		return fmt.Errorf("hyperplot: %s: Labels has %d values but Y has %d", desc(), len(s.labels), len(s.y))
 	}
+	if s.classes != nil {
+		if len(s.classes) != len(s.y) {
+			return fmt.Errorf("hyperplot: %s: Classes has %d values but Y has %d", desc(), len(s.classes), len(s.y))
+		}
+		// A slice of the renderer's own: the mark's is the caller's.
+		classes := make([]string, len(s.classes))
+		for i, c := range s.classes {
+			if classes[i], err = authorClasses(c, "hyperplot: "+desc()+": ", "Classes["+strconv.Itoa(i)+"]"); err != nil {
+				return err
+			}
+		}
+		s.classes = classes
+	}
+	if s.keys != nil && len(s.keys) != len(s.y) {
+		return fmt.Errorf("hyperplot: %s: Keys has %d values but Y has %d", desc(), len(s.keys), len(s.y))
+	}
 	if s.size != nil && len(s.size) != n {
 		return fmt.Errorf("hyperplot: %s: Size has %d values but X has %d", desc(), len(s.size), n)
 	}
@@ -876,6 +892,13 @@ const maxClassName = 64
 // starts with prefix, which names the mark ("hyperplot: " alone for the
 // Chart's).
 func authorClass(class, prefix string) (string, error) {
+	return authorClasses(class, prefix, "Class")
+}
+
+// authorClasses is authorClass for the classes held in field, which the
+// errors name after prefix: "Class", or "Classes[i]" for point i of a
+// Dot's Classes.
+func authorClasses(class, prefix, field string) (string, error) {
 	if class == "" {
 		return "", nil
 	}
@@ -885,13 +908,13 @@ func authorClass(class, prefix string) (string, error) {
 			continue
 		}
 		if !className(n) {
-			return "", fmt.Errorf("%sClass %q has an invalid name %q: use ASCII letters, digits, '-' and '_', starting with a letter", prefix, class, n)
+			return "", fmt.Errorf("%s%s %q has an invalid name %q: use ASCII letters, digits, '-' and '_', starting with a letter", prefix, field, class, n)
 		}
 		if len(n) > maxClassName {
-			return "", fmt.Errorf("%sClass name %q is longer than %d bytes", prefix, n, maxClassName)
+			return "", fmt.Errorf("%s%s name %q is longer than %d bytes", prefix, field, n, maxClassName)
 		}
 		if strings.EqualFold(n, "hp") || len(n) >= 3 && strings.EqualFold(n[:3], "hp-") {
-			return "", fmt.Errorf("%sClass name %q is reserved (hp and hp-* are hyperplot's)", prefix, n)
+			return "", fmt.Errorf("%s%s name %q is reserved (hp and hp-* are hyperplot's)", prefix, field, n)
 		}
 		names = append(names, n)
 	}
