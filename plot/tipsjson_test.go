@@ -69,17 +69,21 @@ func TestTipsJSONMatchesEncodingJSON(t *testing.T) {
 		{"2", "2", []tipEntry{{1, "GET", "30"}}, ""},
 		{"3", "3", []tipEntry{{2, "POST", "20"}}, "<k>&\"q\"\x01\t\xff\xe2\x80\xa8"},
 	}
-	xy := tipsXY{pts: [][2]float64{{1, 2}, {3.5, 4.25}, {5, 6}}, rows: keyed}
-	want, err = json.Marshal(struct {
-		Mode string       `json:"mode"`
-		Pts  [][2]float64 `json:"pts"`
-		Rows []stdTipRow  `json:"rows"`
-	}{"xy", xy.pts, stdRows(xy.rows)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := xy.appendJSON(nil); !bytes.Equal(normFFFD(got), normFFFD(want)) {
-		t.Errorf("xy payload:\n got %s\nwant %s", got, want)
+	// And the payload may carry the keyboard order, "ko", after "mode".
+	for _, ko := range []string{"", "y", "y-desc"} {
+		xy := tipsXY{ko: ko, pts: [][2]float64{{1, 2}, {3.5, 4.25}, {5, 6}}, rows: keyed}
+		want, err = json.Marshal(struct {
+			Mode string       `json:"mode"`
+			Ko   string       `json:"ko,omitempty"`
+			Pts  [][2]float64 `json:"pts"`
+			Rows []stdTipRow  `json:"rows"`
+		}{"xy", xy.ko, xy.pts, stdRows(xy.rows)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := xy.appendJSON(nil); !bytes.Equal(normFFFD(got), normFFFD(want)) {
+			t.Errorf("xy payload, ko %q:\n got %s\nwant %s", ko, got, want)
+		}
 	}
 	empty := tipsXY{}
 	if got := string(empty.appendJSON(nil)); got != `{"mode":"xy","pts":[],"rows":[]}` {

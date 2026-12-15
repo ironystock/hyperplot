@@ -140,17 +140,38 @@ func (p *plan) writeLine(w *svg.Writer, s *series) {
 // or "{series} · {label} · {x}: {y}" for a labeled Dot, with the value in
 // parts where it has them ("Change +12; Total 140"), and a long
 // series name shortened as in tooltips (see tipName). A plain Dot point
-// whose ValueFormat returns "" shows no value: "{series} · {x}".
+// whose ValueFormat returns "" shows no value: "{series} · {x}". A Dot
+// point whose XFormat returns "" shows no x: "{series} · {label}: {y}",
+// or "{series}: {y}" without a label.
 func (p *plan) pointTitle(s *series, i int) string {
-	x := p.xValue(s, i)
-	if i < len(s.labels) && s.labels[i] != "" {
-		x = s.labels[i] + " · " + x
+	t := tipName(s.label)
+	if head := p.pointHead(s, i); head != "" || s.xFmt == nil {
+		t += " · " + head
 	}
 	v := p.pointValue(s, i)
 	if v == "" && s.valueFmt != nil {
-		return tipName(s.label) + " · " + x
+		return t
 	}
-	return tipName(s.label) + " · " + x + ": " + v
+	return t + ": " + v
+}
+
+// pointHead is what heads point i of s in its own reading, its mode xy
+// row and its native title: its x text (see pointX), after its Dot label
+// when it has one ("Keller · 64 ft"). With Dot.XFormat, a point whose x
+// text is "" is headed by its label alone, or by "" without one.
+func (p *plan) pointHead(s *series, i int) string {
+	x := p.pointX(s, i)
+	label := ""
+	if i < len(s.labels) {
+		label = s.labels[i]
+	}
+	switch {
+	case s.xFmt != nil && x == "":
+		return label
+	case label != "":
+		return label + " · " + x
+	}
+	return x
 }
 
 // dotAttrs returns the attributes of a dot or an end dot of radius r.

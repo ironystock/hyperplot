@@ -146,6 +146,25 @@ type Chart struct {
 	// different spans in a small chart), it stops at 1 px and the two
 	// scales are left unequal.
 	EqualScale bool
+	// NoEmptyText leaves out the "No data" message (text.hp-label.hp-empty)
+	// that a chart with no data draws at the plot's center, for charts
+	// whose emptiness is a normal state that the page shows its own way,
+	// such as a rink before the first event: the plot is drawn empty,
+	// with its axes, annotations and shapes. The description still says
+	// "No data." ("Empty chart." for a chart without marks), so
+	// assistive technology still reads why the chart is empty, and the
+	// data table has no rows, as always. false draws the message.
+	NoEmptyText bool
+	// KeyOrder sets the order in which the client's keyboard steps
+	// through the points of a chart in hover mode "xy" (a chart of only
+	// dots and cells): "" or "x" left to right, and bottom to top at equal
+	// x; "y" bottom to top, by data y ascending; "y-desc" top to bottom,
+	// such as the rows of a list drawn as a chart. Points at equal y go
+	// left to right, then in metadata order. It is written to the hover
+	// metadata as "ko" (spec/spec.md §3.5) for "y" and "y-desc" only. In
+	// hover modes "x" and "band", whose keyboard steps through x values in
+	// axis order, it has no effect. Any other value is an error.
+	KeyOrder string
 }
 
 // BubbleScale configures the bubble scale shared by every [Dot] with Size:

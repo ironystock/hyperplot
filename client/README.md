@@ -86,6 +86,11 @@ draws data itself.
   highlight on bar charts, a ring on scatter plots). A focused chart steps
   through its points with the arrow keys, Home and End, and announces each
   step through a `role="status"` region. This works with or without htmx.
+  A scatter plot steps left to right, or by y when the server asks for it
+  (the payload's `ko`, a Go chart's `KeyOrder`: `"y"` bottom to top,
+  `"y-desc"` top to bottom). Of dots at exactly the same distance from the
+  pointer, the one painted on top wins, so a series drawn above (a Go
+  `Dot`'s `Above`) wins over the dot it covers.
   Each tooltip key is coloured by its series slot (`hp-key hp-s{N}`) and
   also gets that series group's author classes, such as a Go mark's
   `Class`. The tooltip sits outside the chart, so a page rule that should
@@ -109,6 +114,13 @@ draws data itself.
   event. It uses `Element.checkVisibility()`: a browser without it treats
   every point as shown, as before, and one whose `checkVisibility()` is
   older than its `visibilityProperty` option sees `display: none` only.
+  A chart whose points the filter all hides is no tab stop: the extension
+  sets its `tabindex="0"` to `-1`, and back to `0` once a point shows
+  again (a chart with focus keeps it). It changes only a `tabindex` of `0`
+  and restores only one it changed itself. It checks at load, after every
+  swap, and a frame after each `change` or `click` event in the document,
+  so a filter that a script toggles with no such event is seen only at the
+  next one.
 - **Swaps.** The extension takes part in every htmx swap through its swap
   hooks, so polls, form responses and SSE messages all get the same
   treatment; `innerMorph` stays the swap style. A chart whose x window moved
@@ -224,8 +236,8 @@ mux.HandleFunc("GET /charts/latency", func(w http.ResponseWriter, r *http.Reques
 |---|---|---|
 | [hyperplot](https://github.com/ironystock/hyperplot) (the reference) | Go | 3 |
 | [the server guide's example](../docs/implementing-a-server.md) (line charts on a time axis) | Python, standard library | 3 |
-| [`examples/python`](../examples/python/) (every fixture but `markers-time`, whose forms are optional, `above-time`, whose `g.hp-marks.hp-above` is optional, and `dot-keys-xy`, whose point classes, `data-hp-key` and row `p` are optional; pages with lines, grouped bars, SSE) | Python, standard library | 3 |
-| [`examples/node`](../examples/node/) (every fixture but `markers-time`, whose forms are optional, `above-time`, whose `g.hp-marks.hp-above` is optional, and `dot-keys-xy`, whose point classes, `data-hp-key` and row `p` are optional; pages with lines, grouped bars, SSE) | Node, `node:` built-ins | 3 |
+| [`examples/python`](../examples/python/) (every fixture but `markers-time`, whose forms are optional, `above-time`, whose `g.hp-marks.hp-above` is optional, `dot-keys-xy`, whose point classes, `data-hp-key` and row `p` are optional, and `keyorder-xy`, whose payload field `ko` is optional; pages with lines, grouped bars, SSE) | Python, standard library | 3 |
+| [`examples/node`](../examples/node/) (every fixture but `markers-time`, whose forms are optional, `above-time`, whose `g.hp-marks.hp-above` is optional, `dot-keys-xy`, whose point classes, `data-hp-key` and row `p` are optional, and `keyorder-xy`, whose payload field `ko` is optional; pages with lines, grouped bars, SSE) | Node, `node:` built-ins | 3 |
 
 To add yours, check it against the
 [conformance fixtures](../spec/conformance/README.md) with
@@ -403,7 +415,7 @@ against the budgets in `build.mjs`:
 
 | File | Minified (budget) | Minified + gzip (budget) |
 |---|---|---|
-| `hx-plot.js` | 19,834 (20,480) | 8,443 (8,704) |
+| `hx-plot.js` | 20,470 (20,480) | 8,674 (8,704) |
 | `hx-plot-brush.js` | 3,360 (4,096) | 1,736 (2,048) |
 | `hx-plot-tween.js` | 1,842 (2,048) | 1,015 (1,024) |
 
@@ -445,8 +457,10 @@ takes the pointer over the x axis line, and that the morph keeps the
 series and its dots there when `g.hp-rules` appears and goes beside it;
 `hidden-points.browser.mjs` checks, on a 300-dot scatter plot with a CSS
 filter checkbox, that hidden dots are skipped by the pointer, the keyboard
-and select, that a select carries the point key, and reports what the
-visibility checks cost a pointer move;
+and select, that a select carries the point key, that a chart whose dots
+a script filter all hides leaves the tab order until one shows again, and
+that of two coincident dots the one painted on top takes the pointer, and
+reports what the visibility checks cost a pointer move;
 `tables.browser.mjs`, `slide.browser.mjs`, `dashboard.browser.mjs` and
 `dashboard-a11y.browser.mjs` build and run the Go dashboard.
 `recipe-sse-events.browser.mjs` runs the sse-events recipe (a named SSE event

@@ -200,6 +200,29 @@ type Dot struct {
 	// and safe for concurrent use. nil reads each value through Y.Format
 	// and Y.Unit.
 	ValueFormat func(i int, v float64) string
+	// XFormat returns the x text of point i, which is x, the text
+	// hyperplot would write for it (X.Format, X.Unit or the time
+	// format), wherever the point's own reading carries its x value: the
+	// heading of its tooltip row in hover mode "xy" (a chart of only dots
+	// and cells), and so its keyboard reading, and its native title, such
+	// as "2nd period 14:05" for an event placed at x 64 on a rink. ""
+	// leaves the x out: a labeled point's heading reads its label alone
+	// and its title "{series} · {label}: {value}", and an unlabeled
+	// point's heading is empty and its title "{series}: {value}". With
+	// ValueFormat returning "" as well, a labeled point's row reads
+	// just its label. Returning x itself changes nothing, except where x
+	// is "" (an empty category), which is then left out with its
+	// " · ". In hover modes "x" and "band" (a chart with a line,
+	// area or bar beside the dots) a row's heading is the x value that
+	// every series shares, so it keeps the x text, and XFormat changes
+	// the native titles alone. The data table keeps its x column, and
+	// row keys, ids, data-hp-* attributes, the axes and the description
+	// are unchanged. It is called only for plotted points (not those
+	// whose x, y or size is missing), once per point on each render (not
+	// on Table calls), in point order, and renders may run concurrently,
+	// so it must be pure and safe for concurrent use. nil writes x as it
+	// is.
+	XFormat func(i int, x string) string
 	// OmitMissing leaves the series out of a tooltip row, and so out of
 	// the keyboard reading, wherever it has no plotted point at the row's
 	// x value (no point there, or only points with a missing x, y or size,
@@ -567,7 +590,12 @@ type series struct {
 	// dotValueText), owned by the renderer, "" for points not plotted; nil
 	// without ValueFormat. "" is a value too: read fvals only when
 	// valueFmt is set.
-	fvals  []string
+	fvals []string
+	xFmt  func(int, string) string // kindDot: Dot.XFormat
+	// fxs is a kindDot's x text per point from Dot.XFormat (see
+	// dotXText), owned by the renderer, "" for points not plotted; nil
+	// without XFormat. "" is a text too: read fxs only when xFmt is set.
+	fxs    []string
 	totals []bool // kindWaterfall: Waterfall.Totals, or nil
 	// kindBox: Box.Samples or Box.Stats (one of them nil), and Box.MinMax.
 	samples [][]float64

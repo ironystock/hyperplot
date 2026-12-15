@@ -1,0 +1,76 @@
+{
+  "fixture": "keyorder-xy",
+  "about": "Two dot series on a linear x with both domains fixed, whose chart asks the keyboard to step top to bottom (the input's keyOrder \"y-desc\"): three points share y 20 at x 1, 2 and 3, from both series, so the order at equal y is left to right, and the left-to-right, bottom-to-top and top-to-bottom orders all differ. The metadata carries ko \"y-desc\" (spec §3.5: an optional field, so a should), and nothing else changes: pts and rows keep the plotted points' order, series by series, and the table is unchanged. The client steps through ord, the order ko gives on the pts coordinates (spec §6.5): Home goes to the top point, End to the bottom one, and the arrows walk the row at y 20 left to right.",
+  "level": 3,
+  "input": "input.json",
+  "reference": { "chart": "chart.svg", "table": "table.html" },
+  "forbid": {
+    "elements": ["script", "foreignObject"], "attrs": ["style"], "attrPrefixes": ["on"],
+    "where": [
+      { "sel": "svg", "attrs": ["transform"] },
+      { "sel": "g.hp-marks", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-labels", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-axis-x", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-hover", "attrs": ["transform"], "deep": true },
+      { "sel": "rect.hp-band-hl", "attrs": ["transform"] }
+    ]
+  },
+  "server": [
+    {
+      "sel": "svg", "count": 1, "classes": ["hp"],
+      "attrs": { "id": "ky", "data-hp": "1", "data-hp-x": "linear 0 5", "data-hp-y": "linear 0 40" }
+    },
+    { "sel": "g.hp-marks > g.hp-series", "count": 2 },
+    { "sel": "g.hp-series[data-hp-series=\"Home\"]", "count": 1 },
+    { "sel": "g.hp-series[data-hp-series=\"Away\"]", "count": 1 },
+    { "sel": "g.hp-series > circle.hp-dot", "count": 6, "should": true },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1,
+      "tips": { "mode": "xy", "count": 6, "k": ["1", "3", "2", "4", "2", "3"], "names": ["Home", "Away"] }
+    },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1,
+      "tips": { "ko": "y-desc" },
+      "should": true,
+      "note": "ko is optional (spec §3.5): a server that writes none still conforms, and the client then steps left to right"
+    },
+    { "sel": "g.hp-hover > metadata.hp-tips", "count": 1, "tips": { "slots": [[1, "Home"], [2, "Away"]] }, "should": true },
+    { "in": "table", "sel": "table.hp-table", "count": 1, "attrs": { "id": "ky-table" } },
+    { "in": "table", "sel": "tbody > tr", "count": 6 }
+  ],
+  "client": {
+    "geometry": { "plot": [24, 26, 228, 98], "x": ["linear", 0, 5], "y": ["linear", 0, 40] },
+    "tips": {
+      "mode": "xy", "n": 6, "ord": [3, 0, 2, 5, 1, 4], "k": ["1", "3", "2", "4", "2", "3"],
+      "note": "ko y-desc: top to bottom (viewBox y ascending), then left to right at equal y; left to right would be [0, 4, 2, 1, 5, 3] and bottom to top (ko y) [4, 1, 0, 2, 5, 3]"
+    },
+    "hover": [
+      { "at": [105.6, 62], "index": 2 },
+      { "at": [146.4, 62], "index": 5 },
+      { "at": [187, 45], "index": 3 }
+    ],
+    "keyboard": [
+      { "keys": ["Home"], "live": "4: Away 30", "note": "the top point first" },
+      { "keys": ["Home", "ArrowRight"], "live": "1: Home 20", "note": "then the row at y 20, left to right, across both series" },
+      { "keys": ["End"], "live": "2: Away 5", "note": "the bottom point last" }
+    ],
+    "select": [
+      {
+        "keys": ["Home", "Enter"],
+        "detail": { "chart": "ky", "x": "4", "series": "Away", "index": 3 },
+        "params": { "hp-chart": "ky", "hp-x": "4", "hp-series": "Away" }
+      },
+      {
+        "keys": ["Home", "ArrowRight", "ArrowRight", "ArrowRight", "Enter"],
+        "detail": { "chart": "ky", "x": "3", "series": "Away", "index": 5 },
+        "params": { "hp-chart": "ky", "hp-x": "3", "hp-series": "Away" },
+        "note": "the third point at y 20 is Away's at x 3, after Home's at x 1 and x 2"
+      },
+      {
+        "keys": ["End", "ArrowLeft", "Enter"],
+        "detail": { "chart": "ky", "x": "3", "series": "Home", "index": 1 },
+        "params": { "hp-chart": "ky", "hp-x": "3", "hp-series": "Home" }
+      }
+    ]
+  }
+}

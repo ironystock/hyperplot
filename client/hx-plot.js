@@ -54,19 +54,22 @@
 
   /**
    * nearestPoint returns the index of the point in pts ([[x, y], …]) closest
-   * to (x, y) within distance r, or -1 when none is that close. On a tie it
-   * returns the lower index. Points with NaN coordinates never match, nor
-   * do those for which skip(i), if given, is true; skip is asked only about
-   * a point that would be the closest so far, so a few times per call.
+   * to (x, y) within distance r, or -1 when none is that close. On an exact
+   * tie the later point i wins over the best so far b (-1 for none, when i
+   * is exactly at distance r) when above(i, b), if given, is true; without
+   * above, the higher index wins. Points with NaN coordinates never match,
+   * nor do those for which skip(i), if given, is true; skip is asked only
+   * about a point that would be the closest so far or tie it, so a few times
+   * per call, and before above.
    */
-  function nearestPoint(pts, x, y, r, skip) {
+  function nearestPoint(pts, x, y, r, skip, above) {
     let best = -1
     let bd = r * r
     for (let i = 0; i < (pts ? pts.length : 0); i++) {
       const dx = pts[i][0] - x
       const dy = pts[i][1] - y
       const d = dx * dx + dy * dy
-      if ((d < bd || (d === bd && best < 0)) && !skip?.(i)) {
+      if (d <= bd && !skip?.(i) && (d < bd || !above || above(i, best))) {
         best = i
         bd = d
       }
@@ -105,14 +108,21 @@
 
   /**
    * keyOrder returns the order in which the keyboard steps through the points
-   * of a scatter plot ([[x, y], …] in viewBox coordinates): left to right,
-   * then bottom to top (larger viewBox y first) at the same x, then by index.
-   * Points with NaN coordinates are left out, since they cannot be shown.
+   * of a scatter plot ([[x, y], …] in viewBox coordinates) for the payload's
+   * key order ko: by default left to right, then bottom to top (larger
+   * viewBox y first) at the same x; for ko "y" bottom to top (data y
+   * ascending), and for "y-desc" top to bottom, then left to right at the
+   * same y; then by index. Points with NaN coordinates are left out, since
+   * they cannot be shown.
    */
-  function keyOrder(pts) {
+  function keyOrder(pts, ko) {
     const ord = []
     for (let i = 0; i < pts.length; i++) if (isNum(pts[i][0]) && isNum(pts[i][1])) ord.push(i)
-    return ord.sort((a, b) => pts[a][0] - pts[b][0] || pts[b][1] - pts[a][1] || a - b)
+    return ord.sort((a, b) => {
+      const x = pts[a][0] - pts[b][0]
+      const y = (ko === 'y-desc' ? 1 : -1) * (pts[a][1] - pts[b][1])
+      return (ko === 'y' || ko === 'y-desc' ? y || x : x || y) || a - b
+    })
   }
 
   /**
@@ -139,7 +149,7 @@
         mode: o.mode,
         xs,
         pts,
-        ord: o.mode === 'xy' ? keyOrder(pts) : xs.map((_, i) => i),
+        ord: o.mode === 'xy' ? keyOrder(pts, o.ko) : xs.map((_, i) => i),
         bw: o.bw > 0 && isNum(o.bw) ? o.bw : 0,
         top: span ? Math.min(o.top, o.bottom) : null,
         bottom: span ? Math.max(o.top, o.bottom) : null,
@@ -598,16 +608,48 @@
 
   // hit returns the point that a pointer at client (x, y) activates on
   // chart svg with payload t and screen matrix m, or -1 (spec/spec.md
-  // §6.5). Hidden points are passed over.
+  // §6.5). Hidden points are passed over. In mode xy, of points at the same
+  // distance the one drawn on top wins: the later point, unless its element
+  // comes earlier in the document than the other's (seen, asked first, has
+  // found the elements), as an Above series' dot does over a later series.
   function hit(svg, t, m, x, y, touch) {
     const p = new DOMPoint(x, y).matrixTransform(m.inverse())
-    if (t.mode === 'xy') return nearestPoint(t.pts, p.x, p.y, (touch ? 2 * HIT : HIT) / Math.hypot(m.a, m.b), (i) => seen(svg, t, i) === null)
+    if (t.mode === 'xy') {
+      return nearestPoint(
+        t.pts,
+        p.x,
+        p.y,
+        (touch ? 2 * HIT : HIT) / Math.hypot(m.a, m.b),
+        (i) => seen(svg, t, i) === null,
+        (i, b, e = t.els?.[i]) => !(e && t.els[b]?.compareDocumentPosition(e) & 2),
+      )
+    }
     // Hover counts inside the plot's vertical span and, for bands, inside
     // the outer bands.
     const half = t.mode === 'band' ? t.bw / 2 : Infinity
     const inside = (t.top == null || (p.y >= t.top && p.y <= t.bottom)) && p.x >= t.xs[0] - half && p.x <= t.xs[t.xs.length - 1] + half
     const i = inside ? nearestIndex(t.xs, p.x) : -1
     return seen(svg, t, i) === null ? -1 : i
+  }
+
+  const untabbed = new WeakSet() // the charts whose tabindex tabs set to -1
+
+  // tabs takes the tab stop from each rendered chart whose points the
+  // page's CSS all hides (seen, in keyboard order; a chart with none keeps
+  // it, and so does one that is not rendered at all, in a closed dialog or
+  // a hidden panel), and gives it back otherwise (spec/spec.md §6.5). It
+  // changes only a tabindex of 0, and restores only one it set itself; the
+  // focus stays where it is. It runs at load, after swaps and after the
+  // document's change and click events, so a filter toggled by script
+  // alone is not seen until the next of these.
+  function tabs() {
+    for (const svg of doc.querySelectorAll('svg.hp')) {
+      const t = chartOf(svg) && tipsOf(svg)
+      const ti = svg.getAttribute('tabindex')
+      if (t?.ord.length && shows(svg) && t.ord.every((i) => seen(svg, t, i) === null)) {
+        if (ti === '0') svg.setAttribute('tabindex', -1), untabbed.add(svg)
+      } else if (untabbed.delete(svg) && ti === '-1') svg.setAttribute('tabindex', 0)
+    }
   }
 
   // render draws the state in cur: it resolves the chart (by id when a swap
@@ -1240,7 +1282,15 @@
     const ready = () => {
       liveEl()
       scan(doc.body)
+      tabs()
     }
+    // A filter's change or click may hide every point of a chart (tabs).
+    // The check waits a frame, for the page's own handlers to run first,
+    // and listens in the capture phase, where no handler can stop it.
+    let tabbing = 0
+    const retab = () => (tabbing ||= requestAnimationFrame(() => (tabbing = 0, tabs())))
+    on('change', retab, true)
+    on('click', retab, true)
     if (doc.readyState === 'loading') on('DOMContentLoaded', ready, { once: true })
     else ready()
     // Without htmx, nothing tells the client about content added later
@@ -1309,11 +1359,15 @@
         saved.push([el, el.style.cssText])
         el.removeAttribute('style')
       }
+      // The copy keeps the server's tabindex: a chart restored from it is
+      // new to the client, which would never give its tab stop back.
+      for (const el of doc.querySelectorAll('svg.hp')) if (untabbed.has(el)) el.setAttribute('tabindex', 0)
     },
     htmx_history_cache_after_save: () => unsave(),
   }
 
-  // unsave puts back what htmx_history_cache_before_save left out.
+  // unsave puts back what htmx_history_cache_before_save left out, and
+  // takes the tab stops again (tabs).
   function unsave() {
     for (const [el, p, next] of saved || []) {
       if (typeof p !== 'string') {
@@ -1321,6 +1375,7 @@
       } else if (p) el.style.cssText = p
     }
     saved = null
+    tabs()
   }
 
   // Loaded before htmx, in a page that is still loading (htmx in a module or

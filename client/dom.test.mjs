@@ -1482,3 +1482,302 @@ test('in mode band a band of hidden series shows no highlight or tooltip', () =>
   assert.equal(heading(env), 'h3')
   assert.equal(svg.querySelector('.hp-band-hl').getAttribute('visibility'), 'visible')
 })
+
+// ---- Exact ties, key order and tab stops (spec/spec.md §6.5) ----
+
+// goals builds a scatter plot whose series 1 (Goals, listed first) is drawn
+// over the axes, in g.hp-marks.hp-above after the first g.hp-marks, which
+// holds series 2 (Shots): Goals' dot at (50, 50) covers the Shots dot
+// there. With swap, series 2 is the one in g.hp-marks.hp-above.
+function goals(env, { swap = false } = {}) {
+  const tips = {
+    mode: 'xy',
+    pts: [[50, 50], [50, 50], [80, 50]],
+    rows: [
+      { t: 'goal', k: '1', v: [[1, 'Goals', '1']] },
+      { t: 'shot', k: '2', v: [[2, 'Shots', '2']] },
+      { t: 'far', k: '3', v: [[2, 'Shots', '3']] },
+    ],
+  }
+  const svg = env.chart({ tips })
+  const below = env.el('g', { class: 'hp-marks' }, svg)
+  const above = env.el('g', { class: 'hp-marks hp-above' }, svg)
+  const g1 = env.el('g', { class: 'hp-series hp-s1', 'data-hp-series': 'Goals' }, swap ? below : above)
+  const g2 = env.el('g', { class: 'hp-series hp-s2', 'data-hp-series': 'Shots' }, swap ? above : below)
+  const goal = env.el('circle', { cx: 50, cy: 50 }, g1)
+  const shot = env.el('circle', { cx: 50, cy: 50 }, g2)
+  env.el('circle', { cx: 80, cy: 50 }, g2)
+  return { svg, goal, shot }
+}
+
+test('of coincident dots the one drawn on top wins, for the pointer and a click', () => {
+  let env = load()
+  const { svg, goal } = goals(env)
+  at(env, svg, 50, 50)
+  assert.equal(heading(env), 'goal', 'the Above dot, listed first but drawn later')
+  at(env, svg, 53, 46) // 5 units from both
+  assert.equal(heading(env), 'goal')
+  env.click(svg, 150, 100)
+  assert.deepEqual(selects(env), [{ chart: 'c1', x: '1', series: 'Goals', index: 0 }])
+  // The top dot hidden, the one under it wins.
+  goal.display = 'none'
+  at(env, svg, 50, 50)
+  assert.equal(heading(env), 'shot')
+  env.click(svg, 150, 100)
+  assert.deepEqual(selects(env)[1], { chart: 'c1', x: '2', series: 'Shots', index: 1 })
+
+  // Series 2 over the axes instead: it is on top, and wins.
+  env = load()
+  const other = goals(env, { swap: true })
+  at(env, other.svg, 50, 50)
+  assert.equal(heading(env), 'shot')
+  env.click(other.svg, 150, 100)
+  assert.deepEqual(selects(env), [{ chart: 'c1', x: '2', series: 'Shots', index: 1 }])
+})
+
+test('of coincident dots in drawing order the later point wins, and only an exact tie changes', () => {
+  const env = load()
+  const { svg, circles } = dots(env, [[50, 50], [50, 50], [50, 50], [60, 50], [61, 50]], { slots: [1, 1, 2, 2, 2] })
+  at(env, svg, 50, 50)
+  assert.equal(heading(env), 'p2', 'series 2 is drawn after series 1')
+  circles[2].visibility = 'hidden'
+  at(env, svg, 50, 50)
+  assert.equal(heading(env), 'p1', 'within a series, data order is drawing order')
+  // Nearer wins over later: 60.4 is 0.4 from p3 and 0.6 from p4.
+  at(env, svg, 60.4, 50)
+  assert.equal(heading(env), 'p3')
+  at(env, svg, 60.5, 50)
+  assert.equal(heading(env), 'p4')
+  // The keyboard order is unchanged: by index at the same position.
+  svg.focus()
+  env.key('Escape')
+  env.key('Home')
+  assert.equal(env.live.textContent, 'p0: s1 50')
+})
+
+test('without the dots’ elements a tie goes to the later point', () => {
+  const env = load()
+  const tips = { mode: 'xy', pts: [[50, 50], [50, 50], [50, 50]], rows: ['a', 'b', 'c'].map((t) => row(t, '1', '2')) }
+  const svg = env.chart({ tips })
+  at(env, svg, 50, 50)
+  assert.equal(heading(env), 'c')
+  // With one element found, it still takes both to compare.
+  const g = env.el('g', { class: 'hp-series hp-s1' }, env.el('g', { class: 'hp-marks' }, svg))
+  env.el('circle', { cx: 50, cy: 50 }, g)
+  env.setTips(svg, { ...tips, pts: [...tips.pts] }) // a new payload: the elements are found again
+  at(env, svg, 50, 50)
+  assert.equal(heading(env), 'c')
+})
+
+test('a key order ko steps through a scatter plot by y, bottom to top or top to bottom', () => {
+  for (const [ko, right, ends] of [
+    [undefined, ['b', 'd', 'c', 'a', 'a'], ['b', 'a']],
+    ['y', ['b', 'a', 'c', 'd', 'd'], ['b', 'd']],
+    ['y-desc', ['d', 'c', 'a', 'b', 'b'], ['d', 'b']],
+    ['diagonal', ['b', 'd', 'c', 'a', 'a'], ['b', 'a']],
+  ]) {
+    const env = load()
+    const svg = env.chart({ tips: { ...SCATTER, ko } })
+    svg.focus()
+    const heads = (keys) => keys.map((k) => (env.key(k), env.live.textContent.slice(0, 1)))
+    assert.deepEqual(heads(['ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight']), right, `ko ${ko}`)
+    assert.deepEqual(heads(['Home', 'End']), ends, `ko ${ko}`)
+    env.key('Escape')
+    assert.deepEqual(heads(['ArrowLeft']), [ends[1]], `ko ${ko}: without an active point, from the end`)
+  }
+})
+
+test('a key order ko of the payload of mode x or band changes nothing', () => {
+  const env = load()
+  const svg = env.chart({ tips: { ...line('a', 'b', 'c'), xs: [0, 100, 200], ko: 'y-desc' } })
+  svg.focus()
+  assert.deepEqual(['Home', 'ArrowRight', 'ArrowRight'].map((k) => (env.key(k), env.live.textContent.slice(0, 1))), ['a', 'b', 'c'])
+})
+
+// hiddenDots adds a scatter plot of two dots with id and tabindex (null for
+// none) whose series group CSS hides; set g.display to '' to show them.
+function hiddenDots(env, id, tabindex = '0', parent = env.doc.body) {
+  const svg = env.chart({ id, parent, tips: { mode: 'xy', pts: [[10, 10], [20, 10]], rows: [row('a', '1', '1'), row('b', '2', '2')] } })
+  if (tabindex == null) svg.removeAttribute('tabindex')
+  else svg.setAttribute('tabindex', tabindex)
+  const g = env.el('g', { class: 'hp-series hp-s1' }, env.el('g', { class: 'hp-marks' }, svg))
+  for (const x of [10, 20]) env.el('circle', { cx: x, cy: 10 }, g)
+  g.display = 'none'
+  return { svg, g }
+}
+
+test('a chart whose points CSS all hides is no tab stop until one shows again', () => {
+  const env = load()
+  const { svg, circles, groups } = dots(env, LINE4, { slots: [1, 1, 2, 2] })
+  const box = env.el('input', { type: 'checkbox' }, env.doc.body)
+  const tab = () => svg.getAttribute('tabindex')
+  groups[1].display = 'none'
+  env.fire('change', { target: box })
+  env.frame()
+  assert.equal(tab(), '0', 'series 2 still shows')
+  // The page's own handler runs after the document's capture listener: the
+  // check waits a frame for it.
+  env.fire('click', { target: box })
+  groups[2].visibility = 'hidden'
+  assert.equal(tab(), '0', 'not before the frame')
+  env.frame()
+  assert.equal(tab(), '-1')
+  env.fire('click', { target: box })
+  env.frame()
+  assert.equal(tab(), '-1', 'still hidden')
+  circles[3].visibility = 'visible'
+  env.fire('change', { target: box })
+  env.fire('click', { target: box })
+  env.frame()
+  assert.equal(tab(), '0', 'one dot shows again')
+})
+
+test('a focused chart whose points all hide keeps the focus', () => {
+  const env = load()
+  const { svg, groups } = dots(env, LINE4)
+  svg.focus()
+  env.key('Home')
+  groups[1].display = 'none'
+  env.fire('change', { target: env.doc.body })
+  env.frame()
+  assert.equal(svg.getAttribute('tabindex'), '-1')
+  assert.equal(env.doc.activeElement, svg)
+})
+
+test('only a tabindex of 0 is taken, and only one the client took is given back', () => {
+  const env = load()
+  const charts = [null, '-1', '2', '0'].map((ti, i) => hiddenDots(env, `c${i}`, ti))
+  const tabs = () => charts.map(({ svg }) => svg.getAttribute('tabindex'))
+  env.fire('change', { target: env.doc.body })
+  env.frame()
+  assert.deepEqual(tabs(), [null, '-1', '2', '-1'])
+  for (const { g } of charts) g.display = ''
+  env.fire('change', { target: env.doc.body })
+  env.frame()
+  assert.deepEqual(tabs(), [null, '-1', '2', '0'], 'the server’s -1 stays')
+  // A morph writes the server's 0 back while all is hidden: taken again.
+  const last = charts[3]
+  last.g.display = 'none'
+  env.ext.htmx_after_swap()
+  assert.equal(last.svg.getAttribute('tabindex'), '-1', 'after a swap')
+  last.svg.setAttribute('tabindex', '0')
+  env.ext.htmx_after_swap()
+  assert.equal(last.svg.getAttribute('tabindex'), '-1')
+  // The page set its own tabindex since: the client leaves it.
+  last.svg.setAttribute('tabindex', '3')
+  last.g.display = ''
+  env.ext.htmx_after_swap()
+  assert.equal(last.svg.getAttribute('tabindex'), '3')
+  last.g.display = 'none'
+  env.ext.htmx_after_swap()
+  assert.equal(last.svg.getAttribute('tabindex'), '3')
+})
+
+test('with every point shown the tabindex is never written', () => {
+  const env = load()
+  const { svg, circles } = dots(env, LINE4)
+  const sets = []
+  const set = svg.setAttribute.bind(svg)
+  svg.setAttribute = (k, v) => (sets.push(k), set(k, v))
+  circles[0].display = 'none'
+  env.fire('change', { target: env.doc.body })
+  env.fire('click', { target: env.doc.body })
+  env.frame()
+  env.ext.htmx_after_swap()
+  env.ext.htmx_history_cache_before_save(env.doc, { target: env.doc.body })
+  env.ext.htmx_history_cache_after_save(env.doc, {})
+  assert.deepEqual(sets, [])
+})
+
+test('charts hidden at load, or by a swap, are no tab stops, with or without htmx', () => {
+  for (const htmx of [true, false]) {
+    const env = load({ htmx, before: (env) => hiddenDots(env, 'early') })
+    assert.equal(env.doc.getElementById('early').getAttribute('tabindex'), '-1', `htmx ${htmx}`)
+  }
+  const env = load()
+  const { svg } = hiddenDots(env, 'late')
+  assert.equal(svg.getAttribute('tabindex'), '0', 'not yet checked')
+  env.ext.htmx_after_swap()
+  assert.equal(svg.getAttribute('tabindex'), '-1')
+})
+
+test('in modes x and band a chart is no tab stop when every row’s entries are hidden', () => {
+  const env = load()
+  const { svg, groups } = sparse(env, { ...SPARSE, xs: [0, 100, 200], rows: SPARSE.rows.filter((r) => r.v.length) })
+  const band = sparse(env, { ...SPARSE, mode: 'band', bw: 100 })
+  band.svg.id = 'c2'
+  // A row with no entries is not hidden, so the band chart keeps its stop.
+  for (const g of [...groups, ...band.groups]) g.display = 'none'
+  env.ext.htmx_after_swap()
+  assert.equal(svg.getAttribute('tabindex'), '-1')
+  assert.equal(band.svg.getAttribute('tabindex'), '0', 'a row without entries shows')
+  groups[1].display = ''
+  env.ext.htmx_after_swap()
+  assert.equal(svg.getAttribute('tabindex'), '0')
+})
+
+test('charts with no points, no payload, no checkVisibility or in hx-ignore keep their tab stop', () => {
+  let env = load()
+  const empty = env.chart({ id: 'e', tips: { mode: 'xy', pts: [], rows: [] } })
+  const bare = env.el('svg', { class: 'hp', id: 'b', tabindex: '0' }, env.doc.body)
+  const nan = env.chart({ id: 'n', tips: { mode: 'xy', pts: [[null, 1]], rows: [row('a', '1', '1')] } })
+  const ignored = hiddenDots(env, 'i', '0', env.el('div', { 'hx-ignore': '' }, env.doc.body))
+  env.ext.htmx_after_swap()
+  for (const svg of [empty, bare, nan, ignored.svg]) assert.equal(svg.getAttribute('tabindex'), '0', svg.id)
+  env = load({ checkVisibility: false })
+  const old = hiddenDots(env, 'o')
+  env.ext.htmx_after_swap()
+  assert.equal(old.svg.getAttribute('tabindex'), '0', 'every point shows')
+})
+
+test('hx-history-cache’s copy of the page keeps the server’s tabindex', () => {
+  const env = load()
+  const { svg, g } = hiddenDots(env, 'h')
+  env.ext.htmx_after_swap()
+  assert.equal(svg.getAttribute('tabindex'), '-1')
+  env.ext.htmx_history_cache_before_save(env.doc, { target: env.doc.body })
+  assert.equal(svg.getAttribute('tabindex'), '0', 'in the copy')
+  env.ext.htmx_history_cache_after_save(env.doc, {})
+  assert.equal(svg.getAttribute('tabindex'), '-1')
+  // The copy, restored on Back: a new chart, still all hidden.
+  const copy = hiddenDots(env, 'h2', '0', env.el('div'))
+  env.doc.body.replaceChildren(copy.svg)
+  env.ext.htmx_after_swap()
+  assert.equal(copy.svg.getAttribute('tabindex'), '-1')
+  copy.g.display = ''
+  env.fire('click', { target: env.doc.body })
+  env.frame()
+  assert.equal(copy.svg.getAttribute('tabindex'), '0')
+  assert.equal(g.display, 'none')
+})
+
+test('a tie between points without rows neither throws nor misses', () => {
+  const env = load()
+  const svg = env.chart({ tips: { mode: 'xy', pts: [[50, 50], [50, 50]] } })
+  at(env, svg, 50, 50)
+  assert.equal(env.internal.cur()?.i, 1, 'the later point')
+  assert.equal(heading(env), null, 'no row, no tooltip')
+})
+
+test('a chart that is not rendered at all keeps its tab stop', () => {
+  // A closed dialog, a hidden tab panel: its points are hidden with it, but
+  // the chart is no tab stop anyway, and must be one once it shows.
+  const env = load()
+  const panel = env.el('div', {}, env.doc.body)
+  const { svg, g } = hiddenDots(env, 'p', '0', panel)
+  panel.display = 'none'
+  env.ext.htmx_after_swap()
+  assert.equal(svg.getAttribute('tabindex'), '0')
+  panel.display = ''
+  env.fire('click', { target: env.doc.body })
+  env.frame()
+  assert.equal(svg.getAttribute('tabindex'), '-1', 'shown, with every point hidden')
+  panel.display = 'none'
+  env.fire('click', { target: env.doc.body })
+  env.frame()
+  assert.equal(svg.getAttribute('tabindex'), '0', 'given back while the panel is hidden')
+  panel.display = ''
+  g.display = ''
+  env.ext.htmx_after_swap()
+  assert.equal(svg.getAttribute('tabindex'), '0')
+})

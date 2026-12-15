@@ -436,6 +436,37 @@ func crossCorpus(t *testing.T) map[string]crossInput {
 	}
 	add("keys/mode x", bytes.Replace(lineX, rowKey, append(append([]byte(nil), rowKey...), `"p":"e",`...), 1), nil, true)
 
+	// Keyboard order (§3.5): the keyorder-xy reference, whose payload
+	// carries ko, and mutations that write a ko other than "y" or
+	// "y-desc", or a ko in mode x.
+	ordered := readFile(t, "../spec/conformance/keyorder-xy/chart.svg")
+	orderedTable := readFile(t, "../spec/conformance/keyorder-xy/table.html")
+	const ko = `,"ko":"y-desc"`
+	if !bytes.Contains(ordered, []byte(ko)) {
+		t.Fatalf("keyorder: %q not in the chart", ko)
+	}
+	for _, m := range []struct {
+		name, to string
+		bad      bool
+	}{
+		{"y", `,"ko":"y"`, false},
+		{"y escaped", `,"ko":"y"`, false},
+		{"none", ``, false},
+		{"x", `,"ko":"x"`, true},
+		{"empty", `,"ko":""`, true},
+		{"upper case", `,"ko":"Y-DESC"`, true},
+		{"a number", `,"ko":1`, true},
+		{"null", `,"ko":null`, true},
+		{"an array", `,"ko":["y"]`, true},
+	} {
+		add("keyorder/"+m.name, bytes.Replace(ordered, []byte(ko), []byte(m.to), 1), orderedTable, m.bad)
+	}
+	lineMode := []byte(`{"mode":"x",`)
+	if !bytes.Contains(lineX, lineMode) {
+		t.Fatal("keyorder/mode x: no mode x payload in the line-time reference")
+	}
+	add("keyorder/mode x", bytes.Replace(lineX, lineMode, []byte(`{"mode":"x","ko":"y",`), 1), nil, true)
+
 	// Sparse series (§3.5) and the table's series order (§3.8): charts
 	// whose rows leave series out, with series groups drawn in reverse,
 	// heads that name the series or not, and tables paired by position or

@@ -10,9 +10,9 @@ import { elements, fixture, fixtureProblems, parseXml, select, text } from './te
 
 const NUMBER = /^-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$/
 
-// Every fixture of spec 1 but markers-time, above-time and dot-keys-xy:
-// the fifteen this example must pass (the Makefile's HPREQUIRE), and
-// slide.
+// Every fixture of spec 1 but markers-time, above-time, dot-keys-xy and
+// keyorder-xy: the fifteen this example must pass (the Makefile's
+// HPREQUIRE), and slide.
 test('fixture markers-time is skipped: a dot\'s valueTexts and omitMissing are not read', () => {
   assert.equal(supported(JSON.parse(fixture('markers-time/input.json')).chart), false)
   // The checker still reads its assertions, tips entries included: the
@@ -67,6 +67,20 @@ test('fixture dot-keys-xy is skipped: a dot\'s classes and keys are not read', (
   const problems = fixtureProblems('dot-keys-xy', { ...docs, chart: plain })
   assert.ok(problems.length > 0)
   for (const p of problems) assert.match(p, /on-goal|missed|data-hp-key|tips p/)
+})
+
+test('fixture keyorder-xy is skipped: the chart\'s keyOrder is not read', () => {
+  assert.equal(supported(JSON.parse(fixture('keyorder-xy/input.json')).chart), false)
+  // The checker still reads its assertions, tips ko included: the
+  // reference passes, and a chart without ko, as this renderer would
+  // draw it, fails only the should about it.
+  const docs = { chart: fixture('keyorder-xy/chart.svg'), table: fixture('keyorder-xy/table.html') }
+  assert.deepEqual(fixtureProblems('keyorder-xy', docs), [])
+  const plain = docs.chart.replace(/,"ko":"[^"]*"/, '')
+  assert.notEqual(plain, docs.chart)
+  const problems = fixtureProblems('keyorder-xy', { ...docs, chart: plain })
+  assert.equal(problems.length, 1, problems.join('\n'))
+  assert.match(problems[0], /tips ko/)
 })
 
 for (const name of ['line-time', 'empty', 'bars-band', 'escaping', 'collisions', 'scatter-xy', 'slide', 'waterfall-band', 'box-band', 'candle-time', 'series-class', 'annotations-time', 'annotations-linear', 'bubble-xy', 'annotations-shape', 'cells-xy']) {

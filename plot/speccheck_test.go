@@ -34,13 +34,14 @@ var (
 // wireTipsPayload is the hover metadata, decoded loosely enough to report
 // what is wrong with it.
 type wireTipsPayload struct {
-	Mode   string        `json:"mode"`
-	Xs     []float64     `json:"xs"`
-	Bw     *float64      `json:"bw"`
-	Top    *float64      `json:"top"`
-	Bottom *float64      `json:"bottom"`
-	Pts    [][]float64   `json:"pts"`
-	Rows   []wireTipsRow `json:"rows"`
+	Mode   string          `json:"mode"`
+	Ko     json.RawMessage `json:"ko"`
+	Xs     []float64       `json:"xs"`
+	Bw     *float64        `json:"bw"`
+	Top    *float64        `json:"top"`
+	Bottom *float64        `json:"bottom"`
+	Pts    [][]float64     `json:"pts"`
+	Rows   []wireTipsRow   `json:"rows"`
 }
 
 type wireTipsRow struct {
@@ -504,6 +505,17 @@ func checkTips(r *specReport, root *xnode, raw []byte, geo wireGeometry, nSeries
 		r.addf("§3.5: metadata is not the payload JSON: %v", err)
 		return tips
 	}
+	// ko, the keyboard order, is "y" or "y-desc", and only in mode xy,
+	// whose rows are points. (A JSON null unmarshals into a string
+	// without an error, so the first byte is checked too.)
+	if tips.Ko != nil {
+		var ko string
+		if tips.Mode != "xy" {
+			r.addf("§3.5: ko in mode %s", tips.Mode)
+		} else if tips.Ko[0] != '"' || json.Unmarshal(tips.Ko, &ko) != nil || ko != "y" && ko != "y-desc" {
+			r.addf(`§3.5: ko %s is not "y" or "y-desc"`, tips.Ko)
+		}
+	}
 	n := len(tips.Rows)
 	switch tips.Mode {
 	case "x", "band":
@@ -798,9 +810,10 @@ func checkTable(r *specReport, b []byte, id string, tips wireTipsPayload, order 
 // row holds a cell (or a group of part cells) per series; in a chart of
 // only dots, whose columns are the server's
 // choice, a cell holds the point's value, or, when the head has part
-// columns (bubbles, W4), the row's part cells join to it, and the row
-// header is part of its heading (the reference heads a labeled point
-// "label · x"). Since
+// columns (bubbles, W4), the row's part cells join to it. Its row header
+// is not compared with the heading: the heading of a point is the
+// server's words (§3.5), which need not carry the x value the table's
+// x column keeps (Dot.XFormat). Since
 // rows are compared in order, this also checks the order §3.8 requires.
 // Text is compared as XML carries it: the controls §3.6 drops are dropped
 // from the metadata's strings too.
@@ -818,9 +831,6 @@ func checkTableRow(r *specReport, tr *xnode, rid, mode string, row wireTipsRow, 
 	}
 	heads := query(tr, `tr > th[scope="row"]`)
 	if mode == "xy" {
-		if len(heads) == 1 && !strings.Contains(heading, heads[0].text()) {
-			r.addf("§3.8: row %s is headed %q, which its metadata heading %q lacks", rid, heads[0].text(), heading)
-		}
 		if !hasParts(cols) {
 			if len(values) == 1 && !slices.Contains(cellValues(tr.elements()), values[0]) {
 				r.addf("§3.8: row %s does not hold its metadata value %q", rid, values[0])
@@ -1356,15 +1366,20 @@ func TestSpecCheckCatchesViolations(t *testing.T) {
 	if v := checkSpec(dots, []byte(dt)); len(v) > 0 {
 		t.Fatalf("valid dot chart reported: %v", v)
 	}
-	for _, m := range []struct{ name, from, to string }{
-		{"dot value differs", `<td>3</td>`, `<td>5</td>`},
-		{"dot heading differs", `<th scope="row">1</th>`, `<th scope="row">7</th>`},
+	// A point's row header is not compared with its heading, which is the
+	// server's words (Dot.XFormat), so a header that differs passes.
+	for _, m := range []struct {
+		name, from, to string
+		bad            bool
+	}{
+		{"dot value differs", `<td>3</td>`, `<td>5</td>`, true},
+		{"dot heading differs", `<th scope="row">1</th>`, `<th scope="row">7</th>`, false},
 	} {
 		if !strings.Contains(string(dt), m.from) {
 			t.Fatalf("%s: %q not in the table:\n%s", m.name, m.from, dt)
 		}
-		if v := checkSpec(dots, []byte(strings.Replace(string(dt), m.from, m.to, 1))); len(v) == 0 {
-			t.Errorf("%s: not reported", m.name)
+		if v := checkSpec(dots, []byte(strings.Replace(string(dt), m.from, m.to, 1))); len(v) > 0 != m.bad {
+			t.Errorf("%s: reported %v, want %v", m.name, v, m.bad)
 		}
 	}
 	// Annotations (W13): g.hp-annot's place and clip, the -a- ids, and no

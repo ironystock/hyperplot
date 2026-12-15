@@ -368,6 +368,9 @@ type Chart struct {
     DirectLabels DirectLabelMode // DirectLabelsAuto (default), DirectLabelsHide
     Bubble      BubbleScale // the size scale shared by every Dot with Size (W4); ignored without one
     EqualScale  bool    // one x unit spans as many px as one y unit; needs X.Domain, Y.Domain and Floats x (see "Layout")
+    NoEmptyText bool    // leave out the "No data" message (text.hp-empty) of a chart with no data; the description keeps "No data."
+    KeyOrder    string  // keyboard order in hover mode xy: "" or "x" left to right, "y" bottom to top, "y-desc" top to
+                        // bottom (written as the metadata's "ko"); ignored in modes x and band; any other value is an error
 }
 
 type BubbleScale struct {   // the bubble scale shared by every Dot with Size (W4)
@@ -448,6 +451,9 @@ type Dot struct {            // one point per value: a scatter plot, or with Siz
     ValueFormat func(i int, v float64) string // the value text of plotted point i (y v) in its tooltip entry,
                              // <title> and table cell, in place of Y.Format+Y.Unit; "" = no value (see "Output
                              // structure", hover metadata); a bubble's y part only; axes and the description keep Y.Format
+    XFormat func(i int, x string) string // the x text of plotted point i (given hyperplot's x text) in its mode xy
+                             // row heading and its <title>; "" = no x (a labelled point reads its label alone); mode x and
+                             // band headings, the table, row keys and ids keep the x (see "Output structure", hover metadata)
     OmitMissing bool         // leave the series out of tooltip rows (modes x and band) where it has no plotted point,
                              // rather than list "–"; the table, legend, description and titles are unchanged
     Above  bool              // draw the series over the axes and rules, in g.hp-marks.hp-above (a zero line's
@@ -696,7 +702,7 @@ FNV-1a of these, which a meet-in-the-middle search inverts in milliseconds: a
 user who could name a series found a name that gave their chart a victim
 chart's id, and with it the victim's accessible name, description and clip
 path; `TestDefaultIDResistsChosenNames`). It does not depend on data, size or
-styling (`Class`, `Dot.Radius`, `Dot.LabelFormat`, `Dot.ValueFormat`, `Dot.OmitMissing`, `Dot.Above`, `Dot.Classes`, `Dot.Keys`, `PointRadius`, `EndRadius`, `CategoryFormat`, `KeepTick` and `WrapLabels` included), so a chart keeps its id across live updates and autosizing. Charts
+styling (`Class`, `Dot.Radius`, `Dot.LabelFormat`, `Dot.ValueFormat`, `Dot.XFormat`, `Dot.OmitMissing`, `Dot.Above`, `Dot.Classes`, `Dot.Keys`, `PointRadius`, `EndRadius`, `CategoryFormat`, `KeepTick`, `WrapLabels`, `NoEmptyText` and `KeyOrder` included), so a chart keeps its id across live updates and autosizing. Charts
 that agree on all of those inputs (untitled charts of unnamed series, one chart
 rendered for two filters, or a user copying another chart's title and names)
 still collide, and duplicate ids cross-wire `aria-labelledby`, `clip-path` and
@@ -872,8 +878,16 @@ the Go renderer's exact output, which meets Level 3.
   ```json
   {"mode":"x",  "xs":[x0,x1,…], "bw":0, "top":T, "bottom":B, "rows":[{"t":"Mar 3, 14:05","k":"2026-03-03T14:05:00Z","v":[[slot,"name","12.3 ms"],…]}]}
   {"mode":"band","xs":[centers…], "bw":step, "top":T, "bottom":B, "rows":[…]}
-  {"mode":"xy", "pts":[[x,y],…], "rows":[{"t":"label or x value","k":"x key","p":"point key","v":[[slot,"name","y value"]]}]}
+  {"mode":"xy", "ko":"y-desc", "pts":[[x,y],…], "rows":[{"t":"label or x value","k":"x key","p":"point key","v":[[slot,"name","y value"]]}]}
   ```
+  **Keyboard order (`Chart.KeyOrder`).** In mode `xy` a `KeyOrder` of
+  `"y"` or `"y-desc"` is written as `"ko"`, straight after `"mode"`
+  (`tipsXY.ko`); `""` and `"x"` write nothing, so a chart without it is
+  byte-identical, and modes `x` and `band` never write it (their keys
+  step through x values in axis order). `newPlan` rejects any other
+  value in every mode, naming the field. The client sorts `pts` by it
+  (spec.md §3.5, §6.5): bottom to top or top to bottom, then left to
+  right, then by index.
   **Point keys (`Dot.Keys`).** In mode `xy` a row whose point has a key
   that is not `""` carries it as `"p"`, written between `k` and `v`
   (`tipRow.p`, `appendRows`); a row without one has no `p`, so a chart
@@ -931,6 +945,29 @@ the Go renderer's exact output, which meets Level 3.
   description summarises the chart (its type, series and axis ranges),
   not points, so it keeps `Y.Format`, as the axes do, and never calls
   `ValueFormat`.
+  **`Dot.XFormat`** (Go-only, Puckdelta's request for a rink whose x in
+  feet says nothing to a reader) replaces a Dot's x text where the
+  point's own reading carries it: given the text `xValue` writes, it
+  returns the text of point i in its mode `xy` row heading `t` and its
+  `<title>`, both built by `pointHead` (label, then x). `""` leaves the
+  x out with its `" · "`: a labelled point's heading is its label alone
+  and its title `"{series} · {label}: {value}"`, an unlabelled one's
+  heading is `""` and its title `"{series}: {value}"`; with
+  `ValueFormat`'s `""` too the title loses its `": "` as well
+  (`"{series} · {label}"`). In modes `x` and `band` a row's heading is
+  the column's x, shared by every series and taken from the first
+  series with a point there, so it keeps the x text, and only the Dot's
+  titles change. The table keeps its x column and `k`, ids and
+  `data-hp-*` keep the x value; the description never reads it. Spec
+  §3.5 lets a mode `xy` heading be the server's words, and §3.8 no
+  longer ties a point table's row header to it, so both checkers dropped
+  their rule that the row header be part of the heading. The function
+  is called once per plotted point, in mark and point order, at the start
+  of `render` (`dotXText`, after layout, which sets the x formats
+  `xValue` reads), cached in the series (`fxs`), and never by `Table()`.
+  Unset, no byte changes; one returning its x changes no byte either,
+  except where that x is `""` (an empty category), which it then leaves
+  out (`TestDotXFormatIdentity`, `FuzzRender`).
   **`Dot.OmitMissing`** (Go-only) leaves the Dot out of a row of modes
   `x` and `band` where it has no plotted point at that x (none there, or
   only points with a missing x, y or size), rather than list it with
@@ -1000,7 +1037,8 @@ the Go renderer's exact output, which meets Level 3.
   The description's Y range gets the same treatment for its two end points. In
   mode `xy`, `t` is the point's label followed by its x value (`"GET /users ·
   512 KB"`), or the x value alone when unlabeled, so the x half of a scatter
-  point is never lost; `v` holds only that point's series.
+  point is never lost, unless `Dot.XFormat` replaces or leaves out the x
+  text; `v` holds only that point's series.
 - **No-JS fallback.** Each bar, waterfall step, box, outlier, candle and
   dot has a `<title>` child
   (native browser tooltip): `"{series} · {x label}: {value}"`, where a labeled
@@ -1010,7 +1048,9 @@ the Go renderer's exact output, which meets Level 3.
   (`"eu-west · 2: 40; Requests 5K"`, W4); an outlier
   reads `"Latency · eu: outlier 40 ms"`. A plain dot whose
   `Dot.ValueFormat` returns `""` reads `"{series} · {label} · {x label}"`,
-  with no `": "`.
+  with no `": "`, and one whose `Dot.XFormat` returns `""` reads
+  `"{series} · {label}: {value}"`, or `"{series}: {value}"` without a
+  label.
 - **Waterfall (W2).** One `g.hp-series`; each drawn step is a
   `path.hp-bar` with `hp-up` (an increase or no change), `hp-down` (a
   decrease) or `hp-total` (a `Totals` step), id `{ID}-b-{key}-{catkey}`
@@ -1798,7 +1838,11 @@ Details settled during implementation:
   finer than a month, the first of a month reads "Mar 1", not "Mar", which
   among "Mar 3, Mar 5" looked like a label missing its day.
 - **Empty charts** (no series with a valid value) draw "No data" in muted ink
-  at the plot's center, `text.hp-label.hp-empty` in `hp-labels`.
+  at the plot's center, `text.hp-label.hp-empty` in `hp-labels`, unless
+  `Chart.NoEmptyText` leaves it out (spec.md §3.3 makes it a MAY) for a
+  page that shows the empty state its own way, such as Puckdelta's empty
+  rink; the description still says "No data." (`TestNoEmptyText`, golden
+  `rink_empty`).
 - **Hidden Y labels** leave an 8 px left margin. The left margin is capped at half
   the width and the right margin at a third, so tiny charts still have a plot.
 - **X label thinning** applies to every x kind, not only bands: keep every k-th
@@ -3041,6 +3085,7 @@ below the table):
 | `hx-plot.js` with the off-screen keyboard tooltip fix (2026-12-08) | 54,378 | 18,568 | 7,898 |
 | `hx-plot.js` with the `scroll-padding-top` inset (2026-12-09) | 55,181 | 18,728 | 7,979 |
 | `hx-plot.js` with point keys and hidden points (2026-12-13) | 59,153 | 19,834 | 8,443 |
+| `hx-plot.js` with exact ties, key order and tab stops (2026-12-15) | 61,861 | 20,470 | 8,674 |
 | `hx-plot-brush.js` 0.2.0 | 9,663 | 3,161 | 1,631 |
 | `hx-plot-brush.js` 0.2.0 after the second review's fixes | 10,684 | 3,360 | 1,735 |
 | `hx-plot-tween.js` 0.2.0 | 4,717 | 1,674 | 923 |
@@ -3124,6 +3169,19 @@ By stage (minified / gzipped; gzip figures don't add exactly): the select detail
 +169 / +59; moving `pointEls` into the test-export section +6 / +1. The
 next core feature is likely to need a companion or a decision.
 
+**v0.17.0** (2026-12-15). Puckdelta's three client items fit within the
+unchanged budget, as the brief required (it said to stop rather than
+raise the budget or move a feature to a companion): the core measures
+20,470 bytes minified and 8,674 gzipped, leaving 10 and 30. By item
+(minified / gzipped, measured in stages on the final code): exact ties
+won by the point drawn on top (`nearestPoint`'s `above`,
+`compareDocumentPosition`) +75 / +42; the key order `ko` +80 / +41; no
+tab stop while every point is hidden (`tabs`, the capture listeners, the
+history-cache step) +481 / +148. `keyOrder` takes the variant smaller
+minified (+80 / +41) over the one smaller gzipped (+87 / +39), since the
+minified headroom is the tighter. The next core feature of any size
+needs a companion or a budget decision.
+
 **Enforcement.** `client/build.mjs` (Node built-ins only) backs two
 scripts: `npm run size` minifies and gzips the three files, counts each
 size in UTF-8 bytes, and fails over budget (the brush's budget is 4,096
@@ -3205,8 +3263,18 @@ readable, vendorable files.
   dot outside the x domain is drawn but not listed in `pts`. The map is
   cached on the parsed payload and rebuilt when a cached element is
   disconnected (a swap that replaced the circles but not the payload).
-  `nearestPoint(pts, x, y, r, skip)` asks `skip` only about a point that
-  would be the closest so far, so a pointer move over 300 dots costs a few
+  `nearestPoint(pts, x, y, r, skip, above)` asks `skip` only about a
+  point that would be the closest so far or tie it, and on an exact tie
+  then asks `above(i, best)` (`best` is -1 when nothing came before and
+  i lies exactly at distance r). hit's `above` is
+  `!(e && t.els[best]?.compareDocumentPosition(e) & 2)` with
+  `e = t.els?.[i]`: the later point wins, unless its element precedes the
+  best one's (a dot in `g.hp-marks.hp-above` over a series listed after
+  it), so the point drawn on top takes the pointer and the click; without
+  both elements, or without `above`, the later point wins (v0.17.0,
+  Puckdelta's coincident events; before, the earlier point won, which is
+  the one drawn underneath). `skip` runs first, so `seen` has filled
+  `t.els`. So a pointer move over 300 dots costs a few
   `checkVisibility` calls (about 0.5 µs each in Chrome; one render took
   350 to 590 µs with and without them, the same within noise, measured by
   `client/browser/hidden-points.browser.mjs`). In modes x and band the
@@ -3216,6 +3284,32 @@ readable, vendorable files.
   the shown entries, so a toggle under a resting pointer refreshes the
   tooltip. A dot with its own classes in a chart in mode x or band hides
   its circle but stays in its row: those modes read series groups only.
+  A chart whose points CSS all hides is not a tab stop (v0.17.0,
+  Puckdelta's rink, whose filters can hide every event). `tabs()` walks
+  every `svg.hp` not in hx-ignore (`chartOf`) and parses its payload
+  (`tipsOf`; the parse cache is a WeakMap that cannot be iterated, so
+  it does not stop at charts the pointer reached). A rendered chart
+  (`shows(svg)`) whose `ord` is non-empty and all `seen(...) === null`
+  has its tabindex changed from exactly `"0"` to `"-1"` and is recorded
+  in the WeakSet `untabbed`; otherwise a recorded chart whose tabindex
+  still reads `"-1"` gets `"0"` back. Nothing else is written, and the
+  focus stays where it is. In modes x and band a row with no entries
+  counts as shown, as in keyboard steps. With nothing hidden the check
+  stops at the first shown point (one `checkVisibility` call per chart).
+  It runs from `ready`, at the end of `unsave()` (so after every swap,
+  which `refresh` ends with, and after a history-cache save), and in one
+  `requestAnimationFrame`, shared by all pending events, after `change`
+  and `click` events listened for at the document in the capture phase:
+  no handler can stop them there, and a frame later the page's own
+  handlers (Puckdelta's `_hyperscript` `on change`) have toggled their
+  classes. A filter toggled by script alone is not seen until the next
+  of these. `htmx_history_cache_before_save` writes `"0"` back on the
+  recorded charts first, so the saved copy holds the server's markup; a
+  chart restored by Back is new to the client, which could otherwise
+  never give its tab stop back. A chart that is not rendered at all (a
+  closed dialog, a hidden panel) keeps its tab stop, since
+  `checkVisibility` counts every ancestor and would otherwise take it at
+  load on a page with no filter.
 - **Tooltip DOM** (the stylesheet styles these classes):
   ```html
   <div class="hp-tip" aria-hidden="true">
@@ -3259,8 +3353,12 @@ readable, vendorable files.
   points, Home and End jump to the ends, and Escape hides. Anchor the tooltip to the
   point. Modes x and band step in index order (left to right). Mode xy lists its
   points series by series in data order, so the client steps through them in
-  spatial order instead (`keyOrder`): by viewBox x, then bottom to top at the same
-  x, then by index, leaving out points without a finite position.
+  spatial order instead (`keyOrder(pts, ko)`): by viewBox x, then bottom to top at the same
+  x, then by index, leaving out points without a finite position. With the
+  payload's `ko` (v0.17.0, `Chart.KeyOrder`) `"y"` it sorts by viewBox y
+  descending (bottom to top), with `"y-desc"` ascending (top to bottom),
+  then by viewBox x, then by index; `parseTips` passes `o.ko` in mode xy
+  only, and any other value is the default.
   Steps pass over hidden points (above): a step searches in its direction
   from where it would land, then back from there; with none shown the keys
   are not `preventDefault`-ed and nothing is announced. A keyboard point
@@ -3301,7 +3399,9 @@ readable, vendorable files.
   first place (`htmx_history_cache_before_save` and `…_after_save`):
   its elements, and the `style` attribute of every element of a chart (a
   slide's `transition: none`, a tween's, the band highlight's, an emptied
-  `style=""`), put back through the CSSOM, which a strict `style-src` allows.
+  `style=""`), put back through the CSSOM, which a strict `style-src` allows,
+  and the `tabindex` of a chart `tabs()` took out of the tab order (see
+  Tooltips), written back as `"0"` and taken again after the save.
 - **Responsive.** Elements with `hx-plot:autosize` are observed with a
   `ResizeObserver`. When the width changes by ≥ 8 px (debounced 150 ms), dispatch
   the `htmx:plot:resize` event on the element (it does not bubble; `detail` holds
@@ -3826,7 +3926,13 @@ Python.
   serves as a file, since the policy forbids inline styles; the pointer,
   the keyboard and select pass over hidden dots, a select carries the
   point key as `hp-key`, and it reports what a pointer move costs with
-  everything shown, half hidden and without `checkVisibility`.
+  everything shown, half hidden and without `checkVisibility`. A second
+  page has a checkbox whose own `change` handler toggles a body class
+  that hides every dot: Tab then skips the chart, it is a tab stop again
+  once the dots show, and a focused chart keeps the focus while it hides
+  and comes back. A third page has two coincident dots, Goals in
+  `g.hp-marks.hp-above` listed first; the dot the browser paints on top
+  (`elementFromPoint`) takes the pointer and the click (v0.17.0).
   `tutorial-stream.browser.mjs` builds the server guide's Python from its
   Markdown (Appendix B as `hp_wire.py`, the five `server.py` parts,
   `static/` from `node_modules` and `client/`), runs the guide's Handler
@@ -3925,9 +4031,11 @@ Python.
   in modes `x` and `band` the `th[scope=row]` is the row's `t` and the
   cells after it are its values in series order, a series the row
   leaves out in the missing form; in a chart of only dots
-  a cell holds the value and the row header is part of `t`, and since W4,
+  a cell holds the value (the row header is not compared with `t`,
+  the server's words since v0.17.0's `Dot.XFormat`), and since W4,
   when the head has part columns, the row's one payload value must equal
-  the join of its part cells), and (W13)
+  the join of its part cells), the payload field `ko` (v0.17.0) is
+  `"y"` or `"y-desc"` and only in mode `xy`, and (W13)
   `g.hp-annot` after `g.hp-grid` and before `g.hp-marks` with the clip,
   `{id}-a-` ids unique, and no `transform` on `g.hp-annot`, anything
   inside it, or any `hp-xa` element or its ancestors. `FuzzRender`
@@ -4130,7 +4238,7 @@ open" below.
    script in the example's directory: it runs every fixture's
    `checks.json` and the universal checks of `checkSpec` on any renderer's
    output, and checks a running server over HTTP. Both examples' fixture
-   output passes every fixture but `markers-time`, `above-time` and `dot-keys-xy`: `line-time`, `empty`, `bars-band`,
+   output passes every fixture but `markers-time`, `above-time`, `dot-keys-xy` and `keyorder-xy`: `line-time`, `empty`, `bars-band`,
    `escaping`, `collisions`, `scatter-xy` (required since the
    pipelines, wave W1 of ADR 0007's plan, drew dots on a linear axis),
    `waterfall-band` (W2), `box-band` and `candle-time` (W3),
@@ -4140,7 +4248,9 @@ open" below.
    empty value are MAYs they do not use, `above-time` (v0.15.0),
    whose second `g.hp-marks` is a MAY they do not use, and `dot-keys-xy`
    (v0.16.0), whose point classes, `data-hp-key` and row `p` are optional
-   too (their readers reject `classes` and `keys`), and both servers, like the dashboard, pass the server checks (`make
+   too (their readers reject `classes` and `keys`), and `keyorder-xy`
+   (v0.17.0), whose payload field `ko` is optional (their readers reject
+   `keyOrder`), and both servers, like the dashboard, pass the server checks (`make
    conformance`, also a CI job that has not run on GitHub yet). ADR 0005's
    confirmation names this item.
 3. **Stable right margin.** Reserve half the widest x tick label on time
@@ -4304,6 +4414,25 @@ open" below.
   version 1 stands, with a new fixture, `dot-keys-xy`, and `params.json`
   cases; with neither field set, output is byte-identical. The core
   grew to 19,834 bytes minified, 8,443 gzipped, within its budget.
+- **v0.17.0** (unreleased), Puckdelta's five rink-visualizer requests,
+  all done: `Dot.XFormat` (a point's x text in its mode `xy` heading and
+  title, or none; the table keeps x), `Chart.NoEmptyText` (no "No data"
+  message; the description keeps it), `Chart.KeyOrder` (the keyboard
+  order of a mode `xy` chart, written as the payload's `ko` and followed
+  by the client, with the fixture `keyorder-xy`), and in the client the
+  point drawn on top winning an exact tie for the pointer and select, and
+  no tab stop while CSS hides every point of a chart. Additive; spec
+  version 1 stands, and with none of the Go fields set output is
+  byte-identical. The core grew to 20,470 bytes minified, 8,674 gzipped,
+  within its unchanged budget (10 and 30 to spare). No conformance
+  fixture pins the tie rule yet (node and browser tests do).
+- **A fixture for the exact-tie rule** (spec.md §6.5, v0.17.0): two
+  coincident dots, one series `Above` and earlier in mark order, with a
+  hover and a select expectation on the `Above` point, so other clients
+  are held to it. The maintainer chose to release v0.17.0 without it.
+- **Core budget: 10 bytes minified and 30 gzipped left after v0.17.0.**
+  The next client feature goes in a companion, or needs the maintainer's
+  decision on the budget.
 - Publish `client/` to npm as `htmx-ext-plot`, then add SRI hashes to the
   pinned jsDelivr URLs in `client/README.md` and remove the notes there,
   in the examples and in `README.md` that say the package is not

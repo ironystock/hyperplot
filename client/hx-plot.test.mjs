@@ -85,7 +85,8 @@ test('nearestPoint', () => {
     ['outside radius', pts, 50, 50, 12, -1],
     ['on the radius counts', pts, 0, -12, 12, 0],
     ['just outside radius', pts, 0, -12.01, 12, -1],
-    ['tie goes to lower index', pts, 5, 0, 12, 0],
+    ['tie goes to the higher index (drawn later)', pts, 5, 0, 12, 1],
+    ['a tie on the radius too', pts, 5, -12, 13, 1],
     ['NaN point never matches', [[NaN, NaN]], 0, 0, 1e9, -1],
     ['zero radius exact', pts, 10, 0, 0, 1],
   ]
@@ -108,6 +109,31 @@ test('nearestPoint passes over skipped points, asking only about the closest so 
   assert.deepEqual(asked, [0, 2, 3], 'not 1 (farther than 0) nor 4 (outside the radius)')
   assert.equal(nearestPoint(pts, 1, 0, 0.5, skip), -1, 'the only point in reach is skipped')
   assert.equal(nearestPoint(pts, 1, 0, 0.5, () => false), 2)
+})
+
+test('nearestPoint lets above decide exact ties, after skip', () => {
+  // Points 0, 2 and 3 coincide; 1 is as far from (1, 0) as they are.
+  const pts = [
+    [0, 0],
+    [2, 0],
+    [0, 0],
+    [0, 0],
+    [0.5, 0],
+  ]
+  const log = []
+  const skip = (i) => (log.push(`skip ${i}`), false)
+  const above = (i, b) => (log.push(`above ${i} ${b}`), i !== 2)
+  assert.equal(nearestPoint(pts, 1, 0, 12, skip, above), 4, 'a nearer point wins without asking above')
+  assert.deepEqual(log, ['skip 0', 'skip 1', 'above 1 0', 'skip 2', 'above 2 1', 'skip 3', 'above 3 1', 'skip 4'])
+  // A point exactly on the radius ties it, with no best yet: b is -1.
+  assert.equal(nearestPoint([[3, 4]], 0, 0, 5, null, (i, b) => b === -1), 0)
+  // A skipped point is never asked about.
+  const asked = []
+  nearestPoint([[0, 0], [0, 0]], 0, 0, 1, (i) => i === 1, (i, b) => asked.push([i, b]))
+  assert.deepEqual(asked, [])
+  // Without above the later index wins every tie, also among skipped ones.
+  assert.equal(nearestPoint([[0, 0], [0, 0], [0, 0]], 0, 0, 1), 2)
+  assert.equal(nearestPoint([[0, 0], [0, 0], [0, 0]], 0, 0, 1, (i) => i === 2), 1)
 })
 
 test('placeTooltip', () => {
@@ -241,7 +267,39 @@ test('keyOrder', () => {
   ]
   for (const [name, pts, want] of cases) {
     assert.deepEqual(keyOrder(pts), want, name)
+    // A key order other than y or y-desc is the default, left to right.
+    for (const ko of ['x', '', 'Y', 'y-asc', 1, null]) assert.deepEqual(keyOrder(pts, ko), want, `${name}, ko ${ko}`)
   }
+})
+
+// The points are in viewBox coordinates, whose y grows downward: data y
+// ascending (ko y, bottom to top) is viewBox y descending.
+test('keyOrder by y, bottom to top or top to bottom', () => {
+  const cases = [
+    ['empty', [], [], []],
+    ['series by series', [[30, 5], [10, 8], [20, 4], [10, 2]], [1, 0, 2, 3], [3, 2, 0, 1]],
+    ['same y: left to right', [[9, 0], [2, 0], [5, 0]], [1, 2, 0], [1, 2, 0]],
+    ['same y, then by y', [[9, 0], [2, 7], [5, 0], [1, 7]], [3, 1, 2, 0], [2, 0, 3, 1]],
+    ['identical points keep index order', [[4, 4], [1, 1], [4, 4]], [0, 2, 1], [1, 0, 2]],
+    ['NaN points are left out', [[NaN, 1], [2, 2], [1, NaN], [1, 1]], [1, 3], [3, 1]],
+    ['negative coordinates', [[0, -5], [0, -10], [0, 3]], [2, 0, 1], [1, 0, 2]],
+  ]
+  for (const [name, pts, up, down] of cases) {
+    assert.deepEqual(keyOrder(pts, 'y'), up, `${name}: y`)
+    assert.deepEqual(keyOrder(pts, 'y-desc'), down, `${name}: y-desc`)
+  }
+})
+
+test('parseTips reads the key order ko of mode xy, and only there', () => {
+  const pts = [[10, 50], [20, 10], [30, 90]]
+  const ord = (o) => parseTips(JSON.stringify({ pts, rows: [], ...o })).ord
+  assert.deepEqual(ord({ mode: 'xy' }), [0, 1, 2])
+  assert.deepEqual(ord({ mode: 'xy', ko: 'y' }), [2, 0, 1], 'bottom to top')
+  assert.deepEqual(ord({ mode: 'xy', ko: 'y-desc' }), [1, 0, 2], 'top to bottom')
+  assert.deepEqual(ord({ mode: 'xy', ko: 'sideways' }), [0, 1, 2], 'an unknown order is the default')
+  assert.deepEqual(ord({ mode: 'xy', ko: ['y'] }), [0, 1, 2])
+  assert.deepEqual(ord({ mode: 'x', xs: [30, 10, 20], ko: 'y' }), [0, 1, 2], 'modes x and band step in index order')
+  assert.equal('ko' in parseTips(JSON.stringify({ mode: 'xy', pts, ko: 'y' })), false, 'not a field of the result')
 })
 
 test('parseTips rejects unusable payloads without throwing', () => {

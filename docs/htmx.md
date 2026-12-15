@@ -812,7 +812,12 @@ gone for the extension too: the pointer and the keyboard pass over it, it
 is never announced and never selected, and a toggle needs no event, since
 the extension reads visibility on every move and key press (through
 `Element.checkVisibility`; a browser without it treats every point as
-shown).
+shown). When a filter hides every point of a chart, the chart also stops
+being a tab stop (`tabindex="-1"`) until a point shows again; the focus
+stays where it is. That one check runs at load, after swaps, and a frame
+after each `change` or `click` on the page, so a checkbox or button
+filter is seen whichever handler toggles its class; a filter that a
+script toggles with neither event is seen at the next one.
 
 Keys are written only where a tooltip row is one point: in a chart of only
 dots (with sizes or without) and cells. Beside a line, area or bar, rows
@@ -1069,7 +1074,8 @@ without htmx, and the [gallery](../examples/gallery/) on every kind of chart.
 
 - **Hover**: a crosshair (line and area charts), a band highlight (bar
   charts) or the nearest point within 12 px, marked by a ring (scatter
-  plots), with a tooltip card listing the series at that x. On touch, a
+  plots; of points at the same spot, the one drawn on top, such as a dot
+  series with `Above`), with a tooltip card listing the series at that x. On touch, a
   tap shows the tooltip until a tap outside the chart, and a sideways drag
   scrubs it along the chart.
 - **Keyboard**: charts have `tabindex="0"`. With a chart focused, ArrowLeft
@@ -1077,7 +1083,11 @@ without htmx, and the [gallery](../examples/gallery/) on every kind of chart.
   Enter selects (pattern 5), Shift+Arrow marks a range to brush (pattern 6),
   and Escape hides the tooltip. Each step is announced to screen readers
   through a visually hidden `role="status"` region (`div.hp-live`) that the
-  extension adds.
+  extension adds. In a scatter plot the steps go left to right; one that
+  reads better from top to bottom, such as events listed down a rink,
+  sets `Chart.KeyOrder: "y-desc"` (or `"y"`, bottom to top), which the
+  extension reads from the metadata (`ko`). The keys then step top to
+  bottom, and left to right among points at one height.
 - **Across updates**: after every swap, poll or SSE message, the extension
   re-applies the active hover or keyboard position to the new frame, so a
   2 s poll doesn't make the tooltip vanish. A keyboard reader stays on the

@@ -5,7 +5,11 @@
 // select, through Element.checkVisibility; showing them again brings them
 // back, with no event. A select carries the row's point key p as its
 // detail's key. The test also measures what the visibility checks cost a
-// pointer move over 300 dots, and reports it as a diagnostic.
+// pointer move over 300 dots, and reports it as a diagnostic. A filter
+// whose own script hides every dot takes the chart out of the tab order
+// (tabindex -1), focused or not, until a dot shows again; and of two
+// coincident dots the pointer and a click take the one painted on top, a
+// dot in g.hp-marks.hp-above over one of a series listed after it.
 //
 // The chart is written here as a server following the spec writes one
 // (author classes on each dot, data-hp-key, the ROW field p), so the test
@@ -190,6 +194,147 @@ test('dots hidden by a stylesheet are skipped by the pointer, the keyboard and s
       `${base.toFixed(1)} µs without checkVisibility; one checkVisibility call ${call.toFixed(2)} µs`,
   )
   assert.ok(filtered < 1000, `a pointer move takes ${filtered.toFixed(1)} µs`)
+  assert.deepEqual(
+    errors.map((e) => e.message),
+    [],
+  )
+})
+
+// A filter whose own script hides every dot: a change handler on the
+// checkbox toggles a class on the body. The client checks after the
+// document's change and click events, a frame later, once the handler has
+// run.
+const FILTER_JS = "document.getElementById('none').addEventListener('change', (e) => document.body.classList.toggle('none', e.target.checked))\n"
+
+test('a chart whose dots a filter all hides is no tab stop until one shows again', async () => {
+  const server = await startStatic()
+  server.handle('/filter.css', (req, res) => {
+    res.writeHead(200, { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'no-store' })
+    res.end(CSS + 'body.none #ev .hp-dot{display:none}\n')
+  })
+  server.handle('/filter.js', (req, res) => {
+    res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' })
+    res.end(FILTER_JS)
+  })
+  server.page(
+    '/stops',
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>hx-plot test</title>` +
+      `<link rel="stylesheet" href="/plot.css"><link rel="stylesheet" href="/filter.css">` +
+      `<script src="/htmx.js"></script><script src="/hx-plot.js"></script></head>` +
+      `<body><label><input type="checkbox" id="hide"> Hide hits</label><label><input type="checkbox" id="none"> Hide all</label>` +
+      `<div>${chart()}</div><button id="after">After</button><script src="/filter.js"></script></body></html>`,
+  )
+  const { page, errors } = await launch(server.url)
+  await page.goto(server.url + '/stops')
+  await waitFor(page, () => window.hyperplot?._ && window.htmx, null, { what: 'the extension' })
+  // Park the pointer off the chart and outlast the tooltip trap's 300 ms
+  // grace before any keyboard step.
+  await page.mouse.move(1, 1)
+  await page.waitForTimeout(400)
+  const tabindex = () => page.evaluate(() => document.getElementById('ev').getAttribute('tabindex'))
+  const active = () => page.evaluate(() => document.activeElement?.id)
+  // tabFrom focuses the element with id and presses Tab: the id of where
+  // the focus went.
+  const tabFrom = async (id) => {
+    await page.focus('#' + id)
+    await page.keyboard.press('Tab')
+    return active()
+  }
+  // toggle switches a checkbox with the keyboard (click and change events).
+  const toggle = async (id) => {
+    await page.focus('#' + id)
+    await page.keyboard.press('Space')
+  }
+  // becomes waits until the chart's tabindex is want; stays waits past the
+  // client's frame and returns it.
+  const becomes = (want) => waitFor(page, (want) => document.getElementById('ev').getAttribute('tabindex') === want, want, { what: 'tabindex ' + want })
+  const stays = async () => {
+    await page.waitForTimeout(100)
+    return tabindex()
+  }
+
+  assert.equal(await tabindex(), '0')
+  await toggle('hide')
+  assert.equal(await stays(), '0', 'the misses still show')
+  assert.equal(await tabFrom('none'), 'ev')
+  await toggle('none')
+  await becomes('-1')
+  assert.equal(await page.evaluate(() => document.body.className), 'none', 'the page’s handler ran')
+  assert.equal(await tabFrom('none'), 'after', 'Tab skips the chart')
+  await toggle('hide')
+  assert.equal(await stays(), '-1', 'still every dot hidden')
+  await toggle('none')
+  await becomes('0')
+  assert.equal(await tabFrom('none'), 'ev', 'the chart is a tab stop again')
+
+  // A focused chart whose dots all hide keeps the focus (the filter
+  // toggled by its own click, which also fires change).
+  await page.keyboard.press('Home')
+  const before = await page.evaluate(() => document.querySelector('div.hp-live').textContent)
+  assert.match(before, /^hit 0: /, 'every dot shows')
+  await page.evaluate(() => document.getElementById('none').click())
+  await becomes('-1')
+  assert.equal(await active(), 'ev', 'the focus stays')
+  await page.evaluate(() => document.getElementById('none').click())
+  await becomes('0')
+  assert.deepEqual(
+    errors.map((e) => e.message),
+    [],
+  )
+})
+
+// tie returns a scatter plot whose Goals series (listed first in the
+// payload) is drawn over the axes, in g.hp-marks.hp-above, after the
+// first g.hp-marks, which holds Shots: the goal's dot covers the shot's
+// at (100, 100).
+function tie() {
+  const tips = JSON.stringify({
+    mode: 'xy',
+    pts: [[100, 100], [100, 100], [150, 60]],
+    rows: [
+      { t: 'goal', k: '1', v: [[1, 'Goals', '1']] },
+      { t: 'shot', k: '2', v: [[2, 'Shots', '2']] },
+      { t: 'far', k: '3', v: [[2, 'Shots', '3']] },
+    ],
+  })
+  const dot = (x, y) => `<circle class="hp-dot" cx="${x}" cy="${y}" r="5" fill="currentColor"/>`
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" id="tie" class="hp" viewBox="0 0 200 200" width="200" height="200" role="img" ` +
+    `aria-labelledby="tie-title" tabindex="0" data-hp="1" data-hp-plot="20 20 180 180" data-hp-x="linear 0 10" data-hp-y="linear 0 10">` +
+    `<title id="tie-title">Goals and shots</title>` +
+    `<g class="hp-marks"><g class="hp-series hp-s2" data-hp-series="Shots">${dot(100, 100)}${dot(150, 60)}</g></g>` +
+    `<g class="hp-marks hp-above"><g class="hp-series hp-s1" data-hp-series="Goals">${dot(100, 100)}</g></g>` +
+    `<g class="hp-hover" aria-hidden="true"><metadata class="hp-tips">${tips}</metadata></g></svg>`
+  )
+}
+
+test('of coincident dots the pointer and a click take the one painted on top', async () => {
+  const server = await startStatic()
+  server.page(
+    '/tie',
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>hx-plot test</title>` +
+      `<link rel="stylesheet" href="/plot.css"><script src="/htmx.js"></script><script src="/hx-plot.js"></script></head>` +
+      `<body><div>${tie()}</div></body></html>`,
+  )
+  const { page, errors } = await launch(server.url)
+  await page.goto(server.url + '/tie')
+  await waitFor(page, () => window.hyperplot?._ && window.htmx, null, { what: 'the extension' })
+  await page.evaluate(() => {
+    window.__selects = []
+    document.addEventListener('htmx:plot:select', (e) => window.__selects.push(e.detail))
+  })
+  const [x, y, painted] = await page.evaluate(() => {
+    const goal = document.querySelector('#tie g.hp-above circle')
+    const r = goal.getBoundingClientRect()
+    const [x, y] = [r.x + r.width / 2, r.y + r.height / 2]
+    return [x, y, document.elementFromPoint(x, y) === goal]
+  })
+  assert.ok(painted, 'the browser paints the goal on top')
+  await page.mouse.move(x, y)
+  await page.waitForTimeout(50)
+  assert.equal(await page.evaluate(() => document.querySelector('div.hp-tip .hp-tip-t')?.textContent), 'goal')
+  await page.mouse.click(x, y)
+  assert.deepEqual(await page.evaluate(() => window.__selects), [{ chart: 'tie', x: '1', series: 'Goals', index: 0 }])
   assert.deepEqual(
     errors.map((e) => e.message),
     [],

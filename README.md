@@ -524,7 +524,7 @@ keeps its slot colour ([DESIGN.md](docs/DESIGN.md#css-themecss)).
 | `Line` | A 2 px line per series | Linear, monotone or step curves; breaks at `NaN`; end dot (`EndRadius` sizes it), optional point dots (`PointRadius` sizes them) |
 | `Area` | A filled wash with a line on top | Stacks with `Chart.Stack`; `Base` draws a band between two series; end dot (`EndRadius` sizes it) |
 | `Bar` | One column per category | Grouped side by side, or stacked with `Chart.Stack`; rounded data ends |
-| `Dot` | One point per value | Scatter plots; optional per-point `Labels`, drawn beside the dots where they fit and read in full by tooltips and the table (`LabelFormat` draws shorter text; `LabelsAvoidLines` moves them off lines); `ValueFormat` sets the value they read, or none for a marker; `OmitMissing` leaves sparse markers out of tooltip rows where they have no point; `Above` draws them over the axes and rules (goals on a zero line); `Classes` puts your own CSS classes on single points (filters in plain CSS); `Keys` gives each point a key of yours, which a select sends as `hp-key`; `Radius` sizes the dots; with `Size`, bubbles whose area shows a third value on one scale for every series (`Chart.Bubble`); tooltips read "41 ms; Requests 1.2K" |
+| `Dot` | One point per value | Scatter plots; optional per-point `Labels`, drawn beside the dots where they fit and read in full by tooltips and the table (`LabelFormat` draws shorter text; `LabelsAvoidLines` moves them off lines); `ValueFormat` sets the value they read, or none for a marker; `XFormat` sets the x they read (a game clock for an event on a rink), or none; `OmitMissing` leaves sparse markers out of tooltip rows where they have no point; `Above` draws them over the axes and rules (goals on a zero line); `Classes` puts your own CSS classes on single points (filters in plain CSS); `Keys` gives each point a key of yours, which a select sends as `hp-key`; `Radius` sizes the dots; with `Size`, bubbles whose area shows a third value on one scale for every series (`Chart.Bubble`); tooltips read "41 ms; Requests 1.2K" |
 | `Waterfall` | A running total as floating bars | Increases hollow, decreases filled, totals from zero in neutral ink, 1 px links between steps; `Totals` marks opening balances and subtotals; tooltips read "Change +12; Total 140" |
 | `Box` | A box plot: quartiles, median and whiskers per category | From raw `Samples` (R-7 quartiles, Tukey 1.5 IQR whiskers, outliers as hollow dots; `MinMax` for whiskers to the extremes) or precomputed `Stats`; several `Box` marks sit side by side; tooltips read "Low 2; Q1 4; Median 5; Q3 7; High 9; Outliers 2 (21, 40); n 40" |
 | `Candle` | A candlestick per x value: wick from low to high, body from open to close | Up hollow, down filled, in one colour (never red and green); OHLC bars when bodies are under 5 px wide; time, linear or category x; tooltips read "Open 10.2; High 12; Low 9.8; Close 11.5; Change +1.3" |
@@ -647,7 +647,17 @@ moves dot labels off lines and rules where a free position allows.
 `Dot.ValueFormat` sets the value a point's tooltip, title and table cell
 read, or none at all for markers whose height only places them, such as
 goals drawn on a shot-flow line, and `Dot.OmitMissing` keeps such sparse
-markers out of the tooltip rows where they have no point.
+markers out of the tooltip rows where they have no point. `Dot.XFormat`
+likewise sets the x a point's tooltip heading and title read, such as a
+game clock for an event placed on a rink, or none, so that a labelled
+point reads its label alone; the table keeps the x.
+
+`Chart.NoEmptyText` leaves out the "No data" message of a chart with no
+data, for a page that shows the empty state its own way (an empty rink
+before the first event; the description still says "No data."), and
+`Chart.KeyOrder` sets the order in which the keyboard steps through a
+scatter plot's points: `"y"` bottom to top, `"y-desc"` top to bottom,
+and `""` (the default) left to right.
 
 Deliberately not included: pie charts, dual y-axes, 3D, geographic maps
 and canvas output. See the goals and non-goals in the

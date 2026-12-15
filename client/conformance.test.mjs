@@ -35,6 +35,7 @@ const CHARTS = [
   'bubble-xy',
   'cells-xy',
   'dot-keys-xy',
+  'keyorder-xy',
 ]
 
 // SLIDES are the fixtures drawn as frames of a sliding window: their client

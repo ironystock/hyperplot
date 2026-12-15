@@ -39,8 +39,11 @@ type tipsAxis struct {
 	rows        []tipRow
 }
 
-// tipsXY is the payload for mode "xy".
+// tipsXY is the payload for mode "xy". ko is the keyboard order
+// (Chart.KeyOrder) when it is "y" or "y-desc", and "" (no field) for left
+// to right.
 type tipsXY struct {
+	ko   string
 	pts  [][2]float64
 	rows []tipRow
 }
@@ -296,6 +299,9 @@ func (p *plan) tipsX() tipsAxis {
 
 func (p *plan) tipsXY() tipsXY {
 	var t tipsXY
+	if o := p.c.KeyOrder; o != "x" {
+		t.ko = o // "", "y" or "y-desc": newPlan checked it
+	}
 	for _, s := range p.series {
 		for i := range s.y {
 			k, ok := keyOf(s.x, i)
@@ -303,11 +309,8 @@ func (p *plan) tipsXY() tipsXY {
 				continue
 			}
 			// A label heads the row, followed by the x value, which is
-			// half of what a scatter point says.
-			head := p.xValue(s, i)
-			if i < len(s.labels) && s.labels[i] != "" {
-				head = s.labels[i] + " · " + head
-			}
+			// half of what a scatter point says (see pointHead).
+			head := p.pointHead(s, i)
 			// A cell's entry shows no color key (slot 0): the ramp, not
 			// the slot, colors it (ADR 0008).
 			slot := s.slot

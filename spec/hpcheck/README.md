@@ -164,8 +164,10 @@ the marks or without the clip, a bad `-a-` id and a transform in
 the `above-time` reference, a group without the clip, out of place,
 wrapped, doubled, holding a circle or carrying a transform, and an
 overlay after it; for point keys, on the `dot-keys-xy` reference, a `p`
-that is not a string and a `p` in mode `x`), the fixtures' `tips`
-assertions `entries` and `p` against changed charts, of fixture output, and of a small
+that is not a string and a `p` in mode `x`; for the keyboard order, on
+the `keyorder-xy` reference, a `ko` other than `"y"` or `"y-desc"` and a
+`ko` in mode `x`), the fixtures' `tips`
+assertions `entries`, `p` and `ko` against changed charts, of fixture output, and of a small
 fake server (no `304`, a `5xx` on a junk brush, a CR in a stream, no
 `retry:`, a fixed width, a brush that is ignored, a `NaN` width for junk
 `hp-w`), a stream with CRLF line ends that must pass, pages with a chart

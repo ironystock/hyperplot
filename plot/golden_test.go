@@ -665,6 +665,58 @@ var goldenCases = []goldenCase{
 			},
 		}
 	}},
+	{"rink_events", true, func() *Chart {
+		// Puckdelta's rink visualizer, v0.17.0: an event's x on the rink
+		// says nothing to a reader, so each point reads its game clock
+		// (Dot.XFormat) in its tooltip heading and native title, and the
+		// table keeps the x in feet. Two events have no clock (""): the
+		// unlabeled one's heading is empty and its title "{series}:
+		// {value}", and the goal, which shows no value either
+		// (ValueFormat's ""), reads its label alone. The keyboard steps top
+		// to bottom (KeyOrder "y-desc"), written as ko.
+		clock := []string{"P1 4:12", "", "", "P3 0:48"}
+		return &Chart{
+			ID: "events", Title: "Events, attacking half", Width: 480, Height: 240,
+			EqualScale: true, KeyOrder: "y-desc",
+			X: Axis{Domain: [2]float64{0, 100}, Unit: " ft", Hide: true, NoLine: true},
+			Y: Axis{Domain: [2]float64{-42.5, 42.5}, Unit: " ft", Hide: true, NoGrid: true},
+			Marks: []Mark{
+				Shape{Figures: []Figure{
+					ShapeRect(0, -42.5, 100, 42.5, 28), ShapeLine(25, -42.5, 25, 42.5), ShapeLine(89, -40, 89, 40),
+					ShapeCircle(69, 22, 15), ShapeCircle(69, -22, 15),
+				}},
+				Dot{
+					Name: "Home", X: Floats{64, 72, 80, 85}, Y: []float64{10, -5, 3, -18},
+					Labels:  []string{"", "", "Keller", ""},
+					XFormat: func(i int, _ string) string { return clock[i] },
+					ValueFormat: func(i int, v float64) string {
+						if i == 2 {
+							return ""
+						}
+						return strconv.FormatFloat(v, 'f', -1, 64) + " ft"
+					},
+				},
+			},
+		}
+	}},
+	{"rink_empty", false, func() *Chart {
+		// The same rink before the first event: NoEmptyText leaves out
+		// the "No data" message, so the page shows an empty rink; the
+		// description still says "No data.".
+		return &Chart{
+			ID: "events", Title: "Events, attacking half", Width: 480, Height: 240,
+			EqualScale: true, NoEmptyText: true,
+			X: Axis{Domain: [2]float64{0, 100}, Unit: " ft", Hide: true, NoLine: true},
+			Y: Axis{Domain: [2]float64{-42.5, 42.5}, Unit: " ft", Hide: true, NoGrid: true},
+			Marks: []Mark{
+				Shape{Figures: []Figure{
+					ShapeRect(0, -42.5, 100, 42.5, 28), ShapeLine(25, -42.5, 25, 42.5), ShapeLine(89, -40, 89, 40),
+					ShapeCircle(69, 22, 15), ShapeCircle(69, -22, 15),
+				}},
+				Dot{Name: "Home", X: Floats{}, Y: []float64{}},
+			},
+		}
+	}},
 }
 
 // ohlcWalk returns n deterministic candles: a random walk in steps of a

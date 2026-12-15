@@ -9,6 +9,90 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+### Added
+
+- `Dot.XFormat func(i int, x string) string` sets the x text a point
+  reads (Puckdelta's request, for a rink whose x in feet says nothing to
+  a reader): it is given the x text hyperplot would write and returns
+  the replacement, such as a game clock, in the point's tooltip heading
+  in hover mode `xy` (and so its keyboard reading) and its native
+  title. `""` leaves the x out: a labelled point reads its label alone
+  (`"Keller"`, and `"Home · Keller: 3 ft"` as a title), an unlabelled one
+  has an empty heading and the title `"Home: 3 ft"`; with `ValueFormat`
+  returning `""` too, a labelled point's row reads just its label. In
+  hover modes `x` and `band` the row heading is the x every series
+  shares, so it keeps the x and only the titles change. The data table
+  keeps its x column; row keys, ids and `data-hp-*` are unchanged.
+  Called once per plotted point on each render (not on `Table`). nil
+  leaves the output byte-identical.
+- `Chart.NoEmptyText bool` leaves out the "No data" message
+  (`text.hp-label.hp-empty`) of a chart with no data, for pages whose
+  empty state is normal and shown their own way (an empty rink before
+  the first event). The description still says "No data.". false
+  leaves the output byte-identical.
+- `Chart.KeyOrder string` sets the client's keyboard order through the
+  points of a chart in hover mode `xy`: `""` or `"x"` left to right (as
+  before), `"y"` bottom to top, `"y-desc"` top to bottom, each left to
+  right at equal y; any other value is a Render error naming the field.
+  `"y"` and `"y-desc"` are written in the hover metadata as the new
+  top-level field `"ko"`, which the extension follows (an unknown value,
+  or `ko` in modes `x` and `band`, gives the old order); modes `x` and
+  `band`, which step through x values, ignore it. Unset, the output is
+  byte-identical.
+- The extension takes a chart whose points the page's CSS all hides out
+  of the tab order (Puckdelta's request, for a rink whose filters can
+  hide every event): it sets the chart's `tabindex` from `0` to `-1`, and
+  back to `0` once a point shows again, changing only a `tabindex` of
+  `0` and restoring only one it changed itself; a focused chart keeps
+  the focus. It checks at load, after every swap, and a frame after each
+  `change` or `click` event on the page (so the page's own handlers have
+  toggled their classes); a filter that script toggles with neither
+  event is seen at the next one. A chart that is not rendered at all (a
+  closed dialog, a hidden panel) keeps its tab stop, and htmx's history
+  cache saves the server's `tabindex`.
+- Spec 1 additions: §3.5 adds the optional payload field `ko` (mode `xy`
+  only, `"y"` or `"y-desc"`), which a version-1 client ignores, and says
+  that a mode `xy` heading `t` is the server's words, which need not
+  carry the x label; §3.7 gives a dot's title forms without an x label;
+  §3.8 says a point table's row header need not appear in `t`; §3.3 lets
+  a server leave out the empty-chart message; §6.5 gives the keyboard
+  order `ko` sets, the pointer's exact-tie rule and the tab stop of a
+  chart whose points are all hidden (with §3.2's `tabindex` row and §8).
+  Both checkers (`checkSpec` and hpcheck) check that
+  `ko` is `"y"` or `"y-desc"` and only in mode `xy`, and no longer
+  require a point table's row header to be part of the row's heading.
+- Conformance fixture `keyorder-xy`: `ko` `"y-desc"` (a `should`) with
+  three points at one y from two series, and client cases for the order
+  (Home, End, arrows, announcements, select). The fixture input gains
+  `keyOrder` and the fixtures' `tips` assertion gains `ko`. The Python
+  and Node example servers skip it, as they skip `dot-keys-xy`.
+- Goldens `rink_events` (XFormat, ValueFormat's `""`, KeyOrder) and
+  `rink_empty` (NoEmptyText).
+- Browser tests in `client/browser/hidden-points.browser.mjs`: a filter
+  whose own `change` handler hides every dot (Tab skips the chart, then
+  reaches it again; a focused chart keeps the focus), and two coincident
+  dots, one in `g.hp-marks.hp-above`, where the dot painted on top takes
+  the pointer and the click.
+
+### Changed
+
+- In hover mode `xy`, of points at exactly the same distance from the
+  pointer, the one drawn on top now wins, for the tooltip and for select
+  (Puckdelta's request, for coincident events on a rink): the one whose
+  element comes later in the document, so a dot in `g.hp-marks.hp-above`
+  beats a series listed after it; without elements, the later point.
+  Before, the earlier point won, which is the one drawn underneath. A
+  nearer point always wins, and the keyboard order is unchanged. The
+  core stays within its size budget (20,470 bytes minified, 8,674
+  gzipped).
+
+### Fixed
+
+- The description of a chart with no data no longer ends in a space
+  (`"Scatter plot of Home. No data. "`) when its only x values are a
+  `Shape`'s and its x axis has no kind, as on an empty rink: a Dot with
+  `X: plot.Floats{}` under a rink `Shape`.
+
 ## [0.16.0] - 2026-12-15
 
 A minor release with Puckdelta's requests for filtering and drilling
