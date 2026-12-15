@@ -95,9 +95,10 @@ promoted later without breaking anything.
 
 v0 (everything below) is implemented, documented and tested against this
 document. The first module version was `v0.2.0` (2026-11-29); the latest
-is `v0.16.0` (2026-12-15: `Dot.Classes` and `Dot.Keys` for filters and
-drill-down on single points, and the client passes over points the
-page's CSS hides), shared with the extension's 0.16.0; the npm
+is `v0.17.0` (2026-12-15: `Dot.XFormat`, `Chart.NoEmptyText` and
+`Chart.KeyOrder`, and in the client exact ties going to the point drawn
+on top and no tab stop while CSS hides every point), shared with the
+extension's 0.17.0; the npm
 package is not published yet. Known gaps
 and planned work are listed under [Roadmap](#roadmap).
 
@@ -241,7 +242,7 @@ budget").
   JavaScript original. `TestStreamOutlivesWriteTimeout` and
   `TestStreamDisconnectOverHTTP` depend on timing (about 360 ms of sleeps,
   with a 15 s safety timeout) and could be slow on a heavily loaded machine.
-- `client/`: `hx-plot.js` 0.16.0 (npm `htmx-ext-plot`), its companions
+- `client/`: `hx-plot.js` 0.17.0 (npm `htmx-ext-plot`), its companions
   `hx-plot-brush.js` and `hx-plot-tween.js`, and the Go package that embeds
   and serves all three. `node --test` covers the pure helpers, the
   conformance fixtures' client expectations and, through `fakedom.mjs`, the
@@ -3506,7 +3507,7 @@ while building:
   (still the double-load guard, and the documented exception to htmx's
   no-globals pattern). Events `htmx:plot:resize`, `htmx:plot:select`,
   `htmx:plot:brush`. `client/package.json`: name `htmx-ext-plot`, version
-  0.16.0 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
+  0.17.0 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
   `files` `hx-plot.js`, `hx-plot.min.js`, `hx-plot.min.js.map`,
   `hx-plot.css`, `README.md`, `peerDependencies`
   `{"htmx.org": ">=4.0.2 <5"}` (4.0.2 is the only release the tests run
@@ -4414,7 +4415,7 @@ open" below.
   version 1 stands, with a new fixture, `dot-keys-xy`, and `params.json`
   cases; with neither field set, output is byte-identical. The core
   grew to 19,834 bytes minified, 8,443 gzipped, within its budget.
-- **v0.17.0** (unreleased), Puckdelta's five rink-visualizer requests,
+- **Done:** `v0.17.0` (2026-12-15), Puckdelta's five rink-visualizer requests,
   all done: `Dot.XFormat` (a point's x text in its mode `xy` heading and
   title, or none; the table keeps x), `Chart.NoEmptyText` (no "No data"
   message; the description keeps it), `Chart.KeyOrder` (the keyboard
