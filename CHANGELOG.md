@@ -9,6 +9,21 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-15
+
+A minor release with five more of Puckdelta's requests for its rink
+visualizer. `Dot.XFormat` rewrites or leaves out a point's x text in its
+tooltip heading and title; `Chart.NoEmptyText` leaves out "No data";
+`Chart.KeyOrder` sets a scatter chart's keyboard order, sent as the new
+optional hp-tips field `ko`. In the extension, an exact tie goes to the
+point drawn on top, and a chart whose points the page's CSS all hides
+is not a tab stop. Additive: spec version 1 stands, with a new
+conformance fixture, `keyorder-xy`; no existing fixture or golden
+changed, and output is byte-identical unless the new fields are set
+(apart from a stray trailing space dropped from one rare empty-chart
+description). The extension moves to 0.17.0 with the module; its core
+is 20,470 bytes minified and 8,674 gzipped, within its budget.
+
 ### Added
 
 - `Dot.XFormat func(i int, x string) string` sets the x text a point
@@ -1541,7 +1556,8 @@ published.
 - The client README's jsDelivr URLs for `htmx-ext-plot` are marked as not
   working until the package is published.
 
-[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/ironystock/hyperplot/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/ironystock/hyperplot/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/ironystock/hyperplot/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/ironystock/hyperplot/compare/v0.13.0...v0.14.0
