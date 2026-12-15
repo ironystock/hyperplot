@@ -9,6 +9,19 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-15
+
+A minor release with Puckdelta's requests for filtering and drilling
+into a rink's events. `Dot.Classes` puts author classes on single
+points, so a page filters them with its own CSS; `Dot.Keys` gives each
+point a key that a select sends back as `hp-key`, beside `hp-x`; and the
+extension now passes over points the page's CSS hides, so they get no
+tooltip, keyboard stop, announcement or select. Additive: spec version 1
+stands, with a new conformance fixture, `dot-keys-xy`, and new
+`params.json` cases; no existing fixture or golden changed, and output
+is byte-identical unless the new fields are set. The extension moves to
+0.16.0 with the module; its core stays within its size budget.
+
 ### Added
 
 - `Dot.Classes []string` puts author classes on single points
@@ -1444,7 +1457,8 @@ published.
 - The client README's jsDelivr URLs for `htmx-ext-plot` are marked as not
   working until the package is published.
 
-[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/ironystock/hyperplot/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/ironystock/hyperplot/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/ironystock/hyperplot/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/ironystock/hyperplot/compare/v0.12.2...v0.13.0
