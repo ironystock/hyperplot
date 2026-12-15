@@ -80,12 +80,14 @@ func (p *plan) hasData() bool {
 }
 
 // dotLabel is a Dot label placed beside its point, in ring ring (see
-// dotRing).
+// dotRing). class is its class attribute: hp-label hp-dot-label, then its
+// point's own classes (Dot.Classes).
 type dotLabel struct {
 	text   string
 	x, y   float64
 	anchor string
 	ring   uint8
+	class  string
 }
 
 // writeDotLabels draws Dot labels beside their points.
@@ -94,7 +96,7 @@ func (p *plan) writeDotLabels(w *svg.Writer) {
 	size := fontSize(p.fDot, p.f)
 	for _, l := range labels {
 		extra := append([]svg.Attr{svg.A("dy", "0.32em"), svg.A("text-anchor", l.anchor)}, size...)
-		w.Elem("text", l.text, mutedText("hp-label hp-dot-label", l.x, l.y, extra...)...)
+		w.Elem("text", l.text, mutedText(l.class, l.x, l.y, extra...)...)
 	}
 }
 
@@ -466,7 +468,7 @@ func (p *plan) placeDotLabels() ([]dotLabel, *boxGrid) {
 	for k := range items {
 		if it := &items[k]; it.ring != 0 {
 			c := it.at(f)
-			out = append(out, dotLabel{it.text, c.tx, c.ty, c.anchor, it.ring})
+			out = append(out, dotLabel{it.text, c.tx, c.ty, c.anchor, it.ring, it.s.pointCSS("hp-label hp-dot-label", it.i)})
 		}
 	}
 	return out, placed

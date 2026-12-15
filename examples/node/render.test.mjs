@@ -10,8 +10,9 @@ import { elements, fixture, fixtureProblems, parseXml, select, text } from './te
 
 const NUMBER = /^-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$/
 
-// Every fixture of spec 1 but markers-time and above-time: the fifteen
-// this example must pass (the Makefile's HPREQUIRE), and slide.
+// Every fixture of spec 1 but markers-time, above-time and dot-keys-xy:
+// the fifteen this example must pass (the Makefile's HPREQUIRE), and
+// slide.
 test('fixture markers-time is skipped: a dot\'s valueTexts and omitMissing are not read', () => {
   assert.equal(supported(JSON.parse(fixture('markers-time/input.json')).chart), false)
   // The checker still reads its assertions, tips entries included: the
@@ -51,6 +52,21 @@ test('fixture above-time is skipped: a dot\'s above is not read', () => {
   const problems = fixtureProblems('above-time', flat)
   assert.equal(problems.length, 6, problems.join('\n'))
   for (const p of problems) assert.match(p, /hp-above/)
+})
+
+test('fixture dot-keys-xy is skipped: a dot\'s classes and keys are not read', () => {
+  assert.equal(supported(JSON.parse(fixture('dot-keys-xy/input.json')).chart), false)
+  // The checker still reads its assertions, tips p included: the
+  // reference passes, and a chart without the points' classes and keys,
+  // as this renderer would draw it, fails only shoulds about them.
+  const docs = { chart: fixture('dot-keys-xy/chart.svg'), table: fixture('dot-keys-xy/table.html') }
+  assert.deepEqual(fixtureProblems('dot-keys-xy', docs), [])
+  const plain = docs.chart.replace(/ data-hp-key="[^"]*"/g, '').replace(/"p":"[^"]*",/g, '')
+    .replace(/class="(hp-dot|hp-label hp-dot-label)[^"]*"/g, 'class="$1"')
+  assert.notEqual(plain, docs.chart)
+  const problems = fixtureProblems('dot-keys-xy', { ...docs, chart: plain })
+  assert.ok(problems.length > 0)
+  for (const p of problems) assert.match(p, /on-goal|missed|data-hp-key|tips p/)
 })
 
 for (const name of ['line-time', 'empty', 'bars-band', 'escaping', 'collisions', 'scatter-xy', 'slide', 'waterfall-band', 'box-band', 'candle-time', 'series-class', 'annotations-time', 'annotations-linear', 'bubble-xy', 'annotations-shape', 'cells-xy']) {

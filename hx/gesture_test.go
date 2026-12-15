@@ -33,6 +33,7 @@ type paramsCase struct {
 		Chart  string  `json:"chart"`
 		X      string  `json:"x"`
 		Series string  `json:"series"`
+		Key    string  `json:"key"`
 		Time   *string `json:"time"`
 	} `json:"select"`
 	Brush *struct {
@@ -85,8 +86,8 @@ func TestConformanceParams(t *testing.T) {
 				if ok != s.OK {
 					t.Fatalf("Selected ok = %v, want %v", ok, s.OK)
 				}
-				if ok && (sel.Chart != s.Chart || sel.X != s.X || sel.Series != s.Series) {
-					t.Errorf("Selected = %+v, want chart %q x %q series %q", sel, s.Chart, s.X, s.Series)
+				if ok && (sel.Chart != s.Chart || sel.X != s.X || sel.Series != s.Series || sel.Key != s.Key) {
+					t.Errorf("Selected = %+v, want chart %q x %q series %q key %q", sel, s.Chart, s.X, s.Series, s.Key)
 				}
 				if s.Time != nil {
 					tm, err := sel.Time()

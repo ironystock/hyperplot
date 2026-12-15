@@ -60,6 +60,28 @@
       "adds": { "hp-chart": "lt", "hp-x": "2026-03-03T14:10:00Z" }
     },
     {
+      "name": "select of a point with a key adds hp-key",
+      "action": "/drill", "body": {},
+      "autosize": null,
+      "event": { "type": "htmx:plot:select", "detail": { "chart": "dk", "x": "2", "series": "Shots", "index": 1, "key": "ev-2" } },
+      "adds": { "hp-chart": "dk", "hp-x": "2", "hp-series": "Shots", "hp-key": "ev-2" }
+    },
+    {
+      "name": "select with an empty key omits hp-key",
+      "action": "/drill", "body": {},
+      "autosize": null,
+      "event": { "type": "htmx:plot:select", "detail": { "chart": "dk", "x": "2", "series": "Shots", "index": 2, "key": "" } },
+      "adds": { "hp-chart": "dk", "hp-x": "2", "hp-series": "Shots" },
+      "note": "the reference client leaves key out of the detail when the row has no p; another client may send \"\", which adds nothing either"
+    },
+    {
+      "name": "an author's hp-key wins",
+      "action": "/drill?hp-key=mine", "body": {},
+      "autosize": null,
+      "event": { "type": "htmx:plot:select", "detail": { "chart": "dk", "x": "2", "series": "Shots", "index": 1, "key": "ev-2" } },
+      "adds": { "hp-chart": "dk", "hp-x": "2", "hp-series": "Shots" }
+    },
+    {
       "name": "brush plus autosize",
       "action": "/charts/latency?range=1h", "body": {},
       "autosize": { "mode": "", "width": 800, "height": 0 },
@@ -108,6 +130,19 @@
       "select": { "ok": true, "chart": "bb", "x": "Q1", "series": "2026" }
     },
     { "query": "hp-chart=bb&hp-x=", "select": { "ok": false } },
+    {
+      "query": "hp-chart=dk&hp-x=2&hp-series=Shots&hp-key=ev-2",
+      "select": { "ok": true, "chart": "dk", "x": "2", "series": "Shots", "key": "ev-2" }
+    },
+    {
+      "query": "hp-x=2&hp-key=a%26b%20%3Cc%3E",
+      "select": { "ok": true, "chart": "", "x": "2", "series": "", "key": "a&b <c>" },
+      "note": "a key is any text: escape it when you echo it"
+    },
+    {
+      "query": "hp-chart=dk&hp-key=ev-2", "select": { "ok": false },
+      "note": "a key without hp-x is no selection"
+    },
     {
       "query": "hp-x=2026-03-03T14%3A10%3A00Z",
       "select": { "ok": true, "chart": "", "x": "2026-03-03T14:10:00Z", "series": "", "time": "2026-03-03T14:10:00Z" }

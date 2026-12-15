@@ -843,6 +843,27 @@ func FuzzRender(f *testing.F) {
 			if v := checkSpec(out9, []byte(table9)); len(v) > 0 {
 				t.Fatalf("inputs %s: with Above: spec violations:\n%s\n%s\n%s", inputs(), strings.Join(v, "\n"), out9, table9)
 			}
+			// Dot.Classes and Dot.Keys, on the Dots that shape picks, with
+			// the fuzzed name as the key of every other point: they add
+			// the classes to circles and labels, data-hp-key to circles
+			// and p to mode xy rows, and nothing else (stripPointKeys
+			// gives back the chart without them); the table is unchanged
+			// and the chart stays within the spec.
+			keyed := withPointKeys(ch, name, func(i int) bool { return shape>>((i+8)%32)&1 == 1 })
+			out10, err := keyed.Render()
+			if err != nil {
+				t.Fatalf("inputs %s: with Classes and Keys: %v", inputs(), err)
+			}
+			table10, err := keyed.Table()
+			if err != nil || table10 != table {
+				t.Fatalf("inputs %s: Classes and Keys changed the table (%v):\n%s\n%s", inputs(), err, table, table10)
+			}
+			if got := stripPointKeys(out10); !bytes.Equal(got, out) {
+				t.Fatalf("inputs %s: Classes and Keys did more than add classes and keys:\n got %s\nwant %s", inputs(), got, out)
+			}
+			if v := checkSpec(out10, []byte(table10)); len(v) > 0 {
+				t.Fatalf("inputs %s: with Classes and Keys: spec violations:\n%s\n%s\n%s", inputs(), strings.Join(v, "\n"), out10, table10)
+			}
 		}
 		if _, err := (Sparkline{Values: vals[:], Label: name, Area: true}).Render(); err != nil {
 			t.Fatalf("inputs %s: Sparkline: %v", inputs(), err)

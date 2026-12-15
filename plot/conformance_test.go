@@ -123,6 +123,11 @@ type confMark struct {
 	// Above draws a dot's series over the axes and rules, in
 	// g.hp-marks.hp-above (spec §3.3).
 	Above bool `json:"above"`
+	// A dot's author classes and keys, one entry per point ("" for none):
+	// the classes go on the point's circle and label, the key on its
+	// circle (data-hp-key) and its mode xy row ("p").
+	Classes []string `json:"classes"`
+	Keys    []string `json:"keys"`
 	// A shape's figures, each an object with one key, "line", "circle",
 	// "arc" or "rect", holding its numbers (null for a missing one), and
 	// whether it is filled.
@@ -354,6 +359,12 @@ func (in *confChart) chart() (*Chart, error) {
 		if m.Above && m.Type != "dot" {
 			return nil, fmt.Errorf("mark %d: above belongs to a dot, not a %s", mi, m.Type)
 		}
+		if (m.Classes != nil || m.Keys != nil) && m.Type != "dot" {
+			return nil, fmt.Errorf("mark %d: classes and keys belong to a dot, not a %s", mi, m.Type)
+		}
+		if m.Classes != nil && len(m.Classes) != len(m.Y) || m.Keys != nil && len(m.Keys) != len(m.Y) {
+			return nil, fmt.Errorf("mark %d: %d classes and %d keys for %d points", mi, len(m.Classes), len(m.Keys), len(m.Y))
+		}
 		switch m.Type {
 		case "rulex", "spanx", "spany":
 			a, err := m.annotation(mi)
@@ -411,7 +422,10 @@ func (in *confChart) chart() (*Chart, error) {
 		case "area":
 			c.Marks = append(c.Marks, Area{Name: name, X: x, Y: y, Class: m.Class})
 		case "dot":
-			d := Dot{Name: name, X: x, Y: y, Labels: m.Labels, Class: m.Class, OmitMissing: m.OmitMissing, Above: m.Above}
+			d := Dot{
+				Name: name, X: x, Y: y, Labels: m.Labels, Class: m.Class, OmitMissing: m.OmitMissing, Above: m.Above,
+				Classes: m.Classes, Keys: m.Keys,
+			}
 			if m.Size != nil {
 				d.Size = numbers(m.Size)
 			}
@@ -510,6 +524,9 @@ type confAssert struct {
 		// Entries is every row's entries, in order, as [name, value],
 		// a null value matching any.
 		Entries *[][][2]any `json:"entries"`
+		// P is every row's point key "p", in order, null for a row
+		// without one.
+		P *[]*string `json:"p"`
 	} `json:"tips"`
 	Should bool   `json:"should"`
 	Note   string `json:"note"`
@@ -875,11 +892,67 @@ func TestTipsEntriesAssertion(t *testing.T) {
 	}
 }
 
+// TestTipsPAssertion checks the fixtures' tips "p" assertion (every row's
+// point key, null for none) against changes to the dot-keys-xy reference
+// and to the expectation; hpcheck's test_tips_p_assertion runs the same
+// cases.
+func TestTipsPAssertion(t *testing.T) {
+	chart := readFile(t, "../spec/conformance/dot-keys-xy/chart.svg")
+	const want = `["ev-1","ev-2",null,"ev-5","ev-9"]`
+	check := func(chart []byte, p string) []string {
+		t.Helper()
+		root, err := parseDOM(chart)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tips := query(root, "metadata.hp-tips")
+		if len(tips) != 1 {
+			t.Fatalf("%d metadata.hp-tips", len(tips))
+		}
+		var a confAssert
+		if err := json.Unmarshal([]byte(`{"sel":"metadata.hp-tips","tips":{"p":`+p+`}}`), &a); err != nil {
+			t.Fatal(err)
+		}
+		return checkTipsAssert(&a, tips[0])
+	}
+	if errs := check(chart, want); len(errs) > 0 {
+		t.Fatalf("reference: %q", errs)
+	}
+	for _, tt := range []struct {
+		name, from, to string // a change to want, or with chart to the chart
+		chart          bool
+	}{
+		{"a key", `"ev-5"`, `"ev-4"`, false},
+		{"a key for the row without one", `null`, `""`, false},
+		{"a row too few", `,"ev-9"]`, `]`, false},
+		{"a key dropped", `"p":"ev-9",`, ``, true},
+		{"an empty key written", `"t":"2","k":"2",`, `"t":"2","k":"2","p":"",`, true},
+		{"keys shifted", `"p":"ev-5"`, `"p":"ev-4"`, true},
+	} {
+		c, w := chart, want
+		if tt.chart {
+			if !bytes.Contains(c, []byte(tt.from)) {
+				t.Fatalf("%s: no %s in the chart", tt.name, tt.from)
+			}
+			c = bytes.Replace(c, []byte(tt.from), []byte(tt.to), 1)
+		} else {
+			if !strings.Contains(w, tt.from) {
+				t.Fatalf("%s: no %s in %s", tt.name, tt.from, w)
+			}
+			w = strings.Replace(w, tt.from, tt.to, 1)
+		}
+		if errs := check(c, w); !slices.ContainsFunc(errs, func(e string) bool { return strings.HasPrefix(e, "tips p") }) {
+			t.Errorf("%s: %q, want a tips p failure", tt.name, errs)
+		}
+	}
+}
+
 func checkTipsAssert(a *confAssert, n *xnode) []string {
 	var tips struct {
 		Mode string `json:"mode"`
 		Rows []struct {
 			K string  `json:"k"`
+			P *string `json:"p"`
 			V [][]any `json:"v"`
 		} `json:"rows"`
 	}
@@ -901,6 +974,24 @@ func checkTipsAssert(a *confAssert, n *xnode) []string {
 		}
 		if !slices.Equal(keys, *w.K) {
 			errs = append(errs, fmt.Sprintf("tips k %q, want %q", keys, *w.K))
+		}
+	}
+	if w.P != nil {
+		ok := len(tips.Rows) == len(*w.P)
+		for i := 0; ok && i < len(tips.Rows); i++ {
+			got, want := tips.Rows[i].P, (*w.P)[i]
+			ok = got == nil && want == nil || got != nil && want != nil && *got == *want
+		}
+		if !ok {
+			var got []any
+			for _, r := range tips.Rows {
+				if r.P == nil {
+					got = append(got, nil)
+				} else {
+					got = append(got, *r.P)
+				}
+			}
+			errs = append(errs, fmt.Sprintf("tips p %v, want %v", got, derefAll(*w.P)))
 		}
 	}
 	names, slots := []string{}, []string{}
@@ -953,6 +1044,17 @@ func checkTipsAssert(a *confAssert, n *xnode) []string {
 		}
 	}
 	return errs
+}
+
+// derefAll returns ps as values, nil for a nil pointer, for messages.
+func derefAll(ps []*string) []any {
+	out := make([]any, len(ps))
+	for i, p := range ps {
+		if p != nil {
+			out[i] = *p
+		}
+	}
+	return out
 }
 
 // stylesheetFile is the reference stylesheet shipped in the npm package

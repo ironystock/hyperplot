@@ -170,9 +170,10 @@
 // htmx:plot:select event, and a drag across a chart inside an
 // hx-plot:brush container into an htmx:plot:brush event. An hx-trigger
 // on either makes an ordinary htmx request, to which the extension adds
-// the gesture as parameters: hp-chart, hp-x and hp-series for a select,
-// hp-chart, hp-x0 and hp-x1 for a brush ([ParamChart] and the other
-// Param constants). A drill-down:
+// the gesture as parameters: hp-chart, hp-x and hp-series for a select
+// (and hp-key when the selected point has a key of the server's), hp-chart,
+// hp-x0 and hp-x1 for a brush ([ParamChart] and the other Param
+// constants). A drill-down:
 //
 //	<div hx-get="/detail" hx-trigger="htmx:plot:select" hx-target="#detail">
 //	  {{.Chart}}
@@ -196,6 +197,11 @@
 //		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 //		fmt.Fprintf(w, "<p>%s at %s</p>", html.EscapeString(sel.Series), at.Format(time.Kitchen))
 //	}
+//
+// In a chart of only dots, each point may carry a key of the server's
+// own (plot.Dot.Keys), such as the id of the event it draws; a select of
+// that point sends it as hp-key, and [Selection.Key] holds it, so a
+// handler can find the one event among several at the same x value.
 //
 // [Brushed] reads a brush. A brush and a poll often share a URL, and the
 // handler tells them apart by whether Brushed reports one. [Brush.Times]

@@ -410,6 +410,32 @@ func crossCorpus(t *testing.T) map[string]crossInput {
 		add("above/"+m.name, bytes.Replace(m.in, []byte(m.from), []byte(m.to), 1), nil, true)
 	}
 
+	// Point keys (§3.5): the dot-keys-xy reference, whose rows carry p,
+	// and mutations that write a p that is not a string, or a p in mode
+	// x; an empty p is a string, and allowed.
+	keyed := readFile(t, "../spec/conformance/dot-keys-xy/chart.svg")
+	keyedTable := readFile(t, "../spec/conformance/dot-keys-xy/table.html")
+	for _, m := range []struct {
+		name, from, to string
+		bad            bool
+	}{
+		{"a number", `"p":"ev-1"`, `"p":1`, true},
+		{"null", `"p":"ev-1"`, `"p":null`, true},
+		{"an object", `"p":"ev-1"`, `"p":{"id":"ev-1"}`, true},
+		{"an empty string", `"p":"ev-1"`, `"p":""`, false},
+	} {
+		if !bytes.Contains(keyed, []byte(m.from)) {
+			t.Fatalf("keys/%s: %q not in the chart", m.name, m.from)
+		}
+		add("keys/"+m.name, bytes.Replace(keyed, []byte(m.from), []byte(m.to), 1), keyedTable, m.bad)
+	}
+	lineX := readFile(t, "../spec/conformance/line-time/chart.svg")
+	rowKey := []byte(`"k":"2026-03-03T14:00:00Z",`)
+	if !bytes.Contains(lineX, rowKey) {
+		t.Fatal("keys/mode x: no row key in the line-time reference")
+	}
+	add("keys/mode x", bytes.Replace(lineX, rowKey, append(append([]byte(nil), rowKey...), `"p":"e",`...), 1), nil, true)
+
 	// Sparse series (§3.5) and the table's series order (§3.8): charts
 	// whose rows leave series out, with series groups drawn in reverse,
 	// heads that name the series or not, and tables paired by position or

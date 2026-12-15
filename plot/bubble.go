@@ -493,11 +493,12 @@ func bubbleTimePad(span xGap, r, length float64) xGap {
 }
 
 // bubbleAttrs returns the attributes of a bubble: a dot's circle with the
-// bubble's radius, a translucent fill and a 1 px ring. The series' Class
-// stays on its group, as for every dot.
-func bubbleAttrs(x, y, r float64) []svg.Attr {
+// bubble's radius, a translucent fill and a 1 px ring; class is
+// "hp-dot hp-bubble" and the point's own classes (Dot.Classes). The
+// series' Class stays on its group, as for every dot.
+func bubbleAttrs(class string, x, y, r float64) []svg.Attr {
 	return []svg.Attr{
-		svg.A("class", "hp-dot hp-bubble"), svg.N("cx", x), svg.N("cy", y), svg.N("r", r),
+		svg.A("class", class), svg.N("cx", x), svg.N("cy", y), svg.N("r", r),
 		svg.A("fill", "currentColor"), svg.A("fill-opacity", bubbleOpacity),
 		svg.A("stroke", "#fff"), svg.A("stroke-width", "1"),
 	}

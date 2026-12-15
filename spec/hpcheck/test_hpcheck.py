@@ -601,6 +601,56 @@ class SeriesOrderTest(unittest.TestCase):
                 errs = hpcheck._check_tips_assert({'entries': want}, bad)
                 self.assertTrue(any(e.startswith('tips entries') for e in errs), errs)
 
+    def test_tips_p_assertion(self):
+        # The fixtures' tips "p" (dot-keys-xy): every row's point key, in
+        # order, null for a row without one; the cases of Go's
+        # TestTipsPAssertion.
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'conformance', 'dot-keys-xy',
+                               'chart.svg'), 'rb') as f:
+            chart = f.read()
+        tips = hpcheck.query(hpcheck.parse_xml(chart), 'metadata.hp-tips')[0]
+        want = ['ev-1', 'ev-2', None, 'ev-5', 'ev-9']
+        self.assertEqual(hpcheck._check_tips_assert({'p': want}, tips), [])
+        for name, bad in [
+            ('a key', ['ev-1', 'ev-2', None, 'ev-4', 'ev-9']),
+            ('a key for the row without one', ['ev-1', 'ev-2', '', 'ev-5', 'ev-9']),
+            ('a row too few', want[:4]),
+        ]:
+            with self.subTest(name=name):
+                errs = hpcheck._check_tips_assert({'p': bad}, tips)
+                self.assertEqual(len(errs), 1, errs)
+                self.assertIn('tips p', errs[0])
+        for name, old, new in [
+            ('a key dropped', '"p":"ev-9",', ''),
+            ('an empty key written', '"t":"2","k":"2",', '"t":"2","k":"2","p":"",'),
+            ('keys shifted', '"p":"ev-5"', '"p":"ev-4"'),
+        ]:
+            with self.subTest(name=name):
+                self.assertIn(old.encode(), chart)
+                bad = hpcheck.query(hpcheck.parse_xml(chart.replace(old.encode(), new.encode(), 1)), 'metadata.hp-tips')[0]
+                errs = hpcheck._check_tips_assert({'p': want}, bad)
+                self.assertTrue(any(e.startswith('tips p') for e in errs), errs)
+
+    def test_point_key_rule(self):
+        # A row's p (spec 3.5) is a string, and only in mode xy: the
+        # mutations of Go's TestSpecCheckPointKey and the crosscheck's.
+        fix = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'conformance')
+        with open(os.path.join(fix, 'dot-keys-xy', 'chart.svg'), 'rb') as f:
+            keyed = f.read()
+        self.assertEqual(hpcheck.check_spec(keyed, None), [])
+        for name, new, bad in [('a number', b'"p":1', True), ('null', b'"p":null', True),
+                               ('an array', b'"p":["ev-1"]', True), ('an empty string', b'"p":""', False)]:
+            with self.subTest(name=name):
+                self.assertIn(b'"p":"ev-1"', keyed)
+                errs = hpcheck.check_spec(keyed.replace(b'"p":"ev-1"', new, 1), None)
+                self.assertEqual(any('p' in e and 'not a string' in e for e in errs), bad, errs)
+        with open(os.path.join(fix, 'line-time', 'chart.svg'), 'rb') as f:
+            line = f.read()
+        old = b'"k":"2026-03-03T14:00:00Z",'
+        self.assertIn(old, line)
+        errs = hpcheck.check_spec(line.replace(old, old + b'"p":"e",', 1), None)
+        self.assertTrue(any('has a p in mode x' in e for e in errs), errs)
+
     def test_many_sparse_series(self):
         # One series in every row and seven sparse ones, never two in a
         # row, drawn in reverse: 5,040 orders keep the rows' pairs, and the

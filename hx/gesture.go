@@ -30,6 +30,11 @@ const (
 	// ParamSeries ("hp-series") is the name of the selected series, from
 	// the series group's data-hp-series attribute, when a select has one.
 	ParamSeries = "hp-series"
+	// ParamKey ("hp-key") is the selected point's own key, the "p" of
+	// its hover-metadata row, which a server writes from a point key of
+	// its own (plot.Dot.Keys); sent with a select only when the row has
+	// one. Read it with [Selected], as [Selection.Key].
+	ParamKey = "hp-key"
 	// ParamX0 ("hp-x0") is one end of a brushed x range. Read it with
 	// [Brushed].
 	ParamX0 = "hp-x0"
@@ -55,11 +60,20 @@ type Selection struct {
 	// Series is the selected series' name (hp-series); empty when the
 	// select named no series.
 	Series string
+	// Key is the selected point's own key (hp-key): the "p" the server
+	// wrote into the point's hover-metadata row, such as the id of the
+	// event a dot draws (plot.Dot.Keys). Empty when not sent, as for a
+	// point without a key and in charts whose rows are per x value.
+	// Keys need not be unique and come from the browser like every
+	// parameter: look one up in your own data, and treat a key you do
+	// not know as no selection.
+	Key string
 }
 
 // Selected reads a select gesture's parameters from r. It reports false
 // when hp-x is missing or empty, which a handler treats as "no selection",
-// not as an error (spec/spec.md §5.2).
+// not as an error (spec/spec.md §5.2), even when hp-key is present: a
+// select always names an x.
 //
 // Like [Size], it reads r.Form when the handler has parsed it, and
 // otherwise the query string plus an urlencoded body of at most 64 KiB,
@@ -67,7 +81,7 @@ type Selection struct {
 // panics.
 func Selected(r *http.Request) (Selection, bool) {
 	v := formValues(r)
-	s := Selection{Chart: v.Get(ParamChart), X: v.Get(ParamX), Series: v.Get(ParamSeries)}
+	s := Selection{Chart: v.Get(ParamChart), X: v.Get(ParamX), Series: v.Get(ParamSeries), Key: v.Get(ParamKey)}
 	return s, s.X != ""
 }
 

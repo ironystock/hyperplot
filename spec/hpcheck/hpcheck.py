@@ -956,6 +956,13 @@ def _check_tips(r: list[str], root: Node, raw: bytes, geo: Geometry, n_series: i
     for i, row in enumerate(rows):
         if row.get('t') is None:
             r.append(f'§3.5: row {i} has no t')
+        # p, a point's own key, is a string, and only in mode xy, whose
+        # rows are points.
+        if 'p' in row:
+            if mode != 'xy':
+                r.append(f'§3.5: row {i} has a p in mode {mode}')
+            elif not isinstance(row['p'], str):
+                r.append(f'§3.5: row {i} p {row["p"]!r} is not a string')
         k = row.get('k')
         if k is None:
             r.append(f'§4.3: row {i} has no k')
@@ -1398,6 +1405,11 @@ def _check_tips_assert(w: dict, n: Node) -> list[str]:
         keys = [row.get('k') for row in rows]
         if keys != w['k']:
             errs.append(f'tips k {keys}, want {w["k"]}')
+    if w.get('p') is not None:
+        # Every row's point key, in order; null for a row without one.
+        ps = [row.get('p') for row in rows]
+        if ps != w['p']:
+            errs.append(f'tips p {ps}, want {w["p"]}')
     names, slots = [], []
     for row in rows:
         for e in row.get('v') or []:

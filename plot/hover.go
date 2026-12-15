@@ -21,11 +21,13 @@ type tipEntry struct {
 }
 
 // tipRow is one tooltip: a heading, the key of its x value
-// (spec/spec.md §4.3) and one entry per series (in modes x and band, less
-// any Dot with OmitMissing that has no point there).
+// (spec/spec.md §4.3), one entry per series (in modes x and band, less
+// any Dot with OmitMissing that has no point there) and, in mode xy, the
+// point's key from Dot.Keys ("" for none: the row then has no "p").
 type tipRow struct {
 	t, k string
 	v    []tipEntry
+	p    string
 }
 
 // tipsAxis is the payload for modes "x" and "band".
@@ -232,7 +234,7 @@ func (p *plan) tipsBand() tipsAxis {
 	idx := p.pointIndex()
 	for ci, cat := range p.cats {
 		t.xs[ci] = r2(p.bandCenter(ci))
-		t.rows[ci] = tipRow{cat, cat, p.entries(idx, xkey{s: cat}, true)}
+		t.rows[ci] = tipRow{cat, cat, p.entries(idx, xkey{s: cat}, true), ""}
 	}
 	return t
 }
@@ -287,7 +289,7 @@ func (p *plan) tipsX() tipsAxis {
 	t := tipsAxis{mode: "x", xs: make([]float64, len(cols)), top: r2(p.t), bottom: r2(p.b), rows: make([]tipRow, len(cols))}
 	for ci, c := range cols {
 		t.xs[ci] = r2(c.px)
-		t.rows[ci] = tipRow{p.xValue(c.s, c.i), c.k.rowKey(p.xk), p.entries(idx, c.k, true)}
+		t.rows[ci] = tipRow{p.xValue(c.s, c.i), c.k.rowKey(p.xk), p.entries(idx, c.k, true), ""}
 	}
 	return t
 }
@@ -313,7 +315,8 @@ func (p *plan) tipsXY() tipsXY {
 				slot = 0
 			}
 			t.pts = append(t.pts, [2]float64{r2(s.px[i]), r2(s.pyHi[i])})
-			t.rows = append(t.rows, tipRow{head, k.rowKey(p.xk), []tipEntry{{slot, tipName(s.label), p.pointValue(s, i)}}})
+			// The point's own key, which the client sends as hp-key.
+			t.rows = append(t.rows, tipRow{head, k.rowKey(p.xk), []tipEntry{{slot, tipName(s.label), p.pointValue(s, i)}}, s.pointKey(i)})
 		}
 	}
 	return t

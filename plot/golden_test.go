@@ -633,6 +633,38 @@ var goldenCases = []goldenCase{
 			},
 		}
 	}},
+	{"dot_keys", true, func() *Chart {
+		// Puckdelta's rink visualizer: located events as Dots over a half
+		// rink, each point classed by its kind (Dot.Classes) so that a
+		// page's filters can hide kinds with CSS, and keyed by its event
+		// id (Dot.Keys), which a select sends as hp-key: two events share
+		// x 64, and one has no key. A goal's label takes its classes. The
+		// fourth shot has no y, so its class and key go nowhere.
+		return &Chart{
+			ID: "events", Title: "Events, attacking half", Width: 480, Height: 240,
+			EqualScale: true,
+			X:          Axis{Domain: [2]float64{0, 100}, Unit: " ft", Hide: true, NoLine: true},
+			Y:          Axis{Domain: [2]float64{-42.5, 42.5}, Unit: " ft", Hide: true, NoGrid: true},
+			Marks: []Mark{
+				Shape{Figures: []Figure{
+					ShapeRect(0, -42.5, 100, 42.5, 28), ShapeLine(25, -42.5, 25, 42.5), ShapeLine(89, -40, 89, 40),
+					ShapeCircle(69, 22, 15), ShapeCircle(69, -22, 15),
+				}},
+				Dot{
+					Name: "Home", X: Floats{64, 64, 80, 72, 85, 50, 92},
+					Y:       []float64{10, -5, 3, nan, -18, 25, -2},
+					Labels:  []string{"", "", "Keller", "", "", "", ""},
+					Classes: []string{"k-shot", "k-shot k-blocked", "k-goal", "k-shot", "k-hit", "k-hit", "k-shot"},
+					Keys:    []string{"ev-101", "ev-102", "ev-117", "ev-120", "ev-131", "", "ev-140"},
+				},
+				Dot{
+					Name: "Away", X: Floats{40, 70}, Y: []float64{-30, 30},
+					Classes: []string{"k-hit", "k-shot"},
+					Keys:    []string{"ev-205", "ev-211"},
+				},
+			},
+		}
+	}},
 }
 
 // ohlcWalk returns n deterministic candles: a random walk in steps of a

@@ -41,6 +41,7 @@ with a handful of points, and the times are all on 2026-03-03 in UTC.
 | `annotations-shape/` | 2 | shapes on a linear x with explicit domains: lines, circles, arcs and rounded rectangles in data units as one `path.hp-shape.hp-xa` per shape mark in `g.hp-annot`, a filled one with `hp-shape-fill`, author classes after the `hp-*` classes, figures that are not drawn (a reversed arc, a missing coordinate, a zero radius) and a shape that draws nothing; shapes have no id, take no annotation key, no `<title>`, no `tabindex`, no rows, and are never hovered |
 | `bubble-xy/` | 3 | a bubble chart: two dot series with sizes on one fixed scale (`bubble.max` drawn at `bubble.radius`), both domains fixed, a big bubble with a small one of the other series over it, a size of zero (r 0, still a point) and a `null` size (not plotted, no row): `circle.hp-bubble` radii (`should`), mode `xy` with values in parts (the y, then the size), native `<title>`s, a one-row point-table head whose y and size part columns (`th[data-hp-part]`) join back to each value, hover and select where the small bubble sits inside the big one |
 | `cells-xy/` | 3 | binned cells beside dots on a linear x with both domains fixed: one `path.hp-cell.hp-q{N}` per drawn cell (four steps take `hp-q1`, `hp-q3`, `hp-q5` and `hp-q7`, a value on a threshold the step above it) with its fallback `fill-opacity`, ids (`-c-`) and table row ids keyed by the cell's centre, a `null` value not drawn, cells outside the x domain drawn (clipped) with no metadata or table row, mode `xy` with the cells' entries in slot 0 beside the dots', the legend's ramp keys in place of the cells' series entry, a heading and a text on single cells, a `shape` with `over` alone in `g.hp-overlay` straight after `g.hp-marks`, and hover, tooltip and select of a cell and of a dot |
+| `dot-keys-xy/` | 3 | two dot series on a linear x with both domains fixed whose points carry author classes and keys of their own (`classes`, `keys`): a point with two classes, a labelled point whose label takes its classes, a point with an empty key (none), and a point with no y, whose class and key go nowhere. The classes after `hp-dot` on each drawn point's circle and on its label, never on the series group or the legend, and `data-hp-key` on its circle (spec §3.3, a MAY, so `should`s); `p` in each mode `xy` row whose point has a key (spec §3.5, optional, so a `should`), in the plotted points' order; the table unchanged. The client sends the selected row's `p` as `hp-key`, and nothing for a row without one |
 | `params.json` | 2, 3 | what the extension adds to requests, and how servers read `hp-*` parameters |
 
 Each chart directory holds:
@@ -84,6 +85,8 @@ fixtures use:
 | `marks[].size` | `dot` only: one number per point, its size, which makes the dots bubbles (`circle.hp-dot.hp-bubble`) on the chart's `bubble` scale; `null` (or a negative or non-finite size) makes the point missing, as a `null` y does: no circle, no point, no row. The point's value is the parts `{y}; {label} {size}` | none: plain dots |
 | `marks[].valueTexts` | `dot` only: one string per point, the value text of a plotted point in place of its formatted y: in its metadata entry, its native `<title>` (`"{series} · {x label}"` alone when the text is `""`) and its table cell. `""` is an empty value (spec §3.5), not a missing one: an empty table cell, never `"–"`. Unlike a cells mark's `texts`, where only a non-empty text replaces, every entry here replaces. On a bubble it is the y part alone, and `""` leaves that part out | none: the formatted y |
 | `marks[].omitMissing` | `dot` only: `true` leaves the series out of a metadata row of modes `x` and `band` where it has no plotted point (spec §3.5); the other entries keep series order, and the table keeps the series' column, with the missing form in that row | `false`: every row lists every series |
+| `marks[].classes` | `dot` only: one string per point, its author classes (spec §3.3): names separated by spaces, never `hp` or `hp-*`, `""` for none. A server that writes them puts them on the point's `circle.hp-dot` after its `hp-*` classes, SHOULD repeat them on the point's `text.hp-dot-label`, and SHOULD NOT write them anywhere else. A point that is not plotted carries none | none |
+| `marks[].keys` | `dot` only: one string per point, its own key (spec §3.3, §3.5), `""` for none. A server that writes keys puts a plotted point's key on its circle as `data-hp-key` and, in mode `xy`, in its row as `p`; a point without a key gets neither. Keys need not be unique | none |
 | `marks[].above` | `dot` only: `true` draws the series over the axes and rules, its group in `g.hp-marks.hp-above` straight before `g.hp-labels` (spec §3.3), unchanged; nothing else changes, rows and the table keep series order | `false`: the series is drawn in `g.hp-marks` |
 | `marks[].labels` | dot labels, one per point; for `rulex` one per rule and for `spanx` one per range; for `spany` at most one, its label; for `shape` at most one, a sentence the description may add (it is not drawn); `""` for none | none |
 | `marks[].class` | author classes (spec §3.3): names separated by spaces, never `hp` or `hp-*`. For a series, a server that writes them puts them on the series group after `hp-series` and `hp-s{N}`, and SHOULD repeat them on that series' legend keys and end dot. For an annotation, on each of its rules' `line` or ranges' `path`, or a shape's `path`, after the `hp-*` classes, and never on its labels | none |
@@ -178,9 +181,10 @@ them.
     is checked: `mode`, `count` (number of rows), `k` (every row's key, in
     order), `names` (the distinct series names of all rows' entries, in
     order of first appearance), `slots` (the distinct `[slot, name]`
-    pairs, in order of first appearance) and `entries` (every row's
+    pairs, in order of first appearance), `entries` (every row's
     entries, in order, as `[name, value]`; a `null` value matches any, as
-    servers format numbers their own way).
+    servers format numbers their own way) and `p` (every row's point key
+    `p`, in order, `null` for a row without one).
   - `should: true` marks an assertion of a SHOULD or a RECOMMENDED
     derivation (for example the FNV-1a ids). A server may fail it and still
     conform; the Go reference must pass it.
@@ -229,9 +233,10 @@ server reads from it:
 
 - `size`: `default` is the server's own `[width, height]`, `want` what it
   uses (spec §4.6; in Go, `hx.Size(r, defW, defH)`).
-- `select`: `ok` is whether a selection is present (`hp-x` non-empty);
-  `chart`, `x`, `series` are the raw values; `time` is `x` parsed as a time
-  value and written canonically.
+- `select`: `ok` is whether a selection is present (`hp-x` non-empty;
+  `hp-key` alone is none); `chart`, `x`, `series` and `key` (`hp-key`,
+  `""` when absent from the case) are the raw values; `time` is `x` parsed
+  as a time value and written canonically.
 - `brush`: `ok` is whether both `hp-x0` and `hp-x1` are present; `chart`,
   `x0`, `x1` are the raw values; `times` are the two parsed and ordered as
   time values in UTC (a value without offset is read as UTC), `timesIn` the

@@ -193,6 +193,27 @@ func ExampleSelected() {
 	// Output: lt p50 2:10PM
 }
 
+// A select on a dot that carries a key of the server's (plot.Dot.Keys)
+// sends it as hp-key beside hp-x: the handler looks up the one event the
+// dot draws, among the others at the same x value.
+func ExampleSelection_Key() {
+	q := "hp-chart=shots&hp-x=12.5&hp-series=Shots&hp-key=ev-42"
+	r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/detail?"+q, nil)
+	sel, ok := hx.Selected(r)
+	if !ok {
+		fmt.Println("no selection: show the overview")
+		return
+	}
+	events := map[string]string{"ev-41": "shot, saved", "ev-42": "goal"}
+	event, known := events[sel.Key]
+	if !known {
+		fmt.Println("no event of ours: show the overview")
+		return
+	}
+	fmt.Println(sel.X, sel.Key, event)
+	// Output: 12.5 ev-42 goal
+}
+
 // A zoom handler tells a brush from a poll of the same URL by the
 // presence of hp-x0 and hp-x1, orders the range, and fixes the chart's x
 // domain to it. Values that do not parse are ignored (spec/spec.md §5.3).

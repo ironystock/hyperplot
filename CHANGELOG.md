@@ -9,6 +9,62 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+### Added
+
+- `Dot.Classes []string` puts author classes on single points
+  (Puckdelta's request, for filters on a rink's events): entry i holds
+  point i's class names, validated as `Class` is (errors name the mark
+  and `Classes[i]`), `""` for none. They go on the point's
+  `circle.hp-dot` after its `hp-*` classes and on its drawn label, so
+  one page rule such as `.hp .missed{display:none}` hides a point and
+  its label together; never on the series group, the legend, tooltip
+  keys or the table. If set, one entry per value of Y.
+- `Dot.Keys []string` gives each point a key of the author's, such as
+  the id of the event it draws (`""` for none; keys need not be unique):
+  written on the point's circle as `data-hp-key` and, in a chart of only
+  dots and cells (hover mode `xy`), in its tooltip row as `"p"`. In
+  charts with lines, areas, bars or candles, whose rows are per x value,
+  keys go on the circles alone. The table is unchanged. If set, one
+  entry per value of Y.
+- The client's `htmx:plot:select` detail gains `key`, the selected row's
+  `p`, when it has one (absent otherwise), and the extension sends it as
+  the request parameter `hp-key` (an author's own `hp-key` wins, as for
+  every `hp-*` parameter).
+- `hx.ParamKey` (`"hp-key"`) and `hx.Selection.Key`: `hx.Selected` reads
+  the selected point's key, so a handler finds the one event among
+  several at the same x. A request with `hp-key` and no `hp-x` is still
+  no selection.
+- Spec 1 additions: §3.3 lets a point carry author classes and
+  `data-hp-key`; §3.5 adds the optional row field `p` (mode `xy` only);
+  §5.1, §5.2, §6.6, §6.7, §6.9 and §9.1 add `hp-key` and the detail's
+  `key`; Appendix C lists point classes. A version-1 client ignores them
+  and selects as before. Both checkers (`checkSpec` and hpcheck) check
+  that `p` is a string and only in mode `xy`.
+- Conformance fixture `dot-keys-xy`: point classes, keys, a key that is
+  empty and a point with no y (the class, key and `p` assertions are
+  `should`s), with client select cases that send `hp-key`; the fixtures'
+  `tips` assertion gains `p`, and `params.json` gains `hp-key` cases for
+  the client and for servers. The fixture input gains `marks[].classes`
+  and `marks[].keys`. The Python and Node example servers skip it, as
+  they skip `markers-time` and `above-time`.
+- Browser test `client/browser/hidden-points.browser.mjs`: a 300-dot
+  scatter plot with a CSS filter checkbox (pointer, keyboard, select with
+  `hp-key`, and what the visibility checks cost a pointer move).
+
+### Fixed
+
+- Accessibility: points and series that the page's CSS hides
+  (`display: none`, or `visibility` `hidden` or `collapse`, on the
+  element or an ancestor) are no longer hovered, stepped to, announced
+  or selected (spec §6.5, §6.6, §8). In a chart of only dots and cells
+  (mode `xy`) each point is checked; in line and bar charts a hidden
+  series group leaves the tooltip and the announcement, and a position
+  where only hidden series have values activates nothing. It uses
+  `Element.checkVisibility`; a browser without it behaves as before.
+  Client behaviour only: the markup is unchanged and spec 1 stands. The
+  core `hx-plot.js` is 19,834 bytes minified and 8,443 gzipped, within
+  its budget.
+
 ## [0.15.0] - 2026-12-13
 
 A minor release with one addition, Puckdelta's request: `Dot.Above`

@@ -1,7 +1,8 @@
 // Tests for the DOM and htmx wiring in hx-plot.js: registration and the
 // extensions allow-list, the extension hooks, the container attributes,
-// autosize parameters and events, pointer and keyboard tooltips, select, the
-// status region, and state across live updates. They run the real script
+// autosize parameters and events, pointer and keyboard tooltips, select and
+// point keys, points hidden by CSS, the status region, and state across
+// live updates. They run the real script
 // against the small fake browser in fakedom.mjs. Run with: node --test
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -1229,4 +1230,255 @@ test('a gesture adds its parameters to the request it triggers, never overriding
   const box = autosized(env, { w: 800 })
   const brush = { type: 'htmx:plot:brush', detail: { chart: 'lt', x0: 'a', x1: 'b' } }
   assert.deepEqual(Object.keys(request(env, env.doc.body, { target: box, sourceEvent: brush })), ['hp-w', 'hp-chart', 'hp-x0', 'hp-x1'])
+})
+
+// ---- Point keys and hidden points (spec/spec.md §6.5 to §6.7) ----
+
+// dots builds a scatter plot as the server draws one: each point a circle
+// in its slot's series group at its payload position (list the points
+// series by series), each row keyed by its x and, where keys has an entry,
+// with that point key p. The chart's viewBox is the screen moved by
+// (100, 50).
+function dots(env, pts, { slots = pts.map(() => 1), keys = [] } = {}) {
+  const rows = pts.map(([x, y], i) => ({ t: `p${i}`, k: String(x), ...(keys[i] != null && { p: keys[i] }), v: [[slots[i], `s${slots[i]}`, String(y)]] }))
+  const svg = env.chart({ tips: { mode: 'xy', pts, rows } })
+  const marks = env.el('g', { class: 'hp-marks' }, svg)
+  const groups = {}
+  const group = (s) => (groups[s] ??= env.el('g', { class: `hp-series hp-s${s}`, 'data-hp-series': `s${s}` }, marks))
+  const circles = pts.map(([x, y], i) => env.el('circle', { class: 'hp-dot', cx: x, cy: y, r: 4 }, group(slots[i])))
+  return { svg, circles, groups }
+}
+
+// at moves the pointer to viewBox (x, y) of a dots chart.
+function at(env, svg, x, y) {
+  env.fire('pointermove', { target: svg, clientX: x + 100, clientY: y + 50, pointerType: 'mouse' })
+  env.frame()
+}
+
+// heading returns the tooltip's heading, or null while it is hidden.
+const heading = (env) => (env.tip?.style.display === '' ? env.tip.children[0].textContent : null)
+
+const LINE4 = [[10, 10], [20, 10], [30, 10], [40, 10]]
+
+test('a select carries the row’s point key, which becomes hp-key unless the request has one', () => {
+  const env = load()
+  const { svg } = dots(env, LINE4, { keys: ['ev-1', '', 'ev-3'] })
+  for (const x of [10, 20, 30, 40]) env.click(svg, x + 100, 60)
+  const got = selects(env)
+  assert.deepEqual(got, [
+    { chart: 'c1', x: '10', series: 's1', index: 0, key: 'ev-1' },
+    { chart: 'c1', x: '20', series: 's1', index: 1 },
+    { chart: 'c1', x: '30', series: 's1', index: 2, key: 'ev-3' },
+    { chart: 'c1', x: '40', series: 's1', index: 3 },
+  ])
+  const target = env.el('div', {}, env.doc.body)
+  const sourceEvent = { type: 'htmx:plot:select', detail: got[0] }
+  assert.deepEqual(request(env, target, { sourceEvent }), { 'hp-chart': 'c1', 'hp-x': '10', 'hp-series': 's1', 'hp-key': 'ev-1' })
+  assert.deepEqual(request(env, target, { sourceEvent: { ...sourceEvent, detail: got[1] } }), { 'hp-chart': 'c1', 'hp-x': '20', 'hp-series': 's1' })
+  // The author's own hp-key wins, in the body or in the URL.
+  const body = new FormData()
+  body.set('hp-key', 'mine')
+  assert.equal(request(env, target, { sourceEvent, body })['hp-key'], 'mine')
+  assert.equal(request(env, target, { sourceEvent, action: '/d?hp-key=pinned' })['hp-key'], undefined)
+})
+
+test('the pointer passes over dots that CSS hides, for the next nearest in reach', () => {
+  const env = load()
+  const { svg, circles, groups } = dots(env, [...LINE4, [70, 10]], { slots: [1, 1, 1, 1, 2] })
+  at(env, svg, 21, 10)
+  assert.equal(heading(env), 'p1')
+  circles[1].display = 'none'
+  at(env, svg, 21, 10) // CSS toggles need no event: the next move sees them
+  assert.equal(heading(env), 'p2', 'p2 (9 units off) rather than p0 (11)')
+  circles[2].visibility = 'collapse'
+  at(env, svg, 21, 10)
+  assert.equal(heading(env), 'p0')
+  circles[0].visibility = 'hidden'
+  at(env, svg, 21, 10)
+  assert.equal(heading(env), null, 'p3 is out of reach')
+  assert.equal(svg.querySelector('.hp-focus').getAttribute('visibility'), 'hidden')
+  // visibility is inherited, and a dot's own visible shows it again.
+  groups[1].visibility = 'hidden'
+  circles[0].visibility = 'visible'
+  at(env, svg, 21, 10)
+  assert.equal(heading(env), 'p0')
+  // A hidden series group hides its dots.
+  groups[2].display = 'none'
+  at(env, svg, 70, 10)
+  assert.equal(heading(env), null)
+  env.click(svg, 170, 60)
+  assert.deepEqual(selects(env), [], 'a hidden dot is never selected')
+})
+
+test('the keyboard steps over dots that CSS hides, and never reads them', () => {
+  const env = load()
+  const { svg, circles } = dots(env, [[10, 10], [20, 10], [30, 10], [40, 10], [50, 10]])
+  svg.focus()
+  circles[0].display = 'none'
+  circles[2].display = 'none'
+  circles[4].display = 'none'
+  const steps = (keys) => keys.map((k) => (env.key(k), env.live.textContent))
+  assert.deepEqual(steps(['ArrowRight', 'ArrowRight', 'ArrowRight']), ['p1: s1 10', 'p3: s1 10', 'p3: s1 10'], 'from the start, then past the last shown')
+  assert.deepEqual(steps(['ArrowLeft', 'ArrowLeft']), ['p1: s1 10', 'p1: s1 10'])
+  assert.deepEqual(steps(['End', 'Home']), ['p3: s1 10', 'p1: s1 10'])
+  env.key('Escape')
+  assert.deepEqual(steps(['ArrowLeft']), ['p3: s1 10'], 'without an active point, from the last shown')
+})
+
+test('a keyboard point that CSS hides shows nothing and selects nothing, and the next step starts from it', () => {
+  const env = load()
+  const { svg, circles } = dots(env, [[10, 10], [20, 10], [30, 10]], { keys: ['a', 'b', 'c'] })
+  svg.focus()
+  env.key('Home')
+  env.key('ArrowRight')
+  assert.equal(heading(env), 'p1')
+  circles[1].display = 'none'
+  env.key('Enter')
+  env.click(svg, 0, 0, 0)
+  assert.deepEqual(selects(env), [], 'neither Enter nor an assistive-technology click')
+  env.fireWindow('scroll') // any redraw
+  assert.equal(heading(env), null)
+  assert.equal(svg.querySelector('.hp-focus').getAttribute('visibility'), 'hidden')
+  env.key('ArrowLeft')
+  assert.equal(env.live.textContent, 'p0: s1 10')
+  env.key('ArrowRight')
+  assert.equal(env.live.textContent, 'p2: s1 10', 'over p1')
+  env.key('Enter')
+  assert.deepEqual(selects(env), [{ chart: 'c1', x: '30', series: 's1', index: 2, key: 'c' }])
+})
+
+test('with every point hidden the keys are left to the page', () => {
+  const env = load()
+  const { svg, groups } = dots(env, LINE4)
+  svg.focus()
+  groups[1].display = 'none'
+  for (const k of ['ArrowRight', 'ArrowLeft', 'Home', 'End']) assert.equal(env.key(k).defaultPrevented, false, k)
+  assert.equal(env.live.textContent, '')
+  assert.equal(heading(env), null)
+})
+
+test('without checkVisibility (an older browser) every point shows', () => {
+  const env = load({ checkVisibility: false })
+  const { svg, circles } = dots(env, LINE4)
+  circles[1].display = 'none'
+  at(env, svg, 21, 10)
+  assert.equal(heading(env), 'p1')
+  svg.focus()
+  env.key('Home')
+  env.key('ArrowRight')
+  assert.equal(env.live.textContent, 'p1: s1 10')
+})
+
+test('the dots are found again when a swap replaced them', () => {
+  const env = load()
+  const { svg, groups } = dots(env, LINE4)
+  at(env, svg, 10, 10)
+  assert.equal(heading(env), 'p0')
+  // A swap that replaced the circles but not the payload: the old ones,
+  // now out of the document, would all count as hidden.
+  const fresh = LINE4.map(([x, y]) => env.el('circle', { class: 'hp-dot', cx: x, cy: y, r: 4 }))
+  groups[1].replaceChildren(...fresh)
+  at(env, svg, 11, 10)
+  assert.equal(heading(env), 'p0')
+  fresh[0].display = 'none'
+  at(env, svg, 12, 10)
+  assert.equal(heading(env), 'p1')
+})
+
+test('the nearest-point search asks about visibility only near the pointer', () => {
+  const env = load()
+  // 300 points on a 20 × 15 grid, 10 units apart.
+  const pts = Array.from({ length: 300 }, (_, i) => [(i % 20) * 10, Math.floor(i / 20) * 10])
+  const { svg, circles } = dots(env, pts)
+  at(env, svg, 0, 0) // finds the elements once
+  for (const [x, y] of [[53, 47], [101, 2], [190, 140]]) {
+    const before = env.doc.visibilityChecks
+    at(env, svg, x, y)
+    assert.ok(env.doc.visibilityChecks - before <= 4, `${env.doc.visibilityChecks - before} checks at (${x}, ${y})`)
+  }
+  for (const c of circles) c.display = 'none'
+  const before = env.doc.visibilityChecks
+  at(env, svg, 53, 47)
+  assert.ok(env.doc.visibilityChecks - before <= 8, `${env.doc.visibilityChecks - before} checks with every point hidden`)
+  assert.equal(heading(env), null)
+})
+
+// SPARSE is a mode-x payload over two series groups: a row with both, one
+// with only p99 (a series left out where it has no point), one with a
+// heading alone, and one with both.
+const SPARSE = {
+  mode: 'x',
+  xs: [0, 100, 200, 300],
+  top: 0,
+  bottom: 100,
+  rows: [
+    { t: 'h0', k: '0', v: [[1, 'p50', '10 ms'], [2, 'p99', '40 ms']] },
+    { t: 'h1', k: '1', v: [[2, 'p99', '41 ms']] },
+    { t: 'h2', k: '2', v: [] },
+    { t: 'h3', k: '3', v: [[1, 'p50', '13 ms'], [2, 'p99', '43 ms']] },
+  ],
+}
+
+function sparse(env, tips = SPARSE) {
+  const svg = env.chart({ tips })
+  const marks = env.el('g', { class: 'hp-marks' }, svg)
+  const groups = [1, 2].map((s) => env.el('g', { class: `hp-series hp-s${s}`, 'data-hp-series': s === 1 ? 'p50' : 'p99' }, marks))
+  return { svg, groups }
+}
+
+test('in mode x a hidden series leaves the tooltip and the announcement, and its rows alone are skipped', () => {
+  const env = load()
+  const { svg, groups } = sparse(env)
+  groups[1].display = 'none'
+  svg.focus()
+  const steps = (keys) => keys.map((k) => (env.key(k), env.live.textContent))
+  assert.deepEqual(steps(['ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowLeft', 'ArrowLeft']), ['h0: p50 10 ms', 'h2', 'h3: p50 13 ms', 'h2', 'h0: p50 10 ms'])
+  assert.deepEqual(keys(env), ['hp-key hp-s1'])
+  env.key('Escape')
+  // The pointer over h1 shows nothing, and a click there selects nothing.
+  env.fire('pointermove', { target: svg, clientX: 200, clientY: 80, pointerType: 'mouse' })
+  env.frame()
+  assert.equal(env.tip.style.display, 'none')
+  assert.equal(svg.querySelector('.hp-crosshair').getAttribute('visibility'), 'hidden')
+  env.click(svg, 200, 80)
+  env.click(svg, 100, 80)
+  assert.deepEqual(selects(env), [{ chart: 'c1', x: '0', series: '', index: 0 }])
+})
+
+test('a series shown again while the pointer rests on its row comes back into the tooltip', () => {
+  const env = load()
+  const { svg, groups } = sparse(env)
+  groups[1].visibility = 'hidden'
+  env.fire('pointermove', { target: svg, clientX: 100, clientY: 80, pointerType: 'mouse' })
+  env.frame()
+  assert.deepEqual(keys(env), ['hp-key hp-s1'])
+  groups[1].visibility = ''
+  env.fire('pointermove', { target: svg, clientX: 101, clientY: 80, pointerType: 'mouse' })
+  env.frame()
+  assert.deepEqual(keys(env), ['hp-key hp-s1', 'hp-key hp-s2'])
+  // A filter that swaps one series for the other: as many entries.
+  groups[1].visibility = 'hidden'
+  env.fire('pointermove', { target: svg, clientX: 102, clientY: 80, pointerType: 'mouse' })
+  env.frame()
+  assert.deepEqual(keys(env), ['hp-key hp-s1'])
+  groups[0].display = 'none'
+  groups[1].visibility = ''
+  env.fire('pointermove', { target: svg, clientX: 103, clientY: 80, pointerType: 'mouse' })
+  env.frame()
+  assert.deepEqual(keys(env), ['hp-key hp-s2'])
+  assert.equal(env.tip.textContent, 'h040 msp99')
+})
+
+test('in mode band a band of hidden series shows no highlight or tooltip', () => {
+  const env = load()
+  const { svg, groups } = sparse(env, { ...SPARSE, mode: 'band', bw: 100 })
+  groups[1].display = 'none'
+  env.fire('pointermove', { target: svg, clientX: 200, clientY: 80, pointerType: 'mouse' })
+  env.frame()
+  assert.equal(heading(env), null)
+  assert.equal(svg.querySelector('.hp-band-hl').getAttribute('visibility'), 'hidden')
+  env.fire('pointermove', { target: svg, clientX: 400, clientY: 80, pointerType: 'mouse' })
+  env.frame()
+  assert.equal(heading(env), 'h3')
+  assert.equal(svg.querySelector('.hp-band-hl').getAttribute('visibility'), 'visible')
 })

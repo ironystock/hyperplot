@@ -458,6 +458,10 @@ type Dot struct {            // one point per value: a scatter plot, or with Siz
     LabelsAvoidLines bool    // move Labels off series lines, area edges, RuleX and RuleY lines, and onto their
                              // dot's side of rule lines, where a free position allows; never drops or adds a
                              // label (see "Visual spec", Dot labels)
+    Classes []string         // one entry per point: author classes for that point's circle and drawn label
+                             // ("" none), validated as Class; nil = none (see "Output structure", point classes)
+    Keys   []string          // one entry per point: the author's key for it ("" none), written as data-hp-key on
+                             // its circle and, in hover mode xy, as its row's "p", which a select sends as hp-key
 }
 type Waterfall struct {      // a running total as floating bars (W2); the chart's only data mark
     Name   string
@@ -691,7 +695,7 @@ FNV-1a of these, which a meet-in-the-middle search inverts in milliseconds: a
 user who could name a series found a name that gave their chart a victim
 chart's id, and with it the victim's accessible name, description and clip
 path; `TestDefaultIDResistsChosenNames`). It does not depend on data, size or
-styling (`Class`, `Dot.Radius`, `Dot.LabelFormat`, `Dot.ValueFormat`, `Dot.OmitMissing`, `Dot.Above`, `PointRadius`, `EndRadius`, `CategoryFormat`, `KeepTick` and `WrapLabels` included), so a chart keeps its id across live updates and autosizing. Charts
+styling (`Class`, `Dot.Radius`, `Dot.LabelFormat`, `Dot.ValueFormat`, `Dot.OmitMissing`, `Dot.Above`, `Dot.Classes`, `Dot.Keys`, `PointRadius`, `EndRadius`, `CategoryFormat`, `KeepTick` and `WrapLabels` included), so a chart keeps its id across live updates and autosizing. Charts
 that agree on all of those inputs (untitled charts of unnamed series, one chart
 rendered for two filters, or a user copying another chart's title and names)
 still collide, and duplicate ids cross-wire `aria-labelledby`, `clip-path` and
@@ -735,8 +739,8 @@ the Go renderer's exact output, which meets Level 3.
   <g class="hp-marks" clip-path="url(#{ID}-clip)">
     <g id="{ID}-s-{key}" class="hp-series hp-s{slot} [{Class}]" data-hp-series="{name}">
       <path class="hp-area" …/> <path class="hp-line" …/> <path class="hp-bar" id="{ID}-b-{key}-{catkey}" …><title>…</title></path>
-      <circle class="hp-dot" …><title>…</title></circle>
-      <circle class="hp-dot hp-bubble" cx cy r fill-opacity="0.55"><title>…</title></circle>  (Dot with Size: a bubble, no id; W4)
+      <circle class="hp-dot [{point classes}]" … [data-hp-key="{point key}"]><title>…</title></circle>  (point classes and key: Dot.Classes, Dot.Keys)
+      <circle class="hp-dot hp-bubble [{point classes}]" cx cy r fill-opacity="0.55" … [data-hp-key="{point key}"]><title>…</title></circle>  (Dot with Size: a bubble, no id; W4)
       <path class="hp-link" id="{ID}-l-{catkey}" …/>                                                   (Waterfall links, first)
       <path class="hp-bar hp-up|hp-down|hp-total" id="{ID}-b-{key}-{catkey}" …><title>…</title></path>   (Waterfall steps)
       <path class="hp-box" id="{ID}-b-{key}-{catkey}" …><title>…</title></path>                       (Box: box, whiskers and caps)
@@ -777,6 +781,33 @@ the Go renderer's exact output, which meets Level 3.
   byte for byte as before. The client matches the root by `svg.hp` and
   reads `hp-anim` as one of the words of `class`, so author classes
   change nothing it does.
+- **Point classes and keys (`Dot.Classes`, `Dot.Keys`).** Puckdelta's
+  rink visualizer draws about 290 located events per game as Dots and
+  filters them by team, kind, period and player; the page hides points
+  with its own CSS and drills into one event on select. `Classes[i]` is
+  normalized by `authorClasses` (build.go), the rules of a mark's
+  `Class`, into a slice the plan owns (the caller's is never written);
+  an error names the mark and the point (`hyperplot: mark 1 (Dot
+  "Shots"): Classes[3] name "hp-x" is reserved (hp and hp-* are
+  hyperplot's)`), and `Classes` or `Keys` of another length than `Y` is
+  an error like `Labels`'. The classes go after `hp-dot` (and
+  `hp-bubble`) on the point's circle (`series.pointCSS`) and after
+  `hp-label hp-dot-label` on its drawn label, so `.hp .missed{display:none}`
+  hides a point and its label together; nowhere else: not the series
+  group, the legend, tooltip keys or the table (spec.md §3.3). A key that
+  is not `""` goes on the circle as `data-hp-key`, the circle's last
+  attribute, escaped like any attribute (characters XML forbids dropped),
+  and in mode `xy` in the row as `p` (below), through the JSON escaping,
+  so `hp-key` carries the key exactly, characters XML forbids included,
+  while `data-hp-key` may lose them; invalid UTF-8 becomes U+FFFD in
+  both, as in all text. Keys need not be unique. A
+  point that is not plotted (missing x, y or size) carries neither; a
+  point outside the x domain is drawn with both but has no row. With
+  `Classes` and `Keys` nil, or every entry `""`, output is
+  byte-identical (`TestDotClassesKeysEmpty`, `FuzzRender`, which also
+  cuts the classes and keys out again and expects the plain chart). The
+  table, ids, titles and description are unchanged. Keyed dot ids are on
+  the Roadmap.
 - **Stable keys.** `{key}` is the 8-hex FNV-1a hash of the series name (or of
   `"#"+index` when unnamed); `{catkey}` is the same hash of the category, and
   a candle's `{xkey}` is its `{catkey}` over categories or, on a time or
@@ -840,8 +871,14 @@ the Go renderer's exact output, which meets Level 3.
   ```json
   {"mode":"x",  "xs":[x0,x1,…], "bw":0, "top":T, "bottom":B, "rows":[{"t":"Mar 3, 14:05","k":"2026-03-03T14:05:00Z","v":[[slot,"name","12.3 ms"],…]}]}
   {"mode":"band","xs":[centers…], "bw":step, "top":T, "bottom":B, "rows":[…]}
-  {"mode":"xy", "pts":[[x,y],…], "rows":[{"t":"label or x value","k":"x key","v":[[slot,"name","y value"]]}]}
+  {"mode":"xy", "pts":[[x,y],…], "rows":[{"t":"label or x value","k":"x key","p":"point key","v":[[slot,"name","y value"]]}]}
   ```
+  **Point keys (`Dot.Keys`).** In mode `xy` a row whose point has a key
+  that is not `""` carries it as `"p"`, written between `k` and `v`
+  (`tipRow.p`, `appendRows`); a row without one has no `p`, so a chart
+  without keys is byte-identical. `k` stays the point's x. Modes `x` and
+  `band` never write `p`: their rows are x values, which may hold several
+  points, so a Dot's keys there go on its circles alone (spec.md §3.5).
   **Row keys (rev 2).** Every row carries `k`, written after `t`: the key of
   the row's x value (spec.md §1.1): the time as
   `t.UTC().Format(time.RFC3339Nano)`, a linear x in the spec's number form
@@ -2813,8 +2850,8 @@ const HeaderRequest, HeaderRequestType, HeaderPTag, HeaderLastEventID // header 
 const MinSize = 50; const MaxSize = 4096                               // Size bounds
 
 // rev 2: the Level 3 gesture parameters (spec.md §5)
-type Selection struct{ Chart, X, Series string }  // hp-chart, hp-x, hp-series, raw
-func Selected(r *http.Request) (Selection, bool)  // ok when hp-x is non-empty
+type Selection struct{ Chart, X, Series, Key string } // hp-chart, hp-x, hp-series, hp-key, raw
+func Selected(r *http.Request) (Selection, bool)  // ok when hp-x is non-empty (hp-key alone is no selection)
 func (s Selection) Time() (time.Time, error)      // X as RFC 3339 (any offset), in UTC
 func (s Selection) Float() (float64, error)       // X as a finite number
 type Brush struct{ Chart, X0, X1 string }         // hp-chart, hp-x0, hp-x1, raw and unordered
@@ -2823,7 +2860,7 @@ func (b Brush) Times() (t0, t1 time.Time, err error)  // = TimesIn(time.UTC)
 func (b Brush) TimesIn(loc *time.Location) (t0, t1 time.Time, err error)
      // RFC 3339 (any offset), or HTML datetime-local (no offset) read in loc; UTC, ordered t0 <= t1
 func (b Brush) Floats() (x0, x1 float64, err error)   // parsed, finite, ordered x0 <= x1
-const ParamWidth, ParamHeight, ParamChart, ParamX, ParamSeries, ParamX0, ParamX1 // "hp-w" … "hp-x1"
+const ParamWidth, ParamHeight, ParamChart, ParamX, ParamSeries, ParamKey, ParamX0, ParamX1 // "hp-w" … "hp-x1"
 ```
 
 The gesture readers read the parameters the way `Size` does (`r.Form` when
@@ -3002,6 +3039,7 @@ below the table):
 | `hx-plot.js` with author classes on tooltip keys (2026-12-04) | 53,737 | 18,468 | 7,853 |
 | `hx-plot.js` with the off-screen keyboard tooltip fix (2026-12-08) | 54,378 | 18,568 | 7,898 |
 | `hx-plot.js` with the `scroll-padding-top` inset (2026-12-09) | 55,181 | 18,728 | 7,979 |
+| `hx-plot.js` with point keys and hidden points (2026-12-13) | 59,153 | 19,834 | 8,443 |
 | `hx-plot-brush.js` 0.2.0 | 9,663 | 3,161 | 1,631 |
 | `hx-plot-brush.js` 0.2.0 after the second review's fixes | 10,684 | 3,360 | 1,735 |
 | `hx-plot-tween.js` 0.2.0 | 4,717 | 1,674 | 923 |
@@ -3076,6 +3114,15 @@ budget revisited too. The overflow rule above still holds: a feature that
 would push the core over moves to a companion before the budget moves
 again. Trimming the core stays on the Roadmap, but nothing waits on it.
 
+**v0.16.0** (2026-12-13). The brief for point keys and hidden points
+said to stop rather than raise the budget; both fit in the core, which
+measures 19,834 bytes minified and 8,443 gzipped, leaving 646 and 261.
+By stage (minified / gzipped; gzip figures don't add exactly): the select detail's `key` and `hp-key`
++74 / +33; hidden points in mode xy (`shows`, `seen`, `pointEls`, the
+`nearestPoint` skip, keyboard search) +855 / +370; in modes x and band
++169 / +59; moving `pointEls` into the test-export section +6 / +1. The
+next core feature is likely to need a companion or a decision.
+
 **Enforcement.** `client/build.mjs` (Node built-ins only) backs two
 scripts: `npm run size` minifies and gzips the three files, counts each
 size in UTF-8 bytes, and fails over budget (the brush's budget is 4,096
@@ -3144,6 +3191,30 @@ readable, vendorable files.
   above; persistent, as it stays until the pointer leaves). With
   `prefers-reduced-motion: reduce`, the tooltip moves only when the active point
   changes instead of following the pointer.
+  Points the page's CSS hides are passed over (spec.md §6.5; v0.16.0,
+  for filters such as Puckdelta's, whose rink hides events by team, kind,
+  period and player). `shows(el)` asks `el.checkVisibility({visibilityProperty:
+  true})` (true without the method, so older browsers behave as before),
+  and `seen(svg, t, i)` returns row i as the reader sees it, or null when
+  hidden. In mode xy, `pointEls(svg, t)` maps each point to its element
+  by walking its slot's `g.hp-series.hp-s{slot} > *` (slot 0: the
+  `path.hp-cell` elements) in order to the next element at the point's
+  position, a circle's centre within 0.03 units or inside a cell's
+  rectangle; it walks by position rather than counting dots because a
+  dot outside the x domain is drawn but not listed in `pts`. The map is
+  cached on the parsed payload and rebuilt when a cached element is
+  disconnected (a swap that replaced the circles but not the payload).
+  `nearestPoint(pts, x, y, r, skip)` asks `skip` only about a point that
+  would be the closest so far, so a pointer move over 300 dots costs a few
+  `checkVisibility` calls (about 0.5 µs each in Chrome; one render took
+  350 to 590 µs with and without them, the same within noise, measured by
+  `client/browser/hidden-points.browser.mjs`). In modes x and band the
+  entries of hidden series groups leave the tooltip and the announcement,
+  a column whose entries are all hidden activates nothing (the pointer
+  does not snap to the nearest shown column), and `tipFor` also keys on
+  the shown entries, so a toggle under a resting pointer refreshes the
+  tooltip. A dot with its own classes in a chart in mode x or band hides
+  its circle but stays in its row: those modes read series groups only.
 - **Tooltip DOM** (the stylesheet styles these classes):
   ```html
   <div class="hp-tip" aria-hidden="true">
@@ -3189,6 +3260,11 @@ readable, vendorable files.
   points series by series in data order, so the client steps through them in
   spatial order instead (`keyOrder`): by viewBox x, then bottom to top at the same
   x, then by index, leaving out points without a finite position.
+  Steps pass over hidden points (above): a step searches in its direction
+  from where it would land, then back from there; with none shown the keys
+  are not `preventDefault`-ed and nothing is announced. A keyboard point
+  that CSS hides after it became active shows nothing (`render` calls
+  `hide(keep)`, which keeps `cur`), and the next step starts from its index.
   On scroll (capture, so any scroller) and resize the keyboard tooltip is
   placed again (`reflow` calls `render`). While its anchor's screen position
   (`getScreenCTM`, so viewport coordinates, also in a transformed dialog) is
@@ -3466,7 +3542,12 @@ while building:
   records `{svg, index}` of the active point synchronously, before the
   rAF-coalesced hover runs, and the click selects only when the tapped
   point equals that record. Enter in `onKey` dispatches for the active
-  keyboard point. Events go through `api.triggerHtmxEvent(svg, name,
+  keyboard point. The detail is `{chart, x, series, index}`, plus `key`,
+  the row's `p` (a point key, `Dot.Keys`), when the row has one that is
+  not `""`; without one the detail has no `key` (spec.md §6.6), so the
+  details of charts without keys are unchanged. A hidden point (see
+  "Tooltips") is never selected, by click, Enter or a `detail` 0 click
+  (spec.md §6.6). Events go through `api.triggerHtmxEvent(svg, name,
   detail)` in htmx mode and `svg.dispatchEvent(new CustomEvent(name,
   {bubbles: true, detail}))` standalone (`htmx:plot:resize` with bubbles
   false).
@@ -3489,10 +3570,14 @@ while building:
   counts), and the gesture parameters when `ctx.sourceEvent.type` equals
   `htmx:plot:select` or `htmx:plot:brush` with `metaCharacter` applied
   (`api` exposes no helper, so the client applies `replace(/:/g, mc)`
-  itself), sharing the "never override body or URL" check.
+  itself), sharing the "never override body or URL" check: a select's
+  `hp-chart`, `hp-x`, `hp-series` and `hp-key` (the detail's `key`), each
+  only when not empty.
 - **Test exports** add `slideOf`, `brushValues` (the inversion and rounding
   of spec.md §6.6), `timeValue` (ms → canonical time value), `startTransform`
-  (per element kind) and `gestureParams` to `nearestIndex`, `nearestPoint`,
+  (per element kind), `gestureParams` and `pointEls` (v0.16.0; a node test
+  checks its map against every mode-xy chart the repository renders) to
+  `nearestIndex`, `nearestPoint`,
   `placeTooltip`, `keyOrder`, `parseTips`, `keepIndex` and `announcement`. A
   new `client/conformance.test.mjs` reads `../spec/conformance/` and
   checks every `client` expectation, through the pure helpers and through
@@ -3535,7 +3620,8 @@ Python.
 4. **Multi-target:** one response updates a chart plus KPI tiles via `hx.Partial`.
 5. **Drill-down (rev 2):** `hx-get="/detail" hx-trigger="htmx:plot:select"
    hx-target="#detail"` on an ancestor of the chart; the handler reads
-   `hx.Selected(r)` and renders the detail for that x (and series). The
+   `hx.Selected(r)` and renders the detail for that x (and series, and in
+   a chart of only dots with `Dot.Keys`, for the point its `Key` names). The
    table gets a link per row to the same URL with `hp-x` (spec.md §5.5),
    and the response updates a polite live region.
 6. **Brush to zoom (rev 2):** `class="zoom" hx-get="/charts/latency"
@@ -3733,6 +3819,13 @@ Python.
   `dashboard-a11y.browser.mjs` runs the dashboard at `-speed 60`: a
   focused window link keeps its window (its id) as windows slide, and the
   page reflows at 320 CSS px without sideways scrolling.
+  `hidden-points.browser.mjs` needs no Go: it writes a 300-dot scatter
+  plot in spec markup (per-dot classes, `data-hp-key`, rows with `p`) and
+  a filter checkbox whose rule (`body:has(#hide:checked) #ev .k-hit`) it
+  serves as a file, since the policy forbids inline styles; the pointer,
+  the keyboard and select pass over hidden dots, a select carries the
+  point key as `hp-key`, and it reports what a pointer move costs with
+  everything shown, half hidden and without `checkVisibility`.
   `tutorial-stream.browser.mjs` builds the server guide's Python from its
   Markdown (Appendix B as `hp_wire.py`, the five `server.py` parts,
   `static/` from `node_modules` and `client/`), runs the guide's Handler
@@ -4036,15 +4129,17 @@ open" below.
    script in the example's directory: it runs every fixture's
    `checks.json` and the universal checks of `checkSpec` on any renderer's
    output, and checks a running server over HTTP. Both examples' fixture
-   output passes every fixture but `markers-time` and `above-time`: `line-time`, `empty`, `bars-band`,
+   output passes every fixture but `markers-time`, `above-time` and `dot-keys-xy`: `line-time`, `empty`, `bars-band`,
    `escaping`, `collisions`, `scatter-xy` (required since the
    pipelines, wave W1 of ADR 0007's plan, drew dots on a linear axis),
    `waterfall-band` (W2), `box-band` and `candle-time` (W3),
    `series-class` (author classes, v0.4.0), `annotations-time` and
    `annotations-linear` (W13), `bubble-xy` (W4), `annotations-shape` (shot map, Phase 1) and `cells-xy`
    (Phase 2); both skip `markers-time` (v0.14.0), whose short rows and
-   empty value are MAYs they do not use, and `above-time` (v0.15.0),
-   whose second `g.hp-marks` is a MAY they do not use, and both servers, like the dashboard, pass the server checks (`make
+   empty value are MAYs they do not use, `above-time` (v0.15.0),
+   whose second `g.hp-marks` is a MAY they do not use, and `dot-keys-xy`
+   (v0.16.0), whose point classes, `data-hp-key` and row `p` are optional
+   too (their readers reject `classes` and `keys`), and both servers, like the dashboard, pass the server checks (`make
    conformance`, also a CI job that has not run on GitHub yet). ADR 0005's
    confirmation names this item.
 3. **Stable right margin.** Reserve half the widest x tick label on time
@@ -4925,6 +5020,50 @@ open" below.
 - **`Above` for other marks.** Only `Dot` has it; bars, lines or areas
   drawn over the axes would need their own design (an area over the
   axis line, a bar over a rule's label).
+- **Puckdelta's request, rink filters and event drill-down: done for
+  v0.16.0.** Their rink visualizer draws about
+  290 located events per game as Dots over the shot-map recipe's rink,
+  with filters for team, kind, period and player, and drills into one
+  event on select. `Dot.Classes` puts author classes on single points
+  (circle and label), so a filter is the page's own CSS; `Dot.Keys` gives
+  each point a key of the author's, written as `data-hp-key` and, in mode
+  `xy`, as the row's `p`, which the client sends as `hp-key` and
+  `hx.Selected` reads as `Selection.Key`, so a select names one event
+  among several at one x (see "Output structure", "Point classes and
+  keys"). On the wire it is an addition within spec 1 (spec.md §2.3):
+  §3.3 lets a point carry author classes and `data-hp-key`, §3.5 adds the
+  optional row field `p` (mode `xy` only; a server MUST NOT write it in
+  modes `x` and `band`), §5.1, §5.2, §6.6, §6.7, §6.9 and §9.1 add
+  `hp-key` and the detail's `key` (absent when the row has none), and
+  Appendix C lists point classes. A version-1 client ignores `p` and
+  selects as before. A new fixture, `dot-keys-xy`, pins it (its class,
+  key and `p` assertions are `should`s; `params.json` gains three client
+  and three server cases); the Python and Node examples skip it (their
+  readers reject `classes` and `keys`), so it is not in `HPREQUIRE`.
+  `checkSpec` and hpcheck check that `p` is a string and appears only in
+  mode `xy`; the fixtures' `tips` assertion gains `p`. With `Classes`
+  and `Keys` nil, output is byte-identical; the one new golden is
+  `dot_keys`. Keys in modes `x` and `band` go on the circles only: a row
+  there is an x value that may hold several points, so it has no single
+  key to send. The client half: the select detail's `key` and `hp-key`,
+  and hidden points, which the pointer, the keyboard, the announcement
+  and select pass over (spec.md §6.5; see "Client extension", Tooltips),
+  all in the core within its budget (see "Size budget", v0.16.0).
+- **Hidden points by element in modes x and band.** The client hides a
+  row's entries there by series group only, so a Dot with `Classes` in a
+  line or bar chart (mode x or band) loses its circle to the page's CSS
+  but is still read in its row. Doing better needs a per-x map from
+  entries to elements, and bytes the core budget has few of; open.
+- **Keyed dot ids.** Dots have no ids, so a morph matches them by
+  position within their series group: when a filter on the server drops
+  one event from a live chart, every later dot of the series morphs into
+  its neighbour (a CSS transition then animates the wrong dots). With
+  `Dot.Keys` a server could give each keyed dot the id
+  `{id}-p-{seriesKey}-{pointKey}`, `{pointKey}` the FNV-1a hash of its
+  key with collisions resolved as for categories (spec.md §4.1,
+  Appendix A), and leave unkeyed dots without one. Needs spec text
+  (§4.1 ids), a fixture and a decision for repeated keys; out of scope for
+  v0.16.0.
 - **End-dot obstacles can trade a rule crossing for a series-line
   crossing**, a v0.12.0 side effect found in Puckdelta's real data;
   open. Since v0.12.0 every end dot is an obstacle, always on, so a
