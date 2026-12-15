@@ -95,8 +95,9 @@ promoted later without breaking anything.
 
 v0 (everything below) is implemented, documented and tested against this
 document. The first module version was `v0.2.0` (2026-11-29); the latest
-is `v0.15.0` (2026-12-13: `Dot.Above` draws a Dot series over the axes
-and rules), shared with the extension's 0.15.0; the npm
+is `v0.16.0` (2026-12-15: `Dot.Classes` and `Dot.Keys` for filters and
+drill-down on single points, and the client passes over points the
+page's CSS hides), shared with the extension's 0.16.0; the npm
 package is not published yet. Known gaps
 and planned work are listed under [Roadmap](#roadmap).
 
@@ -240,7 +241,7 @@ budget").
   JavaScript original. `TestStreamOutlivesWriteTimeout` and
   `TestStreamDisconnectOverHTTP` depend on timing (about 360 ms of sleeps,
   with a 15 s safety timeout) and could be slow on a heavily loaded machine.
-- `client/`: `hx-plot.js` 0.15.0 (npm `htmx-ext-plot`), its companions
+- `client/`: `hx-plot.js` 0.16.0 (npm `htmx-ext-plot`), its companions
   `hx-plot-brush.js` and `hx-plot-tween.js`, and the Go package that embeds
   and serves all three. `node --test` covers the pure helpers, the
   conformance fixtures' client expectations and, through `fakedom.mjs`, the
@@ -3114,7 +3115,7 @@ budget revisited too. The overflow rule above still holds: a feature that
 would push the core over moves to a companion before the budget moves
 again. Trimming the core stays on the Roadmap, but nothing waits on it.
 
-**v0.16.0** (2026-12-13). The brief for point keys and hidden points
+**v0.16.0** (2026-12-15). The brief for point keys and hidden points
 said to stop rather than raise the budget; both fit in the core, which
 measures 19,834 bytes minified and 8,443 gzipped, leaving 646 and 261.
 By stage (minified / gzipped; gzip figures don't add exactly): the select detail's `key` and `hp-key`
@@ -3405,7 +3406,7 @@ while building:
   (still the double-load guard, and the documented exception to htmx's
   no-globals pattern). Events `htmx:plot:resize`, `htmx:plot:select`,
   `htmx:plot:brush`. `client/package.json`: name `htmx-ext-plot`, version
-  0.15.0 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
+  0.16.0 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
   `files` `hx-plot.js`, `hx-plot.min.js`, `hx-plot.min.js.map`,
   `hx-plot.css`, `README.md`, `peerDependencies`
   `{"htmx.org": ">=4.0.2 <5"}` (4.0.2 is the only release the tests run
@@ -4294,6 +4295,15 @@ open" below.
   documenting the group and a new fixture, `above-time`; with `Above`
   false, output is byte-identical. The extension moved to 0.15.0 with
   it: its scripts and stylesheet are unchanged apart from the version.
+- **Done:** `v0.16.0` (2026-12-15), a minor release with Puckdelta's
+  rink-filter requests: `Dot.Classes` (author classes on a point's
+  circle and label), `Dot.Keys` (`data-hp-key`, the mode-`xy` row field
+  `p`, the select detail's `key` and the `hp-key` parameter, read by
+  `hx.Selection.Key`), and the client passing over points the page's CSS
+  hides (pointer, keyboard, live region and select). Additive; spec
+  version 1 stands, with a new fixture, `dot-keys-xy`, and `params.json`
+  cases; with neither field set, output is byte-identical. The core
+  grew to 19,834 bytes minified, 8,443 gzipped, within its budget.
 - Publish `client/` to npm as `htmx-ext-plot`, then add SRI hashes to the
   pinned jsDelivr URLs in `client/README.md` and remove the notes there,
   in the examples and in `README.md` that say the package is not
@@ -5020,8 +5030,8 @@ open" below.
 - **`Above` for other marks.** Only `Dot` has it; bars, lines or areas
   drawn over the axes would need their own design (an area over the
   axis line, a bar over a rule's label).
-- **Puckdelta's request, rink filters and event drill-down: done for
-  v0.16.0.** Their rink visualizer draws about
+- **Puckdelta's request, rink filters and event drill-down: released
+  in v0.16.0.** Their rink visualizer draws about
   290 located events per game as Dots over the shot-map recipe's rink,
   with filters for team, kind, period and player, and drills into one
   event on select. `Dot.Classes` puts author classes on single points
