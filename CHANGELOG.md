@@ -9,6 +9,19 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+### Fixed
+
+- A tooltip name after an empty value is no longer capped at 60% of its
+  row (Puckdelta's report): with `ValueFormat` returning `""`, the name
+  is all a row says, yet one such as "UTA missed and blocked shots" was
+  ellipsized in a card with room to spare. The stylesheet gains
+  `.hp-tip-v:empty+.hp-tip-n{max-width:none;flex:0 1 auto;min-width:0}`,
+  so the name shows in full and one longer than the card (at most
+  320 px) is ellipsized at its edge. Rows with a value are unchanged.
+  `client/hx-plot.css` and the goldens and previews that embed the
+  stylesheet gain that one rule and nothing else; the scripts and the
+  wire are unchanged, and spec version 1 stands.
+
 ## [0.17.0] - 2026-12-15
 
 A minor release with five more of Puckdelta's requests for its rink

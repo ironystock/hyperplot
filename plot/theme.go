@@ -422,6 +422,12 @@ func (t Theme) CSS() string {
 	// in other rows.
 	w(".hp-tip-v:empty{display:none}")
 	w(".hp-tip-n{flex:none;max-width:60%;color:var(--hp-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}")
+	// After an empty value the name is all the row says (ValueFormat
+	// returning "" for every point), so the 60% cap, there to leave room
+	// for a value, is lifted: the name shows in full, and one longer than
+	// the card (at most 320px wide) shrinks to the card's edge and is
+	// ellipsized there instead of running past it.
+	w(".hp-tip-v:empty+.hp-tip-n{max-width:none;flex:0 1 auto;min-width:0}")
 	w(".hp-tip .hp-key{flex:none;width:12px;height:2px;border-radius:1px;background:currentColor}")
 
 	// Data table.
