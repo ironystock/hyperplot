@@ -21,6 +21,10 @@ under **Changed** and marked **Breaking**.
   `client/hx-plot.css` and the goldens and previews that embed the
   stylesheet gain that one rule and nothing else; the scripts and the
   wire are unchanged, and spec version 1 stands.
+- The `hx` example for `Selection.Key` is renamed `ExampleSelection_key`
+  (vibehyper's report). As `ExampleSelection_Key` it named a field, and
+  `go/doc` attaches examples only to types, functions and methods, so
+  pkg.go.dev showed it nowhere. It now appears under `Selection`.
 
 ## [0.17.0] - 2026-12-15
 
