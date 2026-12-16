@@ -9,6 +9,13 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-12-15
+
+A patch release with two small fixes. A tooltip name after an empty
+value is no longer capped at 60% of its row, and an `hx` example now
+shows on pkg.go.dev. The scripts change only in their version, the wire
+is unchanged, and spec version 1 stands.
+
 ### Fixed
 
 - A tooltip name after an empty value is no longer capped at 60% of its
@@ -1573,7 +1580,8 @@ published.
 - The client README's jsDelivr URLs for `htmx-ext-plot` are marked as not
   working until the package is published.
 
-[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.17.1...HEAD
+[0.17.1]: https://github.com/ironystock/hyperplot/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/ironystock/hyperplot/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/ironystock/hyperplot/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/ironystock/hyperplot/compare/v0.14.0...v0.15.0
