@@ -630,8 +630,10 @@ func TestStatusColorsDifferFromSeries(t *testing.T) {
 
 // TestTooltipContentWraps checks the tooltip rules that keep long content
 // inside the card: headings and values wrap, and the series name keeps a
-// width of its own instead of shrinking to nothing; and that an empty
-// value is not displayed, so the row's gap does not push its name away.
+// width of its own instead of shrinking to nothing; that an empty value
+// is not displayed, so the row's gap does not push its name away; and
+// that a name after an empty value loses the 60% cap but can still
+// shrink, so a long one is ellipsized at the card's edge.
 func TestTooltipContentWraps(t *testing.T) {
 	css := Stylesheet()
 	rule := func(sel string) string {
@@ -648,6 +650,9 @@ func TestTooltipContentWraps(t *testing.T) {
 		".hp-tip-v":       {"min-width:0", "overflow-wrap:anywhere"},
 		".hp-tip-v:empty": {"display:none"},
 		".hp-tip-n":       {"flex:none", "max-width:60%", "text-overflow:ellipsis"},
+		// It keeps .hp-tip-n's nowrap, overflow and ellipsis; flex-shrink
+		// 1 and min-width 0 let a name longer than the card shrink to it.
+		".hp-tip-v:empty+.hp-tip-n": {"max-width:none", "flex:0 1 auto", "min-width:0"},
 	} {
 		r := rule(sel)
 		for _, want := range wants {
@@ -655,7 +660,7 @@ func TestTooltipContentWraps(t *testing.T) {
 				t.Errorf("%s lacks %s", r, want)
 			}
 		}
-		if sel != ".hp-tip-n" && strings.Contains(r, "nowrap") {
+		if !strings.HasSuffix(sel, ".hp-tip-n") && strings.Contains(r, "nowrap") {
 			t.Errorf("%s must let its text wrap", r)
 		}
 	}

@@ -2505,7 +2505,12 @@ Rules:
   (a band category the axis truncates) and values (repeated observations)
   break with `overflow-wrap: anywhere`, while the series name keeps its own
   width (`flex: none`) up to 60% of the row and is ellipsized beyond, so a row
-  is never identified by its color alone.
+  is never identified by its color alone. The 60% leaves room for a value, so
+  after an empty one (`.hp-tip-v:empty + .hp-tip-n`, as when `ValueFormat`
+  returns `""` for every point) the name loses the cap (`max-width: none;
+  flex: 0 1 auto; min-width: 0`): it shows in full, and one longer than the
+  card shrinks to the card's edge and is ellipsized there. Rows with a value
+  are unchanged.
 - The token selectors also match a standalone file's own root
   (`svg.hp:root[data-theme="dark"]`, and `svg.hp:root:not([data-theme="light"])`
   under the dark media query), because there `:root` is the `<svg>` itself.

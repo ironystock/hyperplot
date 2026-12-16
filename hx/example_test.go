@@ -196,7 +196,7 @@ func ExampleSelected() {
 // A select on a dot that carries a key of the server's (plot.Dot.Keys)
 // sends it as hp-key beside hp-x: the handler looks up the one event the
 // dot draws, among the others at the same x value.
-func ExampleSelection_Key() {
+func ExampleSelection_key() {
 	q := "hp-chart=shots&hp-x=12.5&hp-series=Shots&hp-key=ev-42"
 	r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/detail?"+q, nil)
 	sel, ok := hx.Selected(r)
