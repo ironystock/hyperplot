@@ -95,10 +95,11 @@ promoted later without breaking anything.
 
 v0 (everything below) is implemented, documented and tested against this
 document. The first module version was `v0.2.0` (2026-11-29); the latest
-is `v0.17.0` (2026-12-15: `Dot.XFormat`, `Chart.NoEmptyText` and
-`Chart.KeyOrder`, and in the client exact ties going to the point drawn
-on top and no tab stop while CSS hides every point), shared with the
-extension's 0.17.0; the npm
+is `v0.17.1` (2026-12-15: a tooltip name after an empty value is no
+longer capped at 60% of its row; v0.17.0 added `Dot.XFormat`,
+`Chart.NoEmptyText` and `Chart.KeyOrder`, and in the client exact ties
+going to the point drawn on top and no tab stop while CSS hides every
+point), shared with the extension's 0.17.1; the npm
 package is not published yet. Known gaps
 and planned work are listed under [Roadmap](#roadmap).
 
@@ -242,7 +243,7 @@ budget").
   JavaScript original. `TestStreamOutlivesWriteTimeout` and
   `TestStreamDisconnectOverHTTP` depend on timing (about 360 ms of sleeps,
   with a 15 s safety timeout) and could be slow on a heavily loaded machine.
-- `client/`: `hx-plot.js` 0.17.0 (npm `htmx-ext-plot`), its companions
+- `client/`: `hx-plot.js` 0.17.1 (npm `htmx-ext-plot`), its companions
   `hx-plot-brush.js` and `hx-plot-tween.js`, and the Go package that embeds
   and serves all three. `node --test` covers the pure helpers, the
   conformance fixtures' client expectations and, through `fakedom.mjs`, the
@@ -3512,7 +3513,7 @@ while building:
   (still the double-load guard, and the documented exception to htmx's
   no-globals pattern). Events `htmx:plot:resize`, `htmx:plot:select`,
   `htmx:plot:brush`. `client/package.json`: name `htmx-ext-plot`, version
-  0.17.0 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
+  0.17.1 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
   `files` `hx-plot.js`, `hx-plot.min.js`, `hx-plot.min.js.map`,
   `hx-plot.css`, `README.md`, `peerDependencies`
   `{"htmx.org": ">=4.0.2 <5"}` (4.0.2 is the only release the tests run
@@ -4432,6 +4433,13 @@ open" below.
   byte-identical. The core grew to 20,470 bytes minified, 8,674 gzipped,
   within its unchanged budget (10 and 30 to spare). No conformance
   fixture pins the tie rule yet (node and browser tests do).
+- **Done:** `v0.17.1` (2026-12-15), a patch: a tooltip name after an
+  empty value (`.hp-tip-v:empty+.hp-tip-n`) loses the 60% cap, so a
+  chart whose `ValueFormat` returns `""` shows its series names in full
+  (Puckdelta's report); rows with a value are unchanged. The stylesheet
+  gains that one rule; no script bytes, no wire change. The `hx` example
+  for `Selection.Key` is renamed `ExampleSelection_key` so `go/doc`
+  attaches it to `Selection` (vibehyper's report).
 - **A fixture for the exact-tie rule** (spec.md §6.5, v0.17.0): two
   coincident dots, one series `Above` and earlier in mark order, with a
   hover and a select expectation on the `Above` point, so other clients
