@@ -1,0 +1,122 @@
+{
+  "fixture": "dot-keys-x",
+  "about": "A line beside two dot series with keys of their own (the input's keys) on a linear x with both domains fixed, so hover mode x: rows are x values, not points. The line has no keys. Shots has two points at x 3 with different keys (their entry has no key) and a point with no y at x 4 (not plotted, so no key though keys sets one); Goals has a point at x 1, where Shots has one too, and at x 4. Each drawn dot with a key carries it as data-hp-key (spec §3.3, a MAY, so a should), and each row's entry for a series with one keyed point there carries that key as a 4th element, the entry's point key (spec §3.5, optional, so a should); rows never carry p (mode x). The table is unchanged. The client sends as hp-key the point key of the clicked series' entry, none for the line, and for a click off the series, Enter or Shift+Enter the key of the one keyed entry among those the reader sees, and none when there are two or none (spec §6.6); a series the page's CSS hides does not count. Shift held with Enter, and the modifier keys of a click, are in the detail, never in the parameters.",
+  "level": 3,
+  "input": "input.json",
+  "reference": { "chart": "chart.svg", "table": "table.html" },
+  "forbid": {
+    "elements": ["script", "foreignObject"], "attrs": ["style"], "attrPrefixes": ["on"],
+    "where": [
+      { "sel": "svg", "attrs": ["transform"] },
+      { "sel": "g.hp-marks", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-labels", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-axis-x", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-hover", "attrs": ["transform"], "deep": true },
+      { "sel": "rect.hp-band-hl", "attrs": ["transform"] }
+    ]
+  },
+  "server": [
+    {
+      "sel": "svg", "count": 1, "classes": ["hp"],
+      "attrs": { "id": "kx", "data-hp": "1", "data-hp-x": "linear 0 5", "data-hp-y": "linear 0 30" }
+    },
+    { "sel": "g.hp-marks > g.hp-series", "count": 3 },
+    { "sel": "g.hp-series[data-hp-series=\"Flow\"]", "count": 1 },
+    { "sel": "g.hp-series[data-hp-series=\"Shots\"] > circle.hp-dot", "count": 4, "should": true, "note": "the point with no y is not drawn" },
+    { "sel": "g.hp-series[data-hp-series=\"Goals\"] > circle.hp-dot", "count": 2, "should": true },
+    { "sel": "circle.hp-dot[data-hp-key]", "count": 6, "should": true },
+    { "sel": "g.hp-series[data-hp-series=\"Shots\"] > circle.hp-dot[data-hp-key=\"s3a\"]", "count": 1, "should": true, "note": "each drawn dot keeps its own key, though its row's entry has none" },
+    { "sel": "g.hp-series[data-hp-series=\"Goals\"] > circle.hp-dot[data-hp-key=\"g4\"]", "count": 1, "should": true },
+    { "sel": "[data-hp-key=\"s4\"]", "count": 0 },
+    { "sel": "g.hp-series[data-hp-series=\"Flow\"] [data-hp-key]", "count": 0 },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1,
+      "tips": { "mode": "x", "count": 4, "k": ["1", "2", "3", "4"], "names": ["Flow", "Shots", "Goals"], "p": [null, null, null, null] }
+    },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1,
+      "tips": { "entryKeys": [[null, "s1", "g1"], [null, "s2", null], [null, null, null], [null, null, "g4"]] },
+      "should": true,
+      "note": "an entry's point key is optional (spec §3.5): a server that writes no keys still conforms; one that does writes the key of the series' one plotted point at the row's x, or the key its points there share, and none when their keys differ (Shots at 3), for an empty key, or for a point that is not plotted (Shots at 4)"
+    },
+    { "sel": "g.hp-hover > metadata.hp-tips", "count": 1, "tips": { "slots": [[1, "Flow"], [2, "Shots"], [3, "Goals"]] }, "should": true },
+    { "in": "table", "sel": "table.hp-table", "count": 1, "attrs": { "id": "kx-table" } },
+    { "in": "table", "sel": "tbody > tr", "count": 4 },
+    { "in": "table", "sel": "[data-hp-key]", "count": 0, "should": true, "note": "keys do not change the table" }
+  ],
+  "client": {
+    "geometry": { "plot": [24, 26, 228, 98], "x": ["linear", 0, 5], "y": ["linear", 0, 30] },
+    "tips": { "mode": "x", "n": 4, "ord": [0, 1, 2, 3], "k": ["1", "2", "3", "4"] },
+    "hover": [
+      { "at": [64.8, 83.6], "index": 0 },
+      { "at": [150, 60], "index": 2 }
+    ],
+    "select": [
+      {
+        "click": [64.8, 83.6], "target": "circle[data-hp-key=\"s1\"]",
+        "detail": { "chart": "kx", "x": "1", "series": "Shots", "index": 0, "key": "s1" },
+        "params": { "hp-chart": "kx", "hp-x": "1", "hp-series": "Shots", "hp-key": "s1" },
+        "note": "a click on a Shots dot: the key of Shots' entry, though Goals' entry in the row has one too"
+      },
+      {
+        "click": [64.8, 38], "target": "circle[data-hp-key=\"g1\"]",
+        "detail": { "chart": "kx", "x": "1", "series": "Goals", "index": 0, "key": "g1" },
+        "params": { "hp-chart": "kx", "hp-x": "1", "hp-series": "Goals", "hp-key": "g1" }
+      },
+      {
+        "click": [64.8, 74], "target": "g.hp-series[data-hp-series=\"Flow\"] > path.hp-line",
+        "detail": { "chart": "kx", "x": "1", "series": "Flow", "index": 0 },
+        "params": { "hp-chart": "kx", "hp-x": "1", "hp-series": "Flow" },
+        "note": "a series without keys: no key, whatever the other entries hold"
+      },
+      {
+        "click": [146.4, 88.4], "target": "circle[data-hp-key=\"s3a\"]",
+        "detail": { "chart": "kx", "x": "3", "series": "Shots", "index": 2 },
+        "params": { "hp-chart": "kx", "hp-x": "3", "hp-series": "Shots" },
+        "note": "Shots' two points at 3 have different keys, so its entry has none: the dot's own data-hp-key is not sent"
+      },
+      {
+        "click": [105.6, 90], "target": "svg",
+        "detail": { "chart": "kx", "x": "2", "series": "", "index": 1, "key": "s2" },
+        "params": { "hp-chart": "kx", "hp-x": "2", "hp-key": "s2" },
+        "note": "a click off the series: the one keyed entry in the row"
+      },
+      {
+        "keys": ["Home", "Enter"],
+        "detail": { "chart": "kx", "x": "1", "series": "", "index": 0 },
+        "params": { "hp-chart": "kx", "hp-x": "1" },
+        "note": "Enter on a row with two keyed entries: no key"
+      },
+      {
+        "keys": ["End", "Enter"],
+        "detail": { "chart": "kx", "x": "4", "series": "", "index": 3, "key": "g4" },
+        "params": { "hp-chart": "kx", "hp-x": "4", "hp-key": "g4" },
+        "note": "Enter on a row with one keyed entry: Shots' point at 4 has no y, so its entry has no key"
+      },
+      {
+        "keys": ["Home", "ArrowRight", "ArrowRight", "Enter"],
+        "detail": { "chart": "kx", "x": "3", "series": "", "index": 2 },
+        "params": { "hp-chart": "kx", "hp-x": "3" },
+        "note": "Enter on a row with no keyed entry"
+      },
+      {
+        "hide": ["g.hp-series.hp-s3"], "keys": ["Home", "Enter"],
+        "detail": { "chart": "kx", "x": "1", "series": "", "index": 0, "key": "s1" },
+        "params": { "hp-chart": "kx", "hp-x": "1", "hp-key": "s1" },
+        "note": "the page's CSS hides Goals: its entry does not count, so Shots' is the one keyed entry"
+      },
+      {
+        "keys": ["Home", "ArrowRight", "Shift+Enter"],
+        "detail": { "chart": "kx", "x": "2", "series": "", "index": 1, "key": "s2", "shiftKey": true },
+        "params": { "hp-chart": "kx", "hp-x": "2", "hp-key": "s2" },
+        "note": "Shift is the one modifier Enter can carry (with Ctrl, Meta or Alt the client ignores the key)"
+      },
+      {
+        "click": [64.8, 83.6], "target": "circle[data-hp-key=\"s1\"]", "modifiers": { "metaKey": true, "altKey": true },
+        "detail": { "chart": "kx", "x": "1", "series": "Shots", "index": 0, "key": "s1", "metaKey": true, "altKey": true },
+        "params": { "hp-chart": "kx", "hp-x": "1", "hp-series": "Shots", "hp-key": "s1" },
+        "note": "the modifier keys of the click are in the detail, and never in the parameters"
+      }
+    ]
+  }
+}

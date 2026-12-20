@@ -109,7 +109,8 @@ fragment, each chart id and each `{id}-table` once, and no id shared by
 two charts or tables (§4.1); series groups and slots (§3.3); the geometry
 attributes in the number form (§1.1, §4.2); the hover metadata: its raw
 text, its JSON, its mode, its rows and their keys, a row's point key `p`
-a string and only in mode `xy`, and that each key mapped
+a string and only in mode `xy`, an entry's point key (its 4th element) a
+non-empty string and only in modes `x` and `band`, and that each key mapped
 through the geometry lands where its row is drawn (§3.5, §4.2, §4.3); and,
 with the table, its caption, headers (part columns under one header row
 or two, with colgroups), row ids, and rows that match the metadata row for
@@ -164,10 +165,12 @@ the marks or without the clip, a bad `-a-` id and a transform in
 the `above-time` reference, a group without the clip, out of place,
 wrapped, doubled, holding a circle or carrying a transform, and an
 overlay after it; for point keys, on the `dot-keys-xy` reference, a `p`
-that is not a string and a `p` in mode `x`; for the keyboard order, on
+that is not a string and a `p` in mode `x`; for entry point keys, on
+the `bar-keys-band` reference, a key that is not a non-empty string, an
+element after it, and a key in mode `xy`; for the keyboard order, on
 the `keyorder-xy` reference, a `ko` other than `"y"` or `"y-desc"` and a
 `ko` in mode `x`), the fixtures' `tips`
-assertions `entries`, `p` and `ko` against changed charts, of fixture output, and of a small
+assertions `entries`, `p`, `entryKeys` and `ko` against changed charts, of fixture output, and of a small
 fake server (no `304`, a `5xx` on a junk brush, a CR in a stream, no
 `retry:`, a fixed width, a brush that is ignored, a `NaN` width for junk
 `hp-w`), a stream with CRLF line ends that must pass, pages with a chart

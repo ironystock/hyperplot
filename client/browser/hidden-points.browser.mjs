@@ -58,6 +58,8 @@ function chart() {
 
 // The filter: a checkbox that hides the hits, in the page's stylesheet.
 const CSS = 'body:has(#hide:checked) #ev .k-hit{display:none}\n'
+// The select detail's modifier flags, for a click or key with none held.
+const NO_MODIFIERS = { ctrlKey: false, metaKey: false, shiftKey: false, altKey: false }
 
 // install defines window.__hp in the page (its CSP forbids eval, so the
 // test calls the helpers by name):
@@ -148,14 +150,14 @@ test('dots hidden by a stylesheet are skipped by the pointer, the keyboard and s
   t.diagnostic(`read: ${read.join(' | ')}`)
   assert.deepEqual(read, ['miss 1: Shots 0', 'miss 21: Shots 1', 'miss 41: Shots 2', 'miss 21: Shots 1', 'miss 299: Shots 14'])
   await page.keyboard.press('Enter')
-  assert.deepEqual(await page.evaluate(() => window.__selects), [{ chart: 'ev', x: '19', series: 'Shots', index: 299, key: 'ev-299' }])
+  assert.deepEqual(await page.evaluate(() => window.__selects), [{ chart: 'ev', x: '19', series: 'Shots', index: 299, key: 'ev-299', ...NO_MODIFIERS }])
 
   // Shown again, with no event: the pointer finds the hit again.
   await page.click('#hide')
   assert.equal(await over(), 'hit 42')
   await page.mouse.click(x + 7, y)
   const got = await page.evaluate(() => window.__selects)
-  assert.deepEqual(got.at(-1), { chart: 'ev', x: '2', series: 'Shots', index: 42, key: 'ev-42' })
+  assert.deepEqual(got.at(-1), { chart: 'ev', x: '2', series: 'Shots', index: 42, key: 'ev-42', ...NO_MODIFIERS })
 
   // The cost of a pointer move over 300 dots: all shown, the hits hidden
   // with the pointer over hits (each search then asks about a hidden dot
@@ -334,7 +336,7 @@ test('of coincident dots the pointer and a click take the one painted on top', a
   await page.waitForTimeout(50)
   assert.equal(await page.evaluate(() => document.querySelector('div.hp-tip .hp-tip-t')?.textContent), 'goal')
   await page.mouse.click(x, y)
-  assert.deepEqual(await page.evaluate(() => window.__selects), [{ chart: 'tie', x: '1', series: 'Goals', index: 0 }])
+  assert.deepEqual(await page.evaluate(() => window.__selects), [{ chart: 'tie', x: '1', series: 'Goals', index: 0, ...NO_MODIFIERS }])
   assert.deepEqual(
     errors.map((e) => e.message),
     [],

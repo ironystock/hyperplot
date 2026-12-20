@@ -42,6 +42,8 @@ with a handful of points, and the times are all on 2026-03-03 in UTC.
 | `bubble-xy/` | 3 | a bubble chart: two dot series with sizes on one fixed scale (`bubble.max` drawn at `bubble.radius`), both domains fixed, a big bubble with a small one of the other series over it, a size of zero (r 0, still a point) and a `null` size (not plotted, no row): `circle.hp-bubble` radii (`should`), mode `xy` with values in parts (the y, then the size), native `<title>`s, a one-row point-table head whose y and size part columns (`th[data-hp-part]`) join back to each value, hover and select where the small bubble sits inside the big one |
 | `cells-xy/` | 3 | binned cells beside dots on a linear x with both domains fixed: one `path.hp-cell.hp-q{N}` per drawn cell (four steps take `hp-q1`, `hp-q3`, `hp-q5` and `hp-q7`, a value on a threshold the step above it) with its fallback `fill-opacity`, ids (`-c-`) and table row ids keyed by the cell's centre, a `null` value not drawn, cells outside the x domain drawn (clipped) with no metadata or table row, mode `xy` with the cells' entries in slot 0 beside the dots', the legend's ramp keys in place of the cells' series entry, a heading and a text on single cells, a `shape` with `over` alone in `g.hp-overlay` straight after `g.hp-marks`, and hover, tooltip and select of a cell and of a dot |
 | `dot-keys-xy/` | 3 | two dot series on a linear x with both domains fixed whose points carry author classes and keys of their own (`classes`, `keys`): a point with two classes, a labelled point whose label takes its classes, a point with an empty key (none), and a point with no y, whose class and key go nowhere. The classes after `hp-dot` on each drawn point's circle and on its label, never on the series group or the legend, and `data-hp-key` on its circle (spec §3.3, a MAY, so `should`s); `p` in each mode `xy` row whose point has a key (spec §3.5, optional, so a `should`), in the plotted points' order; the table unchanged. The client sends the selected row's `p` as `hp-key`, and nothing for a row without one |
+| `bar-keys-band/` | 3 | three grouped bar series on a band axis, two with keys of their own (`keys`) and one without: a bar that is not drawn (its key goes nowhere) and an empty key. `data-hp-key` on each drawn bar with a key (spec §3.3, a MAY, so `should`s), each entry's point key as its 4th element (spec §3.5, optional, so a `should`), no `p` in mode `band`, the table unchanged. The client sends the clicked bar's key as `hp-key`, none for the series without keys, and for a click off the bars, an assistive-technology click or Enter the key of the one keyed entry the reader sees, none for two, with a series the page's CSS hides left out (spec §6.6); a click's modifier keys go in the detail, never in the parameters |
+| `dot-keys-x/` | 3 | a line beside two dot series with keys (`keys`) on a linear x with both domains fixed, so mode `x`: each entry's point key (spec §3.5, a `should`), none for two points of a series at one x whose keys differ or for a point with no y, `data-hp-key` on each drawn dot with a key, no `p`. The client sends the clicked series' entry key, none for the line, and for a click off the series or Enter the one keyed entry's, none for two or none, with a series the page's CSS hides left out; Shift+Enter's `shiftKey` and a click's modifier keys in the detail, never in the parameters |
 | `keyorder-xy/` | 3 | two dot series on a linear x with both domains fixed whose chart asks the keyboard to step top to bottom (`keyOrder` `"y-desc"`), with three points at one y from both series: `ko` `"y-desc"` in the mode `xy` payload (spec §3.5, optional, so a `should`), and nothing else changed (rows in the plotted points' order, the table as without it). The client steps through the points top to bottom, left to right at equal y, on the `pts` coordinates: Home, End, the arrows, the announcement and a select by keys |
 | `params.json` | 2, 3 | what the extension adds to requests, and how servers read `hp-*` parameters |
 
@@ -88,7 +90,7 @@ fixtures use:
 | `marks[].valueTexts` | `dot` only: one string per point, the value text of a plotted point in place of its formatted y: in its metadata entry, its native `<title>` (`"{series} · {x label}"` alone when the text is `""`) and its table cell. `""` is an empty value (spec §3.5), not a missing one: an empty table cell, never `"–"`. Unlike a cells mark's `texts`, where only a non-empty text replaces, every entry here replaces. On a bubble it is the y part alone, and `""` leaves that part out | none: the formatted y |
 | `marks[].omitMissing` | `dot` only: `true` leaves the series out of a metadata row of modes `x` and `band` where it has no plotted point (spec §3.5); the other entries keep series order, and the table keeps the series' column, with the missing form in that row | `false`: every row lists every series |
 | `marks[].classes` | `dot` only: one string per point, its author classes (spec §3.3): names separated by spaces, never `hp` or `hp-*`, `""` for none. A server that writes them puts them on the point's `circle.hp-dot` after its `hp-*` classes, SHOULD repeat them on the point's `text.hp-dot-label`, and SHOULD NOT write them anywhere else. A point that is not plotted carries none | none |
-| `marks[].keys` | `dot` only: one string per point, its own key (spec §3.3, §3.5), `""` for none. A server that writes keys puts a plotted point's key on its circle as `data-hp-key` and, in mode `xy`, in its row as `p`; a point without a key gets neither. Keys need not be unique | none |
+| `marks[].keys` | `dot`, `bar` and `waterfall`: one string per point (per value of `y`), its own key (spec §3.3, §3.5), `""` for none. A server that writes keys puts a plotted point's key on its circle or bar (`path.hp-bar`, a waterfall step's included) as `data-hp-key` and, in mode `xy`, in its row as `p`, or in modes `x` and `band` in its series' entry of its x value's row as the entry's point key (its 4th element; for several points of the series at that x, the key they share, none when two differ); a point without a key, or one that is not plotted, gets none of these. Keys need not be unique | none |
 | `marks[].above` | `dot` only: `true` draws the series over the axes and rules, its group in `g.hp-marks.hp-above` straight before `g.hp-labels` (spec §3.3), unchanged; nothing else changes, rows and the table keep series order | `false`: the series is drawn in `g.hp-marks` |
 | `marks[].labels` | dot labels, one per point; for `rulex` one per rule and for `spanx` one per range; for `spany` at most one, its label; for `shape` at most one, a sentence the description may add (it is not drawn); `""` for none | none |
 | `marks[].class` | author classes (spec §3.3): names separated by spaces, never `hp` or `hp-*`. For a series, a server that writes them puts them on the series group after `hp-series` and `hp-s{N}`, and SHOULD repeat them on that series' legend keys and end dot. For an annotation, on each of its rules' `line` or ranges' `path`, or a shape's `path`, after the `hp-*` classes, and never on its labels | none |
@@ -186,7 +188,9 @@ them.
     pairs, in order of first appearance), `entries` (every row's
     entries, in order, as `[name, value]`; a `null` value matches any, as
     servers format numbers their own way), `p` (every row's point key
-    `p`, in order, `null` for a row without one) and `ko` (the payload's
+    `p`, in order, `null` for a row without one), `entryKeys` (every
+    row's entries' point keys, their 4th elements, in order, as one list
+    per row with `null` for an entry without one) and `ko` (the payload's
     keyboard order, which must be present and equal).
   - `should: true` marks an assertion of a SHOULD or a RECOMMENDED
     derivation (for example the FNV-1a ids). A server may fail it and still
@@ -207,8 +211,14 @@ them.
     a selector), a key sequence `keys`, or both (the keys first), dispatches
     `htmx:plot:select` with `detail` (`null`: no event). `clickDetail` is the
     click's `detail` (default 1; 0 is a click from assistive technology or
-    script). `params` are the parameters the event adds to a request;
-    `query` is their `application/x-www-form-urlencoded` form.
+    script), and `modifiers` the modifier keys held during the click
+    (`{"ctrlKey": true}`; none by default). A key written `Shift+Enter`
+    holds Shift. `hide` lists selectors whose matches the page's CSS hides
+    (`display: none`) before the keys and the click. The `detail`'s
+    modifier flags `ctrlKey`, `metaKey`, `shiftKey` and `altKey` are
+    `false` where it does not list them. `params` are the parameters the
+    event adds to a request; `query` is their
+    `application/x-www-form-urlencoded` form.
   - `brush` and `keyboardBrush`: a drag from viewBox x `from` to `to` inside
     the plot, or a key sequence, on a chart whose ancestor carries
     `hx-plot:brush`, dispatches `htmx:plot:brush` with `detail`; `rect` is

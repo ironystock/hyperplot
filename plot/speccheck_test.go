@@ -51,6 +51,10 @@ type wireTipsRow struct {
 	V [][]json.RawMessage `json:"v"`
 }
 
+// entryLen reports whether a row entry has the length of [slot, name,
+// value] or [slot, name, value, key] (§3.5); checkTips checks the key.
+func entryLen(e []json.RawMessage) bool { return len(e) == 3 || len(e) == 4 }
+
 // specReport collects violations.
 type specReport []string
 
@@ -619,9 +623,19 @@ func checkTips(r *specReport, root *xnode, raw []byte, geo wireGeometry, nSeries
 		for _, e := range row.V {
 			var slot int
 			var name, val string
-			if len(e) != 3 || json.Unmarshal(e[0], &slot) != nil || json.Unmarshal(e[1], &name) != nil || json.Unmarshal(e[2], &val) != nil {
-				r.addf("§3.5: row %d entry is not [slot, name, value]", i)
+			if !entryLen(e) || json.Unmarshal(e[0], &slot) != nil || json.Unmarshal(e[1], &name) != nil || json.Unmarshal(e[2], &val) != nil {
+				r.addf("§3.5: row %d entry is not [slot, name, value] or [slot, name, value, key]", i)
 				continue
+			}
+			// The 4th element, the entry's point key, is a non-empty
+			// string, and only in modes x and band (§3.5).
+			if len(e) == 4 {
+				var key string
+				if tips.Mode == "xy" {
+					r.addf("§3.5: row %d entry has a point key in mode xy", i)
+				} else if len(e[3]) == 0 || e[3][0] != '"' || json.Unmarshal(e[3], &key) != nil || key == "" {
+					r.addf("§3.5: row %d entry point key %s is not a non-empty string", i, e[3])
+				}
 			}
 			if slot != 0 && !slots[slot] {
 				r.addf("§3.5: row %d names slot %d, which no series group has", i, slot)
@@ -825,7 +839,7 @@ func checkTableRow(r *specReport, tr *xnode, rid, mode string, row wireTipsRow, 
 	var values []string
 	for _, e := range row.V {
 		var v string
-		if len(e) == 3 && json.Unmarshal(e[2], &v) == nil {
+		if entryLen(e) && json.Unmarshal(e[2], &v) == nil {
 			values = append(values, xmlChars(v))
 		}
 	}
@@ -942,7 +956,7 @@ func seriesOrder(r *specReport, tips wireTipsPayload, order []int, names []strin
 		for _, e := range row.V {
 			var slot int
 			var v string
-			if len(e) == 3 && json.Unmarshal(e[0], &slot) == nil && json.Unmarshal(e[2], &v) == nil &&
+			if entryLen(e) && json.Unmarshal(e[0], &slot) == nil && json.Unmarshal(e[2], &v) == nil &&
 				seen[slot] && !slices.Contains(seq, slot) {
 				seq = append(seq, slot)
 				vals[slot] = xmlChars(v)
@@ -1082,7 +1096,7 @@ func placeValues(row wireTipsRow, order []int) (want []string, ok bool) {
 	for _, e := range row.V {
 		var slot int
 		var v string
-		if len(e) != 3 || json.Unmarshal(e[0], &slot) != nil || json.Unmarshal(e[2], &v) != nil {
+		if !entryLen(e) || json.Unmarshal(e[0], &slot) != nil || json.Unmarshal(e[2], &v) != nil {
 			return nil, false
 		}
 		i := slices.Index(order, slot)

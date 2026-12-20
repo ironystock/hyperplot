@@ -1,0 +1,29 @@
+{
+  "spec": 1,
+  "chart": {
+    "id": "bk",
+    "title": "Orders",
+    "width": 240,
+    "height": 120,
+    "marks": [
+      {
+        "type": "bar", "name": "North",
+        "x": { "categories": ["Q1", "Q2", "Q3"] },
+        "y": [3, 5, null],
+        "keys": ["n1", "n2", "n3"]
+      },
+      {
+        "type": "bar", "name": "South",
+        "x": { "categories": ["Q1", "Q2", "Q3"] },
+        "y": [4, 2, 6],
+        "keys": ["s1", "", "s3"]
+      },
+      {
+        "type": "bar", "name": "West",
+        "x": { "categories": ["Q1", "Q2", "Q3"] },
+        "y": [2, 3, 4]
+      }
+    ]
+  },
+  "table": true
+}

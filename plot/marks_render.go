@@ -211,7 +211,8 @@ func (s *series) pointCSS(cls string, i int) string {
 	return cls
 }
 
-// pointKey returns point i's key from Dot.Keys, or "" when it has none.
+// pointKey returns point i's key from Bar.Keys, Waterfall.Keys or
+// Dot.Keys, or "" when it has none.
 func (s *series) pointKey(i int) string {
 	if i < len(s.keys) {
 		return s.keys[i]
@@ -275,8 +276,14 @@ func (p *plan) writeBars(w *svg.Writer, s *series, gi, n int) {
 		if s.round[i] {
 			r = p.barR // Chart.BarRadius: 4 by default, 0 for SquareCorners
 		}
-		w.Open("path", svg.A("id", p.id+"-b-"+s.key+"-"+p.catKey[ci]), svg.A("class", "hp-bar"),
-			svg.A("d", barPath(x, thick, base, end, r)), svg.A("fill", "currentColor"))
+		a := []svg.Attr{
+			svg.A("id", p.id+"-b-"+s.key+"-"+p.catKey[ci]), svg.A("class", "hp-bar"),
+			svg.A("d", barPath(x, thick, base, end, r)), svg.A("fill", "currentColor"),
+		}
+		if k := s.pointKey(i); k != "" {
+			a = append(a, svg.A("data-hp-key", k))
+		}
+		w.Open("path", a...)
 		w.Elem("title", p.pointTitle(s, i))
 		w.Close("path")
 	}

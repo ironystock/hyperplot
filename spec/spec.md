@@ -108,8 +108,9 @@ A server SHOULD state its level. The Go reference meets Level 3.
 
 The reference client implements every level. Another client claiming spec 1
 MUST implement §6 for each level it claims and MUST ignore attributes,
-classes, JSON fields and parameters it does not know (apart from copying
-a series' author classes onto its tooltip keys, §6.5).
+classes, JSON fields, entry elements (§3.5) and parameters it does not
+know (apart from copying a series' author classes onto its tooltip keys,
+§6.5).
 
 ### 2.3 Versions
 
@@ -120,7 +121,13 @@ attribute, a new JSON field) keep version 1: point classes and point keys
 parameter `hp-key`; §3.3, §3.5, §5.1, §6.6) were added that way, and a
 version-1 client that knows nothing of them reads such a chart correctly
 and selects without a key; so was the keyboard order `ko` (§3.5, §6.5),
-which such a client ignores, stepping left to right. Any change that would make a
+which such a client ignores, stepping left to right; so were point keys
+in modes `x` and `band` (`data-hp-key` on bars and waterfall steps, an
+entry's point key as its 4th element, and `hp-key` sent from it; §3.3,
+§3.5, §5.1, §6.6), which a version-1 client ignores, as it ignores any
+entry element past the value, so that it selects without a key; and so
+were the select detail's modifier flags `ctrlKey`, `metaKey`, `shiftKey`
+and `altKey` (§6.6), which no parameter carries. Any change that would make a
 version-1 client misread a chart increments it. A client that meets a chart
 whose `data-hp` is a version it does not know MUST NOT use that chart's
 geometry (§4.2) and MAY still offer Level 1 behaviour if the metadata
@@ -250,16 +257,19 @@ anywhere else (the series group, legend keys, tooltip keys or the table).
 Such an element MAY also carry `data-hp-key="{key}"`, a key of the
 server's own for that point (the id of the event it draws, for example):
 any text, escaped as attribute text (§3.6), not necessarily unique, and
-absent for a point without one. In mode `xy` the same key goes in the
-point's metadata row as `p` (§3.5), which is what a select sends back
-(§5.1); the attribute is for the page's own scripts and styles. A
+absent for a point without one. So MAY a bar (`path.hp-bar`, a waterfall
+step's included), for the record it draws. In mode `xy` the same key goes
+in the point's metadata row as `p` (§3.5), and in modes `x` and `band`
+in its series' entry of the row of its x value, as the entry's point key
+(§3.5): that is what a select sends back (§5.1, §6.6); the attribute is
+for the page's own scripts and styles. A
 client MUST NOT rely on any class outside `hp` and `hp-*` (beyond copying
 a series' author classes onto its tooltip keys, §6.5), nor on
 `data-hp-key`: neither changes what it reads, hovers or selects, and the
-key it sends comes from `p`. What the page's own CSS hides through such
+key it sends comes from `p` or an entry's point key. What the page's own CSS hides through such
 classes, the client leaves out (§6.5), by reading the computed visibility,
-never the class names. Point classes and keys were added within
-spec version 1.
+never the class names. Point classes and keys, and the keys of bars and
+of points in modes `x` and `band`, were added within spec version 1.
 
 **Annotations.** Vertical rules (at an x value) and shaded ranges (an x
 range, or a y range across the plot) are annotations, not data: they take
@@ -489,6 +499,7 @@ hovered and what each position reads. Its shape depends on `mode`:
 {"mode":"xy",  "pts":[[24,98],[126,26]],                             "rows":[ROW, …]}
 ROW = {"t":"Mar 3, 2026 2:10 PM", "k":"2026-03-03T14:10:00Z", "v":[[1,"p50","45 ms"], …]}
 ROW = {"t":"Keller · 64 ft", "k":"64", "p":"ev-117", "v":[[1,"Home","3 ft"]]}     mode xy, with a point key
+ROW = {"t":"Q1", "k":"Q1", "v":[[1,"North","3","ord-1"],[2,"South","4"]]}     modes x and band, an entry with a point key
 {"mode":"xy",  "ko":"y-desc", "pts":[[24,26],[126,98]],                    "rows":[ROW, …]}   with a keyboard order
 ```
 
@@ -513,7 +524,7 @@ its entry's slot 0.
 | `t` | ROW | string | the heading, preformatted; may be empty |
 | `k` | ROW | string, a **key** (§1.1) | the row's x value (Level 2: MUST; Level 1: MAY be omitted) |
 | `p` | ROW, mode xy | string | the point's own key, the server's (§3.3): optional, written only for a point that has one; a select sends it as `hp-key` (§5.1) |
-| `v` | ROW | array of `[slot, name, value]` | slot: the series' slot (1–8), or 0 for a cell row (§3.3); clients MUST tolerate 0 and show no colour key; name: the series name (MAY be shortened); value: preformatted, `"–"` (U+2013) when missing, MAY be `""` (below) |
+| `v` | ROW | array of `[slot, name, value]`, or in modes x and band `[slot, name, value, key]` | slot: the series' slot (1–8), or 0 for a cell row (§3.3); clients MUST tolerate 0 and show no colour key; name: the series name (MAY be shortened); value: preformatted, `"–"` (U+2013) when missing, MAY be `""` (below); key: the entry's **point key**, optional, a non-empty string (below) |
 
 Rules:
 
@@ -534,10 +545,23 @@ Rules:
   the point's x value.
 - `p` is optional and belongs to mode `xy`, whose rows are points: a
   server MUST NOT write it in modes `x` and `band`, whose rows are x
-  values (a dot's key then goes on its circle alone, §3.3), and leaves it
-  out of a row whose point has no key. Keys need not be unique, and `k`
-  stays the x value whatever `p` holds. A client treats an empty `p` as
-  none.
+  values (a point's key then goes in its series' entry, below), and
+  leaves it out of a row whose point has no key. Keys need not be unique,
+  and `k` stays the x value whatever `p` holds. A client treats an empty
+  `p` as none.
+- An entry's **point key**, its optional 4th element, belongs to modes
+  `x` and `band`: the key (§3.3) of the series' plotted point at the
+  row's x, a bar's or a dot's, as a non-empty string, written only when
+  that point has a key. An entry that stands for several plotted points
+  of its series at that x (repeated observations, whose values it joins)
+  carries the key their non-empty keys share, and none when two of them
+  differ. An entry with no plotted point (a missing value, a skipped
+  waterfall step) has no key, whatever key the server holds for that
+  point. Each series keys its own entries: grouped or stacked bars carry
+  one key per bar. A server MUST NOT write a point key in mode `xy`,
+  whose rows carry `p` instead, nor an empty one, nor any element after
+  it; a client treats an empty key as none. Point keys
+  were added within spec version 1 (§2.3).
 - In mode `xy` a row's `t` is the server's words for its point, not
   necessarily its x label: the reference writes the point's label and x
   label (`"Keller · 64 ft"`), but MAY write other words in place of the x
@@ -599,7 +623,10 @@ Rules:
   to the strings that keys are hashed from (§4.1, Appendix A), so a key and
   the `k` or name it came from agree. Appendix B's `wire_text` does this.
 - Consumers MUST ignore unknown fields and MUST NOT fail on missing
-  optional ones (`bw`, `top`, `bottom` default to none).
+  optional ones (`bw`, `top`, `bottom` default to none). Likewise they
+  MUST ignore the elements of an entry past those they know, so that a
+  later addition after the point key, or a client that knows only
+  `[slot, name, value]`, reads every entry.
 
 ### 3.6 Text and safety
 
@@ -622,7 +649,8 @@ would split an SSE `data:` line (§4.5). Note that a dropped character makes
 `data-hp-series` differ from the name in the JSON: a series named
 `"a\x01b"` arrives in `hp-series` (§5.1) as `"ab"`, while row keys, which
 come from the JSON, round-trip exactly. So do point keys: `hp-key` comes
-from a row's `p`, not from `data-hp-key`, which drops such characters too.
+from a row's `p` or an entry's point key, not from `data-hp-key`, which
+drops such characters too.
 
 A chart MUST NOT contain `<script>`, `<foreignObject>`, `style` attributes,
 `on*` attributes, or references to external resources; `url(#…)` references
@@ -935,7 +963,7 @@ answers with HTML like any other request.
 | `hp-chart` | select, brush | the chart's id |
 | `hp-x` | select | the **key** of the selected x |
 | `hp-series` | select | the name of the selected series, from `data-hp-series` (omitted when none) |
-| `hp-key` | select | the selected point's own key, its row's `p` (§3.5; omitted when the row has none, and always in modes `x` and `band`) |
+| `hp-key` | select | the selected point's own key: in mode `xy` its row's `p`, in modes `x` and `band` the point key of an entry of its row, by the rule of §6.6 (§3.5; omitted when there is none) |
 | `hp-x0`, `hp-x1` | brush | the range's ends: **time values** on a time axis, **linear values** on a linear axis |
 
 The values are form values: htmx encodes them as
@@ -952,8 +980,8 @@ server:
   is a key the server itself wrote;
 - SHOULD treat a missing or unknown value as no selection, not an error.
 - MAY use `hp-key`, when its charts write point keys (§3.3), to find the
-  one point selected among several at that x, and SHOULD treat an unknown
-  key as no selection. A select always sends `hp-x`; a request with
+  one point selected among several at that x (or the bar of the series
+  selected), and SHOULD treat an unknown key as no selection. A select always sends `hp-x`; a request with
   `hp-key` and no `hp-x` is not a select.
 
 What it answers is the application's business: a detail fragment, a
@@ -1211,7 +1239,9 @@ malformed JSON (the chart is then inert) and MUST NOT throw.
   `rect.hp-band-hl` and the ring, like the crosshair, move to the active
   point at once, with no CSS transition.
 - **Keyboard.** A focused chart steps through its points with ArrowLeft and
-  ArrowRight, Home and End; Escape hides. Modes `x` and `band` step in index
+  ArrowRight, Home and End; Escape hides. A key pressed with Ctrl, Meta or
+  Alt held is the browser's, and the reference client ignores it (Escape
+  aside). Modes `x` and `band` step in index
   order; mode `xy` steps in the order the payload's `ko` gives (§3.5), on
   the `pts` coordinates: without it left to right, then bottom to top at
   equal x; with `"y"` bottom to top and with `"y-desc"` top to bottom,
@@ -1300,7 +1330,8 @@ No point, no event. A `click` that ends a pointer brush (below), or the
 release of a drag that was cancelled (Escape, or a swap), selects nothing.
 A point the page's CSS hides (§6.5) is no point: a click where it is
 drawn, Enter, or a `detail` 0 click while it is the keyboard point
-selects nothing. The detail is `{chart, x, series, index, key}`: `chart` the svg's id;
+selects nothing. The detail is `{chart, x, series, index, key, ctrlKey,
+metaKey, shiftKey, altKey}`: `chart` the svg's id;
 `index` the active point; `x` that row's `k` (no event when the row has no
 `k`); `series` the `data-hp-series` of the `g.hp-series` that contains the
 click target in modes `x` and `band` (when pointer capture, such as a
@@ -1309,11 +1340,38 @@ counts instead; empty when the target is in no series,
 and always empty for Enter in those modes; a 2 px line is hard to hit, so
 treat `series` in mode `x` as a hint), and in mode `xy` the
 `data-hp-series` of the group whose class is `hp-s{slot}` for the point's
-first entry; `key` that row's `p` (§3.5), the point's own key, present
-only when the row has a non-empty `p`. The reference client leaves `key`
-out of the detail of a row without one; another client MAY write `""`
+first entry; `key` the selected point's own key (§3.3), present only when
+there is one:
+
+- in mode `xy`, the row's `p` (§3.5), when it is not empty;
+- in modes `x` and `band`, a point key of an entry (§3.5): take the
+  entries of the row as the reader sees it, without those of the series
+  groups the page's CSS hides (§6.5), and of them those that carry a
+  non-empty point key and, when `series` is not empty, whose series group
+  (the one whose class is `hp-s{slot}` for the entry's slot) has
+  `data-hp-series` equal to `series`. When exactly one entry remains,
+  `key` is its point key; otherwise (none, or two or more) there is no
+  `key`. So a click on a series sends the key of that series' entry, or
+  none for a series without keys, and a click on no series, a `detail` 0
+  click or Enter, whose `series` is empty, sends the key of the one keyed
+  entry of the row, and none when the row has several. In these modes
+  CSS hides whole series only: a point the page hides inside a series
+  that shows (a dot hidden through its point classes, §3.3) keeps its
+  entry, whose key still counts.
+
+The reference client leaves `key`
+out of the detail when there is none; another client MAY write `""`
 there instead, and a listener treats a missing `key` and `""` alike.
-`x` is the row's `k` whether or not it has a key.
+`x` is the row's `k` whether or not there is a key. `ctrlKey`,
+`metaKey`, `shiftKey` and `altKey` are copied from the properties of the
+same names of the `click` or `keydown` event that caused the select
+(booleans for every event a browser fires; a script's plain `Event` has
+none, so they are absent there), so that a page can treat a modified
+click as its own (open the detail in a new tab, say, or add to a
+selection) or leave it to the browser. The reference client never selects
+on a `keydown` with Ctrl, Meta or Alt held (§6.5), so with it Enter can
+carry only `shiftKey` as true; a `detail` 0 click carries the flags its
+event has. They are not request parameters (§6.7).
 
 **Brush.** Only charts inside an `hx-plot:brush` element whose
 `data-hp-x` kind is `time` or `linear` can be brushed.
@@ -1373,7 +1431,8 @@ and DELETE):
   the name as htmx dispatches it, with `htmx.config.metaCharacter` applied),
   its detail becomes `hp-chart`, `hp-x`, `hp-series`, `hp-key` (from the
   detail's `key`) or `hp-chart`, `hp-x0`, `hp-x1` (§5.1). Empty and
-  missing values are not sent.
+  missing values are not sent, and neither are the select's modifier
+  flags.
 - The client MUST NOT add a parameter that the request already has, in its
   body (form values, `hx-vals`) or in the query string of its URL. htmx
   deletes a URL parameter whose name is in the body before appending the
@@ -1621,7 +1680,7 @@ which covers copies taken any other way.
 | Event | Target | Bubbles | `detail` | When |
 |---|---|---|---|---|
 | `htmx:plot:resize` | the `hx-plot:autosize` element | no | `{width, height}` in CSS px (content box) | its width changed by at least 8 px (or, for `both`, its height did), after 150 ms without further change |
-| `htmx:plot:select` | the `svg.hp` | yes | `{chart, x, series, index}`, and `key` when the row has a `p` | §6.6 |
+| `htmx:plot:select` | the `svg.hp` | yes | `{chart, x, series, index, ctrlKey, metaKey, shiftKey, altKey}`, and `key` when the selected point has a key (a row's `p`, or an entry's point key) | §6.6 |
 | `htmx:plot:brush` | the `svg.hp` | yes | `{chart, x0, x1}` | §6.6 |
 
 The names follow the convention of htmx 4's own extensions

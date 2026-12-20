@@ -422,13 +422,13 @@ var markTypes = []func(Mark) (markView, bool){
 		return markView{s: &series{kind: kindArea, name: m.Name, x: m.X, y: m.Y, curve: m.Curve, slot: m.Slot, base: m.Base, css: m.Class, endRad: m.EndRadius}}
 	}),
 	viewAs(func(m Bar) markView {
-		return markView{s: &series{kind: kindBar, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, css: m.Class}}
+		return markView{s: &series{kind: kindBar, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, css: m.Class, keys: m.Keys}}
 	}),
 	viewAs(func(m Dot) markView {
 		return markView{s: &series{kind: kindDot, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, labels: m.Labels, labelFmt: m.LabelFormat, valueFmt: m.ValueFormat, xFmt: m.XFormat, omitMissing: m.OmitMissing, above: m.Above, size: m.Size, css: m.Class, dotRad: m.Radius, avoidLines: m.LabelsAvoidLines, classes: m.Classes, keys: m.Keys}}
 	}),
 	viewAs(func(m Waterfall) markView {
-		return markView{s: &series{kind: kindWaterfall, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, totals: m.Totals, css: m.Class}}
+		return markView{s: &series{kind: kindWaterfall, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, totals: m.Totals, css: m.Class, keys: m.Keys}}
 	}),
 	viewAs(func(m Box) markView {
 		return markView{s: &series{kind: kindBox, name: m.Name, x: m.X, slot: m.Slot, samples: m.Samples, stats: m.Stats, minMax: m.MinMax, css: m.Class}}

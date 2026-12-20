@@ -1084,7 +1084,18 @@ test('htmx:plot:resize takes the metaCharacter spelling, and is a CustomEvent wi
 // ---- Select (spec/spec.md §6.6) ----
 
 // selects returns the htmx:plot:select details dispatched so far.
-const selects = (env) => plain(env.events.filter((e) => e.type === 'htmx:plot:select').map((e) => e.detail))
+// selects returns the details of the select events, less their modifier
+// flags, which must be booleans (see the test of the modifier keys).
+const selects = (env) =>
+  plain(
+    env.events
+      .filter((e) => e.type === 'htmx:plot:select')
+      .map((e) => {
+        const { ctrlKey, metaKey, shiftKey, altKey, ...d } = e.detail
+        assert.ok([ctrlKey, metaKey, shiftKey, altKey].every((v) => typeof v === 'boolean'), 'the modifier flags are booleans')
+        return d
+      }),
+  )
 
 const KEYED = {
   mode: 'x',
@@ -1207,7 +1218,8 @@ test('without htmx a select is a bubbling CustomEvent', () => {
   const got = []
   wrap.addEventListener('htmx:plot:select', (e) => got.push([e.type, e.cancelable, plain(e.detail)]))
   env.click(svg, 115, 80)
-  assert.deepEqual(got, [['htmx:plot:select', true, { chart: 'c1', x: 'k0', series: '', index: 0 }]])
+  const none = { ctrlKey: false, metaKey: false, shiftKey: false, altKey: false }
+  assert.deepEqual(got, [['htmx:plot:select', true, { chart: 'c1', x: 'k0', series: '', index: 0, ...none }]])
 })
 
 test('select events take the metaCharacter spelling', () => {
@@ -1280,6 +1292,80 @@ test('a select carries the row’s point key, which becomes hp-key unless the re
   body.set('hp-key', 'mine')
   assert.equal(request(env, target, { sourceEvent, body })['hp-key'], 'mine')
   assert.equal(request(env, target, { sourceEvent, action: '/d?hp-key=pinned' })['hp-key'], undefined)
+})
+
+// keyedBars builds a band chart of two bar series in bands at x 100 and
+// 200 (viewBox), whose entries carry point keys: band 0 keyed in both
+// series, band 1 in series 1 alone.
+function keyedBars(env) {
+  const tips = {
+    mode: 'band',
+    xs: [100, 200],
+    bw: 100,
+    top: 0,
+    bottom: 100,
+    rows: [
+      { t: 'a', k: 'a', v: [[1, 'A', '1', 'a1'], [2, 'B', '2', 'b1']] },
+      { t: 'b', k: 'b', v: [[1, 'A', '3', 'a2'], [2, 'B', '4']] },
+    ],
+  }
+  const svg = env.chart({ tips })
+  const marks = env.el('g', { class: 'hp-marks' }, svg)
+  const groups = [1, 2].map((s) => env.el('g', { class: `hp-series hp-s${s}`, 'data-hp-series': s === 1 ? 'A' : 'B' }, marks))
+  const bars = groups.map((g) => [0, 1].map(() => env.el('path', { class: 'hp-bar' }, g)))
+  return { svg, groups, bars }
+}
+
+test('in modes x and band a select carries the point key of the clicked series, or of the one keyed entry', () => {
+  const env = load()
+  const { svg, groups, bars } = keyedBars(env)
+  // The chart's screen is its viewBox moved by (100, 50) (env.chart).
+  env.click(bars[0][0], 200, 100) // A's bar in band 0
+  env.click(bars[1][0], 200, 100) // B's bar in band 0
+  env.click(svg, 200, 100) // band 0 off the bars: two keyed entries
+  env.click(bars[1][1], 300, 100) // B's bar in band 1: no key
+  env.click(svg, 300, 100) // band 1 off the bars: A's is the one keyed entry
+  svg.focus()
+  env.key('Home')
+  env.key('Enter') // as a click off the bars
+  groups[1].display = 'none' // the page's CSS hides B: A's is the one keyed entry left
+  env.key('Enter')
+  assert.deepEqual(selects(env), [
+    { chart: 'c1', x: 'a', series: 'A', index: 0, key: 'a1' },
+    { chart: 'c1', x: 'a', series: 'B', index: 0, key: 'b1' },
+    { chart: 'c1', x: 'a', series: '', index: 0 },
+    { chart: 'c1', x: 'b', series: 'B', index: 1 },
+    { chart: 'c1', x: 'b', series: '', index: 1, key: 'a2' },
+    { chart: 'c1', x: 'a', series: '', index: 0 },
+    { chart: 'c1', x: 'a', series: '', index: 0, key: 'a1' },
+  ])
+})
+
+test('a select carries the modifier keys of its click or keydown, and they become no parameters', () => {
+  const env = load()
+  const { svg, bars } = keyedBars(env)
+  env.click(bars[0][0], 200, 100, 1, { ctrlKey: true })
+  env.click(bars[0][0], 200, 100, 1, { metaKey: true, shiftKey: true, altKey: true })
+  svg.focus()
+  env.key('Home')
+  env.key('Shift+Enter')
+  env.key('Ctrl+Enter') // ignored: the browser's, not the chart's
+  env.key('Alt+Enter')
+  env.key('Meta+Enter')
+  const got = env.events.filter((e) => e.type === 'htmx:plot:select').map((e) => e.detail)
+  const flags = (d) => [d.ctrlKey, d.metaKey, d.shiftKey, d.altKey]
+  assert.deepEqual(got.map(flags), [
+    [true, false, false, false],
+    [false, true, true, true],
+    [false, false, true, false],
+  ])
+  const target = env.el('div', {}, env.doc.body)
+  assert.deepEqual(request(env, target, { sourceEvent: { type: 'htmx:plot:select', detail: got[1] } }), {
+    'hp-chart': 'c1',
+    'hp-x': 'a',
+    'hp-series': 'A',
+    'hp-key': 'a1',
+  })
 })
 
 test('the pointer passes over dots that CSS hides, for the next nearest in reach', () => {

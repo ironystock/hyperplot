@@ -197,7 +197,7 @@ test('without htmx: tooltips, crosshair, keyboard reading and gesture events, al
   await page.mouse.up()
   const events = await page.evaluate(() => window.__events)
   assert.deepEqual(events, [
-    ['htmx:plot:select', { chart: 'lt', x: '2026-03-03T14:10:00Z', series: '', index: 1 }],
+    ['htmx:plot:select', { chart: 'lt', x: '2026-03-03T14:10:00Z', series: '', index: 1, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false }],
     ['htmx:plot:brush', { chart: 'lt', x0: '2026-03-03T14:05:00Z', x1: '2026-03-03T14:15:00Z' }],
   ])
 

@@ -10,9 +10,9 @@ import { elements, fixture, fixtureProblems, parseXml, select, text } from './te
 
 const NUMBER = /^-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$/
 
-// Every fixture of spec 1 but markers-time, above-time, dot-keys-xy and
-// keyorder-xy: the fifteen this example must pass (the Makefile's
-// HPREQUIRE), and slide.
+// Every fixture of spec 1 but markers-time, above-time, dot-keys-xy,
+// keyorder-xy, bar-keys-band and dot-keys-x: the fifteen this example
+// must pass (the Makefile's HPREQUIRE), and slide.
 test('fixture markers-time is skipped: a dot\'s valueTexts and omitMissing are not read', () => {
   assert.equal(supported(JSON.parse(fixture('markers-time/input.json')).chart), false)
   // The checker still reads its assertions, tips entries included: the
@@ -68,6 +68,25 @@ test('fixture dot-keys-xy is skipped: a dot\'s classes and keys are not read', (
   assert.ok(problems.length > 0)
   for (const p of problems) assert.match(p, /on-goal|missed|data-hp-key|tips p/)
 })
+
+for (const [name, keyed] of [
+  ['bar-keys-band', /data-hp-key|tips entryKeys/],
+  ['dot-keys-x', /data-hp-key|tips entryKeys/],
+]) {
+  test(`fixture ${name} is skipped: a mark's keys are not read`, () => {
+    assert.equal(supported(JSON.parse(fixture(`${name}/input.json`)).chart), false)
+    // The checker still reads its assertions, tips entryKeys included:
+    // the reference passes, and a chart without the keys, as this
+    // renderer would draw it, fails only shoulds about them.
+    const docs = { chart: fixture(`${name}/chart.svg`), table: fixture(`${name}/table.html`) }
+    assert.deepEqual(fixtureProblems(name, docs), [])
+    const plain = docs.chart.replace(/ data-hp-key="[^"]*"/g, '').replace(/(\[[1-8],"[^"]*","[^"]*"),"[^"]*"\]/g, '$1]')
+    assert.notEqual(plain, docs.chart)
+    const problems = fixtureProblems(name, { ...docs, chart: plain })
+    assert.ok(problems.length > 0)
+    for (const p of problems) assert.match(p, keyed)
+  })
+}
 
 test('fixture keyorder-xy is skipped: the chart\'s keyOrder is not read', () => {
   assert.equal(supported(JSON.parse(fixture('keyorder-xy/input.json')).chart), false)
