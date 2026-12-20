@@ -48,7 +48,7 @@ func tipEntries(t *testing.T, out []byte) [][]tipEntry {
 	for i, r := range w.Rows {
 		rows[i] = []tipEntry{}
 		for _, e := range r.V {
-			rows[i] = append(rows[i], tipEntry{int(e[0].(float64)), e[1].(string), e[2].(string)})
+			rows[i] = append(rows[i], tipEntry{int(e[0].(float64)), e[1].(string), e[2].(string), ""})
 		}
 	}
 	return rows

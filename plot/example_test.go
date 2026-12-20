@@ -297,6 +297,38 @@ func ExampleDot_keys() {
 	// hyperplot: mark 0 (Dot "Shots"): Classes[0] name "hp-x" is reserved (hp and hp-* are hyperplot's)
 }
 
+// Keys tag single bars: each bar of a series carries its own key, which
+// a click on the bar sends as hp-key (hx.Selected reads it as
+// Selection.Key), so a handler finds the record behind it. A click off
+// the bars, or Enter, sends the key of the one keyed bar in the band,
+// and none when there are several. Each series keys its own bars, and a
+// bar that is not drawn has no key.
+func ExampleBar_keys() {
+	quarters := plot.Categories{"Q1", "Q2"}
+	chart := &plot.Chart{
+		ID: "orders",
+		Marks: []plot.Mark{
+			plot.Bar{Name: "North", X: quarters, Y: []float64{3, math.NaN()}, Keys: []string{"ord-1", "ord-2"}},
+			plot.Bar{Name: "South", X: quarters, Y: []float64{4, 2}, Keys: []string{"ord-3", ""}}, // "": no key
+		},
+	}
+	svg, err := chart.Render()
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, m := range regexp.MustCompile(`<path id="orders-b-[^"]*" class="hp-bar"[^>]*?(?: data-hp-key="([^"]*)")?><title>([^<]*)</title>`).FindAllStringSubmatch(string(svg), -1) {
+		fmt.Printf("%s %q\n", m[2], m[1])
+	}
+	// Each band's tooltip row lists the series, each entry with its bar's
+	// key after its value.
+	fmt.Println(regexp.MustCompile(`"v":\[.*?\]\]`).FindAllString(string(svg), -1))
+	// Output:
+	// North · Q1: 3 "ord-1"
+	// South · Q1: 4 "ord-3"
+	// South · Q2: 2 ""
+	// ["v":[[1,"North","3","ord-1"],[2,"South","4","ord-3"]] "v":[[1,"North","–"],[2,"South","2"]]]
+}
+
 func ExampleLine_pointRadius() {
 	chart := &plot.Chart{
 		ID: "flow",

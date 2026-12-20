@@ -877,7 +877,10 @@ def _decode_tips(text: str) -> dict:
 
 
 def _entry(e) -> tuple[int, str, str] | None:
-    if (len(e) == 3 and isinstance(e[0], int) and not isinstance(e[0], bool) and isinstance(e[1], str)
+    """An entry's slot, name and value: [slot, name, value], or
+    [slot, name, value, key] with a point key (§3.5; _check_tips checks
+    the key). None for any other shape."""
+    if (len(e) in (3, 4) and isinstance(e[0], int) and not isinstance(e[0], bool) and isinstance(e[1], str)
             and isinstance(e[2], str)):
         return e[0], e[1], e[2]
     return None
@@ -993,8 +996,15 @@ def _check_tips(r: list[str], root: Node, raw: bytes, geo: Geometry, n_series: i
         for e in v:
             ent = _entry(e)
             if ent is None:
-                r.append(f'§3.5: row {i} entry is not [slot, name, value]')
+                r.append(f'§3.5: row {i} entry is not [slot, name, value] or [slot, name, value, key]')
                 continue
+            # The 4th element, the entry's point key, is a non-empty
+            # string, and only in modes x and band.
+            if len(e) == 4:
+                if mode == 'xy':
+                    r.append(f'§3.5: row {i} entry has a point key in mode xy')
+                elif not isinstance(e[3], str) or not e[3]:
+                    r.append(f'§3.5: row {i} entry point key {e[3]!r} is not a non-empty string')
             slot = ent[0]
             if slot != 0 and slot not in slots:
                 r.append(f'§3.5: row {i} names slot {slot}, which no series group has')
@@ -1423,11 +1433,17 @@ def _check_tips_assert(w: dict, n: Node) -> list[str]:
     if w.get('ko') is not None and tips.get('ko') != w['ko']:
         # The keyboard order, which must be present and equal.
         errs.append(f'tips ko {tips.get("ko")!r}, want {w["ko"]!r}')
+    if w.get('entryKeys') is not None:
+        # Every row's entries' point keys (their 4th elements), in order;
+        # null for an entry without one.
+        eks = [[e[3] if isinstance(e, list) and len(e) > 3 else None for e in row.get('v') or []] for row in rows]
+        if eks != w['entryKeys']:
+            errs.append(f'tips entryKeys {eks}, want {w["entryKeys"]}')
     names, slots = [], []
     for row in rows:
         for e in row.get('v') or []:
-            if not isinstance(e, list) or len(e) != 3:
-                errs.append(f'tips entry {e} is not [slot, name, value]')
+            if not isinstance(e, list) or len(e) not in (3, 4):
+                errs.append(f'tips entry {e} is not [slot, name, value] or [slot, name, value, key]')
                 continue
             name = e[1] if isinstance(e[1], str) else ''
             if name not in names:
@@ -1449,7 +1465,7 @@ def _check_tips_assert(w: dict, n: Node) -> list[str]:
         for row, want_row in zip(rows, want_rows):
             got = row.get('v') or []
             ok = ok and len(got) == len(want_row) and all(
-                isinstance(e, list) and len(e) == 3 and e[1] == n and (v is None or e[2] == v)
+                isinstance(e, list) and len(e) in (3, 4) and e[1] == n and (v is None or e[2] == v)
                 for e, (n, v) in zip(got, want_row))
         if not ok:
             errs.append(f'tips entries {[row.get("v") for row in rows]}, want {want_rows}')

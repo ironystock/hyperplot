@@ -198,10 +198,15 @@
 //		fmt.Fprintf(w, "<p>%s at %s</p>", html.EscapeString(sel.Series), at.Format(time.Kitchen))
 //	}
 //
-// In a chart of only dots, each point may carry a key of the server's
-// own (plot.Dot.Keys), such as the id of the event it draws; a select of
-// that point sends it as hp-key, and [Selection.Key] holds it, so a
-// handler can find the one event among several at the same x value.
+// Each point may carry a key of the server's own (plot.Dot.Keys,
+// plot.Bar.Keys, plot.Waterfall.Keys), such as the id of the event a dot
+// draws or of the record behind a bar; a select of that point sends it as
+// hp-key, and [Selection.Key] holds it, so a handler can find the one
+// event among several at the same x value, or the bar of the series
+// clicked. In a chart with lines, areas or bars, whose rows are per x
+// value, a select that names no series (Enter, a click off the series)
+// sends the key of the one keyed point in the row, and none when there
+// are several.
 //
 // [Brushed] reads a brush. A brush and a poll often share a URL, and the
 // handler tells them apart by whether Brushed reports one. [Brush.Times]

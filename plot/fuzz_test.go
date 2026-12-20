@@ -843,12 +843,14 @@ func FuzzRender(f *testing.F) {
 			if v := checkSpec(out9, []byte(table9)); len(v) > 0 {
 				t.Fatalf("inputs %s: with Above: spec violations:\n%s\n%s\n%s", inputs(), strings.Join(v, "\n"), out9, table9)
 			}
-			// Dot.Classes and Dot.Keys, on the Dots that shape picks, with
-			// the fuzzed name as the key of every other point: they add
-			// the classes to circles and labels, data-hp-key to circles
-			// and p to mode xy rows, and nothing else (stripPointKeys
-			// gives back the chart without them); the table is unchanged
-			// and the chart stays within the spec.
+			// Dot.Classes and Keys (Dot, Bar and Waterfall), on the marks
+			// that shape picks, with the fuzzed name as the key of every
+			// other point: they add the classes to circles and labels,
+			// data-hp-key to circles, bars and steps, p to mode xy rows and
+			// the entries' point keys to rows of modes x and band, and
+			// nothing else (stripPointKeys gives back the chart without
+			// them); the table is unchanged and the chart stays within the
+			// spec.
 			keyed := withPointKeys(ch, name, func(i int) bool { return shape>>((i+8)%32)&1 == 1 })
 			out10, err := keyed.Render()
 			if err != nil {

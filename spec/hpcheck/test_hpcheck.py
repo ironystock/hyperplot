@@ -651,6 +651,64 @@ class SeriesOrderTest(unittest.TestCase):
         errs = hpcheck.check_spec(line.replace(old, old + b'"p":"e",', 1), None)
         self.assertTrue(any('has a p in mode x' in e for e in errs), errs)
 
+    def test_tips_entry_keys_assertion(self):
+        # The fixtures' tips "entryKeys" (bar-keys-band): every row's
+        # entries' point keys, in order, null for an entry without one;
+        # the cases of Go's TestTipsEntryKeysAssertion.
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'conformance', 'bar-keys-band',
+                               'chart.svg'), 'rb') as f:
+            chart = f.read()
+        tips = hpcheck.query(hpcheck.parse_xml(chart), 'metadata.hp-tips')[0]
+        want = [['n1', 's1', None], ['n2', None, None], [None, 's3', None]]
+        self.assertEqual(hpcheck._check_tips_assert({'entryKeys': want}, tips), [])
+        for name, bad in [
+            ('a key', [['n1', 's1', None], ['n2', None, None], [None, 's1', None]]),
+            ('a key for an entry without one', [['n1', 's1', None], ['n2', '', None], [None, 's3', None]]),
+            ('an entry too few', [['n1', 's1', None], ['n2', None, None], [None, 's3']]),
+        ]:
+            with self.subTest(name=name):
+                errs = hpcheck._check_tips_assert({'entryKeys': bad}, tips)
+                self.assertEqual(len(errs), 1, errs)
+                self.assertIn('tips entryKeys', errs[0])
+        for name, old, new in [
+            ('a key dropped', '"3","n1"]', '"3"]'),
+            ('a key that is a number', '"3","n1"]', '"3",1]'),
+            ('an empty key written', '[3,"West","2"]', '[3,"West","2",""]'),
+            ('keys swapped', '"3","n1"],[2,"South","4","s1"]', '"3","s1"],[2,"South","4","n1"]'),
+        ]:
+            with self.subTest(name=name):
+                self.assertIn(old.encode(), chart)
+                bad = hpcheck.query(hpcheck.parse_xml(chart.replace(old.encode(), new.encode(), 1)), 'metadata.hp-tips')[0]
+                errs = hpcheck._check_tips_assert({'entryKeys': want}, bad)
+                self.assertTrue(any(e.startswith('tips entryKeys') for e in errs), errs)
+
+    def test_entry_key_rule(self):
+        # An entry's point key (spec 3.5) is a 4th element, a non-empty
+        # string, and only in modes x and band: the mutations of Go's
+        # TestSpecCheckEntryKey and the crosscheck's.
+        fix = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'conformance')
+        with open(os.path.join(fix, 'bar-keys-band', 'chart.svg'), 'rb') as f:
+            band = f.read()
+        self.assertEqual(hpcheck.check_spec(band, None), [])
+        for name, old, new, bad in [
+            ('a number', b'"3","n1"]', b'"3",1]', True),
+            ('null', b'"3","n1"]', b'"3",null]', True),
+            ('an empty string', b'"3","n1"]', b'"3",""]', True),
+            ('an array', b'"3","n1"]', b'"3",["n1"]]', True),
+            ('a 5th element', b'"3","n1"]', b'"3","n1","x"]', True),
+            ('a key on an entry that had none', b'[3,"West","2"]', b'[3,"West","2","w1"]', False),
+        ]:
+            with self.subTest(name=name):
+                self.assertIn(old, band)
+                errs = hpcheck.check_spec(band.replace(old, new, 1), None)
+                self.assertEqual(bool(errs), bad, errs)
+        with open(os.path.join(fix, 'dot-keys-xy', 'chart.svg'), 'rb') as f:
+            xy = f.read()
+        old = b'[1,"Shots","10"]'
+        self.assertIn(old, xy)
+        errs = hpcheck.check_spec(xy.replace(old, b'[1,"Shots","10","ev-1"]', 1), None)
+        self.assertTrue(any('point key in mode xy' in e for e in errs), errs)
+
     def test_keyorder_rule(self):
         # The payload's ko (spec 3.5) is "y" or "y-desc", and only in mode
         # xy: the mutations of Go's TestSpecCheckKeyOrder and the

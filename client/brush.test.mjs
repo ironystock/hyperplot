@@ -146,7 +146,8 @@ test('a click on a line of a brushable chart names its series, though pointer ca
   env.drag(line, 126, 127, 50)
   assert.ok(svg.hasPointerCapture(7) === false)
   const sel = plain(env.events.filter((e) => /select/.test(e.type)).map((e) => e.detail))
-  assert.deepEqual(sel, [{ chart: 'lt', x: '2026-03-03T14:10:00Z', series: 'p50', index: 1 }])
+  const none = { ctrlKey: false, metaKey: false, shiftKey: false, altKey: false }
+  assert.deepEqual(sel, [{ chart: 'lt', x: '2026-03-03T14:10:00Z', series: 'p50', index: 1, ...none }])
   // A press off the series names none.
   env.drag(svg, 126, 127, 50)
   assert.equal(plain(env.events.filter((e) => /select/.test(e.type)).at(-1).detail).series, '')

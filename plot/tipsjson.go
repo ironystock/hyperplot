@@ -74,6 +74,11 @@ func appendRows(dst []byte, rows []tipRow) []byte {
 			dst = appendJSONString(dst, e.name)
 			dst = append(dst, ',')
 			dst = appendJSONString(dst, e.value)
+			if e.key != "" {
+				// The point key, modes x and band only (spec/spec.md §3.5).
+				dst = append(dst, ',')
+				dst = appendJSONString(dst, e.key)
+			}
 			dst = append(dst, ']')
 		}
 		dst = append(dst, "]}"...)

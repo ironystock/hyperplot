@@ -221,14 +221,18 @@ export function fixtureProblems(name, docs) {
           p: tips.rows.map((r) => r.p ?? null),
           // ko: the keyboard order, null without one.
           ko: tips.ko ?? null,
+          // entryKeys: every row's entries' point keys (their 4th
+          // elements), null for an entry without one.
+          entryKeys: tips.rows.map((r) => r.v.map((e) => (e.length > 3 ? e[3] : null))),
           names: [...new Set(entries.map((e) => e[1]))],
           slots: [...new Set(entries.map((e) => JSON.stringify([e[0], e[1]])))].map((s) => JSON.parse(s)),
         }
         // entries: every row's entries as [name, value], a null value
         // matching any (servers format numbers their own way); an entry
-        // that is not [slot, name, value] matches nothing.
+        // that is not [slot, name, value] (or [slot, name, value, key])
+        // matches nothing.
         got.entries = tips.rows.map((r) => r.v.map((e) => [e[1], e[2]]))
-        const ok = (e) => Array.isArray(e) && e.length === 3
+        const ok = (e) => Array.isArray(e) && (e.length === 3 || e.length === 4)
         const same = (key) => key !== 'entries'
           ? JSON.stringify(got[key]) === JSON.stringify(a.tips[key])
           : a.tips.entries.length === got.entries.length && a.tips.entries.every((row, i) => row.length === got.entries[i].length &&

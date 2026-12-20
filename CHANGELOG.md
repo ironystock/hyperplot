@@ -9,6 +9,68 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-19
+
+A minor release for Puckdelta's chart click-through, additive within spec
+version 1. Bars, waterfall steps and dots in line or area charts can
+carry keys that reach the select's `key` and `hp-key`, and the select
+detail says which modifier keys were held, so a page can leave a
+modified click to the browser. The core was trimmed to fit and is
+20,450 bytes minified and 8,679 gzipped, within its unchanged budget.
+
+### Added
+
+- `Bar.Keys` and `Waterfall.Keys`: one key of the author's per bar or
+  step (`""` for none), written as `data-hp-key` on the drawn bar's path
+  (a waterfall's totals included; a missing value or skipped step has no
+  bar and no key). With `Keys` nil or all `""`, output is byte-identical.
+- Point keys in hover modes `x` and `band`: a keyed point of a Bar,
+  Waterfall or Dot puts its key in its series' tooltip entry as a 4th
+  element, `[slot,"name","value","key"]` (spec.md §3.5). Repeated dots
+  of one series at one x share an entry and carry the key their
+  non-empty keys share, or none when two differ. Mode `xy` is unchanged
+  (the row's `p`).
+- The client sends such a key as `hp-key` (`hx.Selected`'s
+  `Selection.Key`): a click on a bar or dot sends its series' entry key;
+  a click off the series, an assistive-technology click or Enter sends
+  the key of the one keyed entry the reader sees in the row, and none
+  when there are several (spec.md §6.6). Series the page's CSS hides
+  are left out; a dot hidden through its point classes keeps its entry.
+- The `htmx:plot:select` detail gains `ctrlKey`, `metaKey`, `shiftKey`
+  and `altKey`, from the click or keydown, so a page can leave a
+  modified click to the browser (the client README has a recipe).
+  Enter with Ctrl, Meta or Alt held never selects, so for Enter only
+  `shiftKey` can be true. They are not request parameters.
+- Spec text, all within spec version 1 (§2.3): `data-hp-key` on bars
+  (§3.3), the entry's point key (§3.5), `hp-key` in modes `x` and
+  `band` (§5.1), the detail's key rule and modifier flags (§6.6, §6.9),
+  and the general rule that clients ignore entry elements past those
+  they know (§2.2, §3.5). New conformance fixtures `bar-keys-band` and
+  `dot-keys-x`, with client select expectations; the fixtures' `tips`
+  assertion gains `entryKeys`, and client select cases gain `hide` and
+  `modifiers`. hpcheck and `checkSpec` check the new element. No other
+  golden, preview or reference file changed.
+- `client/browser/select-keys.browser.mjs`: under htmx 4.0.2, a click on
+  a dot of a mode-`x` chart and Enter on a bar chart send the entry key,
+  a Ctrl-click and Shift+Enter set their flags, and the README's recipes
+  leave a modified click alone.
+
+### Changed
+
+- `Dot.Keys` in a mixed chart (a Dot beside a Line, Area or Bar, or on
+  a fixed linear x, so hover mode `x` or `band`) now reaches the
+  tooltip payload, and a select there sends `hp-key`. Before, the keys
+  went on the circles alone and such a select sent none. A server that
+  reads `hp-key` only for scatter plots should check it handles a key
+  from these charts too.
+- The standalone warning when the extension loads without htmx on a page
+  that uses `hx-*` attributes is now `hx-plot: no htmx, so no hp-*
+  parameters or slides`.
+- The minified build no longer carries `slideOf`'s outcome reasons,
+  which only tests read. With the shorter warning this pays for the
+  additions above: the core measures 20,450 bytes minified and 8,679
+  gzipped, within its unchanged budget.
+
 ## [0.17.1] - 2026-12-15
 
 A patch release with two small fixes. A tooltip name after an empty
@@ -1580,7 +1642,8 @@ published.
 - The client README's jsDelivr URLs for `htmx-ext-plot` are marked as not
   working until the package is published.
 
-[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.17.1...HEAD
+[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/ironystock/hyperplot/compare/v0.17.1...v0.18.0
 [0.17.1]: https://github.com/ironystock/hyperplot/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/ironystock/hyperplot/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/ironystock/hyperplot/compare/v0.15.0...v0.16.0

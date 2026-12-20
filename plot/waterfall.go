@@ -73,6 +73,9 @@ func (p *plan) writeWaterfall(w *svg.Writer, s *series) {
 		} else {
 			attrs = append(attrs, svg.A("d", rectPath(x0, x1, y0, y1)), svg.A("fill", "currentColor"))
 		}
+		if k := s.pointKey(i); k != "" {
+			attrs = append(attrs, svg.A("data-hp-key", k))
+		}
 		w.Open("path", attrs...)
 		w.Elem("title", p.pointTitle(s, i))
 		w.Close("path")

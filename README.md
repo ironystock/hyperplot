@@ -135,8 +135,8 @@ heat-map cells and shapes.
 </tr>
 </table>
 
-> **Status: early release.** The extension (0.17.1) and spec version 1 are
-> complete and tested. The Go module is tagged v0.17.1, but nothing is on
+> **Status: early release.** The extension (0.18.0) and spec version 1 are
+> complete and tested. The Go module is tagged v0.18.0, but nothing is on
 > npm yet, and names may still change before the first npm publish. Feedback is very welcome. See
 > [Status](#status).
 
@@ -270,7 +270,8 @@ GET /charts/latency?hp-w=800&hp-chart=lt&hp-x0=2026-03-03T14%3A05%3A00Z&hp-x1=20
 ```
 
 `hp-x` is the key the server wrote for that point, so the server can match
-it exactly. The server answers the brush with a zoomed polling element and
+it exactly. A dot, bar or waterfall step given a key of yours (`Keys`)
+adds it as `hp-key`, to tell apart several records at one x. The server answers the brush with a zoomed polling element and
 `HX-Push-Url`, so the zoom is a URL: it can be bookmarked, and Back undoes
 it. Drill-down and zoom are hypermedia exchanges, with no client state.
 Because the parameters are plain form fields, a link per table row and a
@@ -334,7 +335,7 @@ go get github.com/ironystock/hyperplot/plot
 ```
 
 It requires Go 1.24 or later, and fetches the latest tagged version
-(v0.17.1 or later).
+(v0.18.0 or later).
 
 ### Quick start
 
@@ -523,9 +524,9 @@ keeps its slot colour ([DESIGN.md](docs/DESIGN.md#css-themecss)).
 |---|---|---|
 | `Line` | A 2 px line per series | Linear, monotone or step curves; breaks at `NaN`; end dot (`EndRadius` sizes it), optional point dots (`PointRadius` sizes them) |
 | `Area` | A filled wash with a line on top | Stacks with `Chart.Stack`; `Base` draws a band between two series; end dot (`EndRadius` sizes it) |
-| `Bar` | One column per category | Grouped side by side, or stacked with `Chart.Stack`; rounded data ends |
+| `Bar` | One column per category | Grouped side by side, or stacked with `Chart.Stack`; rounded data ends; `Keys` gives each bar a key of yours, which a select sends as `hp-key` |
 | `Dot` | One point per value | Scatter plots; optional per-point `Labels`, drawn beside the dots where they fit and read in full by tooltips and the table (`LabelFormat` draws shorter text; `LabelsAvoidLines` moves them off lines); `ValueFormat` sets the value they read, or none for a marker; `XFormat` sets the x they read (a game clock for an event on a rink), or none; `OmitMissing` leaves sparse markers out of tooltip rows where they have no point; `Above` draws them over the axes and rules (goals on a zero line); `Classes` puts your own CSS classes on single points (filters in plain CSS); `Keys` gives each point a key of yours, which a select sends as `hp-key`; `Radius` sizes the dots; with `Size`, bubbles whose area shows a third value on one scale for every series (`Chart.Bubble`); tooltips read "41 ms; Requests 1.2K" |
-| `Waterfall` | A running total as floating bars | Increases hollow, decreases filled, totals from zero in neutral ink, 1 px links between steps; `Totals` marks opening balances and subtotals; tooltips read "Change +12; Total 140" |
+| `Waterfall` | A running total as floating bars | Increases hollow, decreases filled, totals from zero in neutral ink, 1 px links between steps; `Totals` marks opening balances and subtotals; `Keys` gives each step a key of yours, as `Bar`'s; tooltips read "Change +12; Total 140" |
 | `Box` | A box plot: quartiles, median and whiskers per category | From raw `Samples` (R-7 quartiles, Tukey 1.5 IQR whiskers, outliers as hollow dots; `MinMax` for whiskers to the extremes) or precomputed `Stats`; several `Box` marks sit side by side; tooltips read "Low 2; Q1 4; Median 5; Q3 7; High 9; Outliers 2 (21, 40); n 40" |
 | `Candle` | A candlestick per x value: wick from low to high, body from open to close | Up hollow, down filled, in one colour (never red and green); OHLC bars when bodies are under 5 px wide; time, linear or category x; tooltips read "Open 10.2; High 12; Low 9.8; Close 11.5; Change +1.3" |
 | `Cells` | A heat map: square cells in data units, coloured by value in 2 to 7 steps of a sequential ramp | Counts binned with `BinXY`, rates from them with `Ratio`, steps from `NiceThresholds`; an empty cell is not drawn; the legend keys each step |
@@ -712,12 +713,12 @@ a strict Content Security Policy.
 
 ## Status
 
-Pre-release. Built and tested: the extension (`hx-plot.js` 0.17.1 and its
+Pre-release. Built and tested: the extension (`hx-plot.js` 0.18.0 and its
 brush and tween companions), spec version 1 with its fixtures and the
 `hpcheck` checker, the Go reference server at Level 3 (renderer, `scale`,
 `hx`, the `client` package), and the [examples](examples/README.md),
 including Level 3 servers in Python and Node that pass the checker.
-The Go module is tagged v0.17.1; nothing is on npm yet.
+The Go module is tagged v0.18.0; nothing is on npm yet.
 
 Known gaps, all on the [roadmap](docs/DESIGN.md#roadmap):
 
