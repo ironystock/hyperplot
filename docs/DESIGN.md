@@ -95,15 +95,10 @@ promoted later without breaking anything.
 
 v0 (everything below) is implemented, documented and tested against this
 document. The first module version was `v0.2.0` (2026-11-29); the latest
-is `v0.17.1` (2026-12-15: a tooltip name after an empty value is no
-longer capped at 60% of its row; v0.17.0 added `Dot.XFormat`,
-`Chart.NoEmptyText` and `Chart.KeyOrder`, and in the client exact ties
-going to the point drawn on top and no tab stop while CSS hides every
-point), shared with the extension's 0.17.1; the npm
-package is not published yet. Unreleased, for v0.18.0: `Bar.Keys` and
-`Waterfall.Keys`, point keys in the entries of modes `x` and `band`
-(so `Dot.Keys` in a mixed chart now reaches `hp-key`), and the select
-detail's modifier flags (Roadmap, "Done (unreleased, for v0.18.0)").
+is `v0.18.0` (2026-12-19: `Bar.Keys` and `Waterfall.Keys`, point keys
+in the entries of modes `x` and `band`, so `Dot.Keys` in a mixed chart
+now reaches `hp-key`, and the select detail's modifier flags), shared
+with the extension's 0.18.0; the npm package is not published yet.
 Known gaps
 and planned work are listed under [Roadmap](#roadmap).
 
@@ -247,7 +242,7 @@ budget").
   JavaScript original. `TestStreamOutlivesWriteTimeout` and
   `TestStreamDisconnectOverHTTP` depend on timing (about 360 ms of sleeps,
   with a 15 s safety timeout) and could be slow on a heavily loaded machine.
-- `client/`: `hx-plot.js` 0.17.1 (npm `htmx-ext-plot`), its companions
+- `client/`: `hx-plot.js` 0.18.0 (npm `htmx-ext-plot`), its companions
   `hx-plot-brush.js` and `hx-plot-tween.js`, and the Go package that embeds
   and serves all three. `node --test` covers the pure helpers, the
   conformance fixtures' client expectations and, through `fakedom.mjs`, the
@@ -3566,7 +3561,7 @@ while building:
   (still the double-load guard, and the documented exception to htmx's
   no-globals pattern). Events `htmx:plot:resize`, `htmx:plot:select`,
   `htmx:plot:brush`. `client/package.json`: name `htmx-ext-plot`, version
-  0.17.1 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
+  0.18.0 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
   `files` `hx-plot.js`, `hx-plot.min.js`, `hx-plot.min.js.map`,
   `hx-plot.css`, `README.md`, `peerDependencies`
   `{"htmx.org": ">=4.0.2 <5"}` (4.0.2 is the only release the tests run
@@ -4516,7 +4511,7 @@ open" below.
   gains that one rule; no script bytes, no wire change. The `hx` example
   for `Selection.Key` is renamed `ExampleSelection_key` so `go/doc`
   attaches it to `Selection` (vibehyper's report).
-- **Done (unreleased, for v0.18.0):** point keys in modes `x` and
+- **Done:** `v0.18.0` (2026-12-19): point keys in modes `x` and
   `band`, and the select's modifier keys. `Bar.Keys` and
   `Waterfall.Keys` write `data-hp-key` on bars and steps, and every
   keyed point of a Bar, Waterfall or Dot in those modes puts its key in
