@@ -436,6 +436,32 @@ func crossCorpus(t *testing.T) map[string]crossInput {
 	}
 	add("keys/mode x", bytes.Replace(lineX, rowKey, append(append([]byte(nil), rowKey...), `"p":"e",`...), 1), nil, true)
 
+	// Entry keys (§3.5): the bar-keys-band reference, whose entries carry
+	// point keys, and mutations that write a key that is not a non-empty
+	// string, an element past it, or a key on an entry of mode xy.
+	band := readFile(t, "../spec/conformance/bar-keys-band/chart.svg")
+	bandTable := readFile(t, "../spec/conformance/bar-keys-band/table.html")
+	for _, m := range []struct {
+		name, from, to string
+		bad            bool
+	}{
+		{"a number", `"3","n1"]`, `"3",1]`, true},
+		{"null", `"3","n1"]`, `"3",null]`, true},
+		{"an empty string", `"3","n1"]`, `"3",""]`, true},
+		{"a 5th element", `"3","n1"]`, `"3","n1","x"]`, true},
+		{"a key on an entry that had none", `[3,"West","2"]`, `[3,"West","2","w1"]`, false},
+	} {
+		if !bytes.Contains(band, []byte(m.from)) {
+			t.Fatalf("entry keys/%s: %q not in the chart", m.name, m.from)
+		}
+		add("entry keys/"+m.name, bytes.Replace(band, []byte(m.from), []byte(m.to), 1), bandTable, m.bad)
+	}
+	const xyEntry = `[1,"Shots","10"]`
+	if !bytes.Contains(keyed, []byte(xyEntry)) {
+		t.Fatalf("entry keys/mode xy: %q not in the chart", xyEntry)
+	}
+	add("entry keys/mode xy", bytes.Replace(keyed, []byte(xyEntry), []byte(`[1,"Shots","10","ev-1"]`), 1), keyedTable, true)
+
 	// Keyboard order (§3.5): the keyorder-xy reference, whose payload
 	// carries ko, and mutations that write a ko other than "y" or
 	// "y-desc", or a ko in mode x.

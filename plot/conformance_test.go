@@ -363,8 +363,11 @@ func (in *confChart) chart() (*Chart, error) {
 		if m.Above && m.Type != "dot" {
 			return nil, fmt.Errorf("mark %d: above belongs to a dot, not a %s", mi, m.Type)
 		}
-		if (m.Classes != nil || m.Keys != nil) && m.Type != "dot" {
-			return nil, fmt.Errorf("mark %d: classes and keys belong to a dot, not a %s", mi, m.Type)
+		if m.Classes != nil && m.Type != "dot" {
+			return nil, fmt.Errorf("mark %d: classes belong to a dot, not a %s", mi, m.Type)
+		}
+		if m.Keys != nil && m.Type != "dot" && m.Type != "bar" && m.Type != "waterfall" {
+			return nil, fmt.Errorf("mark %d: keys belong to a dot, a bar or a waterfall, not a %s", mi, m.Type)
 		}
 		if m.Classes != nil && len(m.Classes) != len(m.Y) || m.Keys != nil && len(m.Keys) != len(m.Y) {
 			return nil, fmt.Errorf("mark %d: %d classes and %d keys for %d points", mi, len(m.Classes), len(m.Keys), len(m.Y))
@@ -442,13 +445,13 @@ func (in *confChart) chart() (*Chart, error) {
 			if !ok {
 				return nil, fmt.Errorf("mark %d: bars need categories", mi)
 			}
-			c.Marks = append(c.Marks, Bar{Name: name, X: cats, Y: y, Class: m.Class})
+			c.Marks = append(c.Marks, Bar{Name: name, X: cats, Y: y, Class: m.Class, Keys: m.Keys})
 		case "waterfall":
 			cats, ok := x.(Categories)
 			if !ok {
 				return nil, fmt.Errorf("mark %d: a waterfall needs categories", mi)
 			}
-			c.Marks = append(c.Marks, Waterfall{Name: name, X: cats, Y: y, Totals: m.Totals, Class: m.Class})
+			c.Marks = append(c.Marks, Waterfall{Name: name, X: cats, Y: y, Totals: m.Totals, Class: m.Class, Keys: m.Keys})
 		case "box":
 			cats, ok := x.(Categories)
 			if !ok {
@@ -534,6 +537,9 @@ type confAssert struct {
 		// Ko is the payload's keyboard order "ko" (spec §3.5), which
 		// must be present and equal.
 		Ko *string `json:"ko"`
+		// EntryKeys is every row's entries' point keys (their 4th
+		// elements, spec §3.5), in order, null for an entry without one.
+		EntryKeys *[][]*string `json:"entryKeys"`
 	} `json:"tips"`
 	Should bool   `json:"should"`
 	Note   string `json:"note"`
@@ -954,6 +960,62 @@ func TestTipsPAssertion(t *testing.T) {
 	}
 }
 
+// TestTipsEntryKeysAssertion checks the fixtures' tips "entryKeys"
+// assertion (every row's entries' point keys, null for none) against
+// changes to the bar-keys-band reference and to the expectation;
+// hpcheck's test_tips_entry_keys_assertion runs the same cases.
+func TestTipsEntryKeysAssertion(t *testing.T) {
+	chart := readFile(t, "../spec/conformance/bar-keys-band/chart.svg")
+	const want = `[["n1","s1",null],["n2",null,null],[null,"s3",null]]`
+	check := func(chart []byte, ek string) []string {
+		t.Helper()
+		root, err := parseDOM(chart)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tips := query(root, "metadata.hp-tips")
+		if len(tips) != 1 {
+			t.Fatalf("%d metadata.hp-tips", len(tips))
+		}
+		var a confAssert
+		if err := json.Unmarshal([]byte(`{"sel":"metadata.hp-tips","tips":{"entryKeys":`+ek+`}}`), &a); err != nil {
+			t.Fatal(err)
+		}
+		return checkTipsAssert(&a, tips[0])
+	}
+	if errs := check(chart, want); len(errs) > 0 {
+		t.Fatalf("reference: %q", errs)
+	}
+	for _, tt := range []struct {
+		name, from, to string // a change to want, or with chart to the chart
+		chart          bool
+	}{
+		{"a key", `"s3"`, `"s1"`, false},
+		{"a key for an entry without one", `["n2",null,null]`, `["n2","",null]`, false},
+		{"an entry too few", `,"s3",null]`, `,"s3"]`, false},
+		{"a key dropped", `"3","n1"]`, `"3"]`, true},
+		{"a key that is a number", `"3","n1"]`, `"3",1]`, true},
+		{"an empty key written", `[3,"West","2"]`, `[3,"West","2",""]`, true},
+		{"keys swapped", `"3","n1"],[2,"South","4","s1"]`, `"3","s1"],[2,"South","4","n1"]`, true},
+	} {
+		c, w := chart, want
+		if tt.chart {
+			if !bytes.Contains(c, []byte(tt.from)) {
+				t.Fatalf("%s: no %s in the chart", tt.name, tt.from)
+			}
+			c = bytes.Replace(c, []byte(tt.from), []byte(tt.to), 1)
+		} else {
+			if !strings.Contains(w, tt.from) {
+				t.Fatalf("%s: no %s in %s", tt.name, tt.from, w)
+			}
+			w = strings.Replace(w, tt.from, tt.to, 1)
+		}
+		if errs := check(c, w); !slices.ContainsFunc(errs, func(e string) bool { return strings.HasPrefix(e, "tips entryKeys") }) {
+			t.Errorf("%s: %q, want a tips entryKeys failure", tt.name, errs)
+		}
+	}
+}
+
 func checkTipsAssert(a *confAssert, n *xnode) []string {
 	var tips struct {
 		Mode string  `json:"mode"`
@@ -1009,12 +1071,36 @@ func checkTipsAssert(a *confAssert, n *xnode) []string {
 			errs = append(errs, fmt.Sprintf("tips p %v, want %v", got, derefAll(*w.P)))
 		}
 	}
+	if w.EntryKeys != nil {
+		// Each entry's 4th element, compared as JSON: a key that is not a
+		// string differs from every expectation.
+		got := [][]any{}
+		for _, r := range tips.Rows {
+			ks := []any{}
+			for _, e := range r.V {
+				var k any
+				if len(e) > 3 {
+					k = e[3]
+				}
+				ks = append(ks, k)
+			}
+			got = append(got, ks)
+		}
+		g, gErr := json.Marshal(got)
+		wnt, wErr := json.Marshal(*w.EntryKeys)
+		switch {
+		case gErr != nil || wErr != nil:
+			errs = append(errs, fmt.Sprintf("tips entryKeys: %v %v", gErr, wErr))
+		case !bytes.Equal(g, wnt):
+			errs = append(errs, fmt.Sprintf("tips entryKeys %s, want %s", g, wnt))
+		}
+	}
 	names, slots := []string{}, []string{}
 	seenN, seenS := map[string]bool{}, map[string]bool{}
 	for _, r := range tips.Rows {
 		for _, e := range r.V {
-			if len(e) != 3 {
-				errs = append(errs, fmt.Sprintf("tips entry %v is not [slot, name, value]", e))
+			if len(e) != 3 && len(e) != 4 {
+				errs = append(errs, fmt.Sprintf("tips entry %v is not [slot, name, value] or [slot, name, value, key]", e))
 				continue
 			}
 			name, _ := e[1].(string)
@@ -1047,7 +1133,7 @@ func checkTipsAssert(a *confAssert, n *xnode) []string {
 			got, want := tips.Rows[i].V, (*w.Entries)[i]
 			ok = len(got) == len(want)
 			for j := 0; ok && j < len(got); j++ {
-				ok = len(got[j]) == 3 && got[j][1] == want[j][0] && (want[j][1] == nil || got[j][2] == want[j][1])
+				ok = (len(got[j]) == 3 || len(got[j]) == 4) && got[j][1] == want[j][0] && (want[j][1] == nil || got[j][2] == want[j][1])
 			}
 		}
 		if !ok {

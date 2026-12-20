@@ -159,9 +159,11 @@
           k: typeof r?.k === 'string' || isNum(r?.k) ? String(r.k) : null,
           // A point key p (mode xy) is a string; an empty one is no key.
           ...(typeof r?.p === 'string' && r.p && { p: r.p }),
+          // An entry's point key, its 4th element (modes x and band), is
+          // kept when it is not empty; further elements are ignored.
           v: arr(r?.v)
             .filter(Array.isArray)
-            .map((e) => [Number.isInteger(e[0]) && e[0] > 0 && e[0] < 9 ? e[0] : 0, str(e[1]), str(e[2])]),
+            .map((e, _, __, k = str(e[3])) => [Number.isInteger(e[0]) && e[0] > 0 && e[0] < 9 ? e[0] : 0, str(e[1]), str(e[2]), ...(k && [k])]),
         })),
       }
     } catch {
@@ -215,7 +217,8 @@
   /**
    * slideOf decides what a swap from frame o to frame n (both from frameOf)
    * does, by the rules of spec/spec.md §6.8.3: {outcome, reason} with outcome
-   * "slide", "snap" or "none". A slide also carries a and b, which map a new
+   * "slide", "snap" or "none" (reason, which says why, only under tests). A
+   * slide also carries a and b, which map a new
    * x to where the same data was drawn in o (x_old = a·x + b), s, the content
    * shift, and duration, the effective duration. Options: slide (the
    * setting), motion (false under reduced motion or in a view transition),
@@ -223,7 +226,8 @@
    * swap) and duration (ms).
    */
   function slideOf(o, n, { slide = true, motion = true, scale = 1, interval = Infinity, duration = 350 } = {}) {
-    const end = (outcome, reason, geo) => ({ outcome, reason, ...geo })
+    // (Tests read the reason; the minified build drops the strings.)
+    const end = (outcome, reason, geo) => ({ outcome, ...(globalThis.__HYPERPLOT_TEST__ && { reason }), ...geo })
     if (!o.ok || !n.ok) return end('none', 'unsupported')
     if (!n.anim || !motion) return end('none', 'static')
     if (o.kind === n.kind && o.d0 === n.d0 && o.d1 === n.d1) return end('none', 'still')
@@ -554,15 +558,18 @@
     say(row ? announcement(row, settings().strings.noData) : '')
   }
 
+  // group returns chart svg's series group with slot s, or null (slot 0,
+  // or no such group: slots of series groups are 1 to 8). Slots are
+  // integers 0 to 8 (parseTips), so the selector is safe.
+  const group = (svg, s) => svg.querySelector('g.hp-series.hp-s' + s)
+
   // fill writes row into the tooltip el of chart svg. A key carries its
   // slot and then the author classes of the series group with that slot
   // (spec/spec.md §6.5), never hp or hp-*, which other servers might send.
   function fill(el, row, svg) {
     const kids = row.t ? [make('div', 'hp-tip-t', row.t)] : []
     for (const [slot, name, value] of row.v) {
-      // Slots are integers 1 to 8 (parseTips), so the selector is safe.
-      const group = (slot && svg.querySelector('g.hp-series.hp-s' + slot)?.getAttribute('class')) || ''
-      const extra = group.split(/\s+/).filter((c) => c && !/^hp(-|$)/i.test(c))
+      const extra = (group(svg, slot)?.getAttribute('class') || '').split(/\s+/).filter((c) => c && !/^hp(-|$)/i.test(c))
       // The key is an empty span, so it adds nothing to what is announced.
       const r = make('div', 'hp-tip-row')
       r.append(make('span', [slot ? 'hp-key hp-s' + slot : 'hp-key', ...extra].join(' ')), make('b', 'hp-tip-v', value), make('span', 'hp-tip-n', name))
@@ -598,7 +605,7 @@
     const row = t.rows[i]
     if (!row) return row
     if (t.mode !== 'xy') {
-      const v = row.v.filter(([s]) => shows(s && svg.querySelector('g.hp-series.hp-s' + s)))
+      const v = row.v.filter(([s]) => shows(group(svg, s)))
       return v.length || !row.v.length ? { ...row, v } : null
     }
     let e = t.els?.[i]
@@ -817,15 +824,22 @@
   const seriesOf = (el) => el?.closest?.('g.hp-series')?.getAttribute('data-hp-series')
 
   // select dispatches htmx:plot:select for point i of a chart
-  // (spec/spec.md §6.6). In mode xy the series is the point's own, found by
-  // its slot; otherwise it is the series the reader clicked, if any. key,
-  // the row's point key p, is there only when the row has one. A point
-  // that CSS hides is never selected.
-  function select(svg, t, i, series) {
+  // (spec/spec.md §6.6), with the modifier keys of the click or keydown e.
+  // In mode xy the series is the point's own, found by its slot; otherwise
+  // it is the series the reader clicked, if any. key is the row's point key
+  // p (mode xy); in modes x and band, the point key of the one entry that
+  // has one among the entries the reader sees of that series (of every
+  // series, when none was clicked), and none when there are several. A
+  // point that CSS hides is never selected.
+  function select(svg, t, i, series, e) {
     const row = t && seen(svg, t, i)
     if (row?.k == null) return
-    if (t.mode === 'xy') series = svg.querySelector('g.hp-series.hp-s' + row.v[0]?.[0])?.getAttribute('data-hp-series') ?? ''
-    emit(svg, 'htmx:plot:select', { chart: svg.id, x: row.k, series, index: i, ...(row.p && { key: row.p }) })
+    const name = (s) => seriesOf(group(svg, s))
+    if (t.mode === 'xy') series = name(row.v[0]?.[0]) ?? ''
+    const [a, b] = row.v.filter((v) => v[3] && (!series || name(v[0]) === series))
+    const key = row.p || (!b && a?.[3])
+    const { ctrlKey, metaKey, shiftKey, altKey } = e
+    emit(svg, 'htmx:plot:select', { chart: svg.id, x: row.k, series, index: i, ...(key && { key }), ctrlKey, metaKey, shiftKey, altKey })
   }
 
   // A click selects the point under it. A click from assistive technology
@@ -845,7 +859,7 @@
     }
     // The series under the click, or, when pointer capture (a brushable
     // chart's) moved the click to the svg, the one under the press.
-    if (i >= 0) select(svg, t, i, (e.detail && (seriesOf(e.target) ?? (down?.svg === svg ? down.series : ''))) || '')
+    if (i >= 0) select(svg, t, i, (e.detail && (seriesOf(e.target) ?? (down?.svg === svg ? down.series : ''))) || '', e)
   }
 
   function onKey(e) {
@@ -860,7 +874,7 @@
     if (e.key === 'Enter') {
       if (k) {
         e.preventDefault()
-        if (!B('enter', svg)) select(svg, t, k.i, '')
+        if (!B('enter', svg)) select(svg, t, k.i, '', e)
       }
       return
     }
@@ -1314,7 +1328,7 @@
       // script or bundle): then its requests would carry no hp-*
       // parameters and nothing would slide. Say so.
       if (doc.querySelector('[hx-get],[hx-post],[hx-trigger],[data-hx-get],[data-hx-post],[data-hx-trigger]')) {
-        console.warn('hx-plot: no htmx, so no hp-* parameters or slides. Load htmx first (module and async scripts run late).')
+        console.warn('hx-plot: no htmx, so no hp-* parameters or slides')
       }
       return start(null)
     }

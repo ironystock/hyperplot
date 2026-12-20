@@ -14,16 +14,21 @@ import (
 // spends most of its time in reflection on these small, fixed shapes;
 // tests check the encoding against encoding/json byte for byte.
 
-// tipEntry is one series' [slot, name, value] entry in a tooltip row.
+// tipEntry is one series' [slot, name, value] entry in a tooltip row, or
+// [slot, name, value, key] in modes x and band when key, the point key of
+// the series' plotted point at the row's x (Bar.Keys, Waterfall.Keys,
+// Dot.Keys), is not "" (spec/spec.md §3.5).
 type tipEntry struct {
 	slot        int
 	name, value string
+	key         string
 }
 
 // tipRow is one tooltip: a heading, the key of its x value
 // (spec/spec.md §4.3), one entry per series (in modes x and band, less
-// any Dot with OmitMissing that has no point there) and, in mode xy, the
-// point's key from Dot.Keys ("" for none: the row then has no "p").
+// any Dot with OmitMissing that has no point there, and each with its
+// point key, see entries) and, in mode xy, the point's key from Dot.Keys
+// ("" for none: the row then has no "p"; its entry has no key).
 type tipRow struct {
 	t, k string
 	v    []tipEntry
@@ -108,10 +113,15 @@ func (p *plan) tipsJSON(dst []byte) []byte {
 // are a subsequence of the series, in series order, and no longer line up
 // with p.series by index: the tooltip rows of modes x and band pass omit,
 // and the table, which zips entries with series, does not.
+//
+// An entry's key is the point key of the series' plotted point at k (see
+// pointKey), or, for several points at k, the one non-empty key they
+// share: "" when none has a key or two keys differ. A series with no
+// plotted point at k has none. The table ignores keys.
 func (p *plan) entries(idx []pointIdx, k xkey, omit bool) []tipEntry {
 	v := make([]tipEntry, 0, len(p.series))
 	for _, s := range p.series {
-		val, name := missing, tipName(s.label)
+		val, name, key := missing, tipName(s.label), ""
 		i := idx[s.index].at(k)
 		if i < 0 && omit && s.omitMissing {
 			continue
@@ -119,19 +129,25 @@ func (p *plan) entries(idx []pointIdx, k xkey, omit bool) []tipEntry {
 		if i >= 0 {
 			val = p.pointValue(s, i)
 			labels := s.pointLabels(i, nil)
+			key = s.pointKey(i)
+			keys := pointKeys{key: key}
 			if j := idx[s.index].after(i); j >= 0 && s.partLabels() != nil {
 				// Repeated bubbles: the parts of every point, part by
 				// part, as the table's part cells hold them.
 				val = joinParts(s.partLabels(), p.partsAt(s, idx[s.index], i))
 				for ; j >= 0; j = idx[s.index].after(j) {
 					labels = s.pointLabels(j, labels)
+					keys.add(s.pointKey(j))
 				}
+				key = keys.shared()
 			} else if j >= 0 {
 				vals := []string{val}
 				for ; j >= 0; j = idx[s.index].after(j) {
 					vals = append(vals, p.pointValue(s, j))
 					labels = s.pointLabels(j, labels)
+					keys.add(s.pointKey(j))
 				}
+				key = keys.shared()
 				if s.valueFmt != nil {
 					// Points that show no value add none to the row.
 					vals = slices.DeleteFunc(vals, func(v string) bool { return v == "" })
@@ -142,9 +158,35 @@ func (p *plan) entries(idx []pointIdx, k xkey, omit bool) []tipEntry {
 				name += " · " + strings.Join(labels, ", ")
 			}
 		}
-		v = append(v, tipEntry{s.slot, name, val})
+		v = append(v, tipEntry{s.slot, name, val, key})
 	}
 	return v
+}
+
+// pointKeys merges the point keys of several points of one series at one
+// x value: they share a key when every non-empty one is the same.
+type pointKeys struct {
+	key      string // the first non-empty key, or ""
+	conflict bool   // two non-empty keys differ
+}
+
+// add merges the key of one more point.
+func (pk *pointKeys) add(k string) {
+	switch {
+	case k == "" || k == pk.key:
+	case pk.key == "":
+		pk.key = k
+	default:
+		pk.conflict = true
+	}
+}
+
+// shared returns the key the points share, or "" when two differ.
+func (pk pointKeys) shared() string {
+	if pk.conflict {
+		return ""
+	}
+	return pk.key
 }
 
 // pointLabels appends point i's Dot label to dst when it has one.
@@ -319,7 +361,7 @@ func (p *plan) tipsXY() tipsXY {
 			}
 			t.pts = append(t.pts, [2]float64{r2(s.px[i]), r2(s.pyHi[i])})
 			// The point's own key, which the client sends as hp-key.
-			t.rows = append(t.rows, tipRow{head, k.rowKey(p.xk), []tipEntry{{slot, tipName(s.label), p.pointValue(s, i)}}, s.pointKey(i)})
+			t.rows = append(t.rows, tipRow{head, k.rowKey(p.xk), []tipEntry{{slot, tipName(s.label), p.pointValue(s, i), ""}}, s.pointKey(i)})
 		}
 	}
 	return t

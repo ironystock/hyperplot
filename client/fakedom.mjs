@@ -640,6 +640,8 @@ export function load({ htmx = true, reducedMotion = false, config = {}, companio
     /**
      * fire dispatches an event to the document's listeners, as if it had
      * bubbled up from init.target (a browser event the scripts delegate).
+     * Like a browser's pointer, mouse and keyboard events, it has the four
+     * modifier flags, false unless init sets them.
      */
     fire(type, init = {}) {
       const e = {
@@ -648,6 +650,10 @@ export function load({ htmx = true, reducedMotion = false, config = {}, companio
         preventDefault() {
           this.defaultPrevented = true
         },
+        ctrlKey: false,
+        metaKey: false,
+        shiftKey: false,
+        altKey: false,
         ...init,
       }
       for (const fn of doc.listeners[type] ?? []) fn(e)
@@ -661,15 +667,24 @@ export function load({ htmx = true, reducedMotion = false, config = {}, companio
       return e
     },
 
-    /** key sends a keydown to target (default: the focused element); "Shift+End" holds Shift. */
+    /**
+     * key sends a keydown to target (default: the focused element);
+     * "Shift+End" holds Shift, and "Ctrl+", "Meta+" and "Alt+" the other
+     * modifiers.
+     */
     key(key, target = doc.activeElement) {
-      const shift = key.startsWith('Shift+')
-      return env.fire('keydown', { key: shift ? key.slice(6) : key, shiftKey: shift, target })
+      const mods = key.split('+')
+      const has = (m) => mods.slice(0, -1).includes(m)
+      return env.fire('keydown', { key: mods.at(-1), shiftKey: has('Shift'), ctrlKey: has('Ctrl'), metaKey: has('Meta'), altKey: has('Alt'), target })
     },
 
-    /** click sends a click at client (x, y) on target; detail 0 is a click from assistive technology. */
-    click(target, x, y, detail = 1) {
-      return env.fire('click', { target, clientX: x, clientY: y, detail })
+    /**
+     * click sends a click at client (x, y) on target; detail 0 is a click
+     * from assistive technology. mods ({ctrlKey: true}, …) holds modifier
+     * keys down.
+     */
+    click(target, x, y, detail = 1, mods = {}) {
+      return env.fire('click', { target, clientX: x, clientY: y, detail, ...mods })
     },
 
     /**

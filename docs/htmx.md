@@ -220,7 +220,7 @@ place of `:`.
 | `hp-chart` | with a select or brush | the chart's id | `hx.Selected`, `hx.Brushed` |
 | `hp-x` | with a select | the selected row's key: a time (`2026-03-03T14:10:00Z`), a number or a category | `hx.Selected` |
 | `hp-series` | with a select, when the pointer was on a series | the series name | `hx.Selected` |
-| `hp-key` | with a select, when the point has a key of the server's (`Dot.Keys`, in a chart of only dots) | the point's own key | `hx.Selected` (`Selection.Key`) |
+| `hp-key` | with a select, when the point has a key of the server's (`Keys` on a `Dot`, `Bar` or `Waterfall`) | the point's own key | `hx.Selected` (`Selection.Key`) |
 | `hp-x0`, `hp-x1` | with a brush | the range's ends, times or numbers, in either order | `hx.Brushed` |
 
 `hx.Size` clamps the sizes to the range 50–4096 and falls back to the
@@ -729,8 +729,14 @@ A click on a point (or Enter on a keyboard point, or a second tap on touch)
 dispatches `htmx:plot:select` on the chart. It bubbles, so an `hx-trigger`
 on any ancestor turns it into a request, and the extension adds the
 selection as parameters: `hp-chart`, `hp-x` (the row's key) and, when the
-pointer was on a series, `hp-series`; in a chart of only dots whose points
-carry keys of the server's, also `hp-key` (below).
+pointer was on a series, `hp-series`; when the selected point or bar
+carries a key of the server's, also `hp-key` (below). The event's detail
+also says which modifier keys were held (`ctrlKey`, `metaKey`,
+`shiftKey`, `altKey`; never sent as parameters), so a page can leave a
+Ctrl-click to the browser with a trigger filter,
+`hx-trigger="htmx:plot:select[!(detail.ctrlKey || detail.metaKey)]"`
+(under a strict CSP, a capture listener instead: see the
+[client README](../client/README.md#events)).
 
 Runnable alone: the [select-drilldown recipe](../examples/recipes/select-drilldown/),
 with a plain link per bar and a live region.
@@ -819,12 +825,25 @@ after each `change` or `click` on the page, so a checkbox or button
 filter is seen whichever handler toggles its class; a filter that a
 script toggles with neither event is seen at the next one.
 
-Keys are written only where a tooltip row is one point: in a chart of only
-dots (with sizes or without) and cells. Beside a line, area or bar, rows
-are x values, so the dots' keys stay on their circles (`data-hp-key`, for
-your own scripts) and a select sends no `hp-key`. A point without a key
-(`""`) sends none either. Keys need not be unique; an unknown one is no
-selection.
+In a chart of only dots (with sizes or without) and cells, a tooltip row
+is one point, and its key is the row's. Beside a line, area or bar, rows
+are x values: each series' entry in a row carries the key of its point
+there, so a click on a dot or a bar sends that point's key, and a click
+on a line, which has no keys, sends none. A click off the series, or
+Enter, names no series: it sends the key of the one keyed entry in the
+row, and none when the row has several (a series the page's CSS hides
+does not count). `Bar.Keys` and `Waterfall.Keys` key bars the same way:
+
+```go
+var orders = []plot.Mark{
+	plot.Bar{Name: "North", X: plot.Categories{"Q1", "Q2"}, Y: []float64{3, 5}, Keys: []string{"ord-1", "ord-2"}},
+	plot.Bar{Name: "South", X: plot.Categories{"Q1", "Q2"}, Y: []float64{4, 2}}, // no keys: a click sends none
+}
+```
+
+Repeated dots of one series at one x share an entry, and its key only
+when their keys agree. A point without a key (`""`) sends none. Keys need
+not be unique; an unknown one is no selection.
 
 Not every reader can click a point (a mobile screen reader can't). The
 parameters are plain form fields, so offer the same request as a link per

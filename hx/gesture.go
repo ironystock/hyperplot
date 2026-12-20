@@ -30,10 +30,15 @@ const (
 	// ParamSeries ("hp-series") is the name of the selected series, from
 	// the series group's data-hp-series attribute, when a select has one.
 	ParamSeries = "hp-series"
-	// ParamKey ("hp-key") is the selected point's own key, the "p" of
-	// its hover-metadata row, which a server writes from a point key of
-	// its own (plot.Dot.Keys); sent with a select only when the row has
-	// one. Read it with [Selected], as [Selection.Key].
+	// ParamKey ("hp-key") is the selected point's own key, which a
+	// server writes into the chart's hover metadata from a point key of
+	// its own (plot.Dot.Keys, plot.Bar.Keys, plot.Waterfall.Keys): the
+	// "p" of the point's row in a chart of only dots and cells, and
+	// otherwise the point key of the selected series' entry in the x
+	// value's row, or, when the select names no series, of the one entry
+	// there that has one (spec/spec.md §6.6). Sent with a select only
+	// when there is such a key. Read it with [Selected], as
+	// [Selection.Key].
 	ParamKey = "hp-key"
 	// ParamX0 ("hp-x0") is one end of a brushed x range. Read it with
 	// [Brushed].
@@ -60,13 +65,18 @@ type Selection struct {
 	// Series is the selected series' name (hp-series); empty when the
 	// select named no series.
 	Series string
-	// Key is the selected point's own key (hp-key): the "p" the server
-	// wrote into the point's hover-metadata row, such as the id of the
-	// event a dot draws (plot.Dot.Keys). Empty when not sent, as for a
-	// point without a key and in charts whose rows are per x value.
-	// Keys need not be unique and come from the browser like every
-	// parameter: look one up in your own data, and treat a key you do
-	// not know as no selection.
+	// Key is the selected point's own key (hp-key), such as the id of the
+	// event a dot draws or of the record a bar draws (plot.Dot.Keys,
+	// plot.Bar.Keys, plot.Waterfall.Keys): the "p" the server wrote into
+	// the point's hover-metadata row in a chart of only dots and cells,
+	// and in other charts, whose rows are per x value, the point key of
+	// the selected series' entry in that row, or, for a select that names
+	// no series (a click off the series, Enter), of the one entry there
+	// that has one. Empty when not sent: for a point without a key, a
+	// series without keys, or a row with several keyed entries and no
+	// series named. Keys need not be unique and come from the browser
+	// like every parameter: look one up in your own data, and treat a key
+	// you do not know as no selection.
 	Key string
 }
 

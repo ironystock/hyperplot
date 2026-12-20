@@ -236,8 +236,8 @@ mux.HandleFunc("GET /charts/latency", func(w http.ResponseWriter, r *http.Reques
 |---|---|---|
 | [hyperplot](https://github.com/ironystock/hyperplot) (the reference) | Go | 3 |
 | [the server guide's example](../docs/implementing-a-server.md) (line charts on a time axis) | Python, standard library | 3 |
-| [`examples/python`](../examples/python/) (every fixture but `markers-time`, whose forms are optional, `above-time`, whose `g.hp-marks.hp-above` is optional, `dot-keys-xy`, whose point classes, `data-hp-key` and row `p` are optional, and `keyorder-xy`, whose payload field `ko` is optional; pages with lines, grouped bars, SSE) | Python, standard library | 3 |
-| [`examples/node`](../examples/node/) (every fixture but `markers-time`, whose forms are optional, `above-time`, whose `g.hp-marks.hp-above` is optional, `dot-keys-xy`, whose point classes, `data-hp-key` and row `p` are optional, and `keyorder-xy`, whose payload field `ko` is optional; pages with lines, grouped bars, SSE) | Node, `node:` built-ins | 3 |
+| [`examples/python`](../examples/python/) (every fixture but `markers-time`, whose forms are optional, `above-time`, whose `g.hp-marks.hp-above` is optional, `dot-keys-xy`, whose point classes, `data-hp-key` and row `p` are optional, `keyorder-xy`, whose payload field `ko` is optional, and `bar-keys-band` and `dot-keys-x`, whose `data-hp-key` and entry keys are optional; pages with lines, grouped bars, SSE) | Python, standard library | 3 |
+| [`examples/node`](../examples/node/) (every fixture but `markers-time`, whose forms are optional, `above-time`, whose `g.hp-marks.hp-above` is optional, `dot-keys-xy`, whose point classes, `data-hp-key` and row `p` are optional, `keyorder-xy`, whose payload field `ko` is optional, and `bar-keys-band` and `dot-keys-x`, whose `data-hp-key` and entry keys are optional; pages with lines, grouped bars, SSE) | Node, `node:` built-ins | 3 |
 
 To add yours, check it against the
 [conformance fixtures](../spec/conformance/README.md) with
@@ -279,7 +279,7 @@ the request already has, in its body (form values, `hx-vals`) or in its URL.
 | `hp-chart` | with a select or brush | the chart's id |
 | `hp-x` | with a select | the selected row's key: a time (`2026-03-03T14:10:00Z`), a number or a category |
 | `hp-series` | with a select, when known | the series name |
-| `hp-key` | with a select, when the point has one | the point's own key (a scatter dot's, such as a Go `Dot`'s `Keys` entry), any string |
+| `hp-key` | with a select, when the point has one | the point's own key (a dot's or a bar's, such as a Go `Dot`'s, `Bar`'s or `Waterfall`'s `Keys` entry), any string |
 | `hp-x0`, `hp-x1` | with a brush | the range's ends, as times or numbers (servers must order them) |
 
 ## Headers
@@ -298,12 +298,39 @@ takes part in use htmx's:
 | Event | Target | Bubbles | `detail` |
 |---|---|---|---|
 | `htmx:plot:resize` | the `hx-plot:autosize` element | no | `{width, height}` |
-| `htmx:plot:select` | the `svg.hp` | yes | `{chart, x, series, index}`, plus `key` when the point has one |
+| `htmx:plot:select` | the `svg.hp` | yes | `{chart, x, series, index, ctrlKey, metaKey, shiftKey, altKey}`, plus `key` when the point has one |
 | `htmx:plot:brush` | the `svg.hp` | yes | `{chart, x0, x1}` |
 
-A select's `key` is the point's own key, the payload row's `p` (scatter
-plots whose server writes one); without one the detail has no `key`. `x`
-stays the row's x key.
+A select's `key` is the point's own key, when its server writes one: in a
+scatter plot the payload row's `p`; in a chart with lines, areas or bars,
+whose rows are x values, the key of the clicked series' entry in the row,
+or, for a click off the series or Enter, of the one entry in the row that
+has a key, counting only the series the page's CSS shows (none when there
+are two). Without one the detail has no `key`. `x` stays the row's x key.
+
+`ctrlKey`, `metaKey`, `shiftKey` and `altKey` are those of the click or
+keydown that made the select. Enter held with Ctrl, Meta or Alt is the
+browser's and selects nothing, so for Enter only `shiftKey` can be true.
+They are not sent as parameters. A page that leaves a modified click to
+the browser, or keeps it for a gesture of its own, checks them in the
+trigger's filter:
+
+```html
+<!-- A plain click or Enter loads the detail; a click with a modifier key held does not. -->
+<div hx-get="/detail" hx-target="#detail"
+     hx-trigger="htmx:plot:select[!(detail.ctrlKey || detail.metaKey || detail.shiftKey || detail.altKey)] from:#latency"></div>
+```
+
+htmx compiles a trigger filter with `new Function`, as it does `hx-on`, so
+under a strict Content Security Policy (below) a script file does the same
+by stopping the event before it reaches the trigger:
+
+```js
+document.addEventListener('htmx:plot:select', (e) => {
+  const d = e.detail
+  if (d.ctrlKey || d.metaKey || d.shiftKey || d.altKey) e.stopPropagation()
+}, true) // capture: before the element whose hx-trigger listens
+```
 
 They go through htmx, so `htmx.config.metaCharacter` applies to their names,
 `logAll` logs them and `hx-on::plot:select="…"` works. Without htmx they are
@@ -415,9 +442,9 @@ against the budgets in `build.mjs`:
 
 | File | Minified (budget) | Minified + gzip (budget) |
 |---|---|---|
-| `hx-plot.js` | 20,470 (20,480) | 8,674 (8,704) |
-| `hx-plot-brush.js` | 3,360 (4,096) | 1,736 (2,048) |
-| `hx-plot-tween.js` | 1,842 (2,048) | 1,015 (1,024) |
+| `hx-plot.js` | 20,450 (20,480) | 8,679 (8,704) |
+| `hx-plot-brush.js` | 3,361 (4,096) | 1,737 (2,048) |
+| `hx-plot-tween.js` | 1,843 (2,048) | 1,016 (1,024) |
 
 Every script is within its budget, and CI runs the check. The core's
 budget was raised from 13,312 and 5,632 on 2026-11-29 rather than cut by
@@ -461,6 +488,12 @@ and select, that a select carries the point key, that a chart whose dots
 a script filter all hides leaves the tab order until one shows again, and
 that of two coincident dots the one painted on top takes the pointer, and
 reports what the visibility checks cost a pointer move;
+`select-keys.browser.mjs` checks, on the `dot-keys-x` and `bar-keys-band`
+fixtures under htmx, that a click on a dot of a line-and-dot chart and
+Enter on a bar chart send the entry's point key as `hp-key`, that a
+Ctrl-click and Shift+Enter set their flags in the detail and in no
+parameter, and that the recipes above (a trigger filter, a capture
+listener) leave a modified click alone;
 `tables.browser.mjs`, `slide.browser.mjs`, `dashboard.browser.mjs` and
 `dashboard-a11y.browser.mjs` build and run the Go dashboard.
 `recipe-sse-events.browser.mjs` runs the sse-events recipe (a named SSE event

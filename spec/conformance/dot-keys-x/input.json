@@ -1,0 +1,31 @@
+{
+  "spec": 1,
+  "chart": {
+    "id": "kx",
+    "title": "Shot flow",
+    "width": 240,
+    "height": 120,
+    "x": { "domain": [0, 5] },
+    "y": { "domain": [0, 30] },
+    "marks": [
+      {
+        "type": "line", "name": "Flow",
+        "x": { "floats": [1, 2, 3, 4] },
+        "y": [10, 15, 12, 20]
+      },
+      {
+        "type": "dot", "name": "Shots",
+        "x": { "floats": [1, 2, 3, 3, 4] },
+        "y": [6, 18, 4, 8, null],
+        "keys": ["s1", "s2", "s3a", "s3b", "s4"]
+      },
+      {
+        "type": "dot", "name": "Goals",
+        "x": { "floats": [1, 4] },
+        "y": [25, 27],
+        "keys": ["g1", "g4"]
+      }
+    ]
+  },
+  "table": true
+}

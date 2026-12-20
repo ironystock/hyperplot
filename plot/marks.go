@@ -118,6 +118,23 @@ type Bar struct {
 	Slot int
 	// Class adds CSS classes to the series; see [Line].
 	Class string
+	// Keys optionally gives each bar a key of the author's, such as the
+	// id of the record it draws: entry i is the key of the bar of Y[i],
+	// any text, and "" gives that bar none. Keys need not be unique. A
+	// drawn bar's key is written on its path as data-hp-key and in the
+	// series' entry of its category's tooltip row, which the client sends
+	// as the hp-key parameter when the bar is selected (read it with
+	// hx.Selected, as Selection.Key): a click on the bar sends its key,
+	// and a click elsewhere in the band, or Enter, sends the key of the
+	// one bar in that row that has one, and none when several do
+	// (spec/spec.md §6.6). So with grouped or stacked bars, each series
+	// keys its own bars. A bar that is not drawn (a missing value) has no
+	// key. A key is text like any other: invalid UTF-8 becomes U+FFFD,
+	// and data-hp-key drops the characters XML forbids, which the
+	// tooltip entry, and so hp-key, keeps. The data table is unchanged,
+	// as are the ids. If set, it must have one entry per value of Y. nil
+	// writes no keys.
+	Keys []string
 }
 
 // Dot draws one point per value (8px across unless Radius sets its size),
@@ -304,18 +321,24 @@ type Dot struct {
 	// Keys optionally gives each point a key of the author's, such as
 	// the id of the event it draws: entry i is point i's key, any text,
 	// and "" gives the point none. Keys need not be unique. Point i's key
-	// is written on its circle as data-hp-key and, in a chart of only
-	// dots (with sizes or without) and cells, whose tooltip rows are per
-	// point (hover mode "xy"), in its row as "p", which the client sends
-	// as the hp-key parameter when the point is selected (read it with
-	// hx.Selected, as Selection.Key). So a select names one point among
-	// several at one x value. In a chart with a line, area, bar or
-	// candle, whose rows are per x value, keys go on the circles alone.
-	// A key is text like any other: invalid UTF-8 becomes U+FFFD, and
-	// data-hp-key drops the characters XML forbids, which "p", and so
-	// hp-key, keeps. The data table is unchanged, as are the default
-	// chart id and the series' ids. If set, it must have one entry per
-	// value of Y. nil writes no keys.
+	// is written on its circle as data-hp-key and goes in its tooltip
+	// row, which the client sends as the hp-key parameter when the point
+	// is selected (read it with hx.Selected, as Selection.Key). In a chart
+	// of only dots (with sizes or without) and cells, whose tooltip rows
+	// are per point (hover mode "xy"), it is its row's "p": so a select
+	// names one point among several at one x value. In a chart with a
+	// line, area, bar or candle, whose rows are per x value (modes "x" and
+	// "band"), it is the point key of the series' entry in its x value's
+	// row: a click on the series sends it, and a click elsewhere, or
+	// Enter, sends the key of the one entry in the row that has one, and
+	// none when several do (spec/spec.md §6.6). Several points of the
+	// series at one x value share an entry, which has a key only when
+	// every non-empty key among them is the same. A key is text like any
+	// other: invalid UTF-8 becomes U+FFFD, and data-hp-key drops the
+	// characters XML forbids, which the payload, and so hp-key, keeps.
+	// The data table is unchanged, as are the default chart id and the
+	// series' ids. If set, it must have one entry per value of Y. nil
+	// writes no keys.
 	Keys []string
 }
 
@@ -357,6 +380,13 @@ type Waterfall struct {
 	// to its Increase and Decrease legend keys, not to the Total key, which
 	// is drawn in neutral ink.
 	Class string
+	// Keys optionally gives each step a key of the author's, as
+	// [Bar.Keys] does each bar: entry i is the key of step i, total steps
+	// included, written on its drawn bar as data-hp-key and in the step's
+	// tooltip entry, which a select sends as hp-key. A skipped step has
+	// no key. If set, it must have one entry per value of Y. nil writes
+	// no keys.
+	Keys []string
 }
 
 // Box draws a box-and-whisker summary per category: a box from the first
@@ -622,8 +652,8 @@ type series struct {
 	omitMissing    bool // kindDot: Dot.OmitMissing
 	above          bool // kindDot: Dot.Above, drawn in g.hp-marks.hp-above
 	// classes is a kindDot's Dot.Classes with each entry normalised by
-	// checkSeries, in a slice the renderer owns, or nil; keys is its
-	// Dot.Keys, or nil.
+	// checkSeries, in a slice the renderer owns, or nil; keys is the
+	// mark's Keys (Dot, Bar or Waterfall), or nil.
 	classes, keys []string
 	key           string // stable id fragment
 	// css is the mark's Class, normalised by checkSeries: author classes

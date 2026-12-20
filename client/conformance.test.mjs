@@ -36,6 +36,8 @@ const CHARTS = [
   'cells-xy',
   'dot-keys-xy',
   'keyorder-xy',
+  'bar-keys-band',
+  'dot-keys-x',
 ]
 
 // SLIDES are the fixtures drawn as frames of a sliding window: their client
@@ -53,6 +55,10 @@ function page(file, xml = read(file)) {
 }
 
 const gestures = (env, type) => env.events.filter((e) => e.type === type)
+
+// The modifier flags of a select's detail (spec §6.6), false unless an
+// expectation says otherwise.
+const NO_MODIFIERS = { ctrlKey: false, metaKey: false, shiftKey: false, altKey: false }
 
 // requestFor runs htmx_config_request for a request that event triggered and
 // returns the parameters the extension added.
@@ -155,15 +161,21 @@ for (const name of CHARTS) {
   for (const [i, s] of (c.select || []).entries()) {
     test(`${name}: select ${i + 1} (${[s.keys, s.click && `click ${s.click}`].filter(Boolean).join(', ')})`, () => {
       const { env, svg } = page(file)
+      // What the page's CSS hides (display: none), before anything else.
+      for (const sel of s.hide || []) {
+        const els = svg.querySelectorAll(sel)
+        assert.ok(els.length, sel)
+        for (const el of els) el.display = 'none'
+      }
       svg.focus()
       for (const k of s.keys || []) env.key(k)
       if (s.click) {
         const target = s.target === 'svg' ? svg : svg.querySelector(s.target)
         assert.ok(target, s.target)
-        env.click(target, s.click[0], s.click[1], s.clickDetail ?? 1)
+        env.click(target, s.click[0], s.click[1], s.clickDetail ?? 1, s.modifiers)
       }
       const got = gestures(env, 'htmx:plot:select')
-      assert.deepEqual(plain(got.map((e) => e.detail)), s.detail ? [s.detail] : [], s.note)
+      assert.deepEqual(plain(got.map((e) => e.detail)), s.detail ? [{ ...NO_MODIFIERS, ...s.detail }] : [], s.note)
       if (s.params) {
         const body = requestFor(env, got[0])
         assert.deepEqual(Object.fromEntries(body), s.params)

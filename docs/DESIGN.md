@@ -100,7 +100,11 @@ longer capped at 60% of its row; v0.17.0 added `Dot.XFormat`,
 `Chart.NoEmptyText` and `Chart.KeyOrder`, and in the client exact ties
 going to the point drawn on top and no tab stop while CSS hides every
 point), shared with the extension's 0.17.1; the npm
-package is not published yet. Known gaps
+package is not published yet. Unreleased, for v0.18.0: `Bar.Keys` and
+`Waterfall.Keys`, point keys in the entries of modes `x` and `band`
+(so `Dot.Keys` in a mixed chart now reaches `hp-key`), and the select
+detail's modifier flags (Roadmap, "Done (unreleased, for v0.18.0)").
+Known gaps
 and planned work are listed under [Roadmap](#roadmap).
 
 **Rev 2 (spec 1) is built and released as v0.2.0, and the two reported
@@ -440,7 +444,9 @@ type Line struct { Name string; X Values; Y []float64; Curve Curve; Slot int; Po
     EndRadius float64 }      // px of the end dot; 0 = 4, otherwise in [0.5, 100]; no effect with Points (no end dot)
 type Area struct { Name string; X Values; Y []float64; Curve Curve; Slot int; Class string; Base []float64
     EndRadius float64 }      // as Line's
-type Bar struct { Name string; X Categories; Y []float64; Slot int; Class string }
+type Bar struct { Name string; X Categories; Y []float64; Slot int; Class string
+    Keys []string }          // one entry per bar: the author's key ("" none), as data-hp-key on its path and as its
+                             // series' entry key in its row (hover mode band or x), which a select sends as hp-key
 type Dot struct {            // one point per value: a scatter plot, or with Size a bubble chart (W4)
     Name   string
     X      Values
@@ -470,7 +476,9 @@ type Dot struct {            // one point per value: a scatter plot, or with Siz
     Classes []string         // one entry per point: author classes for that point's circle and drawn label
                              // ("" none), validated as Class; nil = none (see "Output structure", point classes)
     Keys   []string          // one entry per point: the author's key for it ("" none), written as data-hp-key on
-                             // its circle and, in hover mode xy, as its row's "p", which a select sends as hp-key
+                             // its circle and, in hover mode xy, as its row's "p", or in modes x and band as its
+                             // series' entry key in the row of its x (shared by repeats at that x, or none when two
+                             // differ), which a select sends as hp-key
 }
 type Waterfall struct {      // a running total as floating bars (W2); the chart's only data mark
     Name   string
@@ -480,6 +488,7 @@ type Waterfall struct {      // a running total as floating bars (W2); the chart
                              // there is added first (an opening balance), a missing one is a pure subtotal
     Slot   int
     Class  string
+    Keys   []string          // one entry per step, as Bar's: on each drawn step (totals included); a skipped step has none
 }
 type Box struct {            // a box-and-whisker summary per category (W3); several Box marks group side by side
     Name    string
@@ -747,11 +756,11 @@ the Go renderer's exact output, which meets Level 3.
   <rect class="hp-band-hl" visibility="hidden" …/>            (hover mode band, i.e. charts with bars, boxes, a waterfall or candles over categories: hover band highlight)
   <g class="hp-marks" clip-path="url(#{ID}-clip)">
     <g id="{ID}-s-{key}" class="hp-series hp-s{slot} [{Class}]" data-hp-series="{name}">
-      <path class="hp-area" …/> <path class="hp-line" …/> <path class="hp-bar" id="{ID}-b-{key}-{catkey}" …><title>…</title></path>
+      <path class="hp-area" …/> <path class="hp-line" …/> <path class="hp-bar" id="{ID}-b-{key}-{catkey}" … [data-hp-key="{point key}"]><title>…</title></path>  (key: Bar.Keys)
       <circle class="hp-dot [{point classes}]" … [data-hp-key="{point key}"]><title>…</title></circle>  (point classes and key: Dot.Classes, Dot.Keys)
       <circle class="hp-dot hp-bubble [{point classes}]" cx cy r fill-opacity="0.55" … [data-hp-key="{point key}"]><title>…</title></circle>  (Dot with Size: a bubble, no id; W4)
       <path class="hp-link" id="{ID}-l-{catkey}" …/>                                                   (Waterfall links, first)
-      <path class="hp-bar hp-up|hp-down|hp-total" id="{ID}-b-{key}-{catkey}" …><title>…</title></path>   (Waterfall steps)
+      <path class="hp-bar hp-up|hp-down|hp-total" id="{ID}-b-{key}-{catkey}" … [data-hp-key="{point key}"]><title>…</title></path>   (Waterfall steps; key: Waterfall.Keys)
       <path class="hp-box" id="{ID}-b-{key}-{catkey}" …><title>…</title></path>                       (Box: box, whiskers and caps)
       <path class="hp-median" id="{ID}-m-{key}-{catkey}" …/>                                            (Box median)
       <circle class="hp-outlier" …><title>…</title></circle>                                          (Box outliers, no id)
@@ -817,6 +826,16 @@ the Go renderer's exact output, which meets Level 3.
   cuts the classes and keys out again and expects the plain chart). The
   table, ids, titles and description are unchanged. Keyed dot ids are on
   the Roadmap.
+- **Bar and step keys (`Bar.Keys`, `Waterfall.Keys`; v0.18.0).** The same
+  per-point keys for bars: one entry per value of `Y` (another length is
+  an error naming the mark, as for `Dot.Keys`), and a key that is not
+  `""` goes on the drawn bar's path as `data-hp-key`, its last attribute
+  before the `<title>`, and in its series' entry of its category's row
+  (below). Grouped and stacked bars key each series' bar on its own; a
+  waterfall's totals are keyed like its steps; a missing value, or a
+  skipped step, has no bar and so no key anywhere. With `Keys` nil, or
+  every entry `""`, output is byte-identical (`TestStripPointKeys`, and
+  `FuzzRender`'s strip of every key). The table ignores keys.
 - **Stable keys.** `{key}` is the 8-hex FNV-1a hash of the series name (or of
   `"#"+index` when unnamed); `{catkey}` is the same hash of the category, and
   a candle's `{xkey}` is its `{catkey}` over categories or, on a time or
@@ -895,7 +914,24 @@ the Go renderer's exact output, which meets Level 3.
   (`tipRow.p`, `appendRows`); a row without one has no `p`, so a chart
   without keys is byte-identical. `k` stays the point's x. Modes `x` and
   `band` never write `p`: their rows are x values, which may hold several
-  points, so a Dot's keys there go on its circles alone (spec.md §3.5).
+  points.
+  **Entry keys (v0.18.0).** In modes `x` and `band` the key goes in the
+  series' entry instead, as its 4th element,
+  `[slot,"name","value","key"]` (`tipEntry.key`, written by `appendRows`
+  only when not `""`, so a chart without keys is byte-identical). The
+  key is `series.pointKey(i)` of the plotted point the entry stands for:
+  a Bar's, a Waterfall step's (totals included) or a Dot's. A Dot whose
+  points repeat at one x joins them into one entry (values joined, as
+  before); its key is the key their non-empty keys share, and none when
+  two differ (`pointKeys`, in `entries`). An entry for a missing value or
+  a skipped step has no key. Mode `xy` entries never carry one: there
+  the row's `p` is the point's key. This changed what `Dot.Keys` does in
+  a mixed chart (a Dot beside a Line or Bar, or on a fixed linear x):
+  before v0.18.0 the keys went on its circles alone; now they also reach
+  the payload, so a select there sends `hp-key` (spec.md §3.5, §6.6).
+  `checkSpec` checks the element (a non-empty string, never in mode
+  `xy`), as do hpcheck's `_check_tips` and the conformance runner's
+  `entryKeys` assertion.
   **Row keys (rev 2).** Every row carries `k`, written after `t`: the key of
   the row's x value (spec.md §1.1): the time as
   `t.UTC().Format(time.RFC3339Nano)`, a linear x in the spec's number form
@@ -3093,6 +3129,8 @@ below the table):
 | `hx-plot.js` with the `scroll-padding-top` inset (2026-12-09) | 55,181 | 18,728 | 7,979 |
 | `hx-plot.js` with point keys and hidden points (2026-12-13) | 59,153 | 19,834 | 8,443 |
 | `hx-plot.js` with exact ties, key order and tab stops (2026-12-15) | 61,861 | 20,470 | 8,674 |
+| `hx-plot.js` with the v0.18.0 trims (2026-12-19) | | 20,315 | 8,587 |
+| `hx-plot.js` with entry keys and modifier flags (2026-12-19) | 62,677 | 20,450 | 8,679 |
 | `hx-plot-brush.js` 0.2.0 | 9,663 | 3,161 | 1,631 |
 | `hx-plot-brush.js` 0.2.0 after the second review's fixes | 10,684 | 3,360 | 1,735 |
 | `hx-plot-tween.js` 0.2.0 | 4,717 | 1,674 | 923 |
@@ -3188,6 +3226,21 @@ history-cache step) +481 / +148. `keyOrder` takes the variant smaller
 minified (+80 / +41) over the one smaller gzipped (+87 / +39), since the
 minified headroom is the tighter. The next core feature of any size
 needs a companion or a budget decision.
+
+**v0.18.0** (2026-12-19). Entry keys in modes `x` and `band` (R1) and
+the select's modifier flags (R2) fit within the unchanged budget, as
+the brief required (it said to stop rather than raise the budget or cut
+behaviour), after two trims made first: `slideOf`'s outcome `reason`
+strings, which only tests read, are now kept only under
+`globalThis.__HYPERPLOT_TEST__` (terser's `--define` drops them from
+the minified build), and the standalone no-htmx warning is shorter
+(`hx-plot: no htmx, so no hp-* parameters or slides`). The trims saved
+155 / 87 (20,470 / 8,674 to 20,315 / 8,587); R1 (`parseTips` keeping
+the 4th element, `group`, the key rule in `select`) added +47 / +64,
+measured on a copy without R2; R2 (the four flags in the detail)
++88 / +28. The core measures 20,450 bytes minified and
+8,679 gzipped, leaving 30 and 25 (see the Roadmap). The figures are
+`npm run size`'s.
 
 **Enforcement.** `client/build.mjs` (Node built-ins only) backs two
 scripts: `npm run size` minifies and gzips the three files, counts each
@@ -3650,10 +3703,22 @@ while building:
   records `{svg, index}` of the active point synchronously, before the
   rAF-coalesced hover runs, and the click selects only when the tapped
   point equals that record. Enter in `onKey` dispatches for the active
-  keyboard point. The detail is `{chart, x, series, index}`, plus `key`,
-  the row's `p` (a point key, `Dot.Keys`), when the row has one that is
-  not `""`; without one the detail has no `key` (spec.md §6.6), so the
-  details of charts without keys are unchanged. A hidden point (see
+  keyboard point. The detail is `{chart, x, series, index, ctrlKey,
+  metaKey, shiftKey, altKey}`, plus `key`. In mode `xy` `key` is the
+  row's `p` (a point key, `Dot.Keys`), when the row has one that is not
+  `""`. In modes `x` and `band` (v0.18.0) `select` filters the row the
+  reader sees (`seen`: entries of hidden series groups left out) to the
+  entries with a key (`parseTips` keeps a non-empty 4th element as text
+  and drops the rest) and, when `series` is not empty, of that series
+  (matched by the group's `data-hp-series`); exactly one such entry gives
+  its key, none or several give no `key` (spec.md §6.6). So a click on a
+  bar or dot sends its own key, and a click off the series, a `detail` 0
+  click or Enter sends the row's one keyed entry's. Without a key the
+  detail has none, so the details of charts without keys are unchanged
+  apart from the flags. The four flags are the `click`'s or `keydown`'s
+  own (v0.18.0); `onKey` returns before Enter when Ctrl, Meta or Alt is
+  held, so Enter carries only `shiftKey`. They are not parameters. A
+  hidden point (see
   "Tooltips") is never selected, by click, Enter or a `detail` 0 click
   (spec.md §6.6). Events go through `api.triggerHtmxEvent(svg, name,
   detail)` in htmx mode and `svg.dispatchEvent(new CustomEvent(name,
@@ -3680,7 +3745,7 @@ while building:
   (`api` exposes no helper, so the client applies `replace(/:/g, mc)`
   itself), sharing the "never override body or URL" check: a select's
   `hp-chart`, `hp-x`, `hp-series` and `hp-key` (the detail's `key`), each
-  only when not empty.
+  only when not empty; never the modifier flags.
 - **Test exports** add `slideOf`, `brushValues` (the inversion and rounding
   of spec.md §6.6), `timeValue` (ms → canonical time value), `startTransform`
   (per element kind), `gestureParams` and `pointEls` (v0.16.0; a node test
@@ -3729,7 +3794,8 @@ Python.
 5. **Drill-down (rev 2):** `hx-get="/detail" hx-trigger="htmx:plot:select"
    hx-target="#detail"` on an ancestor of the chart; the handler reads
    `hx.Selected(r)` and renders the detail for that x (and series, and in
-   a chart of only dots with `Dot.Keys`, for the point its `Key` names). The
+   with `Keys` on a Dot, Bar or Waterfall, for the point or bar its `Key`
+   names). The
    table gets a link per row to the same URL with `hp-x` (spec.md §5.5),
    and the response updates a polite live region.
 6. **Brush to zoom (rev 2):** `class="zoom" hx-get="/charts/latency"
@@ -3940,6 +4006,14 @@ Python.
   and comes back. A third page has two coincident dots, Goals in
   `g.hp-marks.hp-above` listed first; the dot the browser paints on top
   (`elementFromPoint`) takes the pointer and the click (v0.17.0).
+  `select-keys.browser.mjs` (v0.18.0) needs no Go either: on the
+  `dot-keys-x` and `bar-keys-band` references under htmx, a click on a
+  dot beside a line sends its entry key as `hp-key` and a click on the
+  line none, Enter on a bar chart sends the one keyed entry's key and
+  none for two, a Ctrl-click and Shift+Enter set their detail flags (and
+  Ctrl+Enter selects nothing), and the client README's trigger filter
+  (on a page without the policy) and capture listener leave a modified
+  click without a request.
   `tutorial-stream.browser.mjs` builds the server guide's Python from its
   Markdown (Appendix B as `hp_wire.py`, the five `server.py` parts,
   `static/` from `node_modules` and `client/`), runs the guide's Handler
@@ -4245,7 +4319,7 @@ open" below.
    script in the example's directory: it runs every fixture's
    `checks.json` and the universal checks of `checkSpec` on any renderer's
    output, and checks a running server over HTTP. Both examples' fixture
-   output passes every fixture but `markers-time`, `above-time`, `dot-keys-xy` and `keyorder-xy`: `line-time`, `empty`, `bars-band`,
+   output passes every fixture but `markers-time`, `above-time`, `dot-keys-xy`, `keyorder-xy`, `bar-keys-band` and `dot-keys-x`: `line-time`, `empty`, `bars-band`,
    `escaping`, `collisions`, `scatter-xy` (required since the
    pipelines, wave W1 of ADR 0007's plan, drew dots on a linear axis),
    `waterfall-band` (W2), `box-band` and `candle-time` (W3),
@@ -4257,7 +4331,9 @@ open" below.
    (v0.16.0), whose point classes, `data-hp-key` and row `p` are optional
    too (their readers reject `classes` and `keys`), and `keyorder-xy`
    (v0.17.0), whose payload field `ko` is optional (their readers reject
-   `keyOrder`), and both servers, like the dashboard, pass the server checks (`make
+   `keyOrder`), and `bar-keys-band` and `dot-keys-x` (v0.18.0), whose
+   `data-hp-key` and entry keys are optional too (their readers reject
+   `keys`), and both servers, like the dashboard, pass the server checks (`make
    conformance`, also a CI job that has not run on GitHub yet). ADR 0005's
    confirmation names this item.
 3. **Stable right margin.** Reserve half the widest x tick label on time
@@ -4440,6 +4516,21 @@ open" below.
   gains that one rule; no script bytes, no wire change. The `hx` example
   for `Selection.Key` is renamed `ExampleSelection_key` so `go/doc`
   attaches it to `Selection` (vibehyper's report).
+- **Done (unreleased, for v0.18.0):** point keys in modes `x` and
+  `band`, and the select's modifier keys. `Bar.Keys` and
+  `Waterfall.Keys` write `data-hp-key` on bars and steps, and every
+  keyed point of a Bar, Waterfall or Dot in those modes puts its key in
+  its series' entry as a 4th element (see "Output structure", "Entry
+  keys"); the client sends the clicked series' entry key as `hp-key`,
+  or, for a click off the series, a `detail` 0 click or Enter, the one
+  keyed entry's, and none for several (spec.md §6.6). The select detail
+  gains `ctrlKey`, `metaKey`, `shiftKey` and `altKey`, which no
+  parameter carries. Additive within spec 1 (spec.md §2.3, which also
+  now says a client ignores entry elements past those it knows); two new
+  fixtures, `bar-keys-band` and `dot-keys-x`, and no other golden,
+  preview or reference byte changed. A behaviour change: `Dot.Keys` in
+  a mixed chart (modes `x` and `band`) now reaches the payload and
+  `hp-key`. Two trims paid for it (see "Size budget", v0.18.0).
 - **A fixture for the exact-tie rule** (spec.md §6.5, v0.17.0): two
   coincident dots, one series `Above` and earlier in mark order, with a
   hover and a select expectation on the `Above` point, so other clients
@@ -5196,9 +5287,10 @@ open" below.
   `checkSpec` and hpcheck check that `p` is a string and appears only in
   mode `xy`; the fixtures' `tips` assertion gains `p`. With `Classes`
   and `Keys` nil, output is byte-identical; the one new golden is
-  `dot_keys`. Keys in modes `x` and `band` go on the circles only: a row
-  there is an x value that may hold several points, so it has no single
-  key to send. The client half: the select detail's `key` and `hp-key`,
+  `dot_keys`. Keys in modes `x` and `band` went on the circles only: a
+  row there is an x value that may hold several points, so it has no
+  single key to send (v0.18.0 put them in the row's entries, one per
+  series, instead; see "Entry keys"). The client half: the select detail's `key` and `hp-key`,
   and hidden points, which the pointer, the keyboard, the announcement
   and select pass over (spec.md §6.5; see "Client extension", Tooltips),
   all in the core within its budget (see "Size budget", v0.16.0).
@@ -5206,7 +5298,43 @@ open" below.
   row's entries there by series group only, so a Dot with `Classes` in a
   line or bar chart (mode x or band) loses its circle to the page's CSS
   but is still read in its row. Doing better needs a per-x map from
-  entries to elements, and bytes the core budget has few of; open.
+  entries to elements, and bytes the core budget has few of; open. Since
+  v0.18.0 the same holds for entry keys: such a dot's entry keeps its
+  key, which still counts in the select's key rule (spec.md §6.6 says
+  so).
+- **A series-level key** (deferred at v0.18.0). A `Line.Key` (and
+  `Area`, `Bar`, …) naming the whole series, written as a `seriesKey`
+  on the group or in the payload and sent as `hp-series-key`, so a
+  click on a line names its record without a key per point. Needs spec
+  text (§3.3, §3.5, §5.1) and a version decision; not started.
+- **Keyboard series stepping within a row.** In modes `x` and `band`
+  Enter selects with an empty `series`, so a row with two or more keyed
+  entries sends no `hp-key` from the keyboard, while a click on a bar or
+  dot does. Keyboard parity would step through a row's series (Up and
+  Down, say) and select the one stepped to; it needs announcement text,
+  a spec rule (§6.5, §6.6) and core bytes; open.
+- **Table links for entry keys.** `Table` links a row's point with
+  `hp-key` only for mode `xy` points (spec.md §5.5); bars, waterfall
+  steps and dots in modes `x` and `band` keep their table output
+  unchanged at v0.18.0, though their keys now reach the select. Extending
+  the links needs a §5.5 rule for cells that stand for several keyed
+  entries; open.
+- **Client key in mode xy.** The client's key rule
+  (`row.p || the one keyed entry`) would also take a point key a
+  non-conforming server wrote in mode `xy` without `p`; conforming
+  servers never do (§3.5 forbids it), and guarding it costs core bytes.
+- **terser versions.** `build.mjs` runs `npx --yes terser@5.36.0`, the
+  exact devDependency, but `client/package-lock.json` resolves 5.51.4,
+  so `npm run size` can measure with either, depending on what `npm ci`
+  and npx's cache hold (the author-classes row of "Size budget" says
+  5.51.4). The v0.18.0 figures were measured with `npm run size` and
+  cross-checked with terser 5.36.0 directly. Making the lock file and
+  `build.mjs` agree is open; the tooling is unchanged.
+- **Core budget headroom after v0.18.0.** The core measures 20,450
+  bytes minified and 8,679 gzipped, 30 and 25 under its budget (20,480
+  and 8,704), after the two trims of "Size budget". The next core
+  feature of any size needs a companion, more trims or a budget
+  decision.
 - **Keyed dot ids.** Dots have no ids, so a morph matches them by
   position within their series group: when a filter on the server drops
   one event from a live chart, every later dot of the series morphs into
