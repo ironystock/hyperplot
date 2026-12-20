@@ -9,6 +9,15 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-19
+
+A minor release for Puckdelta's chart click-through, additive within spec
+version 1. Bars, waterfall steps and dots in line or area charts can
+carry keys that reach the select's `key` and `hp-key`, and the select
+detail says which modifier keys were held, so a page can leave a
+modified click to the browser. The core was trimmed to fit and is
+20,450 bytes minified and 8,679 gzipped, within its unchanged budget.
+
 ### Added
 
 - `Bar.Keys` and `Waterfall.Keys`: one key of the author's per bar or
@@ -1633,7 +1642,8 @@ published.
 - The client README's jsDelivr URLs for `htmx-ext-plot` are marked as not
   working until the package is published.
 
-[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.17.1...HEAD
+[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/ironystock/hyperplot/compare/v0.17.1...v0.18.0
 [0.17.1]: https://github.com/ironystock/hyperplot/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/ironystock/hyperplot/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/ironystock/hyperplot/compare/v0.15.0...v0.16.0
