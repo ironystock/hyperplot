@@ -183,6 +183,9 @@ test('a click anywhere on a dot larger than the reach selects it: 9 px below an 
   await page.mouse.click(g.x, g.y + 9)
   await waitFor(page, () => window.__sel.length === 1, null, { what: 'the select' })
   assert.deepEqual(await sel(), [{ x: '48', series: 'Goals', key: 'g-48' }])
+  // The select fires inside the click; the mark follows at the next render
+  // (a frame later), so wait for it rather than read it at once.
+  await waitFor(page, () => document.querySelector('[data-hp-active]')?.getAttribute('data-hp-key') === 'g-48', null, { what: 'the mark' })
   assert.deepEqual(await active(), ['g-48'])
   noErrors()
 })

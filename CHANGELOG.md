@@ -9,6 +9,16 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-21
+
+A minor release from Puckdelta's goal click-through pilot, additive
+within spec version 1. A new optional companion, `hx-plot-marks.js`,
+makes a click or tap on a keyed dot in a mode `x` chart select that dot
+and marks the active keyed mark with `data-hp-active`. The tooltip no
+longer catches clicks, Ctrl and Cmd+Enter select, and `Waterfall.Headings`
+gives a step its own tooltip heading. The core was trimmed to fit and is
+20,456 bytes minified and 8,688 gzipped, within its unchanged budget.
+
 ### Added
 
 - `client/hx-plot-marks.js`, a third optional companion (2,048 bytes
@@ -1715,7 +1725,8 @@ published.
 - The client README's jsDelivr URLs for `htmx-ext-plot` are marked as not
   working until the package is published.
 
-[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/ironystock/hyperplot/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/ironystock/hyperplot/compare/v0.17.1...v0.18.0
 [0.17.1]: https://github.com/ironystock/hyperplot/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/ironystock/hyperplot/compare/v0.16.0...v0.17.0

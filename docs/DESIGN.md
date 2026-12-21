@@ -95,10 +95,10 @@ promoted later without breaking anything.
 
 v0 (everything below) is implemented, documented and tested against this
 document. The first module version was `v0.2.0` (2026-11-29); the latest
-is `v0.18.0` (2026-12-19: `Bar.Keys` and `Waterfall.Keys`, point keys
-in the entries of modes `x` and `band`, so `Dot.Keys` in a mixed chart
-now reaches `hp-key`, and the select detail's modifier flags), shared
-with the extension's 0.18.0; the npm package is not published yet.
+is `v0.19.0` (2026-12-21: the companion `hx-plot-marks.js`, which
+selects and marks keyed dots in mode `x`; a tooltip that lets clicks
+through; Ctrl and Cmd+Enter selecting; and `Waterfall.Headings`), shared
+with the extension's 0.19.0; the npm package is not published yet.
 Known gaps
 and planned work are listed under [Roadmap](#roadmap).
 
@@ -243,8 +243,8 @@ budget").
   JavaScript original. `TestStreamOutlivesWriteTimeout` and
   `TestStreamDisconnectOverHTTP` depend on timing (about 360 ms of sleeps,
   with a 15 s safety timeout) and could be slow on a heavily loaded machine.
-- `client/`: `hx-plot.js` 0.18.0 (npm `htmx-ext-plot`), its companions
-  `hx-plot-brush.js`, `hx-plot-tween.js` and (unreleased, v0.19.0)
+- `client/`: `hx-plot.js` 0.19.0 (npm `htmx-ext-plot`), its companions
+  `hx-plot-brush.js`, `hx-plot-tween.js` and
   `hx-plot-marks.js`, and the Go package that embeds and serves all four. `node --test` covers the pure helpers, the
   conformance fixtures' client expectations and, through `fakedom.mjs`, the
   extension wiring; `client_test.go` covers the handlers. Real-browser
@@ -3663,7 +3663,7 @@ while building:
   (still the double-load guard, and the documented exception to htmx's
   no-globals pattern). Events `htmx:plot:resize`, `htmx:plot:select`,
   `htmx:plot:brush`. `client/package.json`: name `htmx-ext-plot`, version
-  0.18.0 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
+  0.19.0 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
   `files` `hx-plot.js`, `hx-plot.min.js`, `hx-plot.min.js.map`,
   `hx-plot.css`, `README.md`, `peerDependencies`
   `{"htmx.org": ">=4.0.2 <5"}` (4.0.2 is the only release the tests run
@@ -4648,7 +4648,7 @@ open" below.
   preview or reference byte changed. A behaviour change: `Dot.Keys` in
   a mixed chart (modes `x` and `band`) now reaches the payload and
   `hp-key`. Two trims paid for it (see "Size budget", v0.18.0).
-- **Done (unreleased, v0.19.0):** keyed marks and the tooltip's pointer
+- **Done:** `v0.19.0` (2026-12-21): keyed marks and the tooltip's pointer
   events. A new optional companion, `hx-plot-marks.js` (budget 2,048 /
   1,024), makes keyed dots in mode `x` hover and select on their own
   (the nearest keyed dot within 6 CSS px of a mouse or pen, 24 of a
