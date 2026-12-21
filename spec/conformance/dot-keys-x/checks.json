@@ -109,7 +109,23 @@
         "keys": ["Home", "ArrowRight", "Shift+Enter"],
         "detail": { "chart": "kx", "x": "2", "series": "", "index": 1, "key": "s2", "shiftKey": true },
         "params": { "hp-chart": "kx", "hp-x": "2", "hp-key": "s2" },
-        "note": "Shift is the one modifier Enter can carry (with Ctrl, Meta or Alt the client ignores the key)"
+        "note": "Shift held with Enter is in the detail, never in the parameters"
+      },
+      {
+        "keys": ["Home", "ArrowRight", "Ctrl+Enter"],
+        "detail": { "chart": "kx", "x": "2", "series": "", "index": 1, "key": "s2", "ctrlKey": true },
+        "params": { "hp-chart": "kx", "hp-x": "2", "hp-key": "s2" },
+        "note": "Ctrl+Enter selects too, with the flag in the detail (since v0.19.0; before, the client left it to the browser)"
+      },
+      {
+        "keys": ["Home", "ArrowRight", "Meta+Enter"],
+        "detail": { "chart": "kx", "x": "2", "series": "", "index": 1, "key": "s2", "metaKey": true },
+        "params": { "hp-chart": "kx", "hp-x": "2", "hp-key": "s2" },
+        "note": "so does Meta+Enter (Cmd+Enter on a Mac)"
+      },
+      {
+        "keys": ["Home", "ArrowRight", "Alt+Enter"],
+        "note": "with Alt held the key is the browser's: no select"
       },
       {
         "click": [64.8, 83.6], "target": "circle[data-hp-key=\"s1\"]", "modifiers": { "metaKey": true, "altKey": true },
@@ -117,6 +133,81 @@
         "params": { "hp-chart": "kx", "hp-x": "1", "hp-series": "Shots", "hp-key": "s1" },
         "note": "the modifier keys of the click are in the detail, and never in the parameters"
       }
-    ]
+    ],
+    "marks": {
+      "about": "The reference client with its optional companion hx-plot-marks.js loaded (spec §6.5, §6.6). The cases above are the client without it, whose rule is the row's. With it, in mode x the nearest keyed dot within 6 CSS px of a mouse or pen (24 px of a touch) is the active dot and its row the active row; a pointer select sends that dot's series and its entry's point key, and a pointer select on no keyed dot sends no key; Enter and detail-0 clicks keep the row rule. Shots' two dots at 3 share an entry with no key, so they are no keyed dots. active names the one element that then carries data-hp-active (null: none). scale draws the chart at that size (a client pixel is 1/scale viewBox units).",
+      "hover": [
+        { "at": [68.8, 83.6], "index": 0, "active": "circle[data-hp-key=\"s1\"]", "note": "4 px right of Shots' dot at 1" },
+        {
+          "at": [21.7, 20.9], "scale": 0.25, "index": 0, "active": "circle[data-hp-key=\"s1\"]",
+          "note": "drawn at a quarter size, 5.5 px from Shots' dot at 1 but 4.7 px from row 2's x: the dot's row, where the row rule takes the nearest x (index 1)"
+        },
+        { "at": [146.4, 78.8], "index": 2, "active": null, "note": "on a dot of Shots at 3, whose entry has no key: the nearest x, and no mark" },
+        { "at": [150, 60], "index": 2, "active": null, "note": "no keyed dot in reach: the nearest x" }
+      ],
+      "select": [
+        {
+          "click": [68.8, 83.6], "target": "svg",
+          "detail": { "chart": "kx", "x": "1", "series": "Shots", "index": 0, "key": "s1" },
+          "params": { "hp-chart": "kx", "hp-x": "1", "hp-series": "Shots", "hp-key": "s1" },
+          "note": "a click 4 px off Shots' dot at 1, on no series: the dot's series and key (without the companion: no series and, with two keyed entries in the row, no key)"
+        },
+        {
+          "tap": [105.6, 74.8], "target": "svg",
+          "detail": { "chart": "kx", "x": "2", "series": "Shots", "index": 1, "key": "s2" },
+          "params": { "hp-chart": "kx", "hp-x": "2", "hp-series": "Shots", "hp-key": "s2" },
+          "note": "two touch taps 20 px below Shots' dot at 2 (the first shows the tooltip, the second selects): within the 24 px touch reach"
+        },
+        {
+          "click": [105.6, 74.8], "target": "svg",
+          "detail": { "chart": "kx", "x": "2", "series": "", "index": 1 },
+          "params": { "hp-chart": "kx", "hp-x": "2" },
+          "note": "a mouse click at the same place is out of the 6 px reach: the row, with no key (without the companion: the row's one keyed entry, s2)"
+        },
+        {
+          "click": [16.2, 15.2], "scale": 0.25, "target": "svg",
+          "detail": { "chart": "kx", "x": "1", "series": "Goals", "index": 0, "key": "g1" },
+          "params": { "hp-chart": "kx", "hp-x": "1", "hp-series": "Goals", "hp-key": "g1" },
+          "note": "drawn at a quarter size, Shots' and Goals' dots at 1 are 11.4 px apart: a click halfway, 5.7 px from each, is an exact tie, which the dot later in document order (Goals') wins"
+        },
+        {
+          "click": [16.2, 15.4], "scale": 0.25, "target": "svg",
+          "detail": { "chart": "kx", "x": "1", "series": "Shots", "index": 0, "key": "s1" },
+          "params": { "hp-chart": "kx", "hp-x": "1", "hp-series": "Shots", "hp-key": "s1" },
+          "note": "0.2 px nearer Shots' dot (5.5 px, Goals' 5.9): the nearer dot wins"
+        },
+        {
+          "click": [90, 66.6], "target": "g.hp-series[data-hp-series=\"Flow\"] > path.hp-line",
+          "detail": { "chart": "kx", "x": "2", "series": "Flow", "index": 1 },
+          "params": { "hp-chart": "kx", "hp-x": "2", "hp-series": "Flow" },
+          "note": "a click on the line away from the dots: the line's series and the nearest x, no key"
+        },
+        {
+          "click": [105.6, 90], "target": "svg",
+          "detail": { "chart": "kx", "x": "2", "series": "", "index": 1 },
+          "params": { "hp-chart": "kx", "hp-x": "2" },
+          "note": "a click off the series and the dots: no key (without the companion: the row's one keyed entry, s2)"
+        },
+        {
+          "hide": ["circle[data-hp-key=\"s2\"]"], "click": [105.6, 54.8], "target": "svg",
+          "detail": { "chart": "kx", "x": "2", "series": "", "index": 1 },
+          "params": { "hp-chart": "kx", "hp-x": "2" },
+          "note": "a dot the page's CSS hides (as through Dot.Classes) is no keyed dot: a click where it is drawn sends no key"
+        },
+        {
+          "hide": ["circle[data-hp-key=\"s2\"]"], "keys": ["Home", "ArrowRight", "Enter"],
+          "detail": { "chart": "kx", "x": "2", "series": "", "index": 1, "key": "s2" },
+          "params": { "hp-chart": "kx", "hp-x": "2", "hp-key": "s2" },
+          "active": "circle[data-hp-key=\"s2\"]",
+          "note": "Enter keeps the row rule, which counts the hidden dot's entry (§6.6), and marks that dot, the one whose key it sends"
+        },
+        { "keys": ["Home"], "active": null, "note": "a row with two keyed entries: Enter would send no key, and nothing is marked" },
+        { "keys": ["End"], "active": "circle[data-hp-key=\"g4\"]", "note": "a row with one keyed entry: its dot" },
+        {
+          "keys": ["End", "Escape"], "active": null,
+          "note": "Escape hides the point, and the mark goes with it"
+        }
+      ]
+    }
   }
 }

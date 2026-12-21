@@ -489,7 +489,7 @@ def check_spec(chart: bytes, table: bytes | None = None) -> list[str]:
         if not lid.startswith(cid + '-l-') or len(lid) == len(cid) + 3:
             r.append(f'§4.1: link id {lid!r} is not {cid}-l-{{xKey}}')
     _check_annotations(r, root, cid)
-    for s in ('circle.hp-focus', 'rect.hp-brush'):
+    for s in ('circle.hp-focus', 'rect.hp-brush', '[data-hp-active]'):
         if query(root, s):
             r.append(f'§3.3: the server emitted {s}, which only the client writes')
 
@@ -1207,7 +1207,12 @@ def _check_table_row(r: list[str], tr: Node, rid: str, mode: str, row: dict,
     else:
         if len(heads) != 1:
             return
-        if heads[0].text() != heading:
+        # In mode band the heading may be the server's words for the band
+        # (a waterfall step's heading, §3.5); the header then reads the
+        # category, which is the row key k.
+        k = row.get('k')
+        if heads[0].text() != heading and not (mode == 'band' and isinstance(k, str)
+                                               and heads[0].text() == xml_chars(k)):
             r.append(f'§3.8: row {rid} is headed {heads[0].text()!r}, but its metadata row reads {heading!r}')
         cells = tr.elements()
         at = cells.index(heads[0])

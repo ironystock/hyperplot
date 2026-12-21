@@ -1,9 +1,10 @@
 // The client expectations of the conformance fixtures (spec/conformance,
 // spec/spec.md): every "client" section of a checks.json and the "client"
 // cases of params.json, run against the reference files through the real
-// scripts (hx-plot.js and hx-plot-brush.js) in the fake browser of
-// fakedom.mjs. Each reference chart is drawn 1:1, so client coordinates
-// are viewBox coordinates. Run with: node --test
+// scripts (hx-plot.js and hx-plot-brush.js, and for a "marks" section also
+// hx-plot-marks.js) in the fake browser of fakedom.mjs. Each reference
+// chart is drawn 1:1, so client coordinates are viewBox coordinates,
+// unless a case gives a scale. Run with: node --test
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -45,13 +46,70 @@ const CHARTS = [
 const SLIDES = ['slide', 'annotations-time', 'above-time']
 
 // page loads the client and a fixture's chart (or the chart xml), inside an
-// element with hx-plot:brush that is also the swap target.
-function page(file, xml = read(file)) {
-  const env = load({ companions: ['brush'] })
+// element with hx-plot:brush that is also the swap target, with the
+// companions named (by default the brush) and drawn at scale.
+function page(file, xml = read(file), { companions = ['brush'], scale = 1 } = {}) {
+  const env = load({ companions })
   const wrap = env.el('div', { 'hx-plot:brush': '' }, env.doc.body)
   const svg = env.parse(xml, wrap)
-  svg.ctm = new Matrix()
+  svg.ctm = new Matrix(scale, 0, 0, scale, 0, 0)
   return { env, svg, wrap }
+}
+
+const MARKS = ['brush', 'marks']
+
+// tap sends two touch taps at client (x, y) on target, as a browser fires
+// them (pointerdown, a frame, click): the first shows the tooltip, the
+// second selects (spec §6.6).
+function tap(env, target, x, y) {
+  for (let n = 0; n < 2; n++) {
+    env.fire('pointerdown', { target, clientX: x, clientY: y, pointerId: 9, pointerType: 'touch', button: 0 })
+    env.frame()
+    env.click(target, x, y)
+  }
+}
+
+// runSelect runs one select expectation of a fixture on a new page and
+// checks the select it dispatches (or none), its parameters, and, when
+// given, the element that carries data-hp-active.
+function runSelect(file, s, companions) {
+  const { env, svg } = page(file, undefined, { companions, scale: s.scale })
+  // What the page's CSS hides (display: none), before anything else.
+  for (const sel of s.hide || []) {
+    const els = svg.querySelectorAll(sel)
+    assert.ok(els.length, sel)
+    for (const el of els) el.display = 'none'
+  }
+  svg.focus()
+  for (const k of s.keys || []) env.key(k)
+  const at = s.click || s.tap
+  if (at) {
+    const target = s.target === 'svg' ? svg : svg.querySelector(s.target)
+    assert.ok(target, s.target)
+    if (s.tap) tap(env, target, at[0], at[1])
+    else env.click(target, at[0], at[1], s.clickDetail ?? 1, s.modifiers)
+  }
+  const got = gestures(env, 'htmx:plot:select')
+  assert.deepEqual(plain(got.map((e) => e.detail)), s.detail ? [{ ...NO_MODIFIERS, ...s.detail }] : [], s.note)
+  if (s.params) {
+    const body = requestFor(env, got[0])
+    assert.deepEqual(Object.fromEntries(body), s.params)
+    if (s.query) assert.equal(new URLSearchParams(body).toString(), s.query)
+  }
+  if (s.active !== undefined) checkActive(env, svg, s.active, s.note)
+}
+
+// checkActive checks that the element sel names (none for null) is the one
+// that carries data-hp-active.
+function checkActive(env, svg, sel, note) {
+  const want = sel == null ? null : svg.querySelector(sel)
+  assert.ok(sel == null || want, sel)
+  // (Compared by identity: a failing deepEqual would print the whole tree.)
+  const got = env.doc.querySelectorAll('[data-hp-active]')
+  const name = (el) => (el ? `${el.localName} ${el.getAttribute('data-hp-key') ?? ''}` : 'none')
+  assert.equal(got.length, want ? 1 : 0, `${note}: ${got.map(name)}`)
+  assert.ok(!want || got[0] === want, `${note}: ${name(got[0])} for ${name(want)}`)
+  if (want) assert.equal(want.getAttribute('data-hp-active'), '')
 }
 
 const gestures = (env, type) => env.events.filter((e) => e.type === type)
@@ -158,30 +216,26 @@ for (const name of CHARTS) {
     })
   }
 
+  const what = (s) => [s.keys, s.click && `click ${s.click}`, s.tap && `tap ${s.tap}`, s.scale && `at scale ${s.scale}`].filter(Boolean).join(', ')
   for (const [i, s] of (c.select || []).entries()) {
-    test(`${name}: select ${i + 1} (${[s.keys, s.click && `click ${s.click}`].filter(Boolean).join(', ')})`, () => {
-      const { env, svg } = page(file)
-      // What the page's CSS hides (display: none), before anything else.
-      for (const sel of s.hide || []) {
-        const els = svg.querySelectorAll(sel)
-        assert.ok(els.length, sel)
-        for (const el of els) el.display = 'none'
-      }
-      svg.focus()
-      for (const k of s.keys || []) env.key(k)
-      if (s.click) {
-        const target = s.target === 'svg' ? svg : svg.querySelector(s.target)
-        assert.ok(target, s.target)
-        env.click(target, s.click[0], s.click[1], s.clickDetail ?? 1, s.modifiers)
-      }
-      const got = gestures(env, 'htmx:plot:select')
-      assert.deepEqual(plain(got.map((e) => e.detail)), s.detail ? [{ ...NO_MODIFIERS, ...s.detail }] : [], s.note)
-      if (s.params) {
-        const body = requestFor(env, got[0])
-        assert.deepEqual(Object.fromEntries(body), s.params)
-        if (s.query) assert.equal(new URLSearchParams(body).toString(), s.query)
-      }
+    test(`${name}: select ${i + 1} (${what(s)})`, () => runSelect(file, s))
+    // The marks companion changes nothing outside mode x (spec §6.6): the
+    // same expectations hold with it loaded.
+    if (c.tips.mode !== 'x') test(`${name}: select ${i + 1} with hx-plot-marks.js, unchanged`, () => runSelect(file, s, MARKS))
+  }
+
+  // The "marks" section: the reference client with hx-plot-marks.js.
+  for (const [i, h] of (c.marks?.hover || []).entries()) {
+    test(`${name}: with hx-plot-marks.js, hover ${i + 1} at ${h.at}${h.scale ? ' at scale ' + h.scale : ''}`, () => {
+      const { env, svg } = page(file, undefined, { companions: MARKS, scale: h.scale })
+      env.fire('pointermove', { target: svg, clientX: h.at[0], clientY: h.at[1], pointerType: 'mouse' })
+      env.frame()
+      assert.equal(env.internal.cur()?.i ?? -1, h.index, h.note)
+      if (h.active !== undefined) checkActive(env, svg, h.active, h.note)
     })
+  }
+  for (const [i, s] of (c.marks?.select || []).entries()) {
+    test(`${name}: with hx-plot-marks.js, select ${i + 1} (${what(s)})`, () => runSelect(file, s, MARKS))
   }
 
   for (const [i, b] of (c.brush || []).entries()) {

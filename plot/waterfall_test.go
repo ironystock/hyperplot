@@ -23,6 +23,7 @@ func TestWaterfallErrors(t *testing.T) {
 		{"length", []Mark{Waterfall{Name: "w", X: steps, Y: []float64{1}}}, `mark 0 (Waterfall "w"): X has 3 values but Y has 1`},
 		{"nil X with Y", []Mark{Waterfall{Y: []float64{1}}}, "mark 0 (Waterfall): X has 0 values but Y has 1"},
 		{"totals length", []Mark{Waterfall{Name: "w", X: steps, Y: []float64{1, 2, 3}, Totals: []bool{true}}}, `mark 0 (Waterfall "w"): Totals has 1 values but X has 3`},
+		{"headings length", []Mark{Waterfall{Name: "w", X: steps, Y: []float64{1, 2, 3}, Headings: []string{"x", ""}}}, `mark 0 (Waterfall "w"): Headings has 2 values but Y has 3`},
 		{"duplicate step", []Mark{Waterfall{Name: "w", X: Categories{"a", "a"}, Y: []float64{1, 2}}}, `mark 0 (Waterfall "w"): category "a" appears more than once`},
 		{"slot", []Mark{Waterfall{Name: "w", X: steps, Y: []float64{1, 2, 3}, Slot: 9}}, `mark 0 (Waterfall "w"): Slot 9 is outside 1–8`},
 		{"two waterfalls", []Mark{wf, Waterfall{Name: "v", X: steps, Y: []float64{1, 2, 3}}}, `mark 1 (Waterfall "v"): a chart holds at most one Waterfall`},

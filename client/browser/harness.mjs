@@ -228,6 +228,7 @@ export async function startStatic() {
   routes.set('/hx-plot.js', file(join(client, 'hx-plot.js')))
   routes.set('/hx-plot-brush.js', file(join(client, 'hx-plot-brush.js')))
   routes.set('/hx-plot-tween.js', file(join(client, 'hx-plot-tween.js')))
+  routes.set('/hx-plot-marks.js', file(join(client, 'hx-plot-marks.js')))
   routes.set('/htmx.js', file(join(htmxDist, 'htmx.js')))
   routes.set('/hx-sse.js', file(join(htmxDist, 'ext', 'hx-sse.js')))
   routes.set('/plot.css', (req, res) => send(res, 'text/css; charset=utf-8', stylesheet()))

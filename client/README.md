@@ -41,11 +41,14 @@ programs serve the copies embedded in the `client` package:
 mux.Handle("GET /static/hx-plot.js", client.Handler())
 mux.Handle("GET /static/hx-plot-brush.js", client.BrushHandler()) // optional
 mux.Handle("GET /static/hx-plot-tween.js", client.TweenHandler()) // optional
+mux.Handle("GET /static/hx-plot-marks.js", client.MarksHandler()) // optional
 ```
 
-Two optional companions load after `hx-plot.js` with their own script tags:
-`hx-plot-brush.js` adds brushing (`hx-plot:brush`), and `hx-plot-tween.js`
-animates value changes in Safari, whose CSS cannot transition a path's `d`.
+Three optional companions load after `hx-plot.js` with their own script
+tags: `hx-plot-brush.js` adds brushing (`hx-plot:brush`),
+`hx-plot-tween.js` animates value changes in Safari, whose CSS cannot
+transition a path's `d`, and `hx-plot-marks.js` makes keyed dots in a
+line chart hover and select on their own (see "Keyed marks" below).
 
 If you restrict extensions with `htmx.config.extensions`, list `plot`:
 `<meta name="htmx-config" content='{"noSwap":[204,304,"4xx","5xx"],"extensions":"sse,ptag,plot"}'>`.
@@ -65,7 +68,7 @@ there yet and the page is still loading, it waits for `DOMContentLoaded`
 before it decides whether to run with htmx. An htmx that arrives later than
 that (an `async` script, or one a script adds) is too late: the extension
 then runs without htmx, so requests carry no `hp-*` parameters and nothing
-slides, and it says so on the console. With a bundler, import htmx first;
+slides (since v0.19.0 it no longer says so on the console). With a bundler, import htmx first;
 imports run in order:
 
 ```js
@@ -136,6 +139,32 @@ draws data itself.
 - **Sizing.** An element with `hx-plot:autosize` reports its width as `hp-w`
   on requests that target it, and dispatches `htmx:plot:resize` when it
   changes, so the server renders at the size the page has.
+- **Keyed marks** (optional, `hx-plot-marks.js`). In a chart whose x
+  positions are rows (lines, areas, bars on a time or linear axis) the
+  pointer reads the nearest x, so a dot a minute away from another is hard
+  to pick, and a click sends the row's key. With `hx-plot-marks.js`
+  loaded, a dot that has a key of its own (a Go `Dot`'s `Keys`) takes the
+  pointer when it is within 6 px of a mouse or pen, or 24 px of a touch,
+  or anywhere on the dot when it is drawn larger than that (its radius
+  plus half its stroke): the tooltip and crosshair go to its row, and a
+  click sends its series and key; a click near no dot sends the row with
+  no key. Enter is unchanged. It also marks the active keyed point with
+  an empty `data-hp-active` attribute, for your CSS to ring: for the
+  pointer, the dot (or in a scatter plot the keyed point) a click
+  selects; for the keyboard, the dot of the row's one keyed entry, whose
+  key Enter sends (in a scatter plot, the keyed point it is on), and none
+  when the row has two or more keyed entries:
+
+  ```css
+  .hp [data-hp-active] { stroke: CanvasText; stroke-width: 3 }
+  ```
+
+  Pages with keyed dots in a line chart should load it:
+
+  ```html
+  <script src="/static/hx-plot.js" defer></script>
+  <script src="/static/hx-plot-marks.js" defer></script>
+  ```
 
 ## Usage
 
@@ -309,8 +338,10 @@ has a key, counting only the series the page's CSS shows (none when there
 are two). Without one the detail has no `key`. `x` stays the row's x key.
 
 `ctrlKey`, `metaKey`, `shiftKey` and `altKey` are those of the click or
-keydown that made the select. Enter held with Ctrl, Meta or Alt is the
-browser's and selects nothing, so for Enter only `shiftKey` can be true.
+keydown that made the select. Ctrl+Enter and Cmd+Enter select, with
+`ctrlKey` or `metaKey` set, like a Ctrl- or Cmd-click (since v0.19.0);
+Enter held with Alt is the browser's and selects nothing, so for Enter
+`altKey` is never true.
 They are not sent as parameters. A page that leaves a modified click to
 the browser, or keeps it for a gesture of its own, checks them in the
 trigger's filter:
@@ -399,7 +430,7 @@ plain length or percentage: a `calc()` that mixes the two counts as 0.
 | Input | Read values | Select | Brush |
 |---|---|---|---|
 | mouse, pen | hover | click | drag |
-| keyboard | Arrow, Home, End | Enter | Shift+Arrow, Shift+Home/End, then Enter |
+| keyboard | Arrow, Home, End | Enter (also with Ctrl or Cmd) | Shift+Arrow, Shift+Home/End, then Enter |
 | touch | tap, sideways scrub | second tap on the active point | no |
 
 Each keyboard step, and a keyboard range, is announced through a visually
@@ -419,6 +450,11 @@ have the server update a polite live region after a gesture: see
   and is how the companion scripts find it.
 - `hyperplot.tween.force = true` makes `hx-plot-tween.js` tween in every
   browser (a test hook).
+- The tooltip takes no pointer events (`pointer-events: none`, since
+  v0.19.0), so a click where it lies reaches the chart under it. A pointer
+  that rested on a point can still move onto the tooltip and stay there
+  (WCAG 1.4.13): the extension compares the pointer with the tooltip's
+  box.
 
 ## Migration
 
@@ -442,9 +478,10 @@ against the budgets in `build.mjs`:
 
 | File | Minified (budget) | Minified + gzip (budget) |
 |---|---|---|
-| `hx-plot.js` | 20,450 (20,480) | 8,679 (8,704) |
+| `hx-plot.js` | 20,456 (20,480) | 8,688 (8,704) |
 | `hx-plot-brush.js` | 3,361 (4,096) | 1,737 (2,048) |
 | `hx-plot-tween.js` | 1,843 (2,048) | 1,016 (1,024) |
+| `hx-plot-marks.js` | 1,658 (2,048) | 903 (1,024) |
 
 Every script is within its budget, and CI runs the check. The core's
 budget was raised from 13,312 and 5,632 on 2026-11-29 rather than cut by
@@ -460,10 +497,11 @@ node --test
 ```
 
 No dependencies are needed. `hx-plot.test.mjs` covers the pure helpers;
-`dom.test.mjs`, `swap.test.mjs`, `brush.test.mjs` and `tween.test.mjs` run the
-scripts against the small fake browser in `fakedom.mjs` (registration and the
-allow-list, attributes, autosize, pointer and keyboard, hidden points,
-select, swaps, brushing, tweens); `conformance.test.mjs` runs every client expectation of
+`dom.test.mjs`, `swap.test.mjs`, `brush.test.mjs`, `tween.test.mjs` and
+`marks.test.mjs` run the scripts against the small fake browser in
+`fakedom.mjs` (registration and the allow-list, attributes, autosize,
+pointer and keyboard, hidden points, select, swaps, brushing, tweens,
+keyed marks); `conformance.test.mjs` runs every client expectation of
 `spec/conformance`.
 
 The real-browser tests in `browser/` drive an installed Chrome through
@@ -478,7 +516,7 @@ edge cases found in review (marks through settle delays and view
 transitions, a module htmx, `hx-targets`, a polled chart in a dialog, a bad
 easing, `hx-history-cache` under a strict CSP, transformed dialogs, the client
 without htmx on added content, a cancelled tween, a brush across a slide,
-the band highlight, a hoverable tooltip); `above.browser.mjs` checks, on
+the band highlight, a hoverable tooltip that takes no pointer events); `above.browser.mjs` checks, on
 the `above-time` fixture's frames, that a dot in `g.hp-marks.hp-above`
 takes the pointer over the x axis line, and that the morph keeps the
 series and its dots there when `g.hp-rules` appears and goes beside it;
@@ -491,9 +529,15 @@ reports what the visibility checks cost a pointer move;
 `select-keys.browser.mjs` checks, on the `dot-keys-x` and `bar-keys-band`
 fixtures under htmx, that a click on a dot of a line-and-dot chart and
 Enter on a bar chart send the entry's point key as `hp-key`, that a
-Ctrl-click and Shift+Enter set their flags in the detail and in no
-parameter, and that the recipes above (a trigger filter, a capture
+Ctrl-click, Shift+Enter and Ctrl+Enter set their flags in the detail and
+in no parameter, and that the recipes above (a trigger filter, a capture
 listener) leave a modified click alone;
+`marks.browser.mjs` checks `hx-plot-marks.js` on a 390 px wide shot-flow
+chart (a line with keyed shot and goal dots a minute apart): every keyed
+dot selects at its centre, a touch tap 20 px off selects, a click up the
+column selects the row with no key, `data-hp-active` follows the pointer
+and the keyboard and survives a morph but not a history-cache copy, and
+the tooltip does not catch a click;
 `tables.browser.mjs`, `slide.browser.mjs`, `dashboard.browser.mjs` and
 `dashboard-a11y.browser.mjs` build and run the Go dashboard.
 `recipe-sse-events.browser.mjs` runs the sse-events recipe (a named SSE event

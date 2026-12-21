@@ -40,6 +40,8 @@
     "./hx-plot-brush.min.js": "./hx-plot-brush.min.js",
     "./hx-plot-tween.js": "./hx-plot-tween.js",
     "./hx-plot-tween.min.js": "./hx-plot-tween.min.js",
+    "./hx-plot-marks.js": "./hx-plot-marks.js",
+    "./hx-plot-marks.min.js": "./hx-plot-marks.min.js",
     "./hx-plot.css": "./hx-plot.css",
     "./package.json": "./package.json"
   },
@@ -53,6 +55,9 @@
     "hx-plot-tween.js",
     "hx-plot-tween.min.js",
     "hx-plot-tween.min.js.map",
+    "hx-plot-marks.js",
+    "hx-plot-marks.min.js",
+    "hx-plot-marks.min.js.map",
     "hx-plot.css",
     "LICENSE",
     "README.md"

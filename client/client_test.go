@@ -26,6 +26,7 @@ var scripts = []struct {
 	{"hx-plot.js", client.JS, client.Handler, []string{"/*! hx-plot ", "registerExtension('plot'", "metadata.hp-tips", "htmx:plot:resize", "htmx:plot:select", "textContent"}},
 	{"hx-plot-brush.js", client.BrushJS, client.BrushHandler, []string{"/*! hx-plot-brush ", "htmx:plot:brush", "H.brush"}},
 	{"hx-plot-tween.js", client.TweenJS, client.TweenHandler, []string{"/*! hx-plot-tween ", "H.tween"}},
+	{"hx-plot-marks.js", client.MarksJS, client.MarksHandler, []string{"/*! hx-plot-marks ", "H.marks", "data-hp-active"}},
 }
 
 func TestJSEmbedded(t *testing.T) {

@@ -127,7 +127,22 @@ entry's point key as its 4th element, and `hp-key` sent from it; §3.3,
 §3.5, §5.1, §6.6), which a version-1 client ignores, as it ignores any
 entry element past the value, so that it selects without a key; and so
 were the select detail's modifier flags `ctrlKey`, `metaKey`, `shiftKey`
-and `altKey` (§6.6), which no parameter carries. Any change that would make a
+and `altKey` (§6.6), which no parameter carries. Client behaviour that
+changes no markup stays within version 1 too, as the v0.17.0 tie rule
+did (§6.5); since v0.19.0: Ctrl+Enter and Meta+Enter select (§6.5,
+§6.6); the tooltip takes no pointer events, and the pointer's hold on it
+is decided by the tooltip's box (§6.5); and the reference client's
+optional companion `hx-plot-marks.js` hovers and selects keyed dots in
+mode `x` (§6.5, §6.6) and marks the active keyed mark with
+`data-hp-active`, an attribute only the client writes (§3.3, §6.8.8);
+and the console warning when htmx did not load first went from SHOULD
+to MAY (§6.1), the reference client no longer giving it. Servers do
+nothing new for any of them, and a client without them reads every
+chart as before. Since v0.19.0 too, a mode `band` row's heading `t` MAY
+be the server's words for the band in place of its category, the table's
+row header, the native titles and `k` keeping the category (§3.5, §3.8):
+a version-1 client shows `t` as any heading, and a server that writes
+the category, as before, is unchanged. Any change that would make a
 version-1 client misread a chart increments it. A client that meets a chart
 whose `data-hp` is a version it does not know MUST NOT use that chart's
 geometry (§4.2) and MAY still offer Level 1 behaviour if the metadata
@@ -438,7 +453,10 @@ lists every class the reference stylesheet styles.
 The client adds two elements of its own to `g.hp-hover`:
 `circle.hp-focus` (the active scatter point) and `rect.hp-brush` (§6.6). A
 server MUST NOT emit them; a morph removes them and the client re-creates
-them.
+them. In the same way the attribute `data-hp-active` belongs to the
+client, which may set it (empty) on the one mark that is the active
+keyed mark (§6.5, with the reference client's `hx-plot-marks.js`): a
+server MUST NOT write it on any element.
 
 ### 3.4 Presentation
 
@@ -568,6 +586,12 @@ Rules:
   label (a game clock for an event on a rink: `"Keller · P2 14:05"`), the
   label alone, or nothing (`""`). `k` stays the x value, and the table
   (§3.8) keeps its x labels. A client shows an empty `t` as no heading.
+- In mode `band` a row's `t` is its category's x label, or MAY be the
+  server's words for the band in its place (the reference writes a
+  waterfall step's heading, such as `"CAR 18:15 Staal"` for a goal
+  step). `k` stays the category, and so do the table's row header
+  (§3.8), the native titles (§3.7) and the ids (§4.1). Band headings
+  were allowed within spec version 1 (§2.3).
 - `ko` is optional and belongs to mode `xy`: it sets the order in which
   the keyboard steps through the points (§6.5). `"y"` steps bottom to
   top, by data y ascending, which is `pts` y descending (viewBox y grows
@@ -698,9 +722,10 @@ table:
   cells and the cells that span both rows;
 - in a chart with modes `x` or `band`, MUST have one row per entry of the
   metadata's `rows`, in the same (axis) order, each headed by
-  `<th scope="row">` with the x label, and SHOULD have one column per
-  series in series order (or, for a series with parts, its part columns),
-  every series in every row: a series a metadata row leaves out (§3.5)
+  `<th scope="row">` with the x label (the row's `t`, or in mode `band`
+  its category `k` where `t` holds the server's words, §3.5), and
+  SHOULD have one column per series in series order (or, for a series
+  with parts, its part columns), every series in every row: a series a metadata row leaves out (§3.5)
   has the missing form there; a series' plain column, and the
   `colgroup` cell over a series' part columns where the head has one
   (below), SHOULD be headed by the series' name as `data-hp-series`
@@ -1103,10 +1128,12 @@ and a morph of `<title>` or `<desc>` is not announced.
 
 - The script is `hx-plot.js`, with no dependencies and no build
   step, loaded with a plain `<script>` tag after htmx 4
-  (`htmx.org@4.0.2` or later 4.x). The reference client keeps two parts in
-  optional companion scripts, each loaded with its own tag after
-  `hx-plot.js`: brushing (§6.6) in `hx-plot-brush.js` and the path tween
-  (§6.8.4) in `hx-plot-tween.js`. A companion does nothing unless
+  (`htmx.org@4.0.2` or later 4.x). The reference client keeps three parts
+  in optional companion scripts, each loaded with its own tag after
+  `hx-plot.js`: brushing (§6.6) in `hx-plot-brush.js`, the path tween
+  (§6.8.4) in `hx-plot-tween.js`, and keyed marks (hovering and selecting
+  keyed dots in mode `x`, and `data-hp-active`; §6.5, §6.6) in
+  `hx-plot-marks.js`. A companion does nothing unless
   `hx-plot.js` has started. It MUST register the extension under the
   name **`plot`**: `htmx.registerExtension('plot', …)`. A page that
   restricts extensions lists it by that name:
@@ -1116,10 +1143,12 @@ and a morph of `<title>` or `<desc>` is not announced.
   yet and the document is still loading, at `DOMContentLoaded`. By then
   an htmx loaded by a module script (the `htmx.org` package's `module`
   entry) or a deferred script has run, though such a script runs after a
-  classic `<script>` placed after it. When it chooses standalone mode on a
-  page that has htmx attributes (`hx-get`, `hx-post`, `hx-trigger`), it
-  SHOULD warn on the console that htmx did not load first: its requests
-  would carry no `hp-*` parameters. In htmx mode it MUST start only
+  classic `<script>` placed after it. Standalone mode on a page that has
+  htmx attributes (`hx-get`, `hx-post`, `hx-trigger`) usually means htmx
+  loaded later still: its requests then carry no `hp-*` parameters. A
+  client MAY warn on the console then; the reference client did until
+  v0.18.0 and no longer does, for size (its README's set-up says how to
+  load htmx first). In htmx mode it MUST start only
   if htmx accepts the registration: when `htmx.config.extensions` is
   non-empty and does not list `plot`, the client MUST do nothing at all (no
   listeners, observers, status region or events), as the page's operator
@@ -1205,6 +1234,48 @@ malformed JSON (the chart is then inert) and MUST NOT throw.
   exact ties are decided this way; a nearer point always wins, and select
   (§6.6) takes the same point. (Before v0.17.0 the reference client took
   the earlier point; this is client behaviour within spec version 1.)
+- **Hover by keyed dots in mode `x`** (the reference client with its
+  optional companion `hx-plot-marks.js`, §6.1; client behaviour within
+  spec version 1, §2.3). A **keyed dot** is a `circle.hp-dot` that is a
+  child of a `g.hp-series`, is rendered (as under Hidden points, below:
+  a dot that the page's CSS hides, through its own classes or its
+  series', is none), has a `cx` within 0.03 units of an `xs[j]` (both are
+  written to 2 decimals, §1.1), and whose series' entry in row `j` (the
+  entry whose slot's series group, the `g.hp-series` whose class is
+  `hp-s{slot}`, is the dot's parent) has a point key (§3.5). The key
+  comes from that entry, never from the dot's `data-hp-key`, which a
+  client MUST NOT rely on (§3.3). Two points of one series at one x with
+  different keys share an entry with no key (§3.5), so their dots are no
+  keyed dots. A keyed dot's **reach** is 6 CSS px from its centre (`cx`,
+  `cy`) for a mouse or pen pointer, or 24 CSS px for a touch, or, when
+  that is more, its drawn radius plus half its stroke width (its `r` and
+  `stroke-width` attributes, in CSS px at the chart's scale), so that a
+  click anywhere on a large dot reaches it. In mode `x`, the keyed dot
+  nearest the pointer (by distance to its centre) among those whose
+  reach the pointer is within is the **active dot**, and its row `j` is
+  the active point, wherever the nearest `xs` entry is; of keyed dots at
+  exactly the same distance the later in document order wins. With no
+  keyed dot in reach the pointer activates the nearest `xs` entry, as
+  above. The crosshair, the
+  tooltip, the two-tap rule for touch (§6.6) and select follow the active
+  row. Modes `band` and `xy`, and the keyboard, are unchanged. Without the
+  companion the nearest `xs` entry is the active point, as above, and
+  select keeps its row rule (§6.6). Pages whose mode-`x` charts have
+  keyed dots (a line beside keyed events, say) are best served with the
+  companion loaded: a click on a dot then names that dot.
+- **Active keyed mark** (the reference client with `hx-plot-marks.js`).
+  The client sets the attribute `data-hp-active` (value empty) on the one
+  element that is the active keyed mark, for a page's CSS to ring it
+  (`[data-hp-active] { … }`): in mode `x`, the pointer's active dot, or,
+  for a keyboard point, the dot (in the series group of the entry, at the
+  row's x) of the row's one keyed entry among those the reader sees, the
+  entry whose key Enter sends (§6.6); in mode `xy`, the element of the
+  pointer's or the keyboard's point (found as under Hidden points) when
+  its row has a key `p` and the element is rendered. A row with two or
+  more keyed entries, a point without a key, and mode `band` mark
+  nothing. The client removes the attribute when the point is hidden and
+  before it marks another element, and sets it again after every swap
+  (§6.8.8).
 - **Tooltip.** One `div.hp-tip` (`aria-hidden="true"`) for the page:
   `div.hp-tip-t` with `t`, then per entry `div.hp-tip-row` holding
   `span.hp-key.hp-s{slot}`, `b.hp-tip-v` (value) and `span.hp-tip-n` (name).
@@ -1233,15 +1304,33 @@ malformed JSON (the chart is then inert) and MUST NOT throw.
   a percentage is of the viewport's height, and `auto` is 0): a keyboard
   tooltip is also hidden while its point (or plot) is above that line,
   and no tooltip, pointer or keyboard, is placed above it; a tooltip in an
-  open dialog or popover, which covers the header, ignores it. The pointer
-  can rest on the tooltip (WCAG 1.4.13, hoverable): while it is on the tooltip, or
-  heading for it after resting on a point, the active point stays.
+  open dialog or popover, which covers the header, ignores it. The
+  tooltip takes no pointer events (`pointer-events: none`, which the
+  client sets inline as the stylesheet does): it is never the target of
+  a pointer event, and a click or tap where it lies reaches the chart (or
+  whatever is) under it, and selects what lies there (§6.6). The pointer
+  can still rest on the tooltip (WCAG 1.4.13, hoverable), which the client
+  decides by geometry: once a mouse or pen pointer has rested on its
+  active point for 400 ms (a reader, not a pointer scanning the chart),
+  the active point stays while the pointer is inside the tooltip's box
+  (its bounding rectangle), and while it heads there (inside the convex
+  hull of the position where it chose the point and that box; the
+  reference client allows 300 ms after the last such move). Once the
+  pointer is inside the box the point stays as long as it is; moving out
+  of the box, or out of the window from it, acts as moving out of the
+  chart does. A pointer that has not rested hovers the chart under the
+  tooltip, and touch is never held. (Before v0.19.0 the reference
+  client's tooltip took pointer events and the hold followed the event
+  target; this is client behaviour within spec version 1.)
   `rect.hp-band-hl` and the ring, like the crosshair, move to the active
   point at once, with no CSS transition.
 - **Keyboard.** A focused chart steps through its points with ArrowLeft and
-  ArrowRight, Home and End; Escape hides. A key pressed with Ctrl, Meta or
-  Alt held is the browser's, and the reference client ignores it (Escape
-  aside). Modes `x` and `band` step in index
+  ArrowRight, Home and End; Escape hides. A key pressed with Alt held, or
+  with Ctrl or Meta held, is the browser's, and the reference client
+  ignores it, with two exceptions: Escape, and Enter with Ctrl or Meta
+  held (and Alt not), which selects as Enter does (§6.6), so that a page
+  can treat it as it treats a Ctrl- or Cmd-click (since v0.19.0; before,
+  the client ignored it). Modes `x` and `band` step in index
   order; mode `xy` steps in the order the payload's `ko` gives (§3.5), on
   the `pts` coordinates: without it left to right, then bottom to top at
   equal x; with `"y"` bottom to top and with `"y-desc"` top to bottom,
@@ -1358,6 +1447,16 @@ there is one:
   CSS hides whole series only: a point the page hides inside a series
   that shows (a dot hidden through its point classes, §3.3) keeps its
   entry, whose key still counts.
+- in mode `x` with the reference client's companion `hx-plot-marks.js`
+  (§6.5, "Hover by keyed dots"), for a pointer click (`detail` 1 or more,
+  mouse, pen or touch): when the click has an active dot, `series` is the
+  `data-hp-series` of the dot's series group and `key` the point key of
+  its entry, whatever the click's target; when it has none, `series` is
+  found as above and there is no `key`, even for a row with one keyed
+  entry, so that a click near a dot but outside its reach (which covers
+  the whole of a large dot, §6.5) never names it. Enter and a `detail` 0 click keep the rule above. Without the
+  companion the rule above applies to every select. (Client behaviour
+  within spec version 1, since v0.19.0; §2.3.)
 
 The reference client leaves `key`
 out of the detail when there is none; another client MAY write `""`
@@ -1369,9 +1468,11 @@ same names of the `click` or `keydown` event that caused the select
 none, so they are absent there), so that a page can treat a modified
 click as its own (open the detail in a new tab, say, or add to a
 selection) or leave it to the browser. The reference client never selects
-on a `keydown` with Ctrl, Meta or Alt held (§6.5), so with it Enter can
-carry only `shiftKey` as true; a `detail` 0 click carries the flags its
-event has. They are not request parameters (§6.7).
+on a `keydown` with Alt held, and selects on Enter with Ctrl or Meta held
+(§6.5; since v0.19.0, before which it ignored those too), so with it
+Enter can carry `ctrlKey`, `metaKey` and `shiftKey` as true but never
+`altKey`; a `detail` 0 click carries the flags its event has. They are
+not request parameters (§6.7).
 
 **Brush.** Only charts inside an `hx-plot:brush` element whose
 `data-hp-x` kind is `time` or `linear` can be brushed.
@@ -1662,15 +1763,24 @@ what the current state needs after the swap. The client keeps no state of
 its own in server-rendered attributes: everything it needs survives in
 memory, keyed by chart id. (The one server attribute it writes, a root
 `tabindex` of `-1` while CSS hides every point, §6.5, it works out again
-after every swap.)
+after every swap.) The attribute `data-hp-active` (§6.5) is the client's
+in the same way, though it sits on a server-rendered mark: a server MUST
+NOT write it (§3.3), and the client derives it from the active point
+alone: it removes it from the element it marked when the point moves or
+hides (and, when the mark moves, from any other element that carries
+it), and sets it again after every swap (a morph removes it, the
+server's frame not having it).
 
 A swap can also bring back a copy of the page taken earlier (htmx's
 `hx-history-cache` extension restores one on Back). The client keeps what
 it owns out of such copies where it can: `div.hp-tip`, the status region,
-`circle.hp-focus`, `rect.hp-brush` and inline styles on chart elements are
-left out, and a `tabindex` it set to `-1` reads `0` again, while
+`circle.hp-focus`, `rect.hp-brush`, `data-hp-active` and inline styles on
+chart elements are left out, and a `tabindex` it set to `-1` reads `0`
+again, while
 `hx-history-cache` saves the page (its
-`htmx:history:cache:before:save` and `…:after:save` events). After every
+`htmx:history:cache:before:save` and `…:after:save` events; what the live
+page still shows, such as `data-hp-active`, is put back after the save).
+After every
 swap it also removes any `div.hp-tip` or status region it does not track
 and hides any crosshair, band highlight or ring outside the active chart,
 which covers copies taken any other way.

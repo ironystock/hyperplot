@@ -17,8 +17,8 @@ import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 
 const source = (name) => readFileSync(new URL(`./${name}`, import.meta.url), 'utf8')
-const SRC = { core: source('hx-plot.js'), brush: source('hx-plot-brush.js'), tween: source('hx-plot-tween.js') }
-const FILES = { core: 'hx-plot.js', brush: 'hx-plot-brush.js', tween: 'hx-plot-tween.js' }
+const FILES = { core: 'hx-plot.js', brush: 'hx-plot-brush.js', tween: 'hx-plot-tween.js', marks: 'hx-plot-marks.js' }
+const SRC = Object.fromEntries(Object.entries(FILES).map(([k, f]) => [k, source(f)]))
 
 // Compound selectors (tag or *, .class, #id, [attr] and [attr="value"],
 // with backslash escapes in attribute names), joined by the child
@@ -61,7 +61,23 @@ function complex(s) {
   return (el) => match(el, parts.length - 1)
 }
 
-const compile = (sel) => sel.split(',').map(complex)
+// The pseudo-classes the scripts use, inside :is() only: :popover-open
+// matches an element whose popoverOpen is true (what showPopover() sets).
+const PSEUDO = { 'popover-open': (el) => el.popoverOpen === true }
+
+// compile compiles a selector list. A whole-selector :is(…) takes a
+// forgiving list, as Selectors 4 defines it and browsers parse it: an
+// unknown pseudo-class in it is dropped rather than failing the selector.
+// Anywhere else a pseudo-class throws, as an unknown one does in a browser.
+function compile(sel) {
+  const is = /^:is\((.*)\)$/.exec(sel.trim())
+  if (!is) return sel.split(',').map(complex)
+  return is[1].split(',').flatMap((s) => {
+    const p = /^\s*:([\w-]+)\s*$/.exec(s)
+    if (!p) return [complex(s)]
+    return PSEUDO[p[1]] ? [PSEUDO[p[1]]] : []
+  })
+}
 
 /** Matrix is a 2D affine matrix, like DOMMatrix: x' = a·x + c·y + e. */
 export class Matrix {
@@ -335,6 +351,15 @@ class El {
     return this.isConnected ? this.ctm : null
   }
 
+  // getBoundingClientRect reads the box from the inline left and top (as
+  // the client sets them on the fixed tooltip) and the offset size, so a
+  // fixed element is where its style says.
+  getBoundingClientRect() {
+    const left = parseFloat(this.style.left) || 0
+    const top = parseFloat(this.style.top) || 0
+    return { left, top, right: left + this.offsetWidth, bottom: top + this.offsetHeight, width: this.offsetWidth, height: this.offsetHeight }
+  }
+
   getBBox() {
     // No layout here: CSS never sets a path's d, as in Safari.
     return { x: 0, y: 0, width: 0, height: 0 }
@@ -455,7 +480,7 @@ export function parseXML(doc, xml) {
  * htmx.config (config.extensions is the allow-list, config.metaCharacter
  * renames events); reducedMotion sets the prefers-reduced-motion media
  * query; companions lists the companion scripts to run after it ("brush",
- * "tween"); before(env), if given, runs before the scripts (to build a page
+ * "tween", "marks"); before(env), if given, runs before the scripts (to build a page
  * that exists when they start); checkVisibility false leaves
  * Element.checkVisibility out, as an older browser does.
  */

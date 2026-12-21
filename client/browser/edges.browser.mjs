@@ -16,7 +16,8 @@
 //   - a swap cancelled during a path tween lets the tween finish;
 //   - a brush dragged across a slide keeps its edge under the pointer;
 //   - the band highlight keeps up with keyboard steps;
-//   - the pointer can rest on the tooltip (WCAG 1.4.13);
+//   - the pointer can rest on the tooltip (WCAG 1.4.13), which takes no
+//     pointer events, so a click there reaches the chart;
 //   - a keyboard tooltip hides while its point is scrolled off screen,
 //     instead of sitting at the viewport's edge, and returns with it;
 //   - under a sticky header declared as the page's scroll-padding-top, a
@@ -521,9 +522,13 @@ test('the band highlight moves with each keyboard step at once', async () => {
   noErrors()
 })
 
-test('the pointer can move onto the tooltip and rest there; it hides once the pointer leaves both', async () => {
+test('the pointer can move onto the tooltip and rest there, which takes no pointer events; it hides once the pointer leaves both', async () => {
   await page.goto(server.url + '/hover')
   await ready()
+  await page.evaluate(() => {
+    window.__sel = []
+    document.addEventListener('htmx:plot:select', (e) => window.__sel.push(e.detail.index))
+  })
   const [px, py] = await hover('lt', 126, 50)
   const head = () => page.evaluate(() => document.querySelector('.hp-tip .hp-tip-t')?.textContent)
   const first = await head()
@@ -537,12 +542,22 @@ test('the pointer can move onto the tooltip and rest there; it hides once the po
     await page.waitForTimeout(30)
     assert.equal(await head(), first, `step ${k}: the tooltip keeps its point`)
   }
-  assert.ok(
-    await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('.hp-tip'), box),
-    'the pointer is on the tooltip',
-  )
+  // The pointer is on the tooltip's box, but the tooltip is not what it
+  // hits: pointer-events none (v0.19.0). The chart lies under it here.
+  const under = await page.evaluate(([x, y]) => {
+    const el = document.elementFromPoint(x, y)
+    const r = document.querySelector('.hp-tip').getBoundingClientRect()
+    return { tip: !!el?.closest('.hp-tip'), chart: !!el?.closest('#lt'), on: x >= r.left && x <= r.right && y >= r.top && y <= r.bottom, pe: getComputedStyle(document.querySelector('.hp-tip')).pointerEvents }
+  }, box)
+  assert.deepEqual(under, { tip: false, chart: true, on: true, pe: 'none' })
   await page.waitForTimeout(600)
   assert.equal(await page.evaluate(() => document.querySelector('.hp-tip').style.display), '', 'it stays while the pointer rests on it')
+  assert.equal(await head(), first, 'and keeps its point')
+  // A click there reaches the chart and selects what lies under the click
+  // (the last point, nearest the tooltip's middle), not the held point.
+  await page.mouse.click(...box)
+  await waitFor(page, () => window.__sel.length === 1, null, { what: 'the select' })
+  assert.deepEqual(await page.evaluate(() => window.__sel), [2])
   await page.mouse.move(5, 890, { steps: 4 })
   await waitFor(page, () => document.querySelector('.hp-tip').style.display === 'none', null, { what: 'the tooltip to hide' })
 
