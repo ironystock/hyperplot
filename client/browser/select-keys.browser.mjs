@@ -1,8 +1,8 @@
 // Selects under the real htmx 4.0.2 on static pages (no Go): the point keys
 // of modes x and band (spec/spec.md §6.6), which a click on a dot of a
 // line-and-dot chart and Enter on a bar chart send as hp-key; the modifier
-// flags of a Ctrl-click and of Shift+Enter, which are in the detail and in
-// no parameter; and the client README's two ways to leave a modified click
+// flags of a Ctrl-click, of Shift+Enter and of Ctrl+Enter, which are in the
+// detail and in no parameter; and the client README's two ways to leave a modified click
 // alone, a trigger filter (on a page without a CSP: htmx compiles filters
 // with new Function) and a capture listener (under the strict CSP). Every
 // test fails on a page error.
@@ -110,7 +110,7 @@ test('in mode x a click on a dot sends its point key, a click on the line none, 
   noErrors()
 })
 
-test('in mode band Enter sends the one keyed entry, none for two, and Shift+Enter its shiftKey', async () => {
+test('in mode band Enter sends the one keyed entry, none for two, and Shift+Enter and Ctrl+Enter their flags', async () => {
   const before = details().length
   await open('/band')
   // The pointer parked off the chart, and past the tooltip's 300 ms grace.
@@ -126,8 +126,11 @@ test('in mode band Enter sends the one keyed entry, none for two, and Shift+Ente
   await page.keyboard.press('ArrowRight')
   await page.keyboard.press('Shift+Enter')
   assert.deepEqual(await next(before + 3), { 'hp-chart': 'bk', 'hp-x': 'Q2', 'hp-key': 'n2' })
-  // Ctrl+Enter is the browser's: no select.
+  // Ctrl+Enter selects too (v0.19.0), with its ctrlKey; Alt+Enter is the
+  // browser's.
   await page.keyboard.press('Control+Enter')
+  assert.deepEqual(await next(before + 4), { 'hp-chart': 'bk', 'hp-x': 'Q2', 'hp-key': 'n2' })
+  await page.keyboard.press('Alt+Enter')
   await page.waitForTimeout(300)
   const sel = await page.evaluate(() => window.__sel)
   assert.deepEqual(
@@ -136,9 +139,10 @@ test('in mode band Enter sends the one keyed entry, none for two, and Shift+Ente
       ['Q3', 's3', false, false],
       ['Q1', undefined, false, false],
       ['Q2', 'n2', true, false],
+      ['Q2', 'n2', false, true],
     ],
   )
-  assert.equal(details().length, before + 3)
+  assert.equal(details().length, before + 4)
   noErrors()
 })
 

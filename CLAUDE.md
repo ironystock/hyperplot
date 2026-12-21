@@ -40,7 +40,7 @@ servers read and write `hp` (classes, `data-hp*`, ids, parameters).
 | `scale/` | public scales (`Linear`, `Time`, `Band`), ticks, number formatting. Done and tested |
 | `plot/wire.go` | the spec's number and time value forms, geometry attributes and row keys |
 | `hx/` | htmx 4 server helpers: `Tag`, `CheckPTag`, SSE `Stream`, `Partial`, `Size`, and the gesture readers `Selected`, `Brushed` (`gesture.go`) |
-| `client/` | the extension: `hx-plot.js` (plain ES2020, no runtime deps, no build), companions `hx-plot-brush.js` and `hx-plot-tween.js`, `hx-plot.css` (generated; see Commands), `package.json` (npm `htmx-ext-plot`), `build.mjs` (size check and minified build), `*.test.mjs` and `fakedom.mjs` (node tests), `browser/` (real-browser tests), and the Go package embedding the scripts |
+| `client/` | the extension: `hx-plot.js` (plain ES2020, no runtime deps, no build), companions `hx-plot-brush.js`, `hx-plot-tween.js` and `hx-plot-marks.js`, `hx-plot.css` (generated; see Commands), `package.json` (npm `htmx-ext-plot`), `build.mjs` (size check and minified build), `*.test.mjs` and `fakedom.mjs` (node tests), `browser/` (real-browser tests), and the Go package embedding the scripts |
 | `internal/svg/` | deterministic SVG writer and path builder. Done, tested, fuzzed |
 | `internal/textwidth/` | text width estimation (Helvetica/Arial advances) |
 | `examples/dashboard/` | runnable live demo (`make demo`); also the end-to-end test of `plot`, `hx` and `client` |
@@ -166,7 +166,7 @@ fuzz test over chart inputs that also runs the spec checks; benchmarks
 (1 line × 1,000 points, 8 series × 200 points, 50 bars; target well under
 1 ms for typical charts). The client is tested with `node --test` in
 `client/` (no dependencies; `dom.test.mjs`, `swap.test.mjs`,
-`brush.test.mjs` and `tween.test.mjs` run the scripts against
+`brush.test.mjs`, `tween.test.mjs` and `marks.test.mjs` run the scripts against
 `fakedom.mjs`, and `conformance.test.mjs` runs the fixtures' client
 expectations). Behaviour only a real browser shows (scrolling, animation,
 the morph itself) goes in `client/browser/`.

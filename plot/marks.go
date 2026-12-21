@@ -387,6 +387,15 @@ type Waterfall struct {
 	// no key. If set, it must have one entry per value of Y. nil writes
 	// no keys.
 	Keys []string
+	// Headings optionally gives each step a heading of the author's, one
+	// entry per value of Y ("" for the step's category), for its band's
+	// hover row: the tooltip's heading and the keyboard's reading show it
+	// in place of the category ("CAR 18:15 Staal" for a goal step). It is
+	// text like any other and is escaped. A skipped step keeps its
+	// heading, as its band still reads. The step's <title>, the data
+	// table, the ids and the row key keep the category. If set, it must
+	// have one entry per value of Y. nil writes the categories.
+	Headings []string
 }
 
 // Box draws a box-and-whisker summary per category: a box from the first
@@ -655,7 +664,9 @@ type series struct {
 	// checkSeries, in a slice the renderer owns, or nil; keys is the
 	// mark's Keys (Dot, Bar or Waterfall), or nil.
 	classes, keys []string
-	key           string // stable id fragment
+	// headings is a kindWaterfall's Waterfall.Headings, or nil.
+	headings []string
+	key      string // stable id fragment
 	// css is the mark's Class, normalised by checkSeries: author classes
 	// written after the hp-* classes wherever the series' hp-s{slot} goes
 	// (see withCSS). Not part of the id key.

@@ -172,6 +172,38 @@ func ExampleWaterfall() {
 	// <thead><tr><th scope="col">Step</th><th scope="col" data-hp-part="Change">Change</th><th scope="col" data-hp-part="Total">Total</th></tr></thead>
 }
 
+// Headings give a step's band a heading of the author's: the tooltip and
+// the keyboard's reading show it in place of the category, here the goal
+// a step stands for. The step's native title, the table and the ids keep
+// the category, and "" keeps it in the heading too.
+func ExampleWaterfall_headings() {
+	chart := &plot.Chart{
+		ID:    "goals",
+		Title: "Goal differential",
+		Marks: []plot.Mark{plot.Waterfall{
+			Name:     "Differential",
+			X:        plot.Categories{"P1", "P2", "P3", "Final"},
+			Y:        []float64{1, -1, 1, math.NaN()},
+			Totals:   []bool{false, false, false, true},
+			Headings: []string{"TOR 04:12 Keller", "CAR 18:15 Staal", "", ""},
+		}},
+	}
+	svg, err := chart.Render()
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, m := range regexp.MustCompile(`\{"t":("[^"]*"),"k":("[^"]*")`).FindAllStringSubmatch(string(svg), -1) {
+		fmt.Println(m[1], m[2])
+	}
+	fmt.Println(strings.Contains(string(svg), "<title>Differential · P2: Change −1; Total 0</title>"))
+	// Output:
+	// "TOR 04:12 Keller" "P1"
+	// "CAR 18:15 Staal" "P2"
+	// "P3" "P3"
+	// "Final" "Final"
+	// true
+}
+
 func ExampleBox() {
 	chart := &plot.Chart{
 		ID:    "latency",

@@ -17,10 +17,11 @@
 //	<script src="https://cdn.jsdelivr.net/npm/htmx.org@4.0.2/dist/htmx.min.js"></script>
 //	<script src="/hx-plot.js"></script>
 //
-// Two optional companions load after it with their own script tags:
-// hx-plot-brush.js (brush gestures, hx-plot:brush) and hx-plot-tween.js
-// (JavaScript path tweens where CSS cannot transition d). They find this
-// file through globalThis.hyperplot.
+// Three optional companions load after it with their own script tags:
+// hx-plot-brush.js (brush gestures, hx-plot:brush), hx-plot-tween.js
+// (JavaScript path tweens where CSS cannot transition d) and
+// hx-plot-marks.js (keyed dots that hover and select in mode x, and
+// data-hp-active). They find this file through globalThis.hyperplot.
 (() => {
   'use strict'
   const G = globalThis
@@ -490,17 +491,10 @@
   // the open dialog or popover that holds it, or else the body. A modal
   // dialog or a popover is in the top layer and makes the rest of the page
   // inert, so a tooltip outside it would be painted under it and a status
-  // region outside it would not be exposed.
-  function host(svg) {
-    let h = null
-    try {
-      h = svg?.closest('dialog[open],:popover-open')
-    } catch {
-      // A browser without popovers does not know the selector.
-      h = svg?.closest('dialog[open]')
-    }
-    return h || doc.body
-  }
+  // region outside it would not be exposed. :is() takes a forgiving
+  // selector list (Selectors 4), so a browser without popovers drops
+  // :popover-open there and still matches dialog[open].
+  const host = (svg) => svg?.closest(':is(dialog[open],:popover-open)') || doc.body
 
   // place appends el to the host of chart svg unless it is there already.
   function place(el, svg) {
@@ -511,14 +505,16 @@
 
   // tipEl returns the visual tooltip, placed for chart svg. It is always
   // hidden from assistive technology: keyboard steps are announced through
-  // liveEl instead, and pointer hover is not announced at all. The pointer
-  // can rest on it (WCAG 1.4.13, see toward). Its width is its content's,
-  // not what is left of a dialog that contains it.
+  // liveEl instead, and pointer hover is not announced at all. It takes no
+  // pointer events, so a click where it lies reaches the chart; the
+  // pointer can still rest on it (WCAG 1.4.13), by geometry (see toward).
+  // Its width is its content's, not what is left of a dialog that
+  // contains it.
   function tipEl(svg) {
     if (!tip?.isConnected) {
       tip = make('div', 'hp-tip')
       tip.setAttribute('aria-hidden', 'true')
-      tip.style.cssText = 'position:fixed;pointer-events:auto;width:max-content;display:none'
+      tip.style.cssText = 'position:fixed;pointer-events:none;width:max-content;display:none'
       tipFor = null
     }
     return place(tip, svg)
@@ -588,6 +584,7 @@
     shown = null
     if (!keep) cur = null
     if (tip) tip.style.display = 'none'
+    M('active')
   }
 
   // shows reports whether el is rendered: neither it nor an ancestor has
@@ -636,7 +633,9 @@
     const half = t.mode === 'band' ? t.bw / 2 : Infinity
     const inside = (t.top == null || (p.y >= t.top && p.y <= t.bottom)) && p.x >= t.xs[0] - half && p.x <= t.xs[t.xs.length - 1] + half
     const i = inside ? nearestIndex(t.xs, p.x) : -1
-    return seen(svg, t, i) === null ? -1 : i
+    // In mode x the marks companion makes the row of a keyed dot near the
+    // pointer the active one (it returns nothing for no dot).
+    return M('hit', svg, t, m, x, y, touch) ?? (seen(svg, t, i) === null ? -1 : i)
   }
 
   const untabbed = new WeakSet() // the charts whose tabindex tabs set to -1
@@ -709,6 +708,8 @@
       xy ? own(svg, 'circle', 'hp-focus', { r: 7, fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }) : svg.querySelector('.hp-focus'),
       xy ? { cx: ax, cy: ay, visibility: 'visible' } : { visibility: 'hidden' },
     )
+    // The marks companion marks the active keyed mark (data-hp-active).
+    M('active', c)
 
     const el = tipEl(svg)
     // s is the anchor in viewport coordinates (getScreenCTM's, also in a
@@ -757,23 +758,30 @@
 
   let grace = 0 // the timer of a pointer on its way to the tooltip
 
-  // toward reports whether pointer event e lies on the way from where the
-  // pointer last chose the active point to the tooltip: inside the convex
-  // hull of that position and the tooltip's box. A pointer that rested on a
-  // point (400 ms: a reader, not a pointer scanning the chart) and then
-  // moves there is heading for the tooltip (WCAG 1.4.13: hover content can
-  // be hovered), so the tooltip stays as it is.
+  // toward reports where pointer event e lies for a pointer tooltip whose
+  // point the pointer rested on (400 ms: a reader, not a pointer scanning
+  // the chart) or that the tooltip already holds: 2 on the tooltip's box,
+  // and, until the tooltip holds the point, true on the way there from
+  // where the pointer last chose the point (inside the convex hull of that
+  // position and the box); otherwise false. Such a pointer is on the
+  // tooltip or heading for it (WCAG 1.4.13: hover content can be hovered),
+  // so the tooltip stays as it is. The tooltip takes no pointer events, so
+  // only its box tells.
   function toward(e) {
     const c = cur
-    const r = c?.src === 'p' && !c.on && !c.touch && now() - c.since >= 400 && tip?.style.display === '' && tip.getBoundingClientRect?.()
+    const r = c?.src === 'p' && !c.touch && (c.on || now() - c.since >= 400) && tip?.style.display === '' && tip.getBoundingClientRect?.()
+    const x = e.clientX
+    const y = e.clientY
     if (!r) return false
+    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return 2
+    if (c.on) return false
     const q = [
       [r.left, r.top],
       [r.right, r.top],
       [r.right, r.bottom],
       [r.left, r.bottom],
     ]
-    const side = (a, b) => (b[0] - a[0]) * (e.clientY - a[1]) - (b[1] - a[1]) * (e.clientX - a[0])
+    const side = (a, b) => (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])
     const p = [c.x, c.y]
     // The hull is the union of the triangles from the position to each side.
     return q.some((a, i) => {
@@ -784,15 +792,17 @@
   }
 
   // point makes the chart under pointer event e active at the pointer, or
-  // hides a pointer tooltip off the charts. A pointer on the tooltip keeps
-  // the point; one heading for it keeps it while it moves (300 ms grace).
+  // hides a pointer tooltip off the charts. A pointer on the tooltip (see
+  // toward) keeps the point; one heading for it keeps it while it moves
+  // (300 ms grace).
   function point(e, late) {
     clearTimeout(grace)
-    if (tip?.contains(e.target)) {
-      if (cur) cur.on = true
+    const w = toward(e)
+    if (w > 1) {
+      cur.on = true
       return
     }
-    if (!late && toward(e)) {
+    if (!late && w) {
       grace = setTimeout(() => point(e, true), 300)
       return
     }
@@ -817,8 +827,10 @@
     }
   }
 
-  // B calls the brush companion (hx-plot-brush.js), when it is loaded.
+  // B calls the brush companion (hx-plot-brush.js), and M the marks
+  // companion (hx-plot-marks.js), when it is loaded.
   const B = (fn, ...a) => H.brush?.[fn]?.(I, ...a)
+  const M = (fn, ...a) => H.marks?.[fn]?.(I, ...a)
 
   // seriesOf returns the data-hp-series of the series group holding el, or null.
   const seriesOf = (el) => el?.closest?.('g.hp-series')?.getAttribute('data-hp-series')
@@ -829,15 +841,16 @@
   // it is the series the reader clicked, if any. key is the row's point key
   // p (mode xy); in modes x and band, the point key of the one entry that
   // has one among the entries the reader sees of that series (of every
-  // series, when none was clicked), and none when there are several. A
-  // point that CSS hides is never selected.
-  function select(svg, t, i, series, e) {
+  // series, when none was clicked), and none when there are several; or
+  // k, when the marks companion gave one ("" for none). A point that CSS
+  // hides is never selected.
+  function select(svg, t, i, series, e, k) {
     const row = t && seen(svg, t, i)
     if (row?.k == null) return
     const name = (s) => seriesOf(group(svg, s))
     if (t.mode === 'xy') series = name(row.v[0]?.[0]) ?? ''
     const [a, b] = row.v.filter((v) => v[3] && (!series || name(v[0]) === series))
-    const key = row.p || (!b && a?.[3])
+    const key = row.p || (k ?? (!b && a?.[3]))
     const { ctrlKey, metaKey, shiftKey, altKey } = e
     emit(svg, 'htmx:plot:select', { chart: svg.id, x: row.k, series, index: i, ...(key && { key }), ctrlKey, metaKey, shiftKey, altKey })
   }
@@ -858,8 +871,11 @@
       if (down?.touch && (down.svg !== svg || down.i !== i)) i = -1
     }
     // The series under the click, or, when pointer capture (a brushable
-    // chart's) moved the click to the svg, the one under the press.
-    if (i >= 0) select(svg, t, i, (e.detail && (seriesOf(e.target) ?? (down?.svg === svg ? down.series : ''))) || '', e)
+    // chart's) moved the click to the svg, the one under the press; in
+    // mode x with the marks companion, the active dot's series and key
+    // ([series, key], from the hit above; without a dot no key).
+    const d = e.detail && M('pick', svg, t, i)
+    if (i >= 0) select(svg, t, i, d?.[0] ?? ((e.detail && (seriesOf(e.target) ?? (down?.svg === svg ? down.series : ''))) || ''), e, d?.[1])
   }
 
   function onKey(e) {
@@ -868,7 +884,10 @@
       return hide()
     }
     const svg = chartOf(e.target)
-    if (!svg || svg !== e.target || e.altKey || e.ctrlKey || e.metaKey) return
+    // Alt, and Ctrl or Meta with any key but Enter, leave the key to the
+    // browser; Ctrl+Enter and Meta+Enter select (a page may open the
+    // detail elsewhere, say).
+    if (!svg || svg !== e.target || e.altKey || (e.key !== 'Enter' && (e.ctrlKey || e.metaKey))) return
     const t = tipsOf(svg)
     const k = cur?.svg === svg && cur.src === 'k' ? cur : null
     if (e.key === 'Enter') {
@@ -1254,9 +1273,9 @@
       // next tap outside the chart. During a view transition the browser
       // hit-tests its snapshot, so the pointer seems to leave the page.
       if (cur?.src !== 'p' || e.pointerType === 'touch' || vt) return
-      // The chart and its tooltip count as one (see toward).
-      const inside = (n) => cur.svg.contains(n) || tip?.contains(n)
-      if (inside(e.target) && !inside(e.relatedTarget) && !toward(e)) {
+      // The chart and its tooltip count as one (see toward): a pointer the
+      // tooltip holds may leave from whatever lies under it.
+      if ((cur.on || cur.svg.contains(e.target)) && !cur.svg.contains(e.relatedTarget) && !toward(e)) {
         pending = null
         hide()
       }
@@ -1323,16 +1342,8 @@
     htmx = G.htmx?.registerExtension ? G.htmx : null
     conf0 = htmx?.config || {}
     spellings()
-    if (!htmx) {
-      // Most likely htmx loads later than this script (a module, async
-      // script or bundle): then its requests would carry no hp-*
-      // parameters and nothing would slide. Say so.
-      if (doc.querySelector('[hx-get],[hx-post],[hx-trigger],[data-hx-get],[data-hx-post],[data-hx-trigger]')) {
-        console.warn('hx-plot: no htmx, so no hp-* parameters or slides')
-      }
-      return start(null)
-    }
-    htmx.registerExtension('plot', ext)
+    if (htmx) htmx.registerExtension('plot', ext)
+    else start(null)
   }
 
   const ext = {
@@ -1366,6 +1377,8 @@
     // renders without them.
     htmx_history_cache_before_save() {
       unsave()
+      // (The marks companion's data-hp-active too, put back after the save.)
+      M('active')
       saved = [...doc.querySelectorAll('div.hp-tip,div.hp-live,.hp-focus,.hp-brush')].map((el) => [el, el.parentNode, el.nextSibling])
       for (const [el] of saved) el.remove()
       // (Put back through the CSSOM, which a strict style-src allows.)
@@ -1377,7 +1390,10 @@
       // new to the client, which would never give its tab stop back.
       for (const el of doc.querySelectorAll('svg.hp')) if (untabbed.has(el)) el.setAttribute('tabindex', 0)
     },
-    htmx_history_cache_after_save: () => unsave(),
+    htmx_history_cache_after_save() {
+      unsave()
+      M('active', cur)
+    },
   }
 
   // unsave puts back what htmx_history_cache_before_save left out, and

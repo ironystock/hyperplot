@@ -80,6 +80,7 @@ update, and swap with `innerMorph` into a wrapper element.
 <script src="/static/hx-plot.js"></script>
 <script src="/static/hx-plot-brush.js"></script>  <!-- brushing (pattern 6) -->
 <script src="/static/hx-plot-tween.js"></script>  <!-- animates value changes in Safari -->
+<script src="/static/hx-plot-marks.js"></script>  <!-- keyed dots in line charts (pattern 5) -->
 ```
 
 htmx 4 extensions are activated by loading their script. There is no
@@ -143,6 +144,7 @@ func routes(mux *http.ServeMux) {
 	mux.Handle("GET /static/hx-plot.js", client.Handler())
 	mux.Handle("GET /static/hx-plot-brush.js", client.BrushHandler())
 	mux.Handle("GET /static/hx-plot-tween.js", client.TweenHandler())
+	mux.Handle("GET /static/hx-plot-marks.js", client.MarksHandler())
 }
 ```
 
@@ -832,7 +834,20 @@ there, so a click on a dot or a bar sends that point's key, and a click
 on a line, which has no keys, sends none. A click off the series, or
 Enter, names no series: it sends the key of the one keyed entry in the
 row, and none when the row has several (a series the page's CSS hides
-does not count). `Bar.Keys` and `Waterfall.Keys` key bars the same way:
+does not count). A dot beside a line is small, and in a dense row a mouse
+lands on the line or between dots as often as on the dot it meant; the
+pointer also reads the nearest x, so of two dots a minute apart the
+wrong one's row can win. Load the optional companion `hx-plot-marks.js`
+(after `hx-plot.js`) on such pages: a keyed dot then takes the pointer
+within 6 px of a mouse or pen (24 px of a touch), or anywhere on a dot
+drawn larger than that, its row is the one the tooltip shows, and a
+click sends its series and key; a click near no dot sends no key, and
+Enter is unchanged. It also sets `data-hp-active`, for CSS to ring, on
+the dot a click selects, or for the keyboard on the dot of the row's one
+keyed entry, whose key Enter sends (none when the row has two or more;
+see the
+[client README](../client/README.md#how-it-works)). `Bar.Keys` and
+`Waterfall.Keys` key bars the same way:
 
 ```go
 var orders = []plot.Mark{

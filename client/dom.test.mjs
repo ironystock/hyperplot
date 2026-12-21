@@ -53,7 +53,7 @@ const HOOKS = [
 ]
 
 test('registers the plot extension once with its hooks, and starts from init', () => {
-  const env = load({ companions: ['brush', 'tween'] })
+  const env = load({ companions: ['brush', 'tween', 'marks'] })
   assert.deepEqual([...env.exts.keys()], ['plot'])
   assert.deepEqual(Object.keys(env.ext).sort(), [...HOOKS].sort())
   // SSE messages run the swap hooks; an hx-sse hook would refresh twice.
@@ -64,6 +64,7 @@ test('registers the plot extension once with its hooks, and starts from init', (
   env.run() // a second <script> tag
   env.run('brush')
   env.run('tween')
+  env.run('marks')
   assert.equal(Object.values(env.doc.listeners).flat().length, before, 'listeners added twice')
 })
 
@@ -71,13 +72,13 @@ test('the scripts report the package.json version in their banners and at runtim
   // A release bumps package.json; these must follow it.
   assert.match(PKG.version, /^\d+\.\d+\.\d+/)
   assert.equal(load().window.hyperplot.version, PKG.version)
-  for (const name of ['hx-plot', 'hx-plot-brush', 'hx-plot-tween']) {
+  for (const name of ['hx-plot', 'hx-plot-brush', 'hx-plot-tween', 'hx-plot-marks']) {
     assert.equal(read(`./${name}.js`).split('\n', 1)[0], `/*! ${name} ${PKG.version} | MIT */`, name)
   }
 })
 
 test('does nothing at all when htmx.config.extensions leaves plot out', () => {
-  const env = load({ config: { extensions: 'sse,ptag' }, companions: ['brush', 'tween'] })
+  const env = load({ config: { extensions: 'sse,ptag' }, companions: ['brush', 'tween', 'marks'] })
   assert.equal(env.exts.size, 0)
   assert.deepEqual(Object.values(env.doc.listeners).flat(), [], 'no document listeners')
   assert.equal(env.live, null, 'no status region')
@@ -541,6 +542,70 @@ test('pointerout to outside the chart hides the tooltip', () => {
   assert.equal(env.tip.style.display, 'none')
 })
 
+// The tooltip takes no pointer events (v0.19.0): the pointer holds its
+// point by the tooltip's box instead, after resting on the point (WCAG
+// 1.4.13), and a click where the tooltip lies reaches the chart.
+test('the tooltip takes no pointer events; a pointer that rested holds its point on the tooltip by geometry', () => {
+  const env = load()
+  const tips = { ...TIPS, rows: TIPS.rows.map((r, i) => ({ ...r, k: 'k' + i })) }
+  const svg = env.chart({ tips })
+  const move = (x, y, target = svg) => {
+    env.fire('pointermove', { target, clientX: x, clientY: y, pointerType: 'mouse' })
+    env.frame()
+  }
+  // Screen (215, 140) is viewBox (115, 90): the second point. The tooltip
+  // (120 × 40) sits above and right of the pointer: 212 to 332, 88 to 128,
+  // over the plot, where viewBox (172, 58) is nearest the third point.
+  move(215, 140)
+  assert.equal(heading(env), '12:00:02')
+  assert.equal(env.tip.style.pointerEvents, 'none', 'inline, like the stylesheet')
+  assert.deepEqual([env.tip.style.left, env.tip.style.top], ['212px', '88px'])
+  // Scanning: no rest, so the pointer over the tooltip's box moves the point.
+  move(272, 108)
+  assert.equal(heading(env), '12:00:03')
+  // A reader rests on the second point for 400 ms, then moves onto the tooltip.
+  move(215, 140)
+  env.clock += 400
+  move(272, 108)
+  assert.equal(heading(env), '12:00:02', 'held on the tooltip')
+  env.clock += 1000
+  move(280, 110)
+  assert.equal(heading(env), '12:00:02', 'still held while it moves on the tooltip')
+  // A pointerout from whatever lies under the tooltip leaves the tooltip as
+  // it is while the pointer is still on its box…
+  const div = env.el('div', {}, env.doc.body)
+  env.fire('pointerout', { target: env.doc.body, relatedTarget: div, clientX: 300, clientY: 100, pointerType: 'mouse' })
+  assert.equal(heading(env), '12:00:02')
+  // …and a click there reaches the chart and selects what lies under it.
+  env.click(svg, 272, 108)
+  assert.deepEqual(selects(env), [{ chart: 'c1', x: 'k2', series: '', index: 2 }])
+  // Leaving the window from the tooltip (no relatedTarget) hides it.
+  env.fire('pointerout', { target: env.doc.body, relatedTarget: null, clientX: 400, clientY: 100, pointerType: 'mouse' })
+  assert.equal(heading(env), null)
+  assert.equal(env.internal.cur(), null)
+})
+
+test('a held pointer that moves off the tooltip takes the point under it again; touch never holds', () => {
+  const env = load()
+  const svg = env.chart({ tips: TIPS })
+  const move = (x, y, pointerType = 'mouse') => {
+    env.fire('pointermove', { target: svg, clientX: x, clientY: y, pointerType })
+    env.frame()
+  }
+  move(215, 140)
+  env.clock += 400
+  move(272, 108)
+  assert.equal(heading(env), '12:00:02')
+  move(130, 140) // off the tooltip, nearest the first point
+  assert.equal(heading(env), '12:00:01')
+  // Touch: a tap shows the point under it, tooltip or not.
+  env.fire('pointerdown', { target: svg, clientX: 215, clientY: 140, pointerType: 'touch' })
+  env.frame()
+  env.clock += 400
+  move(272, 108, 'touch')
+  assert.equal(heading(env), '12:00:03')
+})
+
 // keys returns the class of each tooltip key, in row order.
 const keys = (env) => env.tip.children.filter((r) => r.className === 'hp-tip-row').map((r) => r.children[0].className)
 
@@ -806,6 +871,22 @@ test('in an open dialog the tooltip and the status region go inside it', () => {
   assert.equal(env.doc.querySelectorAll('[role="status"]').length, 1)
 })
 
+test('in an open popover the tooltip goes inside it, and in a closed one into the body', () => {
+  // host asks closest(':is(dialog[open],:popover-open)'): fakedom, like a
+  // browser, takes :is() as a forgiving list.
+  const env = load()
+  const pop = env.el('div', { popover: '' }, env.doc.body)
+  const svg = env.chart({ tips: TIPS, parent: pop })
+  pop.popoverOpen = true
+  svg.focus()
+  env.key('Home')
+  assert.equal(env.tip.parentNode, pop)
+  assert.equal(env.live.parentNode, pop)
+  pop.popoverOpen = false
+  env.key('ArrowRight')
+  assert.equal(env.tip.parentNode, env.doc.body)
+})
+
 test('a swap leaves the status region in the dialog whose chart has focus, before any step', () => {
   // A live page swaps between focus and the first arrow key, and after
   // Escape; the region must stay exposed inside the modal dialog.
@@ -848,7 +929,7 @@ test('loaded before htmx (a module htmx), the client decides once the page is pa
   // yet; it arrives before DOMContentLoaded, as a module script does.
   let h
   const env = load({
-    companions: ['brush', 'tween'],
+    companions: ['brush', 'tween', 'marks'],
     before(e) {
       e.doc.readyState = 'loading'
       h = e.window.htmx
@@ -864,6 +945,7 @@ test('loaded before htmx (a module htmx), the client decides once the page is pa
   assert.ok(env.internal)
   assert.ok(env.window.hyperplot.brush, 'the brush companion started')
   assert.ok(env.window.hyperplot.tween, 'the tween companion started')
+  assert.ok(env.window.hyperplot.marks, 'the marks companion started')
   // A gesture request carries its parameters.
   const svg = env.chart({ tips: { mode: 'x', xs: [0], rows: [{ t: 'a', k: 'ka', v: [] }] } })
   svg.focus()
@@ -875,25 +957,24 @@ test('loaded before htmx (a module htmx), the client decides once the page is pa
   assert.equal(body.get('hp-x'), 'ka')
 })
 
-test('without htmx, standalone mode warns when the page uses htmx attributes', () => {
-  const warned = []
-  for (const withAttrs of [false, true]) {
-    load({
-      htmx: false,
-      before(e) {
-        e.window.console = { ...console, warn: (m) => warned.push([withAttrs, m]) }
-        if (withAttrs) e.el('div', { 'hx-get': '/x' }, e.doc.body)
-      },
-    })
-  }
-  assert.equal(warned.length, 1)
-  assert.equal(warned[0][0], true)
-  assert.match(warned[0][1], /^hx-plot: no htmx/)
+test('without htmx, standalone mode starts without a console message, also on a page with htmx attributes', () => {
+  // (v0.19.0 removed the warning, for core bytes; spec §6.1.)
+  const said = []
+  const env = load({
+    htmx: false,
+    before(e) {
+      const log = (m) => said.push(m)
+      e.window.console = { ...console, warn: log, log, info: log, error: log }
+      e.el('div', { 'hx-get': '/x' }, e.doc.body)
+    },
+  })
+  assert.ok(env.internal, 'started standalone')
+  assert.deepEqual(said, [])
 })
 
 test('an element named hyperplot does not stop the script or its companions', () => {
   const env = load({
-    companions: ['brush', 'tween'],
+    companions: ['brush', 'tween', 'marks'],
     before(env) {
       // What a browser does for <img name="hyperplot"> or id="hyperplot":
       // a named property on the window's prototype chain, not its own.
@@ -902,7 +983,7 @@ test('an element named hyperplot does not stop the script or its companions', ()
   })
   assert.ok(env.internal, 'started')
   assert.equal(env.window.hyperplot.version, PKG.version)
-  assert.ok(env.window.hyperplot.brush && env.window.hyperplot.tween, 'companions found it')
+  assert.ok(env.window.hyperplot.brush && env.window.hyperplot.tween && env.window.hyperplot.marks, 'companions found it')
 })
 
 test('handlers ignore events outside charts', () => {
@@ -1349,16 +1430,27 @@ test('a select carries the modifier keys of its click or keydown, and they becom
   svg.focus()
   env.key('Home')
   env.key('Shift+Enter')
-  env.key('Ctrl+Enter') // ignored: the browser's, not the chart's
-  env.key('Alt+Enter')
-  env.key('Meta+Enter')
+  env.key('Ctrl+Enter') // selects (v0.19.0), with ctrlKey
+  env.key('Alt+Enter') // ignored: the browser's, not the chart's
+  env.key('Meta+Enter') // selects (v0.19.0), with metaKey
+  env.key('Ctrl+Alt+Enter') // ignored: Alt is held
   const got = env.events.filter((e) => e.type === 'htmx:plot:select').map((e) => e.detail)
   const flags = (d) => [d.ctrlKey, d.metaKey, d.shiftKey, d.altKey]
   assert.deepEqual(got.map(flags), [
     [true, false, false, false],
     [false, true, true, true],
     [false, false, true, false],
+    [true, false, false, false],
+    [false, true, false, false],
   ])
+  // Ctrl and Meta with any other key are still the browser's.
+  for (const k of ['Ctrl+ArrowRight', 'Meta+ArrowLeft', 'Ctrl+Home', 'Meta+End']) {
+    assert.equal(env.key(k).defaultPrevented, false, k)
+  }
+  assert.equal(env.internal.cur().i, 0, 'the keyboard point stays')
+  // Escape with Ctrl or Meta held still hides, as before.
+  env.key('Ctrl+Escape')
+  assert.equal(env.internal.cur(), null)
   const target = env.el('div', {}, env.doc.body)
   assert.deepEqual(request(env, target, { sourceEvent: { type: 'htmx:plot:select', detail: got[1] } }), {
     'hp-chart': 'c1',
@@ -1366,6 +1458,29 @@ test('a select carries the modifier keys of its click or keydown, and they becom
     'hp-series': 'A',
     'hp-key': 'a1',
   })
+})
+
+test('without hx-plot-marks.js the companion hooks do nothing: the row rule, and no data-hp-active', () => {
+  // A mode-x row whose one keyed entry is a dot's: a click near the dot,
+  // or far from it, sends the row's key, as in v0.18.0.
+  const env = load()
+  const tips = { mode: 'x', xs: [10, 20], top: 0, bottom: 100, rows: [{ t: 'a', k: 'a', v: [[1, 'S', '1', 's0']] }, { t: 'b', k: 'b', v: [[1, 'S', '2']] }] }
+  const svg = env.chart({ tips })
+  const g = env.el('g', { class: 'hp-series hp-s1', 'data-hp-series': 'S' }, env.el('g', { class: 'hp-marks' }, svg))
+  env.el('circle', { class: 'hp-dot', cx: 10, cy: 50, r: 4, 'data-hp-key': 's0' }, g)
+  env.fire('pointermove', { target: svg, clientX: 114, clientY: 100, pointerType: 'mouse' })
+  env.frame()
+  env.click(svg, 114, 100)
+  env.click(svg, 112, 140)
+  svg.focus()
+  env.key('Home')
+  env.ext.htmx_history_cache_before_save(env.doc, { target: env.doc.body })
+  env.ext.htmx_history_cache_after_save(env.doc, {})
+  assert.deepEqual(selects(env), [
+    { chart: 'c1', x: 'a', series: '', index: 0, key: 's0' },
+    { chart: 'c1', x: 'a', series: '', index: 0, key: 's0' },
+  ])
+  assert.deepEqual(env.doc.querySelectorAll('[data-hp-active]'), [])
 })
 
 test('the pointer passes over dots that CSS hides, for the next nearest in reach', () => {

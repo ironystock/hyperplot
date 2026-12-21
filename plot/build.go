@@ -428,7 +428,7 @@ var markTypes = []func(Mark) (markView, bool){
 		return markView{s: &series{kind: kindDot, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, labels: m.Labels, labelFmt: m.LabelFormat, valueFmt: m.ValueFormat, xFmt: m.XFormat, omitMissing: m.OmitMissing, above: m.Above, size: m.Size, css: m.Class, dotRad: m.Radius, avoidLines: m.LabelsAvoidLines, classes: m.Classes, keys: m.Keys}}
 	}),
 	viewAs(func(m Waterfall) markView {
-		return markView{s: &series{kind: kindWaterfall, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, totals: m.Totals, css: m.Class, keys: m.Keys}}
+		return markView{s: &series{kind: kindWaterfall, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, totals: m.Totals, css: m.Class, keys: m.Keys, headings: m.Headings}}
 	}),
 	viewAs(func(m Box) markView {
 		return markView{s: &series{kind: kindBox, name: m.Name, x: m.X, slot: m.Slot, samples: m.Samples, stats: m.Stats, minMax: m.MinMax, css: m.Class}}
@@ -765,6 +765,9 @@ func (p *plan) checkSeries(s *series) error {
 	}
 	if s.keys != nil && len(s.keys) != len(s.y) {
 		return fmt.Errorf("hyperplot: %s: Keys has %d values but Y has %d", desc(), len(s.keys), len(s.y))
+	}
+	if s.headings != nil && len(s.headings) != len(s.y) {
+		return fmt.Errorf("hyperplot: %s: Headings has %d values but Y has %d", desc(), len(s.headings), len(s.y))
 	}
 	if s.size != nil && len(s.size) != n {
 		return fmt.Errorf("hyperplot: %s: Size has %d values but X has %d", desc(), len(s.size), n)

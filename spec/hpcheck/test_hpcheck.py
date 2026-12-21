@@ -140,6 +140,7 @@ class SpecTest(unittest.TestCase):
              '§3.3'),
             ('two slots', 'class="hp-series hp-s1"', 'class="hp-series hp-s1 hp-s2"', '§3.3'),
             ('focus ring', '<metadata', '<circle class="hp-focus"/><metadata', '§3.3'),
+            ('active mark', '<metadata', '<circle data-hp-active=""/><metadata', '§3.3'),
             ('number form', 'data-hp-plot="24 8 228 98"', 'data-hp-plot="24.0 8 228 98"', '§1.1'),
             ('rounded domain', 'data-hp-y="linear 40 46"', 'data-hp-y="linear 40.0 46"', '§1.1'),
             ('reversed domain', 'data-hp-y="linear 40 46"', 'data-hp-y="linear 46 40"', '§4.2'),
@@ -342,6 +343,24 @@ class PartsTest(unittest.TestCase):
         ]:
             with self.subTest(name=name):
                 self.assertEqual(self.check(**kw), [])
+
+    def test_band_heading(self):
+        """§3.5, §3.8: in mode band a row's heading t may be the server's
+        words for the band (a waterfall step's heading); the table's row
+        header then reads the category, the row key k. Any other header
+        is reported."""
+        def chart(t):
+            doc = band_chart([('5e1f', 'Cash')], WF_ROWS, WF_LINKS).decode()
+            return doc.replace('"t":"Q1"', f'"t":"{t}"', 1).encode()
+
+        table = band_table(ONE_ROW_HEAD, WF_CELLS)
+        self.assertEqual(hpcheck.check_spec(chart('CAR 18:15 Staal'), table), [])
+        bad = table.replace(b'<th scope="row">Q1</th>', b'<th scope="row">bogus</th>', 1)
+        self.assertReports(hpcheck.check_spec(chart('CAR 18:15 Staal'), bad), "is headed 'bogus'")
+        # A header that reads the heading passes too: the checker cannot
+        # tell the server's words from an x label, so it accepts t or k.
+        words = table.replace(b'<th scope="row">Q1</th>', b'<th scope="row">CAR 18:15 Staal</th>', 1)
+        self.assertEqual(hpcheck.check_spec(chart('CAR 18:15 Staal'), words), [])
 
     def test_join_differs(self):
         for name, cells, want in [

@@ -1,17 +1,19 @@
 // Package client embeds hx-plot.js, the htmx 4 extension for hyperplot
-// charts (npm htmx-ext-plot), and its two optional companions, so that Go
-// programs can serve them without npm or a CDN.
+// charts (npm htmx-ext-plot), and its three optional companions, so that
+// Go programs can serve them without npm or a CDN.
 //
 // hx-plot.js adds hover and keyboard tooltips, a crosshair, a band
 // highlight, state that survives htmx morph swaps, sliding windows,
 // live tables that follow their newest row, responsive re-rendering through
 // the htmx:plot:resize event and the hp-w and hp-h request parameters, and
 // select gestures that become requests (spec/spec.md). hx-plot-brush.js adds
-// brushing (hx-plot:brush) and hx-plot-tween.js tweens paths where CSS
-// cannot (Safari). Charts render and read correctly without any of them.
+// brushing (hx-plot:brush), hx-plot-tween.js tweens paths where CSS
+// cannot (Safari), and hx-plot-marks.js lets the pointer hover and select
+// keyed dots in hover mode x and marks the active keyed mark with
+// data-hp-active. Charts render and read correctly without any of them.
 //
-// Serve them with [Handler], [BrushHandler] and [TweenHandler] and load them
-// with script tags after htmx:
+// Serve them with [Handler], [BrushHandler], [TweenHandler] and
+// [MarksHandler] and load them with script tags after htmx:
 //
 //	mux.Handle("GET /static/hx-plot.js", client.Handler())
 //	mux.Handle("GET /static/hx-plot-brush.js", client.BrushHandler())
@@ -40,6 +42,8 @@ var (
 	brushJS string
 	//go:embed hx-plot-tween.js
 	tweenJS string
+	//go:embed hx-plot-marks.js
+	marksJS string
 )
 
 // script is one embedded file with its strong validator.
@@ -56,6 +60,7 @@ var (
 	core  = newScript("hx-plot.js", coreJS)
 	brush = newScript("hx-plot-brush.js", brushJS)
 	tween = newScript("hx-plot-tween.js", tweenJS)
+	marks = newScript("hx-plot-marks.js", marksJS)
 )
 
 // JS returns the source of hx-plot.js: plain ES2020 that needs no build
@@ -76,6 +81,14 @@ func BrushJS() []byte {
 // returns a new copy.
 func TweenJS() []byte {
 	return []byte(tween.src)
+}
+
+// MarksJS returns the source of hx-plot-marks.js, the optional companion
+// that lets the pointer hover and select keyed dots in hover mode x and
+// marks the active keyed mark with data-hp-active. Each call returns a new
+// copy.
+func MarksJS() []byte {
+	return []byte(marks.src)
 }
 
 // Handler returns an [http.Handler] that serves hx-plot.js to GET and HEAD
@@ -99,6 +112,12 @@ func BrushHandler() http.Handler {
 // [Handler] serves hx-plot.js. Load it after hx-plot.js.
 func TweenHandler() http.Handler {
 	return tween
+}
+
+// MarksHandler returns an [http.Handler] that serves hx-plot-marks.js like
+// [Handler] serves hx-plot.js. Load it after hx-plot.js.
+func MarksHandler() http.Handler {
+	return marks
 }
 
 func (s *script) ServeHTTP(w http.ResponseWriter, r *http.Request) {

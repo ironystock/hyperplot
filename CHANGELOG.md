@@ -9,6 +9,79 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+### Added
+
+- `client/hx-plot-marks.js`, a third optional companion (2,048 bytes
+  minified and 1,024 gzipped at most; 1,658 and 903 now), loaded after
+  `hx-plot.js`. In a mode-`x` chart (a line or area beside dots) a dot
+  with a point key takes the pointer within 6 CSS px of a mouse or pen,
+  or 24 px of a touch, or anywhere on it when it is drawn larger (its
+  radius plus half its stroke, so a large `Dot.Radius` dot selects with
+  its key wherever it is clicked, as in v0.18.0); the later dot wins an
+  exact tie, and a dot the page's CSS hides is none. The tooltip and
+  crosshair go to its row, wherever the nearest x is, and a click sends
+  its series and key as `hp-series` and `hp-key`. Enter and assistive-technology clicks keep the row rule
+  (spec.md §6.5, §6.6). Go serves it with `client.MarksJS` and
+  `client.MarksHandler`; npm exports `htmx-ext-plot/hx-plot-marks.js`.
+- `data-hp-active` (with the companion): an empty attribute on the
+  active keyed mark, for a page's CSS to ring
+  (`.hp [data-hp-active] { … }`). For the pointer it is the active dot
+  (mode `x`) or keyed point (mode `xy`), the one a click selects; for
+  the keyboard, the dot of the row's one keyed entry (mode `x`), whose
+  key Enter sends, or the keyed point it is on (mode `xy`). None in mode
+  `band`, and none for the keyboard on a row with two or more keyed
+  entries. It is the client's, like `circle.hp-focus`: removed
+  when the point hides, set again after every swap, and left out of
+  `hx-history-cache` copies. A server MUST NOT write it (spec.md §3.3,
+  §6.8.8); `checkSpec` and hpcheck reject it.
+- `Waterfall.Headings` (Go): one optional heading per step, shown as its
+  band's tooltip heading and in the keyboard's reading in place of the
+  category ("CAR 18:15 Staal" for a goal step; `""` keeps the category,
+  and a skipped step keeps its heading). Escaped like any text. The
+  step's native title, the data table, the ids and the row key keep the
+  category; with `Headings` unset output is byte-identical. Spec 1
+  stands: §3.5 now says a mode-`band` heading MAY be the server's words
+  (§2.3), the table's row header then reading the category (§3.8), and
+  `checkSpec` and hpcheck accept that header. No client bytes.
+- Ctrl+Enter and Meta+Enter (Cmd+Enter) select, with `ctrlKey` or
+  `metaKey` in the detail, as a Ctrl- or Cmd-click does (spec.md §6.5,
+  §6.6). Alt+Enter is still the browser's.
+- Conformance: `dot-keys-x` gains Ctrl/Meta/Alt+Enter cases and a
+  `marks` section of client cases for a client with such a companion
+  (hover and select by keyed dots, touch taps, a scale, `active`); the
+  client select cases gain `tap`, `scale` and `active`. No reference
+  file changed.
+- `client/browser/marks.browser.mjs`: the companion in Chrome on a
+  390 px wide shot-flow chart (every keyed dot selects at its centre, an
+  r 12 dot 9 px below its centre, a touch tap 20 px off selects, `data-hp-active` follows the pointer and
+  keyboard and survives a morph, none in a history-cache copy, and the
+  tooltip does not catch a click).
+
+### Changed
+
+- The tooltip takes no pointer events (`pointer-events: none`, inline as
+  in the stylesheet; it was `auto`), so a click or tap where it lies
+  reaches the chart under it: a dot under the tooltip is clickable. The
+  pointer can still rest on it (WCAG 1.4.13): the client decides the
+  hold by the tooltip's box instead of the event target (spec.md §6.5).
+- With `hx-plot-marks.js`, a pointer click in a mode-`x` chart that is
+  on no keyed dot sends no `hp-key`, even when the row has one keyed
+  entry (without the companion nothing changes).
+- The client no longer warns on the console when it starts without
+  htmx on a page with htmx attributes (spec.md §6.1 now makes the
+  warning a MAY); the client README says how to load htmx first.
+- The core finds the open dialog or popover with one
+  `:is(dialog[open],:popover-open)` selector (a forgiving list, so
+  browsers without popovers still match the dialog); browsers without
+  `:is()` at all (Chrome 85 to 87) are no longer covered there.
+- The core measures 20,456 bytes minified and 8,688 gzipped, within its
+  unchanged budget (20,480 and 8,704).
+
+### Fixed
+
+- A dot (or any part of the chart) under the tooltip could not be
+  clicked: the tooltip took the click. It no longer does.
+
 ## [0.18.0] - 2026-12-19
 
 A minor release for Puckdelta's chart click-through, additive within spec

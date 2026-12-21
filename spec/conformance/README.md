@@ -43,7 +43,7 @@ with a handful of points, and the times are all on 2026-03-03 in UTC.
 | `cells-xy/` | 3 | binned cells beside dots on a linear x with both domains fixed: one `path.hp-cell.hp-q{N}` per drawn cell (four steps take `hp-q1`, `hp-q3`, `hp-q5` and `hp-q7`, a value on a threshold the step above it) with its fallback `fill-opacity`, ids (`-c-`) and table row ids keyed by the cell's centre, a `null` value not drawn, cells outside the x domain drawn (clipped) with no metadata or table row, mode `xy` with the cells' entries in slot 0 beside the dots', the legend's ramp keys in place of the cells' series entry, a heading and a text on single cells, a `shape` with `over` alone in `g.hp-overlay` straight after `g.hp-marks`, and hover, tooltip and select of a cell and of a dot |
 | `dot-keys-xy/` | 3 | two dot series on a linear x with both domains fixed whose points carry author classes and keys of their own (`classes`, `keys`): a point with two classes, a labelled point whose label takes its classes, a point with an empty key (none), and a point with no y, whose class and key go nowhere. The classes after `hp-dot` on each drawn point's circle and on its label, never on the series group or the legend, and `data-hp-key` on its circle (spec §3.3, a MAY, so `should`s); `p` in each mode `xy` row whose point has a key (spec §3.5, optional, so a `should`), in the plotted points' order; the table unchanged. The client sends the selected row's `p` as `hp-key`, and nothing for a row without one |
 | `bar-keys-band/` | 3 | three grouped bar series on a band axis, two with keys of their own (`keys`) and one without: a bar that is not drawn (its key goes nowhere) and an empty key. `data-hp-key` on each drawn bar with a key (spec §3.3, a MAY, so `should`s), each entry's point key as its 4th element (spec §3.5, optional, so a `should`), no `p` in mode `band`, the table unchanged. The client sends the clicked bar's key as `hp-key`, none for the series without keys, and for a click off the bars, an assistive-technology click or Enter the key of the one keyed entry the reader sees, none for two, with a series the page's CSS hides left out (spec §6.6); a click's modifier keys go in the detail, never in the parameters |
-| `dot-keys-x/` | 3 | a line beside two dot series with keys (`keys`) on a linear x with both domains fixed, so mode `x`: each entry's point key (spec §3.5, a `should`), none for two points of a series at one x whose keys differ or for a point with no y, `data-hp-key` on each drawn dot with a key, no `p`. The client sends the clicked series' entry key, none for the line, and for a click off the series or Enter the one keyed entry's, none for two or none, with a series the page's CSS hides left out; Shift+Enter's `shiftKey` and a click's modifier keys in the detail, never in the parameters |
+| `dot-keys-x/` | 3 | a line beside two dot series with keys (`keys`) on a linear x with both domains fixed, so mode `x`: each entry's point key (spec §3.5, a `should`), none for two points of a series at one x whose keys differ or for a point with no y, `data-hp-key` on each drawn dot with a key, no `p`. The client sends the clicked series' entry key, none for the line, and for a click off the series or Enter the one keyed entry's, none for two or none, with a series the page's CSS hides left out; Shift+Enter's `shiftKey`, Ctrl+Enter's `ctrlKey`, Meta+Enter's `metaKey` and a click's modifier keys in the detail, never in the parameters, and Alt+Enter no select. Its `marks` section: the reference client with `hx-plot-marks.js`, where a pointer on a keyed dot (within its reach, spec §6.5: at least 6 px for a mouse and 24 px for a touch, and the whole drawn dot; the later dot on an exact tie, a hidden dot none) hovers and selects that dot's row, series and key, a pointer select on no dot sends no key, Enter keeps the row rule, and `data-hp-active` marks the active dot |
 | `keyorder-xy/` | 3 | two dot series on a linear x with both domains fixed whose chart asks the keyboard to step top to bottom (`keyOrder` `"y-desc"`), with three points at one y from both series: `ko` `"y-desc"` in the mode `xy` payload (spec §3.5, optional, so a `should`), and nothing else changed (rows in the plotted points' order, the table as without it). The client steps through the points top to bottom, left to right at equal y, on the `pts` coordinates: Home, End, the arrows, the announcement and a select by keys |
 | `params.json` | 2, 3 | what the extension adds to requests, and how servers read `hp-*` parameters |
 
@@ -202,7 +202,8 @@ them.
   reference files:
   - `geometry`: the parsed `data-hp-plot`, `data-hp-x` and `data-hp-y`.
   - `tips`: the parsed payload (`mode`, `n` points, keyboard `ord`, row keys).
-  - `hover`: a pointer at viewBox coordinates `at` activates `index` (-1: none).
+  - `hover`: a pointer at viewBox coordinates `at` activates `index` (-1: none);
+    `scale` and `active` as under `select`.
   - `tooltip`: the heading and rows the tooltip shows at `at`; `keys`,
     when given, is the `class` of each row's key, in row order.
   - `keyboard`: after focusing the chart and pressing `keys`, the
@@ -218,7 +219,17 @@ them.
     modifier flags `ctrlKey`, `metaKey`, `shiftKey` and `altKey` are
     `false` where it does not list them. `params` are the parameters the
     event adds to a request; `query` is their
-    `application/x-www-form-urlencoded` form.
+    `application/x-www-form-urlencoded` form. `tap` in place of `click`
+    sends two touch taps there (the first shows the tooltip, the second
+    selects, spec §6.6); `scale`, when given, draws the chart at that many
+    CSS px per viewBox unit (default 1), so that pixel reaches can be
+    tested; `active`, when given, is a selector for the one element that
+    carries `data-hp-active` afterwards (`null`: none).
+  - `marks`: `hover` and `select` cases as above, for the reference client
+    with its optional companion `hx-plot-marks.js` loaded (spec §6.5,
+    §6.6); `about` says what changes. The cases outside this section hold
+    for the client without it. A client without such a companion skips
+    the section.
   - `brush` and `keyboardBrush`: a drag from viewBox x `from` to `to` inside
     the plot, or a key sequence, on a chart whose ancestor carries
     `hx-plot:brush`, dispatches `htmx:plot:brush` with `detail`; `rect` is

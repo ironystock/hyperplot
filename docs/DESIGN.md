@@ -133,8 +133,9 @@ and starts from `init` (honouring `htmx.config.extensions`), reads the
 container attributes `hx-plot:autosize` and `hx-plot:brush` in every htmx
 spelling, dispatches `htmx:plot:*` through `triggerHtmxEvent`, selects on
 click, Enter and assistive-technology clicks, and adds the gesture
-parameters; brushing is in the companion `hx-plot-brush.js` and the Safari
-path tween in `hx-plot-tween.js` (see "Client extension"). Every script
+parameters; brushing is in the companion `hx-plot-brush.js`, the Safari
+path tween in `hx-plot-tween.js`, and keyed dots in mode `x` and
+`data-hp-active` in `hx-plot-marks.js` (see "Client extension"). Every script
 is within its size budget; the core's was raised on 2026-11-29 (see "Size
 budget").
 
@@ -243,8 +244,8 @@ budget").
   `TestStreamDisconnectOverHTTP` depend on timing (about 360 ms of sleeps,
   with a 15 s safety timeout) and could be slow on a heavily loaded machine.
 - `client/`: `hx-plot.js` 0.18.0 (npm `htmx-ext-plot`), its companions
-  `hx-plot-brush.js` and `hx-plot-tween.js`, and the Go package that embeds
-  and serves all three. `node --test` covers the pure helpers, the
+  `hx-plot-brush.js`, `hx-plot-tween.js` and (unreleased, v0.19.0)
+  `hx-plot-marks.js`, and the Go package that embeds and serves all four. `node --test` covers the pure helpers, the
   conformance fixtures' client expectations and, through `fakedom.mjs`, the
   extension wiring; `client_test.go` covers the handlers. Real-browser
   tests in `client/browser/` drive Chrome (see "Testing standards") and run
@@ -484,6 +485,8 @@ type Waterfall struct {      // a running total as floating bars (W2); the chart
     Slot   int
     Class  string
     Keys   []string          // one entry per step, as Bar's: on each drawn step (totals included); a skipped step has none
+    Headings []string        // one entry per step: the author's heading for its band's hover row ("" the category),
+                             // in place of the category; titles, table, ids and row keys keep the category (v0.19.0)
 }
 type Box struct {            // a box-and-whisker summary per category (W3); several Box marks group side by side
     Name    string
@@ -831,6 +834,22 @@ the Go renderer's exact output, which meets Level 3.
   skipped step, has no bar and so no key anywhere. With `Keys` nil, or
   every entry `""`, output is byte-identical (`TestStripPointKeys`, and
   `FuzzRender`'s strip of every key). The table ignores keys.
+- **Step headings (`Waterfall.Headings`; v0.19.0).** One entry per value
+  of `Y` (another length is an error naming the mark, as for `Keys`). A
+  step's heading that is not `""` is its band's hover row heading `t` in
+  place of the category, so the tooltip card and the keyboard's reading
+  show it ("CAR 18:15 Staal" for a goal step); `""` keeps the category.
+  A skipped step keeps its heading, as its band still has a row. If
+  several marks gave one band a heading, the first non-empty one in mark
+  order would win; a chart holds one Waterfall, so today there is at
+  most one (`TestBandHeadingsFirstWins`). The heading is text like any
+  other, escaped by the JSON writer (invalid UTF-8 becomes U+FFFD). The
+  step's `<title>`, the description, the table (whose row header stays
+  the category, the row key `k`, as spec.md §3.5 and §3.8 allow in mode
+  band), the ids and `k` keep the category. With `Headings` nil, or
+  every entry `""`, output is byte-identical (`TestWaterfallHeadings`).
+  No client bytes; the checkers (`checkSpec`, hpcheck) accept a band
+  row header that reads `t` or `k`.
 - **Stable keys.** `{key}` is the 8-hex FNV-1a hash of the series name (or of
   `"#"+index` when unnamed); `{catkey}` is the same hash of the category, and
   a candle's `{xkey}` is its `{catkey}` over categories or, on a time or
@@ -990,7 +1009,8 @@ the Go renderer's exact output, which meets Level 3.
   (`"{series} · {label}"`). In modes `x` and `band` a row's heading is
   the column's x, shared by every series and taken from the first
   series with a point there, so it keeps the x text, and only the Dot's
-  titles change. The table keeps its x column and `k`, ids and
+  titles change (a band's heading is replaced only by
+  `Waterfall.Headings`, above). The table keeps its x column and `k`, ids and
   `data-hp-*` keep the x value; the description never reads it. Spec
   §3.5 lets a mode `xy` heading be the server's words, and §3.8 no
   longer ties a point table's row header to it, so both checkers dropped
@@ -3093,9 +3113,10 @@ the 4.0.2 sources (`htmx.js`, `hx-sse.js`, `hx-ptag.js`):
 ## Client extension (client/hx-plot.js)
 
 Plain ES2020 with no dependencies and no build step: `client/hx-plot.js`
-and two optional companions, `hx-plot-brush.js` (brushing) and
-`hx-plot-tween.js` (the Safari path tween), each loaded with its own script
-tag after it. It works with or without htmx (pointer and keyboard features
+and three optional companions, `hx-plot-brush.js` (brushing),
+`hx-plot-tween.js` (the Safari path tween) and `hx-plot-marks.js` (keyed
+dots that hover and select in mode `x`, and `data-hp-active`; v0.19.0),
+each loaded with its own script tag after it. It works with or without htmx (pointer and keyboard features
 use event delegation on `document`). v0 was `client/hyperplot.js`,
 registered `htmx.registerExtension("hyperplot", …)`; rev 2 renamed the
 file to `hx-plot.js`, registers `plot`, and implements
@@ -3126,10 +3147,14 @@ below the table):
 | `hx-plot.js` with exact ties, key order and tab stops (2026-12-15) | 61,861 | 20,470 | 8,674 |
 | `hx-plot.js` with the v0.18.0 trims (2026-12-19) | | 20,315 | 8,587 |
 | `hx-plot.js` with entry keys and modifier flags (2026-12-19) | 62,677 | 20,450 | 8,679 |
+| `hx-plot.js` with the v0.19.0 trims (2026-12-20) | | 20,210 | 8,592 |
+| `hx-plot.js` with Ctrl/Meta+Enter, the geometric tooltip hold and the marks hooks (2026-12-20) | 63,815 | 20,456 | 8,688 |
 | `hx-plot-brush.js` 0.2.0 | 9,663 | 3,161 | 1,631 |
 | `hx-plot-brush.js` 0.2.0 after the second review's fixes | 10,684 | 3,360 | 1,735 |
 | `hx-plot-tween.js` 0.2.0 | 4,717 | 1,674 | 923 |
 | `hx-plot-tween.js` 0.2.0 after the second review's fixes | 5,514 | 1,842 | 1,014 |
+| `hx-plot-marks.js` (v0.19.0, 2026-12-20) | 5,570 | 1,575 | 860 |
+| `hx-plot-marks.js` with a large dot's reach (its r plus half its stroke) | 6,064 | 1,658 | 903 |
 | htmx 4.0.2 `htmx.js` | | 37,541 | 13,414 |
 | htmx 4.0.2 `hx-sse.js` | 17,482 | 5,918 | 2,363 |
 | htmx 4.0.2 `hx-live.js` | 35,656 | 15,011 | 5,775 |
@@ -3237,10 +3262,42 @@ measured on a copy without R2; R2 (the four flags in the detail)
 8,679 gzipped, leaving 30 and 25 (see the Roadmap). The figures are
 `npm run size`'s.
 
+**v0.19.0** (2026-12-20). The brief again said to stop rather than raise
+the core budget; this time the new behaviour went to a fourth script,
+`hx-plot-marks.js` (keyed dots in mode `x` and `data-hp-active`), with a
+budget of **2,048 bytes minified and 1,024 gzipped**, like the tween's,
+and the core took only the hooks that call it. Two trims came first: the
+standalone no-htmx warning is gone (spec §6.1 makes it a MAY)
+−176 / −79, and `host()` finds the open dialog or popover with one
+`closest(':is(dialog[open],:popover-open)')` instead of a `try`/`catch`
+around `:popover-open` −64 / −8. `:is()` takes a forgiving selector list
+(Selectors Level 4, "Forgiving Selector Parsing"), so a browser that
+does not know `:popover-open` drops that branch and still matches
+`dialog[open]`; checked in Chrome 159, where `:is(dialog[open],:not-a-real-pseudo)`
+matches the dialog and the plain list `dialog[open],:not-a-real-pseudo`
+throws. A browser without `:is()` at all (Chrome before 88, Safari
+before 14, Firefox before 78) now throws in `host()` where the old
+`try` fell back to `<body>`; the script already needs ES2021 (`||=`,
+Chrome 85), so the gap is Chrome 85 to 87 and the like, which
+we accept. Ctrl/Meta+Enter selecting added +19 / +8; the tooltip's
+`pointer-events: none` with the hold decided by its box (`toward`
+returning "on the tooltip", `point` using it) +42 / +27; the hooks
+(`M`, `hit`'s and `select`'s extra argument, `pick` in `onClick`,
+`active` in `render`, `hide` and the history-cache steps) +168 / +56;
+then two review fixes, `pointerout` hiding only when the pointer is
+outside the tooltip's box too (item 4) and the after-save step passing
+`cur` to the companion, +17 / +5. The core measures 20,456 bytes minified and 8,688 gzipped,
+leaving 24 and 16; the companion 1,658 and 903 (after a large dot's
+reach, its drawn radius plus half its stroke, +83 / +43), leaving 390
+and 121.
+Measured by `npm run size` (`npx terser@5.36.0`); terser 5.51.4, the
+lockfile's, gives the core 20,358 and 8,659.
+
 **Enforcement.** `client/build.mjs` (Node built-ins only) backs two
-scripts: `npm run size` minifies and gzips the three files, counts each
+scripts: `npm run size` minifies and gzips the four files, counts each
 size in UTF-8 bytes, and fails over budget (the brush's budget is 4,096
-bytes minified and 2,048 gzipped), and `npm run build` writes
+bytes minified and 2,048 gzipped; the tween's and the marks companion's
+2,048 and 1,024), and `npm run build` writes
 `hx-plot.min.js` and the companions' `.min.js` with source maps (run by
 `prepack`; the minified files are not committed).
 As the maintainer approved (2026-11-26), terser 5.36.0 is an
@@ -3291,13 +3348,21 @@ readable, vendorable files.
   tooltip (`pointerout` to outside both), hide everything. The band
   highlight gets `transition: none` through the CSSOM too (it is a `rect`,
   which the stylesheet's value transitions would otherwise slide 350 ms
-  behind the tooltip). The tooltip has `pointer-events: auto` (inline, over
-  the stylesheet's `none`) and can be hovered (WCAG 1.4.13): a pointer on
-  it keeps the active point, and a pointer that rested on a point for
-  400 ms and then moves inside the convex hull of that position and the
-  tooltip's box is heading for it, so the tooltip stays put (300 ms grace
-  after the last such move). A pointer scanning the chart never rests, so
-  it is never held.
+  behind the tooltip). The tooltip has `pointer-events: none`, inline as
+  in the stylesheet (v0.19.0; before, `auto` inline), so it is never an
+  event target and a click where it lies reaches the chart under it (a
+  dot the tooltip covers stays clickable). It can still be hovered (WCAG
+  1.4.13), by geometry: `toward(e)` compares the pointer with the
+  tooltip's bounding box. A mouse or pen pointer that rested on its point
+  for 400 ms (or is already held, `cur.on`) and is inside the box holds
+  the active point (`toward` returns 2; `point` sets `cur.on` and
+  returns); one that rested and moves inside the convex hull of that
+  position and the box is heading for it, so the tooltip stays put (300 ms
+  grace after the last such move). Once held, leaving the box lets the
+  pointer take the point under it again, and a `pointerout` that leaves
+  the chart (or the window) from under the tooltip hides everything
+  unless the pointer is still in the box. A pointer scanning the chart
+  never rests, so it is never held; touch never holds.
   Modes `x` and `band` respond only between `top` and `bottom` (and, for `band`,
   inside the outer bands). Touch uses pointer events: a tap shows the tooltip,
   which stays until a tap outside the chart (the hit radius doubles to 24 px).
@@ -3382,8 +3447,8 @@ readable, vendorable files.
   filters them itself, because other servers may not validate. So
   `<span class="hp-key hp-s1 team-tor">` takes the page's colour for the
   series.
-  The script sets only `position: fixed`, `pointer-events: none`, `left`/`top`, and
-  `display` on the tooltip, and the usual visually hidden styles (1 px,
+  The script sets only `position: fixed`, `pointer-events: none`,
+  `width: max-content`, `left`/`top`, and `display` on the tooltip, and the usual visually hidden styles (1 px,
   `clip-path: inset(50%)`, `overflow: hidden`) on `.hp-live`, all through the
   CSSOM, which CSP allows. The empty `.hp-key` needs its look (a short 2 px line
   in `currentColor`) from the stylesheet. The visual tooltip is always
@@ -3489,9 +3554,10 @@ readable, vendorable files.
   cover the extension hooks, autosize, pointer and keyboard handling, the status
   region and refresh. A change to the wiring needs a test there.
 - The Go package `client` uses `//go:embed` for `hx-plot.js`,
-  `hx-plot-brush.js` and `hx-plot-tween.js` into unexported strings and
-  exposes `JS()`, `BrushJS()` and `TweenJS() []byte` (a new copy on each
-  call) and `Handler()`, `BrushHandler()` and `TweenHandler() http.Handler`,
+  `hx-plot-brush.js`, `hx-plot-tween.js` and `hx-plot-marks.js` into
+  unexported strings and exposes `JS()`, `BrushJS()`, `TweenJS()` and
+  `MarksJS() []byte` (a new copy on each call) and `Handler()`,
+  `BrushHandler()`, `TweenHandler()` and `MarksHandler() http.Handler`,
   which serve them with the correct Content-Type, a strong ETag each (304 on
   a match), and `Cache-Control`. That lets Go users serve them without npm.
   The scripts are not exported `[]byte` variables because the ETags are
@@ -3502,7 +3568,7 @@ readable, vendorable files.
   (with `"files"`, `"exports"`, MIT license, and keywords). Do not publish.
   Its `version` is the single source of truth: the banners
   (`/*! hx-plot X.Y.Z | MIT */` and the companions' `hx-plot-brush`,
-  `hx-plot-tween`) and `globalThis.hyperplot.version` must match it, and
+  `hx-plot-tween`, `hx-plot-marks`) and `globalThis.hyperplot.version` must match it, and
   `dom.test.mjs` fails when they do not, so a release bumps them together.
 
 ### Rev 2 implementation (spec 1)
@@ -3519,7 +3585,8 @@ while building:
   re-projection across swaps, the range announcement, `timeValue` and
   `brushValues`) is `hx-plot-brush.js`, by the size budget's overflow rule;
   `hx-plot-tween.js` is built now rather than after rev 2. The core calls
-  them through two optional hook objects on the global,
+  them through optional hook objects on the global (a third,
+  `hyperplot.marks`, since v0.19.0; see "Marks companion" below),
   `hyperplot.brush` (`key`, `enter`, `cancel`, `click`, `swap`) and
   `hyperplot.tween` (`capture`, `play`), passing its internal API, which it
   publishes as `hyperplot._` once it has started (`attrs`, `own`, `emit`,
@@ -3527,6 +3594,41 @@ while building:
   `vb`; not a public interface). A companion loaded without a started core
   (refused by the allow-list, or loaded first) does nothing. Without the
   brush companion, `hx-plot:brush` has no effect and Enter selects.
+- **Marks companion** (v0.19.0). `hx-plot-marks.js` sets
+  `hyperplot.marks = {hit, pick, active}`, which the core calls through
+  `M(fn, …)` (like `B` for the brush; every call is a no-op without it):
+  - `hit(I, svg, t, m, x, y, touch)`, at the end of the core's `hit` for
+    modes `x` and `band`, may return a row index that replaces the core's
+    (`??`: `undefined` keeps it). In mode `x` it scans
+    `g.hp-series > circle.hp-dot`, converts the pointer distance to CSS px
+    through the screen matrix (`a² + b²`), and keeps the nearest keyed dot
+    within its reach, the later on a tie (`<=`). A dot's reach is 6 px (24
+    for touch) or, when more, its `r` plus half its `stroke-width`, scaled
+    the same way, so a click anywhere on a large dot (`Dot.Radius` over 6)
+    takes it, as in v0.18.0, where the click's target named it (attributes,
+    not computed style: the server writes both, and reading them costs no
+    style lookup per dot per move; a non-number gives no reach of its own).
+    A dot is keyed
+    when its `cx` is within 0.03 of `xs[j]`, the entry of row `j` whose
+    slot's group is the dot's parent has a key, and it `shows` (checked
+    only for dots in reach). It remembers `{el, j, series, key}` as the
+    active dot; outside mode `x` it forgets it.
+  - `pick(I, svg, t, i)`, in `onClick` for clicks with `detail` 1 or more,
+    returns `[series, key]` for the active dot of that row, or `[, '']`
+    in mode `x` with no dot (so the select sends no key), and `undefined`
+    elsewhere. `select` takes the key as its 6th argument (`k`), used
+    before the row rule.
+  - `active(I, c)`, from `render` (after the ring), from `hide` and around
+    the history-cache save, sets `data-hp-active` on the active keyed mark
+    (spec.md §6.5) and removes it from the previous one and from any other
+    element that carries it (a restored copy): `t.els[i]` in mode `xy` when
+    the row has `p` and the element shows; in mode `x` the pointer's active
+    dot, or for a keyboard point the dot of the row's one keyed seen entry;
+    nothing in mode `band` or for two keyed entries. Called with no state
+    it removes the mark.
+  Enter and `detail` 0 clicks keep the v0.18.0 row rule. Without the
+  companion the core behaves exactly as v0.18.0, apart from Ctrl/Meta+Enter
+  and the tooltip's pointer events.
 - **Brush press.** A press starts a brush anywhere on the chart within the
   plot's vertical span, with x clamped to the plot, not only inside the
   plot: the `scatter-xy` fixture presses at x 0 and expects the left edge.
@@ -3575,8 +3677,10 @@ while building:
   loading, at `DOMContentLoaded`, by which time a module or deferred htmx
   has run (before, a classic extension script after a module htmx ran
   standalone and its gesture requests went out without `hp-*`
-  parameters, silently). Standalone on a page with `hx-get`, `hx-post` or
-  `hx-trigger`, it warns on the console. A companion that loads while the
+  parameters, silently). Until v0.18.0 it warned on the console when it
+  went standalone on a page with `hx-get`, `hx-post` or `hx-trigger`;
+  v0.19.0 dropped the warning for size (spec.md §6.1 makes it a MAY). A
+  companion that loads while the
   core is undecided queues itself on `hyperplot.later` and runs again when
   the core starts. In
   htmx mode it registers and attaches its document listeners (pointer,
@@ -3711,8 +3815,13 @@ while building:
   click or Enter sends the row's one keyed entry's. Without a key the
   detail has none, so the details of charts without keys are unchanged
   apart from the flags. The four flags are the `click`'s or `keydown`'s
-  own (v0.18.0); `onKey` returns before Enter when Ctrl, Meta or Alt is
-  held, so Enter carries only `shiftKey`. They are not parameters. A
+  own (v0.18.0); `onKey` returns before Enter when Alt is held, and
+  (v0.19.0) selects on Enter with Ctrl or Meta held, so Enter carries
+  `ctrlKey`, `metaKey` and `shiftKey` but never `altKey`; other keys with
+  Ctrl or Meta (Escape aside) stay the browser's. They are not parameters.
+  With `hx-plot-marks.js`, a pointer click in mode `x` takes its series
+  and key from the active keyed dot, and with no dot sends no key (see
+  "Marks companion"). A
   hidden point (see
   "Tooltips") is never selected, by click, Enter or a `detail` 0 click
   (spec.md §6.6). Events go through `api.triggerHtmxEvent(svg, name,
@@ -3890,8 +3999,8 @@ Python.
   against `fakedom.mjs`, and `hx-plot.test.mjs` runs the `slide`
   fixture's decision table through `slideOf`. `dom.test.mjs` covers
   registration and the allow-list, the attribute spellings, `hx-ignore`,
-  autosize, select and the events; `brush.test.mjs` and `tween.test.mjs`
-  the companions; `conformance.test.mjs` every `client` expectation of the
+  autosize, select and the events; `brush.test.mjs`, `tween.test.mjs`
+  and `marks.test.mjs` the companions; `conformance.test.mjs` every `client` expectation of the
   fixtures (including `brushAcrossSwap` and the anchored elements of a real
   slide) and the `client` cases of `params.json`. `fakedom.mjs` parses the
   reference SVGs with a small XML parser.
@@ -4005,10 +4114,23 @@ Python.
   `dot-keys-x` and `bar-keys-band` references under htmx, a click on a
   dot beside a line sends its entry key as `hp-key` and a click on the
   line none, Enter on a bar chart sends the one keyed entry's key and
-  none for two, a Ctrl-click and Shift+Enter set their detail flags (and
-  Ctrl+Enter selects nothing), and the client README's trigger filter
-  (on a page without the policy) and capture listener leave a modified
-  click without a request.
+  none for two, a Ctrl-click and Shift+Enter set their detail flags
+  (Ctrl+Enter selects with `ctrlKey`, v0.19.0, and Alt+Enter selects
+  nothing), and the client README's trigger filter (on a page without the
+  policy) and capture listener leave a modified click without a request.
+  `marks.browser.mjs` (v0.19.0, no Go) loads `hx-plot-marks.js` on a
+  390 px wide chart shaped like a shot flow (a line, with shot and goal
+  dots keyed by event, some a minute apart): every keyed dot selects at
+  its centre pixel with its series and key, a touch tap (CDP touch
+  events) 20 px off a dot selects it on the second tap, a click up the
+  column off the dots selects the row with no key, `data-hp-active`
+  follows the pointer and the keyboard (the pointer parked off the chart
+  past the tooltip's grace first), a morph keeps it on every frame, an
+  `hx-history-cache` copy has none, and the tooltip (no pointer events)
+  does not catch a click on a dot under it. `edges.browser.mjs`'s
+  hoverable-tooltip case checks that `elementFromPoint` in the tooltip's
+  box is the chart, not the tooltip, while the hold keeps the point, and
+  that a click there selects what lies under it.
   `tutorial-stream.browser.mjs` builds the server guide's Python from its
   Markdown (Appendix B as `hp_wire.py`, the five `server.py` parts,
   `static/` from `node_modules` and `client/`), runs the guide's Handler
@@ -4526,13 +4648,34 @@ open" below.
   preview or reference byte changed. A behaviour change: `Dot.Keys` in
   a mixed chart (modes `x` and `band`) now reaches the payload and
   `hp-key`. Two trims paid for it (see "Size budget", v0.18.0).
+- **Done (unreleased, v0.19.0):** keyed marks and the tooltip's pointer
+  events. A new optional companion, `hx-plot-marks.js` (budget 2,048 /
+  1,024), makes keyed dots in mode `x` hover and select on their own
+  (the nearest keyed dot within 6 CSS px of a mouse or pen, 24 of a
+  touch, or anywhere on a larger dot, its drawn radius plus half its
+  stroke; the later on a tie; a pointer select names its series and key,
+  and with no dot no key) and sets `data-hp-active` on the active keyed
+  mark for CSS to ring (spec.md §6.5, §6.6, §6.8.8). In the core:
+  Ctrl+Enter and Meta+Enter select (Alt+Enter still doesn't); the
+  tooltip takes no pointer events and its WCAG 1.4.13 hold is decided by
+  its box, so a dot under the tooltip is clickable; the no-htmx console
+  warning is gone; and the companion's hooks. Client behaviour within
+  spec 1 (spec.md §2.3); `data-hp-active` is a client-owned attribute
+  that a server MUST NOT write (§3.3; `checkSpec` and hpcheck reject
+  it). The `dot-keys-x` fixture gains Ctrl/Meta/Alt+Enter cases and a
+  `marks` section of client cases; no reference bytes changed. No
+  example draws a mode-`x` chart with keyed dots, so none loads the
+  companion yet; the client README and docs/htmx.md say when to load it.
+  Also Go-only: `Waterfall.Headings` gives a step's band a hover heading
+  of the author's in place of the category (Puckdelta: a goal step
+  headed "CAR 18:15 Staal"); spec.md §3.5 now allows a mode-`band`
+  heading to be the server's words, the table's row header reading the
+  category (§3.8, §2.3), and both checkers accept it. No golden,
+  preview or reference byte changed.
 - **A fixture for the exact-tie rule** (spec.md §6.5, v0.17.0): two
   coincident dots, one series `Above` and earlier in mark order, with a
   hover and a select expectation on the `Above` point, so other clients
   are held to it. The maintainer chose to release v0.17.0 without it.
-- **Core budget: 10 bytes minified and 30 gzipped left after v0.17.0.**
-  The next client feature goes in a companion, or needs the maintainer's
-  decision on the budget.
 - Publish `client/` to npm as `htmx-ext-plot`, then add SRI hashes to the
   pinned jsDelivr URLs in `client/README.md` and remove the notes there,
   in the examples and in `README.md` that say the package is not
@@ -5296,7 +5439,9 @@ open" below.
   entries to elements, and bytes the core budget has few of; open. Since
   v0.18.0 the same holds for entry keys: such a dot's entry keeps its
   key, which still counts in the select's key rule (spec.md §6.6 says
-  so).
+  so). With `hx-plot-marks.js` (v0.19.0) such a dot is no keyed dot: the
+  pointer passes over it and a click where it is drawn sends no key; its
+  entry still reads in the row and still counts for Enter.
 - **A series-level key** (deferred at v0.18.0). A `Line.Key` (and
   `Area`, `Bar`, …) naming the whole series, written as a `seriesKey`
   on the group or in the payload and sent as `hp-series-key`, so a
@@ -5307,7 +5452,30 @@ open" below.
   entries sends no `hp-key` from the keyboard, while a click on a bar or
   dot does. Keyboard parity would step through a row's series (Up and
   Down, say) and select the one stepped to; it needs announcement text,
-  a spec rule (§6.5, §6.6) and core bytes; open.
+  a spec rule (§6.5, §6.6) and core bytes; open. Since v0.19.0 the
+  pointer can name a dot in such a row with `hx-plot-marks.js`, and
+  `data-hp-active` shows when Enter would send a key (it marks a dot only
+  for a row with one keyed entry); a companion is the likely home for
+  the stepping too.
+- **Enter uses the active mark** (open, v0.19.0). With
+  `hx-plot-marks.js`, a pointer that chose a dot and then Enter (the
+  chart focused) selects the row by the keyboard rule, which in a row
+  with two keyed entries sends no key, though the pointer's dot is
+  marked. Making Enter (and a `detail` 0 click) take the marked dot would
+  match what the reader sees; it needs a spec rule (§6.6) and a decision
+  on which of pointer and keyboard state wins.
+- **The hold gives way to a keyed dot** (open, v0.19.0). The tooltip's
+  WCAG 1.4.13 hold keeps the active point while the pointer is in the
+  tooltip's box, so a reader who rested on a point and then moves onto a
+  keyed dot that the tooltip covers sees the old point until they leave
+  the box, though a click there selects the dot under it. Letting a keyed
+  dot within reach end the hold (with the companion) would fix that; it
+  needs the hit test inside `toward`, and core bytes.
+- **Browsers without `:is()`** (v0.19.0). `host()` now uses
+  `closest(':is(dialog[open],:popover-open)')`, which throws where `:is()`
+  is unknown (Chrome 85 to 87, which run the script's ES2021); before, a
+  `try` fell back to `<body>`. Accepted for size; reopen if such a
+  browser matters.
 - **Table links for entry keys.** `Table` links a row's point with
   `hp-key` only for mode `xy` points (spec.md §5.5); bars, waterfall
   steps and dots in modes `x` and `band` keep their table output
@@ -5325,11 +5493,12 @@ open" below.
   5.51.4). The v0.18.0 figures were measured with `npm run size` and
   cross-checked with terser 5.36.0 directly. Making the lock file and
   `build.mjs` agree is open; the tooling is unchanged.
-- **Core budget headroom after v0.18.0.** The core measures 20,450
-  bytes minified and 8,679 gzipped, 30 and 25 under its budget (20,480
-  and 8,704), after the two trims of "Size budget". The next core
-  feature of any size needs a companion, more trims or a budget
-  decision.
+- **Core budget headroom after v0.19.0.** The core measures 20,456
+  bytes minified and 8,688 gzipped, 24 and 16 under its budget (20,480
+  and 8,704), after the two v0.19.0 trims of "Size budget" (terser
+  5.51.4 gives 20,358 and 8,659). The next core feature of any size
+  needs a companion (the marks companion has 473 and 164 left), more
+  trims or a budget decision.
 - **Keyed dot ids.** Dots have no ids, so a morph matches them by
   position within their series group: when a filter on the server drops
   one event from a live chart, every later dot of the series morphs into

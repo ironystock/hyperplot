@@ -277,11 +277,42 @@ func (p *plan) tipsBand() tipsAxis {
 		top: r2(p.t), bottom: r2(p.b), rows: make([]tipRow, len(p.cats)),
 	}
 	idx := p.pointIndex()
+	heads := p.bandHeadings()
 	for ci, cat := range p.cats {
 		t.xs[ci] = r2(p.bandCenter(ci))
-		t.rows[ci] = tipRow{cat, cat, p.entries(idx, xkey{s: cat}, true), ""}
+		head := cat
+		if h := heads[cat]; h != "" {
+			head = h
+		}
+		t.rows[ci] = tipRow{head, cat, p.entries(idx, xkey{s: cat}, true), ""}
 	}
 	return t
+}
+
+// bandHeadings returns the heading Waterfall.Headings gives each category
+// that has one, or nil when no mark has headings. When several marks give
+// a category a heading, the first non-empty one in mark order wins. A
+// skipped step keeps its heading: its band still has a row.
+func (p *plan) bandHeadings() map[string]string {
+	var heads map[string]string
+	for _, s := range p.series {
+		if s.headings == nil {
+			continue
+		}
+		cats, _ := s.x.(Categories) // a Waterfall's X is Categories
+		for i, h := range s.headings {
+			if h == "" || i >= len(cats) {
+				continue
+			}
+			if heads == nil {
+				heads = make(map[string]string)
+			}
+			if _, ok := heads[cats[i]]; !ok {
+				heads[cats[i]] = h
+			}
+		}
+	}
+	return heads
 }
 
 // xcol is one distinct x value that has at least one plotted point.

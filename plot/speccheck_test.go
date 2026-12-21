@@ -160,7 +160,7 @@ func checkSpec(chart, table []byte) specReport {
 		}
 	}
 	checkAnnotations(&r, root, id)
-	for _, s := range []string{"circle.hp-focus", "rect.hp-brush"} {
+	for _, s := range []string{"circle.hp-focus", "rect.hp-brush", "[data-hp-active]"} {
 		if len(query(root, s)) > 0 {
 			r.addf("§3.3: the server emitted %s, which only the client writes", s)
 		}
@@ -817,7 +817,9 @@ func checkTable(r *specReport, b []byte, id string, tips wireTipsPayload, order 
 
 // checkTableRow checks a table row against the metadata row at the same
 // position (§3.8): in modes x and band, its th[scope=row] is the row's
-// heading t and the cells after it hold the row's values, one per series
+// heading t (in mode band, t or the category, its key k: a band's heading
+// may be the server's words, §3.5) and the cells after it hold the row's
+// values, one per series
 // in series order (the column layout §3.8 recommends, which the reference
 // follows), each entry's value in its series' column by slot and a series
 // the row leaves out (§3.5) in the missing form (see placeValues), so a
@@ -874,7 +876,10 @@ func checkTableRow(r *specReport, tr *xnode, rid, mode string, row wireTipsRow, 
 	if len(heads) != 1 {
 		return // reported by checkTable
 	}
-	if got := heads[0].text(); got != heading {
+	// In mode band the heading may be the server's words for the band (a
+	// waterfall step's heading, §3.5); the header then reads the category,
+	// which is the row key k.
+	if got := heads[0].text(); got != heading && (mode != "band" || row.K == nil || got != xmlChars(*row.K)) {
 		r.addf("§3.8: row %s is headed %q, but its metadata row reads %q", rid, got, heading)
 	}
 	cells := tr.elements()
@@ -1331,6 +1336,7 @@ func TestSpecCheckCatchesViolations(t *testing.T) {
 		{"style", `<g class="hp-hover"`, `<g style="x" class="hp-hover"`},
 		{"on* attribute", `<g class="hp-hover"`, `<g onclick="x()" class="hp-hover"`},
 		{"focus ring", `<metadata`, `<circle class="hp-focus"/><metadata`},
+		{"active mark", `<metadata`, `<circle data-hp-active=""/><metadata`},
 	}
 	for _, m := range mutations {
 		if !bytes.Contains(good, []byte(m.from)) {
