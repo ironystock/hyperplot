@@ -713,8 +713,8 @@ a strict Content Security Policy.
 
 ## Status
 
-Pre-release. Built and tested: the extension (`hx-plot.js` 0.19.0 and its
-brush and tween companions), spec version 1 with its fixtures and the
+Pre-release. Built and tested: the extension (`hx-plot.js` 0.19.0 and its brush,
+tween and marks companions), spec version 1 with its fixtures and the
 `hpcheck` checker, the Go reference server at Level 3 (renderer, `scale`,
 `hx`, the `client` package), and the [examples](examples/README.md),
 including Level 3 servers in Python and Node that pass the checker.
