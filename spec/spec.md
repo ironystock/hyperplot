@@ -1896,7 +1896,7 @@ on the native fallback (§3.7).
 | Thing | Name |
 |---|---|
 | npm package | `htmx-ext-plot` |
-| script | `hx-plot.js` (optional `hx-plot.min.js`; companions `hx-plot-brush.js`, `hx-plot-tween.js`); stylesheet `hx-plot.css` |
+| script | `hx-plot.js` (optional `hx-plot.min.js`; companions `hx-plot-brush.js`, `hx-plot-tween.js`, `hx-plot-marks.js`); stylesheet `hx-plot.css` |
 | registered extension | `plot` |
 | attributes | `hx-plot:autosize`, `hx-plot:brush` |
 | config | `htmx.config.plot`; per request, `hx-config` key `plot` |

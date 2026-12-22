@@ -479,8 +479,8 @@ against the budgets in `build.mjs`:
 | File | Minified (budget) | Minified + gzip (budget) |
 |---|---|---|
 | `hx-plot.js` | 20,456 (20,480) | 8,688 (8,704) |
-| `hx-plot-brush.js` | 3,361 (4,096) | 1,737 (2,048) |
-| `hx-plot-tween.js` | 1,843 (2,048) | 1,016 (1,024) |
+| `hx-plot-brush.js` | 3,361 (4,096) | 1,736 (2,048) |
+| `hx-plot-tween.js` | 1,843 (2,048) | 1,015 (1,024) |
 | `hx-plot-marks.js` | 1,658 (2,048) | 903 (1,024) |
 
 Every script is within its budget, and CI runs the check. The core's
