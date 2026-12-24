@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="cars-radar" class="hp hp-anim" viewBox="0 0 640 320" width="640" height="320" role="img" aria-labelledby="cars-radar-title" aria-describedby="cars-radar-desc" tabindex="0" data-hp="1" data-hp-plot="216 80 424 288" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12"><title id="cars-radar-title">Two model years, scored</title><desc id="cars-radar-desc">Radar chart with 2 series: 2025, 2026, over 6 spokes: Speed, Power, Range, Handling, Comfort, Price. Values 45 to 90, on one scale from 0 to 100 for every spoke. 1 value missing.</desc><style>.hp,.hp-spark,.hp-tip,.hp-table{--hp-surface:#ffffff;--hp-text:#191919;--hp-text-muted:#666666;--hp-grid:#e7e7e7;--hp-axis:#c2c2c2;--hp-series-1:#257de0;--hp-series-2:#f47230;--hp-series-3:#00b894;--hp-series-4:#f2a600;--hp-series-5:#ee7fac;--hp-series-6:#008a17;--hp-series-7:#6a4ce2;--hp-series-8:#ec4647;--hp-seq-1:#deebf7;--hp-seq-2:#9ecae1;--hp-seq-3:#6baed6;--hp-seq-4:#4292c6;--hp-seq-5:#2171b5;--hp-seq-6:#08519c;--hp-seq-7:#08306b;--hp-on-seq-1:#000;--hp-on-seq-2:#000;--hp-on-seq-3:#000;--hp-on-seq-4:#000;--hp-on-seq-5:#fff;--hp-on-seq-6:#fff;--hp-on-seq-7:#fff;}
+@media (prefers-color-scheme:dark){:root:where(:not([data-theme="light"])) .hp,:root:where(:not([data-theme="light"])) .hp-spark,:root:where(:not([data-theme="light"])) .hp-tip,:root:where(:not([data-theme="light"])) .hp-table,svg.hp:root:not([data-theme="light"]){--hp-surface:#191919;--hp-text:#efefef;--hp-text-muted:#9c9c9c;--hp-grid:#303030;--hp-axis:#474747;--hp-series-1:#338ced;--hp-series-2:#e76624;--hp-series-3:#00a888;--hp-series-4:#d28e05;--hp-series-5:#e24d8b;--hp-series-6:#0aac23;--hp-series-7:#9887ef;--hp-series-8:#eb6263;--hp-seq-1:#08306b;--hp-seq-2:#08519c;--hp-seq-3:#2171b5;--hp-seq-4:#4292c6;--hp-seq-5:#6baed6;--hp-seq-6:#9ecae1;--hp-seq-7:#deebf7;--hp-on-seq-1:#fff;--hp-on-seq-2:#fff;--hp-on-seq-3:#fff;--hp-on-seq-4:#000;--hp-on-seq-5:#000;--hp-on-seq-6:#000;--hp-on-seq-7:#000;}}
+:root[data-theme="dark"] .hp,:root[data-theme="dark"] .hp-spark,:root[data-theme="dark"] .hp-tip,:root[data-theme="dark"] .hp-table,svg.hp:root[data-theme="dark"]{--hp-surface:#191919;--hp-text:#efefef;--hp-text-muted:#9c9c9c;--hp-grid:#303030;--hp-axis:#474747;--hp-series-1:#338ced;--hp-series-2:#e76624;--hp-series-3:#00a888;--hp-series-4:#d28e05;--hp-series-5:#e24d8b;--hp-series-6:#0aac23;--hp-series-7:#9887ef;--hp-series-8:#eb6263;--hp-seq-1:#08306b;--hp-seq-2:#08519c;--hp-seq-3:#2171b5;--hp-seq-4:#4292c6;--hp-seq-5:#6baed6;--hp-seq-6:#9ecae1;--hp-seq-7:#deebf7;--hp-on-seq-1:#fff;--hp-on-seq-2:#fff;--hp-on-seq-3:#fff;--hp-on-seq-4:#000;--hp-on-seq-5:#000;--hp-on-seq-6:#000;--hp-on-seq-7:#000;}
+.hp{color:var(--hp-text);max-width:100%;height:auto;overflow:visible;touch-action:pan-y pinch-zoom}
+.hp-spark{color:var(--hp-text);max-width:100%;height:auto;overflow:visible}
+.hp:focus{outline:none}
+.hp:focus-visible{outline:2px solid var(--hp-series-1);outline-offset:2px;border-radius:2px}
+.hp text{fill:var(--hp-text);fill-opacity:1}
+.hp .hp-tick,.hp .hp-axis-label,.hp .hp-legend-label,.hp .hp-label,.hp .hp-rule-label{fill:var(--hp-text-muted)}
+.hp .hp-tick{font-variant-numeric:tabular-nums}
+.hp .hp-label,.hp .hp-rule-label{paint-order:stroke;stroke:var(--hp-surface);stroke-width:3px;stroke-linejoin:round}
+.hp .hp-bg{fill:var(--hp-surface)}
+.hp .hp-grid{stroke:var(--hp-grid);stroke-opacity:1}
+.hp .hp-baseline{stroke:var(--hp-axis);stroke-opacity:1}
+.hp .hp-rule{stroke:var(--hp-text);stroke-opacity:.5}
+.hp .hp-span{fill:var(--hp-text);fill-opacity:.06;pointer-events:none}
+.hp .hp-shape{fill:none;stroke:var(--hp-axis);stroke-opacity:1;pointer-events:none}
+.hp .hp-shape-fill{fill:var(--hp-text);fill-opacity:.04;stroke:none}
+.hp .hp-dot,.hp .hp-end,.hp-spark .hp-end{stroke:var(--hp-surface)}
+.hp .hp-crosshair{stroke:var(--hp-text-muted);stroke-opacity:1;stroke-width:1.5px;vector-effect:non-scaling-stroke;pointer-events:none}
+.hp .hp-band-hl{fill:var(--hp-text);fill-opacity:.06;stroke:var(--hp-text-muted);stroke-opacity:1;stroke-width:1.5px;vector-effect:non-scaling-stroke;pointer-events:none}
+.hp .hp-brush{fill:currentColor;fill-opacity:.1;stroke:var(--hp-text-muted);stroke-opacity:1;stroke-width:1.5px;vector-effect:non-scaling-stroke;pointer-events:none}
+.hp circle.hp-focus{filter:drop-shadow(1px 0 var(--hp-surface)) drop-shadow(-1px 0 var(--hp-surface)) drop-shadow(0 1px var(--hp-surface)) drop-shadow(0 -1px var(--hp-surface))}
+.hp .hp-halo{stroke:var(--hp-surface)}
+:is([hx-plot\:brush],[data-hx-plot\:brush]) .hp{cursor:crosshair}
+.hp-s1{color:var(--hp-series-1)}
+.hp-s2{color:var(--hp-series-2)}
+.hp-s3{color:var(--hp-series-3)}
+.hp-s4{color:var(--hp-series-4)}
+.hp-s5{color:var(--hp-series-5)}
+.hp-s6{color:var(--hp-series-6)}
+.hp-s7{color:var(--hp-series-7)}
+.hp-s8{color:var(--hp-series-8)}
+.hp-up{fill:var(--hp-surface);stroke:currentColor;stroke-width:1.5px}
+.hp-down{fill:currentColor}
+.hp-total{color:var(--hp-text-muted)}
+.hp-link{stroke:var(--hp-text-muted);stroke-width:1px}
+.hp-box{fill:currentColor;fill-opacity:.12;stroke:currentColor;stroke-width:1.5px}
+.hp-median{stroke:currentColor;stroke-width:2px}
+.hp-outlier{fill:var(--hp-surface);stroke:currentColor;stroke-width:1.5px}
+.hp-candle{stroke:currentColor;stroke-width:1px}
+.hp-ohlc{fill:none;stroke-width:1.5px}
+.hp .hp-bubble{fill-opacity:.55;stroke-width:1px}
+.hp-q1{fill:var(--hp-seq-1);fill-opacity:1}
+.hp-q2{fill:var(--hp-seq-2);fill-opacity:1}
+.hp-q3{fill:var(--hp-seq-3);fill-opacity:1}
+.hp-q4{fill:var(--hp-seq-4);fill-opacity:1}
+.hp-q5{fill:var(--hp-seq-5);fill-opacity:1}
+.hp-q6{fill:var(--hp-seq-6);fill-opacity:1}
+.hp-q7{fill:var(--hp-seq-7);fill-opacity:1}
+.hp .hp-cell{stroke:var(--hp-surface)}
+.hp .hp-nodata{fill:none;stroke:var(--hp-text-muted)}
+.hp .hp-cell-label{stroke:none}
+.hp .hp-cell-label.hp-q1{fill:var(--hp-on-seq-1)}
+.hp .hp-cell-label.hp-q2{fill:var(--hp-on-seq-2)}
+.hp .hp-cell-label.hp-q3{fill:var(--hp-on-seq-3)}
+.hp .hp-cell-label.hp-q4{fill:var(--hp-on-seq-4)}
+.hp .hp-cell-label.hp-q5{fill:var(--hp-on-seq-5)}
+.hp .hp-cell-label.hp-q6{fill:var(--hp-on-seq-6)}
+.hp .hp-cell-label.hp-q7{fill:var(--hp-on-seq-7)}
+.hp .hp-slice{stroke:var(--hp-surface)}
+.hp-series.hp-neutral,.hp-key.hp-neutral{color:var(--hp-text-muted)}
+.hp .hp-leader{stroke:var(--hp-text-muted);stroke-opacity:1}
+.hp .hp-tile,.hp .hp-group{stroke:var(--hp-surface)}
+.hp .hp-tile-label,.hp .hp-group-label{fill:var(--hp-text);stroke:none}
+.hp-range,.hp-target,.hp-gauge-track{color:var(--hp-text)}
+.hp-range-edge{stroke:var(--hp-text-muted);stroke-opacity:1}
+.hp .hp-gauge-label{fill:var(--hp-text)}
+@media (prefers-reduced-motion:no-preference){.hp-anim path,.hp-anim circle,.hp-anim rect,.hp-anim text{transition:d .35s ease-out,x .35s ease-out,y .35s ease-out,cx .35s ease-out,cy .35s ease-out,r .35s ease-out,opacity .35s ease-out}.hp-anim .hp-cell{transition:d .35s ease-out,fill .35s ease-out,opacity .35s ease-out}.hp-anim .hp-slice{transition:none}.hp-anim .hp-gauge-value{transition:none}}
+.htmx-request .hp,.hp.htmx-request{opacity:.6;transition:opacity .2s .5s}
+.hp-tip{z-index:1000;box-sizing:border-box;max-width:min(320px,calc(100vw - 16px));padding:8px 10px;border-radius:6px;background:var(--hp-surface);color:var(--hp-text);box-shadow:0 0 0 1px color-mix(in srgb,var(--hp-text) 14%,transparent),0 4px 16px rgb(0 0 0/.14);font:12px/1.4 system-ui,-apple-system,'Segoe UI',sans-serif;font-variant-numeric:tabular-nums;pointer-events:none}
+.hp-tip-t{color:var(--hp-text-muted);margin-bottom:4px;overflow-wrap:anywhere}
+.hp-tip-row{display:flex;align-items:center;gap:6px}
+.hp-tip-v{font-weight:600;color:var(--hp-text);min-width:0;overflow-wrap:anywhere}
+.hp-tip-v:empty{display:none}
+.hp-tip-n{flex:none;max-width:60%;color:var(--hp-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hp-tip-v:empty+.hp-tip-n{max-width:none;flex:0 1 auto;min-width:0}
+.hp-tip .hp-key{flex:none;width:12px;height:2px;border-radius:1px;background:currentColor}
+.hp-tip [class=hp-key]{display:none}
+.hp-tip .hp-key[data-hp-symbol=square]{height:12px;clip-path:polygon(2.46px 2.46px,9.54px 2.46px,9.54px 9.54px,2.46px 9.54px)}
+.hp-tip .hp-key[data-hp-symbol=x]{height:12px;clip-path:polygon(3.76px 1.52px,6px 3.76px,8.24px 1.52px,10.48px 3.76px,8.24px 6px,10.48px 8.24px,8.24px 10.48px,6px 8.24px,3.76px 10.48px,1.52px 8.24px,3.76px 6px,1.52px 3.76px)}
+.hp-tip .hp-key[data-hp-symbol=triangle]{height:12px;clip-path:polygon(6px 1.33px,11.39px 10.67px,0.61px 10.67px)}
+.hp-tip .hp-key[data-hp-symbol=triangle-down]{height:12px;clip-path:polygon(6px 10.67px,3.31px 6px,0.61px 1.33px,6px 1.33px,11.39px 1.33px,8.69px 6px)}
+.hp-tip .hp-key[data-hp-symbol=diamond]{height:12px;clip-path:polygon(6px 0.99px,11.01px 6px,6px 11.01px,0.99px 6px,3.49px 3.49px)}
+.hp-table{border-collapse:collapse;font-variant-numeric:tabular-nums;color:var(--hp-text);background:var(--hp-surface);font-size:.875em}
+.hp-table caption{text-align:left;font-weight:600;padding:0 0 6px}
+.hp-table th,.hp-table td{padding:4px 12px;text-align:right;border-bottom:1px solid var(--hp-grid)}
+.hp-table thead th{color:var(--hp-text-muted);font-weight:600;border-bottom-color:var(--hp-axis)}
+.hp-table th:first-child,.hp-table td:first-child{text-align:left;padding-left:0}
+.hp-table:has(tbody th+th) th:nth-child(2){text-align:left}
+.hp-table tbody th{font-weight:400}
+.hp-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media (forced-colors:active){.hp,.hp-spark{color:CanvasText}.hp .hp-marks,.hp .hp-key,.hp .hp-end,.hp-spark .hp-end{forced-color-adjust:none}.hp text,.hp .hp-tick,.hp .hp-axis-label,.hp .hp-legend-label,.hp .hp-label,.hp .hp-rule-label{fill:CanvasText}.hp .hp-grid{stroke:GrayText}.hp .hp-baseline,.hp .hp-rule,.hp .hp-crosshair{stroke:CanvasText}.hp .hp-dot,.hp .hp-end,.hp-spark .hp-end,.hp .hp-label,.hp .hp-rule-label{stroke:Canvas}.hp .hp-bg{fill:Canvas}.hp .hp-band-hl{fill:Highlight;fill-opacity:.25;stroke:Highlight;stroke-width:2px}.hp .hp-up{fill:Canvas}.hp .hp-outlier{fill:Canvas}.hp .hp-brush{fill:Highlight;fill-opacity:.25;stroke:Highlight}.hp .hp-span{fill:Highlight;fill-opacity:.25}.hp .hp-shape{stroke:CanvasText}.hp .hp-shape-fill{fill:CanvasText;stroke:none}.hp .hp-cell{stroke:Canvas}.hp circle.hp-focus{filter:drop-shadow(1px 0 Canvas) drop-shadow(-1px 0 Canvas) drop-shadow(0 1px Canvas) drop-shadow(0 -1px Canvas)}.hp .hp-slice,.hp .hp-halo{stroke:Canvas}.hp path.hp-focus{stroke:Highlight}.hp .hp-leader{stroke:CanvasText}.hp .hp-tile,.hp .hp-group{stroke:Canvas}.hp .hp-range,.hp .hp-gauge-track{color:GrayText}.hp .hp-range-edge{stroke:CanvasText}.hp .hp-target{color:CanvasText}.hp .hp-nodata{stroke:CanvasText}.hp .hp-cell-label{forced-color-adjust:none;stroke:none}.hp-tip{border:1px solid CanvasText;forced-color-adjust:none;background:Canvas;color:CanvasText}.hp-tip-t,.hp-tip-v,.hp-tip-n{color:CanvasText}}
+</style><rect class="hp-bg" width="640" height="320" fill="#fff"/><text class="hp-title" x="16" y="31" font-size="15" font-weight="600" fill="currentColor">Two model years, scored</text><defs><clipPath id="cars-radar-clip"><rect x="210" y="74" width="220" height="220"/></clipPath></defs><g class="hp-legend" aria-hidden="true"><g class="hp-legend-item"><line class="hp-key hp-s1" x1="17" y1="50" x2="31" y2="50" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><text class="hp-legend-label" x="38" y="50" dy="0.32em" fill="currentColor" fill-opacity="0.7">2025</text></g><g class="hp-legend-item"><line class="hp-key hp-s2" x1="82.76" y1="50" x2="96.76" y2="50" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><text class="hp-legend-label" x="103.76" y="50" dy="0.32em" fill="currentColor" fill-opacity="0.7">2026</text></g></g><g class="hp-grid" aria-hidden="true" stroke="currentColor" stroke-opacity="0.12"><path d="M320,136L361.57,160L361.57,208L320,232L278.43,208L278.43,160Z" fill="none"/><path d="M320,88L403.14,136L403.14,232L320,280L236.86,232L236.86,136Z" fill="none"/><line class="hp-spoke" x1="320" y1="184" x2="320" y2="88"/><line class="hp-spoke" x1="320" y1="184" x2="403.14" y2="136"/><line class="hp-spoke" x1="320" y1="184" x2="403.14" y2="232"/><line class="hp-spoke" x1="320" y1="184" x2="320" y2="280"/><line class="hp-spoke" x1="320" y1="184" x2="236.86" y2="232"/><line class="hp-spoke" x1="320" y1="184" x2="236.86" y2="136"/></g><g class="hp-marks" clip-path="url(#cars-radar-clip)"><path id="cars-radar-e-0a6b8020" class="hp-hit" data-hp-i="0" d="M320,184L268,93.93A104,104,0,0,1,372,93.93Z" fill="none" pointer-events="all"><title>Speed: 2025 80, 2026 65</title></path><path id="cars-radar-e-c749a5e6" class="hp-hit" data-hp-i="1" d="M320,184L372,93.93A104,104,0,0,1,424,184Z" fill="none" pointer-events="all"><title>Power: 2025 55, 2026 70</title></path><path id="cars-radar-e-a311e772" class="hp-hit" data-hp-i="2" d="M320,184L424,184A104,104,0,0,1,372,274.07Z" fill="none" pointer-events="all"><title>Range: 2025 72, 2026 88</title></path><path id="cars-radar-e-3d29c1d4" class="hp-hit" data-hp-i="3" d="M320,184L372,274.07A104,104,0,0,1,268,274.07Z" fill="none" pointer-events="all"><title>Handling: 2025 90, 2026 no data</title></path><path id="cars-radar-e-af5c9dd3" class="hp-hit" data-hp-i="4" d="M320,184L268,274.07A104,104,0,0,1,216,184Z" fill="none" pointer-events="all"><title>Comfort: 2025 60, 2026 82</title></path><path id="cars-radar-e-dd3ec7ca" class="hp-hit" data-hp-i="5" d="M320,184L216,184A104,104,0,0,1,268,93.93Z" fill="none" pointer-events="all"><title>Price: 2025 45, 2026 75</title></path><g id="cars-radar-s-41293f26" class="hp-series hp-s1" data-hp-series="2025"><path class="hp-radar" d="M320,107.2L365.73,157.6L379.86,218.56L320,270.4L270.12,212.8L282.59,162.4Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle class="hp-dot" cx="320" cy="107.2" r="4" fill="currentColor" stroke="#fff" stroke-width="2"><title>2025 · Speed: 80</title></circle><circle class="hp-dot" cx="365.73" cy="157.6" r="4" fill="currentColor" stroke="#fff" stroke-width="2"><title>2025 · Power: 55</title></circle><circle class="hp-dot" cx="379.86" cy="218.56" r="4" fill="currentColor" stroke="#fff" stroke-width="2"><title>2025 · Range: 72</title></circle><circle class="hp-dot" cx="320" cy="270.4" r="4" fill="currentColor" stroke="#fff" stroke-width="2"><title>2025 · Handling: 90</title></circle><circle class="hp-dot" cx="270.12" cy="212.8" r="4" fill="currentColor" stroke="#fff" stroke-width="2"><title>2025 · Comfort: 60</title></circle><circle class="hp-dot" cx="282.59" cy="162.4" r="4" fill="currentColor" stroke="#fff" stroke-width="2"><title>2025 · Price: 45</title></circle></g><g id="cars-radar-s-40293d93" class="hp-series hp-s2" data-hp-series="2026"><path class="hp-radar" d="M251.83,223.36L257.65,148L320,121.6L378.2,150.4L393.16,226.24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle class="hp-dot" cx="320" cy="121.6" r="4" fill="currentColor" stroke="#fff" stroke-width="2"><title>2026 · Speed: 65</title></circle><circle class="hp-dot" cx="378.2" cy="150.4" r="4" fill="currentColor" stroke="#fff" stroke-width="2"><title>2026 · Power: 70</title></circle><circle class="hp-dot" cx="393.16" cy="226.24" r="4" fill="currentColor" stroke="#fff" stroke-width="2"><title>2026 · Range: 88</title></circle><circle class="hp-dot" cx="251.83" cy="223.36" r="4" fill="currentColor" stroke="#fff" stroke-width="2"><title>2026 · Comfort: 82</title></circle><circle class="hp-dot" cx="257.65" cy="148" r="4" fill="currentColor" stroke="#fff" stroke-width="2"><title>2026 · Price: 75</title></circle></g></g><g class="hp-axis hp-axis-x" aria-hidden="true" pointer-events="none"><text class="hp-tick" x="320" y="70" dy="0.32em" text-anchor="middle" fill="currentColor" fill-opacity="0.7">Speed</text><text class="hp-tick" x="413.53" y="127" dy="0.32em" text-anchor="start" fill="currentColor" fill-opacity="0.7">Power</text><text class="hp-tick" x="413.53" y="241" dy="0.32em" text-anchor="start" fill="currentColor" fill-opacity="0.7">Range</text><text class="hp-tick" x="320" y="298" dy="0.32em" text-anchor="middle" fill="currentColor" fill-opacity="0.7">Handling</text><text class="hp-tick" x="226.47" y="241" dy="0.32em" text-anchor="end" fill="currentColor" fill-opacity="0.7">Comfort</text><text class="hp-tick" x="226.47" y="127" dy="0.32em" text-anchor="end" fill="currentColor" fill-opacity="0.7">Price</text></g><g class="hp-axis hp-axis-y" aria-hidden="true" pointer-events="none"><text class="hp-tick hp-label" x="314" y="136" dy="0.32em" text-anchor="end" fill="currentColor" fill-opacity="0.7">50</text><text class="hp-tick hp-label" x="314" y="88" dy="0.32em" text-anchor="end" fill="currentColor" fill-opacity="0.7">100</text></g><g class="hp-labels" pointer-events="none" aria-hidden="true"></g><g class="hp-hover" aria-hidden="true"><metadata class="hp-tips">{"mode":"el","pts":[[320,88],[403.14,136],[403.14,232],[320,280],[236.86,232],[236.86,136]],"rows":[{"t":"Speed","k":"Speed","v":[[1,"2025","80"],[2,"2026","65"]]},{"t":"Power","k":"Power","v":[[1,"2025","55"],[2,"2026","70"]]},{"t":"Range","k":"Range","v":[[1,"2025","72"],[2,"2026","88"]]},{"t":"Handling","k":"Handling","v":[[1,"2025","90"],[2,"2026","–"]]},{"t":"Comfort","k":"Comfort","v":[[1,"2025","60"],[2,"2026","82"]]},{"t":"Price","k":"Price","v":[[1,"2025","45"],[2,"2026","75"]]}]}</metadata></g></svg>

@@ -24,8 +24,8 @@ import (
 // the value axis its width, so whatever reads positions as x and y on the
 // screen goes through series.at, plan.xy or an axisPath.
 //
-// The rows of a Funnel (funnel.go), an element chart that is always
-// horizontal, share the label column (layoutRows, writeRowAxis) and the
+// The rows of a Funnel (funnel.go) and of Units (units.go), element charts
+// that are always horizontal, share the label column (layoutRows, writeRowAxis) and the
 // row bands (rowBand, bandPaint).
 
 const (
@@ -57,7 +57,11 @@ func (c *Chart) checkHorizontal(views []markView) error {
 		case v.s != nil:
 			x, ok = v.s.x, slices.Contains([]seriesKind{kindBar, kindBox, kindBullet, kindDot}, v.s.kind)
 		case v.el != nil:
-			_, ok = v.el.(*funnel)
+			switch v.el.(type) {
+			case *funnel, *units:
+			default:
+				ok = false
+			}
 		case v.ann != nil:
 			x, ok = v.ann.xValues(), v.ann.kind != annShape
 		}
@@ -69,7 +73,7 @@ func (c *Chart) checkHorizontal(views []markView) error {
 			case "Bins", "Cells":
 				kind = v.kind // plural
 			}
-			return fmt.Errorf("hyperplot: %s: a Horizontal chart cannot draw %s; it draws Bar, Box, Bullet, Dot and Funnel", v.desc(), kind)
+			return fmt.Errorf("hyperplot: %s: a Horizontal chart cannot draw %s; it draws Bar, Box, Bullet, Dot, Funnel and Units", v.desc(), kind)
 		}
 		if x != nil && x.kind() != xBand {
 			return fmt.Errorf("hyperplot: %s: a Horizontal chart needs Categories x values", v.desc())

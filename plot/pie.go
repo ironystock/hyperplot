@@ -146,13 +146,6 @@ func Fold(x Categories, y []float64, keep int, other string) (Categories, []floa
 	return append(fx, other), append(fy, rest)
 }
 
-// sliceCountError is the error of a Pie over maxSlices, an ErrTooManySeries
-// with a message of its own.
-type sliceCountError struct{ msg string }
-
-func (e sliceCountError) Error() string { return e.msg }
-func (sliceCountError) Unwrap() error   { return ErrTooManySeries }
-
 // pie is a Pie as an elMark. Its slices are the elChart's rows, one per
 // group, in drawing order: X's, with Other last.
 type pie struct {
@@ -207,7 +200,7 @@ func (m *pie) build(p *plan, marks []markView) (*elChart, error) {
 		return nil, fmt.Errorf("%sOther %q is not a category", pre, other)
 	}
 	if n > maxSlices {
-		return nil, sliceCountError{fmt.Sprintf("%s%d slices; at most %d, Other included, can be told apart around a ring (fold the rest into Other with Fold)", pre, n, maxSlices)}
+		return nil, countError{fmt.Sprintf("%s%d slices; at most %d, Other included, can be told apart around a ring (fold the rest into Other with Fold)", pre, n, maxSlices)}
 	}
 	if m.NoLabels && n > maxUnlabelled {
 		return nil, fmt.Errorf("%sNoLabels needs at most %d slices, Other included; %d would be told apart by color alone", pre, maxUnlabelled, n)

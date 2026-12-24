@@ -1357,6 +1357,50 @@ func ExampleTreemap() {
 	// Output: Cloud, Compute: Spend 450 k; Share 45%; Of group 64.3%
 }
 
+func ExampleRadar() {
+	aspects := plot.Categories{"Speed", "Range", "Comfort", "Price"}
+	c := plot.Chart{
+		Title: "Two cars, scored",
+		Marks: []plot.Mark{
+			plot.Radar{Name: "2025", X: aspects, Y: []float64{80, 72, 60, 45}},
+			plot.Radar{Name: "2026", X: aspects, Y: []float64{65, 88, 82, 75}},
+		},
+		Y: plot.Axis{Domain: [2]float64{0, 100}},
+	}
+	svg, err := c.Render()
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	_, title, _ := strings.Cut(string(svg), `data-hp-i="0"`)
+	_, title, _ = strings.Cut(title, "<title>")
+	title, _, _ = strings.Cut(title, "</title>")
+	fmt.Println(title)
+	// Output: Speed: 2025 80, 2026 65
+}
+
+func ExampleUnits() {
+	c := plot.Chart{
+		Title: "Staff by team",
+		Marks: []plot.Mark{plot.Units{
+			Name: "Staff", Per: 10, Icon: plot.IconPerson,
+			X: plot.Categories{"Engineering", "Design"}, Y: []float64{37, 12},
+		}},
+		Y: plot.Axis{Unit: " people"},
+	}
+	svg, err := c.Render()
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	// Four icons for 37, and one for 12: the text keeps the value.
+	_, s, _ := strings.Cut(string(svg), `class="hp-units"`)
+	d, s, _ := strings.Cut(s, "<title>")
+	title, _, _ := strings.Cut(s, "</title>")
+	fmt.Println(strings.Count(d, "M"), "icons;", title)
+	// Output: 4 icons; Staff · Engineering: 37 people
+}
+
 func ExampleFold() {
 	teams := plot.Categories{"Web", "API", "Data", "Mail", "Docs", "Ops", "QA"}
 	hours := []float64{120, 310, 95, 12, 8, 240, 20}

@@ -19,6 +19,7 @@ const (
 	keyTarget                 // a short thick upright line, for targets
 	keyRange                  // a swatch of a range's shade, outlined
 	keyNoData                 // a slashed square outline, for a cell without data
+	keyIcon                   // the entry's icon, for Units
 	keyNone                   // no key: a title of the entries after it
 )
 
@@ -49,6 +50,7 @@ type legendEntry struct {
 	label   string
 	key     keyShape
 	sym     *dotSymbol // the symbol of a keySymbol
+	icon    Icon       // the icon of a keyIcon
 }
 
 // keyClass returns the class attribute of the entry's key.
@@ -159,6 +161,10 @@ func (p *plan) writeLegend(w *svg.Writer) {
 			// each side.
 			w.Void("path", svg.A("class", cls), svg.A("d", it.sym.keyPath(it.x+kw/2, it.y, dotRadius)),
 				svg.A("fill", "currentColor"), svg.A("data-hp-symbol", it.sym.name))
+		case keyIcon:
+			var d svg.Path
+			it.icon.outline(&d, it.x, it.y-5, 10)
+			w.Void("path", svg.A("class", cls), svg.A("d", d.String()), svg.A("fill", "currentColor"))
 		case keyTarget:
 			w.Void("rect", svg.A("class", cls), svg.N("x", it.x), svg.N("y", it.y-6),
 				svg.N("width", targetThick), svg.A("height", "12"), svg.A("fill", "currentColor"))

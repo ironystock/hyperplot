@@ -51,6 +51,8 @@ const CHARTS = [
   'bullet-el',
   'gauge-el',
   'heatmap-el',
+  'radar-el',
+  'units-el',
 ]
 
 // SLIDES are the fixtures drawn as frames of a sliding window: their client

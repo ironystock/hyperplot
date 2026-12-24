@@ -168,6 +168,17 @@ func BenchmarkRenderHeatmap2000(b *testing.B) {
 	benchRender(b, heatmapAtCap())
 }
 
+// BenchmarkRenderRadar6x3 draws a radar of 3 series over 6 spokes.
+func BenchmarkRenderRadar6x3(b *testing.B) {
+	c := radarChart([]float64{80, 55, 72, 90, 60, 45}, []float64{65, 70, 88, 60, 82, 75}, []float64{50, 95, 40, 70, 77, 90})
+	benchRender(b, c)
+}
+
+// BenchmarkRenderUnits1000 draws unit charts at the cap of 1,000 icons.
+func BenchmarkRenderUnits1000(b *testing.B) {
+	benchRender(b, unitsAtCap(IconPerson))
+}
+
 // BenchmarkRenderTreemap30 draws a treemap of 30 leaves in 3 groups.
 func BenchmarkRenderTreemap30(b *testing.B) {
 	c := &Chart{Title: "Spend", Y: Axis{Label: "Spend"}}
