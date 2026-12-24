@@ -38,4 +38,5 @@
 #moon .hp-nodata { display: none; }
 @media (forced-colors: active) {
   .hp .hp-span, #year .hp-series, #year .halo, #year .chosen { forced-color-adjust: none; }
+  #year .hp-rule-label { fill: CanvasText; }
 }

@@ -383,6 +383,34 @@ test('both pages fit 360, 768 and 1280 pixels, and their text has contrast', asy
   await page.setViewportSize({ width: 1280, height: 900 })
 })
 
+test('in forced colors the lines and the marked date take the system\'s colors', async () => {
+  try {
+    for (const colorScheme of ['light', 'dark']) {
+      await page.emulateMedia({ forcedColors: 'active', colorScheme })
+      await page.goto(still.url + '/launch')
+      const color = (sel, name) => page.evaluate(([sel, name]) => {
+        const probe = document.body.appendChild(document.createElement('i'))
+        const of = (c) => (probe.style.setProperty('color', c), getComputedStyle(probe).color)
+        const all = [of('CanvasText'), of('LinkText')]
+        probe.remove()
+        return [getComputedStyle(document.querySelector(sel))[name], ...all]
+      }, [sel, name])
+      for (const sel of ['#altitude .flown .hp-line', '#speed .hp-s1 .hp-line', '#gap .hp-line', '#load .hp-line', '#air .hp-line']) {
+        const [got, text] = await color(sel, 'stroke')
+        assert.equal(got, text, `${sel} (${colorScheme})`)
+      }
+      const [plan, , link] = await color('#altitude .plan .hp-line', 'stroke')
+      assert.equal(plan, link, `the plan (${colorScheme})`)
+      await page.goto(still.url + '/light')
+      const [mark, text] = await color('#year .hp-rule-label', 'fill')
+      assert.equal(mark, text, `the marked date (${colorScheme})`)
+    }
+  } finally {
+    await page.emulateMedia({ forcedColors: 'none', colorScheme: 'light' })
+  }
+  clean()
+})
+
 // poorContrast runs in the page: the visible text outside the charts, and
 // the axis text in them, with less than 4.5:1 against what is behind it.
 function poorContrast() {

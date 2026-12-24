@@ -119,4 +119,5 @@ footer p { max-width: 78ch; }
 }
 @media (forced-colors: active) {
   .key span::before { border-top-color: CanvasText; }
+  .key .planned::before { border-top-color: LinkText; }
 }
