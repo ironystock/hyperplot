@@ -6377,7 +6377,8 @@ open" below.
   70 px, as on its linear axes, and fewer, down to one, where labels at
   7 px a character would crowd; there is no x axis when every x is at or below zero
   (Go writes `log 1 10`), and `Chart.decimals` still rounds
-  what is shown, so 0.004 needs 3 or more. Pies: the chart's SVG for
+  what is shown, but leaves a value under 1 on a log y three significant
+  digits, so that 0.004 never reads 0. Pies: the chart's SVG for
   `pie-el` is Go's byte for byte, sizes take `Pie.format` rather than an
   axis's, no label or type size can be set, there is no standalone form,
   and a pie without slices keeps its rim inside a chart that is taller

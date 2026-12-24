@@ -640,7 +640,8 @@ class Chart:
     # Logarithmic axes (Go's X.Log and Y.Log), for data over several powers
     # of ten. x_log needs numbers for x. A fixed domain must be above zero;
     # values at or below zero are missing, and the description counts them.
-    # decimals still rounds what is shown: raise it for values under 0.01.
+    # On a log y axis decimals leaves values under 1 three significant
+    # digits, so that a small one never reads 0 (shown).
     x_log: bool = False
     y_log: bool = False
 
@@ -2374,7 +2375,7 @@ def plan(c: Chart) -> Plan:
                                  'bins share a chart only with other bins, lines, areas, dots and annotations')
 
     def fmt(v: Optional[float]) -> str:
-        return DASH if v is None else number(round(v, c.decimals)) + c.unit
+        return DASH if v is None else number(shown(c, v)) + c.unit
 
     # Cells, shapes and equal_scale need a linear x: numbers, or no x values
     # yet (a shot map before its first shot), as Go checks them, cells
@@ -2543,10 +2544,20 @@ def plan(c: Chart) -> Plan:
 # through parts(), so the table's cells always join back to the value in the
 # metadata.
 
+def shown(c: Chart, v: float) -> float:
+    """v as values show it: rounded to c.decimals, but on a log y axis a
+    value under 1 keeps three significant digits at least, so that a point
+    drawn there never reads 0, a value the axis has no place for."""
+    d = c.decimals
+    if c.y_log and 0 < abs(v) < 1:
+        d = max(d, 2 - math.floor(log10(abs(v))))
+    return round(v, d)
+
+
 def wf_number(p: Plan, v: float, unit: bool = True) -> str:
     """A waterfall or box value, as p.fmt writes it but with a minus sign
     (U+2212) for a negative one, as in the Go renderer."""
-    s = number(round(v, p.c.decimals))
+    s = number(shown(p.c, v))
     return (MINUS + s[1:] if s.startswith('-') else s) + (p.c.unit if unit else '')
 
 

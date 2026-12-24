@@ -3938,6 +3938,23 @@ class Log(unittest.TestCase):
         c = Chart('r', 'R', [Mark('line', 'a', [1, 2], [10, 0]), Mark('line', 'b', [1, 2], [20, 25])], y_log=True)
         self.assertEqual(tips(self.root(c))['rows'][1]['v'], [[1, 'a', '–'], [2, 'b', '25']])
 
+    def test_small_values_never_read_zero(self):
+        """decimals rounds values on a log y axis too, but leaves one under 1
+        three significant digits, in every kind of mark."""
+        for v, want in ((0.004, '0.004'), (0.0123456, '0.0123'), (0.5678, '0.568'), (1.236, '1.24'), (0.9999, '1'),
+                        (1e-9, '1e-9'), (5e-324, '5e-324')):
+            with self.subTest(v=v):
+                c = Chart('z', 'Z', [Mark('line', 'a', [1, 2], [v, 5])], y_log=True, unit=' ms')
+                svg, table = render(c)
+                self.assertEqual(tips(ET.fromstring(svg))['rows'][0]['v'], [[1, 'a', want + ' ms']])
+                self.assertIn(f'<td>{want} ms</td>', table)
+        c = Chart('z', 'Z', [candle('c', [1], [0.002], [0.004], [0.001], [0.0025])], y_log=True)
+        self.assertEqual(tips(self.root(c))['rows'][0]['v'][0][2],
+                         'Open 0.002; High 0.004; Low 0.001; Close 0.0025; Change +0.0005')
+        # A linear axis rounds as it always did.
+        c = Chart('z', 'Z', [Mark('line', 'a', [1, 2], [0.004, 5])])
+        self.assertEqual(tips(self.root(c))['rows'][0]['v'], [[1, 'a', '0']])
+
     def test_symbols_keep_their_points(self):
         c = corpus()['log-symbols']
         self.assertEqual([el.get('data-hp-symbol') for el in self.root(c).iter() if el.get('class') == 'hp-dot'],
