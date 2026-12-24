@@ -1568,9 +1568,9 @@ function cellsSeries(chart, m, mi, index) {
   }
   // A fixed x domain's edge inside the grid lies on a grid line, so that
   // no cell straddles it (half in its tooltip rows, half not). One that
-  // align() gave holds the whole of every grid with values, and may cut only
-  // through one that waits for them.
-  const d = aligned(chart.x) ? null : chart.x?.domain
+  // align() gave may end anywhere in a grid that waits for its values, since
+  // that asks for no room.
+  const d = n === 0 && aligned(chart.x) ? null : chart.x?.domain
   if (Array.isArray(d) && finite(d[0]) && finite(d[1]) && d[0] !== d[1]) {
     for (const e of [Math.min(d[0], d[1]), Math.max(d[0], d[1])]) {
       if (e <= x0 || e >= xEnd) continue

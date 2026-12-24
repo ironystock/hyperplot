@@ -521,6 +521,11 @@ class Align(Figures):
             self.same(docs, 'x', 'y')
             with self.assertRaisesRegex(ValueError, 'edge 12 cuts through a column of cells'):
                 render(replace(out[0], x_domain=(12, 32)))
+        # Nor may align's own once the grid has values.
+        out = align([c, line(1, 2, name='s', x_domain=(0, 32))])
+        render(replace(out[0], marks=[replace(grid, x0=0, values=[1, 2, 3, 4, 5])]))
+        with self.assertRaisesRegex(ValueError, 'edge 0 cuts through a column of cells'):
+            render(replace(out[0], marks=[replace(grid, x0=-2, values=[1, 2, 3, 4, 5])]))
 
     def test_many_and_small(self):
         """The most panels there may be, at the least size, and beside a large

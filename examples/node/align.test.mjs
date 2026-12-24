@@ -506,6 +506,11 @@ test('a grid that waits for its values asks for no room, so the domain of the ot
     // A caller's domain may not.
     assert.throws(() => render({ ...out[0], x: { ...out[0].x, domain: [12, 32] } }), /edge 12 cuts through a column of cells/)
   }
+  // Nor may align()'s own once the grid has values.
+  const { out: [waiting] } = settled('xy', chart, { x: { domain: [0, 32] }, ...of(line('s', xs(1, 2), [1, 2])) })
+  const filled = (x0) => ({ ...waiting, ...of({ ...grid, x0, values: [1, 2, 3, 4, 5] }) })
+  render(filled(0))
+  assert.throws(() => render(filled(-2)), /edge 0 cuts through a column of cells/)
 })
 
 test('a bubble that zero cuts asks for no more room, however often its chart is aligned', () => {

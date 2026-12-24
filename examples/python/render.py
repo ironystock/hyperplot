@@ -954,9 +954,9 @@ class Shared:
         t = getattr(self, axis)
         return t if t is not None and t.step and tuple(domain) == t.domain else None
 
-    def holds(self, domain: tuple[float, float]) -> bool:
-        """Whether align gave the x axis domain, which then holds the whole
-        of every grid of the chart that has cells."""
+    def gave(self, domain: tuple[float, float]) -> bool:
+        """Whether align gave the x axis domain, which may then end anywhere
+        in a grid that waits for its cells, since that asks for no room."""
         return self.x is not None and tuple(domain) == self.x.domain
 
 
@@ -4265,7 +4265,7 @@ def check_cells(i: int, m: Cells, c: Chart) -> CellsMark:
             fail(f'{what} has {len(got)} values but values has {n}')
     d = c.x_domain
     if d is not None and not isinstance(d[0], datetime) and (lo := finite(d[0])) is not None \
-            and (hi := finite(d[1])) is not None and lo != hi and not (c.shared and c.shared.holds(d)):
+            and (hi := finite(d[1])) is not None and lo != hi and (n or not (c.shared and c.shared.gave(d))):
         for e in (min(lo, hi), max(lo, hi)):
             if e <= g.edge_x(0) or e >= g.edge_x(cols):
                 continue

@@ -193,8 +193,7 @@ type sharedAxis struct {
 	// ends on no round number (see linearTicks); 0 for none. It is the step
 	// of the domain of, and no other's: a caller may set the axis another.
 	step float64
-	// of is the domain Align gave the axis. It holds all that the chart
-	// draws, so what an axis checks of a caller's domain holds for it.
+	// of is the domain Align gave the axis.
 	of [2]float64
 }
 

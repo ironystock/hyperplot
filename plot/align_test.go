@@ -956,6 +956,22 @@ func TestAlignEmptyCells(t *testing.T) {
 			t.Errorf("another domain: error %v", err)
 		}
 	}
+
+	// Align's own domain may not cut through a grid that has values by now.
+	out, _ := aligned(t, ShareXY, alone, fixed)
+	g := grid
+	g.X0, g.Values = 0, []float64{1, 2, 3, 4, 5}
+	c := out[0]
+	c.X.Domain = out[1].X.Domain
+	c.Marks = []Mark{g}
+	if _, err := c.Render(); err != nil {
+		t.Errorf("a grid inside the domain: %v", err)
+	}
+	g.X0 = -2
+	c.Marks = []Mark{g}
+	if _, err := c.Render(); err == nil || !strings.Contains(err.Error(), "X.Domain edge 0 cuts through a column of cells") {
+		t.Errorf("a grid with values: error %v", err)
+	}
 }
 
 // TestAlignEqualScale checks that rinks aligned with one another keep equal
