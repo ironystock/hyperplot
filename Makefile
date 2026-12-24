@@ -79,7 +79,7 @@ nodeex: ## Run the Node example tests (node --test in examples/node).
 # HPREQUIRE is what both renderers must draw (docs/wiring_test.go holds it
 # and HPREQUIRE_NODE too).
 HPCHECK   = $(PYTHON) spec/hpcheck/hpcheck.py
-HPREQUIRE = line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el
+HPREQUIRE = line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el,hbar-el,funnel-el,treemap-el
 # What the Node renderer draws beyond the shared list.
 HPREQUIRE_NODE = $(HPREQUIRE),dot-keys-xy,dot-keys-x
 

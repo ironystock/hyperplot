@@ -2790,7 +2790,7 @@ target or at most three labelled ranges to explain.
   start at zero for boxes: it covers the whiskers and outliers. Every
   outlier is drawn, with no cap (the maintainer's decision of
   2026-12-03): 10⁶ normal samples give about 7,000 outliers and 782 KB
-  of SVG (see "Testing standards"), so a page with that much data
+  of SVG, so a page with that much data
   should pass `Stats`, which has no outliers.
 - **Candle (W3): hollow up, filled down.** A candle that closed at or
   above its open is **hollow** and one that closed below is **filled**,
@@ -4777,17 +4777,20 @@ Python.
   ranges and a gauge alone, and measures long names at phone width.
 - Benchmarks: render 1 line × 1,000 points, 8 series × 200 points, 50 bars,
   a 50-step waterfall, and (W3) box plots (2 series × 8 categories × 200
-  samples; 10⁶ samples in 4 categories, whose cost is one sort per
+  samples; 4 categories × 1,000 samples, whose cost is one sort per
   category), 250 daily candles with a 20-day moving average, and (W14) two
-  stacked `Bins` of 60 intervals.
+  stacked `Bins` of 60 intervals; and the labels of 500 dots.
+  Benchmarks and work tests draw charts of the sizes that pages show: up to
+  about 1,000 points, or a mark's own cap (the maintainer's decision of
+  2026-12-24). Larger ones ran on every build and measured charts that
+  would stall the browser first.
   Target well under 1 ms for typical charts (up to a few hundred points),
   which they meet. Measured on a Ryzen 5 5600X, across runs and machine load:
   50 bars ≈ 0.10–0.14 ms, 2 × 60 stacked bins ≈ 0.38 ms, a 50-step waterfall ≈ 0.18 ms, 1 × 1,000 points ≈ 0.85–1.1 ms, 8 × 200 points
   ≈ 1.1–1.5 ms, box plots of 2 × 8 × 200 samples ≈ 0.14 ms (120 KB
-  allocated, 967 allocations) and of 10⁶ samples ≈ 77 ms (782 KB of
-  output with 6,949 outliers, every one drawn; the sorts dominate), 250
-  candles ≈ 1.08 ms (1.03 MB allocated, 8,943 allocations), and 50,000
-  labeled dots on a 4096 × 4096 chart ≈ 0.16 s. Since W3's follow-ups
+  allocated, 967 allocations) and of 4 × 1,000 samples ≈ 0.22 ms, 250
+  candles ≈ 1.08 ms (1.03 MB allocated, 8,943 allocations), and 500
+  labeled dots on a 960 × 540 chart ≈ 1.6 ms. Since W3's follow-ups
   (2026-12-03), each value with parts (a candle's, a box's, a waterfall
   step's) is formatted once per render and kept in the plan
   (`series.vals`, never the `Chart`); the native title, the tooltip row
@@ -4826,7 +4829,7 @@ Python.
   `make conformance` (in `make test`, `make check` and a CI job) runs the
   checker on what those tests never read: the files the Python and Node
   fixture renderers write (`hpcheck fixtures --out DIR --require
-  line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el`,
+  line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el,hbar-el,funnel-el,treemap-el`,
   the Makefile's `HPREQUIRE`, and for Node's files also `dot-keys-xy` and
   `dot-keys-x`: `HPREQUIRE_NODE`), the
   gallery's and the variants' `-out` exports (`hpcheck file`, every chart
@@ -5276,7 +5279,8 @@ open" below.
    `checks.json` and the universal checks of `checkSpec` on any renderer's
    output, and checks a running server over HTTP. Both examples also draw
    dot symbols, bins, log axes and, with Go's text widths ported
-   (`textwidth.py`, `textwidth.mjs`), pies in mode `el` (2026-12-24), so
+   (`textwidth.py`, `textwidth.mjs`), pies, horizontal charts, funnels and
+   treemaps in mode `el` (2026-12-24), so
    both must pass every fixture of `HPREQUIRE`: `line-time`, `empty`,
    `bars-band`, `escaping`, `collisions`, `scatter-xy` (required since the
    pipelines, wave W1 of ADR 0007's plan, drew dots on a linear axis),
@@ -5284,14 +5288,14 @@ open" below.
    `series-class` (author classes, v0.4.0), `annotations-time` and
    `annotations-linear` (W13), `bubble-xy` (W4), `annotations-shape` (shot
    map, Phase 1), `cells-xy` (Phase 2), `dot-symbols-xy` (v0.20.0),
-   `log-y` and `log-x` (W12), `bins-linear` and `bins-time` (W14) and
-   `pie-el` (W5). Both skip `markers-time` (v0.14.0), whose short rows and
+   `log-y` and `log-x` (W12), `bins-linear` and `bins-time` (W14),
+   `pie-el` (W5), `hbar-el` and `funnel-el` (W6) and `treemap-el` (W9).
+   Both skip `markers-time` (v0.14.0), whose short rows and
    empty value are MAYs they do not use, `above-time` (v0.15.0), whose
    second `g.hp-marks` is a MAY they do not use, `keyorder-xy` (v0.17.0),
    whose payload field `ko` is optional, `bar-keys-band` (v0.18.0),
-   whose `data-hp-key` and entry keys are optional too, and `hbar-el`,
-   `funnel-el` (W6), `treemap-el` (W9), `bullet-band`, `bullet-el` and
-   `gauge-el` (W7), until those waves' ports. Python also skips
+   whose `data-hp-key` and entry keys are optional too, and `bullet-band`,
+   `bullet-el` and `gauge-el` (W7), until that wave's ports. Python also skips
    `dot-keys-xy` (v0.16.0) and `dot-keys-x` (v0.18.0), whose point
    classes, keys and row `p` are optional; Node draws both
    (`HPREQUIRE_NODE`). Both renderers pass their fixtures,
@@ -5590,8 +5594,9 @@ open" below.
   step in mode `el` that scrolls its row into view: rows that
   read several series, and their point keys, already worked in mode `el`.
   All additive, so the spec stays version 1. What the build changed from
-  the plan is in its §16. Open: the Python and Node ports (both skip the
-  two fixtures), and the automatic height (the plan's question 19), which
+  the plan is in its §16. The Python and Node examples draw all of it but
+  `Bar.Keys` (2026-12-24; both fixtures are in `HPREQUIRE`). Open: the
+  automatic height (the plan's question 19), which
   is built as proposed. **W9 (the treemap, and the second row
   key): done in Go and the client** (2026-12-24). `Treemap` in two levels
   (see "Treemap" under "Output structure", "Visual spec", "CSS" and
@@ -5600,8 +5605,9 @@ open" below.
   §4.1, §4.3, §5.1, §5.2, §6.6, §6.7); the classes `hp-tile`, `hp-group`,
   `hp-tile-label` and `hp-group-label`; and the `treemap-el` fixture. All
   additive, so the spec stays version 1. What the build changed from the
-  plan is in its §17. Open: the Python and Node ports (both skip
-  `treemap-el`), deeper trees (the plan's question 13), and Firefox and
+  plan is in its §17. The Python and Node examples draw it and read `hp-y`
+  (2026-12-24; `treemap-el` is in `HPREQUIRE`). Open:
+  deeper trees (the plan's question 13), and Firefox and
   Safari. **W7 (bullets and gauges): PR A done** (2026-12-24): `Bullet`,
   upright and horizontal, `Gauge`, and the `Range`s they share (see
   "Bullet" and "Gauge" under "Output structure", "Layout", "Visual spec"
@@ -6046,8 +6052,9 @@ open" below.
   `TestDotLabelPlacementWork` with four 1,000-point lines,
   `ExampleDot_labelsAvoidLines`, and `FuzzRender`, which renders every
   input with labeled dots again with `LabelsAvoidLines` set (well-formed,
-  spec checks, as many dot labels). `BenchmarkDotLabels50kAt4096` (none
-  of its 16,000 dropped labels fits a far ring) went from about 131 to
+  spec checks, as many dot labels). A benchmark of 50,000 labeled
+  dots, since replaced by `BenchmarkDotLabels500` (none
+  of its 16,000 dropped labels fits a far ring), went from about 131 to
   162 ms per render, 182 to 195 MB, and 1.77 to 1.89 million
   allocations (the dots-only grid). Known gaps: Puckdelta's real flow
   data was not tried, only its minimal repros; and a far label is
@@ -6123,7 +6130,7 @@ open" below.
   the minimal repro at 640 × 168 with r 4 dots no longer moves
   "Trocheck P1 1:05" (19.8 against 21.4 px) and drops "Barron P2 15:44"
   (its spot above at three times is across the P2 rule).
-  `BenchmarkDotLabels50kAt4096` is unchanged (same bytes and
+  The benchmark of 50,000 labeled dots is unchanged (same bytes and
   allocations, time within noise; none of its labels reaches the new
   tests). Tests: `TestDotLabelFarRingsNearestDot` (a lone dot nearer,
   farther by less than the margin, farther by more),
@@ -6496,11 +6503,12 @@ open" below.
   says focus on light grounds uses ink, not gold. Found by the trace-theme
   recipe; to decide between a per-theme focus color and a clarification
   in the brand doc.
-- Horizontal charts and funnels (W6) are done in the Go server. Open: the
-  Python and Node ports (`hbar-el` and `funnel-el` join `HPREQUIRE` with
-  them), and turning a waterfall or candles, which are errors today.
-- Treemaps (W9) are done in the Go server and the client. Open: the Python
-  and Node ports (`treemap-el` joins `HPREQUIRE` with them).
+- Horizontal charts and funnels (W6) are done in the Go server and the
+  Python and Node examples. Open: turning a waterfall or candles, which are
+  errors today.
+- Treemaps (W9) are done in the Go server, the client and the Python and
+  Node examples. Open: deeper trees and a check in Firefox and Safari (see
+  "Status").
 - Bullets and gauges (W7) are done in the Go server; the client needed
   nothing. Open: the Python and Node ports (`bullet-band`, `bullet-el` and
   `gauge-el` join `HPREQUIRE` with them).
@@ -6809,6 +6817,35 @@ open" below.
   data and the table differ there, and nothing drawn does; and there is
   no `Fold`. A value under 1e-4 on a log y axis, or in a pie, is written
   as Go writes it ("1.5×10⁻⁹"), so that it does not read as 0.
+- Where the Node example's horizontal charts, funnels and treemaps
+  (`horizontal.mjs`, `rows.mjs`, `funnel.mjs`, `treemap.mjs`) differ from
+  Go's. `hbar-el` and `funnel-el` are Go's byte for byte, chart and table,
+  and `treemap-el` but for the total's separator ("1000K" for "1,000K").
+  Rows, bars, boxes, tiles, targets, rules and ranges stand where Go's do,
+  with Go's automatic height, label widths and value ticks (one per 90 px;
+  the example's upright charts have their own domains). As in its other
+  charts, values have no thousands separators, K or M, "-" stands for "−",
+  and bars and dots without `y.format` have one decimal; tick labels have
+  no trailing zeros ("1" for "1.0"), so that where the last one widens the
+  right margin the plot ends elsewhere, and like the upright charts' they
+  do not take `y.format`; the description writes a domain widened for
+  bubbles to more digits. No axis titles are drawn (`x.label`
+  and `y.label` name the columns and the description's axes), dots do not
+  snap onto a rule or the zero line, dot labels are placed by the example's
+  own rule, and a legend's dots are swatches unless a series has a symbol, 2 px
+  wider than Go's dots, so that its rows can break earlier and the plot
+  start a row lower. The clip of a chart whose series with a symbol have no
+  point yet is a plain dot's.
+  A rulex lies on its row's half pixel; Go draws it 1 px higher in the
+  rare chart where the row's place down equals the plot's right edge
+  (`annot.go` holds it to `p.r`, meant for upright rules). Under about 100 px of width, value ticks that a
+  bubble's domain leaves too close are thinned where Go lets them touch,
+  so the plot's right edge can differ there too. A value tick of 10000 is
+  wider than Go's "10K", so a crowded axis can keep fewer ticks than Go's.
+  `Hide`, `CategoryFormat`, `KeepTick`, `WrapLabels` and a bar's `keys`
+  are not read. A mark that
+  cannot be turned is the same error as Go's, with the marks named as the
+  example names them ("bar, box, dot and funnel").
 - The Python example's symbols, bins, log axes and pies follow Go but for
   this. Symbols: `classes` and `keys` are read past beside them, not
   drawn. Bins: values, ticks and domains are the example's own (so
@@ -6830,6 +6867,31 @@ open" below.
   wide punctuation, Bopomofo and emoji below U+1F300 (U+3001, U+231A)
   count as 1 em (Go: 0.6), and halfwidth katakana and hangul as 0.6
   (Go: 1).
+- Where the Python example's horizontal charts, funnels and treemaps
+  (`render_rows.py`, `render_treemap.py`) differ from Go's. A series' name
+  is whole in tooltips and native titles, where Go cuts it at 100
+  characters, and the widths of `textwidth.py` differ as above; with
+  neither, funnels and treemaps are Go's byte for byte, chart and table
+  (`funnel-el`, `treemap-el` and every random one compared), but that a
+  table escapes no `"` or line break in text and leaves the caption of an
+  untitled chart empty (Go: "Chart data"). A horizontal
+  chart has Go's rows, ids, order, titles, table, description, names and
+  automatic height, on linear and log values, but for this. Its bars are
+  square. It has one legend row, always drawn, where Go wraps a long one
+  (so that the plot is lower and the automatic height larger) and drops it
+  from a low chart; fewer names may then fit. Its linear ticks are its own,
+  thinned where their labels would crowd, and values have no thousands
+  separators, K or M and, outside a box's parts, a hyphen for a minus
+  sign, so that where the last label widens the right margin
+  the plot ends elsewhere. No axis titles are drawn (`y_label` names the
+  values in the description), a dot's label dodges only the chart's right edge
+  (it then stands left of its dot, or is left out), not another label, and
+  an anchor may lie under 1 px from Go's, which snaps its baselines. A bar
+  mark with no values at all is an empty one, not an error. The height is
+  automatic when `Chart.height` is 0, not when it is left out (that is
+  320, as before), and 0 is an error on any other chart, a treemap too.
+  `Hide`, `CategoryFormat`, `KeepTick`, `WrapLabels` and a bar's `keys`
+  are not read.
 - The Node example's zoom URL (`HX-Push-Url: /?from=…&to=…`) drops the
   `theme` parameter, so reloading a zoomed page returns to the system
   theme.

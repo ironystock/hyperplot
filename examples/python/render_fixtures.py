@@ -4,19 +4,19 @@
 
 For every fixture in spec/conformance/ (its marks are lines, bars, dots
 and bubbles, waterfalls, boxes, candles, cells and bins, on a time, linear, log or band axis,
-the annotations rulex, spanx, spany and shape, and a pie, which has no axes), it reads
+the annotations rulex, spanx, spany and shape, bars, boxes and dots of a horizontal chart, and
+a pie, a funnel and treemaps, which have no axes), it reads
 input.json and writes OUT/<fixture>/chart.svg and table.html, or one
 OUT/slide/<frame>.svg per frame. A fixture whose input it cannot read is skipped, with a note:
 markers-time, whose dot sets valueTexts and omitMissing, above-time, whose dot sets above,
 dot-keys-xy, whose dots set classes and keys, bar-keys-band and dot-keys-x, whose bars
-and dots set keys, keyorder-xy, whose chart sets keyOrder, hbar-el, whose chart sets horizontal,
-and funnel-el, treemap-el, bullet-band, bullet-el and gauge-el, whose marks (a funnel, a treemap,
-a bullet and a gauge) render.py does not draw. dot-symbols-xy is rendered without
+and dots set keys, keyorder-xy, whose chart sets keyOrder, and bullet-band, bullet-el and
+gauge-el, whose marks (a bullet and a gauge) render.py does not draw. dot-symbols-xy is rendered without
 the classes and keys its points set too, which the note on it says.
 The language-neutral checker then runs each fixture's checks.json against
 them:
 
-    python3 spec/hpcheck/hpcheck.py fixtures --out OUT --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el
+    python3 spec/hpcheck/hpcheck.py fixtures --out OUT --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el,hbar-el,funnel-el,treemap-el
 """
 
 from __future__ import annotations
@@ -27,8 +27,8 @@ import os
 import sys
 
 from hp_wire import parse_time_value
-from render import (FIGURE_SIZES, Bins, Bubble, Cells, Chart, Figure, Mark, Pie, Rule, RuleX, Shape, SpanX, SpanY, render,
-                    shape_arc, shape_circle, shape_line, shape_rect)
+from render import (FIGURE_SIZES, Bins, Bubble, Cells, Chart, Figure, Funnel, Mark, Pie, Rule, RuleX, Shape, SpanX, SpanY,
+                    Treemap, render, shape_arc, shape_circle, shape_line, shape_rect)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIXTURES = os.path.join(HERE, '..', '..', 'spec', 'conformance')
@@ -125,6 +125,19 @@ def pie_from_input(i: int, m: dict) -> Pie:
                css=m.get('class') or '')
 
 
+def parts_from_input(i: int, m: dict) -> Funnel | Treemap:
+    """A Funnel or a Treemap from a fixture's mark of that type: name, x
+    (categories), y (null for a missing value) and class. Raises
+    ValueError for any other key and for an x that is not categories."""
+    kind = m['type']
+    if extra := sorted(set(m) - {'type', 'name', 'class', 'x', 'y'}):
+        raise ValueError(f'mark {i}: a {kind} mark has only name, x, y and class, not {", ".join(extra)}')
+    if 'categories' not in m.get('x', {}):
+        raise ValueError(f'mark {i}: a {kind} mark needs x on categories')
+    return (Funnel if kind == 'funnel' else Treemap)(m.get('name'), x_values(m['x'], f'{kind} mark'), m.get('y') or [],
+                                                     css=m.get('class') or '')
+
+
 def chart_from_input(c: dict) -> Chart:
     """A Chart from a fixture's language-neutral chart description (see
     spec/conformance/README.md). It reads the README's fields (type
@@ -140,18 +153,16 @@ def chart_from_input(c: dict) -> Chart:
     type "cells" with x0, y0, cellSize, cols, values, thresholds, headings
     and texts (cells_from_input), type "bins" with edges and y
     (bins_from_input), type "pie" with slots, other, hole and noLabels
-    (pie_from_input), a dot's symbol and symbols, an axis's log, plus
+    (pie_from_input), types "funnel" and "treemap" (parts_from_input), a
+    dot's symbol and symbols, an axis's log, y.label, horizontal, plus
     x.domain (which Go's conformance runner reads too) and the fields the Node example's reader
     passes through and no fixture uses yet: type "area" with base, type
     "rule" with y and label, and the chart's stack. Raises ValueError for
     marks this renderer does not draw, and for a dot's valueTexts and
     omitMissing (markers-time), above (above-time), and a mark's classes
     and keys (dot-keys-xy, bar-keys-band, dot-keys-x) but beside symbols
-    (dot-symbols-xy), and for the chart's keyOrder (keyorder-xy) and
-    horizontal (hbar-el), which it does not read."""
-    if c.get('horizontal'):
-        # hbar-el: this renderer draws the categories along the bottom.
-        raise ValueError('a horizontal chart is not supported')
+    (dot-symbols-xy), and for the chart's keyOrder (keyorder-xy), which it
+    does not read."""
     if 'keyOrder' in c:
         # keyorder-xy: this renderer writes no ko, so the client steps
         # left to right (ko is optional: spec §3.5).
@@ -180,6 +191,9 @@ def chart_from_input(c: dict) -> Chart:
             continue
         if m.get('type') == 'pie':
             marks.append(pie_from_input(len(marks), m))
+            continue
+        if m.get('type') in ('funnel', 'treemap'):
+            marks.append(parts_from_input(len(marks), m))
             continue
         if m.get('type') == 'spany':
             labels = m.get('labels') or []
@@ -229,7 +243,9 @@ def chart_from_input(c: dict) -> Chart:
         x_domain=tuple(parse_time_value(t) for t in td) if td else tuple(xd) if xd else None,
         y_domain=tuple(yd) if yd else None,
         unit=c.get('y', {}).get('unit', ''),
+        y_label=c.get('y', {}).get('label', ''),
         stack=bool(c.get('stack', False)),
+        horizontal=bool(c.get('horizontal', False)),
         x_log=bool(c.get('x', {}).get('log', False)),
         y_log=bool(c.get('y', {}).get('log', False)),
         bubble=Bubble(max=b.get('max', 0), radius=b.get('radius', 0), label=b.get('label', ''), unit=b.get('unit', '')),

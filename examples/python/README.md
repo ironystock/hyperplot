@@ -80,12 +80,14 @@ them from npm or a CDN. Ctrl-C stops it.
 | `hx-plot:brush`, `hx-trigger="htmx:plot:brush"`, `hx-swap="outerMorph"`, `hx-sync` pair | [`page.html`](page.html), `.zoom`; [`server.py`](server.py): `Handler.latency` |
 | `hp-x0`/`hp-x1` read and ordered, any RFC 3339 offset or `datetime-local` | [`server.py`](server.py): `brushed`, `brush_times`, `App.zoom_range` |
 | `HX-Push-Url` and the live region as `<hx-partial>` | [`server.py`](server.py): `Handler.latency`, `partial` |
-| `hx-trigger="htmx:plot:select"`, `hp-x`, `hp-series` | [`page.html`](page.html), `.drill`; [`server.py`](server.py): `selected`, `App.detail` |
+| `hx-trigger="htmx:plot:select"`, `hp-x`, `hp-y`, `hp-series` | [`page.html`](page.html), `.drill`; [`server.py`](server.py): `selected`, `App.detail` |
 | the stream container: first frame without `hx-sse:connect`, `load` fetches the stream element | [`page.html`](page.html), `#throughput-body`; [`server.py`](server.py): `App.stream_element` |
 | `text/event-stream`, `retry:`, `data:` lines, 503 with `HX-Reswap: none` | [`server.py`](server.py): `Handler.throughput_stream`; [`hp_wire.py`](hp_wire.py): `sse_message` |
 | `hx-plot:autosize` and `hp-w`, clamped to [50, 4096] | [`server.py`](server.py): `size` |
 | the chart: root attributes, ids, geometry, hover payload, table | [`render.py`](render.py): `render` |
 | pies and donuts, hovered slice by slice (mode `el`): slices, layout, labels, tips and table | [`render_el.py`](render_el.py): `build`, `layout`, `place_labels`, `tips_el`, `table_el`; [`textwidth.py`](textwidth.py) |
+| horizontal charts and funnels: names, automatic height, row bands, value ticks, conversions | [`render_rows.py`](render_rows.py): `row_names`, `auto_height`, `row_band`, `value_ticks`, `svg`, `render_funnel` |
+| treemaps in one or two levels, with the row key part `ky` | [`render_treemap.py`](render_treemap.py): `squarify`, `labels`, `table`, `render` |
 | the pipeline: x mappers, mark list, stacking, y mappers, mode chooser, drawers, tips and table writers | [`render.py`](render.py): `X_MAPPERS`, `mark_list`, `stack`, `Y_MAPPERS`, `choose_mode`, `DRAWERS`, `TIPS_WRITERS`, `TABLE_WRITERS` |
 | FNV-1a keys with the collision rule | [`render.py`](render.py): `fnv1a`, `keys` |
 | value forms and escaping | [`hp_wire.py`](hp_wire.py), the spec's Appendix B verbatim |
@@ -218,6 +220,52 @@ xs, ys = fold(regions, visits, 5, 'Other')
 chart = Chart('share', 'Visits', [Pie('Visits', xs, ys, other='Other', hole=0.6)])
 ```
 
+`Chart.horizontal` (Go's `Horizontal`) turns a chart over categories on its
+side, for long names or many rows: the categories run from top to bottom
+with their names on the left, and the values from left to right. It takes
+bars (grouped, stacked, below zero), boxes, dots and bubbles, with `Rule`,
+`RuleX`, `SpanX` and `SpanY`; any other mark, or an x that is not
+categories, is an error, as in Go. [`render_rows.py`](render_rows.py) draws
+it. The pointer reads a whole row: each row is a target of mode `el`, a
+transparent `path.hp-hit` as wide as the plot, over the marks. `height=0`
+makes the chart as high as its rows need:
+
+```python
+chart = Chart('langs', 'Requests by service', [
+    Mark('bar', '2025', services, last_year),
+    Mark('bar', '2026', services, this_year),
+], horizontal=True, height=0)
+```
+
+`Funnel` (Go's `Funnel`) draws the stages of a process as centred bars,
+one row per stage, each with its value and its conversion from the last
+stage drawn; the tooltip and the table add the overall one. It takes
+`height=0` too:
+
+```python
+chart = Chart('signup', 'Signup funnel', [
+    Funnel('Users', ['Visited', 'Signed up', 'Paid'], [12000, 4800, 960]),
+], height=0)
+```
+
+`Treemap` (Go's `Treemap`) draws the parts of a whole as rectangles, each
+of an area that is its share. [`render_treemap.py`](render_treemap.py) lays
+them out as Go does (squarified, in the order given). One `Treemap` is flat;
+several are groups, each with a name and a colour:
+
+```python
+chart = Chart('spend', 'Spend by team', [
+    Treemap('Cloud', ['Compute', 'Storage'], [420, 180]),
+    Treemap('People', ['Travel', 'Compute'], [90, 60]),
+], y_label='Spend')
+```
+
+Two groups may each have a leaf of the same name, so there a row's key has
+two parts, `k` the leaf and `ky` the group
+([§3.5](../../spec/spec.md#35-hover-metadata)), and a select sends the group
+as `hp-y`. `selected` in [`server.py`](server.py) returns it as `y`, and `''`
+when the request has none.
+
 A mark's `css` (Go's `Class`) adds author
 classes after the `hp-*` ones on its series group, legend keys and end dot
 ([§3.3](../../spec/spec.md#33-required-and-conventional-descendants)), so a page's own stylesheet can
@@ -311,6 +359,12 @@ python3 -m unittest discover examples/python
   `bin_counts`, log domains, ticks and labels, which marks a log axis
   takes and what it leaves out, a pie's checks, arcs, labels, shares and
   slots, `fold`, and `textwidth.py`.
+- `test_rows.py`: horizontal charts, funnels and treemaps: every assertion of
+  `hbar-el`, `funnel-el` and `treemap-el`, their references' bytes (the
+  chart's and the table's for a funnel and a treemap, the table's and the
+  rows' for the horizontal chart), Go's tables (which marks turn, automatic
+  heights, conversions, squarified boxes, labels, shares and slots), the
+  errors, and the universal spec checks on more charts.
 - `test_server.py`: a server on a free port with a fixed clock: CSP, XML
   well-formedness, 304s, `hp-w`, brush, select, the stream, and that no
   parameter gets a 5xx.
@@ -324,7 +378,7 @@ outside the repository:
 out=$(mktemp -d)
 python3 examples/python/render_fixtures.py "$out"
 python3 spec/hpcheck/hpcheck.py fixtures --out "$out" \
-    --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el
+    --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el,hbar-el,funnel-el,treemap-el
 python3 spec/hpcheck/hpcheck.py server http://127.0.0.1:8080 \
     --config examples/python/hpcheck.json \
     --spawn "python3 examples/python/server.py --addr 127.0.0.1:{port}"
@@ -335,7 +389,8 @@ python3 spec/hpcheck/hpcheck.py server http://127.0.0.1:8080 \
 `waterfall-band`, `box-band`, `candle-time`, `series-class`,
 `annotations-time`, `annotations-linear`, `bubble-xy`,
 `annotations-shape`, `cells-xy`, `dot-symbols-xy`, `bins-linear`,
-`bins-time`, `log-y`, `log-x` and `pie-el`, and skips, with a note, one whose
+`bins-time`, `log-y`, `log-x`, `pie-el`, `hbar-el`, `funnel-el` and
+`treemap-el`, and skips, with a note, one whose
 input sets what it does not read: `markers-time`, whose dot sets `valueTexts` and
 `omitMissing`, which this renderer does not read (it lists every series
 in every row and formats every value, as spec §3.5 allows), and
@@ -348,10 +403,8 @@ spec §3.3 and §3.5 make optional), and `keyorder-xy`, whose chart sets
 steps left to right, as spec §3.5 allows), and `bar-keys-band` and
 `dot-keys-x`, whose bars and dots set `keys`, which it does not read
 (it writes no `data-hp-key` and no entry keys, which spec §3.3 and §3.5
-make optional, so a select there sends no `hp-key`). It draws no
-horizontal chart, funnel, treemap, bullet or gauge yet, so it skips
-`hbar-el`, `funnel-el`, `treemap-el`, `bullet-band`, `bullet-el` and
-`gauge-el` too.
+make optional, so a select there sends no `hp-key`). It draws no bullet or
+gauge yet, so it skips `bullet-band`, `bullet-el` and `gauge-el` too.
 The dots of
 `dot-symbols-xy` set `classes` and `keys` too: beside symbols they are left
 out rather than refused, which the note on that fixture says, and one
