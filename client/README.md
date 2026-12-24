@@ -292,7 +292,8 @@ because a wrapper as tall as its chart would grow on every request.
 ### `hx-plot:brush`
 
 On an ancestor of the charts that may be brushed (needs `hx-plot-brush.js`).
-Only charts whose x axis is a time or linear scale can be brushed. A mouse or
+Only charts whose x axis is a time or linear scale can be brushed, not a
+log one. A mouse or
 pen drag of at least 4 px across the plot, or Shift+ArrowLeft/ArrowRight and
 Shift+Home/End from a keyboard point followed by Enter, dispatches
 `htmx:plot:brush`. Escape cancels. Touch drags keep scrubbing the tooltip.

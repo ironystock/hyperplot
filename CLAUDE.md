@@ -39,7 +39,7 @@ servers read and write `hp` (classes, `data-hp*`, ids, parameters).
 | Path | Contents |
 |---|---|
 | `plot/` | the Go reference server, package `plot` (import `github.com/ironystock/hyperplot/plot`): `Chart`, marks (`marks.go`), data columns (`data.go`), render, theme/CSS (`DefaultTheme`, `TraceTheme`), `Table`, `Sparkline`. The module root holds only `go.mod` and docs |
-| `scale/` | public scales (`Linear`, `Time`, `Band`), ticks, number formatting. Done and tested |
+| `scale/` | public scales (`Linear`, `Log`, `Time`, `Band`), ticks, number formatting. Done and tested |
 | `plot/wire.go` | the spec's number and time value forms, geometry attributes and row keys |
 | `hx/` | htmx 4 server helpers: `Tag`, `CheckPTag`, SSE `Stream`, `Partial`, `Size`, and the gesture readers `Selected`, `Brushed` (`gesture.go`) |
 | `client/` | the extension: `hx-plot.js` (plain ES2020, no runtime deps, no build), companions `hx-plot-brush.js`, `hx-plot-tween.js` and `hx-plot-marks.js`, `hx-plot.css` (generated; see Commands), `package.json` (npm `htmx-ext-plot`), `build.mjs` (size check and minified build), `*.test.mjs` and `fakedom.mjs` (node tests), `browser/` (real-browser tests), and the Go package embedding the scripts |

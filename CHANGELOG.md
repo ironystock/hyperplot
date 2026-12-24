@@ -9,6 +9,28 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+### Added
+
+- `Axis.Log` (Go): a base-10 log scale on either axis, for latency
+  percentiles, sizes and other heavy-tailed data. Values at or below zero
+  are missing, never an error, and the description counts them. Y takes
+  `Line`, `Dot`, bubbles, `Box` and `Candle`; X takes `Line`, `Area` and
+  `Dot` over `Floats`. What a log axis would draw wrongly is an error:
+  `Bar`, `Area` and `Waterfall` on Y, `Cells`, `Shape`, `EqualScale`,
+  `Zero`, and a `Domain` that is not positive (DESIGN.md "Log axes").
+- `scale.Log`: `NewLog`, `Map`, `Invert`, `Nice` (outward to 1, 2 or 5
+  times a power of ten), `Ticks` and `TickFormat`.
+- Spec 1 defines the kind `log` for `data-hp-x` and `data-hp-y` (spec.md
+  §4.2), with the fixtures `log-y` and `log-x`; `checkSpec` and hpcheck
+  accept it. The client is unchanged: hover, the keyboard and select work
+  on log axes, a log-y chart slides and brushes, and a log-x chart does
+  neither. The Python and Node examples skip both fixtures for now.
+
+### Fixed
+
+- `scale.FormatExponent` writes the right number for subnormal values: 1e-310
+  was `0.0×10⁻³⁰⁸`.
+
 ## [0.19.0] - 2026-12-21
 
 A minor release from Puckdelta's goal click-through pilot, additive
