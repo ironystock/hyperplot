@@ -1,4 +1,4 @@
-/*! hx-plot-marks 0.19.0 | MIT */
+/*! hx-plot-marks 0.20.0 | MIT */
 // hx-plot-marks: keyed marks for hx-plot.js (spec/spec.md §6.5, §6.6). In a
 // chart in hover mode x (a line or area beside dots with point keys), the
 // pointer finds the keyed dot under it, not only its column: the nearest
