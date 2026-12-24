@@ -44,6 +44,14 @@ def x_values(x: dict, what: str) -> list:
     raise ValueError(f'a {what} on {sorted(x)} is not supported')
 
 
+def left_out(c: dict) -> str:
+    """What chart_from_input reads past in a fixture it does not skip, for
+    main()'s note, or '': the classes and keys of points drawn as symbols
+    (dot-symbols-xy), both optional (spec §3.3, §3.5)."""
+    found = [k for k in ('classes', 'keys') if any(k in m for m in c.get('marks', []))]
+    return f" (without its points' {' and '.join(found)})" if found else ''
+
+
 FIGURE_MAKERS = {'line': shape_line, 'circle': shape_circle, 'arc': shape_arc, 'rect': shape_rect}
 
 
@@ -155,20 +163,19 @@ def chart_from_input(c: dict) -> Chart:
             # above-time: this renderer draws every series in g.hp-marks
             # (allowed by spec §3.3).
             raise ValueError("a dot's above is not supported")
-        if 'symbol' in m or 'symbols' in m:
-            # dot-symbols-xy: this renderer draws every dot as a circle
-            # (allowed by spec §3.3).
-            raise ValueError("a dot's symbol and symbols are not supported")
-        if 'classes' in m or 'keys' in m:
+        if ('classes' in m or 'keys' in m) and not ('symbol' in m or 'symbols' in m):
             # dot-keys-xy, bar-keys-band, dot-keys-x: this renderer writes
             # no point classes, no data-hp-key, no row p and no entry
-            # point keys (all optional: spec §3.3, §3.5).
+            # point keys (all optional: spec §3.3, §3.5). Only beside
+            # symbols, which dot-symbols-xy is about, are they left out
+            # without skipping the fixture (left_out reports them).
             raise ValueError("a mark's classes and keys are not supported")
         xs = x_values(x, f"{m.get('type')} mark")
         marks.append(Mark(m['type'], m.get('name'), xs, m.get('y', []), labels=m.get('labels'), base=m.get('base'),
                           totals=m.get('totals'), samples=m.get('samples'), stats=m.get('stats'),
                           min_max=bool(m.get('minMax', False)), open=m.get('open'), high=m.get('high'),
-                          low=m.get('low'), close=m.get('close'), css=m.get('class') or '', size=m.get('size')))
+                          low=m.get('low'), close=m.get('close'), css=m.get('class') or '', size=m.get('size'),
+                          symbol=m.get('symbol') or '', symbols=m.get('symbols')))
     td, xd, yd = c.get('x', {}).get('timeDomain'), c.get('x', {}).get('domain'), c.get('y', {}).get('domain')
     for name, d in (('x.timeDomain', td), ('x.domain', xd), ('y.domain', yd)):
         if d is not None and len(d) != 2:
@@ -212,6 +219,7 @@ def main(argv: list[str] | None = None) -> int:
             continue
         with open(path, encoding='utf-8') as f:
             doc = json.load(f)
+        note = ''
         try:
             if 'frames' in doc:  # slide: several frames of one chart
                 for frame, c in doc['frames'].items():
@@ -219,13 +227,14 @@ def main(argv: list[str] | None = None) -> int:
                     write(os.path.join(args.out, name, frame + '.svg'), svg)
             else:
                 svg, table = render(chart_from_input(doc['chart']))
+                note = left_out(doc['chart'])
                 write(os.path.join(args.out, name, 'chart.svg'), svg)
                 if doc.get('table'):
                     write(os.path.join(args.out, name, 'table.html'), table)
         except ValueError as e:
             print(f'skip {name}: {e}')
             continue
-        print(f'rendered {name}')
+        print(f'rendered {name}{note}')
     return 0
 
 

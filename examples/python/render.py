@@ -28,6 +28,10 @@ cells, horizontal rules, and vertical rules, shaded ranges and shapes
   last bodies are whole, and its legend entry is its encoding, a hollow
   "Up" key and a filled "Down" key, rather than its name;
 - a chart of only dots is a scatter plot (mode "xy");
+- a dot may be drawn as a symbol in place of its circle (Mark.symbol for
+  the series, Mark.symbols for a point; SYMBOLS), a path.hp-dot whose d
+  opens at the point and which names its symbol in data-hp-symbol (spec
+  §3.3), so that shape can tell groups apart as well as colour does;
 - dots with sizes (Mark.size) are bubbles, circle.hp-dot.hp-bubble on the
   chart's one bubble scale (Chart.bubble: the radius grows with the
   square root of the size, clamped to a quarter of the plot's shorter
@@ -228,6 +232,12 @@ class Mark:
     # negative size (or one beyond ±1e300) is a point not plotted. None:
     # ordinary dots.
     size: Optional[Sequence[Optional[float]]] = None
+    # dots: the symbol every point is drawn as (Go's Dot.Symbol), one of
+    # SYMBOL_NAMES; '' and 'circle' keep circles. symbols (Go's
+    # Dot.Symbols) gives one per point, '' for the series' symbol and
+    # 'circle' for a circle. Not with size: a bubble is a circle.
+    symbol: str = ''
+    symbols: Optional[Sequence[str]] = None
     base: Optional[Sequence[Optional[float]]] = None  # areas: the lower edge per point; None fills to zero; ignored when stacked
     totals: Optional[Sequence[bool]] = None  # waterfalls: one per step, True for a total step; None: none
     samples: Optional[Sequence[Optional[Sequence]]] = None  # boxes: the observations per category; not modified
@@ -432,9 +442,61 @@ class Cells:
     kind = 'cells'
 
 
+@dataclass(frozen=True)
+class Symbol:
+    """An outline a dot may be drawn as in place of a circle (Go's
+    dotSymbol): its corners as offsets from the centre of a dot of radius
+    1, with the area of that dot's circle and their centroid at its
+    centre; reach, the distance to the farthest corner; mid, the y offset
+    of the middle of its height, which a legend key is centred by; and
+    ring_outside, which paints the stroke under the fill. No two symbols
+    have as many corners, so a stylesheet's transition of d never turns
+    one symbol into another (spec §3.3): the diamond and the
+    triangle-down list middles of edges too."""
+    corners: tuple[tuple[float, float], ...]
+    reach: float
+    mid: float = 0.0
+    ring_outside: bool = False
+
+    def outline(self, cx: float, cy: float, r: float) -> str:
+        """The closed outline for a dot of radius r centred at (cx, cy)."""
+        return 'M' + 'L'.join(f'{num(cx + r * x)},{num(cy + r * y)}' for x, y in self.corners) + 'Z'
+
+    def path(self, cx: float, cy: float, r: float) -> str:
+        """A dot's d: M{cx},{cy}H{cx}V{cy}, which draws nothing and by which
+        a client finds the dot's centre (spec §3.3, a MUST), then the
+        outline."""
+        return f'M{num(cx)},{num(cy)}H{num(cx)}V{num(cy)}{self.outline(cx, cy, r)}'
+
+
+# The offsets, from the area π: a square's half side √π/2, a diamond's half
+# diagonal √(π/2), an x's arm width √(π/5) (five squares of that side,
+# turned by 45°), a triangle's side √(4π/√3). Decimals, as in Go, so every
+# platform reads the same values.
+_SQ, _DI, _XX = 0.886227, 1.253314, 0.560499
+_TRI_HALF, _TRI_APEX, _TRI_BASE = 1.346774, 1.55512, 0.77756  # half the side; centroid to apex and to base
+_TRI_SHIFT = (_TRI_APEX - _TRI_BASE) / 2
+SYMBOLS = {
+    'square': Symbol(((-_SQ, -_SQ), (_SQ, -_SQ), (_SQ, _SQ), (-_SQ, _SQ)), _DI),
+    # Its arms are thin, so a ring centred on its edge, as the other dots
+    # have, would leave little of a small x: it goes outside.
+    'x': Symbol(((-_XX, -2 * _XX), (0, -_XX), (_XX, -2 * _XX), (2 * _XX, -_XX), (_XX, 0), (2 * _XX, _XX),
+                 (_XX, 2 * _XX), (0, _XX), (-_XX, 2 * _XX), (-2 * _XX, _XX), (-_XX, 0), (-2 * _XX, -_XX)), _DI,
+                ring_outside=True),
+    'triangle': Symbol(((0, -_TRI_APEX), (_TRI_HALF, _TRI_BASE), (-_TRI_HALF, _TRI_BASE)), _TRI_APEX, -_TRI_SHIFT),
+    'triangle-down': Symbol(((0, _TRI_APEX), (-_TRI_HALF / 2, _TRI_BASE / 2), (-_TRI_HALF, -_TRI_BASE),
+                             (0, -_TRI_BASE), (_TRI_HALF, -_TRI_BASE), (_TRI_HALF / 2, _TRI_BASE / 2)),
+                            _TRI_APEX, _TRI_SHIFT),
+    'diamond': Symbol(((0, -_DI), (_DI, 0), (0, _DI), (-_DI, 0), (-_DI / 2, -_DI / 2)), _DI),
+}
+SYMBOL_NAMES = ('circle', *SYMBOLS)  # what Mark.symbol and Mark.symbols take, besides ''
+
+
 ANNOTATIONS = (RuleX, SpanX, SpanY, Shape)
 LABEL_CHAR = 6.5  # the width estimate of one label character, as the legend's (no width table here)
 DOT_RADIUS = 4  # a plain dot's radius
+CLIP_PAD = 6  # the clip overhangs the plot by at least this, so strokes and edge dots show
+MAX_CLIP = 12  # and by at most this, however far a dot reaches (Go's maxClip)
 BUBBLE_RADIUS = 20  # a bubble of size Bubble.max, when Bubble.radius is 0
 BUBBLE_OPACITY = '0.55'  # a bubble's fill-opacity, so overlapping bubbles show through
 
@@ -1036,6 +1098,7 @@ class Point:
     box: Optional[BoxSummary] = None
     ohlc: Optional[tuple[float, float, float, float]] = None
     cell: int = -1
+    symbol: str = ''  # the symbol a dot is drawn as (SYMBOLS), '' for a circle
 
 
 @dataclass
@@ -1065,6 +1128,13 @@ class Series:
         """Whether s is a dot series with sizes: bubbles."""
         return self.kind == 'dot' and self.mark.size is not None
 
+    @property
+    def symbol(self) -> str:
+        """The symbol a dot series is drawn as, for its group and its
+        legend key, or '' for circles (single points' symbols leave both
+        alone)."""
+        return self.mark.symbol if self.mark.symbol != 'circle' else ''
+
     def plotted(self) -> list[Point]:
         """The plotted points, in data order."""
         return [p for p in self.points if p.hi is not None]
@@ -1093,6 +1163,11 @@ def mark_list(marks: list[Mark], x) -> list[Series]:
                 pt.label = m.labels[j] or ''
             if m.kind == 'dot' and m.size is not None and (sz := finite(m.size[j])) is not None and sz >= 0:
                 pt.size = sz  # else missing: stack() leaves the point unplotted
+            if m.kind == 'dot':
+                own = (m.symbols[j] or '') if m.symbols is not None else ''
+                pt.symbol = own or m.symbol
+                if pt.symbol == 'circle':
+                    pt.symbol = ''
             if m.kind == 'area' and m.base is not None:
                 pt.base = finite(m.base[j])  # used only when the chart does not stack
             if m.kind == 'waterfall' and m.totals is not None:
@@ -1457,6 +1532,7 @@ class Plan:
     has_overlay: bool = False  # the chart has a Shape with over: it writes g.hp-overlay
     bubble_max: float = 0.0  # the size drawn at the bubble radius (bubble_max): 0 when every size is 0
     legend: bool = False  # the chart draws a legend: two or more series, or cells (show_legend)
+    clip: float = CLIP_PAD  # how far the clip rect overhangs the plot (_clip)
 
 
 def _check_box(i: int, m: Mark) -> None:
@@ -1476,6 +1552,36 @@ def _check_box(i: int, m: Mark) -> None:
     for j, e in enumerate(m.stats or ()):
         if e is not None and (isinstance(e, (str, bytes)) or not hasattr(e, '__len__') or len(e) != 5):
             raise ValueError(f'{_desc(i, m)}: stats entry {j} is not five values (low, q1, median, q3, high)')
+
+
+def _check_symbols(i: int, m: Mark) -> None:
+    """A mark's symbol and symbols, as Go checks them: only on dots without
+    sizes, one per point, each a name of SYMBOL_NAMES or '', also for a
+    point that is not drawn."""
+    if not m.symbol and m.symbols is None:
+        return
+    if m.kind != 'dot':
+        raise ValueError(f'{_desc(i, m)}: symbol and symbols are for dots only')
+    if m.size is not None:
+        raise ValueError(f'{_desc(i, m)}: symbol and symbols cannot be combined with size (a bubble is a circle)')
+    if m.symbols is not None and len(m.symbols) != len(m.ys):
+        raise ValueError(f'{_desc(i, m)}: {len(m.symbols)} symbols but {len(m.ys)} y values')
+    named = [('symbol', m.symbol)] + [(f'symbols[{j}]', n) for j, n in enumerate(m.symbols or ())]
+    for what, name in named:
+        if name and name not in SYMBOL_NAMES:
+            raise ValueError(f'{_desc(i, m)}: {what} {name!r} is not a symbol ({", ".join(SYMBOL_NAMES)})')
+
+
+def _clip(series: list[Series]) -> float:
+    """How far the clip rect overhangs the plot on every side, as Go's
+    setClip: CLIP_PAD, or as much as shows a dot on the plot's edge whole
+    when a dot mark names a symbol that reaches farther than its circle
+    (its farthest corner and 2 px of ring), at most MAX_CLIP. A symbol
+    counts even on a point that is not drawn, so that the clip stays put
+    as a live chart's points come and go."""
+    reach = max([1.0, *(SYMBOLS[n].reach for s in series if s.kind == 'dot'
+                        for n in (s.mark.symbol, *(pt.symbol for pt in s.points)) if n in SYMBOLS)])
+    return max(CLIP_PAD, min(DOT_RADIUS * reach + 2, MAX_CLIP))
 
 
 def _check_annot(i: int, a) -> None:
@@ -1636,6 +1742,7 @@ def plan(c: Chart) -> Plan:
         _check_css(i, m)
         if m.size is not None and m.kind != 'dot':
             raise ValueError(f'{_desc(i, m)}: size is for dots only')
+        _check_symbols(i, m)
         if m.kind == 'box':
             _check_box(i, m)
             continue
@@ -1823,6 +1930,7 @@ def plan(c: Chart) -> Plan:
     p.has_overlay = any(isinstance(a, Shape) and a.over for _, a in annots)
     p.bubble_max = mx
     p.legend = legend
+    p.clip = _clip(series)
     # As in Go, x annotations need data marks with x values; shapes and
     # y ranges do not.
     xa = data_x_kind(marks) is not None
@@ -2098,11 +2206,21 @@ def draw_dot(p: Plan, s: Series) -> list[str]:
     (§3.7): "{series} · {label} · {x}: {value}". A bubble (a dot with a
     size) is circle.hp-dot.hp-bubble, its radius from the bubble scale
     (plan) and a translucent fill, so the ones beneath show through; its
-    value has parts ("40; Requests 5000")."""
+    value has parts ("40; Requests 5000"). A dot with a symbol is a
+    path.hp-dot (Symbol.path) that names it in data-hp-symbol (spec
+    §3.3)."""
     out = []
     for pt in s.plotted():
         what = f'{pt.label} · {p.x.heading(pt.x)}' if pt.label else p.x.heading(pt.x)
-        title = f'<title>{xml_text(f"{s.name} · {what}: {value(p, s, pt)}")}</title></circle>'
+        title = f'<title>{xml_text(f"{s.name} · {what}: {value(p, s, pt)}")}</title>'
+        if pt.symbol:
+            y = SYMBOLS[pt.symbol]
+            ring = ' paint-order="stroke"' if y.ring_outside else ''
+            out.append(f'<path class="hp-dot" d="{y.path(pt.px, p.y.py(pt.hi), DOT_RADIUS)}" fill="currentColor" '
+                       f'stroke="#fff" stroke-width="2" stroke-linejoin="round"{ring} data-hp-symbol="{pt.symbol}">'
+                       f'{title}</path>')
+            continue
+        title += '</circle>'
         if s.sized:
             out.append(f'<circle class="hp-dot hp-bubble" cx="{num(pt.px)}" cy="{num(p.y.py(pt.hi))}" '
                        f'r="{num(pt.r)}" fill="currentColor" fill-opacity="{BUBBLE_OPACITY}" stroke="#fff" '
@@ -3248,10 +3366,11 @@ def render(c: Chart) -> tuple[str, str]:
 
 def _legend(p: Plan) -> list[tuple[str, str, str, str]]:
     """The legend's entries, in series order, as (key class, key shape,
-    label, fill-opacity or ''): a dot series a dot, any other a swatch, and
-    a candle series, as in Go, its encoding rather than its name (which the
-    title and tooltips carry): a hollow "Up" key and a filled "Down" key in
-    its colour, the classes of its candles. A cells series' entries are
+    label, fill-opacity or ''): a dot series a dot, or its symbol's name
+    (SYMBOLS) when it is drawn as one, any other a swatch, and a candle
+    series, as in Go, its encoding rather than its name (which the title
+    and tooltips carry): a hollow "Up" key and a filled "Down" key in its
+    colour, the classes of its candles. A cells series' entries are
     its ramp keys, one per step (cell_legend). A chart draws a legend only
     with several series or with cells, so a lone candle has none and a
     candle with a moving average shows Up, Down and the average. Every key
@@ -3266,7 +3385,7 @@ def _legend(p: Plan) -> list[tuple[str, str, str, str]]:
         elif s.kind == 'cells':
             out += cell_legend(s)
         else:
-            out.append((s.classes(cls), 'dot' if s.kind == 'dot' else 'swatch', s.name, ''))
+            out.append((s.classes(cls), s.symbol or ('dot' if s.kind == 'dot' else 'swatch'), s.name, ''))
     return out
 
 
@@ -3289,14 +3408,17 @@ def _svg(p: Plan) -> str:
            f'<desc id="{i}-desc">{xml_text(_describe(p))}</desc>',
            # The clip is padded a little, so strokes and end dots on the
            # plot's edge are not cut. The plot above is the unpadded area.
-           f'<defs><clipPath id="{i}-clip"><rect x="{num(L - 6)}" y="{num(T - 6)}" '
-           f'width="{num(R - L + 12)}" height="{num(B - T + 12)}"/></clipPath></defs>']
+           f'<defs><clipPath id="{i}-clip"><rect x="{num(L - p.clip)}" y="{num(T - p.clip)}" '
+           f'width="{num(R - L + 2 * p.clip)}" height="{num(B - T + 2 * p.clip)}"/></clipPath></defs>']
 
     if p.legend:
         out.append('<g class="hp-legend" aria-hidden="true">')
         lx = 0.0
         for cls, shape, label, opacity in _legend(p):
-            if shape == 'dot':
+            if shape in SYMBOLS:  # the outline alone, the middle of its height on the row's
+                d = SYMBOLS[shape].outline(lx + 5, 9 - DOT_RADIUS * SYMBOLS[shape].mid, DOT_RADIUS)
+                key = f'<path class="{cls}" d="{d}" fill="currentColor" data-hp-symbol="{shape}"/>'
+            elif shape == 'dot':
                 key = f'<circle class="{cls}" cx="{num(lx + 5)}" cy="9" r="4" fill="currentColor"/>'
             elif shape == 'hollow':  # inset by half its stroke, so its outer size is the swatch's
                 key = (f'<rect class="{cls}" x="{num(lx + UP_STROKE / 2)}" y="{num(4 + UP_STROKE / 2)}" '
@@ -3322,8 +3444,9 @@ def _svg(p: Plan) -> str:
     # The marks: one group per series, its id from the series key (§4.1).
     out.append(f'<g class="hp-marks" clip-path="url(#{i}-clip)">')
     for s in p.series:
+        sym = f' data-hp-symbol="{s.symbol}"' if s.symbol else ''  # for the tooltip's key in modes x and band
         out.append(f'<g id="{i}-s-{s.key}" class="{s.classes(f"hp-series hp-s{s.slot}")}" '
-                   f'data-hp-series="{xml_attr(s.name)}">')
+                   f'data-hp-series="{xml_attr(s.name)}"{sym}>')
         out += DRAWERS[s.kind](p, s)
         out.append('</g>')
     out.append('</g>')
@@ -3355,8 +3478,8 @@ def _svg(p: Plan) -> str:
         out.append('</g>')
 
     # Direct labels: end dots on lines and areas, then dot labels beside
-    # their points, 3 px right of the dot's or bubble's edge (this renderer
-    # does not avoid overlaps).
+    # their points, 3 px right of the dot's or bubble's edge, or of a
+    # symbol's farthest corner (this renderer does not avoid overlaps).
     out.append('<g class="hp-labels" aria-hidden="true">')
     for s in p.series:
         if s.kind in ('line', 'area') and (end := end_dot(p, s)):
@@ -3364,7 +3487,8 @@ def _svg(p: Plan) -> str:
                        'fill="currentColor" stroke="#fff" stroke-width="2"/>')
     for pt in (pt for s in p.series if s.kind == 'dot' for pt in s.plotted()):
         if pt.label and _in_plot(p, pt.px, py := p.y.py(pt.hi)):
-            out.append(f'<text class="hp-label hp-dot-label" x="{num(pt.px + (pt.r + 3))}" y="{num(py)}" dy="0.32em" '
+            reach = pt.r * SYMBOLS[pt.symbol].reach if pt.symbol else pt.r
+            out.append(f'<text class="hp-label hp-dot-label" x="{num(pt.px + (reach + 3))}" y="{num(py)}" dy="0.32em" '
                        f'text-anchor="start" fill="currentColor" fill-opacity="0.7">{xml_text(pt.label)}</text>')
     out += annot_labels(p)
     if not p.series or _nothing_drawn(p):

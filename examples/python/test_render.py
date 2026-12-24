@@ -28,13 +28,13 @@ from typing import Optional
 
 from hp_wire import parse_time_value
 from hp_wire import epoch_ms, number, time_value
-from render import (MINUS, RAMP_CLASSES, RAMP_OPACITY, TICK_GAP_X, TICK_GAP_Y, Bubble, Cells, Chart, Figure, Mark,
-                    Rule, RuleX, Shape, SpanX, SpanY, annot_list, bin_xy, bubble_fit, candle_prices, choose_mode,
+from render import (DRAWERS, MINUS, RAMP_CLASSES, RAMP_OPACITY, SYMBOLS, TICK_GAP_X, TICK_GAP_Y, Bubble, Cells, Chart, Figure,
+                    Mark, Rule, RuleX, Shape, SpanX, SpanY, annot_list, bin_xy, bubble_fit, candle_prices, choose_mode,
                     compact, cos_sin_deg, draw_cells, draw_overlay, equal_scale, figure_extent, fnv1a, keys,
                     mark_list, nice_thresholds, num, plan, quantile7, ratio, render, shape_arc, shape_circle,
                     shape_line, shape_path, shape_rect, stack, stats_summary, summarize, thin_steps, value_form,
                     x_band, x_linear, x_time)
-from render_fixtures import FIXTURES, HERE, chart_from_input
+from render_fixtures import FIXTURES, HERE, chart_from_input, left_out
 
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'spec', 'hpcheck'))
 import hpcheck  # noqa: E402  (the language-neutral checker, standard library only)
@@ -43,7 +43,7 @@ SVG = '{http://www.w3.org/2000/svg}'
 NUMBER = r'-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?'  # spec §1.1
 SUPPORTED = ['line-time', 'bars-band', 'empty', 'escaping', 'collisions', 'scatter-xy', 'waterfall-band', 'box-band',
              'candle-time', 'series-class', 'annotations-time', 'annotations-linear', 'bubble-xy', 'annotations-shape',
-             'cells-xy']
+             'cells-xy', 'dot-symbols-xy']
 T0 = parse_time_value('2026-03-03T14:00:00Z')
 
 
@@ -61,6 +61,36 @@ def rendered(name: str) -> dict[str, tuple[str, str]]:
     doc, _ = fixture(name)
     charts = doc['frames'] if 'frames' in doc else {'chart': doc['chart']}
     return {n: render(chart_from_input(c)) for n, c in charts.items()}
+
+
+def failed_assertions(name: str) -> list[tuple[str, bool]]:
+    """The (selector, should) of every server assertion of a fixture that
+    this renderer's documents fail, by the checker's own reading of
+    checks.json."""
+    docs = {n: hpcheck.parse_xml(svg.encode()) for n, (svg, _) in rendered(name).items()}
+    if 'chart' in docs:
+        docs['table'] = hpcheck.parse_table(rendered(name)['chart'][1].encode())
+    return [(a['sel'], bool(a.get('should'))) for a in fixture(name)[1]['server']
+            if hpcheck.check_assert(a, docs[a.get('frame') or a.get('in', 'chart')])]
+
+
+def on_reference_box(name: str, frame: str = '') -> tuple[ET.Element, ET.Element]:
+    """A fixture's marks as this renderer draws them on the reference's
+    plot box (its layout, and so its own box, differs a little), and the
+    reference: (g.hp-marks, svg), to compare path data byte for byte."""
+    doc, _ = fixture(name)
+    with open(os.path.join(FIXTURES, name, (frame or 'chart') + '.svg'), encoding='utf-8') as f:
+        ref = ET.fromstring(f.read())
+    p = plan(chart_from_input(doc['frames'][frame] if frame else doc['chart']))
+    p.left, p.top, p.right, p.bottom = map(float, ref.get('data-hp-plot').split())
+    p.x.bind(p.left, p.right)
+    p.y.bind(p.top, p.bottom)
+    for s in p.series:
+        for pt in s.points:
+            if pt.k is not None:
+                pt.px = p.x.px(pt.x)
+    marks = ''.join(f'<g>{"".join(DRAWERS[s.kind](p, s))}</g>' for s in p.series)
+    return ET.fromstring(f'<g xmlns="http://www.w3.org/2000/svg">{marks}</g>'), ref
 
 
 def local(el: ET.Element) -> str:
@@ -460,6 +490,14 @@ def corpus() -> dict[str, Chart]:
         'bubbles-zero': Chart('bz', 'Zero', [Mark('dot', 'z', [1, 2], [1, 2], size=[0, 0])]),
         'bubbles-clamped': Chart('bc', 'Clamped', [Mark('dot', 'c', [1, 2, 3], [1, 2, 3], size=[1, 100, 400])],
                                  width=240, height=120, bubble=Bubble(max=1, radius=10)),
+        # Symbols: every one, labelled, with '' and 'circle' among them, on
+        # a series drawn as one; and beside a line (mode x), on a band axis.
+        'symbols': Chart('sy', 'Symbols', [Mark('dot', 'a', [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, None, 7],
+                                                labels=['p', '', 'q', '', '', '', 'r'], symbol='triangle',
+                                                symbols=['', 'circle', 'x', 'square', 'diamond', 'x', 'triangle-down']),
+                                           Mark('dot', 'b', [1, 2], [2, 1], symbol='circle', css='own')]),
+        'symbols-line': Chart('sl', 'Events', [Mark('line', 'v', cats, [1, 2, 3]),
+                                               Mark('dot', 'e', cats, [1, None, 2], symbol='x')]),
         # Shapes: a rink under shots with equal scales and no axis line
         # (the plot shortened), its right half (narrowed), a rink before
         # the first shot, shapes alone on automatic domains, and shapes
@@ -704,17 +742,12 @@ class Stages(unittest.TestCase):
         """The fixtures whose dot or chart sets what this renderer does
         not read are skipped: markers-time (valueTexts, omitMissing),
         above-time (above, every frame), dot-keys-xy (classes, keys),
-        dot-symbols-xy (symbol, symbols; each of its marks),
         bar-keys-band and dot-keys-x (keys), keyorder-xy (the chart's
         keyOrder), and log-y and log-x (an axis's log). So are bins-linear,
         bins-time (every frame) and pie-el, whose marks it does not draw."""
         cases = [('markers-time', fixture('markers-time')[0]['chart'], 'valueTexts and omitMissing')]
         cases += [('above-time ' + n, c, 'above') for n, c in fixture('above-time')[0]['frames'].items()]
         cases += [(name, fixture(name)[0]['chart'], 'classes and keys') for name in ('dot-keys-xy', 'bar-keys-band', 'dot-keys-x')]
-        symbols = fixture('dot-symbols-xy')[0]['chart']
-        cases += [('dot-symbols-xy', symbols, 'symbol and symbols')]
-        cases += [(f'dot-symbols-xy mark {i}', {**symbols, 'marks': [m]}, 'symbol and symbols')
-                  for i, m in enumerate(symbols['marks'])]
         cases += [('keyorder-xy', fixture('keyorder-xy')[0]['chart'], 'keyOrder')]
         cases += [('log-y', fixture('log-y')[0]['chart'], r'y\.log'), ('log-x', fixture('log-x')[0]['chart'], r'x\.log')]
         cases += [('bins-linear', fixture('bins-linear')[0]['chart'], 'a bins mark')]
@@ -3359,6 +3392,91 @@ class CellsTests(unittest.TestCase):
             with self.subTest(mark=m):
                 with self.assertRaisesRegex(ValueError, want):
                     chart_from_input({'id': 'fc', 'marks': [dict({'type': 'cells', 'x0': 0, 'y0': 0}, **m)]})
+
+
+class Symbols(unittest.TestCase):
+    """Dots drawn as symbols (Mark.symbol, Mark.symbols; spec §3.3)."""
+
+    def test_fixture_assertions(self):
+        """dot-symbols-xy passes every assertion of its checks.json but the
+        point's author class and key, which this renderer does not draw."""
+        self.assertEqual(failed_assertions('dot-symbols-xy'), [('g.hp-series.hp-s1 > path.hp-dot.missed', True)])
+
+    def test_reference_paths(self):
+        """The same d as the Go renderer's for every symbol of the fixture:
+        on the reference's plot box."""
+        paths = [[(el.get('data-hp-symbol'), el.get('d'), el.get('paint-order')) for el in root.iter(SVG + 'path')
+                  if 'hp-dot' in el.get('class').split()] for root in on_reference_box('dot-symbols-xy')]
+        self.assertEqual(len(paths[0]), 5)
+        self.assertEqual(*paths)
+
+    def test_shapes(self):
+        """Each symbol has the area of its circle, its centroid at the
+        point, its reach and middle as listed, and its own number of
+        corners."""
+        for name, y in SYMBOLS.items():
+            with self.subTest(symbol=name):
+                c = y.corners
+                cross = [a[0] * b[1] - b[0] * a[1] for a, b in zip(c, c[1:] + c[:1])]
+                area = sum(cross) / 2
+                self.assertAlmostEqual(abs(area), math.pi, places=4)
+                for k in (0, 1):
+                    mid = sum((a[k] + b[k]) * w for a, b, w in zip(c, c[1:] + c[:1], cross)) / (6 * area)
+                    self.assertAlmostEqual(mid, 0, places=5)
+                self.assertAlmostEqual(max(math.hypot(*p) for p in c), y.reach, places=5)
+                self.assertAlmostEqual((min(p[1] for p in c) + max(p[1] for p in c)) / 2, y.mid, places=5)
+        self.assertEqual(len({len(y.corners) for y in SYMBOLS.values()}), len(SYMBOLS))
+
+    def test_output(self):
+        """A point's own symbol, else the series'; 'circle' stays a circle;
+        the series' name on its group and legend key only; a label clears
+        the symbol; the clip shows the widest whole."""
+        root = ET.fromstring(render(corpus()['symbols'])[0])
+        a, b = [g for g in root.iter() if (g.get('class') or '').startswith('hp-series')]
+        self.assertEqual([el.get('data-hp-symbol') for el in a], ['triangle', None, 'x', 'square', 'diamond', 'triangle-down'])
+        self.assertEqual([local(el) for el in a], ['path', 'circle', 'path', 'path', 'path', 'path'])
+        self.assertEqual((a.get('data-hp-symbol'), b.get('data-hp-symbol')), ('triangle', None))
+        self.assertEqual({local(el) for el in b}, {'circle'})
+        legend = [el for el in root.iter() if (el.get('class') or '').startswith('hp-key')]
+        self.assertEqual([(local(el), el.get('data-hp-symbol')) for el in legend], [('path', 'triangle'), ('circle', None)])
+        ys = [float(y) for y in re.findall(r',([0-9.]+)', legend[0].get('d'))]
+        self.assertAlmostEqual((min(ys) + max(ys)) / 2, 9, places=1)  # centred on the row, as a circle's key is
+        label = next(el for el in root.iter() if el.text == 'p')
+        cx = float(re.match(r'M([0-9.]+),', a[0].get('d'))[1])
+        self.assertAlmostEqual(float(label.get('x')), cx + 4 * SYMBOLS['triangle'].reach + 3, places=1)
+        left = float(root.get('data-hp-plot').split()[0])
+        clip = next(el for el in root.iter(SVG + 'rect'))
+        self.assertAlmostEqual(left - float(clip.get('x')), 4 * SYMBOLS['triangle'].reach + 2, places=1)
+        self.assertEqual(tips(root)['rows'][0], {'t': 'p · 1', 'k': '1', 'v': [[1, 'a', '1']]})  # as without symbols
+
+    def test_unchanged_without_symbols(self):
+        """Naming circles changes no byte."""
+        marks = [Mark('dot', 'a', [1, 2], [3, 4])]
+        want = render(Chart('u', 'U', marks))
+        for extra in ({'symbol': 'circle'}, {'symbols': ['', 'circle']}):
+            with self.subTest(extra):
+                self.assertEqual(render(Chart('u', 'U', [dataclasses.replace(marks[0], **extra)])), want)
+
+    def test_rejects(self):
+        for extra, want in (({'symbol': 'star'}, "symbol 'star' is not a symbol \\(circle, square, x, "),
+                            ({'symbols': ['x', 'star']}, r"symbols\[1\] 'star' is not a symbol"),
+                            ({'symbols': ['x']}, '1 symbols but 2 y values'),
+                            ({'symbol': 'x', 'size': [1, 2]}, 'cannot be combined with size'),
+                            ({'kind': 'line', 'symbol': 'x'}, 'are for dots only')):
+            with self.subTest(extra):
+                m = Mark(**{'kind': 'dot', 'name': 'a', 'xs': [1, 2], 'ys': [3, 4], **extra})
+                with self.assertRaisesRegex(ValueError, want):
+                    render(Chart('u', 'U', [m]))
+
+    def test_fixture_reader(self):
+        """symbol and symbols are read; classes and keys pass only beside
+        them, unread, and main's note says so."""
+        c = fixture('dot-symbols-xy')[0]['chart']
+        marks = chart_from_input(c).marks
+        self.assertEqual([(m.symbol, m.symbols) for m in marks],
+                         [(m.get('symbol', ''), m['symbols']) for m in c['marks']])
+        self.assertEqual(left_out(c), " (without its points' classes and keys)")
+        self.assertEqual(left_out(fixture('scatter-xy')[0]['chart']), '')
 
 
 if __name__ == '__main__':
