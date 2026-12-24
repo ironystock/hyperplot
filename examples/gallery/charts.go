@@ -6,6 +6,7 @@
 package main
 
 import (
+	"fmt"
 	"hash/fnv"
 	"io"
 	"math"
@@ -579,6 +580,62 @@ func treemapGroups() *plot.Chart {
 				Name: "Licenses",
 				X:    plot.Categories{"Design tools", "CI", "Monitoring", "Other"},
 				Y:    []float64{160, 120, 70, 30},
+			},
+		},
+	}
+}
+
+// heatmap draws the builds of a week by hour. Every cell is a pair of a
+// column (X) and a row (Rows); without Thresholds the values fall in five
+// round steps.
+func heatmap() *plot.Chart {
+	m := plot.Heatmap{Name: "Builds"}
+	for d, day := range []string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"} {
+		for h := range 24 {
+			builds := 4 + 40*math.Exp(-math.Pow(float64(h)-14, 2)/18)
+			if d > 4 {
+				builds /= 5 // the weekend
+			}
+			m.X = append(m.X, fmt.Sprintf("%02d", h))
+			m.Rows = append(m.Rows, day)
+			m.Y = append(m.Y, math.Round(builds+3*math.Abs(math.Sin(float64(d*h)))))
+		}
+	}
+	return &plot.Chart{
+		ID:    "heatmap",
+		Title: "Builds by day and hour",
+		X:     plot.Axis{Label: "Hour"},
+		Marks: []plot.Mark{m},
+	}
+}
+
+// heatmapValues prints the values in the cells. NaN is a cell without data,
+// and so is a pair that is not listed: here Search in the North.
+func heatmapValues() *plot.Chart {
+	return &plot.Chart{
+		ID:    "heatmap-values",
+		Title: "Conversion by channel and region",
+		Y:     plot.Axis{Unit: "%"},
+		Marks: []plot.Mark{
+			plot.Heatmap{
+				Name: "Conversion",
+				X: plot.Categories{
+					"North", "South", "East", "West",
+					"South", "East", "West",
+					"North", "South", "East", "West",
+				},
+				Rows: plot.Categories{
+					"Email", "Email", "Email", "Email",
+					"Search", "Search", "Search",
+					"Referral", "Referral", "Referral", "Referral",
+				},
+				Y: []float64{
+					3.1, 2.4, 0, 4.8,
+					5.2, 6.9, 5.5,
+					8.4, math.NaN(), 7.7, 9.6,
+				},
+				Thresholds: []float64{2, 4, 6, 8},
+				ShowValues: true,
 			},
 		},
 	}

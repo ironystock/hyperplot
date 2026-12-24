@@ -169,7 +169,8 @@ func TestHeatmapRows(t *testing.T) {
 		},
 		{
 			"no cells", &Chart{Title: "T", Marks: []Mark{Heatmap{Name: "n"}}}, nil,
-			[]string{"Row|n"}, "n", "Heatmap of n. No data.",
+			[]string{"Row|n"},
+			"n", "Heatmap of n. No data.",
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

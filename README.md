@@ -151,6 +151,14 @@ heat-map cells and shapes.
 <tr>
 <td align="center">
 <picture>
+  <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/heatmap-dark.svg">
+  <img src="examples/charttypes/preview/heatmap.svg" alt="Tickets by day and shift" width="260">
+</picture><br>
+<a href="https://hyperplot.vibehyper.media/charts/heatmap/">Heatmap</a><br>
+<code>plot.Heatmap</code>
+</td>
+<td align="center">
+<picture>
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/scatter-dark.svg">
   <img src="examples/charttypes/preview/scatter.svg" alt="Latency vs payload size" width="260">
 </picture><br>
@@ -165,6 +173,8 @@ heat-map cells and shapes.
 <a href="https://hyperplot.vibehyper.media/charts/bubble/">Bubble</a><br>
 <code>plot.Dot</code> + <code>Size</code>
 </td>
+</tr>
+<tr>
 <td align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/annotations-dark.svg">
@@ -174,9 +184,7 @@ heat-map cells and shapes.
 <code>plot.RuleY</code> <code>plot.RuleX</code><br>
 <code>plot.SpanX</code> <code>plot.SpanY</code>
 </td>
-</tr>
-<tr>
-<td colspan="3" align="center">
+<td align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/sparklines-dark.svg">
   <img src="examples/charttypes/preview/sparklines.svg" alt="Sparklines of requests, latency and errors" width="260">

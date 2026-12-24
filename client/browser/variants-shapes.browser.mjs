@@ -15,6 +15,7 @@ const examples = [
   { name: 'variants-pie', go: 'variants', path: '/pie', charts: 11, live: '#pie-poll', liveTimeout: 25000, check: variantsSelect('pie-select'), shot: true },
   { name: 'variants-funnel', go: 'variants', path: '/funnel', charts: 8, live: '#funnel-poll', liveTimeout: 25000, check: variantsSelect('funnel-select') },
   { name: 'variants-treemap', go: 'variants', path: '/treemap', charts: 10, live: '#treemap-poll', liveTimeout: 25000, check: variantsSelect('treemap-select'), shot: true },
+  { name: 'variants-heatmap', go: 'variants', path: '/heatmap', charts: 11, live: '#heatmap-poll', liveTimeout: 25000, check: variantsSelect('heatmap-select'), shot: true },
 ]
 
 openExamples(examples)

@@ -10,7 +10,7 @@ OUT/slide/<frame>.svg per frame. A fixture whose input it cannot read is skipped
 markers-time, whose dot sets valueTexts and omitMissing, above-time, whose dot sets above,
 dot-keys-xy, whose dots set classes and keys, bar-keys-band and dot-keys-x, whose bars
 and dots set keys, keyorder-xy, whose chart sets keyOrder, hbar-el, whose chart sets horizontal,
-and funnel-el and treemap-el, whose marks, a funnel and a treemap, render.py does not draw. dot-symbols-xy is rendered without
+and funnel-el, treemap-el and heatmap-el, whose marks, a funnel, a treemap and a heatmap, render.py does not draw. dot-symbols-xy is rendered without
 the classes and keys its points set too, which the note on it says.
 The language-neutral checker then runs each fixture's checks.json against
 them:

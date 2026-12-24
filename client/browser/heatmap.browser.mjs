@@ -20,7 +20,7 @@ const root = new URL('../../', import.meta.url)
 const read = (path) => readFileSync(new URL(path, root), 'utf8')
 const golden = (name) => read(`plot/testdata/${name}.svg`)
 // The Trace theme's stylesheet in one mode, from a chart that carries it.
-const traceCSS = (mode) => /<style>([\s\S]*?)<\/style>/.exec(read(`examples/recipes/trace-theme/preview/latency-${mode}.svg`))[1]
+const traceCSS = (mode) => /<style>([\s\S]*?)<\/style>/.exec(read('examples/recipes/trace-theme/preview/' + `latency-${mode}.svg`))[1]
 
 // released reads a client file of a release tag, or returns null in a
 // checkout without the tag (CI's is shallow).

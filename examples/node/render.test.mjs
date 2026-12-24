@@ -11,7 +11,7 @@ import { elements, fixture, fixtureProblems, parseXml, select, text } from './te
 const NUMBER = /^-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$/
 
 // Every fixture of spec 1 but markers-time, above-time, keyorder-xy,
-// bar-keys-band, hbar-el, funnel-el and treemap-el: those this example must
+// bar-keys-band, hbar-el, funnel-el, treemap-el and heatmap-el: those this example must
 // pass (the Makefile's HPREQUIRE_NODE), and slide.
 test('fixture markers-time is skipped: a dot\'s valueTexts and omitMissing are not read', () => {
   assert.equal(supported(JSON.parse(fixture('markers-time/input.json')).chart), false)
@@ -85,6 +85,14 @@ test('fixture treemap-el is skipped: this renderer draws no treemap yet', () => 
   const plain = docs.chart.replace(/,"ky":"[^"]*"/g, '')
   assert.notEqual(plain, docs.chart)
   assert.match(fixtureProblems('treemap-el', { ...docs, chart: plain }).join('\n'), /tips ky/)
+})
+
+test('fixture heatmap-el is skipped: this renderer draws no heatmap yet', () => {
+  assert.equal(supported(JSON.parse(fixture('heatmap-el/input.json')).chart), false)
+  // As for treemap-el, tips cols included.
+  const docs = { chart: fixture('heatmap-el/chart.svg'), table: fixture('heatmap-el/table.html') }
+  assert.deepEqual(fixtureProblems('heatmap-el', docs), [])
+  assert.match(fixtureProblems('heatmap-el', { ...docs, chart: docs.chart.replace('"cols":4,', '') }).join('\n'), /tips cols/)
 })
 
 test('fixture keyorder-xy is skipped: the chart\'s keyOrder is not read', () => {

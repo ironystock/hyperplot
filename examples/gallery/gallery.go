@@ -233,6 +233,23 @@ var sections = []section{
 		},
 	},
 	{
+		ID:    "heatmaps",
+		Title: "Heatmap",
+		Entries: []entry{
+			{
+				Title: "Two categories",
+				Chart: heatmap,
+				Note:  "One cell per pair, colored in steps; the legend gives each step's range. The arrow keys move in all four directions, and the table is a grid of the same rows and columns. A select sends the column as hp-x and the row as hp-y.",
+			},
+			{
+				Title: "Values in the cells",
+				Chart: heatmapValues,
+				Note:  "ShowValues prints each value where all of them fit. A cell without data is hollow with a slash, so it is not taken for a low value. Thresholds sets the steps, which a live chart should do, so that a color keeps its meaning.",
+			},
+		},
+	},
+
+	{
 		ID:    "scatter-plots", // not "scatter": that is a chart's id, and ids share one page
 		Title: "Scatter",
 		Entries: []entry{
