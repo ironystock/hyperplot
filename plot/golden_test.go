@@ -1131,6 +1131,53 @@ var goldenCases = []goldenCase{
 	{"heatmap_nodata", false, func() *Chart {
 		return &Chart{ID: "heatmap-nodata", Title: "No values", Width: 320, Marks: []Mark{Heatmap{Name: "p95", X: Categories{"a", "b"}, Rows: Categories{"r", "r"}, Y: []float64{nan, nan}}}}
 	}},
+	// Two outlines over six spokes, one of them broken by a missing value.
+	{"radar", true, func() *Chart {
+		return &Chart{
+			ID: "cars-radar", Title: "Two model years, scored", Animate: true, X: Axis{Label: "Aspect"}, Y: Axis{Domain: [2]float64{0, 100}},
+			Marks: []Mark{
+				Radar{Name: "2025", X: aspects, Y: []float64{80, 55, 72, 90, 60, 45}},
+				Radar{Name: "2026", X: aspects, Y: []float64{65, 70, 88, nan, 82, 75}},
+			},
+		}
+	}},
+	// Washes, a value past the rim and one below the center, a center that
+	// is not 0, names on two lines and names that are cut, and markup in all.
+	{"radar_fill", true, func() *Chart {
+		return &Chart{
+			ID: "fill-radar", Title: "Survey <answers>", Width: 340, Height: 300, X: Axis{WrapLabels: true},
+			Y: Axis{Domain: [2]float64{1, 5}, Unit: " pts", Ticks: 4},
+			Marks: []Mark{
+				Radar{Name: "Us & co", X: Categories{"Onboarding, first contact", "Docs", "Reliability under load", "Price <per seat>", "Supportivenesslessness"}, Y: []float64{4, 3.5, 6, 2, 0}, Fill: true, Class: "us"},
+				&Radar{X: Categories{"Docs", "Price <per seat>", "Onboarding, first contact", "Reliability under load", "Supportivenesslessness"}, Y: []float64{1, 5, 2.5, 3, 4}, Fill: true, Slot: 5},
+			},
+		}
+	}},
+	{"radar_empty", false, func() *Chart {
+		return &Chart{ID: "radar-empty", Title: "Nothing yet", Width: 320, Height: 240, Marks: []Mark{Radar{Name: "2026", X: aspects, Y: []float64{nan, nan, nan, nan, nan, nan}}}}
+	}},
+	// Two series of people, ten to an icon: values that round up and down,
+	// one too small for an icon and one missing.
+	{"units", true, func() *Chart {
+		return &Chart{
+			ID: "staff-units", Title: "Staff by team", Animate: true, X: Axis{Label: "Team"}, Y: Axis{Unit: " people"},
+			Marks: []Mark{
+				Units{Name: "Women", X: Categories{"Engineering", "Design", "Operations & <support>"}, Y: []float64{187, 52, 35}, Per: 10, Icon: IconPerson},
+				Units{Name: "Men", X: Categories{"Engineering", "Design", "Operations & <support>"}, Y: []float64{214, 3, nan}, Per: 10, Icon: IconPerson},
+			},
+		}
+	}},
+	// Counts that one icon each would not fit, so that each stands for more
+	// than was asked.
+	{"units_raised", true, func() *Chart {
+		return &Chart{
+			ID: "raised-units", Title: "Seats sold", Width: 320,
+			Marks: []Mark{&Units{Name: "Seats", X: teams, Y: []float64{1840, 960, 0}, Icon: IconSquare, Slot: 3}},
+		}
+	}},
+	{"units_empty", false, func() *Chart {
+		return &Chart{ID: "units-empty", Title: "Nothing yet", Width: 320, Marks: []Mark{Units{Name: "Seats", X: teams[:2], Y: []float64{nan, -1}}}}
+	}},
 	{"rink_empty", false, func() *Chart {
 		// The same rink before the first event: NoEmptyText leaves out
 		// the "No data" message, so the page shows an empty rink; the

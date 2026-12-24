@@ -516,6 +516,8 @@ var markTypes = []func(Mark) (markView, bool){
 	viewAs(func(m Treemap) markView { return markView{kind: "Treemap", el: &treemap{Treemap: m}} }),
 	viewAs(func(m Gauge) markView { return markView{kind: "Gauge", el: &gauge{Gauge: m}} }),
 	viewAs(func(m Heatmap) markView { return markView{kind: "Heatmap", el: &heatmap{Heatmap: m}} }),
+	viewAs(func(m Radar) markView { return markView{kind: "Radar", el: &radar{Radar: m}} }),
+	viewAs(func(m Units) markView { return markView{kind: "Units", el: &units{Units: m}} }),
 	viewAs(func(m RuleY) markView { return markView{kind: "RuleY", rule: m} }),
 	viewAs(func(m RuleX) markView {
 		return markView{kind: "RuleX", ann: &annot{kind: annRuleX, x: m.X, labels: m.Labels, css: m.Class}}

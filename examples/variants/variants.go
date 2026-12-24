@@ -23,7 +23,7 @@ import (
 // a map, so every page and the matrix are the same bytes on every run.
 var pages = []*Page{
 	&linePage, &areaPage, &barPage, &horizontalPage, &histogramPage, &waterfallPage, &boxPage, &candlePage,
-	&piePage, &funnelPage, &treemapPage, &bulletPage, &gaugePage, &heatmapPage,
+	&piePage, &funnelPage, &treemapPage, &bulletPage, &gaugePage, &heatmapPage, &radarPage, &unitsPage,
 	&dumbbellPage, &slopePage, &divergingPage, &scatterPage, &annotationsPage, &compactPage,
 }
 

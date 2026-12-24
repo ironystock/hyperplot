@@ -270,6 +270,38 @@ var sections = []section{
 		},
 	},
 	{
+		ID:    "radars",
+		Title: "Radar",
+		Entries: []entry{
+			{
+				Title: "Two outlines",
+				Chart: radar,
+				Note:  "One closed outline per series over shared spokes, all on one scale. Point near a spoke to read every series on it. The rim is fixed at 100; a missing value breaks the outline. To compare values, use bars.",
+			},
+			{
+				Title: "One filled outline",
+				Chart: radarFilled,
+				Note:  "Fill washes the inside. It is off by default, since an area exaggerates differences and one wash hides another.",
+			},
+		},
+	},
+	{
+		ID:    "unit-charts",
+		Title: "Units",
+		Entries: []entry{
+			{
+				Title: "One icon each",
+				Chart: units,
+				Note:  "Small counts as rows of icons, in lines of tens. Two series share a row: 37 of 52 seats in Car 1 are taken.",
+			},
+			{
+				Title: "One icon for ten",
+				Chart: unitsPeople,
+				Note:  "With Per an icon stands for more, and the legend says how much. Values are drawn as the nearest whole number of icons; the tooltip and the table give them exactly. For large counts, use bars.",
+			},
+		},
+	},
+	{
 		ID:    "comparisons",
 		Title: "Dumbbell, slope and diverging bars",
 		Entries: []entry{

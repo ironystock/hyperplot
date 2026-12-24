@@ -1,0 +1,30 @@
+{
+  "spec": 1,
+  "chart": {
+    "id": "un",
+    "title": "Staff by team",
+    "width": 320,
+    "height": 180,
+    "animate": true,
+    "y": { "unit": " people" },
+    "marks": [
+      {
+        "type": "units",
+        "name": "Women",
+        "x": { "categories": ["Engineering", "Design", "Support"] },
+        "y": [37, 3, null],
+        "per": 10,
+        "icon": "person"
+      },
+      {
+        "type": "units",
+        "name": "Men",
+        "x": { "categories": ["Engineering", "Design", "Support"] },
+        "y": [52, 35, 12],
+        "per": 10,
+        "icon": "person"
+      }
+    ]
+  },
+  "table": true
+}

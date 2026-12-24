@@ -951,6 +951,10 @@ def _check_el(r: list[str], root: Node, cid: str, tips: dict, geo: Geometry):
             r.append(f'§3.7: {n.path()} has no <title> as its first child')
         elif kids[0].text() != want:
             r.append(f'§3.7: {n.path()} is titled {kids[0].text()!r}, but its row reads {want!r}')
+    # A radar's outlines lie over each other: a fill would take the click.
+    for n in query(root, 'path.hp-radar'):
+        if n.get('fill') != 'none':
+            r.append(f'§3.5.1: {n.path()} has fill {n.get("fill")!r}, want "none"')
     # The elements from the first series group's start on.
     nodes = list(root.walk())
     start = next((i for i, n in enumerate(nodes) if n.name == 'g' and n.has_class('hp-series')), len(nodes))

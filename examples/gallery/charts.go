@@ -705,6 +705,77 @@ func heatmapValues() *plot.Chart {
 	}
 }
 
+// radar compares two laptops on six scores. Chromebook has no score for
+// Display (NaN), so its outline breaks there.
+func radar() *plot.Chart {
+	aspects := plot.Categories{
+		"Speed", "Display", "Battery", "Weight", "Keyboard", "Price",
+	}
+	return &plot.Chart{
+		ID:    "radar",
+		Title: "Two laptops, scores out of 100",
+		Y:     plot.Axis{Domain: [2]float64{0, 100}},
+		Marks: []plot.Mark{
+			plot.Radar{
+				Name: "Workstation", X: aspects,
+				Y: []float64{96, 93, 58, 41, 80, 31},
+			},
+			plot.Radar{
+				Name: "Chromebook", X: aspects,
+				Y: []float64{38, math.NaN(), 92, 88, 61, 95},
+			},
+		},
+	}
+}
+
+// radarFilled is one series with its inside washed.
+func radarFilled() *plot.Chart {
+	return &plot.Chart{
+		ID:    "radar-filled",
+		Title: "What the team says it knows, 0 to 5",
+		Y:     plot.Axis{Domain: [2]float64{0, 5}, Ticks: 5},
+		Marks: []plot.Mark{
+			plot.Radar{
+				Name: "Team average",
+				X:    plot.Categories{"Go", "SQL", "Frontend", "Linux", "Testing"},
+				Y:    []float64{4.4, 3.8, 2.1, 3.9, 4.1},
+				Fill: true,
+			},
+		},
+	}
+}
+
+// units draws one icon per seat, the taken ones first.
+func units() *plot.Chart {
+	cars := plot.Categories{"Car 1", "Car 2", "Car 3"}
+	return &plot.Chart{
+		ID:    "units",
+		Title: "Seats on the 8:15",
+		Marks: []plot.Mark{
+			plot.Units{Name: "Taken", X: cars, Y: []float64{37, 24, 18}},
+			plot.Units{Name: "Free", X: cars, Y: []float64{15, 16, 22}},
+		},
+	}
+}
+
+// unitsPeople draws one person for every ten.
+func unitsPeople() *plot.Chart {
+	return &plot.Chart{
+		ID:    "units-people",
+		Title: "Visitors by day",
+		Y:     plot.Axis{Unit: " people"},
+		Marks: []plot.Mark{
+			plot.Units{
+				Name: "Visitors",
+				X:    plot.Categories{"Friday", "Saturday", "Sunday"},
+				Y:    []float64{96, 183, 45},
+				Per:  10,
+				Icon: plot.IconPerson,
+			},
+		},
+	}
+}
+
 // dumbbell compares two measurements of each category: one Dumbbell each,
 // over the same categories in the same order. A missing value (NaN) leaves
 // the category with one dot and no line.

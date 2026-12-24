@@ -217,6 +217,8 @@ func treemapMutationChart() *Chart {
 	}}
 }
 
+func radarMutationChart() *Chart { return radarChart([]float64{3, 4, 5}, []float64{1, 2, 3}) }
+
 // heatmapMutationChart draws a grid of two rows by two columns, one cell of
 // which has no data.
 func heatmapMutationChart() *Chart {
@@ -358,6 +360,11 @@ var elMutations = []elMutation{
 	{"cols in mode x", func() *Chart {
 		return &Chart{ID: "x", Title: "X", Marks: []Mark{Line{Name: "a", X: Floats{1}, Y: []float64{1}}}}
 	}, false, `{"mode":"x",`, `{"mode":"x","cols":1,`, "cols in mode x"},
+	{"a radar", radarMutationChart, false, `<path class="hp-radar"`, `<path class="hp-radar"`, ""},
+	{"an outline with a fill", radarMutationChart, false, `Z" fill="none" stroke`, `Z" fill="currentColor" stroke`, `has fill "currentColor", want "none"`},
+	{"an outline without fill=none", radarMutationChart, false, `Z" fill="none" stroke`, `Z" stroke`, `has fill "", want "none"`},
+	{"a wedge the pointer misses", radarMutationChart, false, `fill="none" pointer-events="all"`, `fill="none"`, `has no pointer-events="all"`},
+
 	{"a cell without a ky", heatmapMutationChart, false, `"k":"b","ky":"r"`, `"k":"b"`, "row 1 of a grid has no ky"},
 	{"a cell of another row", heatmapMutationChart, false, `"k":"b","ky":"r"`, `"k":"b","ky":"q"`, "but its grid row began with"},
 	{"a cell of another column", heatmapMutationChart, false, `"k":"b","ky":"s"`, `"k":"c","ky":"s"`, "but its column begins with"},

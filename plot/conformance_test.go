@@ -160,7 +160,7 @@ type confMark struct {
 	// "arc" or "rect", holding its numbers (null for a missing one), and
 	// whether it is filled.
 	Figures []map[string][]*float64 `json:"figures"`
-	Fill    bool                    `json:"fill"`
+	Fill    bool                    `json:"fill"` // a radar's too: whether its outline is washed
 	// Over draws a shape over the data (g.hp-overlay).
 	Over bool `json:"over"`
 	// A cells mark's grid: its lower left corner, cell size and columns,
@@ -180,6 +180,10 @@ type confMark struct {
 	// values. (Its thresholds are Thresholds.)
 	Rows       *confX `json:"rows"`
 	ShowValues bool   `json:"showValues"`
+	// What one icon of a units mark stands for (0 for 1), and its shape:
+	// "dot" (the default), "square" or "person".
+	Per  float64 `json:"per"`
+	Icon string  `json:"icon"`
 	// A bullet's targets, one per category (null for none), or a gauge's one
 	// number; the ranges of either; and a gauge's value (null for a missing
 	// one) and the ends of its scale.
@@ -235,6 +239,28 @@ func (m *confMark) gauge(mi int, name string) (Gauge, error) {
 		}
 	}
 	return g, nil
+}
+
+// radar maps a fixture's radar mark (spec/conformance README): name, x
+// (categories), y and fill.
+func (m *confMark) radar(mi int, name string, y []float64) (Radar, error) {
+	if m.X.Categories == nil || m.Labels != nil || m.Class != "" || m.Figures != nil || m.Over {
+		return Radar{}, fmt.Errorf("mark %d: a radar has only name, x (categories), y and fill", mi)
+	}
+	return Radar{Name: name, X: m.X.Categories, Y: y, Fill: m.Fill}, nil
+}
+
+// units maps a fixture's units mark (spec/conformance README): name, x
+// (categories), y, per and icon.
+func (m *confMark) units(mi int, name string, y []float64) (Units, error) {
+	icon, ok := map[string]Icon{"": IconDot, "dot": IconDot, "square": IconSquare, "person": IconPerson}[m.Icon]
+	if !ok {
+		return Units{}, fmt.Errorf("mark %d: icon %q is not dot, square or person", mi, m.Icon)
+	}
+	if m.X.Categories == nil || m.Labels != nil || m.Class != "" {
+		return Units{}, fmt.Errorf("mark %d: a units mark has only name, x (categories), y, per and icon", mi)
+	}
+	return Units{Name: name, X: m.X.Categories, Y: y, Per: m.Per, Icon: icon}, nil
 }
 
 // heatmap maps a fixture's heatmap mark (spec/conformance README): name, x
@@ -530,12 +556,29 @@ func (in *confChart) chart() (*Chart, error) {
 			}
 			c.Marks = append(c.Marks, h)
 			continue
+		case "radar":
+			r, err := m.radar(mi, name, y)
+			if err != nil {
+				return nil, err
+			}
+			c.Marks = append(c.Marks, r)
+			continue
+		case "units":
+			u, err := m.units(mi, name, y)
+			if err != nil {
+				return nil, err
+			}
+			c.Marks = append(c.Marks, u)
+			continue
+		}
+		if m.Per != 0 || m.Icon != "" {
+			return nil, fmt.Errorf("mark %d: per and icon belong to a units mark, not a %s", mi, m.Type)
 		}
 		if m.Rows != nil || m.ShowValues {
 			return nil, fmt.Errorf("mark %d: rows and showValues belong to a heatmap, not a %s", mi, m.Type)
 		}
 		if m.Figures != nil || m.Fill || m.Over {
-			return nil, fmt.Errorf("mark %d: figures, fill and over belong to a shape, not a %s", mi, m.Type)
+			return nil, fmt.Errorf("mark %d: figures and over belong to a shape, and fill to a shape or a radar, not a %s", mi, m.Type)
 		}
 		if m.cellsFields() {
 			return nil, fmt.Errorf("mark %d: x0, y0, cellSize, cols, values, thresholds, headings and texts belong to a cells mark, not a %s", mi, m.Type)

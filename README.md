@@ -177,12 +177,30 @@ heat-map cells and shapes.
 <tr>
 <td align="center">
 <picture>
+  <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/radar-dark.svg">
+  <img src="examples/charttypes/preview/radar.svg" alt="Two laptops, scored" width="260">
+</picture><br>
+<a href="https://hyperplot.vibehyper.media/charts/radar/">Radar</a><br>
+<code>plot.Radar</code>
+</td>
+<td align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/units-dark.svg">
+  <img src="examples/charttypes/preview/units.svg" alt="Seats on the 8:15" width="260">
+</picture><br>
+<a href="https://hyperplot.vibehyper.media/charts/units/">Units</a><br>
+<code>plot.Units</code>
+</td>
+<td align="center">
+<picture>
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/dumbbell-dark.svg">
   <img src="examples/charttypes/preview/dumbbell.svg" alt="Commute in 2020 and 2025, min" width="260">
 </picture><br>
 <a href="https://hyperplot.vibehyper.media/charts/dumbbell/">Dumbbell</a><br>
 <code>plot.Dumbbell</code>
 </td>
+</tr>
+<tr>
 <td align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/slope-dark.svg">
@@ -199,8 +217,6 @@ heat-map cells and shapes.
 <a href="https://hyperplot.vibehyper.media/charts/diverging/">Diverging bars</a><br>
 <code>plot.Diverging</code>
 </td>
-</tr>
-<tr>
 <td align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/scatter-dark.svg">
@@ -209,6 +225,8 @@ heat-map cells and shapes.
 <a href="https://hyperplot.vibehyper.media/charts/scatter/">Scatter</a><br>
 <code>plot.Dot</code>
 </td>
+</tr>
+<tr>
 <td align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/bubble-dark.svg">
@@ -226,9 +244,7 @@ heat-map cells and shapes.
 <code>plot.RuleY</code> <code>plot.RuleX</code><br>
 <code>plot.SpanX</code> <code>plot.SpanY</code>
 </td>
-</tr>
-<tr>
-<td colspan="3" align="center">
+<td align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/sparklines-dark.svg">
   <img src="examples/charttypes/preview/sparklines.svg" alt="Sparklines of requests, latency and errors" width="260">
@@ -641,6 +657,8 @@ keeps its slot colour ([DESIGN.md](docs/DESIGN.md#css-themecss)).
 | `Bullet` | A thin bar per category, a line across it at its target, over shaded ranges (poor, satisfactory, good); upright, or with `Chart.Horizontal` one row each | For many measures against their goals in little room; `Ranges` are the same for every category, `Target` one number each; tooltips read "270 K; Target 250 K; Range Good"; the ranges are tints of the text colour, never red and green |
 | `Gauge` | One value on a scale over half a circle, with ranges and a target | The value and the name of its range stand in the arc; tooltips read "72%; Target 80%; Range Good; Scale 0% to 100%"; set `Target` to `math.NaN()` for none. For several values, use a `Bullet` |
 | `Heatmap` | A grid of cells over two sets of categories (hours by weekday), coloured by value in 2 to 7 steps of the sequential ramp | `Thresholds` fixes the steps, or five round ones are chosen; every value is in the tooltip, the native title and the table, a matrix, and with `ShowValues` in the cells; a cell without data is hollow with a slash; the arrow keys step in four directions; up to 2,000 cells; a select sends the column as `hp-x` and the row as `hp-y`. For cells over two number axes, use `Cells` |
+| `Radar` | A closed outline per series over 3 to 12 shared spokes, all on one scale | For the shape of up to five items over a few comparable scores; `Fill` washes the inside; the pointer reads every series on the nearest spoke ("Speed: Air 64, Pro 96"); a missing value breaks the outline, and one past a fixed `Domain` is drawn on the rim; a select sends the spoke. To compare values, use bars |
+| `Units` | Counts as rows of icons (dots, squares or people), one for each thing or for each `Per` of them | For small counts over few categories; several marks follow one another in a row; the legend says what an icon stands for, and tooltips and the table give the exact count, never the rounded one; past 1,000 icons, or where they get too small, each stands for more; a select sends the category. For large counts, use bars |
 | `Dumbbell` | A dot per category for each of two or more series, joined by a line; upright, or with `Chart.Horizontal` one row each | For what changed between two measurements: the second's tooltips read "58%; Change +12%"; each series has a shape of its own (`Symbol`), so the direction never rests on colour; equal dots stand side by side; the axis need not start at zero, and may be a log one |
 | `Diverging` | Stacked bars on both sides of a centre line, one mark per level from the most negative to the most positive | For answers such as "Strongly disagree" to "Strongly agree"; the middle one of an odd number is `Neutral`, centred on the line in neutral ink; values and tick labels are magnitudes on both sides; shares that do not add up to 100 are drawn as they are. One series of gains and losses is a `Bar` |
 | `RuleY` | A horizontal reference line | Targets, thresholds, averages; not a series |
@@ -657,8 +675,9 @@ chart) with lines, such as a moving average, and annotations, `Bins` with
 lines, areas, dots, annotations and `Bins` on the same edges, a `Cells`
 (one per chart) with dots and annotations on `Floats` x, a `Bullet` (one
 per chart) with annotations, `Dumbbell`s and `Diverging`s each only with
-their own kind and annotations, a `Pie`, a `Funnel`, a `Gauge` or a `Heatmap`
-alone, and `Treemap`s only with each other. The x
+their own kind and annotations, a `Pie`, a `Funnel`, a `Gauge` or a
+`Heatmap` alone, and `Treemap`s, `Radar`s and `Units` only with their own
+kind. The x
 values pick the scale: `Floats` (linear), `Times`
 (time) or `Categories` (band). `Log: true` on an `Axis` makes a numeric
 axis logarithmic, for heavy-tailed data in lines and dots: values at or

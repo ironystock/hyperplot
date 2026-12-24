@@ -51,6 +51,8 @@ const CHARTS = [
   'bullet-el',
   'gauge-el',
   'heatmap-el',
+  'radar-el',
+  'units-el',
   'dumbbell-band',
   'slope-band',
   'diverging-band',

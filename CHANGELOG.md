@@ -11,6 +11,38 @@ under **Changed** and marked **Breaking**.
 
 ### Added
 
+- Radars (Go): `plot.Radar` draws a series as a closed outline over 3 to 12
+  spokes, up to five on the same spokes and one scale. The pointer reads
+  every series on the nearest spoke (`"Speed: 2025 80, 2026 65"`), and a
+  click on an outline or a dot names its series. A missing value breaks the
+  outline; one past a fixed `Domain` is drawn on the rim and read as it is.
+  `Fill` washes the inside. Outlines change shape in place with
+  `Chart.Animate`.
+- Unit charts (Go): `plot.Units` draws small counts as rows of icons (dots,
+  squares or people, `plot.Icon`), one for each `Per`, in lines of tens,
+  one series after another. Icons are the count rounded to the nearest
+  whole icon; the legend and the description say what one stands for, and
+  the tooltip, the titles and the table give the count itself. Past 1,000
+  icons, or where they would get too small, each stands for more, and the
+  chart says so.
+- Wire, additive within spec version 1: radars and unit charts in mode `el`
+  (spec.md §3.5.1) and the class names `hp-radar`, `hp-spoke` and
+  `hp-units`; `checkSpec` and hpcheck check that a radar's outline has no
+  fill. The client's scripts and the stylesheet are unchanged, and other
+  charts' markup is byte-identical.
+- Conformance: the `radar-el` and `units-el` fixtures. The Python and Node
+  examples do not draw them yet and skip them.
+- Radar and Units pages in the variants, cards in the gallery and
+  thumbnails in the README.
+- The Python example draws bullets, upright and horizontal (`Bullet`),
+  gauges (`Gauge`) and heatmaps over two sets of categories (`Heatmap`),
+  and must pass `bullet-band`, `bullet-el`, `gauge-el` and `heatmap-el`.
+  Its gauges and heatmaps are the Go server's bytes. What it drew before is
+  byte-identical.
+- The Node example draws bullets, upright and horizontal (`bullet`), gauges
+  (`gauge`) and heatmaps over two sets of categories (`heatmap`), and must
+  pass `bullet-band`, `bullet-el`, `gauge-el` and `heatmap-el`. The markup
+  of its other charts is byte-identical.
 - Dumbbell charts (Go): two or more `plot.Dumbbell` marks over the same
   categories draw a dot each, joined by a line in every category, upright
   or with `Chart.Horizontal`. With two, the second's tooltips, native
@@ -62,8 +94,7 @@ under **Changed** and marked **Breaking**.
   and the table.
 - Conformance: the `heatmap-el` fixture, and checks of `cols` and of a
   grid's table (§3.8) in `checkSpec` and hpcheck, with the assertion
-  `tips.cols`. The Python and Node examples do not draw heatmaps yet and
-  skip the fixture.
+  `tips.cols`.
 - A Heatmap page in the variants, two heatmap cards in the gallery and a
   Heatmap thumbnail in the README.
 - Bullet charts (Go): `plot.Bullet` draws one thin bar per category over
@@ -72,7 +103,8 @@ under **Changed** and marked **Breaking**.
   `Chart.Horizontal`. Tooltips, native titles, the table and the keyboard
   reading say the value, its target and the range it is in (`"Revenue 310
   K; Target 250 K; Range above Good"`), as the ranges are tints of the text
-  color and never carry a state by hue. A category with a target and no
+  color and never carry a state by hue. The bar has a 1 px outline in the
+  surface color, so that pale colors stand out from the ranges. A category with a target and no
   value keeps both its ranges and its target. Bars, targets and ranges
   glide with `Chart.Animate`.
 - Gauges (Go): `plot.Gauge` draws one value on a scale over half a circle,
@@ -85,8 +117,7 @@ under **Changed** and marked **Breaking**.
   `checkSpec` and hpcheck check them. The client's scripts are unchanged.
   Other charts' markup is byte-identical; the stylesheet gains the rules
   for ranges, targets and a gauge.
-- Conformance: the `bullet-band`, `bullet-el` and `gauge-el` fixtures. The
-  Python and Node examples do not draw them yet and skip them.
+- Conformance: the `bullet-band`, `bullet-el` and `gauge-el` fixtures.
 - Bullet and Gauge pages in the variants, cards in the gallery and
   thumbnails in the README.
 - Treemaps (Go): `plot.Treemap` draws the parts of a whole as tiles whose

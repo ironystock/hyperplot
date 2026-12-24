@@ -43,9 +43,10 @@ exported pages carry their Content Security Policy in a `<meta>` tag
    and one in groups (`Treemap`); revenue against targets, over ranges
    (`Bullet`), and a load on its scale (`Gauge`); a heatmap of a week by
    hour, and one with its values printed and cells without data
-   (`Heatmap`); two years joined by a line (`Dumbbell`), a slope chart
-   (`Line.EndLabels`) and a survey on both sides of a center line
-   (`Diverging`); scatter plots with and without point labels, and on
+   (`Heatmap`); two laptops compared as outlines, and one filled
+   (`Radar`); seats and visitors as rows of icons (`Units`); two years joined
+   by a line (`Dumbbell`), a slope chart (`Line.EndLabels`) and a survey on
+   both sides of a center line (`Diverging`); scatter plots with and without point labels, and on
    log axes; bubbles
    (`Dot.Size`, `Chart.Bubble`), alone and beside plain dots; a heat map
    of minutes per 2 m square of a room (`Cells`), its walls drawn over

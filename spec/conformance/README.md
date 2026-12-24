@@ -58,6 +58,8 @@ with a handful of points, and the times are all on 2026-03-03 in UTC.
 | `bullet-el/` | 3 | the chart of `bullet-band` in a horizontal chart: mode `el` with one row band per category over the ranges, bars and targets with the ids and titles they have upright, the same rows, readings and table |
 | `gauge-el/` | 3 | a gauge (`gauge`) with three ranges and a target: mode `el` with one row, one target of the pointer (`path.hp-hit`, a `should`), an anchor at the value's end on the arc, everything drawn over the ring letting the pointer through (`should`), the value, the target, the range and the scale as parts of the row's text and as columns of the table (`should`), the ends of the scale, the value and the range's name written in the chart (`should`), and no `hp-anim` though the input asks for it (`should`) |
 | `heatmap-el/` | 3 | a heatmap (`heatmap`) of three rows by four columns, 400 × 160, with a value of zero, a negative one, three equal to a threshold, one `null` and one cell that is not in the input: mode `el` with `cols` in the payload (spec §3.5), so a row for every cell, `k` its column and `ky` its row; one target per cell in one series group, the ramp classes (`should`), the two cells without data hollow with a slash (`hp-nodata`, a `should`), values printed in the cells (`should`), the kind `band` and no `data-hp-y`, and a table that is a matrix: a table row per grid row, its id from `ky` alone (`should`: the hash). The client steps in four directions, takes Home and End as the ends of a row and Ctrl+Home and Ctrl+End as those of the chart, stays on its cell at an edge, reads a cell without data as "no data", and selects with the column as `hp-x` and the row as `hp-y` |
+| `radar-el/` | 3 | a radar (`radar`) of two series over five spokes, 320 × 240, on a fixed scale, one value missing and one series washed: mode `el` with one wedge per spoke as its target, outside the series groups (`path.hp-hit`, a `should`), so every row lists both series; outlines without a fill, closed and broken (`should`), a wash that lets the pointer through (`should`), a dot per value. The client reads a spoke anywhere in its wedge, steps clockwise, and a click names the series on a dot and on an outline, and the spoke alone elsewhere |
+| `units-el/` | 3 | a unit chart (`units`) of two series over three categories, 320 × 180, with ten people to an icon, one value that rounds to no icon and one missing: mode `el` with one row band per category; one path per series and category, of one closed subpath per icon (`should`), and texts that give the values and not their rounding. The client reads a row past its icons, takes one step per category, and a click names the series on an icon |
 | `dumbbell-band/` | 3 | a dumbbell chart (`dumbbell`) of two series over four categories, 320 × 200, with a rise, a fall, two equal values and a missing one, on a fixed y domain without zero: mode `band`, a dot per value with an id of the `-d-` form in its series group, a link per category whose values differ, of no series and transparent to the pointer (`should`), the second series' `Change` part in the metadata, the titles and the table (`should`), a shape per series (`should`), and a select on a dot and between two |
 | `slope-band/` | 3 | a slope chart: three `line` marks over two categories with `points` and `endLabels`, 320 × 200, two values close together on the right: mode `x` over a band axis, a row per category that lists every line, a label at each end of every line and one line back to a label that moved (`should`) |
 | `diverging-band/` | 3 | a diverging bar chart (`diverging`) of five levels with a `neutral` middle over two categories, 400 × 200, one level 0 and one missing: a signed, symmetric y domain (`should`) with no signed number on the chart or in the table, one neutral bar over the centre line, the neutral group's and key's `hp-neutral` and its own slot (`should`), every level in level order in the rows and the table's columns, and a select that names a level |
@@ -96,7 +98,7 @@ fixtures use:
 | `y.unit` | a suffix on every formatted y value (`" ms"`) | none |
 | `y.label` | what the y values measure: in a `treemap` chart the name of every row's entry (`"Spend"`) and the head of the sizes' column | none |
 | `bubble` | the size scale shared by every `dot` with `size`: `{"max", "radius", "label", "unit"}`, each optional. A point of size s is drawn with radius `radius`·sqrt(s / `max`), so its area shows the size; `max` 0 or absent is the largest drawn size in the chart, and `radius` 0 or absent is 20. A radius is at most a quarter of the plot's shorter side. The size is the value's second part, `{label} {size}` (`label` defaults to `"Size"`, the size formatted as the server likes, then `unit` as `y.unit` is appended). With automatic domains the reference pads them so the largest bubble fits; a fixed `x.domain` or `y.domain` is kept exactly. Ignored when no `dot` has `size` | none |
-| `marks[].type` | `line`, `bar`, `dot`, `waterfall`, `box`, `candle`, `bins`, `pie`, `funnel`, `treemap`, `bullet`, `gauge`, `heatmap`, `dumbbell`, `diverging` or `cells` (below), or an annotation: `rulex`, `spanx`, `spany` or `shape` (below) | |
+| `marks[].type` | `line`, `bar`, `dot`, `waterfall`, `box`, `candle`, `bins`, `pie`, `funnel`, `treemap`, `bullet`, `gauge`, `heatmap`, `radar`, `units`, `dumbbell`, `diverging` or `cells` (below), or an annotation: `rulex`, `spanx`, `spany` or `shape` (below) | |
 | `marks[].name` | the series name | an unnamed series |
 | `marks[].x` | `{"times": […]}` (RFC 3339), `{"floats": […]}` or `{"categories": […]}`; a `bins` has `edges` instead | |
 | `marks[].y` | numbers; `null` is a missing value (for a `waterfall`, the change at each step: `null` skips the step and the running total carries over); a `box` has no `y`, and a `candle` has none either (its prices are `open`, `high`, `low`, `close`) | |
@@ -118,7 +120,7 @@ fixtures use:
 | `marks[].class` | author classes (spec §3.3): names separated by spaces, never `hp` or `hp-*`. For a series, a server that writes them puts them on the series group after `hp-series` and `hp-s{N}`, and SHOULD repeat them on that series' legend keys and end dot. For an annotation, on each of its rules' `line` or ranges' `path`, or a shape's `path`, after the `hp-*` classes, and never on its labels | none |
 | `marks[].from`, `marks[].to` | `spanx`: two x-value objects like `x` (`times`, `floats` or `categories`, the chart's x kind), of one length: range i runs from `from` i to `to` i. `spany`: two numbers, a y range | |
 | `marks[].figures` | `shape` only: its figures, in data units, each an object with one key: `{"line": [x0, y0, x1, y1]}`, a straight line; `{"circle": [cx, cy, r]}`; `{"arc": [cx, cy, r, from, to]}`, the arc of that circle counter-clockwise (as drawn, y growing upward) from the angle `from` to the angle `to` in degrees, 0 along +x and 90 along +y, the whole circle when `to − from` ≥ 360; `{"rect": [x0, y0, x1, y1, r]}`, the rectangle with those opposite corners (in either order) and corners rounded with radius `r` (0 square), held to half of each side. Without equal scales a circle is drawn as the ellipse the two axes imply. A figure with a `null` or non-finite number, a radius under 0 (or 0, for a circle or an arc), or an arc whose `to` is not after its `from` is not drawn (and is not an error) | |
-| `marks[].fill` | `shape` only: `true` fills the figures with a faint wash (`hp-shape-fill`) instead of stroking them | `false` |
+| `marks[].fill` | `shape`: `true` fills the figures with a faint wash (`hp-shape-fill`) instead of stroking them. `radar`: `true` washes the inside of the outline (`path.hp-area`) and still strokes it | `false` |
 | `marks[].over` | `shape` only: `true` draws the shape over the data, in `g.hp-overlay` straight after `g.hp-marks`, instead of under it in `g.hp-annot` | `false` |
 | `marks[].points` | `line` only: `true` draws a dot (`circle.hp-dot`) at every point, with a `<title>` | `false` |
 | `marks[].endLabels` | `line` over `categories` only: `true` writes the series' name and value beside its first and its last valid point (`text.hp-end-label`), and moves labels that would collide apart rather than drop one (spec §3.3 "Comparisons of categories") | `false` |
@@ -136,6 +138,8 @@ fixtures use:
 | `marks[].headings`, `marks[].texts` | `cells` only: one string per value; a non-empty heading replaces the cell's x and y ranges as its row's heading, and a non-empty text replaces its formatted value | none |
 | `marks[].rows` | `heatmap` only: `{"categories": […]}`, the row of each value, as `x` holds its column | |
 | `marks[].showValues` | `heatmap` only: `true` prints each value in its cell (spec §3.3), without the unit. The reference prints all of them or, where one does not fit, none | `false` |
+| `marks[].per` | `units` only: what one icon stands for, above 0, the same in every mark of the chart | 1 |
+| `marks[].icon` | `units` only: the shape of the icons, `dot`, `square` or `person`, the same in every mark of the chart | `dot` |
 
 The annotation marks (spec §3.3 "Annotations") are not series: no slot,
 legend entry, metadata row or table row. A `rulex` draws a vertical rule
@@ -224,6 +228,22 @@ is `"–"`. Every cell is an entry of the one series, slot 0, whose name is
 the heatmap's `name`; a row has the column as `k`, the row as `ky` and
 both, `"Tue, Noon"`, as its heading. `thresholds` splits the values as a
 `cells` mark's does. `y.unit` follows the values.
+
+A chart of `radar` marks (spec §3.5.1) holds nothing else. Each mark is a
+series over its `x`, the spokes, each at most once in the mark; spokes
+stand clockwise from 12 o'clock in the order in which they first appear
+across the marks, 3 to 12 of them. The scale runs from 0, or over
+`y.domain`, whose lower end is the centre. A `null` value and one below the
+centre are missing: no dot, and the outline breaks there. A value past the
+rim is drawn on it, and keeps its text.
+
+A chart of `units` marks (spec §3.5.1) holds nothing else. Each mark is a
+series over its `x`, the rows, in the order in which they first appear
+across the marks. A value v is drawn as ⌊v / `per` + 1/2⌋ icons, so halves
+round up (the reference counts a quotient that is a half but for the last
+bits of a float, such as 0.35 / 0.1, as one), and its text is v with the `y.unit`; a `null` or negative value is
+missing. The icons' outlines, their size and the lines they stand in are
+the server's own, but each icon is one closed subpath.
 
 Two to eight `dumbbell` marks (spec §3.3 "Comparisons of categories") over
 the same `categories` share a chart with annotations only. Each is a

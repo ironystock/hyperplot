@@ -120,6 +120,16 @@ var tiles = []tile{
 		"Tickets by day and shift", heatmapChart,
 	},
 	{
+		"radar", "Radar",
+		[]string{"plot.Radar"},
+		"Two laptops, scored", radarChart,
+	},
+	{
+		"units", "Units",
+		[]string{"plot.Units"},
+		"Seats on the 8:15", unitsChart,
+	},
+	{
 		"dumbbell", "Dumbbell",
 		[]string{"plot.Dumbbell"},
 		"Commute in 2020 and 2025, min", dumbbellChart,
@@ -420,6 +430,31 @@ func heatmapChart() *plot.Chart {
 		}
 	}
 	return &plot.Chart{Legend: plot.LegendHide, Marks: []plot.Mark{m}} // the counts are printed
+}
+
+// radarChart is two laptops over the same five scores.
+func radarChart() *plot.Chart {
+	aspects := plot.Categories{"Speed", "Display", "Battery", "Weight", "Price"}
+	return &plot.Chart{
+		Legend: plot.LegendHide,       // no room at this size for the
+		X:      plot.Axis{Hide: true}, // names: the tooltips give them
+		Y:      plot.Axis{Domain: [2]float64{0, 100}, Ticks: 2, Hide: true},
+		Marks: []plot.Mark{
+			plot.Radar{Name: "Pro", X: aspects, Y: []float64{96, 90, 62, 45, 40}},
+			plot.Radar{Name: "Air", X: aspects, Y: []float64{58, 72, 94, 92, 78}},
+		},
+	}
+}
+
+// unitsChart is the seats taken and free in each car of a train.
+func unitsChart() *plot.Chart {
+	cars := plot.Categories{"Car 1", "Car 2", "Car 3"}
+	return &plot.Chart{
+		Marks: []plot.Mark{
+			plot.Units{Name: "Taken", X: cars, Y: []float64{17, 12, 9}},
+			plot.Units{Name: "Free", X: cars, Y: []float64{3, 8, 11}},
+		},
+	}
 }
 
 // dumbbellChart is the commute in three cities in two years. The shapes tell

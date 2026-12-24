@@ -38,7 +38,7 @@ with the assets under `static/`:
 out/variants/
   index.html  index-light.html  index-dark.html  index-trace.html  …
   line.html   line-light.html   line-dark.html   line-trace.html   line-trace-light.html  line-trace-dark.html
-  area.html … bar.html … horizontal.html … histogram.html … waterfall.html … box.html … candle.html … pie.html … funnel.html … treemap.html … bullet.html … gauge.html … heatmap.html … dumbbell.html … slope.html … diverging.html … scatter.html … annotations.html … compact.html …
+  area.html … bar.html … horizontal.html … histogram.html … waterfall.html … box.html … candle.html … pie.html … funnel.html … treemap.html … bullet.html … gauge.html … heatmap.html … radar.html … units.html … dumbbell.html … slope.html … diverging.html … scatter.html … annotations.html … compact.html …
   static/hx-plot.js  static/hx-plot.css  static/trace.css  static/app.css
 ```
 
@@ -52,7 +52,7 @@ writes the same bytes. URLs are relative and the policy is a `<meta>` tag.
 
 | Route | Contents |
 |---|---|
-| `/` | the chart-type × mode matrix: a check mark links to the first card that shows the mode, a dash gives the first sentence of the reason a type has none and links to the page's "Not on this page" list, which gives all of it (bars, waterfalls and box plots: no slide or brush on a band axis; pies, funnels, treemaps, bullets, gauges and horizontal bars: no x scale to slide or brush; heatmaps, dumbbells, slopes and diverging bars: their columns are categories; compact: no slide, select or brush) |
+| `/` | the chart-type × mode matrix: a check mark links to the first card that shows the mode, a dash gives the first sentence of the reason a type has none and links to the page's "Not on this page" list, which gives all of it (bars, waterfalls and box plots: no slide or brush on a band axis; pies, funnels, treemaps, bullets, gauges, radars, units and horizontal bars: no x scale to slide or brush; heatmaps, dumbbells, slopes and diverging bars: their columns are categories; compact: no slide, select or brush) |
 | `/line` | the model page: direct labels, legend only, gaps, curves, a log y axis (`Axis.Log`), categorical x, linear x, fixed domains, custom formats; a sliding window over SSE; polling with content tags; select to a detail panel; brush to zoom; autosize width and both; themes |
 | `/area` | one area, overlapping areas, stacked (`Chart.Stack`), a band across zero (`Area.Base`, with a `Line` along its base so the low has a row), steps; stacked areas sliding over SSE; a polled area with content tags; select by stacked layer (a click inside a layer sends it as `hp-series`); brush to zoom; autosize width and both; themes |
 | `/bar` | single, grouped, negative, stacked with negatives, long category names; a card on the band axis (no brush, no slide); polling with content tags (stacked bars whose heights morph in place); select to a detail panel (the clicked service and class, by hour); autosize width and both; themes |
@@ -67,6 +67,8 @@ writes the same bytes. URLs are relative and the policy is a `<meta>` tag.
 | `/bullet` | revenue against targets over three ranges, on its side (`Chart.Horizontal`) and upright, a value past the last range; missing values and targets, and a negative value; targets without ranges; all missing ("No data"); polled bars and targets that glide in place; select a row to its months, which add up to it; autosize width (the height follows from the rows) and both; themes with five ranges. No slide or brush: a bullet chart has categories, not a time axis |
 | `/gauge` | a load with ranges and a target, a value on a plain scale that starts below zero, a value past the end of its scale, no value yet; a polled gauge, whose arc jumps in place; select it to the hours behind the number; autosize width and both; themes. No slide or brush: a gauge has no x axis |
 | `/heatmap` | a week by day and hour, values printed in the cells, losses and gains with a cell that has no value and one that is not in the data, long names of rows and columns, a single row, no cells yet ("No data"); a polled heatmap whose cells change color in place; select a cell to its weeks, found by weekday and team (`hp-x` and `hp-y`); autosize width and both; themes with all seven steps. No slide or brush: its columns are categories |
+| `/radar` | two laptops over six scores, one filled outline (`Radar.Fill`), a spoke without a value beside a 0 and one past the rim, five outlines over twelve spokes, long names on two lines, three spokes with no spokes drawn (`X.NoGrid`), nothing to draw ("No data"); a polled radar whose outlines change shape in place; select a spoke to its weeks, for the service whose outline or dot was clicked or for both; autosize width and both; themes. No slide or brush: a radar has no x axis |
+| `/units` | seats taken and free, one icon each, visitors at one icon for ten (`Units.Per`), a day of 0 and one with no data, counts that need a larger step, long names, nothing to draw ("No data"); polled machines, busy and idle; select a row to its days, for the outcome whose icon was clicked or for both; autosize width (the icons break into more lines, then shrink) and both; themes. No slide or brush: a unit chart has no x scale |
 | `/dumbbell` | two years joined by a line, one category that did not change, rows for long names (`Chart.Horizontal`), three measurements, categories with one value or none, a log axis, all missing ("No data"); polled dots and lines that glide in place; select a row to its months, which start and end at its dots; autosize width (the height follows from the rows) and both; themes with pinned slots and shapes (`Symbol`). No slide or brush: a dumbbell chart has categories, not a time axis |
 | `/slope` | five lines over two years with their names at both ends (`Line.EndLabels`), three of which would collide, four columns, a line with one value, all missing ("No data"); a polled slope chart whose lines glide in place; select a column to its split; autosize width (long names are cut before their values) and both; themes. No slide or brush: a slope chart has categories, not a time axis |
 | `/diverging` | five answers around a neutral one, four upright, shares that do not add up to 100 with missing values, answers on one side only, all missing ("No data"); polled segments that glide in place; select a row to its answers as counts; autosize width (the height follows from the rows) and both; themes with pinned slots. No slide or brush: a diverging bar chart has categories, not a time axis |
@@ -160,7 +162,7 @@ page's name (`lineRegions`, `TestLineBrush`); shared helpers live in
 
 ```sh
 go test ./examples/variants
-cd out/variants && python3 ../../spec/hpcheck/hpcheck.py file line.html area.html bar.html horizontal.html histogram.html waterfall.html box.html candle.html pie.html funnel.html treemap.html bullet.html gauge.html heatmap.html dumbbell.html slope.html diverging.html scatter.html annotations.html compact.html   # after -out out/variants
+cd out/variants && python3 ../../spec/hpcheck/hpcheck.py file line.html area.html bar.html horizontal.html histogram.html waterfall.html box.html candle.html pie.html funnel.html treemap.html bullet.html gauge.html heatmap.html radar.html units.html dumbbell.html slope.html diverging.html scatter.html annotations.html compact.html   # after -out out/variants
 ```
 
 `main_test.go` is driven by `pages`: every card draws at many frames
@@ -174,6 +176,7 @@ other bytes). Each page's own test file (`line_test.go`, `area_test.go`,
 `bar_test.go`, `horizontal_test.go` (the horizontal and the funnel page),
 `histogram_test.go`, `waterfall_test.go`, `box_test.go`, `candle_test.go`, `pie_test.go`, `treemap_test.go`,
 `bullet_test.go` (the bullet and the gauge page), `heatmap_test.go`,
+`radar_test.go` (the radar and the units page),
 `comparison_test.go` (the dumbbell, the slope and the diverging page),
 `scatter_test.go`, `annotations_test.go`, `compact_test.go`) drives its stream, polls (`304` on an unchanged tag),
 select, brush and autosize endpoints, and checks what its static cards

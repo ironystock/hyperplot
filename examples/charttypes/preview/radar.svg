@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="ct-radar" class="hp" viewBox="0 0 320 160" width="320" height="160" role="img" aria-labelledby="ct-radar-title" aria-describedby="ct-radar-desc" tabindex="0" data-hp="1" data-hp-plot="111 46 209 144" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12"><title id="ct-radar-title">Two laptops, scored</title><desc id="ct-radar-desc">Radar chart with 2 series: Pro, Air, over 5 spokes: Speed, Display, Battery, Weight, Price. Values 40 to 96, on one scale from 0 to 100 for every spoke.</desc><style>.hp,.hp-spark,.hp-tip,.hp-table{--hp-surface:#ffffff;--hp-text:#191919;--hp-text-muted:#666666;--hp-grid:#e7e7e7;--hp-axis:#c2c2c2;--hp-series-1:#257de0;--hp-series-2:#f47230;--hp-series-3:#00b894;--hp-series-4:#f2a600;--hp-series-5:#ee7fac;--hp-series-6:#008a17;--hp-series-7:#6a4ce2;--hp-series-8:#ec4647;--hp-seq-1:#deebf7;--hp-seq-2:#9ecae1;--hp-seq-3:#6baed6;--hp-seq-4:#4292c6;--hp-seq-5:#2171b5;--hp-seq-6:#08519c;--hp-seq-7:#08306b;--hp-on-seq-1:#000;--hp-on-seq-2:#000;--hp-on-seq-3:#000;--hp-on-seq-4:#000;--hp-on-seq-5:#fff;--hp-on-seq-6:#fff;--hp-on-seq-7:#fff;}
+@media (prefers-color-scheme:dark){:root:where(:not([data-theme="light"])) .hp,:root:where(:not([data-theme="light"])) .hp-spark,:root:where(:not([data-theme="light"])) .hp-tip,:root:where(:not([data-theme="light"])) .hp-table,svg.hp:root:not([data-theme="light"]){--hp-surface:#ffffff;--hp-text:#191919;--hp-text-muted:#666666;--hp-grid:#e7e7e7;--hp-axis:#c2c2c2;--hp-series-1:#257de0;--hp-series-2:#f47230;--hp-series-3:#00b894;--hp-series-4:#f2a600;--hp-series-5:#ee7fac;--hp-series-6:#008a17;--hp-series-7:#6a4ce2;--hp-series-8:#ec4647;--hp-seq-1:#deebf7;--hp-seq-2:#9ecae1;--hp-seq-3:#6baed6;--hp-seq-4:#4292c6;--hp-seq-5:#2171b5;--hp-seq-6:#08519c;--hp-seq-7:#08306b;--hp-on-seq-1:#000;--hp-on-seq-2:#000;--hp-on-seq-3:#000;--hp-on-seq-4:#000;--hp-on-seq-5:#fff;--hp-on-seq-6:#fff;--hp-on-seq-7:#fff;}}
+:root[data-theme="dark"] .hp,:root[data-theme="dark"] .hp-spark,:root[data-theme="dark"] .hp-tip,:root[data-theme="dark"] .hp-table,svg.hp:root[data-theme="dark"]{--hp-surface:#ffffff;--hp-text:#191919;--hp-text-muted:#666666;--hp-grid:#e7e7e7;--hp-axis:#c2c2c2;--hp-series-1:#257de0;--hp-series-2:#f47230;--hp-series-3:#00b894;--hp-series-4:#f2a600;--hp-series-5:#ee7fac;--hp-series-6:#008a17;--hp-series-7:#6a4ce2;--hp-series-8:#ec4647;--hp-seq-1:#deebf7;--hp-seq-2:#9ecae1;--hp-seq-3:#6baed6;--hp-seq-4:#4292c6;--hp-seq-5:#2171b5;--hp-seq-6:#08519c;--hp-seq-7:#08306b;--hp-on-seq-1:#000;--hp-on-seq-2:#000;--hp-on-seq-3:#000;--hp-on-seq-4:#000;--hp-on-seq-5:#fff;--hp-on-seq-6:#fff;--hp-on-seq-7:#fff;}
+.hp{color:var(--hp-text);max-width:100%;height:auto;overflow:visible;touch-action:pan-y pinch-zoom}
+.hp-spark{color:var(--hp-text);max-width:100%;height:auto;overflow:visible}
+.hp:focus{outline:none}
+.hp:focus-visible{outline:2px solid var(--hp-series-1);outline-offset:2px;border-radius:2px}
+.hp text{fill:var(--hp-text);fill-opacity:1}
+.hp .hp-tick,.hp .hp-axis-label,.hp .hp-legend-label,.hp .hp-label,.hp .hp-rule-label{fill:var(--hp-text-muted)}
+.hp .hp-tick{font-variant-numeric:tabular-nums}
+.hp .hp-label,.hp .hp-rule-label{paint-order:stroke;stroke:var(--hp-surface);stroke-width:3px;stroke-linejoin:round}
+.hp .hp-bg{fill:var(--hp-surface)}
+.hp .hp-grid{stroke:var(--hp-grid);stroke-opacity:1}
+.hp .hp-baseline{stroke:var(--hp-axis);stroke-opacity:1}
+.hp .hp-rule{stroke:var(--hp-text);stroke-opacity:.5}
+.hp .hp-span{fill:var(--hp-text);fill-opacity:.06;pointer-events:none}
+.hp .hp-shape{fill:none;stroke:var(--hp-axis);stroke-opacity:1;pointer-events:none}
+.hp .hp-shape-fill{fill:var(--hp-text);fill-opacity:.04;stroke:none}
+.hp .hp-dot,.hp .hp-end,.hp-spark .hp-end{stroke:var(--hp-surface)}
+.hp .hp-crosshair{stroke:var(--hp-text-muted);stroke-opacity:1;stroke-width:1.5px;vector-effect:non-scaling-stroke;pointer-events:none}
+.hp .hp-band-hl{fill:var(--hp-text);fill-opacity:.06;stroke:var(--hp-text-muted);stroke-opacity:1;stroke-width:1.5px;vector-effect:non-scaling-stroke;pointer-events:none}
+.hp .hp-brush{fill:currentColor;fill-opacity:.1;stroke:var(--hp-text-muted);stroke-opacity:1;stroke-width:1.5px;vector-effect:non-scaling-stroke;pointer-events:none}
+.hp circle.hp-focus{filter:drop-shadow(1px 0 var(--hp-surface)) drop-shadow(-1px 0 var(--hp-surface)) drop-shadow(0 1px var(--hp-surface)) drop-shadow(0 -1px var(--hp-surface))}
+.hp .hp-halo{stroke:var(--hp-surface)}
+:is([hx-plot\:brush],[data-hx-plot\:brush]) .hp{cursor:crosshair}
+.hp-s1{color:var(--hp-series-1)}
+.hp-s2{color:var(--hp-series-2)}
+.hp-s3{color:var(--hp-series-3)}
+.hp-s4{color:var(--hp-series-4)}
+.hp-s5{color:var(--hp-series-5)}
+.hp-s6{color:var(--hp-series-6)}
+.hp-s7{color:var(--hp-series-7)}
+.hp-s8{color:var(--hp-series-8)}
+.hp-up{fill:var(--hp-surface);stroke:currentColor;stroke-width:1.5px}
+.hp-down{fill:currentColor}
+.hp-total{color:var(--hp-text-muted)}
+.hp-link{stroke:var(--hp-text-muted);stroke-width:1px}
+.hp-box{fill:currentColor;fill-opacity:.12;stroke:currentColor;stroke-width:1.5px}
+.hp-median{stroke:currentColor;stroke-width:2px}
+.hp-outlier{fill:var(--hp-surface);stroke:currentColor;stroke-width:1.5px}
+.hp-candle{stroke:currentColor;stroke-width:1px}
+.hp-ohlc{fill:none;stroke-width:1.5px}
+.hp .hp-bubble{fill-opacity:.55;stroke-width:1px}
+.hp-q1{fill:var(--hp-seq-1);fill-opacity:1}
+.hp-q2{fill:var(--hp-seq-2);fill-opacity:1}
+.hp-q3{fill:var(--hp-seq-3);fill-opacity:1}
+.hp-q4{fill:var(--hp-seq-4);fill-opacity:1}
+.hp-q5{fill:var(--hp-seq-5);fill-opacity:1}
+.hp-q6{fill:var(--hp-seq-6);fill-opacity:1}
+.hp-q7{fill:var(--hp-seq-7);fill-opacity:1}
+.hp .hp-cell{stroke:var(--hp-surface)}
+.hp .hp-nodata{fill:none;stroke:var(--hp-text-muted)}
+.hp .hp-cell-label{stroke:none}
+.hp .hp-cell-label.hp-q1{fill:var(--hp-on-seq-1)}
+.hp .hp-cell-label.hp-q2{fill:var(--hp-on-seq-2)}
+.hp .hp-cell-label.hp-q3{fill:var(--hp-on-seq-3)}
+.hp .hp-cell-label.hp-q4{fill:var(--hp-on-seq-4)}
+.hp .hp-cell-label.hp-q5{fill:var(--hp-on-seq-5)}
+.hp .hp-cell-label.hp-q6{fill:var(--hp-on-seq-6)}
+.hp .hp-cell-label.hp-q7{fill:var(--hp-on-seq-7)}
+.hp .hp-slice{stroke:var(--hp-surface)}
+.hp-series.hp-neutral,.hp-key.hp-neutral{color:var(--hp-text-muted)}
+.hp .hp-leader{stroke:var(--hp-text-muted);stroke-opacity:1}
+.hp .hp-tile,.hp .hp-group{stroke:var(--hp-surface)}
+.hp .hp-tile-label,.hp .hp-group-label{fill:var(--hp-text);stroke:none}
+.hp-range,.hp-target,.hp-gauge-track{color:var(--hp-text)}
+.hp-range-edge{stroke:var(--hp-text-muted);stroke-opacity:1}
+.hp .hp-gauge-label{fill:var(--hp-text)}
+.hp .hp-bullet{stroke:var(--hp-surface);stroke-width:2px;paint-order:stroke}
+@media (prefers-reduced-motion:no-preference){.hp-anim path,.hp-anim circle,.hp-anim rect,.hp-anim text{transition:d .35s ease-out,x .35s ease-out,y .35s ease-out,cx .35s ease-out,cy .35s ease-out,r .35s ease-out,opacity .35s ease-out}.hp-anim .hp-cell{transition:d .35s ease-out,fill .35s ease-out,opacity .35s ease-out}.hp-anim .hp-slice{transition:none}.hp-anim .hp-gauge-value{transition:none}}
+.htmx-request .hp,.hp.htmx-request{opacity:.6;transition:opacity .2s .5s}
+.hp-tip{z-index:1000;box-sizing:border-box;max-width:min(320px,calc(100vw - 16px));padding:8px 10px;border-radius:6px;background:var(--hp-surface);color:var(--hp-text);box-shadow:0 0 0 1px color-mix(in srgb,var(--hp-text) 14%,transparent),0 4px 16px rgb(0 0 0/.14);font:12px/1.4 system-ui,-apple-system,'Segoe UI',sans-serif;font-variant-numeric:tabular-nums;pointer-events:none}
+.hp-tip-t{color:var(--hp-text-muted);margin-bottom:4px;overflow-wrap:anywhere}
+.hp-tip-row{display:flex;align-items:center;gap:6px}
+.hp-tip-v{font-weight:600;color:var(--hp-text);min-width:0;overflow-wrap:anywhere}
+.hp-tip-v:empty{display:none}
+.hp-tip-n{flex:none;max-width:60%;color:var(--hp-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hp-tip-v:empty+.hp-tip-n{max-width:none;flex:0 1 auto;min-width:0}
+.hp-tip .hp-key{flex:none;width:12px;height:2px;border-radius:1px;background:currentColor}
+.hp-tip [class=hp-key]{display:none}
+.hp-tip .hp-key[data-hp-symbol=square]{height:12px;clip-path:polygon(2.46px 2.46px,9.54px 2.46px,9.54px 9.54px,2.46px 9.54px)}
+.hp-tip .hp-key[data-hp-symbol=x]{height:12px;clip-path:polygon(3.76px 1.52px,6px 3.76px,8.24px 1.52px,10.48px 3.76px,8.24px 6px,10.48px 8.24px,8.24px 10.48px,6px 8.24px,3.76px 10.48px,1.52px 8.24px,3.76px 6px,1.52px 3.76px)}
+.hp-tip .hp-key[data-hp-symbol=triangle]{height:12px;clip-path:polygon(6px 1.33px,11.39px 10.67px,0.61px 10.67px)}
+.hp-tip .hp-key[data-hp-symbol=triangle-down]{height:12px;clip-path:polygon(6px 10.67px,3.31px 6px,0.61px 1.33px,6px 1.33px,11.39px 1.33px,8.69px 6px)}
+.hp-tip .hp-key[data-hp-symbol=diamond]{height:12px;clip-path:polygon(6px 0.99px,11.01px 6px,6px 11.01px,0.99px 6px,3.49px 3.49px)}
+.hp-table{border-collapse:collapse;font-variant-numeric:tabular-nums;color:var(--hp-text);background:var(--hp-surface);font-size:.875em}
+.hp-table caption{text-align:left;font-weight:600;padding:0 0 6px}
+.hp-table th,.hp-table td{padding:4px 12px;text-align:right;border-bottom:1px solid var(--hp-grid)}
+.hp-table thead th{color:var(--hp-text-muted);font-weight:600;border-bottom-color:var(--hp-axis)}
+.hp-table th:first-child,.hp-table td:first-child{text-align:left;padding-left:0}
+.hp-table:has(tbody th+th) th:nth-child(2){text-align:left}
+.hp-table tbody th{font-weight:400}
+.hp-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media (forced-colors:active){.hp,.hp-spark{color:CanvasText}.hp .hp-marks,.hp .hp-key,.hp .hp-end,.hp-spark .hp-end{forced-color-adjust:none}.hp text,.hp .hp-tick,.hp .hp-axis-label,.hp .hp-legend-label,.hp .hp-label,.hp .hp-rule-label{fill:CanvasText}.hp .hp-grid{stroke:GrayText}.hp .hp-baseline,.hp .hp-rule,.hp .hp-crosshair{stroke:CanvasText}.hp .hp-dot,.hp .hp-end,.hp-spark .hp-end,.hp .hp-label,.hp .hp-rule-label{stroke:Canvas}.hp .hp-bg{fill:Canvas}.hp .hp-band-hl{fill:Highlight;fill-opacity:.25;stroke:Highlight;stroke-width:2px}.hp .hp-up{fill:Canvas}.hp .hp-outlier{fill:Canvas}.hp .hp-brush{fill:Highlight;fill-opacity:.25;stroke:Highlight}.hp .hp-span{fill:Highlight;fill-opacity:.25}.hp .hp-shape{stroke:CanvasText}.hp .hp-shape-fill{fill:CanvasText;stroke:none}.hp .hp-cell{stroke:Canvas}.hp circle.hp-focus{filter:drop-shadow(1px 0 Canvas) drop-shadow(-1px 0 Canvas) drop-shadow(0 1px Canvas) drop-shadow(0 -1px Canvas)}.hp .hp-slice,.hp .hp-halo{stroke:Canvas}.hp path.hp-focus{stroke:Highlight}.hp .hp-leader{stroke:CanvasText}.hp .hp-tile,.hp .hp-group{stroke:Canvas}.hp .hp-bullet{stroke:Canvas}.hp .hp-range,.hp .hp-gauge-track{color:GrayText}.hp .hp-range-edge{stroke:CanvasText}.hp .hp-target{color:CanvasText}.hp .hp-nodata{stroke:CanvasText}.hp .hp-cell-label{forced-color-adjust:none;stroke:none}.hp-tip{border:1px solid CanvasText;forced-color-adjust:none;background:Canvas;color:CanvasText}.hp-tip-t,.hp-tip-v,.hp-tip-n{color:CanvasText}}
+</style><rect class="hp-bg" width="320" height="160" fill="#fff"/><text class="hp-title" x="16" y="31" font-size="15" font-weight="600" fill="currentColor">Two laptops, scored</text><defs><clipPath id="ct-radar-clip"><rect x="105" y="40" width="110" height="110"/></clipPath></defs><g class="hp-grid" aria-hidden="true" stroke="currentColor" stroke-opacity="0.12"><path d="M160,74.5L179.5,88.67L172.05,111.58L147.95,111.58L140.5,88.67Z" fill="none"/><path d="M160,54L198.99,82.33L184.1,128.17L135.9,128.17L121.01,82.33Z" fill="none"/><line class="hp-spoke" x1="160" y1="95" x2="160" y2="54"/><line class="hp-spoke" x1="160" y1="95" x2="198.99" y2="82.33"/><line class="hp-spoke" x1="160" y1="95" x2="184.1" y2="128.17"/><line class="hp-spoke" x1="160" y1="95" x2="135.9" y2="128.17"/><line class="hp-spoke" x1="160" y1="95" x2="121.01" y2="82.33"/></g><g class="hp-marks" clip-path="url(#ct-radar-clip)"><path id="ct-radar-e-0a6b8020" class="hp-hit" data-hp-i="0" d="M160,95L131.2,55.36A49,49,0,0,1,188.8,55.36Z" fill="none" pointer-events="all"><title>Speed: Pro 96, Air 58</title></path><path id="ct-radar-e-5a05d9b5" class="hp-hit" data-hp-i="1" d="M160,95L188.8,55.36A49,49,0,0,1,206.6,110.14Z" fill="none" pointer-events="all"><title>Display: Pro 90, Air 72</title></path><path id="ct-radar-e-840ae12e" class="hp-hit" data-hp-i="2" d="M160,95L206.6,110.14A49,49,0,0,1,160,144Z" fill="none" pointer-events="all"><title>Battery: Pro 62, Air 94</title></path><path id="ct-radar-e-993014d9" class="hp-hit" data-hp-i="3" d="M160,95L160,144A49,49,0,0,1,113.4,110.14Z" fill="none" pointer-events="all"><title>Weight: Pro 45, Air 92</title></path><path id="ct-radar-e-dd3ec7ca" class="hp-hit" data-hp-i="4" d="M160,95L113.4,110.14A49,49,0,0,1,131.2,55.36Z" fill="none" pointer-events="all"><title>Price: Pro 40, Air 78</title></path><g id="ct-radar-s-b57fc1f8" class="hp-series hp-s1" data-hp-series="Pro"><path class="hp-radar" d="M160,55.64L195.09,83.6L174.94,115.57L149.16,109.93L144.4,89.93Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle class="hp-dot" cx="160" cy="55.64" r="4" fill="currentColor" stroke="#fff" stroke-width="2"><title>Pro · Speed: 96</title></circle><circle class="hp-dot" cx="195.09" cy="83.6" r="4" fill="currentColor" stroke="#fff" stroke-width="2"><title>Pro · Display: 90</title></circle><circle class="hp-dot" cx="174.94" cy="115.57" r="4" fill="currentColor" stroke="#fff" stroke-width="2"><title>Pro · Battery: 62</title></circle><circle class="hp-dot" cx="149.16" cy="109.93" r="4" fill="currentColor" stroke="#fff" stroke-width="2"><title>Pro · Weight: 45</title></circle><circle class="hp-dot" cx="144.4" cy="89.93" r="4" fill="currentColor" stroke="#fff" stroke-width="2"><title>Pro · Price: 40</title></circle></g><g id="ct-radar-s-95bce1b7" class="hp-series hp-s2" data-hp-series="Air"><path class="hp-radar" d="M160,71.22L188.08,85.88L182.65,126.18L137.83,125.52L129.59,85.12Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle class="hp-dot" cx="160" cy="71.22" r="4" fill="currentColor" stroke="#fff" stroke-width="2"><title>Air · Speed: 58</title></circle><circle class="hp-dot" cx="188.08" cy="85.88" r="4" fill="currentColor" stroke="#fff" stroke-width="2"><title>Air · Display: 72</title></circle><circle class="hp-dot" cx="182.65" cy="126.18" r="4" fill="currentColor" stroke="#fff" stroke-width="2"><title>Air · Battery: 94</title></circle><circle class="hp-dot" cx="137.83" cy="125.52" r="4" fill="currentColor" stroke="#fff" stroke-width="2"><title>Air · Weight: 92</title></circle><circle class="hp-dot" cx="129.59" cy="85.12" r="4" fill="currentColor" stroke="#fff" stroke-width="2"><title>Air · Price: 78</title></circle></g></g><g class="hp-axis hp-axis-x" aria-hidden="true" pointer-events="none"></g><g class="hp-axis hp-axis-y" aria-hidden="true" pointer-events="none"></g><g class="hp-labels" pointer-events="none" aria-hidden="true"></g><g class="hp-hover" aria-hidden="true"><metadata class="hp-tips">{"mode":"el","pts":[[160,54],[198.99,82.33],[184.1,128.17],[135.9,128.17],[121.01,82.33]],"rows":[{"t":"Speed","k":"Speed","v":[[1,"Pro","96"],[2,"Air","58"]]},{"t":"Display","k":"Display","v":[[1,"Pro","90"],[2,"Air","72"]]},{"t":"Battery","k":"Battery","v":[[1,"Pro","62"],[2,"Air","94"]]},{"t":"Weight","k":"Weight","v":[[1,"Pro","45"],[2,"Air","92"]]},{"t":"Price","k":"Price","v":[[1,"Pro","40"],[2,"Air","78"]]}]}</metadata></g></svg>

@@ -173,7 +173,8 @@ targets (§3.5, §3.5.1, §6.5) were added within version 1 as well: a
 client that does not know the mode ignores the metadata (§2.2), and the
 chart carries no numeric x scale that would invite a slide or a brush
 (§4.2), so it reads by its native titles and its table. Horizontal charts,
-funnels, treemaps and heatmaps (§3.5.1) use it on the same terms. A new mode keeps
+funnels, treemaps, heatmaps, radars and unit charts (§3.5.1) use it on the
+same terms. A new mode keeps
 version 1 only on those terms. A row's second key, `ky` (§3.5), its
 request parameter `hp-y` (§5.1) and `y` in the select detail (§6.6) were
 added within version 1 too: a version-1 client that knows mode `el` but
@@ -641,7 +642,9 @@ of a group of tiles as `path.hp-group` after them in their series group
 `g.hp-labels`, as `text.hp-tile-label` and `text.hp-group-label`; a cell as `path.hp-cell` with its ramp class
 `hp-q{N}`, a heatmap's cell without data as `path.hp-cell.hp-nodata` and
 the value printed in a cell as `text.hp-cell-label` with the cell's ramp
-class, in `g.hp-labels`; a bullet's bar as `path.hp-bar.hp-bullet`, and its target and
+class, in `g.hp-labels`; a radar's outline as `path.hp-radar` and its
+spokes as `line.hp-spoke` in `g.hp-grid`; the icons of one series in one
+row of a unit chart as `path.hp-units`; a bullet's bar as `path.hp-bar.hp-bullet`, and its target and
 ranges as above; annotations as above, in `g.hp-annot`
 (`line.hp-rule.hp-rule-x`, `path.hp-span`, `path.hp-shape` with
 `hp-shape-fill` on a filled one, with `hp-xa` on those placed on x), and
@@ -741,7 +744,8 @@ ROW = {"t":"Q1", "k":"Q1", "v":[[1,"North","3","ord-1"],[2,"South","4"]]}     mo
 
 The mode follows from the chart's data marks: **`el`** if they are not
 drawn on an x and a y axis (a pie's slices, a funnel's stages, a treemap's
-tiles, a gauge's arc) or are the cells of a grid of categories (a heatmap), each row's
+tiles, a gauge's arc, a radar's outlines, a unit chart's icons) or are the
+cells of a grid of categories (a heatmap), each row's
 value then being read from its own element, or if the chart is
 **horizontal**, its categories running down the vertical axis and its
 values along the bottom (§3.5.1); otherwise **`band`** if it has any
@@ -962,7 +966,9 @@ stands for one row:
   whose marks' `d` holds arcs (`A`, `a`) that change between frames
   (§6.8.4); such a chart changes at once. (That is about arcs that are a
   mark's shape. The small rounded corners of a bar move with its end, and
-  bars MAY be animated.)
+  bars MAY be animated. So MAY icons, which only move and change size as a
+  whole, their arcs with them, and marks whose targets hold arcs but are
+  not drawn, as a radar's.)
 
 A **pie**, for example, draws each part of a whole as one series: a group
 `g.hp-series.hp-s{N}` whose `data-hp-series` is the part's category, with
@@ -1066,6 +1072,47 @@ class's `fill-opacity` (§3.4). For the reader:
 The [`heatmap-el`](../spec/conformance/heatmap-el/checks.json) fixture
 shows one.
 
+A **radar** draws each series as an outline over spokes, one per category,
+clockwise from 12 o'clock, all on one scale from the centre to the rim. A
+row's `k` is the spoke, and it lists every series. Its target is the wedge
+around the spoke, halfway to the next on each side and a little past the
+rim: `path.hp-hit`, outside the series groups and before them, as a row
+band is. Its anchor is the spoke's end. Each series group holds the outline
+(`path.hp-radar`), closed when the series has a value on every spoke and
+broken at a missing one, and SHOULD hold a dot (`circle.hp-dot`) at each
+value. The rest is for the reader:
+
+- The outlines overlap, and a click names the series of the topmost mark
+  under it. So an outline MUST have no fill (`fill="none"`), and a wash inside it
+  (`path.hp-area`) SHOULD carry `pointer-events="none"`: what shows through
+  a wash can then be clicked, and a click on the wash alone names the spoke
+  and no series.
+- A value past the ends of a fixed scale SHOULD NOT leave the radar: past
+  the rim it is drawn on the rim, below the centre it is missing. Its text
+  stays exact.
+- With the same spokes, outlines without missing values SHOULD have the
+  same path commands whatever the values, so that a client or a stylesheet
+  can move the corners along the spokes (§6.8.4).
+
+A **unit chart** draws a value as so many icons, each standing for the same
+amount, over a row band per category; the icons of its series follow one
+another in the row. A row's `k` is the category, and it lists every series.
+Each series group SHOULD hold one path per row (`path.hp-units`), of one
+closed subpath per icon, and SHOULD keep it, empty, for a value that draws
+none. The icons need no ids and are no targets. An icon SHOULD have the
+same path commands at every place and size, arc flags included, so that it
+can be animated.
+
+- Icons are a rounding of the value. The metadata, the titles and the table
+  MUST give the value itself, not the icons' sum. When an icon stands for
+  anything but 1, the chart SHOULD say in words for what, in its legend
+  (`"= 10 people"` beside an icon) and in its description.
+- A server MAY let an icon stand for more than was asked when the icons do
+  not fit. The words then give what each stands for now.
+
+See the [`radar-el`](../spec/conformance/radar-el/checks.json) and
+[`units-el`](../spec/conformance/units-el/checks.json) fixtures.
+
 ### 3.6 Text and safety
 
 Every string that comes from data (series names, categories, labels,
@@ -1100,7 +1147,7 @@ every channel. Appendix B has `xml_text` and `xml_attr` in Python.
 ### 3.7 Native fallback
 
 Each data element that reads one x (a bar or a segment, box, candle, waterfall step,
-funnel stage, bullet, target, dot, bubble, cell or outlier) SHOULD have a `<title>` child,
+funnel stage, bullet, target, dot, bubble, cell, outlier or row of a series' icons) SHOULD have a `<title>` child,
 `"{series} · {x label}: {value}"`, with the value's parts (§3.5), or
 `"{series} · {x label}"` when the value is empty, so
 browsers show a native tooltip with no script, in
@@ -2777,7 +2824,9 @@ pages may style them.
 | `hp-nodata` | `path` (with `hp-cell`), `path.hp-key` | a heatmap's cell without data, and its legend key: an unfilled outline with a slash, in the muted ink (§3.5.1) |
 | `hp-cell-label` | `text` (with `hp-label` and `hp-q{N}`) | a value printed in a cell, in the ink of its step (§3.4) |
 | `hp-slice` | `path` | a slice of a pie, a target of mode `el` (§3.5.1), outlined in the surface colour |
-| `hp-hit` | `path` | a target of mode `el` that is not drawn: the row band of a category or a stage (§3.5.1) |
+| `hp-hit` | `path` | a target of mode `el` that is not drawn: the row band of a category or a stage, the wedge of a radar's spoke, a gauge's ring (§3.5.1) |
+| `hp-radar`, `hp-spoke` | `path`, `line` | a radar's outline of one series, and a spoke, in `hp-grid` (§3.5.1) |
+| `hp-units` | `path` | the icons of one series in one row of a unit chart (§3.5.1) |
 | `hp-funnel` | `path` (with `hp-bar`) | the bar of a funnel's stage (§3.5.1) |
 | `hp-bullet` | `path` (with `hp-bar`) | the bar of a bullet chart, thinner than its ranges (§3.3) |
 | `hp-target` | `path`, and its legend key (`rect.hp-key`) | the target of a bullet or a gauge, in the text colour (§3.3) |

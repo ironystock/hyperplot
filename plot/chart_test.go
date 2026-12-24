@@ -6,6 +6,7 @@ import (
 	"errors"
 	"math"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -873,6 +874,12 @@ func TestMarkInfo(t *testing.T) {
 		{Heatmap{Name: "h"}, true, "Heatmap", "h"},
 		{&Heatmap{Name: "h"}, true, "Heatmap", "h"},
 		{(*Heatmap)(nil), false, "", ""},
+		{Radar{Name: "r"}, true, "Radar", "r"},
+		{&Radar{Name: "r"}, true, "Radar", "r"},
+		{(*Radar)(nil), false, "", ""},
+		{Units{Name: "u"}, true, "Units", "u"},
+		{&Units{Name: "u"}, true, "Units", "u"},
+		{(*Units)(nil), false, "", ""},
 		{RuleY{Y: 2, Label: "r"}, true, "RuleY", ""},
 		{&RuleY{Y: 2, Label: "r"}, true, "RuleY", ""},
 		{(*RuleY)(nil), false, "", ""},
@@ -903,7 +910,7 @@ func TestMarkInfo(t *testing.T) {
 		if ann && (v.s != nil || v.ann == nil) {
 			t.Errorf("%d: annotation view %+v", i, v)
 		}
-		if tt.kind == "Pie" || tt.kind == "Funnel" || tt.kind == "Gauge" || tt.kind == "Treemap" || tt.kind == "Heatmap" {
+		if slices.Contains([]string{"Pie", "Funnel", "Gauge", "Treemap", "Heatmap", "Radar", "Units"}, tt.kind) {
 			if v.el == nil || v.s != nil || v.ann != nil {
 				t.Errorf("%d: element view %+v", i, v)
 			}

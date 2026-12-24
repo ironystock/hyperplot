@@ -32,7 +32,7 @@ func TestHorizontalMarks(t *testing.T) {
 	fx := Floats{1, 2, 3}
 	sum := BoxStats{Low: 1, Q1: 2, Median: 3, Q3: 4, High: 9}
 	no := func(i int, m, kind string) string {
-		return fmt.Sprintf(`hyperplot: mark %d (%s): a Horizontal chart cannot draw %s; it draws Bar, Box, Bullet, Diverging, Dot, Dumbbell and Funnel`, i, m, kind)
+		return fmt.Sprintf(`hyperplot: mark %d (%s): a Horizontal chart cannot draw %s; it draws Bar, Box, Bullet, Diverging, Dot, Dumbbell, Funnel and Units`, i, m, kind)
 	}
 	cats := func(i int, m string) string {
 		return fmt.Sprintf(`hyperplot: mark %d (%s): a Horizontal chart needs Categories x values`, i, m)
@@ -56,6 +56,7 @@ func TestHorizontalMarks(t *testing.T) {
 		{"Treemap", []Mark{Treemap{Name: "t", X: regions, Y: ys}}, false, no(0, `Treemap "t"`, "a Treemap")},
 		{"Gauge", []Mark{Gauge{Name: "g", Max: 1}}, false, no(0, `Gauge "g"`, "a Gauge")},
 		{"Heatmap", []Mark{Heatmap{Name: "h", X: regions, Rows: regions, Y: ys}}, false, no(0, `Heatmap "h"`, "a Heatmap")},
+		{"Radar", []Mark{Radar{Name: "r", X: regions, Y: ys}}, false, no(0, `Radar "r"`, "a Radar")},
 		{"elBands", []Mark{elBands{}}, false, no(0, "elBands", "a elBands")},
 		{"Shape", []Mark{bar, Shape{Figures: []Figure{ShapeCircle(0, 0, 1)}}}, false, no(1, "Shape", "a Shape")},
 
@@ -94,6 +95,7 @@ func TestHorizontalMarks(t *testing.T) {
 		{"SpanX", []Mark{bar, SpanX{From: Categories{"South"}, To: Categories{"West"}, Labels: []string{"new"}, Height: 12}}, false, ""},
 		{"SpanY", []Mark{bar, SpanY{From: 1, To: 2, Label: "ok"}}, false, ""},
 		{"Funnel", []Mark{Funnel{Name: "f", X: regions, Y: []float64{3, 2, 1}}}, false, ""},
+		{"Units", []Mark{Units{Name: "u", X: regions, Y: ys}, Units{Name: "v", X: regions, Y: ys}}, false, ""},
 	}
 	covered := map[string]bool{}
 	for _, tc := range cases {
