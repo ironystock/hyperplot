@@ -315,7 +315,7 @@ func TestBaseline(t *testing.T) {
 // cannot (Bar.X is Categories, and an empty one is an error), and checks
 // that the checked casts in computeEdges and writeBars skip it instead of
 // panicking: no rounded ends, no bars. A bar-like mark on time or numeric
-// x (W3 candles, W14 bins) needs its own rounding and writer, or a
+// x needs its own rounding and writer, as Bins has (writeBins), or a
 // validation error, so that this silent skip never ships.
 func TestBarOnNonCategoryX(t *testing.T) {
 	for _, stack := range []bool{false, true} {

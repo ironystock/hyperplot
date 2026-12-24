@@ -22,6 +22,11 @@ const (
 	// annotation outside a fixed domain may show past the plot; 12 px
 	// keeps a dot up to r 10 whole with a 4 px ring and bounds that spill.
 	maxClip = 12
+	// binClip is the overhang of a chart with Bins and no plain dots. Bars
+	// that fill the plot from edge to edge would show the bucket that has
+	// left a sliding window as a sliver past the axis; 1 px keeps a 2 px
+	// line and a crisp rule on the plot's edge whole.
+	binClip = 1
 )
 
 // setClip sets p.dotMax, the farthest the plain dots (a Dot's without
@@ -37,14 +42,20 @@ const (
 // to 6 px, all of it outside the plot, as a triangle comes and goes. Bubbles
 // do not count (the plot's edge cuts them), nor do end dots, which are
 // drawn in hp-labels, outside the clip.
+// Beside a Bins, without plain dots, the overhang is binClip.
 func (p *plan) setClip() {
 	p.dotMax = dotRadius
+	dots := false
 	for _, s := range p.series {
 		if s.kind == kindDot && s.size == nil || s.kind == kindLine && s.points {
 			p.dotMax = math.Max(p.dotMax, s.dotReach())
+			dots = true
 		}
 	}
 	p.clip = math.Max(clipPad, math.Min(p.dotMax+ringReach, maxClip))
+	if p.has(kindBins) && !dots {
+		p.clip = binClip
+	}
 }
 
 func (s *series) class() string { return s.withCSS("hp-series hp-s" + strconv.Itoa(s.slot)) }
@@ -81,16 +92,18 @@ func (p *plan) writeAbove(w *svg.Writer) {
 }
 
 // writeSeries writes the group of every series whose above is above, in
-// series order. Bars and boxes are grouped over every series, wherever
-// each is drawn, so where a series is drawn moves no bar or box.
+// series order. Bars, bins and boxes are grouped over every series,
+// wherever each is drawn, so where a series is drawn moves none of them.
 func (p *plan) writeSeries(w *svg.Writer, above bool) {
-	barIndex, bars, boxIndex, boxes := 0, 0, 0, 0
+	barIndex, bars, boxIndex, boxes, binIndex, bins := 0, 0, 0, 0, 0, 0
 	for _, s := range p.series {
 		switch s.kind {
 		case kindBar:
 			bars++
 		case kindBox:
 			boxes++
+		case kindBins:
+			bins++
 		}
 	}
 	for _, s := range p.series {
@@ -102,6 +115,9 @@ func (p *plan) writeSeries(w *svg.Writer, above bool) {
 		case kindBox:
 			gi = boxIndex
 			boxIndex++
+		case kindBins:
+			gi = binIndex
+			binIndex++
 		}
 		if s.above != above {
 			continue
@@ -133,6 +149,8 @@ func (p *plan) writeSeries(w *svg.Writer, above bool) {
 			p.writeCandles(w, s)
 		case kindCells:
 			p.writeCells(w, s)
+		case kindBins:
+			p.writeBins(w, s, gi, bins)
 		}
 		w.Close("g")
 	}
@@ -277,8 +295,8 @@ func (p *plan) groupGeometry(gi, n int) (offset, thick float64) {
 
 func (p *plan) writeBars(w *svg.Writer, s *series, gi, n int) {
 	offset, thick := p.barGeometry(gi, n)
-	// Checked: bars are placed by category band. A bar-like mark on time
-	// or numeric x draws nothing here until it has a writer of its own.
+	// Checked: a Bar's x is Categories, and its bars are placed by band.
+	// Bars on a time or numeric x are Bins, drawn by writeBins.
 	cats, ok := s.x.(Categories)
 	if !ok {
 		return
@@ -291,12 +309,7 @@ func (p *plan) writeBars(w *svg.Writer, s *series, gi, n int) {
 		x := p.x.band.MapIndex(ci) + offset
 		base, end := s.pyLo[i], s.pyHi[i]
 		if p.c.Stack && s.lo[i] != 0 {
-			// Leave a surface-colored gap above the segment below.
-			if end <= base {
-				base = math.Max(base-barGap, end)
-			} else {
-				base = math.Min(base+barGap, end)
-			}
+			base = stackGap(base, end)
 		}
 		r := 0.0
 		if s.round[i] {
@@ -313,6 +326,15 @@ func (p *plan) writeBars(w *svg.Writer, s *series, gi, n int) {
 		w.Elem("title", p.pointTitle(s, i))
 		w.Close("path")
 	}
+}
+
+// stackGap moves the base of a stacked segment toward its end by the gap
+// between segments, so that the surface shows above the segment below.
+func stackGap(base, end float64) float64 {
+	if end <= base {
+		return math.Max(base-barGap, end)
+	}
+	return math.Min(base+barGap, end)
 }
 
 // barPath returns a bar from the baseline y0 to the data end y1, with

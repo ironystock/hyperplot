@@ -47,11 +47,12 @@ func wideLog(lo, hi float64) bool { return hi-lo > minLogRatio*lo }
 // has worked out what a log axis means for it:
 //
 //   - a log y axis takes lines, dots and bubbles, boxes and candles, whose
-//     marks are positions. Bars, areas and waterfalls are lengths from
-//     zero, which a log axis does not have;
+//     marks are positions. Bars, bins, areas and waterfalls are lengths
+//     from zero, which a log axis does not have;
 //   - a log x axis takes lines, areas (they fill along y) and dots, over
 //     Floats. A candle's body is as wide as the smallest gap between x
-//     values, which is no one width on a log axis;
+//     values, which is no one width on a log axis, and the intervals of a
+//     Bins are evenly wide, so that the pointer reads the one it is over;
 //   - cells and shapes are drawn to scale, and a log axis would bend them;
 //   - Chart.EqualScale compares units per pixel, which vary along a log
 //     axis.
@@ -79,6 +80,8 @@ func (p *plan) checkLog() error {
 				return fmt.Errorf("hyperplot: %s: areas need a linear Y axis; a log axis has no zero", desc())
 			case kindWaterfall:
 				return fmt.Errorf("hyperplot: %s: waterfalls need a linear Y axis; a log axis has no zero", desc())
+			case kindBins:
+				return fmt.Errorf("hyperplot: %s: bins need a linear Y axis; a log axis has no zero", desc())
 			case kindCells:
 				return fmt.Errorf("hyperplot: %s: cells need a linear Y axis; a log axis would not draw them even", desc())
 			default:
@@ -90,6 +93,8 @@ func (p *plan) checkLog() error {
 			case kindLine, kindArea, kindDot:
 			case kindCandle:
 				return fmt.Errorf("hyperplot: %s: candles need a linear X axis; a log axis would not draw them evenly wide", desc())
+			case kindBins:
+				return fmt.Errorf("hyperplot: %s: bins need a linear X axis; a log axis would not draw them evenly wide", desc())
 			case kindCells:
 				return fmt.Errorf("hyperplot: %s: cells need a linear X axis; a log axis would not draw them even", desc())
 			default:

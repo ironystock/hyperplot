@@ -1,0 +1,108 @@
+{
+  "fixture": "bins-linear",
+  "about": "A histogram: one bins series of four even intervals from 0 to 40 on a linear axis, one of them with a missing value (spec/spec.md §4.2). Mode x with xs and row keys at the intervals' centres, so that each key maps through data-hp-x to where its row is drawn and the nearest row is the interval under the pointer; bar ids keyed by the centre, native titles, bars that fill their intervals from edge to edge of the plot; a row, also in the table, for the interval without a value, so that the pointer there does not read its neighbour; hover, select, and pointer and keyboard brush, whose ends are values of the axis and centres.",
+  "level": 3,
+  "input": "input.json",
+  "reference": { "chart": "chart.svg", "table": "table.html" },
+  "forbid": {
+    "elements": ["script", "foreignObject"], "attrs": ["style"], "attrPrefixes": ["on"],
+    "where": [
+      { "sel": "svg", "attrs": ["transform"] },
+      { "sel": "g.hp-marks", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-labels", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-axis-x", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-hover", "attrs": ["transform"], "deep": true }
+    ]
+  },
+  "server": [
+    {
+      "sel": "svg", "count": 1, "classes": ["hp"],
+      "attrs": { "id": "bl", "role": "img", "tabindex": "0", "aria-labelledby": "bl-title", "aria-describedby": "bl-desc", "data-hp": "1" },
+      "match": {
+        "data-hp-x": "^linear -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$",
+        "data-hp-plot": "^-?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$",
+        "data-hp-y": "^linear -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$"
+      },
+      "note": "the domains are automatic: their ends are the server's choice (next assertion)"
+    },
+    { "sel": "svg", "count": 1, "attrs": { "data-hp-x": "linear 0 40" }, "should": true, "note": "the reference's automatic domain runs from the first edge to the last, not rounded, so the bars meet the plot's edges" },
+    { "sel": "svg > title", "count": 1, "attrs": { "id": "bl-title" }, "text": "Latency" },
+    { "sel": "svg > desc", "count": 1, "text": "Histogram of Requests: 4 intervals from 0 to 40. Y axis 0 to 10.", "should": true },
+    { "sel": "g.hp-marks > g.hp-series", "count": 1, "classes": ["hp-s1"], "attrs": { "data-hp-series": "Requests" } },
+    { "sel": "g.hp-series", "count": 1, "attrs": { "id": "bl-s-340586f3" }, "should": true },
+    { "sel": "g.hp-series > path.hp-bar", "count": 3, "match": { "id": "^bl-b-.+-.+$" }, "should": true, "note": "the bar class is the reference's (Appendix C); the id form is MUST (spec §4.1). The interval with a missing value draws no bar" },
+    { "sel": "path.hp-bar.hp-bin", "count": 3, "should": true },
+    { "sel": "path.hp-bin#bl-b-340586f3-300ca0d0", "count": 1, "attrs": { "d": "M24.5,98V71H74.5V98Z" }, "should": true, "note": "the key is FNV-1a of \"5\", the centre of 0 to 10. The interval is 24 to 75 px wide, and the bar fills it less 0.5 px on each side" },
+    { "sel": "path.hp-bin#bl-b-340586f3-18eb258b", "count": 1, "attrs": { "d": "M75.5,98V26H125.5V98Z" }, "should": true },
+    { "sel": "path.hp-bin#bl-b-340586f3-8cf05955", "count": 1, "attrs": { "d": "M177.5,98V53H227.5V98Z" }, "should": true, "note": "the last interval ends at the plot's right edge" },
+    { "sel": "path.hp-bin > title", "count": 3, "should": true, "note": "one native title per bar" },
+    { "sel": "g.hp-hover > line.hp-crosshair", "count": 1, "attrs": { "visibility": "hidden" } },
+    { "sel": "rect.hp-band-hl", "count": 0, "should": true, "note": "intervals of a linear axis are no bands: mode x" },
+    { "sel": "g.hp-hover > metadata.hp-tips", "count": 1, "tips": { "mode": "x", "names": ["Requests"] } },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1,
+      "tips": {
+        "count": 4, "k": ["5", "15", "25", "35"], "slots": [[1, "Requests"]],
+        "entries": [[["Requests", "3"]], [["Requests", "8"]], [["Requests", null]], [["Requests", "5"]]]
+      },
+      "should": true,
+      "note": "the row of the missing interval is a SHOULD (spec §3.5); without it the keys are 5, 15 and 35"
+    },
+    { "in": "table", "sel": "table.hp-table", "count": 1, "attrs": { "id": "bl-table" } },
+    { "in": "table", "sel": "table > caption", "count": 1, "text": "Latency" },
+    { "in": "table", "sel": "thead th[scope=\"col\"]", "count": 2 },
+    { "in": "table", "sel": "tbody > tr", "count": 4, "should": true },
+    { "in": "table", "sel": "tbody > tr > th[scope=\"row\"]", "count": 4, "should": true },
+    { "in": "table", "sel": "tbody > tr#bl-r-300ca0d0", "count": 1, "should": true, "note": "a row and its bar share the centre's key" },
+    { "in": "table", "sel": "tbody > tr#bl-r-88f291a0 > td > span.hp-sr", "count": 1, "should": true, "note": "the missing interval's cell" }
+  ],
+  "unique": [
+    { "sel": "path.hp-bar", "attr": "id" }
+  ],
+  "client": {
+    "geometry": { "plot": [24, 8, 228, 98], "x": ["linear", 0, 40], "y": ["linear", 0, 10] },
+    "tips": { "mode": "x", "n": 4, "ord": [0, 1, 2, 3], "k": ["5", "15", "25", "35"] },
+    "hover": [
+      { "at": [26, 20], "index": 0, "note": "the nearest centre is that of the interval that holds the pointer" },
+      { "at": [74, 90], "index": 0 },
+      { "at": [76, 90], "index": 1, "note": "just past the edge at 75" },
+      { "at": [150, 50], "index": 2, "note": "over the missing interval: its own row, not a neighbour's" },
+      { "at": [226, 90], "index": 3 },
+      { "at": [100, 105], "index": -1, "note": "below the plot (bottom 98)" }
+    ],
+    "tooltip": [
+      { "at": [100, 50], "heading": "10–20", "rows": [[1, "Requests", "8"]] },
+      { "at": [150, 50], "heading": "20–30", "rows": [[1, "Requests", "–"]] }
+    ],
+    "select": [
+      {
+        "click": [80, 90], "target": "#bl-b-340586f3-18eb258b",
+        "detail": { "chart": "bl", "x": "15", "series": "Requests", "index": 1 },
+        "params": { "hp-chart": "bl", "hp-x": "15", "hp-series": "Requests" },
+        "note": "hp-x is the interval's centre: a server matches the interval that contains it (spec §5.2)"
+      },
+      {
+        "keys": ["Home", "ArrowRight", "ArrowRight", "ArrowRight", "Enter"],
+        "detail": { "chart": "bl", "x": "35", "series": "", "index": 3 },
+        "params": { "hp-chart": "bl", "hp-x": "35" }
+      }
+    ],
+    "brush": [
+      {
+        "from": 75, "to": 177,
+        "detail": { "chart": "bl", "x0": "10", "x1": "30" },
+        "params": { "hp-chart": "bl", "hp-x0": "10", "hp-x1": "30" },
+        "rect": { "x": 75, "y": 8, "width": 102, "height": 90 },
+        "note": "a pointer brush gives values of the axis, here two edges"
+      }
+    ],
+    "keyboardBrush": [
+      {
+        "keys": ["Home", "ArrowRight", "Shift+ArrowRight", "Enter"],
+        "detail": { "chart": "bl", "x0": "15", "x1": "25" },
+        "rect": { "x": 100.5, "y": 8, "width": 51, "height": 90 },
+        "note": "a keyboard range runs between two centres; a server SHOULD widen it to 10 to 30, the edges of the intervals that contain them (spec §5.3)"
+      }
+    ]
+  }
+}

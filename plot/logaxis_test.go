@@ -26,11 +26,12 @@ func TestLogMarks(t *testing.T) {
 	cats := Categories{"a", "b", "c"}
 	line := Line{Name: "l", X: fx, Y: ys}
 	const (
-		noZero  = "need a linear Y axis; a log axis has no zero"
-		noCats  = "hyperplot: X axis: Log needs Floats x values; mark 0 "
-		shapeX  = `hyperplot: mark 1 (Shape): a Shape needs linear axes, but the X axis has Log`
-		shapeY  = `hyperplot: mark 1 (Shape): a Shape needs linear axes, but the Y axis has Log`
-		cellsXY = "a log axis would not draw them even"
+		noZero   = "need a linear Y axis; a log axis has no zero"
+		noCats   = "hyperplot: X axis: Log needs Floats x values; mark 0 "
+		shapeX   = `hyperplot: mark 1 (Shape): a Shape needs linear axes, but the X axis has Log`
+		shapeY   = `hyperplot: mark 1 (Shape): a Shape needs linear axes, but the Y axis has Log`
+		cellsXY  = "a log axis would not draw them even"
+		evenBins = "bins need a linear X axis; a log axis would not draw them evenly wide"
 	)
 	cases := []struct {
 		name  string
@@ -57,6 +58,11 @@ func TestLogMarks(t *testing.T) {
 		{"Box, stats", []Mark{Box{Name: "x", X: cats[:1], Stats: []BoxStats{{1, 2, 3, 40, 500}}}}, false, noCats + `(Box "x") has Categories`, ""},
 		{"Candle", []Mark{Candle{Name: "c", X: fx, Open: ys, High: []float64{3, 40, 500}, Low: []float64{1, 20, 300}, Close: ys}}, false, `hyperplot: mark 0 (Candle "c"): candles need a linear X axis; a log axis would not draw them evenly wide`, ""},
 		{"Cells", []Mark{Cells{Name: "h", X0: 1, Y0: 1, Size: 1, Cols: 2, Values: []float64{1, 2, 3, 4}, Thresholds: []float64{2}}}, false, `hyperplot: mark 0 (Cells "h"): cells need a linear X axis; ` + cellsXY, `hyperplot: mark 0 (Cells "h"): cells need a linear Y axis; ` + cellsXY},
+		{"Bins", []Mark{Bins{Name: "n", Edges: Floats{1, 2, 3, 4}, Y: ys}}, false, `hyperplot: mark 0 (Bins "n"): ` + evenBins, `hyperplot: mark 0 (Bins "n"): bins ` + noZero},
+		{"Bins, stacked", []Mark{Bins{Name: "n", Edges: Floats{1, 2, 3, 4}, Y: ys}, Bins{Name: "m", Edges: Floats{1, 2, 3, 4}, Y: ys}}, true, `hyperplot: mark 0 (Bins "n"): ` + evenBins, `hyperplot: mark 0 (Bins "n"): bins ` + noZero},
+		{"Bins, times", []Mark{Bins{Name: "n", Edges: minutes(4, 10), Y: ys}}, false, noCats + `(Bins "n") has Times`, `hyperplot: mark 0 (Bins "n"): bins ` + noZero},
+		{"Bins, none yet", []Mark{Bins{Name: "n"}}, false, `hyperplot: mark 0 (Bins "n"): ` + evenBins, `hyperplot: mark 0 (Bins "n"): bins ` + noZero},
+		{"Bins after a line", []Mark{line, Bins{Name: "n", Edges: Floats{1, 2, 3, 4}, Y: ys}}, false, `hyperplot: mark 1 (Bins "n"): ` + evenBins, `hyperplot: mark 1 (Bins "n"): bins ` + noZero},
 		{"RuleY", []Mark{line, RuleY{Y: 20, Label: "SLO"}}, false, "", ""},
 		{"RuleX", []Mark{line, RuleX{X: Floats{20}, Labels: []string{"knee"}}}, false, "", ""},
 		{"SpanX", []Mark{line, SpanX{From: Floats{5}, To: Floats{50}}}, false, "", ""},

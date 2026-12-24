@@ -28,6 +28,16 @@ func (p *plan) chartType() string {
 		return "Bubble chart"
 	}
 	var kinds []string
+	if p.has(kindBins) {
+		hist := "histogram"
+		if p.c.Stack {
+			hist = "stacked histogram"
+		}
+		if !p.has(kindArea, kindLine, kindDot) { // the only other marks it shares a chart with
+			return strings.ToUpper(hist[:1]) + hist[1:]
+		}
+		kinds = append(kinds, hist)
+	}
 	if p.has(kindBar) {
 		if p.c.Stack {
 			kinds = append(kinds, "stacked bar")
@@ -76,12 +86,22 @@ func (p *plan) description() string {
 		p.describeRules(&b)
 		return b.String()
 	}
+	bins, wholeX := "", false
+	if p.hasData() {
+		bins, wholeX = p.describeBins()
+	}
 	switch n := len(p.series); n {
 	case 0:
 		b.WriteString(".")
 		return b.String()
 	case 1:
-		b.WriteString(" of " + p.series[0].label + ".")
+		b.WriteString(" of " + p.series[0].label)
+		if bins != "" { // a histogram alone: its intervals follow at once
+			b.WriteString(": " + bins)
+			bins = ""
+		} else {
+			b.WriteString(".")
+		}
 	default:
 		b.WriteString(" with " + strconv.Itoa(n) + " series: ")
 		for i, s := range p.series {
@@ -93,7 +113,10 @@ func (p *plan) description() string {
 		b.WriteString(".")
 	}
 	if p.hasData() {
-		if x := p.describeX(); x != "" {
+		if bins != "" {
+			b.WriteString(" " + bins)
+		}
+		if x := p.describeX(); x != "" && (!wholeX || p.c.X.Label != "") {
 			b.WriteString(" " + x)
 		}
 		b.WriteString(" " + p.describeY())

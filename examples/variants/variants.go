@@ -22,7 +22,7 @@ import (
 // pages is the site, in navigation and matrix order. It is a slice, not
 // a map, so every page and the matrix are the same bytes on every run.
 var pages = []*Page{
-	&linePage, &areaPage, &barPage, &waterfallPage, &boxPage, &candlePage,
+	&linePage, &areaPage, &barPage, &histogramPage, &waterfallPage, &boxPage, &candlePage,
 	&scatterPage, &annotationsPage, &compactPage,
 }
 

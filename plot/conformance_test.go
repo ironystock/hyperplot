@@ -156,6 +156,26 @@ type confMark struct {
 	Thresholds []float64  `json:"thresholds"`
 	Headings   []string   `json:"headings"`
 	Texts      []string   `json:"texts"`
+	// A bins mark's edges, floats or times, one more than its y.
+	Edges *confX `json:"edges"`
+}
+
+// bins maps a fixture's bins mark (spec/conformance README): name, edges
+// (floats or times), y and class.
+func (m *confMark) bins(mi int, name string, y []float64) (Bins, error) {
+	if m.cellsFields() || m.Labels != nil || m.Totals != nil || m.Samples != nil || m.Stats != nil || m.MinMax ||
+		m.Open != nil || m.High != nil || m.Low != nil || m.Close != nil || m.Size != nil || m.ValueTexts != nil || m.OmitMissing ||
+		m.Figures != nil || m.Fill || m.Over || m.X.Times != nil || m.X.Floats != nil || m.X.Categories != nil {
+		return Bins{}, fmt.Errorf("mark %d: a bins mark has only name, edges, y and class", mi)
+	}
+	if m.Edges == nil || m.Edges.Categories != nil {
+		return Bins{}, fmt.Errorf("mark %d: a bins mark needs edges, floats or times", mi)
+	}
+	e, err := m.Edges.values()
+	if err != nil {
+		return Bins{}, err
+	}
+	return Bins{Name: name, Edges: e, Y: y, Class: m.Class}, nil
 }
 
 // cellsFields reports whether any of a cells mark's own keys is set.
@@ -382,6 +402,9 @@ func (in *confChart) chart() (*Chart, error) {
 		if m.Classes != nil && len(m.Classes) != len(m.Y) || m.Keys != nil && len(m.Keys) != len(m.Y) {
 			return nil, fmt.Errorf("mark %d: %d classes and %d keys for %d points", mi, len(m.Classes), len(m.Keys), len(m.Y))
 		}
+		if m.Edges != nil && m.Type != "bins" {
+			return nil, fmt.Errorf("mark %d: edges belong to a bins mark, not a %s", mi, m.Type)
+		}
 		switch m.Type {
 		case "rulex", "spanx", "spany":
 			a, err := m.annotation(mi)
@@ -403,6 +426,13 @@ func (in *confChart) chart() (*Chart, error) {
 				return nil, err
 			}
 			c.Marks = append(c.Marks, cl)
+			continue
+		case "bins":
+			b, err := m.bins(mi, name, y)
+			if err != nil {
+				return nil, err
+			}
+			c.Marks = append(c.Marks, b)
 			continue
 		}
 		if m.Figures != nil || m.Fill || m.Over {

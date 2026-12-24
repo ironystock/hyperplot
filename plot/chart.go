@@ -5,9 +5,9 @@
 // htmx-ext-plot).
 //
 // A [Chart] is plain data: a size, two axes and a list of marks ([Line],
-// [Area], [Bar], [Dot] (with Size, a bubble chart), [Waterfall], [Box]
-// and [Candle], and the annotations [RuleY], [RuleX], [SpanX], [SpanY]
-// and [Shape]).
+// [Area], [Bar], [Bins] (a histogram), [Dot] (with Size, a bubble chart),
+// [Waterfall], [Box] and [Candle], and the annotations [RuleY], [RuleX],
+// [SpanX], [SpanY] and [Shape]).
 // [Chart.Render] turns it into a self-describing, accessible SVG element
 // whose output is deterministic, so the same data always yields the same
 // bytes. That makes charts cheap to cache, hash (for htmx's hx-ptag) and
@@ -83,8 +83,8 @@ type Chart struct {
 	X, Y Axis
 	// Marks are the chart's layers, drawn in order.
 	Marks []Mark
-	// Stack stacks Bars (and Areas) instead of grouping (or overlapping)
-	// them.
+	// Stack stacks Bars and Bins (and Areas) instead of grouping (or
+	// overlapping) them.
 	Stack bool
 	// Legend controls the legend; see [LegendMode].
 	Legend LegendMode
@@ -117,13 +117,14 @@ type Chart struct {
 	Theme *Theme
 	// Location is the time zone for a time x axis. nil means UTC.
 	Location *time.Location
-	// BarWidth is the maximum bar thickness in pixels, 24 by default.
+	// BarWidth is the maximum bar thickness in pixels, 24 by default. The
+	// bars of a [Bins] fill their intervals instead.
 	BarWidth float64
 	// BarRadius is the corner radius of a [Bar]'s data end in pixels: 0
 	// means the default, 4; a positive value, at most 96, sets it; and
 	// any finite negative value, such as [SquareCorners], draws square
 	// corners. NaN and ±Inf are errors. A bar's radius never exceeds half its thickness or its length.
-	// Inner segments of stacked bars are always square. Waterfalls,
+	// Inner segments of stacked bars are always square. Bins, waterfalls,
 	// boxes, candles and legend keys are not affected.
 	BarRadius float64
 	// DirectLabels controls the series names drawn at the last points of
@@ -332,8 +333,8 @@ type Axis struct {
 	// TimeDomain fixes a time domain. It is used when both ends are
 	// non-zero; both must then fall in years 1 to 9999 in UTC.
 	TimeDomain [2]time.Time
-	// Zero always includes 0 in a numeric domain. Charts with bars or
-	// areas always include 0 on Y. It cannot be combined with Log.
+	// Zero always includes 0 in a numeric domain. Charts with bars, bins
+	// or areas always include 0 on Y. It cannot be combined with Log.
 	Zero bool
 	// Log draws the axis on a base-10 logarithmic scale, where equal
 	// ratios span equal distances, for heavy-tailed data such as latency
@@ -345,8 +346,8 @@ type Axis struct {
 	//
 	// On Y it takes [Line], [Dot] (with or without Size), [Box] (its
 	// statistics are those of the samples above zero) and [Candle].
-	// [Bar], [Area] and [Waterfall] need a linear Y axis, since a log
-	// axis has no zero to draw them from. On X it needs [Floats], and
+	// [Bar], [Bins], [Area] and [Waterfall] need a linear Y axis, since a
+	// log axis has no zero to draw them from. On X it needs [Floats], and
 	// takes Line, Area and Dot. [Cells], [Shape], Zero and
 	// Chart.EqualScale need linear axes. All of these are errors. A
 	// [RuleY] or [RuleX] at or below zero is not drawn, and a [SpanY] or
@@ -401,8 +402,10 @@ var errNilChart = errors.New("hyperplot: nil *Chart")
 // SpanX Height that is negative or not finite, a Dot whose Size has the
 // wrong length, a Bubble.Max or Bubble.Radius out of range, or a non-zero
 // Dot.Radius, Line.EndRadius or Area.EndRadius outside [0.5, 100], a
-// Shape on a chart whose x values are Times or Categories, or
-// EqualScale without both X.Domain and Y.Domain or on such a chart, or a
+// Shape on a chart whose x values are Times or Categories, a Bins whose
+// Edges are not one more than Y, increasing and evenly spaced, or differ
+// from another Bins', or a Bins beside a bar, waterfall, box, candle or
+// cells, or EqualScale without both X.Domain and Y.Domain or on such a chart, or a
 // mark, Domain or option that an axis with Log cannot take (see [Axis]).
 //
 // The output meets Level 3 of the hx-plot wire spec (spec/spec.md), which

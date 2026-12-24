@@ -510,9 +510,48 @@ def check_spec(chart: bytes, table: bytes | None = None) -> list[str]:
 
     geo = _check_geometry(r, root)
     tips = _check_tips(r, root, chart, geo, len(series), slots)
+    _check_bins(r, root, series, geo, tips)
     if table is not None:
         _check_table(r, table, cid, tips, order, names)
     return r
+
+
+# A bin's path in the reference's form, a rectangle M x0,base V top H x1 V
+# base Z, with its x0 and x1.
+BIN_PATH = re.compile(r'M\s*(-?[\d.]+)[\s,]+-?[\d.]+\s*V\s*-?[\d.]+\s*H\s*(-?[\d.]+)\s*V\s*-?[\d.]+\s*Z', re.ASCII)
+
+
+def _check_bins(r: list[str], root: Node, series: list[Node], geo: Geometry, tips: dict) -> None:
+    """Check the bars over intervals of a time or linear axis (path.hp-bin,
+    §3.3, §4.2, W14): each is an hp-bar, ided like one, on an x axis with a
+    domain in mode x; and in a chart of one series, where a bar fills its
+    interval, each bar whose centre is inside the plot has a row there.
+    Bars drawn side by side share an interval, so their centres say
+    nothing, and a path in another form is not measured."""
+    bins = query(root, 'path.hp-bin')
+    if not bins:
+        return
+    mode = tips.get('mode', '')
+    if mode != 'x' or geo.x_kind not in ('time', 'linear'):
+        r.append(f'§4.2: bins in mode {mode!r} on a {geo.x_kind!r} x axis, want mode x on a time or linear one')
+    xs = [x for x in tips.get('xs') or [] if _is_num(x)]
+    for n in bins:
+        if not n.has_class('hp-bar'):
+            r.append(f'§3.3: {n.path()} is an hp-bin without hp-bar')
+        m = BIN_PATH.fullmatch(n.get('d'))
+        if not m or len(series) != 1:
+            continue
+        try:
+            x0, x1 = float(m.group(1)), float(m.group(2))
+        except ValueError:
+            continue
+        if max(abs(x0), abs(x1)) >= 1e6:  # an end the reference clamped
+            continue
+        c = (x0 + x1) / 2
+        if c <= geo.l + GEOMETRY_TOLERANCE or c >= geo.r - GEOMETRY_TOLERANCE:
+            continue
+        if not any(abs(x - c) <= GEOMETRY_TOLERANCE for x in xs):
+            r.append(f'§4.2: no row at the centre {c:g} of bin {n.get("id")}')
 
 
 def _check_root(r: list[str], root: Node) -> str:

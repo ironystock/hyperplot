@@ -110,8 +110,11 @@ two charts or tables (§4.1); series groups and slots (§3.3); the geometry
 attributes in the number form (§1.1, §4.2); the hover metadata: its raw
 text, its JSON, its mode, its rows and their keys, a row's point key `p`
 a string and only in mode `xy`, an entry's point key (its 4th element) a
-non-empty string and only in modes `x` and `band`, and that each key mapped
-through the geometry lands where its row is drawn (§3.5, §4.2, §4.3); and,
+non-empty string and only in modes `x` and `band`, that each key mapped
+through the geometry lands where its row is drawn (§3.5, §4.2, §4.3), and
+that a bar over an interval (`path.hp-bin`) is an `hp-bar` in mode `x` on a
+time or linear axis, with a row at its centre when it is in the domain and
+the chart has one series (§4.2); and,
 with the table, its caption, headers (part columns under one header row
 or two, with colgroups), row ids, and rows that match the metadata row for
 row, a series' part cells joined into its value (§3.5, §3.8; in a chart

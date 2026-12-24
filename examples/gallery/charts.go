@@ -9,6 +9,7 @@ import (
 	"hash/fnv"
 	"io"
 	"math"
+	"slices"
 	"strconv"
 	"time"
 
@@ -292,6 +293,53 @@ func barsStackedNegative() *plot.Chart {
 			plot.Bar{Name: "sales", X: months, Y: sales},
 			plot.Bar{Name: "refunds", X: months, Y: refunds},
 			plot.Bar{Name: "costs", X: months, Y: costs},
+		},
+	}
+}
+
+// ---- Histogram --------------------------------------------------------------
+
+// histogram counts raw values in even intervals: BinEdges picks the edges
+// at round numbers, BinCounts counts the values between them, and Bins
+// draws one bar per interval, from edge to edge of the plot. The rule at
+// the 95th percentile is drawn under the bars, like every annotation, and
+// shows above the low ones of the tail.
+func histogram() *plot.Chart {
+	ms := latencies("histogram", 1000, 80)
+	edges := plot.BinEdges(ms, 24)
+	p95 := slices.Sorted(slices.Values(ms))[len(ms)*95/100]
+	return &plot.Chart{
+		ID:    "histogram",
+		Title: "Requests by latency",
+		X:     plot.Axis{Unit: " ms"},
+		Y:     plot.Axis{Label: "requests"},
+		Marks: []plot.Mark{
+			plot.Bins{Name: "requests", Edges: edges, Y: plot.BinCounts(ms, edges)},
+			plot.RuleX{X: plot.Floats{p95}, Labels: []string{"p95"}},
+		},
+	}
+}
+
+// timeBuckets draws counts per time bucket: the same mark with Times for
+// edges, here two days in buckets of two hours, stacked by status. The 24
+// buckets need 25 edges.
+func timeBuckets() *plot.Chart {
+	const buckets = 24
+	edges := make(plot.Times, buckets+1)
+	for i := range edges {
+		edges[i] = hours(1)[0].Add(time.Duration(2*i) * time.Hour)
+	}
+	ok, failed := wave("ok", buckets, 420, 260), wave("failed", buckets, 60, 40)
+	for i := range buckets {
+		ok[i], failed[i] = math.Round(ok[i]), math.Round(failed[i])
+	}
+	return &plot.Chart{
+		ID:    "time-buckets",
+		Title: "Requests every two hours by result",
+		Stack: true,
+		Marks: []plot.Mark{
+			plot.Bins{Name: "ok", Edges: edges, Y: ok},
+			plot.Bins{Name: "failed", Edges: edges, Y: failed},
 		},
 	}
 }

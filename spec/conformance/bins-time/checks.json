@@ -1,0 +1,88 @@
+{
+  "fixture": "bins-time",
+  "about": "Counts per five minutes in a sliding window (spec/spec.md §4.2, §6.8): six buckets in frame-a, and in frame-b, one bucket later, the same less the first, which stays as overscan, and a new one. Bars are keyed by their buckets' centres, so they keep their ids while the window moves; the overscan bucket is drawn, clipped, and has no row, since its centre has left the window; a count of zero is a bar of no height, not a missing one. The client slides the bars with the axis.",
+  "level": 2,
+  "input": "input.json",
+  "reference": { "frame-a": "frame-a.svg", "frame-b": "frame-b.svg" },
+  "forbid": {
+    "elements": ["script", "foreignObject"], "attrs": ["style"], "attrPrefixes": ["on"],
+    "where": [
+      { "sel": "svg", "attrs": ["transform"] },
+      { "sel": "g.hp-marks", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-labels", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-axis-x", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-hover", "attrs": ["transform"], "deep": true }
+    ]
+  },
+  "server": [
+    {
+      "frame": "frame-a", "sel": "svg", "count": 1, "classes": ["hp", "hp-anim"],
+      "attrs": { "id": "bt", "data-hp": "1", "data-hp-x": "time 1772546400000 1772548200000", "data-hp-y": "linear 0 100" }
+    },
+    {
+      "frame": "frame-b", "sel": "svg", "count": 1, "classes": ["hp", "hp-anim"],
+      "attrs": { "id": "bt", "data-hp": "1", "data-hp-x": "time 1772546700000 1772548500000", "data-hp-y": "linear 0 100" },
+      "note": "the explicit x domain is kept exactly: the overscan bucket does not widen it"
+    },
+    { "frame": "frame-a", "sel": "g.hp-marks > g.hp-series", "count": 1, "attrs": { "data-hp-series": "Requests" } },
+    { "frame": "frame-b", "sel": "g.hp-marks > g.hp-series", "count": 1, "attrs": { "data-hp-series": "Requests" } },
+    { "frame": "frame-a", "sel": "g.hp-series > path.hp-bar.hp-bin", "count": 6, "match": { "id": "^bt-b-.+-.+$" }, "should": true, "note": "the bar classes are the reference's (Appendix C); the id form is MUST (spec §4.1). The count of zero is drawn, with no height" },
+    { "frame": "frame-b", "sel": "g.hp-series > path.hp-bar.hp-bin", "count": 7, "match": { "id": "^bt-b-.+-.+$" }, "should": true, "note": "six buckets in the window and the overscan one" },
+    { "frame": "frame-a", "sel": "path#bt-b-340586f3-a2fff495", "count": 1, "should": true, "note": "the RECOMMENDED key: FNV-1a of \"2026-03-03T14:02:30Z\", the centre of 14:00 to 14:05" },
+    { "frame": "frame-b", "sel": "path#bt-b-340586f3-a2fff495", "count": 1, "should": true, "note": "the same id after the bucket has left the window" },
+    { "frame": "frame-b", "sel": "path#bt-b-340586f3-3b5b5fa2", "count": 1, "should": true, "note": "the new bucket, 14:30 to 14:35" },
+    { "frame": "frame-b", "sel": "g.hp-hover > line.hp-crosshair", "count": 1, "attrs": { "visibility": "hidden" } },
+    {
+      "frame": "frame-a", "sel": "g.hp-hover > metadata.hp-tips", "count": 1,
+      "tips": {
+        "mode": "x", "count": 6,
+        "k": [
+          "2026-03-03T14:02:30Z", "2026-03-03T14:07:30Z", "2026-03-03T14:12:30Z",
+          "2026-03-03T14:17:30Z", "2026-03-03T14:22:30Z", "2026-03-03T14:27:30Z"
+        ],
+        "names": ["Requests"]
+      },
+      "note": "keys are the buckets' centres"
+    },
+    {
+      "frame": "frame-b", "sel": "g.hp-hover > metadata.hp-tips", "count": 1,
+      "tips": {
+        "mode": "x", "count": 6,
+        "k": [
+          "2026-03-03T14:07:30Z", "2026-03-03T14:12:30Z", "2026-03-03T14:17:30Z",
+          "2026-03-03T14:22:30Z", "2026-03-03T14:27:30Z", "2026-03-03T14:32:30Z"
+        ],
+        "names": ["Requests"]
+      },
+      "note": "the overscan bucket has no row"
+    }
+  ],
+  "unique": [
+    { "sel": "path.hp-bar", "attr": "id" }
+  ],
+  "stable": [
+    { "sel": "svg", "attr": "id" },
+    { "sel": "g.hp-series", "attr": "id", "note": "a series keeps its id in every frame" }
+  ],
+  "client": {
+    "slide": [
+      {
+        "from": "frame-a", "to": "frame-b", "result": "slide",
+        "s": 31.32333333, "a": 0.94356863, "b": 32.94968538,
+        "note": "the slide fixture's window and plots, and so the same decision and map"
+      }
+    ],
+    "tolerance": 1e-6,
+    "anchored": {
+      "frame": "frame-b",
+      "count": 9,
+      "selectors": ["g.hp-series > *", "g.hp-labels text.hp-dot-label", "g.hp-axis-x text.hp-tick", ".hp-xa"],
+      "notAnchored": ["g.hp-labels > circle.hp-end", "g.hp-labels > text.hp-direct", "text.hp-empty"],
+      "effects": [
+        { "sel": "g.hp-series > path#bt-b-340586f3-a2fff495", "effect": "affine", "transform": "translateX(32.94968538px) scaleX(0.94356863)" },
+        { "sel": "g.hp-series > path#bt-b-340586f3-3b5b5fa2", "effect": "affine", "transform": "translateX(32.94968538px) scaleX(0.94356863)" }
+      ],
+      "note": "the seven bars, each scaled as a whole so that its edges stay on the axis, and two x tick labels: nine elements"
+    }
+  }
+}

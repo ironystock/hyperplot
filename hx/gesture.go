@@ -60,7 +60,9 @@ type Selection struct {
 	// Selection that [Selected] reported: the row key the chart's hover
 	// metadata carries, which is the time value, the number or the
 	// category of that x. Match it against your own keys exactly, or parse
-	// it with [Selection.Time] or [Selection.Float].
+	// it with [Selection.Time] or [Selection.Float]. On a histogram
+	// (plot.Bins) it is the center of an interval: look for the interval
+	// that contains it (spec/spec.md §5.2).
 	X string
 	// Series is the selected series' name (hp-series); empty when the
 	// select named no series.
@@ -124,7 +126,10 @@ type Brush struct {
 	Chart string
 	// X0 and X1 are the ends of the range (hp-x0, hp-x1): time values on a
 	// time axis, numbers on a linear axis. Both are non-empty in a Brush
-	// that [Brushed] reported.
+	// that [Brushed] reported. On a histogram (plot.Bins) a keyboard brush
+	// sends the centers of the first and last intervals: widen the range
+	// to the edges of the intervals that contain its ends (spec/spec.md
+	// §5.3).
 	X0, X1 string
 }
 

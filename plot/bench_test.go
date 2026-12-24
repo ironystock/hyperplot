@@ -135,6 +135,15 @@ func BenchmarkRenderCandle250(b *testing.B) {
 	}})
 }
 
+// BenchmarkRenderBins60 draws an hour of one-minute buckets, two stacked
+// series.
+func BenchmarkRenderBins60(b *testing.B) {
+	e := benchTimes(61)
+	benchRender(b, &Chart{Title: "An hour", Stack: true, Marks: []Mark{
+		Bins{Name: "ok", Edges: e, Y: benchValues(60, 0)}, Bins{Name: "errors", Edges: e, Y: benchValues(60, 1)},
+	}})
+}
+
 func BenchmarkSparkline(b *testing.B) {
 	s := Sparkline{Values: benchValues(60, 0), Area: true}
 	b.ReportAllocs()

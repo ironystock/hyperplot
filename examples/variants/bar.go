@@ -86,10 +86,10 @@ var barPage = Page{
 		{Slide, "No slide: bars sit on a band axis. A Bar's x is Categories, drawn " +
 			`with data-hp-x="band", and the client slides only a time or ` +
 			"linear x (spec/spec.md §6.8.3, rule 1). Polled bars still morph; " +
-			"the line page slides a chart over SSE."},
+			"the histogram page slides bars over time buckets."},
 		{Brush, "No brush: bars sit on a band axis. The client brushes only a chart " +
-			"whose x is time or linear (spec/spec.md §6.6). The line, area and " +
-			"scatter pages brush to zoom."},
+			"whose x is time or linear (spec/spec.md §6.6). The histogram page " +
+			"brushes bars over a number axis."},
 	},
 }
 

@@ -11,7 +11,8 @@ import { elements, fixture, fixtureProblems, parseXml, select, text } from './te
 const NUMBER = /^-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$/
 
 // Every fixture of spec 1 but markers-time, above-time, dot-keys-xy,
-// dot-symbols-xy, keyorder-xy, bar-keys-band, dot-keys-x, log-y and log-x: the fifteen this example
+// dot-symbols-xy, keyorder-xy, bar-keys-band, dot-keys-x, log-y, log-x,
+// bins-linear and bins-time: the fifteen this example
 // must pass (the Makefile's HPREQUIRE), and slide.
 test('fixture markers-time is skipped: a dot\'s valueTexts and omitMissing are not read', () => {
   assert.equal(supported(JSON.parse(fixture('markers-time/input.json')).chart), false)
@@ -130,6 +131,21 @@ for (const name of ['log-y', 'log-x']) {
     assert.deepEqual(fixtureProblems(name, docs), [])
   })
 }
+
+test('fixtures bins-linear and bins-time are skipped: bins are not drawn', () => {
+  const linear = JSON.parse(fixture('bins-linear/input.json'))
+  const time = JSON.parse(fixture('bins-time/input.json'))
+  for (const c of [linear.chart, ...Object.values(time.frames)]) assert.equal(supported(c), false)
+  // The checker still reads their assertions: the reference passes, and
+  // rows keyed by the intervals' starts fail them.
+  const docs = { chart: fixture('bins-linear/chart.svg'), table: fixture('bins-linear/table.html') }
+  assert.deepEqual(fixtureProblems('bins-linear', docs), [])
+  const frames = { 'frame-a': fixture('bins-time/frame-a.svg'), 'frame-b': fixture('bins-time/frame-b.svg') }
+  assert.deepEqual(fixtureProblems('bins-time', frames), [])
+  const starts = frames['frame-b'].replace('"k":"2026-03-03T14:07:30Z"', '"k":"2026-03-03T14:05:00Z"')
+  assert.notEqual(starts, frames['frame-b'])
+  assert.ok(fixtureProblems('bins-time', { ...frames, 'frame-b': starts }).some((p) => /tips k/.test(p)))
+})
 
 for (const name of ['line-time', 'empty', 'bars-band', 'escaping', 'collisions', 'scatter-xy', 'slide', 'waterfall-band', 'box-band', 'candle-time', 'series-class', 'annotations-time', 'annotations-linear', 'bubble-xy', 'annotations-shape', 'cells-xy']) {
   test(`fixture ${name}: every server assertion passes, should included`, () => {

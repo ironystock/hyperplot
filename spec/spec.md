@@ -157,7 +157,11 @@ and `data-hp-y` (§4.2) were added within version 1 as well: a version-1
 client already had to treat an x kind it does not know like `band`, so it
 hovers, steps and selects on a log x axis, whose positions it reads from
 the metadata, and neither slides nor brushes it; and it has no use for
-the y kind, no behaviour in §6 reading `data-hp-y`. Any change that
+the y kind, no behaviour in §6 reading `data-hp-y`. So were bars over the
+intervals of
+a time or linear axis (`hp-bin`, a histogram; §3.3, §3.5, §4.1, §4.2),
+which a version-1 client reads as any chart in mode `x`: the tooltip, the
+keyboard, the slide and the brush need nothing new. Any change that
 would make a version-1 client misread a chart increments it. A client that meets a chart
 whose `data-hp` is a version it does not know MUST NOT use that chart's
 geometry (§4.2) and MAY still offer Level 1 behaviour if the metadata
@@ -490,7 +494,8 @@ What the stylesheet and the slide (§6.8.3) rely on, and so what a server
 SHOULD use when it draws these things: `path.hp-line`, `path.hp-area`,
 `path.hp-bar`, `circle.hp-dot` inside series groups, with `hp-bubble` on a
 dot drawn with a size (a bubble), or `path.hp-dot` for a dot drawn as a
-symbol; a waterfall's steps as
+symbol; a bar over an interval of a time or
+linear axis (§4.2) as `path.hp-bar.hp-bin`; a waterfall's steps as
 `path.hp-bar` with one of `hp-up`, `hp-down` or `hp-total`, and its
 connectors as `path.hp-link`; a box as `path.hp-box`, its median as
 `path.hp-median` and its outliers as `circle.hp-outlier`; a candle as
@@ -585,9 +590,9 @@ ROW = {"t":"Q1", "k":"Q1", "v":[[1,"North","3","ord-1"],[2,"South","4"]]}     mo
 ```
 
 The mode follows from the chart's data marks: **`band`** if it has any
-mark drawn per category band (bars, boxes, waterfall steps, candles over
-categories); otherwise **`x`** if it has any line or area, any candle
-over a time or linear axis, or no data marks at all; otherwise (only dots,
+mark drawn per category band (boxes, waterfall steps, bars and candles over
+categories); otherwise **`x`** if it has any line or area, any bar
+or candle over a time or linear axis, or no data marks at all; otherwise (only dots,
 with sizes or without, and cells) **`xy`**. A cell (§3.3) is a point at
 its centre, its row's `k` the key of the centre's x, its `t` a heading
 (the reference writes the cell's x and y ranges, `"10–20, 0–10"`), and
@@ -596,7 +601,7 @@ its entry's slot 0.
 | Field | Mode | Type | Meaning |
 |---|---|---|---|
 | `mode` | all | `"x"`, `"band"`, `"xy"` | `x`: the pointer snaps to the nearest x; `band`: the band under the pointer; `xy`: the nearest point in 2-D |
-| `xs` | x, band | array of numbers | x positions in viewBox units, **non-decreasing**: data x values in mode x (only those where some series has a value), band centres in mode band, in axis order |
+| `xs` | x, band | array of numbers | x positions in viewBox units, **non-decreasing**: data x values in mode x (only those where some series has a value, and the centres of intervals, below), band centres in mode band, in axis order |
 | `bw` | x, band | number ≥ 0 | 0 in mode x; the band step in mode band |
 | `top`, `bottom` | x, band | numbers | the plot's vertical span in viewBox units; the pointer is active only between them |
 | `ko` | xy | `"y"` or `"y-desc"` | the keyboard order (§6.5): optional, absent for left to right (below) |
@@ -624,6 +629,15 @@ Rules:
   the plotted points series by series in mark order, and in data order
   within a series; a row lists only the point's own series, and `k` is
   the point's x value.
+- Where bars span the intervals of a time or linear axis (§4.2), a row's
+  x is an interval's centre. Every interval whose centre is in the x
+  domain SHOULD have a row, one whose values are all missing (`"–"`)
+  too: the client reads the row nearest the pointer, so an interval
+  without one would show its neighbour's. Its heading SHOULD name the
+  interval (the reference writes its range, `"10–20 ms"`). In a row at
+  another x (a line's point away from a centre), such a series SHOULD
+  read the interval that holds that x, not `"–"`, which would say that a
+  drawn bar has no value.
 - `p` is optional and belongs to mode `xy`, whose rows are points: a
   server MUST NOT write it in modes `x` and `band`, whose rows are x
   values (a point's key then goes in its series' entry, below), and
@@ -874,6 +888,7 @@ hash is free.
 |---|---|---|
 | series `{key}` | the chart's series, in mark order | the series name; for an unnamed series `#` followed by its index among data marks, from 0 |
 | bar `{xKey}` over categories | the chart's categories, in order of first appearance across series in mark order | the category |
+| bar `{xKey}` on a time or linear axis | the intervals, in axis order | the **key** (§1.1) of the interval's centre, so a bar and its table row share `{xKey}` |
 | candle `{xKey}` on a time or linear axis | the candle's x values, in data order | the **key** (§1.1) of the x value, so a candle and its table row share `{xKey}` |
 | median `{xKey}` | as bars | as bars |
 | cell `{cellKey}` | the series' drawn cells, in row-major order | `"{cx}/{cy}"`, the cell's centre x and y in the **number** form (§1.1), computed as in §3.3, so a cell keeps its id while other cells empty or fill |
@@ -930,7 +945,8 @@ marks alike (§3.5, §3.8), never drawn at an edge, and a server SHOULD say
 in the description how many it left out, and that the scale is
 logarithmic. Marks that are lengths from zero (bars, areas and waterfall
 steps over a log y axis) are not defined on a log scale, which has no
-zero, nor are candles over a log x axis; cells and shapes need linear axes
+zero, nor are candles or bars over intervals (below) over a log x axis,
+which would not draw them evenly wide; cells and shapes need linear axes
 (§3.3). Log x values are linear values (§1.1) wherever they are sent or
 compared. See the [`log-y`](../spec/conformance/log-y/checks.json) and
 [`log-x`](../spec/conformance/log-x/checks.json) fixtures.
@@ -940,9 +956,14 @@ no brush (§6.6), and MUST NOT map positions on a log axis as if it were
 linear. Later kinds will be new keywords; a client MUST treat an x
 kind it does not know the same way, and a y kind it does not know as no y
 geometry. Spec 1 defines mode `band`
-only with `data-hp-x="band"`. Bars on a time or linear axis (a histogram,
-time-bucketed counts) are not defined in spec 1; a server that draws them
-SHOULD use mode `x`, which gives them a crosshair.
+only with `data-hp-x="band"`.
+
+Bars on a time or linear axis (a histogram, time-bucketed counts) use mode
+`x` and span evenly spaced intervals: `xs` are the bars' centres, and a
+bar's row key is its centre's key, so that it maps to where its row is
+drawn. The intervals are even because the client reads the row nearest the
+pointer, which is the interval under it only when all are equally wide; a
+server SHOULD draw uneven ones (calendar months) over categories.
 
 ### 4.3 Row keys
 
@@ -1094,7 +1115,9 @@ server:
   `hp-key` and no `hp-x` is not a select.
 
 What it answers is the application's business: a detail fragment, a
-filtered table, a highlighted chart.
+filtered table, a highlighted chart. On a chart of intervals (§4.2) `hp-x`
+is an interval's centre, so a server matches the interval that contains
+it.
 
 ### 5.3 Brush
 
@@ -1117,7 +1140,10 @@ server:
   `Infinity`, `NaN`, `1_0`, `0x10`, `+1`, `1.`, `.5`, surrounding spaces);
 - SHOULD ignore a brush whose values do not parse;
 - SHOULD answer a zoom by re-rendering the chart with the x domain fixed to
-  the range, so that axes, ticks and labels are the server's again.
+  the range, so that axes, ticks and labels are the server's again;
+- on a chart of intervals (§4.2), SHOULD widen the range to the edges of
+  the intervals that contain `hp-x0` and `hp-x1`: a keyboard brush sends
+  their centres, which would cut the first and last bars in half.
 
 A zoom SHOULD become page state: the server answers with an
 `HX-Push-Url` header naming the page URL that shows this range (not the
@@ -2261,6 +2287,7 @@ pages may style them.
 | `hp-marks` † | `g` | the clipped data group; with `hp-above`, a second one for series over the axes and rules (§3.3) |
 | `hp-series` † | `g` | one series |
 | `hp-line`, `hp-area`, `hp-bar`, `hp-dot` | `path`, `path`, `path`, `circle` | data marks; a dot drawn as a symbol is a `path.hp-dot` (§3.3) |
+| `hp-bin` | `path` (with `hp-bar`) | a bar over an interval of a time or linear axis: a histogram, time-bucketed counts (§4.2) |
 | `hp-bubble` | `circle` (with `hp-dot`) | a dot drawn with a size, a bubble: its area shows the size; hovered by its centre like any dot (§3.7) |
 | `hp-up`, `hp-down`, `hp-total` | bar-like `path` (with `hp-bar` or `hp-candle`), and the legend keys (`rect.hp-key`) that show them | direction without hue: an increase drawn hollow, a decrease filled, a total in neutral ink (waterfall steps; candles use `hp-up` and `hp-down`) |
 | `hp-link` | `path` | a connector between marks (a waterfall's step links) |

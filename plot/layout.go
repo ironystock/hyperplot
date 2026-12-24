@@ -208,6 +208,7 @@ func (p *plan) finishX() {
 		// Likewise for numbers: x values head tooltip and table rows.
 		p.xNum = distinctFormat(p.distinctXs())
 	}
+	p.binHeadings()
 	switch {
 	case p.xStepped():
 		// Spaced by xStepTicks, at least two of them; thin would keep
@@ -295,10 +296,11 @@ func (p *plan) layoutHeader(budget float64) float64 {
 	return top
 }
 
-// dataTimes yields every time x value of every series.
+// dataTimes yields every time x value of every series: the edges of a
+// Bins, not its centers, which no reader sees.
 func (p *plan) dataTimes(yield func(time.Time) bool) {
 	for _, s := range p.series {
-		ts, _ := s.x.(Times)
+		ts, _ := s.shownX().(Times)
 		for _, t := range ts {
 			if !yield(t) {
 				return
@@ -307,12 +309,21 @@ func (p *plan) dataTimes(yield func(time.Time) bool) {
 	}
 }
 
-// distinctXs returns every valid numeric x value of every series, sorted
-// and without duplicates.
+// shownX returns the x values that tooltips and tables write for s: its x,
+// or the edges of a Bins.
+func (s *series) shownX() Values {
+	if s.edges != nil {
+		return s.edges
+	}
+	return s.x
+}
+
+// distinctXs returns every valid numeric x value of every series (the
+// edges of a Bins), sorted and without duplicates.
 func (p *plan) distinctXs() []float64 {
 	var xs []float64
 	for _, s := range p.series {
-		fs, _ := s.x.(Floats)
+		fs, _ := s.shownX().(Floats)
 		for _, v := range fs {
 			if v == 0 {
 				v = 0 // fold −0 into 0
