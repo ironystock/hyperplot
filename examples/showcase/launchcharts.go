@@ -27,6 +27,13 @@ func (m moment) clockTime(t int) time.Time { return m.Liftoff.Add(time.Duration(
 
 func (m moment) countOf(at time.Time) string { return count(int(at.Sub(m.Liftoff) / time.Second)) }
 
+// timeMargins leaves the charts that share a time axis room for the widest
+// tick label any of them has, "30,000", and for the half of a "T+07:00" at
+// the end of the axis that hangs over it. So their plots stand under each
+// other, and stay where they are while the flight goes on. (plot.Align would
+// find the room that the labels of one message need.)
+var timeMargins = plot.Margins{Left: 47, Right: 24}
+
 // axis is the time axis the charts share.
 func (m moment) axis(hide bool) plot.Axis {
 	return plot.Axis{
@@ -155,10 +162,10 @@ func altitudeChart(m moment, width, height float64) *plot.Chart {
 	}
 	return &plot.Chart{
 		ID: "altitude", Title: "Altitude over the flight, with the plan",
-		Width: width, Height: height, Animate: true,
+		Width: width, Height: height, Animate: true, MinMargins: timeMargins,
 		Legend: plot.LegendHide, DirectLabels: plot.DirectLabelsHide,
 		X:     m.axis(false),
-		Y:     plot.Axis{Unit: " km", Domain: [2]float64{0, roundUp(top)}, Ticks: 4, Format: tick},
+		Y:     plot.Axis{Unit: " km", Domain: [2]float64{0, roundUp(top)}, Ticks: 4, Format: fine},
 		Marks: marks,
 	}
 }
@@ -167,7 +174,7 @@ func altitudeChart(m moment, width, height float64) *plot.Chart {
 func strip(m moment, id, title string, width, height float64, last bool, y plot.Axis, marks ...plot.Mark) *plot.Chart {
 	y.Ticks = 2
 	return &plot.Chart{
-		ID: id, Title: title, Width: width, Height: height, Animate: true,
+		ID: id, Title: title, Width: width, Height: height, Animate: true, MinMargins: timeMargins,
 		Legend: plot.LegendHide, DirectLabels: plot.DirectLabelsHide,
 		X: m.axis(!last), Y: y,
 		Marks: append(append(m.phases(), m.rules(false)...), marks...),
@@ -202,18 +209,18 @@ func stripCharts(m moment, width float64) []*plot.Chart {
 	deep := roundUp(-low)
 	return []*plot.Chart{
 		strip(m, "speed", "Speed, with the plan", width, 160, false,
-			plot.Axis{Unit: " km/h", Domain: [2]float64{0, roundUp(topSpeed)}, Format: tick},
+			plot.Axis{Unit: " km/h", Domain: [2]float64{0, max(10, roundUp(topSpeed))}, Format: short},
 			plot.Line{Name: "Planned speed", X: planX, Y: planY, Slot: 2, Class: "plan"},
 			plot.Line{Name: "Speed", X: x, Y: y, Slot: 1, EndRadius: 5}),
 		strip(m, "gap", "Altitude compared with the plan", width, 140, false,
-			plot.Axis{Unit: " km", Domain: [2]float64{-deep, deep / 5}, Format: tick},
+			plot.Axis{Unit: " km", Domain: [2]float64{-deep, deep / 5}, Format: short},
 			plot.RuleY{Y: 0},
 			plot.Area{Name: "Off the plan", X: x, Y: gapY, Slot: 4, EndRadius: 5}),
 		strip(m, "load", "Load on the satellite", width, 140, false,
-			plot.Axis{Unit: " g", Domain: [2]float64{0, max(2, roundUp(topLoad))}, Format: tick},
+			plot.Axis{Unit: " g", Domain: [2]float64{0, max(2, roundUp(topLoad))}, Format: short},
 			plot.Line{Name: "Load", X: loadX, Y: loadY, Slot: 8, EndRadius: 5}),
 		strip(m, "air", "Air pressure on the nose", width, 164, true,
-			plot.Axis{Unit: " kPa", Domain: [2]float64{0, max(2, roundUp(topAir))}, Format: tick},
+			plot.Axis{Unit: " kPa", Domain: [2]float64{0, max(2, roundUp(topAir))}, Format: short},
 			plot.Area{Name: "Air pressure", X: airX, Y: airY, Slot: 5, EndRadius: 5}),
 	}
 }
@@ -272,24 +279,14 @@ func thousands(v float64) string {
 	return s
 }
 
-// tick writes a value of the charts that share a time axis. The space left
-// of a plot follows from its widest tick label, so whole numbers, which
-// the ticks are and a measured value hardly ever is, are made as wide as
-// "30,000" with spaces, and the plots stand under each other. In the font
-// widths that hyperplot reckons with, two spaces are as wide as a digit.
-func tick(v float64) string {
-	s := short(v)
-	if v == 0 || v != math.Trunc(v) {
-		return s
+// fine writes a value as short does, but one below 1 with two decimals: in
+// the first seconds of the flight the altitude's ticks are 20 or 50 meters
+// apart.
+func fine(v float64) string {
+	if math.Abs(v) >= 1 {
+		return short(v)
 	}
-	wide := 0
-	for _, r := range s {
-		wide += 2
-		if r == ',' {
-			wide--
-		}
-	}
-	return strings.Repeat("\u00a0", max(0, 11-wide)) + s
+	return strconv.FormatFloat(math.Round(v*100)/100, 'f', -1, 64)
 }
 
 // short writes a value with at most one decimal, such as "68.9" or "9,180".

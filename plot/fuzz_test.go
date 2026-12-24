@@ -173,6 +173,10 @@ func FuzzRender(f *testing.F) {
 	f.Add("day", "", 1793491200.0, 86400.0, 300.0, uint8(154), uint32(2+8*5))
 	f.Add("x", "", 1.7e9, 0.1, math.NaN(), uint8(132), uint32(1+8*11))
 	f.Add("x", "", 1e300, -1e299, 5e-324, uint8(174), uint32(3+8*7))
+	// Time bins in a fixed domain whose ends are one instant.
+	f.Add("Mon", "– Q", 0.001, 5.0, 1e+12, uint8(196), uint32(243002480))
+	f.Add("1", "x<&>", -10000.0, 1.0, 0.0, uint8(154), uint32(1277117104))
+	f.Add("a b", "p50", 0.001, 0.5, 1e+06, uint8(238), uint32(2328974536))
 	// Band tick options: wrapped labels at 366×220 (categories "10–20 ft
 	// 0" and on), staggered one-word labels with blanked, wrapped and
 	// kept bands, and all three at a large tick size.
