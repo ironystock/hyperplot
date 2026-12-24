@@ -248,6 +248,19 @@ test('the history cache’s copy holds neither the outline nor its halo, and the
   assert.deepEqual(q('.hp-hover').children.map((e) => e.getAttribute('class')), ['hp-tips', 'hp-halo', 'hp-focus'])
 })
 
+test('in mode el a tooltip key carries the symbol of its series group, with or without a target', () => {
+  const { env, q, move } = page()
+  const symbols = () => env.tip.children.slice(1).map((r) => r.children[0].getAttribute('data-hp-symbol'))
+  q('g.hp-s2').setAttribute('data-hp-symbol', 'diamond')
+  // The row lists both series, so the target's own symbol says nothing.
+  q('#b-e-b').setAttribute('data-hp-symbol', 'x')
+  assert.equal(move(110, 80, [q('#b-e-b')]), 1)
+  assert.deepEqual(symbols(), [null, 'diamond'])
+  q('#b-e-b').remove()
+  assert.equal(move(110, 55, [q('#b-e-a')]), 0)
+  assert.deepEqual(symbols(), [null, 'diamond'])
+})
+
 test('a tooltip key takes hp-neutral from its series group, and no other hp class', () => {
   const { env, q, move } = page()
   q('g.hp-s1').setAttribute('class', 'hp-series hp-s1 hp-neutral hp-neutrals mine HP-x')
