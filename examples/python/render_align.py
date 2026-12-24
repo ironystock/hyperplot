@@ -280,10 +280,12 @@ class _Figure:
 
     def x_kinds(self) -> None:
         """Check that the charts have one kind of x values, and give it to
-        those without any, once a chart draws an axis of it."""
+        those without any, once a chart draws an axis of it. A heatmap
+        counts before it has columns, as in Go."""
         first, drawn = 0, False
         for i, d in enumerate(self.given):
-            drawn = drawn or (d.x.kind is not None if isinstance(d, Draft) else bool(self.cats(i)))
+            drawn = drawn or (d.x.kind is not None if isinstance(d, Draft) else
+                              bool(self.cats(i)) or self.out[i].marks[0].kind == 'heatmap')
             kind, what = self.kind_of(i)
             if kind is None:
                 continue

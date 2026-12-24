@@ -282,6 +282,9 @@ class Align(Figures):
         # Without values, areas among them still ask for zero.
         _, docs = self.aligned('xy', line(100, 200), of(Mark('area', 'b', [], [])))
         self.assertEqual(numbers(docs[0], 'data-hp-y')[0], 0)
+        # Beside a heatmap that waits too, the axis is one of categories.
+        for c, want in ((of(Heatmap('h', [], [], [])), 'band'), (of(Units('u', [], [])), None)):
+            self.assertEqual(self.aligned('x', of(), c)[1][0].get('data-hp-x'), want)
         # All wait: they are as they were.
         wait = line()
         out, docs = self.aligned('xy', wait, wait)
