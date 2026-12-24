@@ -3091,7 +3091,10 @@ Rules:
   (`Canvas` under forced colours) and
   `.hp .hp-tile-label,.hp .hp-group-label{fill:var(--hp-text);stroke:none}`,
   which outranks the muted ink and the halo of `.hp-label`. The wash is
-  the tile's `fill-opacity` attribute, as an area's is.
+  the tile's `fill-opacity` attribute, as an area's is. In the table,
+  `.hp-table:has(tbody th+th) th:nth-child(2){text-align:left}` sets the
+  leaves' column at the left, as the groups' is, not at the right like a
+  number.
 - `.hp-table`: a visually tidy table that is also screen-reader friendly, with
   tabular numerals. `.hp-sr` is visually hidden text for screen readers (1 px,
   `clip-path: inset(50%)`).

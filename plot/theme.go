@@ -461,6 +461,9 @@ func (t Theme) CSS() string {
 	w(".hp-table th,.hp-table td{padding:4px 12px;text-align:right;border-bottom:1px solid var(--hp-grid)}")
 	w(".hp-table thead th{color:var(--hp-text-muted);font-weight:600;border-bottom-color:var(--hp-axis)}")
 	w(".hp-table th:first-child,.hp-table td:first-child{text-align:left;padding-left:0}")
+	// A second row header (a treemap's leaf beside its group) is a name
+	// too, so it and its heading are set like the first.
+	w(".hp-table:has(tbody th+th) th:nth-child(2){text-align:left}")
 	w(".hp-table tbody th{font-weight:400}")
 	// Visually hidden text for screen readers, such as "no data" beside
 	// the dash of a missing value.

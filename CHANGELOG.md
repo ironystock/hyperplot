@@ -21,7 +21,8 @@ under **Changed** and marked **Breaking**.
   (`"Cloud, Compute: Spend $450K; Share 36%; Of group 65%"`), leaves too
   small to draw included. At most 500 leaves in 8 groups, alone in the
   chart. Other charts' markup is byte-identical; the stylesheet gains the
-  rules for tiles, groups and their names.
+  rules for tiles, groups and their names, and sets a table's second
+  column of row headers at the left.
 - A second row key, additive within spec version 1: in hover mode `el` a
   metadata row may have a `ky` beside its `k` (spec.md §3.5, §4.3), a
   treemap leaf's group. Rows are unique by the two, ids hash both (§4.1),

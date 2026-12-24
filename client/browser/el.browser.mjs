@@ -115,6 +115,18 @@ before(async () => {
   const moved = tm.replace('M0,18H180V200H0Z', 'M0,18H120V200H0Z').replace('M180,18H300V139.33H180Z', 'M120,18H300V139.33H120Z').replace('M180,139.33H300V200H180Z', 'M120,139.33H300V200H120Z')
   server.page('/glide', html(`<div class="row"><div id="w" hx-get="/glide-next" hx-trigger="go" hx-swap="innerMorph">${tm}</div></div>`))
   server.frames('/glide-next', [moved])
+  // The next frame has lost the first two leaves of Cloud, so that its Other
+  // is row 0, and the Other of People, the nearer one to row 2, is row 2.
+  const fewer = tm
+    .replace(/<path id="tm-e-(93dd26dc|fc96d780)".*?<\/path>/g, '')
+    .replace('data-hp-i="2"', 'data-hp-i="0"')
+    .replace('data-hp-i="3"', 'data-hp-i="1"')
+    .replace(/(<metadata class="hp-tips">)(.*?)(<\/metadata>)/, (_, a, json, b) => {
+      const t = JSON.parse(json)
+      return a + JSON.stringify({ ...t, pts: t.pts.slice(2), rows: t.rows.slice(2) }) + b
+    })
+  server.page('/leaves', html(`<div id="w" hx-get="/leaves-next" hx-trigger="go" hx-swap="innerMorph">${tm}</div>${fixture('treemap-el/table.html')}`))
+  server.frames('/leaves-next', [fewer])
   server.page('/poll', html(`<div class="row"><div hx-get="/poll-next" hx-trigger="every 200ms" hx-swap="innerMorph">${golden('pie')}</div></div>`))
   server.frames('/poll-next', [golden('pie')])
   browser = await launch(server.url)
@@ -238,6 +250,32 @@ test('a tile is hit under its labels, beside its borders and in its corners, and
   for (const k of ['End', 'Enter']) await page.keyboard.press(k)
   assert.equal(await heading(), 'People, Other', 'the leaf without a tile')
   assert.deepEqual(await page.evaluate(() => window.last), ['Other', 'People', 'People'])
+  noErrors()
+})
+
+test('a morph keeps a keyboard reader on the leaf with both keys, not on its namesake', async () => {
+  await open('/leaves')
+  await page.focus('#tm')
+  for (const k of ['Home', 'ArrowDown', 'ArrowDown']) await page.keyboard.press(k)
+  assert.equal(await heading(), 'Cloud, Other')
+  await page.evaluate(() => {
+    document.addEventListener('htmx:plot:select', (e) => (window.last = [e.detail.x, e.detail.y, e.detail.index]))
+    document.addEventListener('htmx:after:swap', () => (window.swapped = true))
+    htmx.trigger('#w', 'go')
+  })
+  await waitFor(page, () => window.swapped, null, { what: 'the swap' })
+  await settle()
+  assert.equal((await tipsOf('tm')).rows.length, 3)
+  assert.equal(await heading(), 'Cloud, Other')
+  await page.keyboard.press('Enter')
+  assert.deepEqual(await page.evaluate(() => window.last), ['Other', 'Cloud', 0])
+  noErrors()
+})
+
+test('a treemap table sets both columns of names at the left', async () => {
+  await open('/leaves')
+  const aligned = await page.evaluate(() => [...document.querySelectorAll('.hp-table tr')].map((tr) => [...tr.children].map((c) => getComputedStyle(c).textAlign[0]).join('')))
+  assert.deepEqual([aligned[0], aligned[1], aligned.at(-1)], ['llrrr', 'llrrr', 'lrrr'])
   noErrors()
 })
 
