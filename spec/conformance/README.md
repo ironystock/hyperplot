@@ -63,12 +63,14 @@ with a handful of points, and the times are all on 2026-03-03 in UTC.
 | `dumbbell-band/` | 3 | a dumbbell chart (`dumbbell`) of two series over four categories, 320 × 200, with a rise, a fall, two equal values and a missing one, on a fixed y domain without zero: mode `band`, a dot per value with an id of the `-d-` form in its series group, a link per category whose values differ, of no series and transparent to the pointer (`should`), the second series' `Change` part in the metadata, the titles and the table (`should`), a shape per series (`should`), and a select on a dot and between two |
 | `slope-band/` | 3 | a slope chart: three `line` marks over two categories with `points` and `endLabels`, 320 × 200, two values close together on the right: mode `x` over a band axis, a row per category that lists every line, a label at each end of every line and one line back to a label that moved (`should`) |
 | `diverging-band/` | 3 | a diverging bar chart (`diverging`) of five levels with a `neutral` middle over two categories, 400 × 200, one level 0 and one missing: a signed, symmetric y domain (`should`) with no signed number on the chart or in the table, one neutral bar over the centre line, the neutral group's and key's `hp-neutral` and its own slot (`should`), every level in level order in the rows and the table's columns, and a select that names a level |
+| `multiples/` | 3 | small multiples: three line charts of one figure on shared axes (`panels`), with other time ranges, other series orders, a series missing from one and a missing value: each panel a chart of its own with its ids, rows and table; one `viewBox`, `data-hp-plot`, `data-hp-x` and `data-hp-y` and one slot per name over all of them (`same`); the keyboard reads each panel by itself, and one drag is one range in every panel |
 | `params.json` | 2, 3 | what the extension adds to requests, and how servers read `hp-*` parameters |
 
 Each chart directory holds:
 
 - `input.json`: the chart, described independently of any language.
-- `chart.svg`, `table.html` (or `frame-*.svg`): the reference output of the
+- `chart.svg`, `table.html` (or `frame-*.svg`, or `panel-*.svg` and
+  `panel-*-table.html`): the reference output of the
   Go renderer, byte for byte, with no final newline.
 - `checks.json`: the assertions.
 
@@ -80,7 +82,14 @@ Each chart directory holds:
 
 `table: true` means the fixture also covers the table equivalent.
 `slide/input.json`, `bins-time/input.json`, `annotations-time/input.json` and `above-time/input.json` hold several charts
-under `frames`. The fields the
+under `frames`. `multiples/input.json` holds charts that stand side by side
+under `panels`, a list, and `share`, the axes they share: `"xy"` (the
+default), `"x"`, `"y"` or `"none"`. A shared axis has one domain in every
+panel that holds the data of all of them, every plot has the same place in
+its `svg`, and a series name has one slot in all of them; how a server
+arrives at that is its own. The panels' documents are `panel-1`, `panel-2`
+and so on, in the order of the list, each with its table. A server without
+small multiples skips the fixture. The fields the
 fixtures use:
 
 | Field | Meaning | Default |
@@ -306,7 +315,8 @@ them.
     local names, ignoring namespaces) and `*`, `.class`, `#id`, `[attr]` and
     `[attr="value"]`, compounds of these, and the descendant (space) and
     child (`>`) combinators. `svg` matches the root.
-  - `in`: `"chart"` (default) or `"table"`; `frame` picks a frame in `slide/`, `bins-time/`, `annotations-time/` or `above-time/`.
+  - `in`: `"chart"` (default) or `"table"`; `frame` picks a frame in `slide/`, `bins-time/`, `annotations-time/` or `above-time/`, or a
+    panel in `multiples/`, whose table is `in: "table"` with that `frame`.
     A server that offers no table (spec §3.8 is a SHOULD) skips the `table`
     assertions.
   - `count`: the exact number of matches. Without it, at least one.
@@ -336,6 +346,9 @@ them.
 - `unique`: `{sel, attr, in}`: the attribute's values over all matches are
   distinct.
 - `stable` (frames): attributes that must be identical across frames.
+- `same` (panels): `{sel, attr, should}`: the attribute has one value over
+  every match in every panel. A panel without a match is passed over; at
+  least two have one.
 - `client`: expectations for the reference client, run against the
   reference files:
   - `geometry`: the parsed `data-hp-plot`, `data-hp-x` and `data-hp-y`.
@@ -393,6 +406,11 @@ them.
     `selectors` that define them, and some that must not move), the start
     transform per kind of element (`effects`; numbers within `tolerance`),
     and where some of them start (`positions`).
+  - `panels` (`multiples/`): every panel on one page inside one
+    `hx-plot:brush`. `keyboard` focuses `panel`, presses `keys` and expects
+    the status `live`; `brush` drags from `from` to `to` in each panel in
+    turn, and each dispatches the same `x0` and `x1` with its own chart id
+    of `charts`.
   - `brushAcrossSwap`: a pointer drag that starts on one frame and ends after
     a swap to the next; the press keeps its data value (`anchorAfter` is
     where the rectangle's anchor is redrawn in the new frame).

@@ -6,8 +6,8 @@
 //
 // writes OUT/<fixture>/chart.svg and table.html (or frame-*.svg for the
 // slide fixture). Every fixture of spec 1 but markers-time, above-time,
-// keyorder-xy, bar-keys-band, radar-el, units-el, dumbbell-band, slope-band
-// and diverging-band is supported: line-time, empty, bars-band, escaping, collisions, scatter-xy, slide, waterfall-band (a
+// keyorder-xy, bar-keys-band, radar-el, units-el, dumbbell-band, slope-band,
+// diverging-band and multiples is supported: line-time, empty, bars-band, escaping, collisions, scatter-xy, slide, waterfall-band (a
 // waterfall's type "waterfall" and its "totals"), box-band (a box's
 // type "box" with "samples" or "stats", and "minMax"), candle-time (a
 // candle's type "candle" with "open", "high", "low" and "close") and
@@ -42,7 +42,7 @@
 // And so are radar-el, units-el, dumbbell-band and diverging-band: this
 // renderer draws no radar, unit chart, dumbbell or diverging bar yet. Nor
 // does it read a line's "points" and "endLabels", so slope-band is skipped
-// too.
+// too. And it does not align panels on shared axes, so multiples is.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -100,6 +100,7 @@ export function renderFixtures(out) {
     const file = join(fixtures, name, 'input.json')
     if (!existsSync(file)) continue
     const input = JSON.parse(readFileSync(file, 'utf8'))
+    if (input.panels) continue
     const charts = input.frames ? Object.entries(input.frames) : [['chart', input.chart]]
     if (!charts.every(([, c]) => supported(c))) continue
     mkdirSync(join(out, name), { recursive: true })

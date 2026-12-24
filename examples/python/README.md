@@ -458,7 +458,8 @@ steps left to right, as spec §3.5 allows), and `bar-keys-band` and
 make optional, so a select there sends no `hp-key`). It draws no radar,
 unit chart, dumbbell or diverging bar yet, and no dots or labels at the
 ends of a line, so it skips `radar-el`, `units-el`, `dumbbell-band`,
-`diverging-band` and `slope-band` too.
+`diverging-band` and `slope-band` too. Nor does it align the panels of a
+figure on shared axes, so it skips `multiples`.
 The dots of
 `dot-symbols-xy` set `classes` and `keys` too: beside symbols they are left
 out rather than refused, which the note on that fixture says, and one

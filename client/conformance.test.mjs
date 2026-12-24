@@ -58,6 +58,8 @@ const CHARTS = [
   'diverging-band',
 ]
 
+// (multiples has panels in place of a chart: its tests are its own, below.)
+
 // SLIDES are the fixtures drawn as frames of a sliding window: their client
 // sections hold slide decisions and the anchored elements of a slide. The log
 // fixtures are charts too, whose decisions are between their reference and
@@ -319,6 +321,45 @@ for (const name of CHARTS) {
       }
     })
   }
+}
+
+// multiples: the panels of one figure, on one page inside one hx-plot:brush.
+// Each is read, and brushed, on its own; their shared x domain and plot make
+// the same drag the same range in all of them.
+{
+  const checks = json('multiples/checks.json')
+  const c = checks.client.panels
+  const figure = () => {
+    const env = load({ companions: ['brush'] })
+    const wrap = env.el('div', { 'hx-plot:brush': '' }, env.doc.body)
+    const panels = {}
+    for (const [name, file] of Object.entries(checks.reference)) {
+      if (name.endsWith('-table')) continue
+      panels[name] = env.parse(read(`multiples/${file}`), wrap)
+      panels[name].ctm = new Matrix(1, 0, 0, 1, 0, 0)
+    }
+    return { env, panels }
+  }
+
+  test('multiples: the keyboard reads each panel in turn', () => {
+    const { env, panels } = figure()
+    for (const k of c.keyboard) {
+      panels[k.panel].focus()
+      for (const key of k.keys) {
+        env.key(key)
+        env.frame()
+      }
+      assert.equal(env.live.textContent, k.live, k.panel)
+    }
+  })
+
+  test('multiples: one drag is one range in every panel', () => {
+    const b = c.brush
+    const { env, panels } = figure()
+    for (const svg of Object.values(panels)) env.drag(svg, b.from, b.to, midY(svg))
+    const got = gestures(env, 'htmx:plot:brush').map((e) => plain(e.detail))
+    assert.deepEqual(got, b.charts.map((chart) => ({ chart, x0: b.x0, x1: b.x1 })))
+  })
 }
 
 const nums = (s) => s.match(/-?[\d.]+(?:e[-+]?\d+)?/g).map(Number)

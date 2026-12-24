@@ -1894,6 +1894,38 @@ class Report:
 FORBID_SECTION = {'elements': '§3.6', 'attrs': '§3.6', 'attrPrefixes': '§3.6', 'where': '§3.3'}
 
 
+def is_table_doc(doc: str) -> bool:
+    """Whether a reference is a table: "table", or a panel's "{panel}-table"."""
+    return doc == 'table' or doc.endswith('-table')
+
+
+def table_doc(doc: str) -> str:
+    """The name of a chart's table."""
+    return 'table' if doc == 'chart' else f'{doc}-table'
+
+
+def check_same(sel: str, attr: str, charts: list) -> list[str]:
+    """What is wrong with an attribute that has one value over every match in
+    every chart, given as (name, root): fewer than two charts with a match, a
+    match without the attribute, or two values. A chart without a match is
+    passed over, as a panel may lack a series."""
+    errs, first, matched = [], None, 0
+    for doc, root in charts:
+        nodes = query(root, sel)
+        matched += bool(nodes)
+        for n in nodes:
+            v = n.attr(attr)
+            if v is None:
+                errs.append(f'{doc} has no {attr}')
+            elif first is None:
+                first = (doc, v)
+            elif v != first[1]:
+                errs.append(f'{first[0]} has {first[1]!r}, {doc} has {v!r}')
+    if matched < 2:
+        errs.append(f'{matched} documents have a match, want at least 2')
+    return errs
+
+
 def run_fixture(rep: Report, fixtures: str, name: str, out: str | None, required: bool):
     fdir = os.path.join(fixtures, name)
     with open(os.path.join(fdir, 'checks.json'), encoding='utf-8') as f:
@@ -1916,7 +1948,7 @@ def run_fixture(rep: Report, fixtures: str, name: str, out: str | None, required
         except OSError:
             rep.fail(f'§2: {doc} is missing', path)
             continue
-        is_chart = doc != 'table'
+        is_chart = not is_table_doc(doc)
         try:
             root = parse_xml(raw) if is_chart else parse_table(raw)
         except ValueError as e:
@@ -1928,8 +1960,8 @@ def run_fixture(rep: Report, fixtures: str, name: str, out: str | None, required
 
     for doc, is_chart, raw, _, where in docs:
         if is_chart:
-            table = by_name['table'][2] if doc == 'chart' and 'table' in by_name else None
-            rep.spec(check_spec(raw, table), where)
+            table = by_name.get(table_doc(doc))
+            rep.spec(check_spec(raw, table and table[2]), where)
 
     forbid = checks.get('forbid') or {}
     for doc, is_chart, raw, root, where in docs:
@@ -1962,7 +1994,9 @@ def run_fixture(rep: Report, fixtures: str, name: str, out: str | None, required
                     rep.fail(f"§3.5: the metadata's raw text holds {s!r}", where)
 
     for i, a in enumerate(checks.get('server') or []):
-        doc = a.get('frame') or (a['in'] if a.get('in') and a['in'] != 'chart' else 'chart')
+        doc = a.get('frame') or 'chart'
+        if a.get('in') == 'table':
+            doc = table_doc(doc)
         what = f'checks.json server[{i}] {a["sel"]}'
         if doc not in by_name:
             rep.fail(f'{what}: no document {doc}', name)
@@ -1990,6 +2024,11 @@ def run_fixture(rep: Report, fixtures: str, name: str, out: str | None, required
                 first = (doc, vals)
             elif vals != first[1]:
                 rep.fail(f'§4.4: stable {s["sel"]} {s["attr"]}: {first[0]} has {first[1]}, {doc} has {vals}', where)
+
+    for s in checks.get('same') or []:
+        charts = [(doc, root) for doc, is_chart, _, root, _ in docs if is_chart]
+        for e in check_same(s['sel'], s['attr'], charts):
+            (rep.warn if s.get('should') else rep.fail)(f'checks.json same {s["sel"]} {s["attr"]}: {e}', name)
 
     if rep.fails == before:
         rep.note(f'PASS {label}')

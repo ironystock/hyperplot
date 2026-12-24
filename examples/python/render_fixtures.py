@@ -12,7 +12,8 @@ markers-time, whose dot sets valueTexts and omitMissing, above-time, whose dot s
 dot-keys-xy, whose dots set classes and keys, bar-keys-band and dot-keys-x, whose bars
 and dots set keys, keyorder-xy, whose chart sets keyOrder, slope-band, whose lines set points and
 endLabels, and radar-el, units-el, dumbbell-band and diverging-band, whose marks (a radar, units,
-dumbbells and diverging bars) render.py does not draw. dot-symbols-xy is rendered without
+dumbbells and diverging bars) render.py does not draw, and multiples, whose panels share
+their axes, which render.py does not align. dot-symbols-xy is rendered without
 the classes and keys its points set too, which the note on it says.
 The language-neutral checker then runs each fixture's checks.json against
 them:
@@ -322,6 +323,8 @@ def main(argv: list[str] | None = None) -> int:
             doc = json.load(f)
         note = ''
         try:
+            if 'panels' in doc:
+                raise ValueError('panels on shared axes are not supported')
             if 'frames' in doc:  # slide: several frames of one chart
                 for frame, c in doc['frames'].items():
                     svg, _ = render(chart_from_input(c))

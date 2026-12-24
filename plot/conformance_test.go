@@ -32,7 +32,49 @@ type confInput struct {
 	About  string                `json:"about"`
 	Chart  *confChart            `json:"chart"`
 	Frames map[string]*confChart `json:"frames"`
-	Table  bool                  `json:"table"`
+	// Panels are charts that stand side by side, aligned (Align) on the
+	// axes Share names: "xy" (the default), "x", "y" or "none". Their
+	// documents are panel-1, panel-2, ... and, with Table, panel-1-table.
+	Panels []*confChart `json:"panels"`
+	Share  string       `json:"share"`
+	Table  bool         `json:"table"`
+}
+
+// panels aligns the input's panels, by document name.
+func (in *confInput) panels() (map[string]*Chart, error) {
+	share, ok := map[string]Share{"": ShareXY, "xy": ShareXY, "x": ShareX, "y": ShareY, "none": ShareNone}[in.Share]
+	if !ok {
+		return nil, fmt.Errorf("unknown share %q", in.Share)
+	}
+	list := make([]Chart, len(in.Panels))
+	for i, p := range in.Panels {
+		c, err := p.chart()
+		if err != nil {
+			return nil, fmt.Errorf("panel %d: %w", i+1, err)
+		}
+		list[i] = *c
+	}
+	list, err := Align(list, share)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]*Chart{}
+	for i := range list {
+		out[fmt.Sprintf("panel-%d", i+1)] = &list[i]
+	}
+	return out, nil
+}
+
+// tableDoc reports whether a document is a table: "table", the one of the
+// document "chart", or "{panel}-table".
+func tableDoc(name string) bool { return name == "table" || strings.HasSuffix(name, "-table") }
+
+// tableOf names the table of a chart's document.
+func tableOf(name string) string {
+	if name == "chart" {
+		return "table"
+	}
+	return name + "-table"
 }
 
 // confChart describes one chart independently of any language.
@@ -758,6 +800,49 @@ type confChecks struct {
 		Sel  string `json:"sel"`
 		Attr string `json:"attr"`
 	} `json:"stable"`
+	Same []confSame `json:"same"`
+}
+
+// confSame is an attribute with one value over every match in every
+// document of a chart: what panels on shared axes agree on.
+type confSame struct {
+	Sel    string `json:"sel"`
+	Attr   string `json:"attr"`
+	Should bool   `json:"should"`
+}
+
+// check returns what is wrong: fewer than two charts with a match, a match
+// without the attribute, or two values. A chart without a match is passed
+// over, as a panel may lack a series.
+func (s confSame) check(docs []confDoc) []string {
+	var errs []string
+	var first *string
+	var in string
+	charts := 0
+	for _, d := range docs {
+		if !d.chart {
+			continue
+		}
+		matches := query(d.root, s.Sel)
+		if len(matches) > 0 {
+			charts++
+		}
+		for _, n := range matches {
+			v, ok := n.attr(s.Attr)
+			switch {
+			case !ok:
+				errs = append(errs, fmt.Sprintf("%s has no %s", d.name, s.Attr))
+			case first == nil:
+				first, in = &v, d.name
+			case v != *first:
+				errs = append(errs, fmt.Sprintf("%s has %q, %s has %q", in, *first, d.name, v))
+			}
+		}
+	}
+	if charts < 2 {
+		errs = append(errs, fmt.Sprintf("%d documents have a match, want at least 2", charts))
+	}
+	return errs
 }
 
 type confAssert struct {
@@ -849,7 +934,8 @@ func runFixture(t *testing.T, dir string) {
 	// Render every reference document.
 	rendered := map[string][]byte{}
 	charts := map[string]*Chart{}
-	if in.Frames != nil {
+	switch {
+	case in.Frames != nil:
 		for name, fc := range in.Frames {
 			c, err := fc.chart()
 			if err != nil {
@@ -857,7 +943,11 @@ func runFixture(t *testing.T, dir string) {
 			}
 			charts[name] = c
 		}
-	} else {
+	case in.Panels != nil:
+		if charts, err = in.panels(); err != nil {
+			t.Fatal(err)
+		}
+	default:
 		c, err := in.Chart.chart()
 		if err != nil {
 			t.Fatal(err)
@@ -870,12 +960,12 @@ func runFixture(t *testing.T, dir string) {
 			t.Fatalf("%s: Render: %v", name, err)
 		}
 		rendered[name] = out
-		if name == "chart" && in.Table {
+		if in.Table && in.Frames == nil {
 			table, err := c.Table()
 			if err != nil {
 				t.Fatalf("Table: %v", err)
 			}
-			rendered["table"] = []byte(table)
+			rendered[tableOf(name)] = []byte(table)
 		}
 	}
 
@@ -909,7 +999,7 @@ func runFixture(t *testing.T, dir string) {
 		if err != nil {
 			t.Fatalf("%s: %v", file, err)
 		}
-		docs = append(docs, confDoc{name: name, chart: name != "table", raw: want, root: root})
+		docs = append(docs, confDoc{name: name, chart: !tableDoc(name), raw: want, root: root})
 	}
 	byName := map[string]confDoc{}
 	for _, d := range docs {
@@ -921,11 +1011,7 @@ func runFixture(t *testing.T, dir string) {
 		if !d.chart {
 			continue
 		}
-		var table []byte
-		if d.name == "chart" {
-			table = byName["table"].raw
-		}
-		assertSpec(t, d.name, d.raw, table)
+		assertSpec(t, d.name, d.raw, byName[tableOf(d.name)].raw)
 	}
 
 	checkForbid(t, checks, docs)
@@ -936,11 +1022,11 @@ func runFixture(t *testing.T, dir string) {
 			name += " (should)"
 		}
 		doc := "chart"
-		switch {
-		case a.Frame != "":
+		if a.Frame != "" {
 			doc = a.Frame
-		case a.In != "" && a.In != "chart":
-			doc = a.In
+		}
+		if a.In == "table" {
+			doc = tableOf(doc)
 		}
 		d, ok := byName[doc]
 		if !ok {
@@ -982,6 +1068,43 @@ func runFixture(t *testing.T, dir string) {
 			} else if !slices.Equal(vals, first) {
 				t.Errorf("stable %s %s: %s has %q, %s has %q", s.Sel, s.Attr, docs[0].name, first, d.name, vals)
 			}
+		}
+	}
+	for _, s := range checks.Same {
+		for _, e := range s.check(docs) {
+			t.Errorf("same %s %s: %s", s.Sel, s.Attr, e)
+		}
+	}
+}
+
+// TestConformanceSame: what the "same" assertion accepts and refuses. The
+// cases are those of spec/hpcheck/test_hpcheck.py.
+func TestConformanceSame(t *testing.T) {
+	doc := func(name, body string) confDoc {
+		root, err := parseDOM([]byte(`<svg xmlns="http://www.w3.org/2000/svg">` + body + `</svg>`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return confDoc{name: name, chart: !tableDoc(name), root: root}
+	}
+	s := confSame{Sel: "g.s", Attr: "id"}
+	a, b := `<g class="s" id="a"/>`, `<g class="s" id="b"/>`
+	for name, c := range map[string]struct {
+		docs []confDoc
+		want string // "" when it holds
+	}{
+		"same":             {[]confDoc{doc("panel-1", a), doc("panel-2", a)}, ""},
+		"one without":      {[]confDoc{doc("panel-1", a), doc("panel-2", ""), doc("panel-3", a)}, ""},
+		"a table differs":  {[]confDoc{doc("panel-1", a), doc("panel-1-table", b), doc("panel-2", a)}, ""},
+		"different":        {[]confDoc{doc("panel-1", a), doc("panel-2", a), doc("panel-3", b)}, `panel-1 has "a", panel-3 has "b"`},
+		"different in one": {[]confDoc{doc("panel-1", a+b), doc("panel-2", a)}, `panel-1 has "a", panel-1 has "b"`},
+		"only one":         {[]confDoc{doc("panel-1", a), doc("panel-2", "")}, "1 documents have a match"},
+		"none":             {[]confDoc{doc("panel-1", ""), doc("panel-2", "")}, "0 documents have a match"},
+		"no attribute":     {[]confDoc{doc("panel-1", a), doc("panel-2", `<g class="s"/>`)}, "panel-2 has no id"},
+	} {
+		got := strings.Join(s.check(c.docs), "; ")
+		if (got == "") != (c.want == "") || !strings.Contains(got, c.want) {
+			t.Errorf("%s: got %q, want %q", name, got, c.want)
 		}
 	}
 }

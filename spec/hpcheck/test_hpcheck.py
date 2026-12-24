@@ -1895,6 +1895,46 @@ class FixturesTest(unittest.TestCase):
         code, out = run('fixtures', '--out', self.tmp)
         self.assertEqual(code, 1, out)
 
+    def test_same_across_panels(self):
+        """The cases of plot's TestConformanceSame."""
+        a, b = '<g class="s" id="a"/>', '<g class="s" id="b"/>'
+        cases = [
+            ('same', [a, a], None),
+            ('one without', [a, '', a], None),
+            ('different', [a, a, b], "panel-1 has 'a', panel-3 has 'b'"),
+            ('different in one', [a + b, a], "panel-1 has 'a', panel-1 has 'b'"),
+            ('only one', [a, ''], '1 documents have a match'),
+            ('none', ['', ''], '0 documents have a match'),
+            ('no attribute', [a, '<g class="s"/>'], 'panel-2 has no id'),
+        ]
+        for name, bodies, want in cases:
+            with self.subTest(name):
+                charts = [(f'panel-{i + 1}', hpcheck.parse_xml(f'<svg xmlns="http://www.w3.org/2000/svg">{x}</svg>'.encode()))
+                          for i, x in enumerate(bodies)]
+                errs = '; '.join(hpcheck.check_same('g.s', 'id', charts))
+                self.assertIn(want, errs) if want else self.assertEqual(errs, '')
+
+    def test_panels(self):
+        """multiples: a panel off the shared domain fails, and so does a
+        panel's table that is not its own."""
+        def fresh():
+            shutil.rmtree(os.path.join(self.tmp, 'multiples'), ignore_errors=True)
+            shutil.copytree(os.path.join(FIX, 'multiples'), os.path.join(self.tmp, 'multiples'))
+        fresh()
+        code, out = run('fixtures', '--out', self.tmp, '--require', 'multiples')
+        self.assertEqual(code, 0, out)
+        self.assertIn('PASS multiples (your output)', out)
+        self.edit('multiples/panel-2.svg', b'data-hp-y="linear 0 2000"', b'data-hp-y="linear 0 3000"')
+        code, out = run('fixtures', '--out', self.tmp)
+        self.assertEqual(code, 1, out)
+        self.assertIn("checks.json same svg data-hp-y: panel-1 has 'linear 0 2000', panel-2 has 'linear 0 3000'", out)
+        fresh()
+        shutil.copy(os.path.join(FIX, 'multiples', 'panel-1-table.html'),
+                    os.path.join(self.tmp, 'multiples', 'panel-2-table.html'))
+        code, out = run('fixtures', '--out', self.tmp)
+        self.assertEqual(code, 1, out)
+        self.assertRegex(out, r'FAIL §3\.8: .*, multiples/panel-2\.svg')
+
     def test_usage(self):
         self.assertEqual(run('fixtures', '--require', 'nope')[0], 2)
         self.assertEqual(run('fixtures', '--out', os.path.join(self.tmp, 'nope'))[0], 2)
