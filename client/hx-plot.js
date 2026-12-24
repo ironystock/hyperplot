@@ -136,7 +136,9 @@
    * coordinates so that it never matches but keeps its row aligned, and
    * unknown fields are ignored. The result's ord lists the point indices in
    * keyboard order: index order for modes x, band and el (whose rows without
-   * a position are left out), and keyOrder for mode xy.
+   * a position are left out), and keyOrder for mode xy. It has cols, the
+   * number of columns of a grid (mode el), only when its rows are whole grid
+   * rows and each has a position; without it they step one after another.
    */
   function parseTips(text) {
     try {
@@ -146,11 +148,13 @@
       if (!xs.every(isNum)) return null
       const span = isNum(o.top) && isNum(o.bottom)
       const pts = arr(o.pts).map((p) => [num(arr(p)[0]), num(arr(p)[1])])
+      const ord = o.mode === 'xy' ? keyOrder(pts, o.ko) : o.mode === 'el' ? keyOrder(pts).sort((a, b) => a - b) : xs.map((_, i) => i)
       return {
         mode: o.mode,
         xs,
         pts,
-        ord: o.mode === 'xy' ? keyOrder(pts, o.ko) : o.mode === 'el' ? keyOrder(pts).sort((a, b) => a - b) : xs.map((_, i) => i),
+        ord,
+        ...(o.mode === 'el' && o.cols > 0 && Number.isInteger(o.cols) && ord.length % o.cols === 0 && ord.length === o.rows?.length && { cols: o.cols }),
         bw: o.bw > 0 && isNum(o.bw) ? o.bw : 0,
         top: span ? Math.min(o.top, o.bottom) : null,
         bottom: span ? Math.max(o.top, o.bottom) : null,
@@ -954,11 +958,15 @@
       return hide()
     }
     const svg = chartOf(e.target)
+    if (!svg || svg !== e.target) return
+    const t = tipsOf(svg)
+    const grid = t?.cols
+    // A step: d[1] for Home and End, d[2] for ArrowUp and ArrowDown.
+    const d = /^(?:(Home|End)|Arrow(?:Left|Right|(Up|Down)))$/.exec(e.key)
     // Alt, and Ctrl or Meta with any key but Enter, leave the key to the
     // browser; Ctrl+Enter and Meta+Enter select (a page may open the
-    // detail elsewhere, say).
-    if (!svg || svg !== e.target || e.altKey || (e.key !== 'Enter' && (e.ctrlKey || e.metaKey))) return
-    const t = tipsOf(svg)
+    // detail elsewhere, say), and in a grid Ctrl+Home and Ctrl+End step.
+    if (e.altKey || (e.key !== 'Enter' && (e.metaKey || (e.ctrlKey && !(grid && d?.[1]))))) return
     const k = cur?.svg === svg && cur.src === 'k' ? cur : null
     if (e.key === 'Enter') {
       if (k) {
@@ -972,24 +980,32 @@
     // points series by series.
     const ord = t?.ord || []
     const n = ord.length
-    // Without an active point, the arrows start from the nearer end.
     const r = cur?.svg === svg ? ord.indexOf(cur.i) : -1
     // In mode el, whose rows may run down the chart, ArrowDown and ArrowUp
-    // step too, and a step past either end is left to the page, which then
-    // scrolls.
+    // step too.
     const el = t?.mode === 'el'
-    const next = r < 0 ? 0 : r + 1
-    const back = r < 0 ? n - 1 : r - 1
-    const j = { ArrowRight: next, ArrowLeft: back, Home: 0, End: n - 1, ...(el && { ArrowDown: next, ArrowUp: back }) }[e.key]
-    if (!n || j == null || (el && !(j in ord))) return
-    // A step passes over the points CSS hides (seen), in its direction, or
-    // back from where it would land when none is left that way. With none
-    // at all, nothing happens.
-    const go = (s) => {
-      for (let q = Math.max(0, Math.min(j, n - 1)); q >= 0 && q < n; q += s) if (seen(svg, t, ord[q]) !== null) return q
+    if (!n || !d || (d[2] && !el)) return
+    // A key steps by s among the points lo to hi: all of them, or in a grid
+    // those of the active cell's column (ArrowUp, ArrowDown) or row. Home
+    // and End, and any key without an active point, start at the end that
+    // they step away from.
+    let s = /Left|Up|End/.test(e.key) ? -1 : 1
+    let lo = 0
+    let hi = n - 1
+    if (grid && r >= 0 && !e.ctrlKey) {
+      if (d[2]) s *= grid
+      else hi = (lo = r - (r % grid)) + grid - 1
     }
-    const s = /Left|Up|End/.test(e.key) ? -1 : 1
-    const q = go(s) ?? (el ? null : go(-s))
+    // go returns the first point from q on, by steps of s, that CSS does
+    // not hide (seen).
+    const go = (q, s) => {
+      for (; q >= lo && q <= hi; q += s) if (seen(svg, t, ord[q]) !== null) return q
+    }
+    // When none is left that way, the step lands on the nearest one back.
+    // In mode el it is left to the page instead, which then scrolls, but
+    // in a grid, whose keys go four ways, it stays on its cell (a step of n
+    // tries no other). With none at all, nothing happens.
+    const q = go(d[1] || r < 0 ? (s > 0 ? lo : hi) : r + s, s) ?? (grid ? go(r, n) : el ? null : go(r, -s))
     if (q == null) return
     e.preventDefault()
     const prev = k && { i: k.i, key: k.key }
@@ -1000,7 +1016,10 @@
     render()
     // With Shift on a brushable chart the brush companion extends a range
     // and announces it instead.
-    if (!B('key', e, svg, prev)) announce()
+    if (B('key', e, svg, prev)) return
+    // A status region is read again only when it changes.
+    if (grid && q === r) say(''), requestAnimationFrame(announce)
+    else announce()
   }
 
   // refresh re-applies the active state after htmx changed the DOM, so live

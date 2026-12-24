@@ -40,9 +40,15 @@ func (t tipsXY) appendJSON(dst []byte) []byte {
 	return append(appendRows(dst, t.rows), '}')
 }
 
-// appendJSON appends the payload as {"mode":"el","pts","rows"}.
+// appendJSON appends the payload as {"mode":"el","pts","rows"}, with
+// "cols" before them in a grid.
 func (t tipsEl) appendJSON(dst []byte) []byte {
-	dst = append(dst, `{"mode":"el","pts":`...)
+	dst = append(dst, `{"mode":"el",`...)
+	if t.cols > 0 {
+		dst = append(dst, `"cols":`...)
+		dst = append(strconv.AppendInt(dst, int64(t.cols), 10), ',')
+	}
+	dst = append(dst, `"pts":`...)
 	dst = appendPoints(dst, t.pts)
 	dst = append(dst, `,"rows":`...)
 	return append(appendRows(dst, t.rows), '}')

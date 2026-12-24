@@ -29,7 +29,7 @@ const (
 	ParamX = "hp-x"
 	// ParamY ("hp-y") is the selected row's second key, the "ky" the server
 	// wrote into a row that two keys name: the group of a treemap's leaf
-	// (plot.Treemap). Sent with a select only when the row has one. Read it
+	// (plot.Treemap), the row of a heatmap's cell (plot.Heatmap). Sent with a select only when the row has one. Read it
 	// with [Selected], as [Selection.Y].
 	ParamY = "hp-y"
 	// ParamSeries ("hp-series") is the name of the selected series, from
@@ -71,7 +71,8 @@ type Selection struct {
 	X string
 	// Y is the selected row's second key (hp-y), a category: in a grouped
 	// treemap (several plot.Treemap marks) the leaf's group, whose name X,
-	// the leaf's, may repeat in another. Empty when not sent, as for every
+	// the leaf's, may repeat in another; in a heatmap (plot.Heatmap) the
+	// cell's row, X being its column. Empty when not sent, as for every
 	// chart whose rows have one key. Match it together with X, and treat a
 	// pair you do not know as no selection.
 	Y string

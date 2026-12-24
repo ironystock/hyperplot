@@ -1,6 +1,7 @@
 package plot
 
 import (
+	"math"
 	"strconv"
 	"strings"
 )
@@ -34,13 +35,16 @@ type Palette struct {
 	// adjacent slots are chosen to stay distinguishable.
 	Series [8]string
 	// Sequential holds the seven steps of the sequential ramp that colors
-	// [Cells] (the hp-q1 to hp-q7 classes, tokens --hp-seq-1 to
-	// --hp-seq-7), from the lowest values to the highest. Each step should
+	// [Cells] and a [Heatmap] (the hp-q1 to hp-q7 classes, tokens
+	// --hp-seq-1 to --hp-seq-7), from the lowest values to the highest. Each step should
 	// lie further from the surface in lightness than the one before it,
 	// so that the ramp reads as an order: darker on a light surface,
 	// lighter on a dark one. An empty step takes the default theme's
 	// value for the same mode, step by step, so a palette written before
-	// the ramp existed keeps working.
+	// the ramp existed keeps working. A value printed on a step
+	// (Heatmap.ShowValues) is black or white, whichever has more contrast
+	// (--hp-on-seq-1 to --hp-on-seq-7); that is known only of #rrggbb and
+	// #rgb colors, and other steps take the ink of the default theme's.
 	Sequential [7]string
 }
 
@@ -262,7 +266,43 @@ func (pl Palette) vars(def Palette) string {
 	for i, c := range pl.Sequential {
 		decl("seq-"+strconv.Itoa(i+1), c, def.Sequential[i])
 	}
+	for i, c := range pl.Sequential {
+		decl("on-seq-"+strconv.Itoa(i+1), inkOn(cssColor(c, def.Sequential[i])), inkOn(def.Sequential[i]))
+	}
 	return b.String()
+}
+
+// inkOn returns the ink of a value printed on a cell of the ramp color c:
+// black or white, whichever has more contrast. One of them always has
+// 4.58:1 or more, where a theme's own text or surface color can fall below
+// 4.5:1 on the middle steps. It returns "" for a color it cannot measure,
+// one that is not #rrggbb or #rgb.
+func inkOn(c string) string {
+	if len(c) == 4 && c[0] == '#' {
+		c = string([]byte{'#', c[1], c[1], c[2], c[2], c[3], c[3]})
+	}
+	if len(c) != 7 || c[0] != '#' {
+		return ""
+	}
+	v, err := strconv.ParseUint(c[1:], 16, 32)
+	if err != nil {
+		return ""
+	}
+	// The relative luminance of WCAG 2.
+	l := 0.0
+	for i, k := range [3]float64{0.2126, 0.7152, 0.0722} {
+		x := float64(v>>(16-8*i)&0xff) / 255
+		if x <= 0.04045 {
+			x /= 12.92
+		} else {
+			x = math.Pow((x+0.055)/1.055, 2.4)
+		}
+		l += float64(k * x)
+	}
+	if (l+0.05)/0.05 >= 1.05/(l+0.05) {
+		return "#000"
+	}
+	return "#fff"
 }
 
 // CSS returns the theme's stylesheet. It declares the --hp-* custom
@@ -391,6 +431,15 @@ func (t Theme) CSS() string {
 		w(".hp-q", n, "{fill:var(--hp-seq-", n, ");fill-opacity:1}")
 	}
 	w(".hp .hp-cell{stroke:var(--hp-surface)}")
+	// A Heatmap: a cell without data is a slashed outline, as is its legend
+	// key; a value printed in a cell takes the ink of the cell's step, not
+	// the step's fill, and no halo.
+	w(".hp .hp-nodata{fill:none;stroke:var(--hp-text-muted)}")
+	w(".hp .hp-cell-label{stroke:none}")
+	for i := 1; i <= 7; i++ {
+		n := strconv.Itoa(i)
+		w(".hp .hp-cell-label.hp-q", n, "{fill:var(--hp-on-seq-", n, ")}")
+	}
 	// Pies: slices are parted by a stroke in the surface color, drawn on
 	// the slices so that the pointer never falls between two. The slice
 	// for the rest (Pie.Other) and its keys are in neutral ink, whatever
@@ -454,6 +503,8 @@ func (t Theme) CSS() string {
 	// ellipsized there instead of running past it.
 	w(".hp-tip-v:empty+.hp-tip-n{max-width:none;flex:0 1 auto;min-width:0}")
 	w(".hp-tip .hp-key{flex:none;width:12px;height:2px;border-radius:1px;background:currentColor}")
+	// Slot 0 (a cell's row) has no color key (spec §3.5), and no other class.
+	w(".hp-tip [class=hp-key]{display:none}")
 	// A dot drawn as a symbol (spec §3.3, §6.5): the client copies its
 	// data-hp-symbol to the key, which is then cut to the symbol, at the
 	// legend key's size. An unknown name keeps the bar. The legend's own
@@ -492,6 +543,8 @@ func (t Theme) CSS() string {
 	// fills varies by engine. Cells keep their ramp (g.hp-marks opts out),
 	// parted by Canvas hairlines, so the focus ring, in CanvasText, keeps
 	// its halo in Canvas: the theme's surface may not be the system's.
+	// A value printed in a cell lies in g.hp-labels, which is forced, and so
+	// opts out itself, to keep its ink on the ramp.
 	// Slices keep their slots in the same way, and the outline of the
 	// active one, its only mark, is in Highlight as the active band's is.
 	w("@media (forced-colors:active){",
@@ -509,6 +562,7 @@ func (t Theme) CSS() string {
 		".hp .hp-slice,.hp .hp-halo{stroke:Canvas}.hp path.hp-focus{stroke:Highlight}.hp .hp-leader{stroke:CanvasText}",
 		".hp .hp-tile,.hp .hp-group{stroke:Canvas}",
 		".hp .hp-range,.hp .hp-gauge-track{color:GrayText}.hp .hp-range-edge{stroke:CanvasText}.hp .hp-target{color:CanvasText}",
+		".hp .hp-nodata{stroke:CanvasText}.hp .hp-cell-label{forced-color-adjust:none;stroke:none}",
 		".hp-tip{border:1px solid CanvasText;forced-color-adjust:none;background:Canvas;color:CanvasText}",
 		".hp-tip-t,.hp-tip-v,.hp-tip-n{color:CanvasText}}")
 	return b.String()

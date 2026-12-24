@@ -1018,6 +1018,39 @@ var goldenCases = []goldenCase{
 			Marks: []Mark{Gauge{Name: "Queue", Value: nan, Max: 500, Target: nan}},
 		}
 	}},
+	// A heatmap with values in its cells, a cell without data and one that
+	// is missing, zero and negative values, a value on every step of the
+	// ramp, and markup in the names.
+	{"heatmap", true, func() *Chart {
+		return &Chart{
+			ID: "p95-heatmap", Title: "Latency by day and part of the day", Animate: true, X: Axis{Label: "Part of the day"}, Y: Axis{Unit: " ms"},
+			Marks: []Mark{Heatmap{
+				Name: "p95",
+				X:    Categories{"Night", "Morning", "<i>Noon</i> & after", "Evening", "Night", "Morning", "<i>Noon</i> & after", "Evening", "Night", "Morning", "Evening"},
+				Rows: Categories{"Mon", "Mon", "Mon", "Mon", "Tue", "Tue", "Tue", "Tue", "Weekend", "Weekend", "Weekend"},
+				Y:    []float64{12, 48, 95, 60, 18, 52, nan, 85, 0, -2, 31}, Thresholds: []float64{10, 20, 40, 60, 80, 90}, ShowValues: true,
+			}},
+		}
+	}},
+	// The week of hours of the gallery: every step chosen by the library,
+	// one row's name wrapped, and column labels thinned for want of room.
+	{"heatmap_week", true, func() *Chart {
+		c := weekOfHours()
+		c.ID, c.Width, c.X.WrapLabels = "week-heatmap", 400, true
+		m := c.Marks[0].(Heatmap)
+		for i, r := range m.Rows {
+			if r == "Sun" {
+				m.Rows[i] = "Sunday, a day of maintenance"
+			}
+		}
+		return c
+	}},
+	{"heatmap_empty", false, func() *Chart {
+		return &Chart{ID: "heatmap-empty", Title: "Nothing yet", Width: 320, Marks: []Mark{Heatmap{Name: "p95"}}}
+	}},
+	{"heatmap_nodata", false, func() *Chart {
+		return &Chart{ID: "heatmap-nodata", Title: "No values", Width: 320, Marks: []Mark{Heatmap{Name: "p95", X: Categories{"a", "b"}, Rows: Categories{"r", "r"}, Y: []float64{nan, nan}}}}
+	}},
 	{"rink_empty", false, func() *Chart {
 		// The same rink before the first event: NoEmptyText leaves out
 		// the "No data" message, so the page shows an empty rink; the

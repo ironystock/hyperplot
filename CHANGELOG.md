@@ -11,6 +11,33 @@ under **Changed** and marked **Breaking**.
 
 ### Added
 
+- Heatmaps (Go): `plot.Heatmap` colours a grid of cells over two sets of
+  categories, load by weekday and hour, say. Values take 2 to 7 steps of
+  the ramp that `Cells` uses, by `Thresholds` or, without them, five round
+  ones. No value is left to its colour: the tooltip, the native title and
+  the table give each (`"Mon, 2 PM: Latency 45 ms"`), the legend each
+  step's range, and `ShowValues` prints them in the cells. A cell without
+  data is drawn hollow with a slash and reads "no data".
+  `Chart.Table()` writes a matrix of the same rows and columns. At most
+  2,000 cells, alone in the chart; without a `Height`, rows of at least
+  24 px. Other charts' markup is byte-identical; the stylesheet gains the
+  tokens `--hp-on-seq-1` to `--hp-on-seq-7`, black or white, the ink of
+  text on each step, and the rules for `hp-nodata` and `hp-cell-label`.
+  CSS that overrides `--hp-seq-*` should set `--hp-on-seq-*` as well.
+- Grid keys, additive within spec version 1: in hover mode `el` the
+  metadata may give the number of columns, `cols` (spec.md §3.5), and the
+  client then steps in four directions: ArrowUp and ArrowDown within the
+  column, ArrowLeft, ArrowRight, Home and End within the row, Ctrl+Home
+  and Ctrl+End to the first and last cell (§6.5). A key stopped at an edge
+  announces its cell again. A client that knows `el` but not `cols` steps
+  through the cells in row order; v0.20.0 and older read the native titles
+  and the table.
+- Conformance: the `heatmap-el` fixture, and checks of `cols` and of a
+  grid's table (§3.8) in `checkSpec` and hpcheck, with the assertion
+  `tips.cols`. The Python and Node examples do not draw heatmaps yet and
+  skip the fixture.
+- A Heatmap page in the variants, two heatmap cards in the gallery and a
+  Heatmap thumbnail in the README.
 - Bullet charts (Go): `plot.Bullet` draws one thin bar per category over
   the qualitative ranges of the scale (`plot.Range`: poor, satisfactory,
   good) with a target line across each, upright or with
@@ -158,12 +185,15 @@ under **Changed** and marked **Breaking**.
 
 ### Changed
 
-- The core script is 22,079 bytes minified and 9,336 gzipped with hover mode
-  `el` and second row keys, within its budget of 22,528 and 9,728
+- The core script is 22,304 bytes minified and 9,448 gzipped with hover mode
+  `el`, second row keys and grid keys, within its budget of 22,528 and 9,728
   ([DESIGN.md, "Size budget"](docs/DESIGN.md#size-budget)).
 
 ### Fixed
 
+- The tooltip of a cell (`Cells`, and now `Heatmap`) shows no colour key,
+  as spec.md §3.5 has it for slot 0. `hx-plot.css` drew a dash in the
+  text's colour.
 - `scale.FormatExponent` writes the right number for subnormal values: 1e-310
   was `0.0×10⁻³⁰⁸`.
 - The Python example writes a lone surrogate as U+FFFD in the table of a

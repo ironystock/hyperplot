@@ -148,12 +148,13 @@ func TestExampleIndexes(t *testing.T) {
 }
 
 // The real-browser tests that open every example: browserTest all but the
-// variants, whose pages variantsTest and shapesTest open, all through
-// browserShared.
+// variants, whose pages variantsTest, shapesTest and partsTest open, all
+// through browserShared.
 const (
 	browserTest   = "client/browser/examples.browser.mjs"
 	variantsTest  = "client/browser/variants.browser.mjs"
 	shapesTest    = "client/browser/variants-shapes.browser.mjs"
+	partsTest     = "client/browser/variants-parts.browser.mjs"
 	browserShared = "client/browser/examples.mjs"
 )
 
@@ -232,7 +233,7 @@ func browserStarted(src, shared string) (started map[string]bool, problems []str
 // keeps it equal to the README, whose chart the other examples cover.
 func TestEveryExampleInBrowser(t *testing.T) {
 	started := map[string]bool{}
-	for _, path := range []string{browserTest, variantsTest, shapesTest} {
+	for _, path := range []string{browserTest, variantsTest, shapesTest, partsTest} {
 		opened, problems := browserStarted(readRepoFile(t, path), readRepoFile(t, browserShared))
 		for _, p := range problems {
 			t.Errorf("%s: %s", path, p)

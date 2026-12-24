@@ -50,6 +50,7 @@ const CHARTS = [
   'bullet-band',
   'bullet-el',
   'gauge-el',
+  'heatmap-el',
 ]
 
 // SLIDES are the fixtures drawn as frames of a sliding window: their client
@@ -198,6 +199,7 @@ for (const name of CHARTS) {
       c.tips.k,
     )
     if (c.tips.ky) assert.deepEqual(t.rows.map((r) => r.ky), c.tips.ky)
+    assert.equal(t.cols, c.tips.cols)
     // Every target's native title is what the client would announce for its
     // row (spec §3.7).
     for (const el of svg.querySelectorAll('[data-hp-i]')) {
@@ -250,7 +252,11 @@ for (const name of CHARTS) {
       const { env, svg } = page(file)
       svg.focus()
       let e
-      for (const key of k.keys) e = env.key(key)
+      for (const key of k.keys) {
+        e = env.key(key)
+        // A key that stays on its cell has it read again in a later frame.
+        env.frame()
+      }
       assert.equal(env.live.textContent, k.live, k.note)
       if (k.consumed !== undefined) assert.equal(e.defaultPrevented, k.consumed, k.note)
     })

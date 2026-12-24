@@ -337,21 +337,27 @@ func (p *plan) writeCells(w *svg.Writer, s *series) {
 // step with its range: "< 10%", "10%–20%", "≥ 40%". They depend on the
 // thresholds only, so the legend stays put while values change.
 func (s *series) cellLegend() []legendEntry {
-	g := s.cells
-	n := len(g.edges) + 1
+	return rampLegend(s.cells.edges, s.cells.number, "")
+}
+
+// rampLegend returns the ramp keys of the steps between edges, whose
+// numbers number writes, each label ending in unit: "< 10 ms",
+// "10–20 ms", "≥ 40 ms".
+func rampLegend(edges []float64, number func(float64) string, unit string) []legendEntry {
+	n := len(edges) + 1
 	es := make([]legendEntry, n)
 	for i := range n {
 		var label string
 		switch i {
 		case 0:
-			label = "< " + g.number(g.edges[0])
+			label = "< " + number(edges[0])
 		case n - 1:
-			label = "≥ " + g.number(g.edges[n-2])
+			label = "≥ " + number(edges[n-2])
 		default:
-			label = g.number(g.edges[i-1]) + "–" + g.number(g.edges[i])
+			label = number(edges[i-1]) + "–" + number(edges[i])
 		}
 		q := rampClasses[n][i]
-		es[i] = legendEntry{class: "hp-q" + strconv.Itoa(int(q)), opacity: rampOpacity[q], label: label, key: keySwatch}
+		es[i] = legendEntry{class: "hp-q" + strconv.Itoa(int(q)), opacity: rampOpacity[q], label: label + unit, key: keySwatch}
 	}
 	return es
 }

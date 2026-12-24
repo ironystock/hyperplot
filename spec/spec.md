@@ -173,13 +173,16 @@ targets (§3.5, §3.5.1, §6.5) were added within version 1 as well: a
 client that does not know the mode ignores the metadata (§2.2), and the
 chart carries no numeric x scale that would invite a slide or a brush
 (§4.2), so it reads by its native titles and its table. Horizontal charts,
-funnels and treemaps (§3.5.1) use it on the same terms. A new mode keeps
+funnels, treemaps and heatmaps (§3.5.1) use it on the same terms. A new mode keeps
 version 1 only on those terms. A row's second key, `ky` (§3.5), its
 request parameter `hp-y` (§5.1) and `y` in the select detail (§6.6) were
 added within version 1 too: a version-1 client that knows mode `el` but
 not `ky` shows, steps and reads such a chart the same and selects without
 `hp-y`, so a server that needs both keys treats that select as one that
-names no single row (§5.2). The ranges and targets of bullet charts and
+names no single row (§5.2). So was `cols`, the number of columns of a grid
+(§3.5): a client that knows mode `el` but not `cols` ignores the field,
+as any it does not know, and steps through the cells one after another in
+row order, reading and selecting each one right. The ranges and targets of bullet charts and
 gauges (`g.hp-ranges`, `hp-target`; §3.3, §3.5.1, §4.1) were added within
 version 1 as well: a version-1 client never reads a range, clicks and
 hovers over one as over the empty plot, takes a target for one more mark of
@@ -499,6 +502,8 @@ own entry. A chart SHOULD hold at most one series of cells, and SHOULD
 draw beside it only dots and annotations: a line or bar would put the
 chart in another mode, where cells cannot be read. Cells were added
 within spec version 1: a version-1 client reads them as scatter points.
+A heatmap (§3.5.1), whose cells stand in rows and columns of categories,
+takes its steps, their classes and its legend by the same rules.
 
 **Ranges and targets.** A chart that measures values against a scale of
 its own (a **bullet chart**, one bar per category; a **gauge**, §3.5.1)
@@ -579,7 +584,9 @@ both in `g.hp-labels`; a tile of a treemap as `path.hp-tile`, the border
 of a group of tiles as `path.hp-group` after them in their series group
 (no target, so with `pointer-events="none"`), and their names, in
 `g.hp-labels`, as `text.hp-tile-label` and `text.hp-group-label`; a cell as `path.hp-cell` with its ramp class
-`hp-q{N}`; a bullet's bar as `path.hp-bar.hp-bullet`, and its target and
+`hp-q{N}`, a heatmap's cell without data as `path.hp-cell.hp-nodata` and
+the value printed in a cell as `text.hp-cell-label` with the cell's ramp
+class, in `g.hp-labels`; a bullet's bar as `path.hp-bar.hp-bullet`, and its target and
 ranges as above; annotations as above, in `g.hp-annot`
 (`line.hp-rule.hp-rule-x`, `path.hp-span`, `path.hp-shape` with
 `hp-shape-fill` on a filled one, with `hp-xa` on those placed on x), and
@@ -653,7 +660,12 @@ stylesheet a cell is filled in its series' colour with a
 `fill-opacity` per class, so the steps still read in order: `hp-q1` 0.15,
 `hp-q2` 0.3, `hp-q3` 0.42, `hp-q4` 0.55, `hp-q5` 0.7, `hp-q6` 0.85 and
 `hp-q7` 1; the ramp classes set `fill-opacity: 1` over it. A page that
-wants other colours sets the seven `--hp-seq-*` properties.
+wants other colours sets the seven `--hp-seq-*` properties. Text printed
+on a cell (`text.hp-cell-label.hp-q{N}`) takes the ink made for its step,
+`var(--hp-on-seq-1)` … `var(--hp-on-seq-7)`, black or white in the
+reference, which has 4.5:1 or more against that step (§8); a page that
+sets the ramp sets these seven with it. A cell without data
+(`.hp .hp-nodata`) is an outline and a slash in the muted ink, unfilled.
 
 ### 3.5 Hover metadata
 
@@ -672,7 +684,8 @@ ROW = {"t":"Q1", "k":"Q1", "v":[[1,"North","3","ord-1"],[2,"South","4"]]}     mo
 ```
 
 The mode follows from the chart's data marks: **`el`** if they are not
-drawn on an x and a y axis (a pie's slices, a funnel's stages, a treemap's tiles, a gauge's arc), each row's
+drawn on an x and a y axis (a pie's slices, a funnel's stages, a treemap's
+tiles, a gauge's arc) or are the cells of a grid of categories (a heatmap), each row's
 value then being read from its own element, or if the chart is
 **horizontal**, its categories running down the vertical axis and its
 values along the bottom (§3.5.1); otherwise **`band`** if it has any
@@ -692,10 +705,11 @@ its entry's slot 0.
 | `top`, `bottom` | x, band | numbers | the plot's vertical span in viewBox units; the pointer is active only between them |
 | `ko` | xy | `"y"` or `"y-desc"` | the keyboard order (§6.5): optional, absent for left to right (below) |
 | `pts` | xy, el | array of `[x, y]` | point positions in viewBox units; in mode `el` each row's **anchor** (§3.5.1) |
+| `cols` | el | integer ≥ 1 | the rows are the cells of a **grid** this many columns wide (below): optional |
 | `rows` | all | array of ROW | exactly one per entry of `xs` (or `pts`), in the same order |
 | `t` | ROW | string | the heading, preformatted; may be empty |
 | `k` | ROW | string, a **key** (§1.1) | the row's x value, in mode `el` its category (Level 2: MUST; Level 1: MAY be omitted) |
-| `ky` | ROW, mode el | string, a **key** (§1.1), not empty | the row's second key, the group of a treemap's leaf: optional, written on every row of a chart or on none (Level 2: MUST where two rows share a `k`); a select sends it as `hp-y` (§5.1) |
+| `ky` | ROW, mode el | string, a **key** (§1.1), not empty | the row's second key, the group of a treemap's leaf or the row of a heatmap's cell: optional, written on every row of a chart or on none (Level 2: MUST where two rows share a `k`); a select sends it as `hp-y` (§5.1) |
 | `p` | ROW, mode xy | string | the point's own key, the server's (§3.3): optional, written only for a point that has one; a select sends it as `hp-key` (§5.1) |
 | `v` | ROW | array of `[slot, name, value]`, or in modes x and band, and for a row band's row in mode `el` (§3.5.1), `[slot, name, value, key]` | slot: the series' slot (1–8), or 0 for a cell row (§3.3); clients MUST tolerate 0 and show no colour key; name: the series name (MAY be shortened), in mode `el` what the value measures, which MAY be empty when `t` names the reading; value: preformatted, `"–"` (U+2013) when missing, MAY be `""` (below); key: the entry's **point key**, optional, a non-empty string (below) |
 
@@ -732,6 +746,18 @@ Rules:
   nor empty, and when one row of a chart has it every row MUST. Its `k`
   and `ky` together name a row (§4.3), so two groups may each have a leaf
   called "Other"; `t` SHOULD name both.
+- `cols` belongs to mode `el` too, and says that the rows are the cells of
+  a grid, row by row from the top and left to right within a row: rows
+  `r·cols` to `r·cols + cols − 1` are grid row `r`. A server that writes
+  it MUST list every cell, one without data included, so that the number
+  of rows is a multiple of `cols`; MUST give every row a `ky`, the grid
+  row's key, the same within a grid row and different between them; MUST
+  give the rows at one place in every grid row the same `k`, the column's
+  key, different between columns; and MUST write exactly one entry in each
+  row. It MUST NOT write `cols` in another mode. A client uses `cols` for
+  the keyboard (§6.5) and nothing else. It treats a `cols` that is not an
+  integer of 1 or more, or that does not divide the number of rows, as
+  absent.
 - Where bars span the intervals of a time or linear axis (§4.2), a row's
   x is an interval's centre. Every interval whose centre is in the x
   domain SHOULD have a row, one whose values are all missing (`"–"`)
@@ -952,6 +978,36 @@ not say what it means. A gauge without a value keeps its row, which reads
 `"–"` alone, and still draws its target and its scale. It holds arcs that change, so it has no `hp-anim`.
 See the [`gauge-el`](../spec/conformance/gauge-el/checks.json) fixture.
 
+A **heatmap** draws a value for each pair of two categories as a grid of
+cells, coloured by the steps of the ramp (§3.3, §3.4). It writes `cols`
+(§3.5), so its metadata lists every cell: `k` is the cell's column, `ky`
+its row, `t` both, the row first (`"Mon, 2 PM"`), and the one entry has
+slot 0, as the ramp and not a slot colours the cell. The targets,
+`path.hp-cell`, lie in one series group, whose `data-hp-series` says what
+the values measure; each carries its ramp class and SHOULD carry that
+class's `fill-opacity` (§3.4). For the reader:
+
+- The steps of a ramp are hard to tell apart, for some readers impossible,
+  so a server MUST NOT leave a value to its colour: the native title, the
+  metadata and the table (§3.8) give every value, and the legend, when
+  drawn, SHOULD give each step's range in words. A server MAY print the
+  values in the cells, as text in the ink of the cell's step (§3.4); it
+  SHOULD then print all of them or none, or a cell whose value did not fit
+  would look like one that has none.
+- A cell without data MUST keep its place, its row and its target, whose
+  title reads `no data` (§3.7), and MUST differ from every step by more
+  than its colour. The reference draws it as `path.hp-cell.hp-nodata`, the
+  cell's outline with a slash across it, with `fill="none"` and
+  `pointer-events="all"` so that its inside is still a target, after the
+  other cells, so that no neighbour covers its outline. The legend then
+  SHOULD have a "No data" key of that shape.
+- A chart that updates SHOULD keep its thresholds, its columns and its
+  rows: steps worked out from each frame's values change the colour of a
+  value that has not changed.
+
+The [`heatmap-el`](../spec/conformance/heatmap-el/checks.json) fixture
+shows one.
+
 ### 3.6 Text and safety
 
 Every string that comes from data (series names, categories, labels,
@@ -1059,6 +1115,12 @@ table:
   a chart whose rows are row bands' has the columns of a chart in mode
   `band`, one per series, with the missing form for a series its row
   leaves out;
+- in a chart in mode `el` with `cols` (§3.5), MUST be a matrix in place
+  of the above: a head of one row, a corner cell (an empty `<td></td>`, or
+  a `<th scope="col">` that heads the column of row headings) and then one
+  `<th scope="col">` per column; and one body row per grid row, in the same
+  order, headed by one `<th scope="row">` with the grid row's name and
+  holding the values of its `cols` metadata rows in the same order;
 - MAY put totals in a `<tfoot>`, whose rows are no body rows and stand for
   no row of the metadata;
 - MUST NOT have rows for points outside the x domain (§3.5);
@@ -1101,7 +1163,8 @@ Level 2:
 - MUST give every target of a bullet or a gauge (`path.hp-target`, §3.3) an id,
   `{id}-t-{seriesKey}-{xKey}`;
 - MUST give every box median an id, `{id}-m-{seriesKey}-{xKey}`;
-- MUST give every cell an id, `{id}-c-{seriesKey}-{cellKey}`;
+- MUST give every cell of binned positions (§3.3) an id,
+  `{id}-c-{seriesKey}-{cellKey}` (a heatmap's cells are targets, next);
 - MUST give every target of mode `el` (§3.5.1) that is not itself a
   series group an id, `{id}-e-{rowKey}`;
 - MUST give every connector (a waterfall's link from one step to the
@@ -1143,6 +1206,7 @@ hash is free.
 | annotation `{annKey}` | the vertical rules and shaded ranges, in mark order and, within a mark, in value order | `"{type}:{from}[/{to}]:{label}"`: `type` is `rulex`, `spanx` or `spany`; `from` and `to` are the **keys** (§1.1) of the x values, or for `spany` the two y values in the **number** form, `/{to}` only for a range; `label` is the label, or empty |
 | table row `{rowKey}`, modes x and band | the table's rows, in row order | the row's **key** (§1.1); in mode band this gives the same keys as the categories, so a band row and its bars share `{xKey}` |
 | target and table row `{rowKey}`, mode `el` | the rows, in row order | the row's `k`, or, for a row with a `ky`, `k`, then U+001F, then `ky`, so a target and its table row share `{rowKey}` |
+| table row `{rowKey}`, mode `el` with `cols` | the grid rows, in order | the grid row's `ky`: a table row stands for `cols` targets, so it shares no key with them |
 | table row `{rowKey}`, charts of only dots | per series, that series' rows in row order; the id is `{seriesKey}-{key}` | the row's key |
 | table row `{rowKey}`, a cell's | as cells; the id is `{seriesKey}-{cellKey}`, so a cell and its row share `{cellKey}` | as cells |
 
@@ -1481,6 +1545,8 @@ select of it would send:
 `/detail?hp-chart=dk&hp-x=2&hp-key=ev-2` (written `&amp;` in an `href`).
 In the same way a row with a `ky` gets a link with `hp-y`:
 `/detail?hp-chart=tm&hp-x=Compute&hp-y=Cloud`.
+A heatmap's cell is linked the same way, its column as `hp-x` and its row
+as `hp-y`.
 
 The form needs the same `hx-sync` as the brush in §5.4, for the same
 reason: without it, its request has a queue of its own, a poll already in
@@ -1728,7 +1794,8 @@ malformed JSON (the chart is then inert) and MUST NOT throw.
 - **Keyboard.** A focused chart steps through its points with ArrowLeft and
   ArrowRight, Home and End; Escape hides. A key pressed with Alt held, or
   with Ctrl or Meta held, is the browser's, and the reference client
-  ignores it, with two exceptions: Escape, and Enter with Ctrl or Meta
+  ignores it, with these exceptions: Ctrl+Home and Ctrl+End in a grid
+  (below), Escape, and Enter with Ctrl or Meta
   held (and Alt not), which selects as Enter does (§6.6), so that a page
   can treat it as it treats a Ctrl- or Cmd-click (since v0.19.0; before,
   the client ignored it). Modes `x` and `band` step in index
@@ -1746,7 +1813,18 @@ malformed JSON (the chart is then inert) and MUST NOT throw.
   taller than the screen, so in mode `el` the client SHOULD scroll the
   target of the row it steps to into view, by the least distance that
   shows it (`scrollIntoView({block: "nearest"})`), and not at all when it
-  is in view already; refreshes scroll nothing. Each
+  is in view already; refreshes scroll nothing. With a valid `cols`
+  (§3.5) the keys move in the **grid** instead: ArrowLeft and ArrowRight
+  by one cell and Home and End to the ends, all within the grid row, and
+  ArrowUp and ArrowDown by one grid row in the same column; Ctrl+Home and
+  Ctrl+End go to the chart's first
+  and last cell. Nothing wraps. A key that would leave the grid stays on
+  its cell and is consumed all the same, so that a reader who holds it
+  down does not start to scroll the page, and the cell is announced again,
+  which tells a reader who cannot see it that it is the last one that way.
+  With no active cell, the arrows, Home and End start at the first or the
+  last cell, as without `cols`. A client that reads `cols` MUST move this
+  way; one that does not know it steps as in any chart of mode `el`. Each
   step is announced through a `role="status"` region as
   `"{t}: {name} {value}, …"` (an empty `t` is left out with its `": "`), with `"–"` spoken as `strings.noData` and
   an entry whose value is empty (§3.5) read as `"{name}"` alone, so a
@@ -1987,8 +2065,8 @@ For each pair the client chooses one outcome:
   appears at once, with no transitions.
 - **none**: anything else (the x window is unchanged, or the chart cannot
   be compared); the swap proceeds untouched, and the stylesheet's CSS
-  transitions (on `d`, `x`, `y`, `cx`, `cy`, `r`, `opacity`) animate value
-  changes in browsers that support them.
+  transitions (on `d`, `x`, `y`, `cx`, `cy`, `r`, `opacity`, and on cells
+  `fill`) animate value changes in browsers that support them.
 
 A frame whose time or linear x window changed never gets **none**:
 interpolating a path's `d` across a moved window moves every vertex
@@ -2297,7 +2375,7 @@ on the native fallback (§3.7).
   | Input | Read values | Select | Brush |
   |---|---|---|---|
   | mouse, pen | hover | click | drag |
-  | keyboard | Arrow, Home, End | Enter | Shift+Arrow, Shift+Home/End, then Enter; no in mode `el` |
+  | keyboard | Arrow, Home, End; in a grid (§3.5) all four arrows, and Ctrl+Home/End | Enter | Shift+Arrow, Shift+Home/End, then Enter; no in mode `el` |
   | touch | tap, sideways scrub (a chart of row bands: tap a row; a vertical swipe scrolls the page) | second tap on the active point | no |
   | screen reader in browse mode (NVDA, JAWS) | the table; the chart's keys only after switching to focus mode | its click (`detail` 0) selects the active keyboard point, if any | no |
   | mobile screen reader (VoiceOver, TalkBack) | the table | no | no |
@@ -2323,13 +2401,20 @@ on the native fallback (§3.7).
 - A name drawn on a tile (§3.5.1) needs 4.5:1 against the tile, not only
   against the surface (WCAG 1.4.3), whatever the slot. The reference
   stylesheet washes tiles at 30% and draws their names in the text ink,
-  as the muted ink falls below 4.5:1 there.
+  as the muted ink falls below 4.5:1 there. A value printed in a cell needs
+  4.5:1 against its step, whatever the step, which one ink cannot give
+  over a whole ramp: the reference has an ink per step (§3.4). Under
+  forced colours it keeps both the ramp and these inks.
+- A heatmap's colours only give the overview: every value is in the
+  titles, the status region and the table, and a cell without data is told
+  by its shape, whose lines need 3:1 against the surface (§3.5.1).
 - The tints of ranges (§3.3) are too close to each other to tell apart, and
   no colour says which one a value is in: the words in the value and the
   table do. The reference stylesheet keeps the line at a range's end at 3:1
   and a target at 4.5:1 against every tint, in both schemes; under forced
   colours both are `CanvasText`.
-- A small target of mode `el`, such as a thin slice or a small tile, is hard to hit, and
+- A small target of mode `el`, such as a thin slice, a small tile or a cell
+  in one of many columns, is hard to hit, and
   one that touches its neighbours gains nothing from the nearest anchor.
   The keyboard and the table reach every row, and pages SHOULD offer the
   plain HTML equivalents of §5.5 for a select (WCAG 2.5.8).
@@ -2624,7 +2709,9 @@ pages may style them.
 | `hp-link` | `path` | a connector between marks (a waterfall's step links) |
 | `hp-box`, `hp-median`, `hp-outlier` | `path`, `path`, `circle` | a box plot: the box with its whiskers and caps, the median line, an outlier |
 | `hp-candle` | `path` (with `hp-up` or `hp-down`) | a candlestick: its wick and body in one path |
-| `hp-cell` | `path` | a cell of a grid of binned positions (§3.3), outlined in the surface colour |
+| `hp-cell` | `path` | a cell of a grid of binned positions (§3.3), or of a heatmap, a target of mode `el` (§3.5.1), outlined in the surface colour |
+| `hp-nodata` | `path` (with `hp-cell`), `path.hp-key` | a heatmap's cell without data, and its legend key: an unfilled outline with a slash, in the muted ink (§3.5.1) |
+| `hp-cell-label` | `text` (with `hp-label` and `hp-q{N}`) | a value printed in a cell, in the ink of its step (§3.4) |
 | `hp-slice` | `path` | a slice of a pie, a target of mode `el` (§3.5.1), outlined in the surface colour |
 | `hp-hit` | `path` | a target of mode `el` that is not drawn: the row band of a category or a stage (§3.5.1) |
 | `hp-funnel` | `path` (with `hp-bar`) | the bar of a funnel's stage (§3.5.1) |
@@ -2640,7 +2727,7 @@ pages may style them.
 | `hp-group` | `path` | the border of a group of a treemap, in the surface colour, over its tiles |
 | `hp-tile-label`, `hp-group-label` | `text` (with `hp-label`) | a tile's name, and a group's (semibold) at the top left of its tiles |
 | `hp-neutral` † | `g.hp-series`, `rect.hp-key` (with `hp-s{N}`), tooltip keys | the rest, a pie's Other: neutral ink in place of the slot's colour (§3.3) |
-| `hp-q1` … `hp-q7` | `path.hp-cell`, `rect.hp-key` | the ramp's seven steps, from near the surface to far from it: a cell's step and its legend key (§3.4) |
+| `hp-q1` … `hp-q7` | `path.hp-cell`, `rect.hp-key`, `text.hp-cell-label` | the ramp's seven steps, from near the surface to far from it: a cell's step, its legend key, and the ink of a value printed on it (§3.4) |
 | `hp-ohlc` | `path` (with `hp-candle`) | a candle too narrow to read hollow from filled, drawn as an OHLC bar: the wick, an open tick left and a close tick right |
 | `hp-rules`, `hp-rule`, `hp-rule-label` | `g`, `line`, `text` | reference lines; `hp-rule` and `hp-rule-label` also on vertical rules and the labels of annotations |
 | `hp-annot` | `g` | annotations: shapes, vertical rules and shaded ranges, clipped, under the marks (§3.3) |

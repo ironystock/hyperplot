@@ -403,8 +403,9 @@ spec §3.3 and §3.5 make optional), and `keyorder-xy`, whose chart sets
 steps left to right, as spec §3.5 allows), and `bar-keys-band` and
 `dot-keys-x`, whose bars and dots set `keys`, which it does not read
 (it writes no `data-hp-key` and no entry keys, which spec §3.3 and §3.5
-make optional, so a select there sends no `hp-key`). It draws no bullet or
-gauge yet, so it skips `bullet-band`, `bullet-el` and `gauge-el` too.
+make optional, so a select there sends no `hp-key`). It draws no bullet,
+gauge or heatmap yet, so it skips `bullet-band`, `bullet-el`, `gauge-el`
+and `heatmap-el` too.
 The dots of
 `dot-symbols-xy` set `classes` and `keys` too: beside symbols they are left
 out rather than refused, which the note on that fixture says, and one

@@ -6,7 +6,8 @@
 //
 // A [Chart] is plain data: a size, two axes and a list of marks ([Line],
 // [Area], [Bar], [Bins] (a histogram), [Dot] (with Size, a bubble chart),
-// [Waterfall], [Box] and [Candle], a [Bullet], or a [Pie], a [Funnel] or a [Gauge] alone, or [Treemap]s alone, and the annotations
+// [Waterfall], [Box] and [Candle], a [Bullet], or a [Pie], a [Funnel], a
+// [Gauge] or a [Heatmap] alone, or [Treemap]s alone, and the annotations
 // [RuleY], [RuleX], [SpanX], [SpanY] and [Shape]).
 // [Chart.Render] turns it into a self-describing, accessible SVG element
 // whose output is deterministic, so the same data always yields the same
@@ -445,7 +446,9 @@ var errNilChart = errors.New("hyperplot: nil *Chart")
 // category, Y or Target of the wrong length or another data mark beside it, a
 // Gauge whose Min is not below its Max or any other mark beside it, in either
 // of them more than five Ranges, or Ranges whose ends do not ascend or, in a
-// Gauge, leave its scale, or with Horizontal a mark
+// Gauge, leave its scale, a Heatmap whose X or Rows
+// is not as long as Y or holds an empty name, with a cell given twice, more
+// than 2,000 cells or any other mark beside it, or with Horizontal a mark
 // other than a Bar, Box, Bullet, Dot, Funnel, RuleY, RuleX, SpanX or SpanY, or x
 // values other than Categories.
 //
@@ -457,10 +460,11 @@ var errNilChart = errors.New("hyperplot: nil *Chart")
 // milliseconds, "linear d0 d1", "log d0 d1" or "band"; omitted when the
 // chart has no x values) and data-hp-y ("linear y0 y1" or "log y0 y1"), with domain numbers written in
 // full in the spec's number form; a Pie, a Funnel, a Treemap, a Gauge and a chart
-// with Horizontal have only data-hp-plot. Every row of the hover metadata carries
+// with Horizontal have only data-hp-plot, and a Heatmap has data-hp-x too. Every row of the hover metadata carries
 // its x value's key "k" (an RFC 3339 time in UTC, a number, or the
 // category), which the extension sends back as hp-x on a select (a grouped
-// Treemap's leaf also its group's, "ky", sent as hp-y); points
+// Treemap's leaf also its group's, and a Heatmap's cell its row's, "ky",
+// sent as hp-y); points
 // outside the x domain are drawn, clipped, but have no row. Series, bars
 // and the [Chart.Table] rows have stable ids derived from FNV-1a keys, so
 // htmx's morph updates them in place. The same Chart always renders the

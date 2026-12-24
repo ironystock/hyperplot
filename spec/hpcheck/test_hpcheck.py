@@ -1641,6 +1641,60 @@ class ElementTest(unittest.TestCase):
         tips = hpcheck.query(hpcheck.parse_xml(self.CHART), 'metadata.hp-tips')[0]
         self.assertEqual(hpcheck._check_tips_assert({'ky': [None] * 5}, tips), [])
 
+    HEATMAP = read('heatmap-el', 'chart.svg')
+    HEATMAP_TABLE = read('heatmap-el', 'table.html')
+
+    def test_grid(self):
+        """cols, a grid's number of columns (§3.5), on the heatmap-el
+        reference: 3 rows of 4. (crosscheck_test.go holds the rest of the
+        rules to the Go checker's.)"""
+        self.assertEqual(hpcheck.check_spec(self.HEATMAP, self.HEATMAP_TABLE), [])
+        for name, old, new, want in [
+            ('none', '"cols":4,', '', None),
+            ('zero', '"cols":4,', '"cols":0,', 'cols 0 is not an integer of 1 or more'),
+            ('true', '"cols":4,', '"cols":true,', 'cols true is not an integer of 1 or more'),
+            ('text', '"cols":4,', '"cols":"4",', 'cols "4" is not an integer of 1 or more'),
+            ('null', '"cols":4,', '"cols":null,', 'cols null is not an integer of 1 or more'),
+            ('huge', '"cols":4,', '"cols":1e999,', 'is not'),
+            ('uneven', '"cols":4,', '"cols":5,', '12 rows are not whole grid rows of 5'),
+            ('too narrow', '"cols":4,', '"cols":2,', 'but its column begins with'),
+            ('another mode', '{"mode":"el",', '{"mode":"xy",', 'cols in mode xy'),
+            ('a cell of another row', '"k":"Noon","ky":"Tue"', '"k":"Noon","ky":"Wed"', 'row 6 has ky "Wed", but its grid row began with "Tue"'),
+            ('a cell without a row', '"k":"Noon","ky":"Tue"', '"k":"Noon"', 'row 6 of a grid has no ky'),
+        ]:
+            with self.subTest(name=name):
+                v = hpcheck.check_spec(self.mutated(old, new, self.HEATMAP))
+                if want is None:
+                    self.assertEqual(v, [])
+                else:
+                    self.assertTrue(any(want in m for m in v), f'want {want!r} in {v}')
+        # Without cols the table is one of rows, which a matrix is not.
+        v = hpcheck.check_spec(self.mutated('"cols":4,', '', self.HEATMAP), self.HEATMAP_TABLE)
+        self.assertTrue(any('3 table rows for 12 metadata rows' in m for m in v), v)
+
+    def test_matrix(self):
+        """The table of a grid (§3.8)."""
+        for name, old, new, want in [
+            ('a value', '<td>19 ms</td>', '<td>18 ms</td>', 'but its metadata rows'),
+            ('a named corner', '<tr><td></td>', '<tr><th scope="col">Day</th>', None),
+            ('no corner', '<tr><td></td>', '<tr>', '4 cells for 4 columns and a corner'),
+            ('no row header', '<th scope="row">Mon</th>', '<td>Mon</td>', 'is not headed by one th[scope=row]'),
+            ('an id', 'id="hm-r-', 'id="hm-c-', 'is not a unique hm-r-{rowKey}'),
+        ]:
+            with self.subTest(name=name):
+                v = hpcheck.check_spec(self.HEATMAP, self.mutated(old, new, self.HEATMAP_TABLE))
+                if want is None:
+                    self.assertEqual(v, [])
+                else:
+                    self.assertTrue(any(want in m for m in v), f'want {want!r} in {v}')
+
+    def test_cols_assertion(self):
+        tips = hpcheck.query(hpcheck.parse_xml(self.HEATMAP), 'metadata.hp-tips')[0]
+        self.assertEqual(hpcheck._check_tips_assert({'cols': 4}, tips), [])
+        self.assertEqual(hpcheck._check_tips_assert({'cols': 3}, tips), ['tips cols 4, want 3'])
+        tips = hpcheck.query(hpcheck.parse_xml(self.TREEMAP), 'metadata.hp-tips')[0]
+        self.assertEqual(hpcheck._check_tips_assert({'cols': 4}, tips), ['tips cols None, want 4'])
+
     def test_select_query(self):
         """What a server's select handler is sent: a row's two keys."""
         self.assertEqual(hpcheck._select_query('tm', self.TREEMAP), 'hp-chart=tm&hp-x=Compute&hp-y=Cloud')

@@ -170,6 +170,10 @@ type confMark struct {
 	Texts      []string   `json:"texts"`
 	// A bins mark's edges, floats or times, one more than its y.
 	Edges *confX `json:"edges"`
+	// A heatmap's rows, one category per value, and whether it prints its
+	// values. (Its thresholds are Thresholds.)
+	Rows       *confX `json:"rows"`
+	ShowValues bool   `json:"showValues"`
 	// A bullet's targets, one per category (null for none), or a gauge's one
 	// number; the ranges of either; and a gauge's value (null for a missing
 	// one) and the ends of its scale.
@@ -225,6 +229,18 @@ func (m *confMark) gauge(mi int, name string) (Gauge, error) {
 		}
 	}
 	return g, nil
+}
+
+// heatmap maps a fixture's heatmap mark (spec/conformance README): name, x
+// and rows (categories), y, and optional thresholds and showValues.
+func (m *confMark) heatmap(mi int, name string, y []float64) (Heatmap, error) {
+	if m.Rows == nil || m.Rows.Categories == nil || m.X.Categories == nil || m.Labels != nil || m.Class != "" ||
+		m.Values != nil || m.Headings != nil || m.Texts != nil || m.Cols != 0 {
+		return Heatmap{}, fmt.Errorf("mark %d: a heatmap has only name, x and rows (categories), y, thresholds and showValues", mi)
+	}
+	return Heatmap{
+		Name: name, X: m.X.Categories, Rows: m.Rows.Categories, Y: y, Thresholds: m.Thresholds, ShowValues: m.ShowValues,
+	}, nil
 }
 
 // bins maps a fixture's bins mark (spec/conformance README): name, edges
@@ -501,6 +517,16 @@ func (in *confChart) chart() (*Chart, error) {
 			}
 			c.Marks = append(c.Marks, b)
 			continue
+		case "heatmap":
+			h, err := m.heatmap(mi, name, y)
+			if err != nil {
+				return nil, err
+			}
+			c.Marks = append(c.Marks, h)
+			continue
+		}
+		if m.Rows != nil || m.ShowValues {
+			return nil, fmt.Errorf("mark %d: rows and showValues belong to a heatmap, not a %s", mi, m.Type)
 		}
 		if m.Figures != nil || m.Fill || m.Over {
 			return nil, fmt.Errorf("mark %d: figures, fill and over belong to a shape, not a %s", mi, m.Type)
@@ -687,6 +713,9 @@ type confAssert struct {
 		// KY is every row's second key "ky", in order, null for a row
 		// without one.
 		KY *[]*string `json:"ky"`
+		// Cols is the payload's number of columns (spec §3.5), which
+		// must be present and equal.
+		Cols *int `json:"cols"`
 		// P is every row's point key "p", in order, null for a row
 		// without one.
 		P *[]*string `json:"p"`
@@ -1207,6 +1236,7 @@ func checkTipsAssert(a *confAssert, n *xnode) []string {
 	var tips struct {
 		Mode string  `json:"mode"`
 		Ko   *string `json:"ko"`
+		Cols *int    `json:"cols"`
 		Rows []struct {
 			K  string  `json:"k"`
 			KY *string `json:"ky"`
@@ -1228,6 +1258,9 @@ func checkTipsAssert(a *confAssert, n *xnode) []string {
 			got = strconv.Quote(*tips.Ko)
 		}
 		errs = append(errs, fmt.Sprintf("tips ko %s, want %q", got, *w.Ko))
+	}
+	if w.Cols != nil && (tips.Cols == nil || *tips.Cols != *w.Cols) {
+		errs = append(errs, fmt.Sprintf("tips cols is not %d", *w.Cols))
 	}
 	if w.Count != nil && len(tips.Rows) != *w.Count {
 		errs = append(errs, fmt.Sprintf("tips: %d rows, want %d", len(tips.Rows), *w.Count))

@@ -221,7 +221,7 @@ place of `:`.
 | `hp-h` | the same, only for `hx-plot:autosize="both"` | its content height | `hx.Size(r, defW, defH)` |
 | `hp-chart` | with a select or brush | the chart's id | `hx.Selected`, `hx.Brushed` |
 | `hp-x` | with a select | the selected row's key: a time (`2026-03-03T14:10:00Z`), a number or a category | `hx.Selected` |
-| `hp-y` | with a select, when the row has a second key (a grouped `Treemap`'s leaf) | that key: the leaf's group | `hx.Selected` (`Selection.Y`) |
+| `hp-y` | with a select, when the row has a second key (a grouped `Treemap`'s leaf, a `Heatmap`'s cell) | that key: the leaf's group, the cell's row | `hx.Selected` (`Selection.Y`) |
 | `hp-series` | with a select, when the pointer was on a series | the series name | `hx.Selected` |
 | `hp-key` | with a select, when the point has a key of the server's (`Keys` on a `Dot`, `Bar` or `Waterfall`) | the point's own key | `hx.Selected` (`Selection.Key`) |
 | `hp-x0`, `hp-x1` | with a brush | the range's ends, times or numbers, in either order | `hx.Brushed` |
@@ -830,6 +830,10 @@ func leafDetail(w http.ResponseWriter, r *http.Request) {
 }
 ```
 
+A `Heatmap`'s cells work the same way, `hp-x` the column and `hp-y` the
+row: `load[sel.Y][sel.X]` for hours by weekday. A cell without data can be
+selected too, so look it up before you trust it.
+
 ### Many points at one x: point keys
 
 `hp-x` names an x value, and in a scatter several points can share one: two
@@ -1209,7 +1213,10 @@ without htmx, and the [gallery](../examples/gallery/) on every kind of chart.
   reads better from top to bottom, such as events listed down a rink,
   sets `Chart.KeyOrder: "y-desc"` (or `"y"`, bottom to top), which the
   extension reads from the metadata (`ko`). The keys then step top to
-  bottom, and left to right among points at one height.
+  bottom, and left to right among points at one height. In a `Heatmap`
+  the arrow keys move in four directions and stop at the edges, Home and
+  End go to the ends of the row, and Ctrl+Home and Ctrl+End to those of
+  the chart.
 - **Across updates**: after every swap, poll or SSE message, the extension
   re-applies the active hover or keyboard position to the new frame, so a
   2 s poll doesn't make the tooltip vanish. A keyboard reader stays on the

@@ -1,0 +1,117 @@
+{
+  "fixture": "heatmap-el",
+  "about": "A heatmap of three rows by four columns, a grid of hover mode el: cols in the payload, rows named by two keys, the column (k) and the row (ky), complete and in row-major order. A cell per row, colored by a class of the sequential ramp, each value also in its native title; a cell whose value is null and one that is absent from the input, both drawn hollow with a slash and read as no data; values equal to a threshold, zero and negative; values printed in the cells; and a table of the same grid, whose rows are named by their row alone.",
+  "level": 3,
+  "input": "input.json",
+  "reference": { "chart": "chart.svg", "table": "table.html" },
+  "forbid": {
+    "elements": ["script", "foreignObject"], "attrs": ["style", "data-hp-y"], "attrPrefixes": ["on"],
+    "where": [
+      { "sel": "svg", "attrs": ["transform"] },
+      { "sel": "g.hp-marks", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-labels", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-hover", "attrs": ["transform"], "deep": true }
+    ]
+  },
+  "raw": { "absent": ["\r"] },
+  "tipsRaw": { "absent": ["<", ">", "&", "\r"] },
+  "server": [
+    {
+      "sel": "svg", "count": 1, "classes": ["hp"],
+      "attrs": { "id": "hm", "role": "img", "tabindex": "0", "aria-labelledby": "hm-title", "aria-describedby": "hm-desc", "data-hp": "1" },
+      "match": {
+        "data-hp-plot": "^-?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$"
+      }
+    },
+    { "sel": "svg[data-hp-x=\"band\"]", "count": 1, "should": true, "note": "the columns are categories" },
+    { "sel": "svg.hp-anim", "count": 1, "should": true, "note": "cells are rectangles of the same commands, so they may glide" },
+    { "sel": "g.hp-marks > g.hp-series", "count": 1, "attrs": { "data-hp-series": "Latency" }, "note": "all cells are of one series" },
+    { "sel": "g.hp-series [data-hp-i]", "count": 12, "match": { "id": "^hm-e-.+$", "data-hp-i": "^([0-9]|1[01])$" }, "note": "a target per cell, those without data too" },
+    { "sel": "path.hp-cell#hm-e-5e4f0c60", "count": 1, "attrs": { "data-hp-i": "0" }, "should": true, "note": "FNV-1a of k, U+001F and ky: Night, Mon" },
+    { "sel": "path.hp-cell#hm-e-91f9d738", "count": 1, "attrs": { "data-hp-i": "4" }, "should": true, "note": "the first cell of the second row" },
+    { "sel": "path.hp-cell#hm-e-ddd7a0e1", "count": 1, "attrs": { "data-hp-i": "11" }, "should": true },
+    { "sel": "[data-hp-i] > title", "count": 12 },
+    { "sel": "[data-hp-i=\"4\"] > title", "count": 1, "text": "Tue, Night: Latency −3 ms", "should": true },
+    { "sel": "[data-hp-i=\"6\"] > title", "count": 1, "text": "Tue, Noon: Latency no data", "should": true },
+    { "sel": ".hp-cell.hp-q1", "count": 4, "should": true, "note": "ramp classes are a SHOULD (spec §3.4): 0, −3, 9.5 and 5" },
+    { "sel": ".hp-cell.hp-q3", "count": 2, "should": true, "note": "10, a threshold, is in the step above it" },
+    { "sel": ".hp-cell.hp-q5", "count": 2, "should": true },
+    { "sel": ".hp-cell.hp-q7", "count": 2, "should": true },
+    { "sel": ".hp-cell.hp-nodata", "count": 2, "attrs": { "fill": "none", "pointer-events": "all" }, "should": true, "note": "no step of the ramp, and the whole cell takes the pointer" },
+    { "sel": "g.hp-legend rect.hp-key", "count": 4, "should": true, "note": "a key per step, with its range" },
+    { "sel": "g.hp-legend .hp-key.hp-nodata", "count": 1, "should": true },
+    { "sel": "g.hp-labels", "count": 1, "attrs": { "pointer-events": "none" }, "should": true },
+    { "sel": "text.hp-cell-label", "count": 10, "should": true },
+    { "sel": "rect.hp-band-hl", "count": 0, "should": true },
+    { "sel": "line.hp-crosshair", "count": 0, "should": true },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1,
+      "tips": {
+        "mode": "el", "cols": 4, "count": 12,
+        "k": ["Night", "Morning", "Noon", "Evening", "Night", "Morning", "Noon", "Evening", "Night", "Morning", "Noon", "Evening"],
+        "ky": ["Mon", "Mon", "Mon", "Mon", "Tue", "Tue", "Tue", "Tue", "Wed & Thu", "Wed & Thu", "Wed & Thu", "Wed & Thu"]
+      }
+    },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1, "should": true,
+      "tips": {
+        "slots": [[0, "Latency"]],
+        "entries": [
+          [["Latency", "0 ms"]], [["Latency", "10 ms"]], [["Latency", "24.5 ms"]], [["Latency", "40 ms"]],
+          [["Latency", "−3 ms"]], [["Latency", "9.5 ms"]], [["Latency", "–"]], [["Latency", "20 ms"]],
+          [["Latency", "5 ms"]], [["Latency", "19 ms"]], [["Latency", "61 ms"]], [["Latency", "–"]]
+        ]
+      }
+    },
+    { "in": "table", "sel": "table.hp-table", "count": 1, "attrs": { "id": "hm-table" } },
+    { "in": "table", "sel": "tbody > tr", "count": 3, "note": "a table row per row of the grid" },
+    { "in": "table", "sel": "thead th[scope=\"col\"]", "count": 4, "note": "a column per column of the grid" },
+    { "in": "table", "sel": "tbody th[scope=\"row\"]", "count": 3 },
+    { "in": "table", "sel": "tbody td", "count": 12 },
+    { "in": "table", "sel": "tr#hm-r-4ea382e1", "count": 1, "should": true, "note": "FNV-1a of ky alone: Mon" },
+    { "in": "table", "sel": "tr#hm-r-c12e5f3e", "count": 1, "should": true }
+  ],
+  "unique": [{ "sel": "[data-hp-i]", "attr": "id" }, { "sel": "tbody > tr", "attr": "id", "in": "table" }],
+  "client": {
+    "geometry": { "plot": [70.42, 44, 400, 138], "x": ["band"] },
+    "tips": {
+      "mode": "el", "cols": 4, "n": 12, "ord": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+      "k": ["Night", "Morning", "Noon", "Evening", "Night", "Morning", "Noon", "Evening", "Night", "Morning", "Noon", "Evening"],
+      "ky": ["Mon", "Mon", "Mon", "Mon", "Tue", "Tue", "Tue", "Tue", "Wed & Thu", "Wed & Thu", "Wed & Thu", "Wed & Thu"]
+    },
+    "hover": [
+      { "at": [80, 50], "over": ["#hm-e-5e4f0c60"], "index": 0 },
+      { "at": [276, 91], "over": ["#hm-e-6fab4a2e"], "index": 6 },
+      { "at": [194, 60], "over": ["text.hp-cell-label", "#hm-e-22bebbe2"], "index": 1, "note": "past the value printed over the cell" }
+    ],
+    "tooltip": [
+      { "at": [111, 95], "over": ["#hm-e-91f9d738"], "heading": "Tue, Night", "rows": [[0, "Latency", "−3 ms"]], "keys": ["hp-key"] },
+      { "at": [276, 91], "over": ["#hm-e-6fab4a2e"], "heading": "Tue, Noon", "rows": [[0, "Latency", "–"]], "keys": ["hp-key"], "note": "a cell without data is a cell" }
+    ],
+    "keyboard": [
+      { "keys": ["Home"], "live": "Mon, Night: Latency 0 ms", "consumed": true },
+      { "keys": ["Home", "ArrowDown"], "live": "Tue, Night: Latency −3 ms", "consumed": true, "note": "down a row, not to the next cell" },
+      { "keys": ["Home", "ArrowDown", "ArrowRight", "ArrowUp"], "live": "Mon, Morning: Latency 10 ms", "consumed": true },
+      { "keys": ["Home", "ArrowDown", "ArrowRight", "ArrowRight"], "live": "Tue, Noon: Latency no data", "consumed": true, "note": "a cell without data is stepped onto like any other" },
+      { "keys": ["Home", "ArrowDown", "End"], "live": "Tue, Evening: Latency 20 ms", "consumed": true, "note": "the end of the row" },
+      { "keys": ["Home", "ArrowDown", "End", "Home"], "live": "Tue, Night: Latency −3 ms", "consumed": true },
+      { "keys": ["Home", "Ctrl+End"], "live": "Wed & Thu, Evening: Latency no data", "consumed": true, "note": "the last cell of the chart" },
+      { "keys": ["Home", "Ctrl+End", "Ctrl+Home"], "live": "Mon, Night: Latency 0 ms", "consumed": true },
+      { "keys": ["Home", "ArrowLeft"], "live": "Mon, Night: Latency 0 ms", "consumed": true, "note": "the reader stays at an edge, and the page does not scroll" },
+      { "keys": ["Home", "End", "ArrowRight"], "live": "Mon, Evening: Latency 40 ms", "consumed": true, "note": "a row's end does not lead into the next row" }
+    ],
+    "select": [
+      {
+        "click": [276, 122], "target": "#hm-e-3ee9ef0d",
+        "detail": { "chart": "hm", "x": "Noon", "y": "Wed & Thu", "series": "Latency", "index": 10 },
+        "params": { "hp-chart": "hm", "hp-x": "Noon", "hp-y": "Wed & Thu", "hp-series": "Latency" },
+        "query": "hp-chart=hm&hp-x=Noon&hp-y=Wed+%26+Thu&hp-series=Latency"
+      },
+      { "keys": ["Home", "ArrowDown", "Enter"], "detail": { "chart": "hm", "x": "Night", "y": "Tue", "series": "Latency", "index": 4 }, "note": "a row of one entry names its series" },
+      { "tap": [276, 91], "target": "#hm-e-6fab4a2e", "detail": { "chart": "hm", "x": "Noon", "y": "Tue", "series": "Latency", "index": 6 }, "note": "a cell without data may be selected" }
+    ],
+    "brush": [
+      { "from": 100, "to": 240, "detail": null, "note": "a chart in mode el is not brushable" }
+    ]
+  }
+}

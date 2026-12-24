@@ -53,6 +53,10 @@ type wireTipsPayload struct {
 	Bottom *float64        `json:"bottom"`
 	Pts    [][]float64     `json:"pts"`
 	Rows   []wireTipsRow   `json:"rows"`
+	Cols   json.RawMessage `json:"cols"`
+	// grid is cols, set by checkGrid when the rows are whole grid rows of
+	// it, and 0 otherwise.
+	grid int
 }
 
 type wireTipsRow struct {
@@ -731,6 +735,7 @@ func checkTips(r *specReport, root *xnode, raw []byte, geo wireGeometry, nSeries
 		}
 	}
 	n := len(tips.Rows)
+	checkGrid(r, &tips)
 	switch tips.Mode {
 	case "x", "band":
 		if len(tips.Xs) != n {
@@ -914,6 +919,46 @@ func checkTips(r *specReport, root *xnode, raw []byte, geo wireGeometry, nSeries
 	return tips
 }
 
+// checkGrid checks cols, the number of columns of a grid (§3.5): an integer
+// of 1 or more, only in mode el, whose rows are then whole grid rows in
+// row-major order, each cell naming its column by k and its grid row by ky.
+// (Two grid rows with one ky, or two columns with one k, repeat a pair of
+// keys, which checkTips reports.)
+func checkGrid(r *specReport, tips *wireTipsPayload) {
+	if tips.Cols == nil {
+		return
+	}
+	if tips.Mode != "el" {
+		r.addf("§3.5: cols in mode %s", tips.Mode)
+		return
+	}
+	var cols float64
+	if json.Unmarshal(tips.Cols, &cols) != nil || !(cols >= 1) || cols != math.Trunc(cols) || cols > 1<<31 {
+		r.addf("§3.5: cols %s is not an integer of 1 or more", tips.Cols)
+		return
+	}
+	w := int(cols)
+	if n := len(tips.Rows); n%w != 0 {
+		r.addf("§3.5: %d rows are not whole grid rows of %d", n, w)
+		return
+	}
+	tips.grid = w
+	for i, row := range tips.Rows {
+		first := tips.Rows[i-i%w]
+		if row.KY == nil {
+			r.addf("§3.5: row %d of a grid has no ky", i)
+		} else if first.KY != nil && !bytes.Equal(row.KY, first.KY) {
+			r.addf("§3.5: row %d has ky %s, but its grid row began with %s", i, row.KY, first.KY)
+		}
+		if top := tips.Rows[i%w]; row.K != nil && top.K != nil && *row.K != *top.K {
+			r.addf("§3.5: row %d has k %q, but its column begins with %q", i, *row.K, *top.K)
+		}
+		if len(row.V) != 1 {
+			r.addf("§3.5: row %d of a grid lists %d entries, want 1", i, len(row.V))
+		}
+	}
+}
+
 // geometryTolerance is how far, in viewBox units, a key mapped through the
 // geometry attributes may land from where its row is drawn: the
 // coordinates and the plot are rounded to 2 decimals.
@@ -1078,6 +1123,11 @@ func checkTable(r *specReport, b []byte, id string, tips wireTipsPayload, order 
 	if len(query(root, `table > thead > tr > th[scope="col"]`)) == 0 {
 		r.addf("§3.8: no thead row of th[scope=col]")
 	}
+	if tips.grid > 0 {
+		checkMatrix(r, root, id, tips)
+		checkMissingCells(r, root)
+		return
+	}
 	// Part columns are read in every mode, as hpcheck does: a point table
 	// (mode xy) has them when it holds bubbles (W4).
 	cols := tableColumns(r, root)
@@ -1119,15 +1169,74 @@ func checkTable(r *specReport, b []byte, id string, tips wireTipsPayload, order 
 		if i < len(tips.Rows) {
 			checkTableRow(r, tr, rid, tips.Mode, tips.Rows[i], cols, order)
 		}
+	}
+	checkMissingCells(r, root)
+}
+
+// checkMissingCells checks the form of a missing value in a table (§3.8).
+func checkMissingCells(r *specReport, root *xnode) {
+	for _, tr := range query(root, "table > tbody > tr") {
 		for _, td := range query(tr, "td") {
 			if strings.TrimSpace(td.text()) == "–" {
-				r.addf("§3.8: row %s writes a missing value as a bare dash", rid)
+				r.addf("§3.8: row %s writes a missing value as a bare dash", tr.get("id"))
 			}
 		}
 	}
 	for _, sr := range query(root, "td > span.hp-sr") {
 		if sr.text() != " no data" {
 			r.addf("§3.8: missing-value text %q", sr.text())
+		}
+	}
+}
+
+// checkMatrix checks the table of a grid (§3.8): one head row of a corner
+// and a heading per column, and one body row per grid row, headed once,
+// whose cells hold the values of its metadata rows. The headings' texts are
+// the server's.
+func checkMatrix(r *specReport, root *xnode, id string, tips wireTipsPayload) {
+	w := tips.grid
+	head := query(root, "table > thead > tr")
+	if len(head) != 1 {
+		r.addf("§3.8: the table of a grid has %d head rows, want 1", len(head))
+	} else {
+		cells := head[0].elements()
+		if len(cells) != w+1 {
+			r.addf("§3.8: the head of a grid's table has %d cells for %d columns and a corner", len(cells), w)
+		}
+		for i, c := range cells {
+			if (c.name != "th" || c.get("scope") != "col") && (i > 0 || c.name != "td") {
+				r.addf("§3.8: head cell %d of a grid's table is no th[scope=col]", i)
+			}
+		}
+	}
+	rows := query(root, "table > tbody > tr")
+	if len(rows)*w != len(tips.Rows) {
+		r.addf("§3.8: %d table rows for %d grid rows", len(rows), len(tips.Rows)/w)
+	}
+	ids := map[string]bool{}
+	for i, tr := range rows {
+		rid := tr.get("id")
+		if !strings.HasPrefix(rid, id+"-r-") || ids[rid] {
+			r.addf("§4.1: table row id %q is not a unique %s-r-{rowKey}", rid, id)
+		}
+		ids[rid] = true
+		cells := tr.elements()
+		if len(cells) == 0 || cells[0].name != "th" || cells[0].get("scope") != "row" || len(query(tr, "tr > th")) != 1 {
+			r.addf("§3.8: row %s is not headed by one th[scope=row]", rid)
+			continue
+		}
+		if (i+1)*w > len(tips.Rows) {
+			continue
+		}
+		var values []string
+		for _, row := range tips.Rows[i*w : (i+1)*w] {
+			var v string
+			if len(row.V) == 1 && entryLen(row.V[0]) && json.Unmarshal(row.V[0][2], &v) == nil {
+				values = append(values, xmlChars(v))
+			}
+		}
+		if got := cellValues(cells[1:]); !slices.Equal(got, values) {
+			r.addf("§3.8: row %s holds %q, but its metadata rows %q", rid, got, values)
 		}
 	}
 }

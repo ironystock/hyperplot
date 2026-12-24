@@ -115,6 +115,11 @@ var tiles = []tile{
 		"CPU load", gaugeChart,
 	},
 	{
+		"heatmap", "Heatmap",
+		[]string{"plot.Heatmap"},
+		"Tickets by day and shift", heatmapChart,
+	},
+	{
 		"scatter", "Scatter",
 		[]string{"plot.Dot"},
 		"Latency vs payload size", scatterChart,
@@ -384,6 +389,22 @@ func gaugeChart() *plot.Chart {
 			Ranges: []plot.Range{{To: 50, Label: "Low"}, {To: 80, Label: "Normal"}, {To: 100, Label: "High"}},
 		}},
 	}
+}
+
+// heatmapChart is the tickets opened in each shift of a working week, with
+// the counts in the cells.
+func heatmapChart() *plot.Chart {
+	m := plot.Heatmap{Name: "Tickets", Thresholds: []float64{5, 10, 20, 30}, ShowValues: true}
+	days := []string{"Mon", "Tue", "Wed", "Thu", "Fri"}
+	for i, shift := range []string{"Night", "Day", "Evening"} {
+		counts := [][]float64{{3, 2, 4, 6, 1}, {34, 27, 22, 25, 12}, {16, 14, 9, 11, 8}}[i]
+		for d, day := range days {
+			m.X = append(m.X, day)
+			m.Rows = append(m.Rows, shift)
+			m.Y = append(m.Y, counts[d])
+		}
+	}
+	return &plot.Chart{Legend: plot.LegendHide, Marks: []plot.Mark{m}} // the counts are printed
 }
 
 // boxChart is response times in three regions, each with its outliers.

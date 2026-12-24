@@ -83,7 +83,7 @@ func mutedText(class string, x, y float64, extra ...svg.Attr) []svg.Attr {
 // plot, which in a horizontal chart are the value axis's.
 func (p *plan) writeXAxis(w *svg.Writer) {
 	w.Open("g", svg.A("class", "hp-axis hp-axis-x"), svg.A("aria-hidden", "true"))
-	if !p.c.X.NoLine {
+	if !p.c.X.NoLine && p.el == nil { // cells need no line under them
 		w.Void("line", append(append([]svg.Attr{svg.A("class", "hp-baseline")}, p.valueLine(p.baselineY())...),
 			svg.A("stroke", "currentColor"), svg.A("stroke-opacity", "0.3"))...)
 	}

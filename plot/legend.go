@@ -18,6 +18,8 @@ const (
 	keySymbol                 // the entry's symbol, for dots drawn as one (Dot.Symbol)
 	keyTarget                 // a short thick upright line, for targets
 	keyRange                  // a swatch of a range's shade, outlined
+	keyNoData                 // a slashed square outline, for a cell without data
+	keyNone                   // no key: a title of the entries after it
 )
 
 // width is the width of the key.
@@ -29,6 +31,8 @@ func (k keyShape) width() float64 {
 		return 8
 	case keyTarget:
 		return targetThick
+	case keyNone:
+		return -keyGap // the label starts where a key would
 	}
 	return 10
 }
@@ -163,6 +167,10 @@ func (p *plan) writeLegend(w *svg.Writer) {
 			// surface.
 			w.Void("rect", svg.A("class", cls), svg.N("x", it.x+0.5), svg.N("y", it.y-4.5), svg.A("width", "9"), svg.A("height", "9"),
 				svg.A("fill", "currentColor"), svg.A("fill-opacity", it.opacity), svg.A("stroke", "currentColor"), svg.A("stroke-opacity", "0.7"))
+		case keyNone:
+		case keyNoData:
+			w.Void("path", svg.A("class", cls), svg.A("d", new(svg.Path).M(it.x+0.5, it.y-4.5).H(it.x+9.5).V(it.y+4.5).H(it.x+0.5).Z().
+				M(it.x+0.5, it.y+4.5).L(it.x+9.5, it.y-4.5).String()), svg.A("fill", "none"), svg.A("stroke", "currentColor"))
 		case keyHollow:
 			// Inset by half the stroke, so that its outer size is the swatch's.
 			w.Void("rect", svg.A("class", cls), svg.N("x", it.x+upStroke/2), svg.N("y", it.y-5+upStroke/2),

@@ -1305,6 +1305,37 @@ func ExamplePie() {
 	// Output: Compute: Spend 450 k; Share 45%
 }
 
+func ExampleHeatmap() {
+	c := plot.Chart{
+		Title: "Latency by day and part of the day",
+		Marks: []plot.Mark{plot.Heatmap{
+			Name:       "p95",
+			X:          plot.Categories{"Morning", "Evening", "Morning"},
+			Rows:       plot.Categories{"Monday", "Monday", "Tuesday"},
+			Y:          []float64{42, 118, 57},
+			Thresholds: []float64{50, 100},
+		}},
+		Y: plot.Axis{Unit: " ms"},
+	}
+	svg, err := c.Render()
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	// The cells stand row by row; Tuesday evening is not in the data.
+	for i := range 4 {
+		_, title, _ := strings.Cut(string(svg), `data-hp-i="`+strconv.Itoa(i)+`"`)
+		_, title, _ = strings.Cut(title, "<title>")
+		title, _, _ = strings.Cut(title, "</title>")
+		fmt.Println(title)
+	}
+	// Output:
+	// Monday, Morning: p95 42 ms
+	// Monday, Evening: p95 118 ms
+	// Tuesday, Morning: p95 57 ms
+	// Tuesday, Evening: p95 no data
+}
+
 func ExampleTreemap() {
 	c := plot.Chart{
 		Title: "Spend by service",

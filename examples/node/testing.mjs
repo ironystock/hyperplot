@@ -223,6 +223,8 @@ export function fixtureProblems(name, docs) {
           p: tips.rows.map((r) => r.p ?? null),
           // ky: every row's second key, null for a row without one.
           ky: tips.rows.map((r) => r.ky ?? null),
+          // cols: the columns of a grid.
+          cols: tips.cols,
           // ko: the keyboard order, null without one.
           ko: tips.ko ?? null,
           // entryKeys: every row's entries' point keys (their 4th

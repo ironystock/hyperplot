@@ -167,14 +167,22 @@ heat-map cells and shapes.
 </td>
 <td align="center">
 <picture>
+  <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/heatmap-dark.svg">
+  <img src="examples/charttypes/preview/heatmap.svg" alt="Tickets by day and shift" width="260">
+</picture><br>
+<a href="https://hyperplot.vibehyper.media/charts/heatmap/">Heatmap</a><br>
+<code>plot.Heatmap</code>
+</td>
+</tr>
+<tr>
+<td align="center">
+<picture>
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/scatter-dark.svg">
   <img src="examples/charttypes/preview/scatter.svg" alt="Latency vs payload size" width="260">
 </picture><br>
 <a href="https://hyperplot.vibehyper.media/charts/scatter/">Scatter</a><br>
 <code>plot.Dot</code>
 </td>
-</tr>
-<tr>
 <td align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/bubble-dark.svg">
@@ -192,7 +200,9 @@ heat-map cells and shapes.
 <code>plot.RuleY</code> <code>plot.RuleX</code><br>
 <code>plot.SpanX</code> <code>plot.SpanY</code>
 </td>
-<td align="center">
+</tr>
+<tr>
+<td colspan="3" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/sparklines-dark.svg">
   <img src="examples/charttypes/preview/sparklines.svg" alt="Sparklines of requests, latency and errors" width="260">
@@ -604,6 +614,7 @@ keeps its slot colour ([DESIGN.md](docs/DESIGN.md#css-themecss)).
 | `Treemap` | The parts of a whole as tiles, each as large as its share; several marks are groups, with a name, a colour and a heavier border each | For many parts, up to 500 in 8 groups, two levels deep; tiles keep the order given, so a live one keeps its layout; names where they fit; tooltips read "Spend $450K; Share 36%; Of group 65%"; a select sends the leaf as `hp-x` and its group as `hp-y`. To compare sizes exactly, use bars |
 | `Bullet` | A thin bar per category, a line across it at its target, over shaded ranges (poor, satisfactory, good); upright, or with `Chart.Horizontal` one row each | For many measures against their goals in little room; `Ranges` are the same for every category, `Target` one number each; tooltips read "270 K; Target 250 K; Range Good"; the ranges are tints of the text colour, never red and green |
 | `Gauge` | One value on a scale over half a circle, with ranges and a target | The value and the name of its range stand in the arc; tooltips read "72%; Target 80%; Range Good; Scale 0% to 100%"; set `Target` to `math.NaN()` for none. For several values, use a `Bullet` |
+| `Heatmap` | A grid of cells over two sets of categories (hours by weekday), coloured by value in 2 to 7 steps of the sequential ramp | `Thresholds` fixes the steps, or five round ones are chosen; every value is in the tooltip, the native title and the table, a matrix, and with `ShowValues` in the cells; a cell without data is hollow with a slash; the arrow keys step in four directions; up to 2,000 cells; a select sends the column as `hp-x` and the row as `hp-y`. For cells over two number axes, use `Cells` |
 | `RuleY` | A horizontal reference line | Targets, thresholds, averages; not a series |
 | `RuleX` | Vertical reference lines at x values | Deploys, incidents, period ends; optional labels at the top; not a series |
 | `SpanX` | Shaded x ranges | Maintenance windows, power plays; whole bands over categories; at least 1 px wide |
@@ -617,7 +628,8 @@ a `RuleY` target; a `Waterfall` is drawn alone, with annotations only,
 chart) with lines, such as a moving average, and annotations, `Bins` with
 lines, areas, dots, annotations and `Bins` on the same edges, a `Cells`
 (one per chart) with dots and annotations on `Floats` x, a `Bullet` (one
-per chart) with annotations, a `Pie`, a `Funnel` or a `Gauge` alone, and `Treemap`s only with each other. The x
+per chart) with annotations, a `Pie`, a `Funnel`, a `Gauge` or a `Heatmap`
+alone, and `Treemap`s only with each other. The x
 values pick the scale: `Floats` (linear), `Times`
 (time) or `Categories` (band). `Log: true` on an `Axis` makes a numeric
 axis logarithmic, for heavy-tailed data in lines and dots: values at or
@@ -675,6 +687,28 @@ The tooltip, the native title and the table read the size in words
 (`41 ms; Requests 1.2K`), and the table gives it a column. The pointer
 finds a bubble by its centre, so the outer part of a large bubble shows
 only its native title; the keyboard and the table reach every one.
+
+A `Heatmap` takes one entry per cell, in any order: its column, its row
+and its value. Columns and rows stand in the order they first appear, and
+a cell that is left out, or whose value is `NaN`, is drawn as having no
+data. Fix `Thresholds` on a live chart, so that a colour keeps its meaning:
+
+```go
+chart := plot.Chart{
+	ID:    "load",
+	Title: "Requests by day and part of the day",
+	Marks: []plot.Mark{
+		plot.Heatmap{
+			Name:       "Requests",
+			X:          plot.Categories{"Morning", "Evening", "Morning", "Evening"},
+			Rows:       plot.Categories{"Sat", "Sat", "Sun", "Sun"},
+			Y:          []float64{820, 1400, 310, math.NaN()},
+			Thresholds: []float64{500, 1000},
+			ShowValues: true,
+		},
+	},
+}
+```
 
 Annotations mark context on the data's scales: `RuleY` a threshold,
 `RuleX` a moment, `SpanX` and `SpanY` a range. They are neutral grey,
@@ -827,7 +861,7 @@ Known gaps, all on the [roadmap](docs/DESIGN.md#roadmap):
 - The extension is tested in Node against a fake DOM and in Chrome. Firefox
   and Safari are untested, and the Safari tween companion has never run in
   Safari.
-- The core script is about 21.5 KiB minified and 9.1 KiB gzipped (the
+- The core script is about 21.8 KiB minified and 9.2 KiB gzipped (the
   extension's [size table](client/README.md#size)), larger than first
   planned; its budget has been raised twice, to 22 KiB and 9.5 KiB now.
 - Touch readers can't brush, and mobile screen-reader users can't select or

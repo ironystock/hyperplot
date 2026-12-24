@@ -94,11 +94,14 @@ draws data itself.
   `"y-desc"` top to bottom). Of dots at exactly the same distance from the
   pointer, the one painted on top wins, so a series drawn above (a Go
   `Dot`'s `Above`) wins over the dot it covers.
-  A chart without axes, such as a pie or a treemap, and one read by its
+  A chart without axes, such as a pie, a treemap or a heatmap, and one read by its
   rows, such as horizontal bars or a funnel, use hover mode `el`: the tooltip
   shows for the element under the pointer (`data-hp-i`), or beside them
   all for the nearest anchor within reach, the element is outlined, and the arrow keys step through the
   elements in the payload's order, scrolling each into view.
+  In a grid (a heatmap; the payload's `cols`) the arrow keys step in four
+  directions and stop at the edges, Home and End go to the ends of the row,
+  and Ctrl+Home and Ctrl+End to the first and the last cell.
   Each tooltip key is coloured by its series slot (`hp-key hp-s{N}`) and
   also gets that series group's author classes, such as a Go mark's
   `Class`. The tooltip sits outside the chart, so a page rule that should
@@ -274,8 +277,8 @@ mux.HandleFunc("GET /charts/latency", func(w http.ResponseWriter, r *http.Reques
 |---|---|---|
 | [hyperplot](https://github.com/ironystock/hyperplot) (the reference) | Go | 3 |
 | [the server guide's example](../docs/implementing-a-server.md) (line charts on a time axis) | Python, standard library | 3 |
-| [`examples/python`](../examples/python/) (every fixture but `markers-time`, whose forms are optional, `above-time`, whose `g.hp-marks.hp-above` is optional, `dot-keys-xy`, whose point classes, `data-hp-key` and row `p` are optional, `keyorder-xy`, whose payload field `ko` is optional, `bar-keys-band` and `dot-keys-x`, whose `data-hp-key` and entry keys are optional, and `bullet-band`, `bullet-el` and `gauge-el`, as it draws no bullets or gauges yet; pages with lines, grouped bars, SSE) | Python, standard library | 3 |
-| [`examples/node`](../examples/node/) (every fixture but `markers-time`, whose forms are optional, `above-time`, whose `g.hp-marks.hp-above` is optional, `keyorder-xy`, whose payload field `ko` is optional, `bar-keys-band`, whose `data-hp-key` and entry keys are optional, and `bullet-band`, `bullet-el` and `gauge-el`, as it draws no bullets or gauges yet; pages with lines, grouped bars, SSE) | Node, `node:` built-ins | 3 |
+| [`examples/python`](../examples/python/) (every fixture but `markers-time`, whose forms are optional, `above-time`, whose `g.hp-marks.hp-above` is optional, `dot-keys-xy`, whose point classes, `data-hp-key` and row `p` are optional, `keyorder-xy`, whose payload field `ko` is optional, `bar-keys-band` and `dot-keys-x`, whose `data-hp-key` and entry keys are optional, and `bullet-band`, `bullet-el`, `gauge-el` and `heatmap-el`, as it draws no bullets, gauges or heatmaps yet; pages with lines, grouped bars, SSE) | Python, standard library | 3 |
+| [`examples/node`](../examples/node/) (every fixture but `markers-time`, whose forms are optional, `above-time`, whose `g.hp-marks.hp-above` is optional, `keyorder-xy`, whose payload field `ko` is optional, `bar-keys-band`, whose `data-hp-key` and entry keys are optional, and `bullet-band`, `bullet-el`, `gauge-el` and `heatmap-el`, as it draws no bullets, gauges or heatmaps yet; pages with lines, grouped bars, SSE) | Node, `node:` built-ins | 3 |
 
 To add yours, check it against the
 [conformance fixtures](../spec/conformance/README.md) with
@@ -317,7 +320,7 @@ the request already has, in its body (form values, `hx-vals`) or in its URL.
 | `hp-w`, `hp-h` | on requests that target an `hx-plot:autosize` element or something inside it | content width (and, for `both`, height) in CSS px |
 | `hp-chart` | with a select or brush | the chart's id |
 | `hp-x` | with a select | the selected row's key: a time (`2026-03-03T14:10:00Z`), a number or a category |
-| `hp-y` | with a select, when the row has a second key | that key, `ky`: the group of a treemap's leaf |
+| `hp-y` | with a select, when the row has a second key | that key, `ky`: the group of a treemap's leaf, the row of a heatmap's cell |
 | `hp-series` | with a select, when known | the series name |
 | `hp-key` | with a select, when the point has one | the point's own key (a dot's or a bar's, such as a Go `Dot`'s, `Bar`'s or `Waterfall`'s `Keys` entry), any string |
 | `hp-x0`, `hp-x1` | with a brush | the range's ends, as times or numbers (servers must order them) |
@@ -348,7 +351,8 @@ or, for a click off the series or Enter, of the one entry in the row that
 has a key, counting only the series the page's CSS shows (none when there
 are two). Without one the detail has no `key`. `x` stays the row's x key.
 A select's `y` is the row's second key, `ky`, such as the group of a
-treemap's leaf, whose name alone may stand in several groups.
+treemap's leaf, whose name alone may stand in several groups, or the row of
+a heatmap's cell, whose `x` is the column.
 
 `ctrlKey`, `metaKey`, `shiftKey` and `altKey` are those of the click or
 keydown that made the select. Ctrl+Enter and Cmd+Enter select, with
@@ -443,7 +447,7 @@ plain length or percentage: a `calc()` that mixes the two counts as 0.
 | Input | Read values | Select | Brush |
 |---|---|---|---|
 | mouse, pen | hover | click | drag |
-| keyboard | Arrow, Home, End | Enter (also with Ctrl or Cmd) | Shift+Arrow, Shift+Home/End, then Enter |
+| keyboard | Arrow, Home, End; in a grid also Ctrl+Home, Ctrl+End | Enter (also with Ctrl or Cmd) | Shift+Arrow, Shift+Home/End, then Enter |
 | touch | tap, sideways scrub | second tap on the active point | no |
 
 Each keyboard step, and a keyboard range, is announced through a visually
@@ -491,7 +495,7 @@ against the budgets in `build.mjs`:
 
 | File | Minified (budget) | Minified + gzip (budget) |
 |---|---|---|
-| `hx-plot.js` | 22,079 (22,528) | 9,336 (9,728) |
+| `hx-plot.js` | 22,304 (22,528) | 9,448 (9,728) |
 | `hx-plot-brush.js` | 3,361 (4,096) | 1,736 (2,048) |
 | `hx-plot-tween.js` | 1,856 (2,048) | 1,023 (1,024) |
 | `hx-plot-marks.js` | 1,733 (2,048) | 971 (1,024) |
@@ -512,8 +516,8 @@ node --test
 ```
 
 No dependencies are needed. `hx-plot.test.mjs` covers the pure helpers;
-`dom.test.mjs`, `swap.test.mjs`, `brush.test.mjs`, `tween.test.mjs` and
-`marks.test.mjs` run the scripts against the small fake browser in
+`dom.test.mjs`, `el.test.mjs`, `grid.test.mjs`, `swap.test.mjs`,
+`brush.test.mjs`, `tween.test.mjs` and `marks.test.mjs` run the scripts against the small fake browser in
 `fakedom.mjs` (registration and the allow-list, attributes, autosize,
 pointer and keyboard, hidden points, select, swaps, brushing, tweens,
 keyed marks); `conformance.test.mjs` runs every client expectation of
@@ -559,6 +563,10 @@ painted as the symbol (in forced colours too), a morph that changes symbols
 draws nothing half way, a slide never scales one, the client still finds
 each where `hx-plot-tween.js` runs, and `hx-plot-marks.js`
 marks and selects one in mode `x`;
+`heatmap.browser.mjs` checks a heatmap: every cell by the pointer, touch and
+the grid's keys, a morph that adds a column, a phone's width, the contrast
+of values printed on each step, and the released v0.20.0 client on the same
+chart (skipped where the git tag is not there);
 `tables.browser.mjs`, `slide.browser.mjs`, `dashboard.browser.mjs` and
 `dashboard-a11y.browser.mjs` build and run the Go dashboard.
 `recipe-sse-events.browser.mjs` runs the sse-events recipe (a named SSE event

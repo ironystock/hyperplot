@@ -107,6 +107,11 @@ func TestTipsJSONMatchesEncodingJSON(t *testing.T) {
 	if got := el.appendJSON(nil); !bytes.Equal(normFFFD(got), normFFFD(want)) {
 		t.Errorf("el payload:\n got %s\nwant %s", got, want)
 	}
+	// A grid has cols, before pts.
+	el.cols = 24
+	if got, want := string(el.appendJSON(nil)), `{"mode":"el","cols":24,"pts":[[1,2],`; !strings.HasPrefix(got, want) {
+		t.Errorf("grid payload %s, want %s…", got, want)
+	}
 	empty := tipsXY{}
 	if got := string(empty.appendJSON(nil)); got != `{"mode":"xy","pts":[],"rows":[]}` {
 		t.Errorf("empty xy payload = %s", got)
