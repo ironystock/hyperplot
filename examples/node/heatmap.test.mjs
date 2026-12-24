@@ -71,6 +71,8 @@ test('showValues prints every value or none, in ink that stands off its cell', (
     [['1', '1', 'currentColor'], ['5', '3', 'currentColor'], ['9', '3', 'currentColor'], ['12', '5', '#fff'], ['30', '7', '#fff']])
   assert.equal(select(draw(mark, { width: 60 }).root, 'text.hp-cell-label').length, 0) // "30" does not fit
   assert.equal(select(draw({ ...mark, showValues: false }).root, 'text.hp-cell-label').length, 0)
+  // A formatter may return a number, as it may for every other chart.
+  assert.deepEqual(texts(draw(mark, { y: { format: (v) => v } }), 'text.hp-cell-label'), ['1', '5', '9', '12', '30'])
 })
 
 test('the layout: a height of its own, names left and below, and x.label', () => {

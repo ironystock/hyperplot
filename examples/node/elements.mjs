@@ -170,7 +170,7 @@ export const textPart = (t) => ([DASH, ''].includes(t.trim()) ? null : t)
  */
 export function valueWriter(chart) {
   const { format, unit = '' } = chart.y ?? {}
-  const number = (v) => (format ? format(v) : valueNumber(v))
+  const number = (v) => (format ? String(format(v)) : valueNumber(v))
   const value = (v) => number(v) + (format ? '' : unit)
   return { number, value, part: (v) => textPart(value(v)) }
 }
