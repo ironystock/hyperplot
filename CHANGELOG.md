@@ -11,6 +11,15 @@ under **Changed** and marked **Breaking**.
 
 ### Added
 
+- The Python example draws bullets, upright and horizontal (`Bullet`),
+  gauges (`Gauge`) and heatmaps over two sets of categories (`Heatmap`),
+  and must pass `bullet-band`, `bullet-el`, `gauge-el` and `heatmap-el`.
+  Its gauges and heatmaps are the Go server's bytes. What it drew before is
+  byte-identical.
+- The Node example draws bullets, upright and horizontal (`bullet`), gauges
+  (`gauge`) and heatmaps over two sets of categories (`heatmap`), and must
+  pass `bullet-band`, `bullet-el`, `gauge-el` and `heatmap-el`. The markup
+  of its other charts is byte-identical.
 - Heatmaps (Go): `plot.Heatmap` colours a grid of cells over two sets of
   categories, load by weekday and hour, say. Values take 2 to 7 steps of
   the ramp that `Cells` uses, by `Thresholds` or, without them, five round
@@ -34,8 +43,7 @@ under **Changed** and marked **Breaking**.
   and the table.
 - Conformance: the `heatmap-el` fixture, and checks of `cols` and of a
   grid's table (§3.8) in `checkSpec` and hpcheck, with the assertion
-  `tips.cols`. The Node example does not draw heatmaps yet and
-  skips the fixture.
+  `tips.cols`.
 - A Heatmap page in the variants, two heatmap cards in the gallery and a
   Heatmap thumbnail in the README.
 - Bullet charts (Go): `plot.Bullet` draws one thin bar per category over
@@ -58,13 +66,7 @@ under **Changed** and marked **Breaking**.
   `checkSpec` and hpcheck check them. The client's scripts are unchanged.
   Other charts' markup is byte-identical; the stylesheet gains the rules
   for ranges, targets and a gauge.
-- Conformance: the `bullet-band`, `bullet-el` and `gauge-el` fixtures. The
-  Node example does not draw them yet and skips them.
-- The Python example draws bullets, upright and horizontal (`Bullet`),
-  gauges (`Gauge`) and heatmaps over two sets of categories (`Heatmap`),
-  and must pass `bullet-band`, `bullet-el`, `gauge-el` and `heatmap-el`.
-  Its gauges and heatmaps are the Go server's bytes. What it drew before is
-  byte-identical.
+- Conformance: the `bullet-band`, `bullet-el` and `gauge-el` fixtures.
 - Bullet and Gauge pages in the variants, cards in the gallery and
   thumbnails in the README.
 - Treemaps (Go): `plot.Treemap` draws the parts of a whole as tiles whose

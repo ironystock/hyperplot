@@ -3046,10 +3046,10 @@ both validators, the conformance README and the documents of §4.9 item 8.
 | **W4** bubble | **done** (2026-12-07, with the ports; §5.4, §11 item 18): `Dot.Size`, `BubbleScale`, `Chart.Bubble`, `circle.hp-bubble`, the point table's part columns; no client change | §3.7 bubbles | `bubble-xy` | 1 | | 0.4 | 1 | 1 | 3.4 |
 | **W5** mode `el` + pie and donut | **done** (2026-12-23, with the ports, W5c, 2026-12-24; §15): the element pipeline, `Pie`, `Fold`; mode `el` in the core (without `cols` and `ky`); text-width ports; the slice-ring colour check | §1, §1.1, §2.2 mode, §2.3, §3.2, §3.3, §3.5 `el`, §3.5.1, §3.7, §3.8 flat and `tfoot`, §4.1 `-e-` and series, §4.2, §4.3, §6.5, §6.6, §6.8.4, §6.8.8, §8, Appendix B row keys | `pie-el` | 2 | 1.4 | 1.4 | 1.4 | 1.4 | 7.6 |
 | **W6** horizontal + funnel | **done** (2026-12-24, with the ports; §16): `Chart.Horizontal` (Bar, Box, Dot), row bands, `Funnel` | §3.5.1 row bands | `hbar-el`, `funnel-el` | 2.7 | | 0.4 | 1.4 | 1.4 | 5.9 |
-| **W7** bullet + gauge | **PR A done** (2026-12-24; §18), and of PR B the Python port; the Node port open: `Bullet`, `Range`, `Gauge`; `g.hp-ranges` | §3.3 order, §4.1 `-t-` | `bullet-band`, `bullet-el`, `gauge-el` | 1.4 | | 0.4 | 1.4 | 1.4 | 4.6 |
+| **W7** bullet + gauge | **done** (2026-12-24, with the ports; §18): `Bullet`, `Range`, `Gauge`; `g.hp-ranges` | §3.3 order, §4.1 `-t-` | `bullet-band`, `bullet-el`, `gauge-el` | 1.4 | | 0.4 | 1.4 | 1.4 | 4.6 |
 | **W8** radar + units | `Radar`, `Units`, `Icon` | none beyond W5 and W6 | `radar-el`, `units-el` | 2 | | 0.4 | 1.7 | 1.7 | 5.8 |
 | **W9** treemap + `ky` | **done** (2026-12-24, with the ports; §17): `Treemap`; `ky`, `hp-y`, `y`; `hx.Selection.Y`, `hx.ParamY` | §3.5 `ky`, §3.8 two row headers, §4.3, §5.1, §5.2, §6.6, §6.7, §6.8.6, §6.9, §9.1, Appendix B `hp-y` | `treemap-el`, `params.json` `hp-y` cases | 1.4 | 0.4 | 0.8 | 1 | 1 | 4.6 |
-| **W10** heatmap + `cols` | **PR A done** (2026-12-24; §19), and of PR B the Python port; the Node port open: `Heatmap` over categories, the ink tokens (the ramp and `TestRampTokens` came with `Cells`), matrix table, grid keys | §3.5 `cols`, §3.8 matrix, §4.1 matrix rows, §6.5 grid keys, §6.8.2 `fill` | `heatmap-el` | 2 | 0.4 | 0.8 | 1 | 1 | 5.2 |
+| **W10** heatmap + `cols` | **done** (2026-12-24, with the ports; §19): `Heatmap` over categories, the ink tokens (the ramp and `TestRampTokens` came with `Cells`), matrix table, grid keys | §3.5 `cols`, §3.8 matrix, §4.1 matrix rows, §6.5 grid keys, §6.8.2 `fill` | `heatmap-el` | 2 | 0.4 | 0.8 | 1 | 1 | 5.2 |
 | **W11** dumbbell, slope, diverging | `Dumbbell`, `Line.EndLabels`, `Diverging` | §3.5 mode rule (dumbbells, diverging, lines on band), §4.1 `-d-` | `dumbbell-band`, `slope-band`, `diverging-band` | 2.4 | | 0.4 | 2.4 | 2.4 | 7.6 |
 | **W12** log scale | **done** (2026-12-23, with the ports 2026-12-24; §5.7): `scale.Log`, `Axis.Log`, `log` kinds | §2.2 y kinds, §3.2, §4.2 grammar | `log-y`, `log-x` | 1.5 | | 0.4 | 1 | 1 | 3.9 |
 | **W13** annotations | **done** (2026-12-04, ahead of order, with `Class`; §5.8): `RuleX`, `SpanX`, `SpanY`, `g.hp-annot` | §3.3 order, transforms and author classes, §4.1 `-a-`, Appendix C | `annotations-time`, `annotations-linear` | 0.7 | | 0.8 | 0.4 | 0.4 | 2.3 |
@@ -3755,8 +3755,8 @@ maintainer to confirm:
   targets with the bars in engines that do not animate `d`; the ranges
   snap there, as planned.
 
-**Left open**: PR B's Node port (it skips the three fixtures; Python's is
-done, 2026-12-24); Firefox and WebKit.
+**Left open**: Firefox and WebKit. The Python and Node ports are done
+(2026-12-24).
 
 **For later waves**: `rangeText`, `checkRanges` and the shades serve any
 mark with ranges, `elChart.keys` adds legend keys to an element chart, and
@@ -3821,6 +3821,6 @@ maintainer to confirm:
   320 px are 11 to 16 px wide. A scrub, the keyboard and the table reach
   every cell.
 
-**Left open**: none of §11's open questions is about the heatmap. PR B's
-Node port (it skips `heatmap-el`; Python's is done, 2026-12-24);
+**Left open**: none of §11's open questions is about the heatmap. The
+Python and Node ports are done (2026-12-24). Open:
 columns over `Times`; a diverging ramp; Firefox and WebKit.

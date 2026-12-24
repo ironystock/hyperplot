@@ -4958,10 +4958,9 @@ Python.
   `make conformance` (in `make test`, `make check` and a CI job) runs the
   checker on what those tests never read: the files the Python and Node
   fixture renderers write (`hpcheck fixtures --out DIR --require
-  line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el,hbar-el,funnel-el,treemap-el`,
+  line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el,hbar-el,funnel-el,treemap-el,bullet-band,bullet-el,gauge-el,heatmap-el`,
   the Makefile's `HPREQUIRE`, and for Node's files also `dot-keys-xy` and
-  `dot-keys-x`: `HPREQUIRE_NODE`, for Python's also `bullet-band`,
-  `bullet-el`, `gauge-el` and `heatmap-el`: `HPREQUIRE_PYTHON`), the
+  `dot-keys-x`: `HPREQUIRE_NODE`), the
   gallery's and the variants' `-out` exports (`hpcheck file`, every chart
   kind against the universal rules), and the dashboard, variants, Python
   and Node servers through their configs (`spec/hpcheck/targets/` and
@@ -5415,8 +5414,8 @@ open" below.
    `checks.json` and the universal checks of `checkSpec` on any renderer's
    output, and checks a running server over HTTP. Both examples also draw
    dot symbols, bins, log axes and, with Go's text widths ported
-   (`textwidth.py`, `textwidth.mjs`), pies, horizontal charts, funnels and
-   treemaps in mode `el` (2026-12-24), so
+   (`textwidth.py`, `textwidth.mjs`), pies, horizontal charts, funnels,
+   treemaps, bullets, gauges and heatmaps (2026-12-24), so
    both must pass every fixture of `HPREQUIRE`: `line-time`, `empty`,
    `bars-band`, `escaping`, `collisions`, `scatter-xy` (required since the
    pipelines, wave W1 of ADR 0007's plan, drew dots on a linear axis),
@@ -5425,14 +5424,13 @@ open" below.
    `annotations-linear` (W13), `bubble-xy` (W4), `annotations-shape` (shot
    map, Phase 1), `cells-xy` (Phase 2), `dot-symbols-xy` (v0.20.0),
    `log-y` and `log-x` (W12), `bins-linear` and `bins-time` (W14),
-   `pie-el` (W5), `hbar-el` and `funnel-el` (W6) and `treemap-el` (W9).
+   `pie-el` (W5), `hbar-el` and `funnel-el` (W6), `treemap-el` (W9),
+   `bullet-band`, `bullet-el` and `gauge-el` (W7) and `heatmap-el` (W10).
    Both skip `markers-time` (v0.14.0), whose short rows and
    empty value are MAYs they do not use, `above-time` (v0.15.0), whose
    second `g.hp-marks` is a MAY they do not use, `keyorder-xy` (v0.17.0),
    whose payload field `ko` is optional, and `bar-keys-band` (v0.18.0),
-   whose `data-hp-key` and entry keys are optional too. Python draws
-   `bullet-band`, `bullet-el` and `gauge-el` (W7) and `heatmap-el` (W10)
-   (`HPREQUIRE_PYTHON`), which Node skips until its port. Python also skips
+   whose `data-hp-key` and entry keys are optional too. Python also skips
    `dot-keys-xy` (v0.16.0) and `dot-keys-x` (v0.18.0), whose point
    classes, keys and row `p` are optional; Node draws both
    (`HPREQUIRE_NODE`). Both renderers pass their fixtures,
@@ -5745,7 +5743,7 @@ open" below.
   plan is in its §17. The Python and Node examples draw it and read `hp-y`
   (2026-12-24; `treemap-el` is in `HPREQUIRE`). Open:
   deeper trees (the plan's question 13), and Firefox and
-  Safari. **W7 (bullets and gauges): PR A done** (2026-12-24): `Bullet`,
+  Safari. **W7 (bullets and gauges): done in Go** (2026-12-24): `Bullet`,
   upright and horizontal, `Gauge`, and the `Range`s they share (see
   "Bullet" and "Gauge" under "Output structure", "Layout", "Visual spec"
   and "CSS"); `g.hp-ranges` and the target ids `-t-` (spec.md §3.3, §3.5.1,
@@ -5754,8 +5752,8 @@ open" below.
   `hp-gauge-value` and `hp-gauge-label`; and the `bullet-band`, `bullet-el`
   and `gauge-el` fixtures. The client's scripts are unchanged. All
   additive, so the spec stays version 1. What the build changed from the
-  plan is in its §18. The Python example draws all of it (2026-12-24).
-  Open: the Node port (it skips the three fixtures), and Firefox and
+  plan is in its §18. The Python and Node examples draw all of it
+  (2026-12-24; the three fixtures are in `HPREQUIRE`). Open: Firefox and
   Safari. **W10 (the heatmap, and grid keys): done in Go and the client**
   (2026-12-24). `Heatmap` over two sets of categories (see "Heatmap" under
   "Output structure", "Visual spec", "CSS" and "Size budget"), on the ramp
@@ -5764,8 +5762,8 @@ open" below.
   §8); the classes `hp-nodata` and `hp-cell-label`, the tokens
   `--hp-on-seq-1..7`; and the `heatmap-el` fixture. All additive, so the
   spec stays version 1. What the build changed from the plan is in its
-  §19. The Python example draws it (2026-12-24). Open: the Node port (it
-  skips `heatmap-el`), columns
+  §19. The Python and Node examples draw it (2026-12-24; `heatmap-el` is in
+  `HPREQUIRE`). Open: columns
   over `Times`, and Firefox and Safari. **W2 (parts and the waterfall)**:
   `Waterfall` (see "Public API", "Visual spec" and the Waterfall entry
   under "Output structure"); values with parts in the payload, the native
@@ -6657,11 +6655,11 @@ open" below.
 - Treemaps (W9) are done in the Go server, the client and the Python and
   Node examples. Open: deeper trees and a check in Firefox and Safari (see
   "Status").
-- Bullets and gauges (W7) are done in the Go server and the Python
-  example; the client needed nothing. Open: the Node port (`bullet-band`,
-  `bullet-el` and `gauge-el` join `HPREQUIRE` with it).
-- Heatmaps (W10) are done in the Go server, the client and the Python
-  example. Open: the Node port (`heatmap-el` joins `HPREQUIRE` with it);
+- Bullets and gauges (W7) are done in the Go server and the Python and
+  Node examples; the client needed nothing. Open: a check in Firefox and
+  Safari (see "Status").
+- Heatmaps (W10) are done in the Go server, the client and the Python and
+  Node examples. Open:
   columns over `Times` in buckets, which would need the payload to say how
   wide one is, and later a slide; and a diverging ramp.
 - Log axes (W12: `Axis.Log`, `scale.Log`) are done in the Go server and
@@ -6997,7 +6995,25 @@ open" below.
   `Hide`, `CategoryFormat`, `KeepTick`, `WrapLabels` and a bar's `keys`
   are not read. A mark that
   cannot be turned is the same error as Go's, with the marks named as the
-  example names them ("bar, box, dot and funnel").
+  example names them ("bar, box, bullet, dot and funnel").
+- Where the Node example's bullets, gauges and heatmaps (`bullet.mjs`,
+  `gauge.mjs`, `heatmap.mjs`) differ from Go's. `bullet-el`, `gauge-el`
+  and `heatmap-el` are Go's byte for byte, chart and table. Their values
+  keep Go's digits and minus sign, and its scientific form under 1e-4, but
+  without `y.format` they have no thousands separators, K or M from 1,000,
+  nor the scientific form from 1e15 (`1000000000000000` for `1×10¹⁵`,
+  `1e+300` for `1×10³⁰⁰`), as the example's other charts; a legend and a gauge's text are laid out from
+  the text that is written, so they can differ in place there too. A
+  horizontal bullet has the axes and annotations of the example's other
+  horizontal charts (above). An upright one (`bullet-band`) stands on the
+  example's own margins, ticks and domain, with Go's thicknesses, legend,
+  parts and ids, and the category column of its table is headed "Category"
+  where Go says "X". `y.unit` is not written after `y.format`, and a
+  heatmap's cell whose text a formatter makes a dash with spaces around it
+  has no data, as Go has it for a dash alone; a range whose label is only
+  spaces is left out of the value, where Go writes the spaces. `Hide`, `CategoryFormat`,
+  `KeepTick` and `WrapLabels` are not read; `x.label` is drawn under a
+  heatmap's columns, since its table has no place for it.
 - The Python example's symbols, bins, log axes and pies follow Go but for
   this. Symbols: `classes` and `keys` are read past beside them, not
   drawn. Bins: values, ticks and domains are the example's own (so
