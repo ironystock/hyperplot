@@ -294,14 +294,28 @@ test('a gauge keeps its elements and jumps to the new value', async () => {
 
 // ---- Color. ----
 
+test('a bar is outlined in the surface color, under its own fill, and a gauge is not', async () => {
+  await open('/')
+  const got = await page.evaluate(() => {
+    const css = (s) => {
+      const c = getComputedStyle(document.querySelector(s))
+      return [c.stroke, c.strokeWidth, c.paintOrder.split(' ')[0]]
+    }
+    return [css('#bu .hp-bullet'), css('#bh .hp-bullet'), css('#ga .hp-gauge-value')[0], getComputedStyle(document.querySelector('#bu .hp-bg') ?? document.querySelector('#bu')).getPropertyValue('--hp-surface')]
+  })
+  const surface = 'rgb(255, 255, 255)'
+  assert.deepEqual(got, [[surface, '2px', 'stroke'], [surface, '2px', 'stroke'], 'none', '#ffffff'])
+  noErrors()
+})
+
 test('in forced colors the edges and targets are text, the ranges gray, and both are drawn', async () => {
   await page.emulateMedia({ forcedColors: 'active' })
   try {
     await open('/')
-    const [got, sys] = await page.evaluate(() => {
+    const [got, sys, bars, canvas] = await page.evaluate(() => {
       const css = (s, p) => getComputedStyle(document.querySelector(s))[p]
       const sys = {}
-      for (const c of ['CanvasText', 'GrayText']) {
+      for (const c of ['Canvas', 'CanvasText', 'GrayText']) {
         const e = document.body.appendChild(document.createElement('i'))
         e.style.color = c
         sys[c] = getComputedStyle(e).color
@@ -310,9 +324,12 @@ test('in forced colors the edges and targets are text, the ranges gray, and both
       return [
         ['#bu', '#bh', '#ga'].map((id) => [css(id + ' .hp-target', 'color'), css(id + ' .hp-range-edge', 'stroke'), css(id + ' .hp-range1', 'color')]),
         [sys.CanvasText, sys.CanvasText, sys.GrayText],
+        ['#bu', '#bh'].map((id) => css(id + ' .hp-bullet', 'stroke')),
+        [sys.Canvas, sys.Canvas],
       ]
     })
     assert.deepEqual(got, [sys, sys, sys])
+    assert.deepEqual(bars, canvas)
     await shot(page.locator('.row'), 'bullet-forced')
     noErrors()
   } finally {
