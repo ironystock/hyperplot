@@ -1787,8 +1787,9 @@ the Go renderer's exact output, which meets Level 3.
   their own titles and a click on one names its series while anywhere else
   in the band names the category alone. A row's entries are those of mode
   `band` (`plan.entries`): every series in order, or fewer with
-  `Dot.OmitMissing`, with point keys. Its anchor is the end of the mark
-  that reaches farthest from the baseline, at the middle of the band. No
+  `Dot.OmitMissing`, with point keys. Its anchor is the visible end of the
+  mark that reaches farthest from the baseline (with a domain that leaves out
+  zero, from the plot's edge nearest it), at the middle of the band. No
   `line.hp-crosshair` and no `rect.hp-band-hl` is written; the client
   outlines the band. The table is an upright bar chart's. Dots alone are
   read by category too, where an upright chart of dots alone is read by

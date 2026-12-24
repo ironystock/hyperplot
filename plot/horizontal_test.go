@@ -744,3 +744,37 @@ func FuzzHorizontal(f *testing.F) {
 		}
 	})
 }
+
+// TestHorizontalAnchorOutsideZero: with a domain that leaves out zero, a
+// row's anchor is at the bar's end inside the plot, not at the edge the bar
+// comes in from (spec §3.5.1).
+func TestHorizontalAnchorOutsideZero(t *testing.T) {
+	cats := Categories{"in", "past", "short", "none"}
+	for _, tt := range []struct {
+		name   string
+		domain [2]float64
+		marks  []Mark
+		want   [4]float64 // as fractions of the plot's width
+	}{
+		{"above zero", [2]float64{50, 100}, []Mark{Bar{Name: "a", X: cats, Y: []float64{80, 130, 30, nan}}}, [4]float64{0.6, 1, 0, 0}},
+		{"below zero", [2]float64{-100, -50}, []Mark{Bar{Name: "a", X: cats, Y: []float64{-80, -130, -30, nan}}}, [4]float64{0.4, 0, 1, 1}},
+		{"two series", [2]float64{50, 100}, []Mark{
+			Bar{Name: "a", X: cats, Y: []float64{60, 130, 30, nan}},
+			Bar{Name: "b", X: cats, Y: []float64{90, 70, 55, nan}},
+		}, [4]float64{0.8, 1, 0.1, 0}},
+		{"bullet", [2]float64{50, 100}, []Mark{Bullet{Name: "a", X: cats, Y: []float64{60, 70, 30, nan}, Target: []float64{75, 60, 40, nan}}}, [4]float64{0.5, 0.4, 0, 0}},
+		{"zero inside", [2]float64{-100, 100}, []Mark{Bar{Name: "a", X: cats, Y: []float64{80, 130, -30, nan}}}, [4]float64{0.9, 1, 0.35, 0.5}},
+	} {
+		c := &Chart{Horizontal: true, Width: 400, Height: 200, Y: Axis{Domain: tt.domain}, Marks: tt.marks}
+		root, tips, _ := bubbleDOM(t, c)
+		var l, r float64
+		if _, err := fmt.Sscanf(root.get("data-hp-plot"), "%g %g %g", &l, new(float64), &r); err != nil {
+			t.Fatal(err)
+		}
+		for i, want := range tt.want {
+			if got := (tips.Pts[i][0] - l) / (r - l); math.Abs(got-want) > 1e-3 {
+				t.Errorf("%s: %s is anchored at %.3f of the plot, want %g", tt.name, cats[i], got, want)
+			}
+		}
+	}
+}

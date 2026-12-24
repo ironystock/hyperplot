@@ -429,16 +429,18 @@ func (p *plan) writeRowBands(w *svg.Writer) {
 
 // tipsRows is the payload of a horizontal chart (mode el): a row per
 // category, read as a band's, with its anchor in the middle of its band at
-// the end of the mark that reaches farthest from the baseline, or at the
-// baseline without one. The titles of the row bands are read from it too,
+// the visible end of the mark that reaches farthest from the baseline, or at
+// the baseline without one. Where the domain leaves out zero, the baseline
+// is the edge of the plot that bars come in from. The titles of the row bands are read from it too,
 // so it is built once.
 func (p *plan) tipsRows() *tipsEl {
 	if p.rowTips != nil {
 		return p.rowTips
 	}
+	inside := func(x float64) float64 { return math.Max(p.l, math.Min(p.r, x)) }
 	base := p.l
-	if p.zeroLine() {
-		base = p.y.Map(0)
+	if p.has(zeroKinds...) {
+		base = inside(p.y.Map(0))
 	}
 	ends := make([]float64, len(p.cats))
 	for i := range ends {
@@ -452,6 +454,7 @@ func (p *plan) tipsRows() *tipsEl {
 				target = p.yPixel(s.target[i])
 			}
 			for _, v := range [3]float64{s.pyLo[i], s.pyHi[i], target} {
+				v = inside(v) // the bar's other end may be far outside
 				if e := &ends[p.catIdx[c]]; math.Abs(v-base) > math.Abs(*e-base) { // false for NaN
 					*e = v
 				}
@@ -461,7 +464,7 @@ func (p *plan) tipsRows() *tipsEl {
 	t := &tipsEl{pts: make([][2]float64, len(p.cats)), rows: make([]tipRow, len(p.cats))}
 	idx := p.pointIndex()
 	for i, c := range p.cats {
-		t.pts[i] = [2]float64{r2(math.Max(p.l, math.Min(p.r, ends[i]))), r2(p.bandCenter(i))}
+		t.pts[i] = [2]float64{r2(ends[i]), r2(p.bandCenter(i))}
 		t.rows[i] = tipRow{t: c, k: c, v: p.entries(idx, xkey{s: c}, true)}
 	}
 	p.rowTips = t

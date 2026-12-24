@@ -198,6 +198,21 @@ def hchart(*marks, **kw) -> Chart:
 
 
 class Horizontal(Checks):
+    def test_anchors_outside_zero(self):
+        """Go's TestHorizontalAnchorOutsideZero: with a domain that leaves
+        out zero, a row's anchor is at the bar's visible end."""
+        cats = ['in', 'past', 'short', 'none']
+        for name, domain, ys, want in (
+                ('above zero', (50, 100), [[80, 130, 30, None]], [0.6, 1, 0, 0]),
+                ('below zero', (-100, -50), [[-80, -130, -30, None]], [0.4, 0, 1, 1]),
+                ('two series', (50, 100), [[60, 130, 30, None], [90, 70, 55, None]], [0.8, 1, 0.1, 0]),
+                ('zero inside', (-100, 100), [[80, 130, -30, None]], [0.9, 1, 0.35, 0.5])):
+            with self.subTest(name):
+                root = drawn(hchart(*(Mark('bar', f's{i}', cats, y) for i, y in enumerate(ys)), y_domain=domain))
+                left, _, right, _ = plot(root)
+                for (x, _), w in zip(tips(root)['pts'], want):
+                    self.assertAlmostEqual((x - left) / (right - left), w, delta=1e-3)
+
     def test_marks(self):
         """Go's TestHorizontalMarks: what a horizontal chart draws, and a
         clear error for everything else."""
