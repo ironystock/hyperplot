@@ -67,6 +67,14 @@ test('fixture bar-keys-band is skipped: a bar\'s keys are not read', () => {
   for (const p of problems) assert.match(p, /data-hp-key|tips entryKeys/)
 })
 
+for (const [name, what] of [['bullet-band', 'bullet'], ['bullet-el', 'bullet'], ['gauge-el', 'gauge']]) {
+  test(`fixture ${name} is skipped: this renderer draws no ${what} yet`, () => {
+    assert.equal(supported(JSON.parse(fixture(`${name}/input.json`)).chart), false)
+    // The checker still reads its assertions: the reference passes.
+    assert.deepEqual(fixtureProblems(name, { chart: fixture(`${name}/chart.svg`), table: fixture(`${name}/table.html`) }), [])
+  })
+}
+
 test('fixture keyorder-xy is skipped: the chart\'s keyOrder is not read', () => {
   assert.equal(supported(JSON.parse(fixture('keyorder-xy/input.json')).chart), false)
   // The checker still reads its assertions, tips ko included: the
@@ -88,16 +96,16 @@ const LOG_Y_DESC = 'Line chart of p95, p50. X axis time (UTC) from Mar 3, 14:00:
   'Y axis 1 to 1000 ms, log scale. 2 values at or below zero are not shown.'
 const KNOWN = { 'log-y': [`chart svg > desc: text ${JSON.stringify(LOG_Y_DESC)}, want `] }
 
-// Every fixture of spec 1 but markers-time, above-time, keyorder-xy and
-// bar-keys-band: those this example must pass (the Makefile's
-// HPREQUIRE_NODE), and slide.
+// Every fixture of spec 1 but markers-time, above-time, keyorder-xy,
+// bar-keys-band, bullet-band, bullet-el and gauge-el: those this example
+// must pass (the Makefile's HPREQUIRE_NODE), and slide.
 const DRAWN = ['line-time', 'empty', 'bars-band', 'escaping', 'collisions', 'scatter-xy', 'slide', 'waterfall-band', 'box-band', 'candle-time', 'series-class', 'annotations-time', 'annotations-linear', 'bubble-xy', 'annotations-shape', 'cells-xy',
   'dot-keys-xy', 'dot-keys-x', 'dot-symbols-xy', 'log-y', 'log-x', 'bins-linear', 'bins-time', 'pie-el', 'hbar-el', 'funnel-el', 'treemap-el']
 
-test('every fixture is drawn but the four with a skip test above', () => {
+test('every fixture is drawn but the seven with a skip test above', () => {
   const skipped = readdirSync(new URL('../../spec/conformance/', import.meta.url), { withFileTypes: true })
     .filter((d) => d.isDirectory() && !DRAWN.includes(d.name)).map((d) => d.name)
-  assert.deepEqual(skipped.sort(), ['above-time', 'bar-keys-band', 'keyorder-xy', 'markers-time'])
+  assert.deepEqual(skipped.sort(), ['above-time', 'bar-keys-band', 'bullet-band', 'bullet-el', 'gauge-el', 'keyorder-xy', 'markers-time'])
 })
 
 for (const name of DRAWN) {

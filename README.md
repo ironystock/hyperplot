@@ -151,12 +151,30 @@ heat-map cells and shapes.
 <tr>
 <td align="center">
 <picture>
+  <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/bullet-dark.svg">
+  <img src="examples/charttypes/preview/bullet.svg" alt="Revenue against target, $k" width="260">
+</picture><br>
+<a href="https://hyperplot.vibehyper.media/charts/bullet/">Bullet</a><br>
+<code>plot.Bullet</code>
+</td>
+<td align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/gauge-dark.svg">
+  <img src="examples/charttypes/preview/gauge.svg" alt="CPU load" width="260">
+</picture><br>
+<a href="https://hyperplot.vibehyper.media/charts/gauge/">Gauge</a><br>
+<code>plot.Gauge</code>
+</td>
+<td align="center">
+<picture>
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/scatter-dark.svg">
   <img src="examples/charttypes/preview/scatter.svg" alt="Latency vs payload size" width="260">
 </picture><br>
 <a href="https://hyperplot.vibehyper.media/charts/scatter/">Scatter</a><br>
 <code>plot.Dot</code>
 </td>
+</tr>
+<tr>
 <td align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/bubble-dark.svg">
@@ -174,9 +192,7 @@ heat-map cells and shapes.
 <code>plot.RuleY</code> <code>plot.RuleX</code><br>
 <code>plot.SpanX</code> <code>plot.SpanY</code>
 </td>
-</tr>
-<tr>
-<td colspan="3" align="center">
+<td align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/sparklines-dark.svg">
   <img src="examples/charttypes/preview/sparklines.svg" alt="Sparklines of requests, latency and errors" width="260">
@@ -586,6 +602,8 @@ keeps its slot colour ([DESIGN.md](docs/DESIGN.md#css-themecss)).
 | `Pie` | The parts of a whole as slices, clockwise from 12 o'clock; with `Hole`, a donut | At most six slices, each labelled with its category and share; `Fold` sums the smallest parts into one and `Other` draws it last, in neutral ink; tooltips read "Spend $450K; Share 45%"; a select sends the slice's category. For totals, or many parts, use bars |
 | `Funnel` | The stages of a process as centred bars, top to bottom, each as wide as its value | Each value and its conversion stand beside the bar; tooltips read "Signups 4,800; Conversion 40%; Overall 40%"; a stage without data keeps its row; a select sends the stage |
 | `Treemap` | The parts of a whole as tiles, each as large as its share; several marks are groups, with a name, a colour and a heavier border each | For many parts, up to 500 in 8 groups, two levels deep; tiles keep the order given, so a live one keeps its layout; names where they fit; tooltips read "Spend $450K; Share 36%; Of group 65%"; a select sends the leaf as `hp-x` and its group as `hp-y`. To compare sizes exactly, use bars |
+| `Bullet` | A thin bar per category, a line across it at its target, over shaded ranges (poor, satisfactory, good); upright, or with `Chart.Horizontal` one row each | For many measures against their goals in little room; `Ranges` are the same for every category, `Target` one number each; tooltips read "270 K; Target 250 K; Range Good"; the ranges are tints of the text colour, never red and green |
+| `Gauge` | One value on a scale over half a circle, with ranges and a target | The value and the name of its range stand in the arc; tooltips read "72%; Target 80%; Range Good; Scale 0% to 100%"; set `Target` to `math.NaN()` for none. For several values, use a `Bullet` |
 | `RuleY` | A horizontal reference line | Targets, thresholds, averages; not a series |
 | `RuleX` | Vertical reference lines at x values | Deploys, incidents, period ends; optional labels at the top; not a series |
 | `SpanX` | Shaded x ranges | Maintenance windows, power plays; whole bands over categories; at least 1 px wide |
@@ -598,8 +616,8 @@ a `RuleY` target; a `Waterfall` is drawn alone, with annotations only,
 `Box` marks only with each other and annotations, a `Candle` (one per
 chart) with lines, such as a moving average, and annotations, `Bins` with
 lines, areas, dots, annotations and `Bins` on the same edges, a `Cells`
-(one per chart) with dots and annotations on `Floats` x, a `Pie` or a
-`Funnel` alone, and `Treemap`s only with each other. The x
+(one per chart) with dots and annotations on `Floats` x, a `Bullet` (one
+per chart) with annotations, a `Pie`, a `Funnel` or a `Gauge` alone, and `Treemap`s only with each other. The x
 values pick the scale: `Floats` (linear), `Times`
 (time) or `Categories` (band). `Log: true` on an `Axis` makes a numeric
 axis logarithmic, for heavy-tailed data in lines and dots: values at or
@@ -611,7 +629,7 @@ practice: a colourblind-aware 8-colour palette in a fixed order (and a
 gridlines, direct labels when they fit, and a legend only when it is
 needed.
 
-`Chart.Horizontal` turns a chart of `Bar`, `Box` or `Dot` marks over
+`Chart.Horizontal` turns a chart of `Bar`, `Box`, `Bullet` or `Dot` marks over
 `Categories`, for long names and many categories. The axes change places
 and keep their roles: `X` is still the categories, now down the left, `Y`
 the values, and a `RuleY` target a vertical line. Leave `Height` out and

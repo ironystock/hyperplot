@@ -47,6 +47,9 @@ const CHARTS = [
   'hbar-el',
   'funnel-el',
   'treemap-el',
+  'bullet-band',
+  'bullet-el',
+  'gauge-el',
 ]
 
 // SLIDES are the fixtures drawn as frames of a sliding window: their client
@@ -54,7 +57,7 @@ const CHARTS = [
 // fixtures are charts too, whose decisions are between their reference and
 // frames given by their attributes, and a horizontal chart's two frames are
 // one, which no x scale lets slide.
-const SLIDES = ['slide', 'annotations-time', 'above-time', 'log-y', 'log-x', 'bins-time', 'hbar-el']
+const SLIDES = ['slide', 'annotations-time', 'above-time', 'log-y', 'log-x', 'bins-time', 'hbar-el', 'bullet-el']
 
 // page loads the client and a fixture's chart (or the chart xml), inside an
 // element with hx-plot:brush that is also the swap target, with the

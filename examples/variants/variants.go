@@ -23,7 +23,7 @@ import (
 // a map, so every page and the matrix are the same bytes on every run.
 var pages = []*Page{
 	&linePage, &areaPage, &barPage, &horizontalPage, &histogramPage, &waterfallPage, &boxPage, &candlePage,
-	&piePage, &funnelPage, &treemapPage, &scatterPage, &annotationsPage, &compactPage,
+	&piePage, &funnelPage, &treemapPage, &bulletPage, &gaugePage, &scatterPage, &annotationsPage, &compactPage,
 }
 
 // Mode is one thing a card demonstrates. A card has exactly one data mode

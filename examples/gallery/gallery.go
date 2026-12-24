@@ -233,6 +233,22 @@ var sections = []section{
 		},
 	},
 	{
+		ID:    "bullets",
+		Title: "Bullet and gauge",
+		Entries: []entry{
+			{
+				Title: "Values against targets",
+				Chart: bullet,
+				Note:  "A thin bar for each value, a line at its target, and the ranges behind them. The tooltip and the table name the range, so nobody has to tell the shades apart. South has a target and no value yet.",
+			},
+			{
+				Title: "One value on its scale",
+				Chart: gauge,
+				Note:  "The value and the name of its range stand in the arc. A gauge shows one number; for several, or in little room, use a bullet chart.",
+			},
+		},
+	},
+	{
 		ID:    "scatter-plots", // not "scatter": that is a chart's id, and ids share one page
 		Title: "Scatter",
 		Entries: []entry{

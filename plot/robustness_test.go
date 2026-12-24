@@ -595,6 +595,11 @@ func TestForcedColorsKeepSeriesAndTooltipText(t *testing.T) {
 		".hp .hp-slice,.hp .hp-halo{stroke:Canvas}",
 		".hp path.hp-focus{stroke:Highlight}",
 		".hp .hp-leader{stroke:CanvasText}",
+		// A bullet's and a gauge's ranges end in a line that shows, and
+		// their targets follow the system's ink, not the page's theme.
+		".hp .hp-range,.hp .hp-gauge-track{color:GrayText}",
+		".hp .hp-range-edge{stroke:CanvasText}",
+		".hp .hp-target{color:CanvasText}",
 	} {
 		if !strings.Contains(forced, want) {
 			t.Errorf("forced-colors block lacks %s", want)

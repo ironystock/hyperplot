@@ -83,6 +83,8 @@ func (p *plan) checkLog() error {
 				return fmt.Errorf("hyperplot: %s: areas need a linear Y axis; a log axis has no zero", desc())
 			case kindWaterfall:
 				return fmt.Errorf("hyperplot: %s: waterfalls need a linear Y axis; a log axis has no zero", desc())
+			case kindBullet:
+				return fmt.Errorf("hyperplot: %s: bullets need a linear Y axis; a log axis has no zero", desc())
 			case kindBins:
 				return fmt.Errorf("hyperplot: %s: bins need a linear Y axis; a log axis has no zero", desc())
 			case kindCells:

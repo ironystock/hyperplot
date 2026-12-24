@@ -185,7 +185,9 @@ anchor that breaks §3.5.1; on the `hbar-el` reference a row band out
 of place and a row that is not a band's; for second keys, on the
 `treemap-el` reference, a `ky` that is missing from one row, empty or no
 string, a pair of keys that repeats, and row headers that are three, one
-among rows of two, swapped or of another group; for the keyboard order, on
+among rows of two, swapped or of another group; for ranges and targets, on
+the bullet and gauge references, a `g.hp-ranges` out of place, doubled or
+carrying a transform, and a target without its id; for the keyboard order, on
 the `keyorder-xy` reference, a `ko` other than `"y"` or `"y-desc"` and a
 `ko` in mode `x`; for log axes, on the `log-y` and `log-x` references, a
 domain that is not positive and ascending, and a key that is outside it or

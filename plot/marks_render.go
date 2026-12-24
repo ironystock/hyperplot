@@ -146,6 +146,8 @@ func (p *plan) writeSeries(w *svg.Writer, above bool) {
 			p.writeDots(w, s)
 		case kindWaterfall:
 			p.writeWaterfall(w, s)
+		case kindBullet:
+			p.writeBullet(w, s)
 		case kindBox:
 			p.writeBox(w, s, gi, boxes)
 		case kindCandle:

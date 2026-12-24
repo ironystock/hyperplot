@@ -61,6 +61,10 @@ type elChart struct {
 	cols    []headCol
 	foot    []string
 
+	// keys are the legend's entries after the groups', for what else the
+	// chart draws (a target, ranges).
+	keys []legendEntry
+
 	// autoHeight is the height below the header of a chart without a Height;
 	// 0 for a mark that takes the default height, as every chart does.
 	autoHeight float64
@@ -184,13 +188,14 @@ func (p *plan) planEl(marks []markView) error {
 	return nil
 }
 
-// legend returns one entry per series group, in the groups' order.
+// legend returns one entry per series group, in the groups' order, then
+// the chart's other keys.
 func (e *elChart) legend() []legendEntry {
 	es := make([]legendEntry, len(e.groups))
 	for i, g := range e.groups {
 		es[i] = legendEntry{slot: g.slot, extra: g.class, label: g.name, key: keySwatch}
 	}
-	return es
+	return append(es, e.keys...)
 }
 
 // row returns row i as the tooltip payload has it.

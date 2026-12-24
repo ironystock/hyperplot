@@ -11,6 +11,29 @@ under **Changed** and marked **Breaking**.
 
 ### Added
 
+- Bullet charts (Go): `plot.Bullet` draws one thin bar per category over
+  the qualitative ranges of the scale (`plot.Range`: poor, satisfactory,
+  good) with a target line across each, upright or with
+  `Chart.Horizontal`. Tooltips, native titles, the table and the keyboard
+  reading say the value, its target and the range it is in (`"Revenue 310
+  K; Target 250 K; Range above Good"`), as the ranges are tints of the text
+  color and never carry a state by hue. A category with a target and no
+  value keeps both its ranges and its target. Bars, targets and ranges
+  glide with `Chart.Animate`.
+- Gauges (Go): `plot.Gauge` draws one value on a scale over half a circle,
+  with ranges and a target, and writes the value, the name of its range and
+  the ends of the scale in the chart. Alone in its chart, in hover mode
+  `el`; it does not animate. For none, set `Gauge.Target` to `math.NaN()`:
+  its zero value is a target of 0.
+- Wire, additive within spec version 1: `g.hp-ranges` (spec.md §3.3), the
+  ids `{id}-t-{seriesKey}-{xKey}` of targets (§4.1), and the gauge (§3.5.1);
+  `checkSpec` and hpcheck check them. The client's scripts are unchanged.
+  Other charts' markup is byte-identical; the stylesheet gains the rules
+  for ranges, targets and a gauge.
+- Conformance: the `bullet-band`, `bullet-el` and `gauge-el` fixtures. The
+  Python and Node examples do not draw them yet and skip them.
+- Bullet and Gauge pages in the variants, cards in the gallery and
+  thumbnails in the README.
 - Treemaps (Go): `plot.Treemap` draws the parts of a whole as tiles whose
   areas are their shares. One is a flat treemap; several make a grouped
   one, each mark a group with a name, a color and a heavier border. Two
