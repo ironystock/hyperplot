@@ -1,5 +1,5 @@
-// Every example in a real browser (examples/README.md): the Go dashboard,
-// sensors, builds and gallery, the chart types, the fourteen Go recipes,
+// Every example in a real browser (examples/README.md): the two pages of
+// the showcase, the Go dashboard, sensors, builds and gallery, the chart types, the fourteen Go recipes,
 // and the Python and Node servers; variants.browser.mjs,
 // variants-shapes.browser.mjs and variants-parts.browser.mjs open the
 // variants' pages the same way. Each one is started on a free port in turn, opened
@@ -30,7 +30,7 @@ import { spawnSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  all, assertClean, autosized, bins, browser, brushZoom, cellFocus, darkTheme, filterChange, heatCells, hover, leave, notModified, openExamples, record, rinkColors, selectDay, selectService,
+  all, assertClean, autosized, bins, browser, brushZoom, cellFocus, darkTheme, filterChange, heatCells, hover, leave, notModified, openExamples, pickDay, record, rinkColors, selectDay, selectService,
 } from './examples.mjs'
 import { python, startStatic, tempDir, waitFor } from './harness.mjs'
 
@@ -41,6 +41,8 @@ const SPEED = '30'
 // The examples, in the order of examples/README.md (examples.mjs says what
 // an entry holds).
 const examples = [
+  { name: 'showcase-launch', go: 'showcase', path: '/launch', args: ['-now', '2026-12-24T20:02:00Z'], charts: 7, live: '#altitude', shot: true },
+  { name: 'showcase-light', go: 'showcase', path: '/light', charts: 4, check: pickDay, shot: true },
   { name: 'python', cmd: [python, 'examples/python/server.py', '--speed', SPEED], addr: '--addr', charts: 3, live: '#throughput-body svg.hp', shot: true },
   { name: 'node', cmd: ['node', 'examples/node/server.mjs', '--speed', SPEED], addr: '--addr', charts: 3, live: '#throughput-body svg.hp', shot: true },
   { name: 'dashboard', go: 'dashboard', args: ['-speed', SPEED], charts: 8, live: '#throughput' },

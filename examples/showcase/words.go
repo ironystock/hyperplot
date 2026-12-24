@@ -200,8 +200,9 @@ func phaseName(from, to, noon time.Time) string {
 
 // yearInWords says what the year's daylight is like, in a sentence or two.
 func yearInWords(days []sunDay) string {
-	longest, shortest := days[0], days[0]
-	for _, d := range days {
+	longest, shortest := &days[0], &days[0]
+	for i := range days {
+		d := &days[i]
 		if d.Day.length(d.Noon) > longest.Day.length(longest.Noon) {
 			longest = d
 		}
@@ -232,7 +233,8 @@ func yearInWords(days []sunDay) string {
 // date is late in the year and the last one early.
 func spell(days []sunDay, test func(stretch) bool) (first, last time.Time, ok bool) {
 	n := len(days)
-	for i, d := range days {
+	for i := range days {
+		d := &days[i]
 		if !test(d.Day) {
 			continue
 		}

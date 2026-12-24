@@ -82,9 +82,10 @@ func yearChart(p place, days []sunDay, day time.Time, width, height float64) *pl
 	last := first + 24/perStep
 
 	x := make(plot.Floats, len(days))
-	band := func(name, class string, of func(sunDay) stretch) plot.Area {
+	band := func(name, class string, of func(*sunDay) stretch) plot.Area {
 		a := plot.Area{Name: name, X: x, Class: class, Y: make([]float64, len(days)), Base: make([]float64, len(days))}
-		for i, d := range days {
+		for i := range days {
+			d := &days[i]
 			s := of(d)
 			// first and last, exactly, stand for "it does not come", and the
 			// axis's format writes them so.
@@ -102,12 +103,12 @@ func yearChart(p place, days []sunDay, day time.Time, width, height float64) *pl
 		}
 		return a
 	}
-	for i, d := range days {
-		x[i] = inMonths(d.Date)
+	for i := range days {
+		x[i] = inMonths(days[i].Date)
 	}
-	sea := band("Night falls", "sea", func(d sunDay) stretch { return d.Nautical })
-	dusk := band("Last light", "dusk", func(d sunDay) stretch { return d.Civil })
-	light := band("Sunset", "day", func(d sunDay) stretch { return d.Day })
+	sea := band("Night falls", "sea", func(d *sunDay) stretch { return d.Nautical })
+	dusk := band("Last light", "dusk", func(d *sunDay) stretch { return d.Civil })
+	light := band("Sunset", "day", func(d *sunDay) stretch { return d.Day })
 	at := inMonths(day)
 	line := []plot.Figure{plot.ShapeLine(at, first, at, last)}
 	return &plot.Chart{
@@ -205,7 +206,7 @@ func heightChart(p place, day time.Time, width, height float64) *plot.Chart {
 			TimeFormat:      func(t time.Time) string { return t.Format("15:04") },
 			TimeValueFormat: func(t time.Time) string { return t.Format("15:04 MST") },
 		},
-		Y: plot.Axis{Domain: [2]float64{-25, top}, Ticks: 4, Unit: "°", Format: func(v float64) string { return signed(v) }},
+		Y: plot.Axis{Domain: [2]float64{-25, top}, Ticks: 4, Unit: "°", Format: signed},
 		Marks: []plot.Mark{
 			plot.SpanY{From: -25, To: nautical, Class: "night"},
 			plot.SpanY{From: nautical, To: civil, Class: "sea"},

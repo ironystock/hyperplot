@@ -4,6 +4,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -151,8 +152,9 @@ func TestMoonCell(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, cell, ok := strings.Cut(string(svg), `data-hp-i="`+degreesNumber(float64(moonCell(day, width)))+`"`)
-		if !ok || !strings.Contains(cell[:strings.Index(cell, "</title>")], "<title>"+want+":") {
+		_, cell, _ := strings.Cut(string(svg), `data-hp-i="`+strconv.Itoa(moonCell(day, width))+`"`)
+		cell, _, ok := strings.Cut(cell, "</title>")
+		if !ok || !strings.Contains(cell, "<title>"+want+":") {
 			t.Errorf("%v wide: the marked cell is %.200s, want %s", width, cell, want)
 		}
 	}

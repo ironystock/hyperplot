@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -86,7 +87,8 @@ func TestStoriesAreTrue(t *testing.T) {
 	orbit, orbiting := at("orbit")
 	half, halfway := at("half")
 	_, space := at("space")
-	period := 2 * math.Pi * math.Sqrt(math.Pow(earthRadius+orbitHeight, 3)/gravity) / 60
+	radius := earthRadius + orbitHeight
+	period := 2 * math.Pi * radius * math.Sqrt(radius/gravity) / 60
 	for _, tt := range []struct {
 		key, says string
 		got       float64
@@ -138,10 +140,26 @@ func TestCount(t *testing.T) {
 		want int
 		ok   bool
 	}{
-		{"172", 172, true}, {"2:52", 172, true}, {"T+02:52", 172, true}, {" t+2:52 ", 172, true}, {"-60", -60, true},
-		{"T-01:00", -60, true}, {"T−00:30", -30, true}, {"+5", 5, true}, {"0", 0, true},
-		{"", 0, false}, {"T", 0, false}, {"--5", 0, false}, {"1:60", 0, false}, {"1:", 0, false}, {":5", 0, false},
-		{"1.5", 0, false}, {"1e3", 0, false}, {"NaN", 0, false}, {"1:2:3", 0, false}, {"99999999999", 0, false},
+		{"172", 172, true},
+		{"2:52", 172, true},
+		{"T+02:52", 172, true},
+		{" t+2:52 ", 172, true},
+		{"-60", -60, true},
+		{"T-01:00", -60, true},
+		{"T−00:30", -30, true},
+		{"+5", 5, true},
+		{"0", 0, true},
+		{"", 0, false},
+		{"T", 0, false},
+		{"--5", 0, false},
+		{"1:60", 0, false},
+		{"1:", 0, false},
+		{":5", 0, false},
+		{"1.5", 0, false},
+		{"1e3", 0, false},
+		{"NaN", 0, false},
+		{"1:2:3", 0, false},
+		{"99999999999", 0, false},
 	} {
 		if got, ok := parseCount(tt.in); got != tt.want || ok != tt.ok {
 			t.Errorf("parseCount(%q) = %d, %v; want %d, %v", tt.in, got, ok, tt.want, tt.ok)
@@ -162,8 +180,13 @@ func TestFlightClock(t *testing.T) {
 		after time.Duration
 		t     int
 	}{
-		{0, countFrom}, {time.Minute, 0}, {232 * time.Second, 172}, {719 * time.Second, flightEnd - 1},
-		{720 * time.Second, countFrom}, {-time.Second, flightEnd - 1}, {time.Hour, countFrom},
+		{0, countFrom},
+		{time.Minute, 0},
+		{232 * time.Second, 172},
+		{719 * time.Second, flightEnd - 1},
+		{720 * time.Second, countFrom},
+		{-time.Second, flightEnd - 1},
+		{time.Hour, countFrom},
 	} {
 		now := hour.Add(tt.after + 300*time.Millisecond)
 		liftoff, at := flightClock(now)
@@ -240,8 +263,7 @@ func TestGestures(t *testing.T) {
 			}
 			if tt.push != "" { // the address shows what the gesture showed
 				page := get(t, h, tt.push, nil).Body
-				const mark = `data-hp-x="`
-				of := func(s string) string { return s[strings.Index(s, mark):][:60] }
+				of := func(s string) string { return regexp.MustCompile(`data-hp-x="[^"]*"`).FindString(s) }
 				if of(page) != of(res.Body) {
 					t.Errorf("the page at %s shows %s, the gesture %s", tt.push, of(page), of(res.Body))
 				}

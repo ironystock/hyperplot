@@ -281,8 +281,11 @@ func TestDeterministic(t *testing.T) {
 		target string
 		header http.Header
 	}{
-		{"/", nil}, {"/launch", nil}, {"/launch/flight?from=60&to=200&hp-w=640", htmxHeader()},
-		{"/light", nil}, {"/light?place=tromso&date=2027-01-02&hp-w=640", htmxHeader()},
+		{"/", nil},
+		{"/launch", nil},
+		{"/launch/flight?from=60&to=200&hp-w=640", htmxHeader()},
+		{"/light", nil},
+		{"/light?place=tromso&date=2027-01-02&hp-w=640", htmxHeader()},
 	} {
 		first := get(t, a, tt.target, tt.header).Body
 		if get(t, a, tt.target, tt.header).Body != first || get(t, b, tt.target, tt.header).Body != first {

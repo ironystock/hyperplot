@@ -234,15 +234,14 @@ func speedGauge(m moment, width float64) *plot.Chart {
 func propellantChart(m moment, width float64) *plot.Chart {
 	plan, actual := flights()
 	now, then := actual.at(m.T), plan.at(m.T)
-	whole := func(v float64) float64 { return math.Round(v) }
 	return &plot.Chart{
 		ID: "propellant", Title: "Propellant left, with the plan", Width: width, Height: 124, Animate: true,
 		Horizontal: true, Legend: plot.LegendHide,
 		Y: plot.Axis{Unit: "%", Domain: [2]float64{0, 100}, Ticks: 2},
 		Marks: []plot.Mark{plot.Bullet{
 			Name: "Left", X: plot.Categories{"Booster", "Second stage"}, Slot: 2,
-			Y:      []float64{whole(now.Booster), whole(now.Upper)},
-			Target: []float64{whole(then.Booster), whole(then.Upper)},
+			Y:      []float64{math.Round(now.Booster), math.Round(now.Upper)},
+			Target: []float64{math.Round(then.Booster), math.Round(then.Upper)},
 			Ranges: []plot.Range{{To: 100, Label: "Tank"}},
 		}},
 	}
