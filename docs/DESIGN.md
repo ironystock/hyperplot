@@ -5228,8 +5228,9 @@ Python.
   checker on what those tests never read: the files the Python and Node
   fixture renderers write (`hpcheck fixtures --out DIR --require
   line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el,hbar-el,funnel-el,treemap-el,bullet-band,bullet-el,gauge-el,heatmap-el`,
-  the Makefile's `HPREQUIRE`, and for Node's files also `dot-keys-xy` and
-  `dot-keys-x`: `HPREQUIRE_NODE`), the
+  the Makefile's `HPREQUIRE`, and for Node's files also `dot-keys-xy`,
+  `dot-keys-x`, `radar-el`, `units-el`, `dumbbell-band`, `slope-band` and
+  `diverging-band`: `HPREQUIRE_NODE`), the
   gallery's and the variants' `-out` exports (`hpcheck file`, every chart
   kind against the universal rules), and the dashboard, variants, Python
   and Node servers through their configs (`spec/hpcheck/targets/` and
@@ -5698,13 +5699,12 @@ open" below.
    Both skip `markers-time` (v0.14.0), whose short rows and
    empty value are MAYs they do not use, `above-time` (v0.15.0), whose
    second `g.hp-marks` is a MAY they do not use, `keyorder-xy` (v0.17.0),
-   whose payload field `ko` is optional, `bar-keys-band` (v0.18.0),
-   whose `data-hp-key` and entry keys are optional too, and `radar-el`
-   and `units-el` (W8) and `dumbbell-band`, `slope-band` and
-   `diverging-band` (W11), until those waves' ports. Python also skips
+   whose payload field `ko` is optional, and `bar-keys-band` (v0.18.0),
+   whose `data-hp-key` and entry keys are optional too. Python also skips
    `dot-keys-xy` (v0.16.0) and `dot-keys-x` (v0.18.0), whose point
-   classes, keys and row `p` are optional; Node draws both
-   (`HPREQUIRE_NODE`). Both renderers pass their fixtures,
+   classes, keys and row `p` are optional, and, until its port, `radar-el`
+   and `units-el` (W8) and `dumbbell-band`, `slope-band` and
+   `diverging-band` (W11); Node draws them all (`HPREQUIRE_NODE`). Both renderers pass their fixtures,
    and both servers, like the dashboard, pass the server checks (`make
    conformance`, also a CI job that has not run on GitHub yet). ADR 0005's
    confirmation names this item.
@@ -6042,8 +6042,8 @@ open" below.
   stylesheet; spec.md §3.3, §3.5.1 and Appendix C; and the `radar-el` and
   `units-el` fixtures. The client's scripts are unchanged. All additive, so
   the spec stays version 1. What the build changed from the plan is in its
-  §20. Open: the Python and Node ports (both skip the two fixtures), and
-  Firefox and Safari. **W11 (dumbbell, slope, diverging
+  §20. The Node example draws both (2026-12-24; `HPREQUIRE_NODE`). Open:
+  the Python port (it skips the two fixtures), and Firefox and Safari. **W11 (dumbbell, slope, diverging
   bars): done in Go** (2026-12-24): `Dumbbell` and `Diverging`, upright and
   horizontal, and `Line.EndLabels` (see "Dumbbell", "Slope chart" and
   "Diverging bars" under "Output structure", "Layout" and "Visual spec");
@@ -6051,8 +6051,9 @@ open" below.
   and the `dumbbell-band`, `slope-band` and `diverging-band` fixtures. The
   client's scripts and the stylesheet are unchanged. All additive, so the
   spec stays version 1. What the build changed from the plan is in its
-  §21. Open: the Python and Node ports (both skip the three fixtures), and
-  Firefox and Safari. **W2 (parts and the waterfall)**:
+  §21. The Node example draws all of it (2026-12-24; `HPREQUIRE_NODE`).
+  Open: the Python port (it skips the three fixtures), and Firefox and
+  Safari. **W2 (parts and the waterfall)**:
   `Waterfall` (see "Public API", "Visual spec" and the Waterfall entry
   under "Output structure"); values with parts in the payload, the native
   titles and the table's part columns (spec.md §3.5, §3.7, §3.8, with
@@ -6950,14 +6951,14 @@ open" below.
   Node examples. Open:
   columns over `Times` in buckets, which would need the payload to say how
   wide one is, and later a slide; and a diverging ramp.
-- Radars and units (W8) are done in the Go server; the client needed
-  nothing. Open: the Python and Node ports (`radar-el` and `units-el` join
-  `HPREQUIRE` with them), and part icons, for a value between two whole
+- Radars and units (W8) are done in the Go server and the Node example;
+  the client needed nothing. Open: the Python port (`radar-el` and
+  `units-el` move from `HPREQUIRE_NODE` to `HPREQUIRE` with it), and part icons, for a value between two whole
   ones.
 - Dumbbells, slope charts and diverging bars (W11) are done in the Go
-  server; the client needed nothing. Open: the Python and Node ports
-  (`dumbbell-band`, `slope-band` and `diverging-band` join `HPREQUIRE` with
-  them); more room for eight end labels at one value in a very low plot;
+  server and the Node example; the client needed nothing. Open: the Python
+  port (`dumbbell-band`, `slope-band` and `diverging-band` move from
+  `HPREQUIRE_NODE` to `HPREQUIRE` with it); more room for eight end labels at one value in a very low plot;
   and coloring the levels from a diverging ramp, with the heatmap's.
 - Log axes (W12: `Axis.Log`, `scale.Log`) are done in the Go server and
   the Python and Node examples. Open: a brush on a log x axis in
@@ -7292,7 +7293,8 @@ open" below.
   `Hide`, `CategoryFormat`, `KeepTick`, `WrapLabels` and a bar's `keys`
   are not read. A mark that
   cannot be turned is the same error as Go's, with the marks named as the
-  example names them ("bar, box, bullet, dot and funnel").
+  example names them ("bar, box, bullet, diverging, dot, dumbbell, funnel
+  and units").
 - Where the Node example's bullets, gauges and heatmaps (`bullet.mjs`,
   `gauge.mjs`, `heatmap.mjs`) differ from Go's. `bullet-el`, `gauge-el`
   and `heatmap-el` are Go's byte for byte, chart and table. Their values
@@ -7311,6 +7313,27 @@ open" below.
   spaces is left out of the value, where Go writes the spaces. `Hide`, `CategoryFormat`,
   `KeepTick` and `WrapLabels` are not read; `x.label` is drawn under a
   heatmap's columns, since its table has no place for it.
+- Where the Node example's radars, unit charts, dumbbells, diverging bars
+  and slope charts (`radar.mjs`, `units.mjs`, `icons.mjs`,
+  `catseries.mjs`, `dumbbell.mjs`, `diverging.mjs`, `endlabels.mjs`,
+  `compare.mjs`) differ from Go's. `radar-el` and `units-el` are Go's byte
+  for byte, chart and table. The values of all but the slope charts keep
+  Go's digits, as a bullet's do, with the same exceptions (above); a slope
+  chart's, being a line's, have one decimal and "-". A coordinate that
+  falls halfway between two hundredths can differ by 0.01, since the last
+  bits of sines and products do. A radar without a spoke writes no
+  outline, where Go writes one of a lone `Z`. Horizontal dumbbells and
+  diverging bars have the axes and annotations of the example's other
+  horizontal charts. The upright ones and slope charts stand on the
+  example's own margins, ticks and domain, with Go's dots, links, bars,
+  labels, leaders, parts and ids at the places that domain gives; the
+  center line of diverging bars is the chart's baseline, which the
+  example's other charts have at the bottom. A slope chart's legend keys
+  are swatches, as those of the example's lines are. `PointRadius`,
+  `Chart.BarRadius`, `SquareCorners`, `X.WrapLabels` and the other
+  options named above are not read. Errors keep the example's style, with
+  marks named by their types ("a dumbbell chart needs 2 or more dumbbell
+  marks").
 - The Python example's symbols, bins, log axes and pies follow Go but for
   this. Symbols: `classes` and `keys` are read past beside them, not
   drawn. Bins: values, ticks and domains are the example's own (so

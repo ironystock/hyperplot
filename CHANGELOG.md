@@ -30,8 +30,8 @@ under **Changed** and marked **Breaking**.
   `hp-units`; `checkSpec` and hpcheck check that a radar's outline has no
   fill. The client's scripts and the stylesheet are unchanged, and other
   charts' markup is byte-identical.
-- Conformance: the `radar-el` and `units-el` fixtures. The Python and Node
-  examples do not draw them yet and skip them.
+- Conformance: the `radar-el` and `units-el` fixtures. The Python example
+  does not draw them yet and skips them.
 - Radar and Units pages in the variants, cards in the gallery and
   thumbnails in the README.
 - The Python example draws bullets, upright and horizontal (`Bullet`),
@@ -43,6 +43,11 @@ under **Changed** and marked **Breaking**.
   (`gauge`) and heatmaps over two sets of categories (`heatmap`), and must
   pass `bullet-band`, `bullet-el`, `gauge-el` and `heatmap-el`. The markup
   of its other charts is byte-identical.
+- The Node example draws radars (`radar`), unit charts (`units`), dumbbells
+  and diverging bars, upright and horizontal (`dumbbell`, `diverging`),
+  and slope charts (a line's `points` and `endLabels`), and must pass
+  `radar-el`, `units-el`, `dumbbell-band`, `slope-band` and
+  `diverging-band`. The markup of its other charts is byte-identical.
 - Dumbbell charts (Go): two or more `plot.Dumbbell` marks over the same
   categories draw a dot each, joined by a line in every category, upright
   or with `Chart.Horizontal`. With two, the second's tooltips, native
@@ -67,8 +72,7 @@ under **Changed** and marked **Breaking**.
   client and the stylesheet are unchanged, and so is every other chart's
   markup.
 - Conformance: the `dumbbell-band`, `slope-band` and `diverging-band`
-  fixtures. The Python and Node examples do not draw them yet and skip
-  them.
+  fixtures. The Python example does not draw them yet and skips them.
 - Dumbbell, Slope and Diverging bars pages in the variants, cards in the
   gallery and thumbnails in the README.
 - Heatmaps (Go): `plot.Heatmap` colours a grid of cells over two sets of
