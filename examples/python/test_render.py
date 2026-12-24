@@ -3955,6 +3955,25 @@ class Log(unittest.TestCase):
         c = Chart('z', 'Z', [Mark('line', 'a', [1, 2], [0.004, 5])])
         self.assertEqual(tips(self.root(c))['rows'][0]['v'], [[1, 'a', '0']])
 
+    def test_narrow_domains_keep_a_tick(self):
+        """A fixed domain well within a decade on a short or narrow plot,
+        whose step for so few ticks can be longer than the domain."""
+        for d in ((4255.8, 4298.36), (1.01, 1.02), (3350, 3400), (0.0123, 0.0129)):
+            for size in (80, 120, 200):
+                with self.subTest(domain=d, size=size):
+                    p = plan(Chart('n', 'N', [Mark('dot', 'a', list(d), list(d))], x_domain=d, y_domain=d, x_log=True,
+                                   y_log=True, width=size + 40, height=size))
+                    self.assertTrue(p.y.ticks)
+                    self.assertTrue(p.x.ticks())
+
+    def test_no_tick_fits(self):
+        """A domain among the smallest floats has no round number to tick:
+        the chart is drawn without labels, since no value may fail it."""
+        c = Chart('z', 'Z', [Mark('line', 'a', [1, 2], [5e-324, 5e-324])], y_log=True)
+        svg, table = render(c)
+        self.assertEqual(plan(c).y.ticks, [])
+        self.assertEqual(hpcheck.check_spec(svg.encode(), table.encode()), [])
+
     def test_symbols_keep_their_points(self):
         c = corpus()['log-symbols']
         self.assertEqual([el.get('data-hp-symbol') for el in self.root(c).iter() if el.get('class') == 'hp-dot'],

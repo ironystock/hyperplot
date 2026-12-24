@@ -1097,7 +1097,12 @@ def clear_log_ticks(lo: float, hi: float, count: int, px: Callable[[float], floa
     def apart(ts: list[float]) -> bool:
         return all(abs(px(b) - px(a)) >= room(a, b) for a, b in zip(ts, ts[1:]))
 
-    ticks = log_ticks(lo, hi, count)
+    # Within a decade the step may be about as long as the domain, or longer
+    # (4256 to 4298 for count 2: 50), which leaves one tick or none.
+    ticks, more = log_ticks(lo, hi, count), count
+    while len(ticks) < 2 and more < count + 3:
+        more += 1
+        ticks = log_ticks(lo, hi, more)
     while not apart(ticks) and count > 1:
         count -= 1
         fewer = log_ticks(lo, hi, count)
@@ -2154,7 +2159,7 @@ def _layout(c: Chart, x, y: y_linear, legend: bool) -> tuple[float, float, float
     linear axis keeps room on the right for a tick label centred on the
     edge."""
     W, H = c.width, c.height
-    L = min(max(len(s) for s in y.labels) * 7 + 12, W * 0.4)
+    L = min(max((len(s) for s in y.labels), default=0) * 7 + 12, W * 0.4)
     R = W - (x.room if x else 12)
     T = 26 if legend else 8
     B = H - 22  # T and B as _plot_height counts on
