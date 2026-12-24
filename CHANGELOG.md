@@ -11,6 +11,28 @@ under **Changed** and marked **Breaking**.
 
 ### Added
 
+- `Chart.Horizontal` (Go): `Bar`, `Box` and `Dot` over `Categories` with
+  the categories down the left and the values along the bottom, for long
+  names and many categories. The axes change places and keep their roles:
+  `X` is still the categories, a `RuleY` a line at a value. Grouping,
+  `Stack`, `Y.Log` for dots and boxes, bubbles, symbols, keys and the
+  annotations but `Shape` all turn with it; any other mark is an error.
+  Without a `Height` the chart is as tall as its rows need, at least 24 px
+  each. The pointer, the arrow keys, touch and a select read a row at a
+  time, and a click on a bar still names its series; such a chart does not
+  slide or brush. With `Horizontal` unset output is byte-identical.
+- `plot.Funnel` (Go): the stages of a process as centred bars, top to
+  bottom, each with its value and its conversion from the stage before
+  ("4,800 · 40%"); tooltips, titles and the table add the share of the
+  first stage. A stage without data keeps its row.
+- Wire spec, additive within version 1: row bands (spec.md §3.5.1), targets
+  of mode `el` that stand for one category of every series, with the rows,
+  point keys and table of mode `band`; horizontal charts and funnels, with
+  the classes `hp-hit` and `hp-funnel`. The client is unchanged and the
+  fixtures `hbar-el` and `funnel-el` pin them; the Python and Node examples
+  skip both for now.
+- Horizontal bar and Funnel pages in the variants, four cards in the
+  gallery and two thumbnails in the README.
 - Pie and donut charts (Go): `plot.Pie` draws the parts of a whole as
   slices clockwise from 12 o'clock, with `Hole` a donut. Every slice is
   labelled with its category and share, beside the pie or in columns with

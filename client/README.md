@@ -94,7 +94,8 @@ draws data itself.
   `"y-desc"` top to bottom). Of dots at exactly the same distance from the
   pointer, the one painted on top wins, so a series drawn above (a Go
   `Dot`'s `Above`) wins over the dot it covers.
-  A chart without axes, such as a pie, uses hover mode `el`: the tooltip
+  A chart without axes, such as a pie, and one read by its rows, such as
+  horizontal bars or a funnel, use hover mode `el`: the tooltip
   shows for the element under the pointer (`data-hp-i`), or beside them
   all for the nearest anchor within reach, the element is outlined, and the arrow keys step through the
   elements in the payload's order.
