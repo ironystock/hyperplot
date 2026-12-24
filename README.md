@@ -888,7 +888,7 @@ lists them all.
 | Go demos | the [dashboard](examples/dashboard/) (every pattern on one page), [sensors](examples/sensors/) (SSE sparkline tiles, select, brush, alerts) and [builds](examples/builds/) (polling, scatter with brush, stacked bars with select, filters) | `go run ./examples/dashboard` |
 | Chart gallery | the [gallery](examples/gallery/): every mark and variant, each beside the Go code that drew it, in light and dark; `-out` writes it as static files. The [chart types](examples/charttypes/) draw the thumbnails [above](#what-it-draws) | `go run ./examples/gallery` |
 | Live gallery | the [variants](examples/variants/): every chart type in every mode the extension gives it (SSE, polling, select, brush, autosize, themes), each card beside its code, with a type × mode matrix | `go run ./examples/variants` |
-| Go recipes | [fourteen recipes](examples/recipes/README.md), one pattern each: polling with ptag, SSE, named SSE events, filters, select, brush, server errors, a static page, sizing, theming, the Trace palette, a sparkline table, standalone SVG files, a shot map and a heat map over a rink | `go run ./examples/recipes/polling-ptag` |
+| Go recipes | [fifteen recipes](examples/recipes/README.md), one pattern each: polling with ptag, SSE, named SSE events, filters, select, brush, small multiples, server errors, a static page, sizing, theming, the Trace palette, a sparkline table, standalone SVG files, a shot map and a heat map over a rink | `go run ./examples/recipes/polling-ptag` |
 
 Each has its own tests, and a [browser test](client/browser/examples.browser.mjs)
 opens every one in Chrome and checks that its charts draw, that live ones
@@ -914,8 +914,7 @@ Known gaps, all on the [roadmap](docs/DESIGN.md#roadmap):
   planned; its budget has been raised twice, to 22 KiB and 9.5 KiB now.
 - Touch readers can't brush, and mobile screen-reader users can't select or
   brush, in spec 1; pages should offer the plain HTML equivalents.
-- The Go renderer has no small multiples,
-  labeled-point annotations, or locale option
+- The Go renderer has no labeled-point annotations or locale option
   (labels follow US conventions).
 
 Until v1.0.0, minor versions may change the API and the markup; changes are
@@ -940,7 +939,7 @@ spec.
   demos (the [dashboard](examples/dashboard/), run with `make demo`, has
   polling, SSE, filters, drill-down and brush-to-zoom on one page), a
   chart gallery, a live gallery of every chart type in every mode, and
-  fourteen [Go recipes](examples/recipes/README.md) that
+  fifteen [Go recipes](examples/recipes/README.md) that
   each show one pattern. [`examples/basic`](examples/basic/) is the Go
   quick start.
 - [hpcheck](spec/hpcheck/README.md): the conformance checker for a server

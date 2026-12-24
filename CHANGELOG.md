@@ -11,6 +11,21 @@ under **Changed** and marked **Breaking**.
 
 ### Added
 
+- Small multiples (Go): `plot.Align` takes up to 64 charts and returns copies
+  with the same axes (`plot.Share` says which), one color per series name
+  and plots of one size at one place, for a page to lay out side by side. It
+  works for every chart type, as far as each has axes to share. The new
+  [small-multiples recipe](examples/recipes/small-multiples/) shows four live
+  panels with one legend, zoomed together by a brush of any of them.
+- `Axis.Categories` (Go) fixes the categories of a chart and their order: a
+  weekday without data keeps its place, and values in other categories are
+  left out.
+- `Chart.MinMargins` (Go) sets the least margins around the plot, so that
+  charts of one size line up.
+- Conformance: the `multiples` fixture, whose `input.json` has `panels`, and
+  the `same` assertion, an attribute with one value in every panel, in both
+  validators. The spec and the client are unchanged. The Python and Node
+  examples do not align panels yet and skip it.
 - Radars (Go): `plot.Radar` draws a series as a closed outline over 3 to 12
   spokes, up to five on the same spokes and one scale. The pointer reads
   every series on the nearest spoke (`"Speed: 2025 80, 2026 65"`), and a
