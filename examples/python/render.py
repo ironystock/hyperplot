@@ -2924,7 +2924,8 @@ def parts(p: Plan, s: Series, pt: Optional[Point]) -> list[tuple[str, Optional[s
     if s.kind == 'dot':  # a bubble: its y, unlabelled, then its size
         if pt is None or pt.hi is None:
             return [('', None), (s.size_label, None)]
-        return [('', p.fmt(pt.v)), (s.size_label, size_text(p, pt.size))]
+        size = size_text(p, pt.size)
+        return [('', p.fmt(pt.v)), (s.size_label, None if size == DASH else size)]
     if s.kind == 'candle':
         if pt is None or pt.ohlc is None:
             return [(label, None) for label in CANDLE_PARTS]
@@ -3014,12 +3015,18 @@ def compact(v: float) -> str:
     return number(clean(r / div)) + suffix
 
 
+def dash_text(s: str) -> str:
+    """A value's text, or the missing form for a dash with spaces around it,
+    which a table must not write bare (spec §3.8)."""
+    return DASH if s.strip() == DASH else s
+
+
 def size_text(p: Plan, v: float, unit: bool = True) -> str:
     """A bubble's size as values and the description show it: through
     bubble.format, or the compact format (compact), then bubble.unit,
     appended as the chart's unit is to values (unit False leaves it off)."""
     b = p.c.bubble
-    return (b.format(v) if b.format else compact(v)) + (b.unit if unit else '')
+    return dash_text((b.format(v) if b.format else compact(v)) + (b.unit if unit else ''))
 
 
 def parts_at(p: Plan, s: Series, pts: list[Point]) -> list[tuple[str, Optional[str]]]:
@@ -3817,7 +3824,7 @@ class Grid:
         """A value or a threshold as text: Cells.format's (the missing form
         when it writes nothing), or value_form's."""
         if self.format is not None:
-            return self.format(v) or DASH
+            return dash_text(self.format(v)) or DASH
         return value_form(v)
 
 
@@ -3903,7 +3910,7 @@ def cell_value(s: Series, pt: Point) -> str:
     not y's)."""
     g = s.grid
     if pt.cell < len(g.texts) and g.texts[pt.cell]:
-        return g.texts[pt.cell]
+        return dash_text(g.texts[pt.cell])
     return DASH if pt.v is None else g.number(pt.v)
 
 
@@ -4594,12 +4601,17 @@ def table_point(p: Plan) -> str:
         row_keys = [s.grid.key[pt.cell] for pt in mine] if s.kind == 'cells' else keys(pt.k for pt in mine)
         for rk, pt in zip(row_keys, mine):
             cells = f'<td>{xml_text(pt.label)}</td>' * labelled + f'<td>{xml_text(s.name)}</td>' * multi
-            vals = f'<td>{xml_text(value(p, s, pt) if s.kind == "cells" else p.fmt(pt.v))}</td>'
+            vals = _value_cell(value(p, s, pt) if s.kind == 'cells' else p.fmt(pt.v))
             if sized is not None:
-                vals += f'<td>{xml_text(size_text(p, pt.size))}</td>' if s.sized else MISSING_CELL
+                vals += _value_cell(size_text(p, pt.size) if s.sized else DASH)
             th = cell_heading(p, s, pt.cell) if s.kind == 'cells' else p.x.heading(pt.x)  # a label has its column
             body.append(f'<tr id="{c.id}-r-{s.key}-{rk}">{cells}<th scope="row">{xml_text(th)}</th>{vals}</tr>')
     return _table(c, [head], body)
+
+
+def _value_cell(v: str) -> str:
+    """A value's cell, or the missing form for the dash."""
+    return MISSING_CELL if v == DASH else f'<td>{xml_text(v)}</td>'
 
 
 def _table(c: Chart, head: list[str], body: list[str], foot: str = '') -> str:

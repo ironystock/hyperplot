@@ -178,5 +178,5 @@ export function valueWriter(chart) {
 /** sizeText writes a funnel's or a treemap's value: y.format's text, or the number and y.unit; null, no value, for a formatter's dash. */
 export function sizeText(chart, v, write) {
   const t = chart.y?.format ? chart.y.format(v) : write(v) + (chart.y?.unit ?? '')
-  return t === DASH || t === '' ? null : t
+  return textPart(String(t))
 }

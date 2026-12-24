@@ -784,7 +784,7 @@ func (s *series) dotValueText() {
 	s.fvals = make([]string, len(s.y))
 	for i, y := range s.y {
 		if !math.IsNaN(s.hi[i]) {
-			s.fvals[i] = validText(s.valueFmt(i, y))
+			s.fvals[i] = dashText(validText(s.valueFmt(i, y)))
 		}
 	}
 }

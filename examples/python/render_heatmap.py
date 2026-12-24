@@ -208,7 +208,7 @@ def value_labels(p: HeatmapPlan) -> list[str]:
         return []
     left, top, right, bottom = p.box
     w, h = (right - left) / len(p.cols), (bottom - top) / len(p.rows)
-    texts = ['' if v is None or (s := p.steps.number(v)) == DASH else s for v in p.vals]
+    texts = ['' if v is None or (s := p.steps.number(v)).strip() == DASH else s for v in p.vals]
     if FONT_SIZE + 2 > h or any(width(s, FONT_SIZE) + 2 * CELL_PAD > w for s in texts):
         return []
     out = []

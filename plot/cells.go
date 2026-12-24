@@ -290,12 +290,12 @@ func (g *cellGrid) number(v float64) string {
 func (p *plan) cellValue(s *series, i int) string {
 	g := s.cells
 	if i < len(g.texts) && g.texts[i] != "" {
-		return g.texts[i]
+		return dashText(g.texts[i])
 	}
 	if !valid(g.vals[i]) {
 		return missing
 	}
-	return g.number(g.vals[i])
+	return dashText(g.number(g.vals[i]))
 }
 
 // cellHeading returns cell i's heading: its Headings entry, or its x and

@@ -320,7 +320,7 @@ func (p *plan) sizeText(v float64) string {
 	if f := p.c.Y.Format; f != nil {
 		s = f(v)
 	}
-	if s == missing {
+	if bareDash(s) {
 		return "" // a formatter's dash is no value (see plan.parts)
 	}
 	return s + p.yUnit

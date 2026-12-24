@@ -201,7 +201,7 @@ func (m *heatmap) build(p *plan, marks []markView) (*elChart, error) {
 			q := m.ramp.class(v)
 			r.class, r.over = "hp-cell hp-q"+strconv.Itoa(int(q)), false
 			r.paint = []svg.Attr{svg.A("fill", "currentColor"), svg.A("fill-opacity", rampOpacity[q])}
-			if s := p.yNumber(v); s != missing {
+			if s := p.yNumber(v); !bareDash(s) {
 				text = s + p.yUnit
 			}
 		}
@@ -400,7 +400,7 @@ func (m *heatmap) decorate(p *plan, e *elChart, _, labels *svg.Writer) {
 	w, h := (p.r-p.l)/float64(len(m.cols)), (p.b-p.t)/float64(len(m.rows))
 	texts := make([]string, len(m.vals))
 	for i, v := range m.vals {
-		if s := p.yNumber(v); s != missing {
+		if s := p.yNumber(v); !bareDash(s) {
 			texts[i] = s
 		}
 		if f+2 > h || textwidth.Width(texts[i], f)+2*cellPad > w {

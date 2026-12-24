@@ -277,7 +277,7 @@
 // only fixes what the client reads.
 import { binAt, checkBins, intervals, numberRange, sameEdges, spanWords, timeRange } from './bins.mjs'
 import { bulletExtent, bulletLabels, bulletLegend, bulletMarks, bulletParts, bulletRanges, bulletShown, checkBullet, describeBullet, hasTarget } from './bullet.mjs'
-import { authorClass, assignSlots, cell, classNames, clean, compact, DASH, finite, FONT, markName, MAX_SERIES, MINUS, num, plainNumber, round2, th, validSize, valueNumber } from './common.mjs'
+import { authorClass, assignSlots, cell, classNames, clean, compact, DASH, dashText, finite, FONT, markName, MAX_SERIES, MINUS, num, plainNumber, round2, th, validSize, valueNumber } from './common.mjs'
 import { svgHead, target, valueWriter, wrapLegend } from './elements.mjs'
 import { renderFunnel } from './funnel.mjs'
 import { renderGauge } from './gauge.mjs'
@@ -381,7 +381,7 @@ export function render(chart) {
   // significant digits, however small, as Go's do, and not one decimal; so
   // do a bullet's, whose ranges may end between them.
   const fine = chart.y?.log || chart.marks?.some((m) => m.type === 'bullet')
-  const fmt = chart.y?.format ?? (fine ? (v) => valueNumber(v) + unit : (v) => number(Math.round(v * 10) / 10) + unit)
+  const fmt = chart.y?.format ? (v) => dashText(chart.y.format(v)) : (fine ? (v) => valueNumber(v) + unit : (v) => number(Math.round(v * 10) / 10) + unit)
 
   const bubble = bubbleScale(chart)
   const { series, rules, annots, hasUnder, hasOver, xKind, valueKind } = markList(chart)
@@ -1437,13 +1437,13 @@ function cellExtent(series, axis) {
 // cellNumber formats a cell's value, or a threshold, with the mark's
 // format, or as a plain number: never through y.format or y.unit, whose
 // units are the grid's (feet on a rink).
-const cellNumber = (g, v) => (g.format ? g.format(v) || DASH : plainNumber(v))
+const cellNumber = (g, v) => (g.format ? dashText(g.format(v)) || DASH : plainNumber(v))
 
 // cellValue is cell i's value as tooltips, titles and the table read it:
 // its texts entry, or its formatted value.
 function cellValue(s, i) {
   const g = s.cells
-  if (g.texts?.[i]) return g.texts[i]
+  if (g.texts?.[i]) return dashText(g.texts[i])
   return finite(g.vals[i]) ? cellNumber(g, g.vals[i]) : DASH
 }
 
@@ -1949,7 +1949,7 @@ function fitBubbles(series, axis, d0, d1, len, log) {
 function sizeValue(ctx, v) {
   const b = ctx.bubble
   const t = b.format ? b.format(v) : compact(v)
-  return t === DASH ? DASH : t + b.unit
+  return dashText(t) === DASH ? DASH : t + b.unit
 }
 
 // ---- Stage 3b: drawers ----------------------------------------------------------

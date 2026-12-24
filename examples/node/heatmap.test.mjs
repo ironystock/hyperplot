@@ -100,6 +100,23 @@ test('the description of a heatmap, and one without data', () => {
   assert.equal(table, '<table class="hp-table" id="m-table"><caption>Load</caption><thead><tr><th scope="col">Row</th><th scope="col">Load</th></tr></thead><tbody></tbody></table>')
 })
 
+test('a format whose text is a dash with spaces around it gives no value, in any chart: the table never writes a bare dash (spec §3.8)', () => { // as Go's TestFormatterDash
+  const format = () => ' – '
+  const [y, x, floats] = [[1, 2], { categories: ['a', 'b'] }, { floats: [1, 2] }]
+  const cells = { type: 'cells', name: 'n', x0: 0, y0: 0, cellSize: 1, cols: 2, values: y, thresholds: [1] }
+  for (const [mark, chart] of [
+    [grid([y], { showValues: true })], [{ type: 'pie', name: 'n', x, y }], [{ type: 'funnel', name: 'n', x, y }], [{ type: 'treemap', name: 'n', x, y }],
+    [{ type: 'bar', name: 'n', x, y }], [{ type: 'line', name: 'n', x: floats, y }], [{ type: 'waterfall', name: 'n', x, y }],
+    [{ ...cells, format }], [{ ...cells, texts: [' –', '– '] }], [{ type: 'dot', name: 'n', x: floats, y, size: y }, { bubble: { format } }],
+  ]) {
+    const { svg, table } = render(chartOf([mark], { y: { format }, ...chart }))
+    const what = `${mark.type}${mark.texts ? ' texts' : ''}`
+    assert.match(table, /<span class="hp-sr"> no data<\/span>/, what)
+    assert.doesNotMatch(table, /<td>\s*–\s*<\/td>/, what)
+    assert.doesNotMatch(svg.match(/<metadata[^>]*>(.*?)<\/metadata>/)[1], /" – "|" –"|"– "/, what)
+  }
+})
+
 test('a heatmap that cannot be drawn is an error that names it', () => {
   const at = 'render: mark 0 (heatmap "Load"): '
   const cats = (...categories) => ({ categories })

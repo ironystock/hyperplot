@@ -4,6 +4,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/ironystock/hyperplot/scale"
 )
@@ -113,7 +114,25 @@ func (p *plan) yValue(v float64) string {
 	if !valid(v) {
 		return missing
 	}
-	return p.yNumber(v) + p.yUnit
+	return dashText(p.yNumber(v) + p.yUnit)
+}
+
+// bareDash reports whether a text reads as a missing value: a dash, with
+// or without spaces around it (or controls, which the markup drops), which
+// the table must spell out for screen readers (spec §3.8).
+func bareDash(s string) bool {
+	return strings.Contains(s, missing) && strings.TrimFunc(s, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.IsControl(r)
+	}) == missing
+}
+
+// dashText returns the text of a value, or the missing form itself for a
+// bare dash that a formatter of the caller's wrote.
+func dashText(s string) string {
+	if bareDash(s) {
+		return missing
+	}
+	return s
 }
 
 // xValue formats the i-th x value of s in full, for tooltips and tables:
