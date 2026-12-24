@@ -4538,8 +4538,8 @@ Python.
   bars, the labels and the errors. `FuzzHorizontal` renders both from any
   marks, values and options through `checkSpec`. The row-band rules are
   broken one at a time in `elMutations`, for both checkers.
-  `BenchmarkRenderHorizontal50` takes about as long as the upright 50 bars
-  (0.46 ms), `BenchmarkRenderFunnel12` about 0.12 ms.
+  `BenchmarkRenderHorizontal50` takes as long as the upright 50 bars
+  plus a third (0.24 ms against 0.18), `BenchmarkRenderFunnel12` about 0.1 ms.
   `browser/horizontal.browser.mjs` measures long names at phone width,
   and touches: a swipe down a chart that fills the screen scrolls the
   page, and a tap reads a row.

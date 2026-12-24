@@ -469,6 +469,12 @@ type placedText struct {
 // rule's above its line, or below it, and a range's inside its top edge. A
 // label with no such place is not drawn; the description names it.
 func (p *plan) placeTurnedLabels() {
+	rules, xs := p.visibleRules()
+	p.ruleText = make([]placedText, len(rules))
+	if !slices.ContainsFunc(rules, func(r RuleY) bool { return r.Label != "" }) &&
+		!slices.ContainsFunc(p.annItems, func(it annotItem) bool { return it.in && it.label != "" }) {
+		return
+	}
 	f := p.fRule
 	placed := newBoxGrid(box{p.cl, p.ct, p.cr, p.cb}, f)
 	top := func(label string, x float64) placedText {
@@ -486,8 +492,6 @@ func (p *plan) placeTurnedLabels() {
 		}
 		return placedText{}
 	}
-	rules, xs := p.visibleRules()
-	p.ruleText = make([]placedText, len(rules))
 	if p.topRow {
 		for i, r := range rules {
 			if r.Label != "" {
