@@ -866,6 +866,22 @@ func FuzzRender(f *testing.F) {
 			if v := checkSpec(out10, []byte(table10)); len(v) > 0 {
 				t.Fatalf("inputs %s: with Classes and Keys: spec violations:\n%s\n%s\n%s", inputs(), strings.Join(v, "\n"), out10, table10)
 			}
+			// Dot.Symbol and Symbols, on the Dots that shape picks (not the
+			// bubbles, where they are an error): the table is unchanged and
+			// the chart stays within the spec, the d of every symbol
+			// included.
+			symbols := withSymbols(keyed, int(shape>>20&15), func(i int) bool { return shape>>((i+12)%32)&1 == 1 })
+			out12, err := symbols.Render()
+			if err != nil {
+				t.Fatalf("inputs %s: with symbols: %v", inputs(), err)
+			}
+			table12, err := symbols.Table()
+			if err != nil || table12 != table {
+				t.Fatalf("inputs %s: symbols changed the table (%v):\n%s\n%s", inputs(), err, table, table12)
+			}
+			if v := checkSpec(out12, []byte(table12)); len(v) > 0 {
+				t.Fatalf("inputs %s: with symbols: spec violations:\n%s\n%s\n%s", inputs(), strings.Join(v, "\n"), out12, table12)
+			}
 			// Dot.XFormat, Chart.KeyOrder and Chart.NoEmptyText (v0.17.0).
 			// An identity XFormat changes no byte. One that writes the
 			// fuzzed category, or "" for the points shape picks, changes

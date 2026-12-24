@@ -62,6 +62,20 @@ MISSING = '\N{EN DASH}'  # how the metadata writes a missing value (spec §3.8)
 CHART_ID = re.compile(r'[A-Za-z0-9_:.-]+')
 VIEWBOX = re.compile(r'0 0 (\S+) (\S+)')
 SLOT = re.compile(r'hp-s([0-9]+)')
+
+
+def _symbol_re():
+    """The d of a dot drawn as a symbol (§3.3), capturing the numbers of
+    its opening M{cx},{cy}H{cx}V{cy}: as Go's symbolRe."""
+    ws, num = r'[ \t\n]*', r'-?[0-9]+(?:\.[0-9]+)?'
+    sep = r'(?:[ \t\n]*,[ \t\n]*|[ \t\n]+)'
+    pt = ws + num + sep + num + ws
+    corners = 'M' + pt + '(?:L' + pt + '){2,}Z' + ws
+    return re.compile(ws + 'M' + ws + '(' + num + ')' + sep + '(' + num + ')' + ws + 'H' + ws + '(' + num + ')' + ws +
+                      'V' + ws + '(' + num + ')' + ws + '(?:' + corners + ')+')
+
+
+SYMBOL = _symbol_re()
 TIME_KEY = re.compile(r'([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.([0-9]+))?Z')
 
 
@@ -488,6 +502,7 @@ def check_spec(chart: bytes, table: bytes | None = None) -> list[str]:
         lid = link.get('id')
         if not lid.startswith(cid + '-l-') or len(lid) == len(cid) + 3:
             r.append(f'§4.1: link id {lid!r} is not {cid}-l-{{xKey}}')
+    _check_symbol_dots(r, root)
     _check_annotations(r, root, cid)
     for s in ('circle.hp-focus', 'rect.hp-brush', '[data-hp-active]'):
         if query(root, s):
@@ -653,6 +668,21 @@ def _check_no_transform(r: list[str], root: Node):
                 seen.add(id(a))
                 r.append(f'§3.3: {a.path()} carries a transform attribute and holds an hp-xa element')
             a = a.parent
+
+
+def _check_symbol_dots(r: list[str], root: Node):
+    """As Go's checkSymbolDots: the d of every dot drawn as a symbol (§3.3)
+    opens M{cx},{cy}H{cx}V{cy}, by which a client finds the point's centre,
+    and goes on with closed outlines of absolute M, L and Z."""
+    for n in query(root, 'path.hp-dot'):
+        d = n.get('d')
+        m = SYMBOL.fullmatch(d)
+        if not m:
+            r.append(f'§3.3: {n.path()} d {d!r} is not M{{cx}},{{cy}}H{{cx}}V{{cy}} and an outline of absolute M, L and Z')
+            continue
+        cx, cy, h, v = (float(g) for g in m.groups())
+        if h != cx or v != cy:
+            r.append(f'§3.3: {n.path()} d {d!r} does not come back to its centre in H and V')
 
 
 def _check_annotations(r: list[str], root: Node, cid: str):

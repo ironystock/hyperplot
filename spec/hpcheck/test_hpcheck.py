@@ -728,6 +728,35 @@ class SeriesOrderTest(unittest.TestCase):
         errs = hpcheck.check_spec(xy.replace(old, b'[1,"Shots","10","ev-1"]', 1), None)
         self.assertTrue(any('point key in mode xy' in e for e in errs), errs)
 
+    def test_symbol_rule(self):
+        # The d of a dot drawn as a symbol (spec 3.3): the mutations of
+        # Go's TestSpecCheckSymbols and the crosscheck's.
+        with open(os.path.join(FIX, 'dot-symbols-xy', 'chart.svg'), encoding='utf-8') as f:
+            good = f.read()
+        self.assertEqual(hpcheck.check_spec(good.encode(), None), [])
+        for name, pat, new, bad in [
+            ('the outline alone', r'^M[^M]*', '', True),
+            ('the centre alone', r'^(M[^M]*).*', r'\1', True),
+            ('the centre elsewhere', 'H', 'H1', True),
+            ("the middle's y elsewhere", 'V', 'V1', True),
+            ('no V', r'V[^M]*', '', True),
+            ('relative lines', 'L', 'l', True),
+            ('an open outline', r'Z$', '', True),
+            ('a curve', r'Z$', 'Q1,1,2,2Z', True),
+            ('an exponent', r'Z$', 'L1e1,2Z', True),
+            ('two corners', r'(M[^M]*M[^L]*L[^L]*).*', r'\1Z', True),
+            ('implicit lines', 'L', ' ', True),
+            ('spaces for commas', ',', ' ', False),
+            ('spaces between commands', r'([HVMLZ])', r' \1 ', False),
+            ('two outlines', r'$', 'M1,1L2,1L2,2Z', False),
+        ]:
+            with self.subTest(name=name):
+                chart = re.sub(r'(<path class="hp-dot[^"]*" d=")([^"]*)',
+                               lambda m: m.group(1) + re.sub(pat, new, m.group(2)), good)
+                self.assertNotEqual(chart, good)
+                errs = hpcheck.check_spec(chart.encode(), None)
+                self.assertEqual(any(e.startswith('§3.3') and ' d ' in e for e in errs), bad, errs)
+
     def test_keyorder_rule(self):
         # The payload's ko (spec 3.5) is "y" or "y-desc", and only in mode
         # xy: the mutations of Go's TestSpecCheckKeyOrder and the
