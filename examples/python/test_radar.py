@@ -167,7 +167,8 @@ class Radars(Checks):
 
     def test_no_spokes(self):
         """Go's radar without spokes: neither an outline nor a wash."""
-        self.assertNotIn('d="Z"', render(Chart('r', '', [Radar('A', [], [], fill=True)]))[0])
+        root = drawn(Chart('r', '', [Radar('A', [], [], fill=True)]))
+        self.assertEqual([e.get('class') for e in root.iter() if e.get('d') == 'Z'], [])
 
     def test_geometry(self):
         """Go's TestRadarGeometry: a value's distance from the centre carries
