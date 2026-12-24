@@ -7398,7 +7398,8 @@ open" below.
   apart, where the last bit of a float decides the rounding, and for text
   widths, a table's quotes, line breaks and empty caption, and long names
   and units, as for gauges. Neither takes a `format`. A radar needs a
-  height, and a `y_domain` whose ends are exchanged is an error; a unit
+  height, a `y_domain` whose ends are exchanged is an error, and a rim near
+  1e300 may have a ring value that Go leaves out; a unit
   chart reads neither `y_log` nor `y_domain`, where Go checks the domain of
   a log axis. The other three have Go's rows, ids, order, titles, classes,
   shapes, tables and descriptions, and, on one plot and domain, its places
@@ -7410,7 +7411,8 @@ open" below.
   slope chart's take a hyphen, as other lines'. Dumbbells and diverging
   bars take no color slot of their own, as this renderer's bars, dots and
   lines do not, and a line no radius for its points. A line is drawn in the
-  order of the axis, Go's in the order of its data. The center line of
+  order of the axis, Go's in the order of its data, and its end dot is
+  drawn even outside a fixed domain, where Go leaves it out. The center line of
   diverging bars is the baseline. A diverging bar that passes a fixed
   domain ends at the plot's edge, as a bullet's does, and in a horizontal
   row with nothing but the neutral level the anchor may stand at the other
