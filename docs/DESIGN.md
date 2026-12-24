@@ -7456,8 +7456,7 @@ open" below.
   Go's digits, as a bullet's do, with the same exceptions (above); a slope
   chart's, being a line's, have one decimal and "-". A coordinate that
   falls halfway between two hundredths can differ by 0.01, since the last
-  bits of sines and products do. A radar without a spoke writes no
-  outline, where Go writes one of a lone `Z`. Horizontal dumbbells and
+  bits of sines and products do. Horizontal dumbbells and
   diverging bars have the axes and annotations of the example's other
   horizontal charts. The upright ones and slope charts stand on the
   example's own margins, ticks and domain, with Go's dots, links, bars,
