@@ -1790,7 +1790,10 @@ the Go renderer's exact output, which meets Level 3.
 - **Gauge (`Gauge`, W7).** An element mark (`snaps`: it holds arcs, so no
   `hp-anim`) with one group and one row. The target of the pointer is the
   whole half ring, `path.hp-hit` with the id `{ID}-e-{rowKey}`, first in
-  the group; over it, all with `pointer-events="none"`, `hp-gauge-track`,
+  the group; over it, all with `pointer-events="none"`, `hp-gauge-track`
+  (`fill-opacity="0.1"`; in a gauge with ranges only the part of the ring
+  past the last of them, at 0.04, and none when they reach `Max`, since a
+  wash under a range would darken its shade),
   the ranges and their edges as in a bullet but as arcs, `hp-gauge-value`
   from the start of the scale to the value, and the target,
   `<path id="{ID}-t-{serieskey}-{rowKey}" class="hp-target">`, a line. A
@@ -2914,7 +2917,7 @@ target or at most three labelled ranges to explain.
   three), never red, amber and green: hue is for series, and a state told
   by hue is lost on readers who cannot tell the hues apart. Tints faint enough for a bar to
   stand on are too close to each other to tell apart (1.09:1 to 1.17:1 for
-  three), so a line in the axis ink ends each range, at 3:1 or more on
+  three), so a line in the muted ink ends each range, at 3:1 or more on
   every tint, and the value names its range in words. A bar in slot 1 on
   the darkest tint has 3.09:1 (default light), 3.47:1 (default dark),
   2.32:1 (Trace light) and 9.37:1 (Trace dark); the palest slot of each has

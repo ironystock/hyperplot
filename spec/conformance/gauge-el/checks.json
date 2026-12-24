@@ -29,7 +29,7 @@
     { "sel": "g.hp-marks [data-hp-i]", "count": 1, "attrs": { "data-hp-i": "0", "pointer-events": "all" }, "match": { "id": "^ga-e-.+$" } },
     { "sel": "g.hp-series > path.hp-hit#ga-e-3c2510a9", "count": 1, "should": true },
     { "sel": "[data-hp-i=\"0\"] > title", "count": 1, "text": "CPU: 72%; Target 80%; Range Good; Scale 0% to 100%", "should": true },
-    { "sel": "path.hp-gauge-track", "count": 1, "attrs": { "pointer-events": "none" }, "should": true },
+    { "sel": "path.hp-gauge-track", "count": 0, "should": true, "note": "the ranges cover the whole ring: a track under them would darken their shades" },
     { "sel": "path.hp-gauge-value", "count": 1, "attrs": { "pointer-events": "none" }, "should": true },
     { "sel": "path.hp-range", "count": 3, "attrs": { "pointer-events": "none" }, "should": true },
     { "sel": "path.hp-range-edge", "count": 1, "attrs": { "pointer-events": "none" }, "should": true, "note": "a line at each range's end: the shades alone are too close to tell apart" },

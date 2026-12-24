@@ -3705,6 +3705,10 @@ maintainer to confirm:
 * **Range ends are lines across the whole range**, in place of a 1 px gap
   in the surface colour beside a tick: one sign, at 3:1, where the gap is
   as faint as the shades it parts.
+* **A gauge's track stops where its ranges are.** The plan drew it under
+  them too, which would darken every shade: the value's arc in slot 1 would
+  have 2.86:1 on the first of three in light, under the 3:1 that the 0.14
+  ceiling keeps.
 * **Ranges cannot overlap or leave a gap**: a `Range` has only its end, and
   an end that is not above the one before it is an error, as planned. A
   value equal to an end is in the range below it.

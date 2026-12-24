@@ -262,11 +262,13 @@ func (m *gauge) draw(targetID string, w *svg.Writer) {
 		w.Void("path", append(a, more...)...)
 	}
 	fill := svg.A("fill", "currentColor")
-	track := "0.1"
-	if m.ranges != nil {
-		track = "0.04" // under the ranges' own shades
+	// The track is what no range covers. Under a range it would darken the
+	// shade, and the value's arc would stand off it less than a bullet's bar.
+	start, track := m.Min, "0.1"
+	if n := len(m.ranges); n > 0 {
+		start, track = m.ranges[n-1].To, "0.04"
 	}
-	path("hp-gauge-track", m.sector(gaugeFrom, gaugeFrom+0.5), fill, svg.A("fill-opacity", track))
+	path("hp-gauge-track", m.sector(m.turnOf(start), gaugeFrom+0.5), fill, svg.A("fill-opacity", track))
 	from := m.Min
 	var edges svg.Path
 	for i, r := range m.ranges {

@@ -515,8 +515,9 @@ a **target** beside each value.
   SHOULD be drawn in tints of the text colour and never in a hue, so that
   they carry no state by colour (red, amber, green), and tints that keep a
   bar readable over them are too close to tell apart: a server SHOULD draw
-  a line at each range's end (`path.hp-range-edge`, in the axis ink), and
-  SHOULD write the range a value falls in as a part of the value (§3.5).
+  a line at each range's end (`path.hp-range-edge`, in the muted text
+  colour), and SHOULD write the range a value falls in as a part of the
+  value (§3.5).
 - *Targets.* A target is a mark of its series: a `path.hp-target` in the
   series group, straight after the bar it belongs to, across the bar and
   longer than the bar is thick, so that it reads by its shape, in the text
@@ -936,17 +937,18 @@ along a ring from one end of the scale to the other. It is one series with
 one row, whose `k` is the gauge's name. Its one target is the whole ring,
 not drawn (`path.hp-hit`, `pointer-events="all"`), first in the series
 group, and its anchor is the value's end on the arc. What is drawn over it
-carries `pointer-events="none"`: the ring (`path.hp-gauge-track`), the
-ranges (`path.hp-range.hp-range{N}` and `path.hp-range-edge`, §3.3, here
-inside the series group), the value's arc (`path.hp-gauge-value`) and the
-target (`path.hp-target`), a line across the ring. A value past an end of
-the scale draws the arc to that end, and a target past one is not drawn: a
-server SHOULD then say so in words (`"Range above the scale"`). The value,
-the ends of the scale and the name of the range SHOULD be written in the
-chart (`text.hp-label` in `g.hp-labels`, the value and the range
+carries `pointer-events="none"`: the ring where no range covers it
+(`path.hp-gauge-track`), the ranges (`path.hp-range.hp-range{N}` and
+`path.hp-range-edge`, §3.3, here inside the series group), the value's arc
+(`path.hp-gauge-value`) and the target (`path.hp-target`), a line across
+the ring. A value past an end of the scale draws the arc to that end, and
+in a gauge with ranges its range SHOULD say so in words (`"Range above the
+scale"`); a target past an end is read as any other and not drawn. The
+value, the ends of the scale and the name of the range SHOULD be written in
+the chart (`text.hp-label` in `g.hp-labels`, the value and the range
 `hp-gauge-label`), as an arc alone cannot be read exactly and a shade does
-not say what it means. A gauge without a value keeps its row (`"–"`),
-and still draws its target and its scale. It holds arcs that change, so it has no `hp-anim`.
+not say what it means. A gauge without a value keeps its row, which reads
+`"–"` alone, and still draws its target and its scale. It holds arcs that change, so it has no `hp-anim`.
 See the [`gauge-el`](../spec/conformance/gauge-el/checks.json) fixture.
 
 ### 3.6 Text and safety
@@ -2630,7 +2632,7 @@ pages may style them.
 | `hp-ranges` | `g` | the ranges behind a bullet chart's bars; decoration (§3.3) |
 | `hp-range`, `hp-range1` … `hp-range5` | `path`, and the legend keys (`rect.hp-key`) | a range of a bullet or a gauge, from the start of the scale: tints of the text colour, the first the darkest (§3.3) |
 | `hp-range-edge` | `path` | a line at the end of each range |
-| `hp-gauge-track`, `hp-gauge-value` | `path`, `path` | a gauge's ring, and the arc of its value (§3.5.1) |
+| `hp-gauge-track`, `hp-gauge-value` | `path`, `path` | a gauge's ring where no range covers it, and the arc of its value (§3.5.1) |
 | `hp-gauge-label` | `text` (with `hp-label`) | a gauge's value, and the name of its range, inside the arc |
 | `hp-slice-label`, `hp-leader` | `text` (with `hp-label`), `path` | a slice's label beside the pie, and the line that leads to it from the slice where labels stand in columns |
 | `hp-tile` | `path` | a leaf of a treemap, a target of mode `el` (§3.5.1): a wash of the slot's colour, outlined in the surface colour |

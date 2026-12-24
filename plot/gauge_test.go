@@ -1,6 +1,7 @@
 package plot
 
 import (
+	"fmt"
 	"math"
 	"regexp"
 	"slices"
@@ -130,6 +131,41 @@ func TestGaugeReading(t *testing.T) {
 		}
 		if root.hasClass("hp-anim") {
 			t.Errorf("%s: a gauge that animates", tc.name)
+		}
+	}
+}
+
+// TestGaugeTrack checks that the track is the part of the ring that no
+// range covers: under a range it would darken the shade, on which the
+// value's arc in slot 1 then has 2.86:1 and not the 3.09:1 that
+// TestRangeContrast measures, and which its legend key would not match.
+func TestGaugeTrack(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		rs   []Range
+		from float64 // where the track starts, in turns; NaN for no track
+	}{
+		{"no ranges", nil, 0.75},
+		{"ranges to the end", loadRanges, nan},
+		{"ranges to the middle", []Range{{20, "Low"}, {50, "Good"}}, 0},
+	} {
+		root, _, _ := bubbleDOM(t, gaugeChart(72, 80, tc.rs...))
+		tracks := query(root, "path.hp-gauge-track")
+		if math.IsNaN(tc.from) {
+			if len(tracks) != 0 {
+				t.Errorf("%s: a track under the ranges, %q", tc.name, tracks[0].get("d"))
+			}
+			continue
+		}
+		var x0, y0, x1, y1, ro float64
+		plot := root.get("data-hp-plot")
+		if _, err := fmt.Sscan(plot, &x0, &y0, &x1, &y1); err != nil {
+			t.Fatal(err)
+		}
+		ro = y1 - y0
+		x, y := annulus{cx: (x0 + x1) / 2, cy: y1, ro: ro}.at(tc.from, ro)
+		if want := fmt.Sprintf("M%v,%vA", x, y); len(tracks) != 1 || !strings.HasPrefix(tracks[0].get("d"), want) {
+			t.Errorf("%s: %d tracks, want one from %s", tc.name, len(tracks), want)
 		}
 	}
 }

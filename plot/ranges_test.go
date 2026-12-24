@@ -75,14 +75,15 @@ func TestRangeText(t *testing.T) {
 // of the default light palette's slots do not reach on the surface
 // either), and neighboring shades differ by about 1.1:1, which nothing may
 // rest on: the lines that end the ranges and the targets do reach 3:1 on
-// every shade, and the legend and the reading name each range.
+// every shade, and the legend and the reading name each range. The shades
+// lie on the surface alone: a gauge's track stops where its ranges are
+// (TestGaugeTrack).
 func TestRangeContrast(t *testing.T) {
 	for n, ops := range rangeOpacity {
 		if len(ops) != n {
 			t.Errorf("%d shades for %d ranges", len(ops), n)
 		}
 	}
-	const track = 0.04 // under a gauge's ranges
 	mix := func(over, under [3]float64, a float64) (c [3]float64) {
 		for i := range c {
 			c[i] = under[i]*(1-a) + over[i]*a
@@ -112,13 +113,11 @@ func TestRangeContrast(t *testing.T) {
 						t.Errorf("%s, %d ranges: shades %d and %d differ by %.3f:1", name, n, i, i+1, r)
 					}
 				}
-				for what, bg := range map[string][3]float64{"bullet": shade, "gauge": mix(text, mix(text, surface, track), a)} {
-					if r := contrastRatio(text, bg); r < 4.5 {
-						t.Errorf("%s: a target on a %s's shade %s has %.2f:1", name, what, op, r)
-					}
-					if r := contrastRatio(muted, bg); r < 3 {
-						t.Errorf("%s: a range's end on a %s's shade %s has %.2f:1", name, what, op, r)
-					}
+				if r := contrastRatio(text, shade); r < 4.5 {
+					t.Errorf("%s: a target on the shade %s has %.2f:1", name, op, r)
+				}
+				if r := contrastRatio(muted, shade); r < 3 {
+					t.Errorf("%s: a range's end on the shade %s has %.2f:1", name, op, r)
 				}
 				prev, last = shade, a
 			}
