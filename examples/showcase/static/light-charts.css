@@ -29,7 +29,7 @@
 #height .hp-span.dusk { fill: var(--night); fill-opacity: .14; }
 #year .halo { stroke: var(--hp-surface); stroke-width: 5px; stroke-opacity: .85; }
 #year .chosen { stroke: var(--hp-text); stroke-width: 2px; stroke-opacity: 1; }
-#year .hp-rule-label { fill: var(--hp-text); stroke-width: 6px; stroke-linejoin: round; }
+#year .hp-rule-label { fill: var(--hp-text); stroke-width: 7px; stroke-linejoin: round; word-spacing: -1px; }
 .hp .solstice .hp-line { stroke-dasharray: 1 5; stroke-linecap: round; }
 #height .hp-end { display: none; }
 #height .sun .hp-line { stroke-width: 3px; }
