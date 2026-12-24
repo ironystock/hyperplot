@@ -14,7 +14,7 @@ func TestFormatterDash(t *testing.T) {
 	cats, xs, ys := Categories{"a", "b"}, Floats{1, 2}, []float64{1, 2}
 	ohlc := Candle{Name: "s", X: cats, Open: ys, High: ys, Low: ys, Close: ys}
 	cells := Cells{Name: "s", Size: 1, Cols: 2, Values: ys, Thresholds: []float64{1}}
-	for _, text := range []string{"–", " – ", " –", "–\u00a0", "–\x01", "\ufffe – "} {
+	for _, text := range []string{"–", " – ", " –", "–\u00a0", "–\x01", "\ufffe – ", "\u0085–"} {
 		format := func(float64) string { return text }
 		formatted, texts := cells, cells
 		formatted.Format, texts.Texts = format, []string{text, text}
@@ -66,7 +66,7 @@ func TestFormatterDash(t *testing.T) {
 // screen reader reads a bare dash as blank (spec §3.8).
 func TestDashNames(t *testing.T) {
 	xs, ys, times := Floats{1, 2}, []float64{1, 2}, Times{time.Unix(0, 0), time.Unix(60, 0)}
-	for _, text := range []string{"–", " – ", "–\u00a0", "–\x01", "\ufffe – "} {
+	for _, text := range []string{"–", " – ", "–\u00a0", "–\x01", "\ufffe – ", "\u0085–"} {
 		labels, cats := []string{text, ""}, Categories{text, "b"}
 		dot := func(name string, x Values, size []float64) Dot {
 			return Dot{Name: name, X: x, Y: ys, Labels: labels, Size: size}

@@ -148,7 +148,7 @@ export function assignSlots(series) {
 }
 
 /** dashText is a value's text, or the missing form for a dash with spaces or characters XML drops around it, which a table must not write bare (spec §3.8). */
-export const dashText = (t) => (xmlChars(String(t)).trim() === DASH ? DASH : t)
+export const dashText = (t) => (xmlChars(String(t)).replace(/^[\s\x85]+|[\s\x85]+$/g, '') === DASH ? DASH : t) // \s lacks U+0085, a space to Go, Python and hpcheck
 
 export const cell = (v) => (v === DASH
   ? `<td><span aria-hidden="true">${DASH}</span><span class="hp-sr"> no data</span></td>` // screen readers skip a bare dash

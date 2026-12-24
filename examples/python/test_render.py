@@ -746,7 +746,7 @@ class Stages(unittest.TestCase):
     def test_dash_labels(self):
         """A dot's label or a series name that is itself a dash is written
         as a missing value is (spec §3.8), as Go's TestDashNames has it."""
-        for text in (DASH, f' {DASH} ', f'{DASH}\x01', f'\ufffe {DASH}'):
+        for text in (DASH, f' {DASH} ', f'{DASH}\x01', f'\ufffe {DASH}', f'\x85{DASH}'):
             a, b = Mark('dot', text, [1, 2], [1, 2], labels=[text, '']), Mark('dot', 'b', [1, 2], [2, 3])
             for marks in ([a], [a, b], [a, Mark('line', 'l', [1, 2], [2, 3])]):
                 with self.subTest(text=text, marks=len(marks), kind=marks[-1].kind):
