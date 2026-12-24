@@ -247,6 +247,11 @@ budget").
   `horizontal.go` with the rest of the exchanged axes. `Treemap` (W9) is in
   `treemap.go` and `Heatmap` (W10) in `heatmap.go`, on the element pipeline
   too; a heatmap takes its steps, ramp classes and legend from `cells.go`.
+  `Radar` is in `radar.go` and `Units` in `units.go` (W8), over the same
+  pipeline; what marks that share their categories have in common (series,
+  colors, rows, readings) is in `catseries.go`, a radar's wedges are the
+  arcs of `gauge.go`'s `annulus`, and a unit chart's rows those of
+  `horizontal.go`.
   `Bullet` (W7) is a series
   kind, in `bullet.go`, and `Gauge` an element mark, in `gauge.go`; what
   they share, `Range` and its shades, texts and legend keys, is in
@@ -283,12 +288,12 @@ budget").
   alerts table) and `examples/builds/` (polling with `hx-ptag`, a scatter
   with brush, stacked bars with select, a filter form): done, each with a
   `main_test.go` in the dashboard's style. `examples/gallery/` shows every
-  mark and variant (54 cards) beside the source of the function that drew
+  mark and variant (58 cards) beside the source of the function that drew
   it, parsed from the embedded `charts.go` with `go/parser` at startup and
   looked up by the function actually called, so code and chart cannot
   drift; `-out DIR` writes it as static files with a `<meta>` CSP.
   `examples/variants/` is the live counterpart: one page per chart type
-  (line, area, bar, horizontal, histogram, waterfall, box, candle, pie, funnel, treemap, bullet, gauge, heatmap, scatter, annotations, compact), each a file declaring
+  (line, area, bar, horizontal, histogram, waterfall, box, candle, pie, funnel, treemap, bullet, gauge, heatmap, radar, units, scatter, annotations, compact), each a file declaring
   its cards in a `Page` value listed in `variants.go`, with the gallery's
   source technique. A card names its chart func and its modes; the
   framework wires each mode (SSE slide, polling with tags, select, brush,
@@ -454,7 +459,7 @@ func (s Sparkline) HTML() (template.HTML, error)        // for html/template, so
 func (s Sparkline) Component() Component
 var ErrTooManySeries error  // >8 series: fold into "Other" or use small multiples
 
-type Mark interface{ /* sealed */ }    // Line, Area, Bar, Dot, Waterfall, Box, Candle, Cells, Bins, Pie, Funnel, Treemap, Bullet, Gauge, Heatmap, RuleY, RuleX, SpanX, SpanY, Shape, or pointers to them
+type Mark interface{ /* sealed */ }    // Line, Area, Bar, Dot, Waterfall, Box, Candle, Cells, Bins, Pie, Funnel, Treemap, Bullet, Gauge, Heatmap, Radar, Units, RuleY, RuleX, SpanX, SpanY, Shape, or pointers to them
 type Line struct { Name string; X Values; Y []float64; Curve Curve; Slot int; Points bool
     PointRadius float64      // px of the Points dots; 0 = 4, otherwise in [0.5, 100]; validated without Points too
     Class string
@@ -637,6 +642,24 @@ type Heatmap struct {        // a grid of cells over two sets of categories, col
     Thresholds []float64     // 1 to 6 ascending edges, as Cells'; nil = five round steps over the values or Y.Domain
     ShowValues bool          // print the values in the cells, all or none
 }
+type Radar struct {          // one series as an outline over spokes (W8); alone, or beside other Radars, at most 5
+    Name  string
+    X     Categories         // the spokes it has values for, each at most once; 3 to 12 in the chart, in the order they first appear across the marks
+    Y     []float64          // NaN, ±Inf, beyond ±1e300 and below the center = missing
+    Slot  int
+    Fill  bool               // a 10% wash inside the outline
+    Class string
+}                            // Y.Domain fixes the center and the rim; without it 0 and a round number
+type Icon int                // IconDot (default), IconSquare, IconPerson
+type Units struct {          // counts as rows of icons, one row per category (W8); alone, or beside other Units, at most 8
+    Name  string
+    X     Categories         // each at most once in the mark
+    Y     []float64          // NaN, ±Inf, beyond ±1e300 and below 0 = missing
+    Per   float64            // what one icon stands for; 0 = 1; the same in every Units of the chart
+    Icon  Icon               // the same too
+    Slot  int
+    Class string
+}
 type DirectLabelMode int // DirectLabelsAuto (default: the rules under "Visual spec"), DirectLabelsHide
 type Values interface{ Len() int /* sealed */ } // Floats, Times, Categories
 type Floats []float64; type Times []time.Time; type Categories []string
@@ -699,8 +722,8 @@ with more than 3, or a `Height` too small for one column of all its
 labels (a rule on the count and the font size, never on the sizes),
 with `Horizontal` (W6) a mark that has no horizontal form (`hyperplot:
 mark 0 (Line "p50"): a Horizontal chart cannot draw a Line; it draws Bar,
-Box, Bullet, Dot and Funnel`; so too `Area`, `Bins`, `Waterfall`, `Candle`,
-`Cells`, `Pie`, `Treemap`, `Gauge`, `Heatmap` and `Shape`) or a mark, `RuleX` or `SpanX` over anything
+Box, Bullet, Dot, Funnel and Units`; so too `Area`, `Bins`, `Waterfall`, `Candle`,
+`Cells`, `Pie`, `Treemap`, `Gauge`, `Heatmap`, `Radar` and `Shape`) or a mark, `RuleX` or `SpanX` over anything
 but categories (`a Horizontal chart needs Categories x values`, by the
 column's type, so an empty live chart fails or passes as a full one
 does), a `Funnel` (W6) beside any other mark or annotation, whose `X` and
@@ -726,6 +749,15 @@ drawn alone`), whose `X` or `Rows` does not match `Y` in length, with an
 empty column or row name (`X[3] is empty; each column needs a name`), a
 cell given twice, `Thresholds` that are more than 6, not finite or not
 ascending, or more than 2,000 cells (rows times columns, listed or not),
+a `Radar` or a `Units` (W8) beside a mark of another kind (`hyperplot: mark
+1 (RuleY) cannot share a chart with mark 0 (Radar "2026"): Radars share one
+only with other Radars`), whose `X` and `Y` differ in length, with a
+category given twice or a `Slot` outside 0–8 or pinned twice; `Radar`s over
+one, two or more than 12 spokes (`hyperplot: the chart has 2 spokes; a
+radar needs 3 to 12`; none is "No data", as before a live chart's first
+value), more than 5 of them (wrapping `ErrTooManySeries`) or a log Y; and a
+`Units` whose `Per` is negative or not finite, whose `Icon` is none of the
+three, or whose `Per` or `Icon` is not the first's,
 more than 8 series (wrapping `ErrTooManySeries`), a non-finite fixed `Domain`, a
 time in `Times` or a used `TimeDomain` outside years 1 to 9999 in UTC (its row key
 or `data-hp-x` end could not be an RFC 3339 time value, spec.md §1.1, nor parsed
@@ -776,11 +808,13 @@ missing or negative keeps its row, which reads `"–"`, and its legend
 entry, draws no slice, and is counted (W5), and so does a funnel's stage
 (W6); a treemap leaf's keeps its row and is counted too (W9), and a
 heatmap's cell, whether missing or not listed, keeps its place, drawn
-hollow (W10). So does a
+hollow (W10). A radar's outline breaks at a missing value, and a unit
+chart's row is empty there (W8); both read `"–"`, and a value that a series
+of the chart was not given is missing too. So does a
 bullet's category without a value, which keeps its ranges and its target,
 and a gauge without one (W7). A value or a target past the last range, or
 past a gauge's scale, is data and never an error. `Horizontal`
-on a `Funnel`, which always is, is ignored. A `Chart` field that
+on a `Funnel` or `Units`, which always are, is ignored. A `Chart` field that
 does not apply to a mark is ignored, not an error: `Stack` and the grouping of `BarWidth` on a
 `Waterfall`, whose steps take a single bar's width (at most `BarWidth`),
 and `Stack` on `Box` and `Candle`. `BarWidth` still caps a box, as it caps
@@ -1856,6 +1890,58 @@ the Go renderer's exact output, which meets Level 3.
   7 rows (Mon to Sun) by 24 columns (00 to 23). Values 3 ms to 120 ms in 5
   steps. Highest: 120 ms at Thu, 14; …; 2 cells have no data."`, with up
   to three of the highest; "No data." when no cell has any.
+- **Radar (`Radar`, W8).** In `g.hp-grid`, a ring per tick of the Y scale
+  as a polygon through the spokes (`path`, `fill="none"`) and
+  `line.hp-spoke` per spoke. First in `g.hp-marks`, before the series, a
+  wedge per spoke,
+  `<path id="{ID}-e-{rowKey}" class="hp-hit" data-hp-i="{row}" … fill="none" pointer-events="all"><title>Speed: 2025 80, 2026 65</title></path>`,
+  from the center to 8 units past the rim and half the way to the next
+  spoke on each side. Then per series `<g id="{ID}-s-{serieskey}"
+  class="hp-series hp-sN">` with, for `Fill`, `path.hp-area`
+  (`fill-opacity="0.1"`, `pointer-events="none"`), then `path.hp-radar`
+  (`fill="none"`, 2 px) and a `circle.hp-dot` per value, titled `"2026 ·
+  Speed: 65"`. The outline has the same commands for any values, so that
+  `hp-anim` moves its corners along the spokes; where a value is missing it
+  is one open line per run of values, and a value between two missing ones
+  is its dot alone. The names of the spokes are ticks in `g.hp-axis-x`, 12
+  units off the rim on their spoke's side, wrapped (`X.WrapLabels`), then
+  cut to the room beside them, and left out where they meet another
+  (`X.KeepTick`'s last); the values of the rings are ticks in `g.hp-axis-y`
+  along the first spoke. The radar is as large as its box leaves beside the
+  names (each asks for up to a quarter of the width); with less than 24
+  units of radius the names and ring values go. Nothing of the layout
+  depends on the values but the rim, and a `Y.Domain` fixes that. A value
+  past the rim is drawn on it. A row lists every series, `"–"` for a
+  missing value; its anchor is the spoke's end. Table: a row per spoke, a
+  column per series. Description: `"Radar chart with 2 series: 2025, 2026,
+  over 6 spokes: Speed, Power, …. Values 45 to 90, on one scale from 0 to
+  100 for every spoke. 1 value past the rim. 1 value missing."`
+- **Units (`Units`, W8).** Rows, names and bands are a horizontal chart's
+  (`layoutRows`, `rowBand`): `path.hp-hit` per category, before the series,
+  titled `"Engineering: Women 37 people, Men 52 people"`. Per series, one
+  `path.hp-units` per category, without an id, holding one closed subpath
+  per icon and titled `"Women · Engineering: 37 people"`; a value that
+  draws none keeps the path, without a `d`. The icons of the next series
+  follow in the row. `units.icons` is the one place that counts them: the
+  value over `Per`, to the nearest whole number, halves up, with a
+  tolerance of 1e-12 of the quotient so that 0.35 at 0.1 an icon is the 4
+  it is on paper. A row is a line of tens, as many as fit, with half a
+  pitch after each ten; the pitch is `round(1.25 × FontSize) + 3` (18 at
+  12) at most and 6 at least, whole, and the same for all rows. When the
+  rows need more than 1,000 icons, or no pitch fits the longest, `Per` goes
+  up to the next 1, 2 or 5 times a power of ten until they do; it never
+  goes up for a row's only icon. Without a `Height` a row has room for two
+  lines of icons at the full pitch and its name. The legend has a key in
+  the icon's shape per series (`legendEntry.icon`) and, when an icon is not
+  1, one in the neutral ink reading `"= 10 people"` (`elChart.keys`), also
+  in a chart of one series; since its text can change with `Per`, the
+  layout measures the header again (`layoutElHeader`). Tooltips, titles and
+  the table give the value. Table: a row per category, a column per series.
+  Description: `"Unit chart with 2 series: Women, Men, over 3 categories
+  from Engineering to Support. Each icon is 10 people; counts are rounded
+  to the nearest icon. Values 3 to 52 people. 1 value too small for an
+  icon. 1 value missing."`, with `", raised from 1 so that the icons fit"`
+  after a raised `Per`, and the rounding only when a value was rounded.
 - **Text in `hp-labels`.** Direct labels are `<text class="hp-label hp-direct">`,
   Dot labels `<text class="hp-label hp-dot-label">` (holding
   `Dot.LabelFormat`'s text where it is set; a point whose text is `""`
@@ -2074,7 +2160,8 @@ stays at f; neither has a role.
     axis; a log axis would not draw them evenly wide`). Buckets that grow
     by a factor go in a `Bar` over `Categories`.
   - `Cells`, `Shape` and `EqualScale` need linear axes, and `Log` with
-    `Zero` is an error. A `Pie`, a `Treemap`, a `Gauge` and a `Heatmap` have no numeric axes, so they ignore `Log` as they
+    `Zero` is an error. A `Radar` is an error too: a log scale has
+    no zero for its center. A `Pie`, a `Treemap`, a `Gauge`, a `Heatmap` and `Units` have no numeric axes, so they ignore `Log` as they
     ignore the rest of `Axis`, but not an `Axis` that is wrong in itself
     (`Log` with `Zero`, a `Domain` from 0). `checkLog` lists the marks that may, so a new mark
     is refused until someone has worked it out (`TestLogMarks` counts its
@@ -2938,6 +3025,22 @@ target or at most three labelled ranges to explain.
   are at least 24 px high; columns share the width, so 24 of them on a
   phone are 11 to 16 px wide, under WCAG 2.5.8's 24, which a scrub, the
   keyboard and the table make up for (its "equivalent" exception).
+- **Radars: few outlines, one scale.** Every spoke has the same scale; a
+  scale per spoke would let the author draw any shape. Outlines cross, so
+  any two series must be told apart, not neighbours alone. The first three
+  slots are in every shipped palette (ΔE00 9.6 at least, under normal
+  vision and the three simulations); four and five are not (2.5 and 1.4,
+  `TestRadarColors`), so the godoc advises three, five is the cap, and the
+  tooltip, the titles and the table name every value. A wash is off by
+  default: area grows with the square of the values, and washes hide what
+  lies under them.
+- **Units: the words are exact, the icons are not.** An icon is never cut,
+  so the icons of a value are a rounding of it, and the chart says so
+  wherever they stand for more than one: the legend and the description
+  give what one icon is, and every reading the value itself. Icons stand
+  in tens and keep one size in a chart, so that rows compare by length. No
+  icon is a picture from the caller: the three shapes are in the package,
+  so there is no path to check or escape.
 - **Pies: few slices, every one labelled.** Colour never tells slices
   apart on its own: each is labelled beside the pie with its category and
   its share (`text.hp-slice-label`, muted ink), at its middle, 8 units off
@@ -3513,10 +3616,13 @@ Rules:
   the ends of a row and Ctrl+Home and Ctrl+End for those of the chart. A key
   stopped at an edge announces its cell again. The table has the grid's
   own rows and columns, with headers for both.
+  A radar (W8) is read a spoke at a time, clockwise, and a unit chart a
+  category at a time, every series in one announcement (`"Range: 2025 72,
+  2026 no data"`); no key stops at a single icon.
 - `Chart.Table()` returns a `<table class="hp-table">` whose `<caption>` is the
   title (or "Chart data"), with one row per x value and one column per series. The x
   column is headed by `X.Label`, or "Time" (time axes), "Step" (a waterfall),
-  "Category" (a pie, a horizontal chart), "Stage" (a funnel), "Item" (a
+  "Category" (a pie, a horizontal chart, a radar, a unit chart), "Stage" (a funnel), "Item" (a
   treemap, after a "Group" column when it has groups), "Name" (a gauge) or "X" when
   that is empty (a heatmap's table is a matrix, with an empty corner). Values
   use the same formatter plus unit. Dot labels become the first column when present.
@@ -4899,6 +5005,24 @@ Python.
   tag: that client changes nothing, and every value is right in the titles
   and the table. Where the tag is not there (CI's shallow checkout) those
   two tests are skipped.
+- **Radars and units** (W8): `radar_test.go` and `units_test.go` check
+  validation; readings, titles and table for equal, zero, missing and
+  out-of-range values; the outline with runs of missing values; 3 to 12
+  spokes; that names neither touch nor leave the chart from 60 to 640 px
+  wide and that the radar's size does not depend on its values; that the
+  icons drawn are the value's, halves, `Per` below 1 and huge counts
+  included; that rows never run into each other; what stays put in a live
+  chart; and the size at the cap. `FuzzRadar` and `FuzzUnits` render any
+  names, values and sizes through `checkSpec`, and the outline's
+  `fill="none"` and the wedges' `pointer-events` have mutations for both checkers.
+  A radar of 3 series over 6 spokes takes 0.14 ms (`BenchmarkRenderRadar6x3`)
+  and one of 2 is 7.7 KB; the cap of 1,000 icons 1.5 ms, 63 KB of dots or
+  149 KB of people (`BenchmarkRenderUnits1000`, `TestUnitsSize`).
+  `browser/radar.browser.mjs` checks both in Chrome: the pointer from the
+  center to past the rim, the series a click names where outlines cross, on
+  a wash and between icons, the keys, a morph, forced colours, names at a
+  phone's width in the browser's font, and the released v0.20.0 client,
+  as for heatmaps.
 - Benchmarks: render 1 line × 1,000 points, 8 series × 200 points, 50 bars,
   a 50-step waterfall, and (W3) box plots (2 series × 8 categories × 200
   samples; 4 categories × 1,000 samples, whose cost is one sort per
@@ -5425,8 +5549,8 @@ open" below.
    second `g.hp-marks` is a MAY they do not use, `keyorder-xy` (v0.17.0),
    whose payload field `ko` is optional, `bar-keys-band` (v0.18.0),
    whose `data-hp-key` and entry keys are optional too, and `bullet-band`,
-   `bullet-el` and `gauge-el` (W7) and `heatmap-el` (W10), until those
-   waves' ports. Python also skips
+   `bullet-el` and `gauge-el` (W7), `heatmap-el` (W10), and `radar-el`
+   and `units-el` (W8), until those waves' ports. Python also skips
    `dot-keys-xy` (v0.16.0) and `dot-keys-x` (v0.18.0), whose point
    classes, keys and row `p` are optional; Node draws both
    (`HPREQUIRE_NODE`). Both renderers pass their fixtures,
@@ -5759,7 +5883,15 @@ open" below.
   `--hp-on-seq-1..7`; and the `heatmap-el` fixture. All additive, so the
   spec stays version 1. What the build changed from the plan is in its
   §19. Open: the Python and Node ports (both skip `heatmap-el`), columns
-  over `Times`, and Firefox and Safari. **W2 (parts and the waterfall)**:
+  over `Times`, and Firefox and Safari. **W8 (radars and units): PR A
+  done** (2026-12-24): `Radar`, and `Units` with `Icon` (see "Radar" and
+  "Units" under "Output structure" and "Visual spec"); the classes
+  `hp-radar`, `hp-spoke` and `hp-units`, which need no rule in the
+  stylesheet; spec.md §3.3, §3.5.1 and Appendix C; and the `radar-el` and
+  `units-el` fixtures. The client's scripts are unchanged. All additive, so
+  the spec stays version 1. What the build changed from the plan is in its
+  §20. Open: the Python and Node ports (both skip the two fixtures), and
+  Firefox and Safari. **W2 (parts and the waterfall)**:
   `Waterfall` (see "Public API", "Visual spec" and the Waterfall entry
   under "Output structure"); values with parts in the payload, the native
   titles and the table's part columns (spec.md §3.5, §3.7, §3.8, with
@@ -6657,6 +6789,10 @@ open" below.
   Python and Node ports (`heatmap-el` joins `HPREQUIRE` with them);
   columns over `Times` in buckets, which would need the payload to say how
   wide one is, and later a slide; and a diverging ramp.
+- Radars and units (W8) are done in the Go server; the client needed
+  nothing. Open: the Python and Node ports (`radar-el` and `units-el` join
+  `HPREQUIRE` with them), and part icons, for a value between two whole
+  ones.
 - Log axes (W12: `Axis.Log`, `scale.Log`) are done in the Go server and
   the Python and Node examples. Open: a brush on a log x axis in
   `hx-plot-brush.js`.
