@@ -26,14 +26,17 @@ from fractions import Fraction
 from datetime import datetime, timedelta, timezone, tzinfo
 from typing import Optional
 
+import textwidth
 from hp_wire import parse_time_value
 from hp_wire import epoch_ms, number, time_value
 from render import (DRAWERS, MINUS, RAMP_CLASSES, RAMP_OPACITY, SYMBOLS, TICK_GAP_X, TICK_GAP_Y, Bins, Bubble, Cells, Chart, Figure,
-                    Mark, Rule, RuleX, Shape, SpanX, SpanY, annot_list, bin_counts, bin_edges, bin_xy, bubble_fit, candle_prices, choose_mode,
+                    Mark, Pie, Rule, RuleX, Shape, SpanX, SpanY, annot_list, bin_counts, bin_edges, bin_xy, bubble_fit, candle_prices, choose_mode,
                     compact, cos_sin_deg, draw_cells, draw_overlay, equal_scale, figure_extent, fnv1a, keys,
                     log10, log_domain, log_label, log_ticks, mark_list, nice_thresholds, num, plan, quantile7, ratio, render, shape_arc, shape_circle,
                     shape_line, shape_path, shape_rect, stack, stats_summary, summarize, thin_steps, value_form,
                     x_band, x_linear, x_time)
+from render_el import MAX_SLICES, fill_slots, fold, label_box, place_labels, share_text
+from render_el import plan as plan_el
 from render_fixtures import FIXTURES, HERE, chart_from_input, left_out
 
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'spec', 'hpcheck'))
@@ -43,7 +46,7 @@ SVG = '{http://www.w3.org/2000/svg}'
 NUMBER = r'-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?'  # spec §1.1
 SUPPORTED = ['line-time', 'bars-band', 'empty', 'escaping', 'collisions', 'scatter-xy', 'waterfall-band', 'box-band',
              'candle-time', 'series-class', 'annotations-time', 'annotations-linear', 'bubble-xy', 'annotations-shape',
-             'cells-xy', 'dot-symbols-xy', 'bins-linear', 'bins-time', 'log-y', 'log-x']
+             'cells-xy', 'dot-symbols-xy', 'bins-linear', 'bins-time', 'log-y', 'log-x', 'pie-el']
 T0 = parse_time_value('2026-03-03T14:00:00Z')
 
 
@@ -118,10 +121,11 @@ class Fixtures(unittest.TestCase):
         for name in SUPPORTED:
             for doc, (svg, table) in rendered(name).items():
                 with self.subTest(fixture=name, doc=doc):
-                    self.check_document(svg, table, log_y=name == 'log-y')
+                    self.check_document(svg, table, {'log-y': 'log', 'pie-el': None}.get(name, 'linear'))
 
-    def check_document(self, svg: str, table: str, log_y: bool = False):
-        """test_documents' checks on one chart and its table."""
+    def check_document(self, svg: str, table: str, y_kind: Optional[str]):
+        """test_documents' checks on one chart and its table, whose y scale is
+        y_kind, or None for a chart without axes."""
         root = ET.fromstring(svg)
         self.assertNotIn('\r', svg + table)
         self.assertEqual(root.tag, SVG + 'svg')
@@ -134,7 +138,10 @@ class Fixtures(unittest.TestCase):
         self.assertEqual((local(first), first.get('id')), ('title', cid + '-title'))
         self.assertEqual((local(second), second.get('id')), ('desc', cid + '-desc'))
         self.assertRegex(root.get('data-hp-plot'), f'^{NUMBER}( {NUMBER}){{3}}$')
-        self.assertRegex(root.get('data-hp-y'), f'^{"log" if log_y else "linear"} {NUMBER} {NUMBER}$')
+        if y_kind is None:  # spec §3.5.1: mode el has no scales
+            self.assertEqual([a for a in root.attrib if a in ('data-hp-x', 'data-hp-y')], [])
+        else:
+            self.assertRegex(root.get('data-hp-y'), f'^{y_kind} {NUMBER} {NUMBER}$')
         for el in root.iter():
             self.assertNotIn(local(el), ('script', 'foreignObject', 'svg', 'symbol', 'use')
                              if el is not root else ())
@@ -196,7 +203,7 @@ class Fixtures(unittest.TestCase):
         """One row per payload row, in order, with the row's key as its id
         (spec §3.8, §4.1), and the en dash written for screen readers."""
         for name in ('line-time', 'bars-band', 'escaping', 'collisions', 'waterfall-band', 'box-band', 'candle-time',
-                     'series-class', 'annotations-time', 'annotations-linear', 'bins-linear', 'bins-time', 'log-y'):
+                     'series-class', 'annotations-time', 'annotations-linear', 'bins-linear', 'bins-time', 'log-y', 'pie-el'):
             with self.subTest(fixture=name):
                 _, _, root, table = self.render(name)
                 rows = tips(root)['rows']
@@ -544,6 +551,17 @@ def corpus() -> dict[str, Chart]:
                              bubble=Bubble(radius=30)),
         'log-nothing': Chart('gn', 'Nothing', [Mark('dot', 'd', [0, -2], [1, 1]), Mark('line', 'l', [1, 2], [0, -1])],
                              x_log=True, y_log=True),
+        # Pies: none, all missing, all 0, a slice of 0% and one of 100%, a
+        # missing size, the cap with Other in the middle, names that are
+        # empty, long or markup, and short charts whose labels stand in columns.
+        'pie-empty': Chart('pe', 'None yet', [Pie('Spend', [], [])]),
+        'pie-missing': Chart('pm', 'Missing', [Pie('Spend', ['a', 'b'], [None, -1], hole=0.5)]),
+        'pie-zeros': Chart('pz', 'Zeros', [Pie('', ['a', 'b', 'c'], [0, 0, 0], other='a')], unit=' k'),
+        'pie-whole': Chart('pw', 'Whole', [Pie('Spend', ['a', 'b'], [5, 0])]),
+        'pie-ring': Chart('pr', 'Ring', [Pie('Spend', ['a'], [1e300], hole=0.9, no_labels=True)], width=120, height=60),
+        'pie-gap': Chart('pg', 'Gap', [Pie('Spend', ['a', 'b', 'c'], [3, math.nan, 1], hole=0.4)], animate=True),
+        'pie-full': Chart('pf', 'Full', [Pie('Errors', ['Upstream connection refused', '', 'Rest', '<b>&"', 'e\x01\r', '日本'],
+                                             [1, 1e-9, 5, 1, 1, 100], other='Rest', css='mine')], width=240, height=120),
         # Shapes: a rink under shots with equal scales and no axis line
         # (the plot shortened), its right half (narrowed), a rink before
         # the first shot, shapes alone on automatic domains, and shapes
@@ -791,12 +809,12 @@ class Stages(unittest.TestCase):
         not read are skipped: markers-time (valueTexts, omitMissing),
         above-time (above, every frame), dot-keys-xy (classes, keys),
         bar-keys-band and dot-keys-x (keys), and keyorder-xy (the chart's
-        keyOrder). So is pie-el, whose mark it does not draw."""
+        keyOrder)."""
         cases = [('markers-time', fixture('markers-time')[0]['chart'], 'valueTexts and omitMissing')]
         cases += [('above-time ' + n, c, 'above') for n, c in fixture('above-time')[0]['frames'].items()]
         cases += [(name, fixture(name)[0]['chart'], 'classes and keys') for name in ('dot-keys-xy', 'bar-keys-band', 'dot-keys-x')]
         cases += [('keyorder-xy', fixture('keyorder-xy')[0]['chart'], 'keyOrder')]
-        cases += [('pie-el', fixture('pie-el')[0]['chart'], 'a pie mark')]
+        cases += [('a mark nobody draws', {'id': 'f', 'marks': [{'type': 'radar'}]}, 'a radar mark is not supported')]
         for name, c, want in cases:
             with self.subTest(name):
                 with self.assertRaisesRegex(ValueError, want):
@@ -3032,7 +3050,7 @@ class Shapes(unittest.TestCase):
         self.assertNotIn('hp-baseline', without)
         self.assertEqual(re.sub(r'<line class="hp-baseline"[^>]*/>', '', with_line), without)
         for name, chart in corpus().items():
-            if chart.equal_scale:
+            if chart.equal_scale or any(isinstance(m, Pie) for m in chart.marks):  # (a pie has no axes)
                 continue
             with self.subTest(chart=name):
                 root = ET.fromstring(render(chart)[0])
@@ -3963,6 +3981,305 @@ class Log(unittest.TestCase):
         c = chart_from_input({'id': 'f', 'x': {'log': True}, 'y': {'log': True}, 'marks': []})
         self.assertEqual((c.x_log, c.y_log), (True, True))
         self.assertEqual((chart_from_input({'id': 'f', 'marks': []}).x_log), False)
+
+
+LETTERS = 'abcdefgh'
+
+
+class Pies(unittest.TestCase):
+    """Pies (render_el.py, hover mode el, spec §3.5.1): the pie-el fixture
+    and Go's test tables (plot/pie_test.go)."""
+
+    def slices(self, pie: Pie, **kw) -> list[ET.Element]:
+        root = ET.fromstring(render(Chart('p', 'P', [pie], **kw))[0])
+        return [el for el in root.iter() if el.get('class') == 'hp-slice']
+
+    def test_fixture(self):
+        """Every assertion of pie-el, and the reference's own bytes: text is
+        measured as Go measures it (textwidth.py), so nothing moves."""
+        self.assertEqual(failed_assertions('pie-el'), [])
+        with open(os.path.join(FIXTURES, 'pie-el', 'chart.svg'), encoding='utf-8') as f:
+            self.assertEqual(rendered('pie-el')['chart'][0], f.read().rstrip('\n'))
+
+    def test_validation(self):
+        line, ab = Mark('line', 'l', [1], [1]), {'xs': ['a', 'b'], 'ys': [1, 2]}
+        six = {'xs': [*LETTERS[:6]], 'ys': [1] * 6}
+
+        def pie(**kw) -> Chart:
+            return Chart('p', 'P', [Pie('n', **{**ab, **kw})])
+
+        for c, want in (
+            (pie(), None),
+            (pie(xs=[], ys=[]), None),
+            (pie(xs=[], ys=[], other='z'), None),
+            (pie(ys=[1]), 'mark 0 (pie \'n\'): 2 x values but 1 y values'),
+            (pie(slots=[1]), '1 slots but 2 x values'),
+            (pie(slots=[0, 9]), 'slots[1] 9 is outside 1 to 8 (0 picks one)'),
+            (pie(slots=[-1, 0]), 'slots[0] -1 is outside 1 to 8 (0 picks one)'),
+            (pie(slots=[1.5, 0]), 'slots[0] 1.5 is outside 1 to 8 (0 picks one)'),
+            (pie(slots=[3, 3]), "categories 'a' and 'b' are both pinned to slot 3"),
+            (pie(slots=[0, 1]), None),
+            (pie(hole=math.nan), 'hole nan is outside 0 to 0.9'),
+            (pie(hole=-0.1), 'hole -0.1 is outside 0 to 0.9'),
+            (pie(hole=0.91), 'hole 0.91 is outside 0 to 0.9'),
+            (pie(hole=None), 'hole None is outside 0 to 0.9'),
+            (pie(hole=0.9), None),
+            (pie(xs=['a', 'a']), "category 'a' appears more than once"),
+            # Two names that differ only in lone surrogates read alike.
+            (pie(xs=['a\ud800', 'a\udfff']), "category 'a\ufffd' appears more than once"),
+            (pie(xs=['', None]), "category '' appears more than once"),
+            (pie(other='z'), "other 'z' is not a category"),
+            (pie(css='hp-x'), "'hp-x'"),
+            (pie(xs=[*LETTERS[:7]], ys=[1] * 7), '7 slices; at most 6'),
+            (pie(**six), None),
+            (pie(xs=[*LETTERS[:4]], ys=[1] * 4, no_labels=True), 'no_labels needs at most 3 slices'),
+            (pie(no_labels=True), None),
+            (pie(ys=[-1, math.nan]), None),
+            (pie(ys=[1e300, 1e300]), None),
+            (Chart('p', 'P', [Pie('n', **ab), line]),
+             "mark 1 (line 'l') cannot share a chart with mark 0 (pie 'n'): a pie is drawn alone"),
+            (Chart('p', 'P', [line, Pie('n', **ab)]),
+             "mark 1 (pie 'n') cannot share a chart with mark 0 (line 'l'): a pie is drawn alone"),
+            (Chart('p', 'P', [Pie('n', **ab), Rule(1)]), 'mark 1 (rule) cannot share a chart with mark 0'),
+            (Chart('p', 'P', [Pie('n', **ab), Pie('m', [], [])]), "mark 1 (pie 'm') cannot share a chart with mark 0"),
+            (Chart('p', 'P', [Pie('n', **ab), None]), 'a pie is drawn alone'),
+            (Chart('p', 'P', [Pie('n', **six)], height=80), 'height 80 is too small for 6 slice labels; at least 84'),
+            (Chart('p', 'P', [Pie('n', **ab, no_labels=True)], height=50), None),
+            (Chart('p', 'P', [Pie('n', **ab, no_labels=True)], height=49), 'too small to draw a pie'),
+            (Chart('p', 'P', [Pie('n', **ab)], width=math.nan), 'too small to draw a pie'),
+            (Chart('p q', 'P', [Pie('n', **ab)]), "chart id 'p q'"),
+            # It has no axes, so it ignores what they are told.
+            (Chart('p', 'P', [Pie('n', **ab)], x_log=True, y_log=True, equal_scale=True, stack=True), None),
+        ):
+            with self.subTest(want=want, marks=c.marks):
+                if want is None:
+                    svg, table = render(c)
+                    self.assertEqual(hpcheck.check_spec(svg.encode(), table.encode()), [])
+                    continue
+                with self.assertRaises(ValueError) as e:
+                    render(c)
+                self.assertIn(want, str(e.exception))
+
+    def test_live_data(self):
+        """No size makes a chart fail that rendered with others, and the pie
+        keeps its place and its groups while they change."""
+        nan, plots = math.nan, set()
+        for ys in ([1, 2, 3, 4, 5, 6], [0] * 6, [nan] * 6, [1e300] * 6, [5e-324, 0, 0, 0, 0, 0], [1] + [1e-9] * 5,
+                   [-1, 5, math.inf, 2, 2, 1e301], [1, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 1], [1, 0, 1, 0, 1, 0],
+                   [None, 'x', 10 ** 400, True, 2, 3]):
+            with self.subTest(ys=ys):
+                svg, table = render(Chart('p', 'P', [Pie('n', [*LETTERS[:6]], ys, other='c')], width=200, height=110))
+                self.assertEqual(hpcheck.check_spec(svg.encode(), table.encode()), [])
+                root = ET.fromstring(svg)
+                plots.add(root.get('data-hp-plot'))
+                self.assertEqual(len([g for g in root.iter() if (g.get('class') or '').startswith('hp-series')]), 6)
+                self.assertEqual([r['k'] for r in tips(root)['rows']], ['a', 'b', 'd', 'e', 'f', 'c'])
+                self.assertNotRegex(svg, 'nan|inf|e\\+')
+        self.assertEqual(len(plots), 1)
+
+    def test_arcs(self):
+        def path(hole: float, *ys: float) -> list[str]:
+            return [el.get('d') for el in self.slices(Pie('', [*LETTERS[:len(ys)]], ys, hole=hole, no_labels=True),
+                                                      width=200, height=100 + 18 * (len(ys) > 1))]
+
+        # (18 px taller with two slices, for the legend Go's test hides, so
+        # y is 18 more than there.)
+        for name, got, want in (
+            ('whole', path(0, 1), ['M100,8A42,42,0,0,1,100,92A42,42,0,0,1,100,8Z']),
+            ('whole ring', path(0.5, 1), ['M100,8A42,42,0,0,1,100,92A42,42,0,0,1,100,8Z'
+                                          'M100,29A21,21,0,0,0,100,71A21,21,0,0,0,100,29Z']),
+            ('halves', path(0, 1, 1), ['M100,68L100,26A42,42,0,0,1,100,110Z', 'M100,68L100,110A42,42,0,0,1,100,26Z']),
+            ('three quarters', path(0, 3, 1), ['M100,68L100,26A42,42,0,1,1,58,68Z', 'M100,68L58,68A42,42,0,0,1,100,26Z']),
+            ('ring quarters', path(0.5, 1, 3), ['M100,26A42,42,0,0,1,142,68L121,68A21,21,0,0,0,100,47Z',
+                                                'M142,68A42,42,0,1,1,100,26L100,47A21,21,0,1,0,121,68Z']),
+            ('a zero slice', path(0, 1, 0), ['M100,26A42,42,0,0,1,100,110A42,42,0,0,1,100,26Z']),
+            # Under a hundredth of a unit of arc: its ends coincide.
+            ('too thin', path(0, 1e9, 1), ['M100,26A42,42,0,0,1,100,110A42,42,0,0,1,100,26Z']),
+            # A sliver whose ends part on the rim but not on the hole's
+            # smaller circle: the hole is cut out as a whole one.
+            ('ring but a sliver', path(0.5, 1e5, 3), [
+                'M100,26A42,42,0,1,1,99.99,26ZM100,47A21,21,0,0,0,100,89A21,21,0,0,0,100,47Z',
+                'M99.99,26A42,42,0,0,1,100,26L100,47A21,21,0,0,0,100,47Z']),
+        ):
+            with self.subTest(name):
+                self.assertEqual(got, want)
+
+    def test_hole_stays_open(self):
+        """No arc of a slice over half a turn ends where it starts, however
+        little is left for the others: a browser skips such an arc."""
+        arc = re.compile(r'([-0-9.]+,[-0-9.]+)A[-0-9.]+,[-0-9.]+,0,[01],[01],([-0-9.]+,[-0-9.]+)')
+        for hole in (0.01, 0.1, 0.5, 0.9):
+            for e in range(20, 180):
+                d = plan_el(Chart('p', 'P', [Pie('', ['a', 'b'], [10 ** (e / 20), 1], hole=hole)])).slices[0].d
+                found = arc.findall(d)
+                self.assertGreaterEqual(len(found), 2)
+                self.assertTrue(all(a != b for a, b in found), (hole, e, d))
+
+    def test_entries(self):
+        """What the rows, the groups, the titles, the table and the
+        description say."""
+        c = Chart('p', 'P', [Pie('Votes', ['Rest', 'A', '', 'B'], [1, 7, None, 0.001], other='Rest', css='party',
+                                 format='{:.1f}'.format)], x_label='Party', unit=' k')
+        svg, table = render(c)
+        root, tab = ET.fromstring(svg), ET.fromstring(table)
+        rows = tips(root)['rows']
+        self.assertEqual([r['v'][0][2] for r in rows],
+                         ['7.0 k; Share 87.5%', '–', '0.0 k; Share <0.1%', '1.0 k; Share 12.5%'])
+        self.assertEqual([(g.get('class'), g.get('data-hp-series')) for g in root.iter() if g.get('data-hp-series')], [
+            ('hp-series hp-s1 party', 'A'), ('hp-series hp-s2 party', 'Series 2'), ('hp-series hp-s3 party', 'B'),
+            ('hp-series hp-s4 hp-neutral party', 'Rest')])
+        self.assertEqual([el.get('class') for el in root.iter() if (el.get('class') or '').startswith('hp-key')],
+                         ['hp-key hp-s1 party', 'hp-key hp-s2 party', 'hp-key hp-s3 party', 'hp-key hp-s4 hp-neutral party'])
+        self.assertEqual((rows[1]['t'], rows[1]['k']), ('Series 2', ''))
+        self.assertEqual(root.find(SVG + 'desc').text,
+                         'Pie chart of Votes with 4 slices: A 87.5% (7.0 k), Series 2, B <0.1% (0.0 k), '
+                         'Rest 12.5% (1.0 k). Total 8.0 k. 1 slice with no data.')
+        self.assertEqual([el.find(SVG + 'title').text for el in root.iter() if el.get('data-hp-i') in ('0', '3')],
+                         ['A: Votes 7.0 k; Share 87.5%', 'Rest: Votes 1.0 k; Share 12.5%'])
+        self.assertEqual([th.text for th in tab.find('thead').iter('th')], ['Party', 'Votes', 'Share'])
+        self.assertEqual([''.join(el.itertext()) for el in tab.find('tfoot/tr')], ['Total', '8.0 k', '100%'])
+        none = ET.fromstring(render(corpus()['pie-zeros'])[1])
+        self.assertIsNone(none.find('tfoot'))
+        self.assertEqual([''.join(td.itertext()) for td in none.iter('td')], ['0 k', '– no data'] * 3)
+
+    def test_nothing_to_draw(self):
+        """With no size above 0 the rims stand in the grid, inside the chart
+        whatever its shape, and it says "No data"."""
+        for name, circles in (('pie-empty', 1), ('pie-missing', 2), ('pie-zeros', 1)):
+            root = ET.fromstring(render(corpus()[name])[0])
+            self.assertEqual(len([el for el in root.iter() if local(el) == 'circle']), circles, name)
+            self.assertIn('No data', [el.text for el in root.iter(SVG + 'text')], name)
+            self.assertTrue(root.find(SVG + 'desc').text.endswith('. No data.'), name)
+        box = plan_el(Chart('p', 'P', [Pie('', [], [])], width=100, height=300)).box
+        self.assertEqual(box, (0, 100, 100, 200))
+
+    def test_never_animates(self):
+        root = ET.fromstring(render(corpus()['pie-gap'])[0])
+        self.assertEqual(root.get('class'), 'hp')
+
+    def test_share_text(self):
+        for v, want in ((0, '0%'), (1, '100%'), (0.45, '45%'), (0.125, '12.5%'), (1 / 3, '33.3%'), (1e-9, '<0.1%'),
+                        (0.0005, '0.1%'), (0.9995, '>99.9%'), (1 - 1e-9, '>99.9%'), (0.9994, '99.9%')):
+            self.assertEqual(share_text(v), want, v)
+
+    def test_slots(self):
+        for slots, want in (([0, 0, 0], [1, 2, 3]), ([0, 1, 0], [2, 1, 3]), ([8, 0, 2], [8, 1, 2]), ([], [])):
+            got = [*slots]
+            self.assertIsNone(fill_slots(got))
+            self.assertEqual(got, want)
+        self.assertEqual(fill_slots([0, 4, 4]), (1, 2))
+        # Pinned slots follow their categories when Other moves to the end.
+        p = plan_el(Chart('p', 'P', [Pie('', ['z', 'a', 'b'], [1, 1, 1], slots=[7, 0, 5], other='z')]))
+        self.assertEqual([(s.k, s.slot) for s in p.slices], [('a', 1), ('b', 5), ('z', 7)])
+
+    def test_fold(self):
+        x = [*'abcd']
+        for name, xs, ys, keep, want in (
+            ('largest, in order', x, [1, 5, 2, 9], 2, (['b', 'd', 'rest'], [5, 9, 3])),
+            ('nothing to fold', x, [1, 5, 2, 9], 4, (['a', 'b', 'c', 'd', 'rest'], [1, 5, 2, 9, 0])),
+            ('keep past the end', ['a'], [1], 9, (['a', 'rest'], [1, 0])),
+            ('keep none', x, [1, 5, 2, 9], 0, (['rest'], [17])),
+            ('keep negative', x, [1, 5, 2, 9], -1, (['rest'], [17])),
+            ('ties keep the earlier', x, [1, 1, 1, 1], 2, (['a', 'b', 'rest'], [1, 1, 2])),
+            ('missing last', x, [None, 5, -2, 0], 2, (['b', 'd', 'rest'], [5, 0, 0])),
+            ('missing kept in room', ['a', 'b'], [None, 5], 2, (['a', 'b', 'rest'], [None, 5, 0])),
+            ('already a rest', ['rest', 'b', 'c'], [9, 1, 2], 1, (['c', 'rest'], [2, 10])),
+            ('empty', [], [], 3, ([], [])),
+            ('lengths differ', x, [1], 3, (x, [1])),
+        ):
+            with self.subTest(name):
+                before = [*xs], [*ys]
+                self.assertEqual(fold(xs, ys, keep, 'rest'), want)
+                self.assertEqual((xs, ys), before)
+
+    def test_labels(self):
+        """No label overlaps another or leaves the chart, in the layouts that
+        push them hardest, and none is dropped."""
+        long = ['Upstream connection refused', 'b', 'Certificate expired', 'd', 'e', 'Something else entirely']
+        columns = 0
+        for ys in ([1] * 6, [100, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 100], [1, 1, 100, 1, 1, 1], [50, 1, 1, 50, 1, 1],
+                   [1, 0, 0, 0, 0, 0]):
+            for W, H in ((640, 320), (240, 120), (160, 200), (400, 84)):
+                with self.subTest(ys=ys, size=(W, H)):
+                    p = plan_el(Chart('p', 'P', [Pie('', long, ys)], width=W, height=H))
+                    labels = place_labels(p)
+                    self.assertEqual(len(labels), MAX_SLICES)
+                    columns += any(l.leader for l in labels)
+                    boxes = [label_box(l) for l in labels]
+                    for i, (x0, y0, x1, y1) in enumerate(boxes):
+                        self.assertTrue(x0 >= -0.5 and x1 <= W + 0.5 and y0 >= -1.5 and y1 <= H + 0.5, boxes[i])
+                        self.assertFalse(any(x0 < b[2] and b[0] < x1 and y0 < b[3] and b[1] < y1 for b in boxes[:i]))
+        self.assertGreater(columns, 0)
+
+    def test_labels_keep_names(self):
+        """A chart as wide as a phone writes the names in full where they fit:
+        the labels, not the colours, tell four slices apart."""
+        for W, H, xs, ys, want in (
+            (292, 260, ['Compute', 'Storage', 'Network', 'Support'], [450, 280, 170, 100],
+             ['Compute 45%', 'Storage 28%', 'Network 17%', 'Support 10%']),
+            (200, 200, [*'abc'], [1, 1, 1], ['a 33.3%', 'b 33.3%', 'c 33.3%']),
+        ):
+            p = plan_el(Chart('p', 'P', [Pie('', xs, ys)], width=W, height=H))
+            self.assertEqual([l.text for l in place_labels(p)], want)
+
+    def test_legend(self):
+        """One item per slice from two slices up, on as many rows as they need;
+        names are cut, with the whole one as a title, or the legend is left
+        out, before the labels lose their room."""
+        def legend(n: int, name: str, **kw) -> list[tuple[str, float, float]]:
+            p = plan_el(Chart('p', 'P', [Pie('', [name + c for c in LETTERS[:n]], [1] * n)], **kw))
+            self.assertEqual(p.top, max((y + 9 for *_, y in p.legend), default=0))
+            return [(text, x, y) for _, text, x, y in p.legend]
+        self.assertEqual(legend(1, ''), [])
+        self.assertEqual([(t, y) for t, _, y in legend(3, '')], [('a', 9), ('b', 9), ('c', 9)])
+        self.assertEqual([y for *_, y in legend(4, 'a long name ', width=240)], [9, 9, 27, 27])
+        self.assertEqual({t for t, *_ in legend(6, 'a very long series name ', width=240, height=200)}, {'a very lo…'})
+        self.assertEqual(legend(6, 'a very long series name ', width=120, height=100), [])
+        svg, _ = render(Chart('p', 'P', [Pie('', ['a very long series name ' + c for c in LETTERS[:6]], [1] * 6)],
+                              width=240, height=200))
+        self.assertIn('<g class="hp-legend-item"><title>a very long series name a</title><rect', svg)
+
+    def test_reads_like_the_client(self):
+        """The fixture's hover expectations hold for this chart's anchors and
+        targets: every drawn slice's anchor is inside its own sector, a 0%
+        slice's 8 px off the rim, and data-hp-plot holds them all."""
+        for name in ('pie-gap', 'pie-full', 'pie-whole', 'pie-ring'):
+            p = plan_el(corpus()[name])
+            x0, y0, x1, y1 = p.box
+            for s in p.slices:
+                with self.subTest(chart=name, slice=s.name):
+                    self.assertTrue(x0 <= s.at[0] <= x1 and y0 <= s.at[1] <= y1)
+                    r = math.hypot(s.at[0] - p.cx, s.at[1] - p.cy)
+                    self.assertAlmostEqual(r, (p.ro + p.ri) / 2 if s.d else p.ro + 8, delta=0.02)
+                    if s.d and s.end - s.start < 1:
+                        t = math.atan2(s.at[0] - p.cx, p.cy - s.at[1]) / (2 * math.pi) % 1
+                        self.assertTrue(s.start <= t <= s.end)
+
+    def test_fixture_reader(self):
+        pie = {'type': 'pie', 'name': 'n', 'x': {'categories': ['a']}, 'y': [None], 'slots': [3], 'other': 'a',
+               'hole': 0.5, 'noLabels': True, 'class': 'k'}
+        (m,) = chart_from_input({'id': 'f', 'marks': [pie]}).marks
+        self.assertEqual(m, Pie('n', ['a'], [None], [3], 'a', 0.5, True, 'k'))
+        for bad, want in (({**pie, 'keys': []}, 'not keys'), ({**pie, 'x': {'floats': [1]}}, 'x on categories')):
+            with self.assertRaisesRegex(ValueError, want):
+                chart_from_input({'id': 'f', 'marks': [bad]})
+
+
+class TextWidth(unittest.TestCase):
+    """textwidth.py on Go's test tables (internal/textwidth)."""
+
+    def test_width(self):
+        for s, ems in (('', 0), ('0', 0.556), ('1234', 4 * 0.556), ('M', 0.833), (' ', 0.278), (MINUS, 0.584),
+                       (chr(0x2013), 0.584), (chr(0x2026), 1), ('中', 1), ('カ', 1), ('한', 1), ('😀', 1),
+                       ('e\u0301', 0.556), ('é', 0.6), ('\u00a0', 0.278)):
+            self.assertAlmostEqual(textwidth.width(s, 10), ems * 10 * textwidth.SAFETY, msg=s)
+
+    def test_truncate(self):
+        for s, room, want in (('short', 100, 'short'), ('ab', textwidth.width('ab', 12), 'ab'),
+                              ('a very long series name', 60, 'a very lo…'), ('hello', 1, '…'), ('', 0, ''),
+                              ('日本語のシリーズ名', 40, '日本…'),
+                              ('6:06 AM', textwidth.width('6:06 …', 12) * textwidth.SAFETY, '6:06…')):
+            self.assertEqual(textwidth.truncate(s, 12, room), want)
 
 
 if __name__ == '__main__':

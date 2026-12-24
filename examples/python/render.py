@@ -87,7 +87,10 @@ axis and a linear or log y axis:
   it: it is missing, never an error, and the description counts it
   (drop_non_positive). A log y takes lines, dots, bubbles, boxes and
   candles; a log x takes lines, areas and dots over numbers
-  (_check_log).
+  (_check_log);
+- a pie or donut (Pie, Go's Pie) has no axes and is hovered in mode "el",
+  slice by slice: render() hands its chart to render_el.py, and nothing
+  below is about it.
 
 A chart with no data marks is drawn as an empty mode "x" chart. render()
 returns the <svg> and the <table> that goes with it (spec §3.8). Nothing in
@@ -544,6 +547,43 @@ class Bins:
     kind = 'bins'
 
 
+@dataclass
+class Pie:
+    """The parts of a whole as slices of a circle, clockwise from 12
+    o'clock in the order of xs (Go's Pie); hole above 0 makes it a donut.
+    render_el.py draws it, in hover mode el. Use it for about five parts at
+    most, one of them clearly large or small; to compare totals, or many
+    parts, use bars.
+
+    xs holds one category per slice, each at most once, and ys their sizes:
+    a slice's share is its part of their sum. A missing size (None, not
+    finite, beyond ±1e300 or negative) draws nothing, reads "no data" and
+    is counted in the description. Every slice is labelled beside the pie
+    with its category and share ("Compute 45%"); labels that would collide
+    move to a column on each side with leader lines, and a chart too short
+    for them raises. Values are in parts ("450; Share 45%"), and the table
+    adds the total.
+
+    A pie is drawn alone and has at most 6 slices, other included, since
+    more colours around a ring cannot be told apart: render_el.fold sums
+    the smallest parts into one. For a live pie sort the parts once and
+    keep that order, and set slots when categories come and go, so that a
+    slice keeps its place and colour. It has no axes: of the chart's
+    options it uses id, title, width, height, unit and x_label (the heading
+    of the table's first column, "Category" by default). It never animates:
+    a transition would pull the arcs off the circle (spec §6.8.4)."""
+    name: Optional[str]  # what the sizes measure, such as "Spend"
+    xs: Sequence[str]
+    ys: Sequence[Optional[float]] = ()
+    slots: Optional[Sequence[int]] = None  # one per slice: its colour slot (1 to 8), or 0 for the lowest free one
+    other: str = ''  # the category that stands for the rest: drawn last, in neutral ink; '' for none
+    hole: float = 0.0  # the hole's radius as a fraction of the pie's, 0 to 0.9
+    no_labels: bool = False  # leave the labels out, for at most 3 slices
+    css: str = ''  # as Mark's, on every slice's group and legend key
+    format: Optional[Callable[[float], str]] = None  # a size's text; None: value_form
+    kind = 'pie'
+
+
 ANNOTATIONS = (RuleX, SpanX, SpanY, Shape)
 LABEL_CHAR = 6.5  # the width estimate of one label character, as the legend's (no width table here)
 DOT_RADIUS = 4  # a plain dot's radius
@@ -575,7 +615,7 @@ class Chart:
     shows 1:1 as CSS px."""
     id: str  # unique on the page and stable across frames (spec §4.1)
     title: str
-    marks: list[Union[Mark, Cells, Bins, Rule, RuleX, SpanX, SpanY, Shape]] = field(default_factory=list)
+    marks: list[Union[Mark, Cells, Bins, Pie, Rule, RuleX, SpanX, SpanY, Shape]] = field(default_factory=list)
     width: float = 640
     height: float = 320
     animate: bool = False  # class hp-anim: slide and tween updates (spec §6.8)
@@ -712,7 +752,7 @@ def finite(v) -> Optional[float]:
 def _desc(i: int, m) -> str:
     """How an error names a mark: by index and name, or an annotation
     (which has no name) by index and kind."""
-    return f'mark {i} ({m.kind} {m.name!r})' if isinstance(m, (Mark, Cells, Bins)) else f'mark {i} ({m.kind})'
+    return f'mark {i} ({m.kind} {m.name!r})' if isinstance(m, (Mark, Cells, Bins, Pie)) else f'mark {i} ({m.kind})'
 
 
 _CLASS_NAME = re.compile(r'[A-Za-z][A-Za-z0-9_-]*')  # an author class name, as Go's Class
@@ -2230,10 +2270,15 @@ def bubble_time_pad(span: timedelta, r: float, length: float) -> timedelta:
     return timedelta(microseconds=math.floor(us))
 
 
-def plan(c: Chart) -> Plan:
-    """Validate c and lay it out: scales, series, plot rectangle and rows."""
+def _check_id(c: Chart) -> None:
+    """The chart's id, safe afterwards in attributes and url(#...)."""
     if not _ID.fullmatch(c.id):
         raise ValueError(f'chart id {c.id!r}: use ASCII letters, digits, "-", "_", ":" and "."')
+
+
+def plan(c: Chart) -> Plan:
+    """Validate c and lay it out: scales, series, plot rectangle and rows."""
+    _check_id(c)
     marks = [m for m in c.marks if isinstance(m, (Mark, Cells, Bins))]
     rules = [m for m in c.marks if isinstance(m, Rule)]
     annots = [(i, m) for i, m in enumerate(c.marks) if isinstance(m, ANNOTATIONS)]
@@ -4213,11 +4258,12 @@ def table_point(p: Plan) -> str:
     return _table(c, [head], body)
 
 
-def _table(c: Chart, head: list[str], body: list[str]) -> str:
-    """The table, its head one <tr> per entry of head."""
+def _table(c: Chart, head: list[str], body: list[str], foot: str = '') -> str:
+    """The table, its head one <tr> per entry of head, with a <tfoot> when
+    foot, its rows, is given."""
     rows = ''.join(f'<tr>{h}</tr>' for h in head)
     return (f'<table class="hp-table" id="{c.id}-table"><caption>{xml_text(c.title)}</caption>'
-            f'<thead>{rows}</thead><tbody>{"".join(body)}</tbody></table>')
+            f'<thead>{rows}</thead><tbody>{"".join(body)}</tbody>{f"<tfoot>{foot}</tfoot>" if foot else ""}</table>')
 
 
 TABLE_WRITERS = {'flat': table_flat, 'point': table_point}
@@ -4226,7 +4272,11 @@ TABLE_WRITERS = {'flat': table_flat, 'point': table_point}
 # ---- The chart ----------------------------------------------------------------
 
 def render(c: Chart) -> tuple[str, str]:
-    """One frame of chart c: (svg, table)."""
+    """One frame of chart c: (svg, table). A chart with a Pie goes to
+    render_el.py, which shares no axes with what follows."""
+    if any(isinstance(m, Pie) for m in c.marks):
+        import render_el  # here, because it imports this module
+        return render_el.render(c)
     p = plan(c)
     return _svg(p), TABLE_WRITERS['point' if p.mode == 'xy' else 'flat'](p)
 
@@ -4256,27 +4306,35 @@ def _legend(p: Plan) -> list[tuple[str, str, str, str]]:
     return out
 
 
+def _svg_head(c: Chart, box: tuple[float, float, float, float], clip: float, scales: str, desc: str,
+              animate: bool) -> list[str]:
+    """The root's start tag, with its geometry (box is the plot; scales the
+    data-hp-x and data-hp-y attributes, or ''), <title>, <desc> and the
+    clip."""
+    L, T, R, B = box
+    W, H = c.width, c.height
+    i = c.id  # checked by _check_id: safe in attributes and url(#...)
+    return [f'<svg xmlns="http://www.w3.org/2000/svg" id="{i}" class="hp{" hp-anim" if animate else ""}"'
+            f' viewBox="0 0 {number(W)} {number(H)}" width="{number(W)}" height="{number(H)}"'
+            f' role="img" aria-labelledby="{i}-title" aria-describedby="{i}-desc" tabindex="0"'
+            # spec §4.2: the scales actually used to draw this frame.
+            f' data-hp="1" data-hp-plot="{num(L)} {num(T)} {num(R)} {num(B)}"{scales}'
+            f' font-family="{FONT}" font-size="12">',
+            # spec §3.3: <title> and <desc> are the first two children.
+            f'<title id="{i}-title">{xml_text(c.title)}</title>',
+            f'<desc id="{i}-desc">{xml_text(desc)}</desc>',
+            # The clip is padded a little, so strokes and end dots on the
+            # plot's edge are not cut. The plot above is the unpadded area.
+            f'<defs><clipPath id="{i}-clip"><rect x="{num(L - clip)}" y="{num(T - clip)}" '
+            f'width="{num(R - L + 2 * clip)}" height="{num(B - T + 2 * clip)}"/></clipPath></defs>']
+
+
 def _svg(p: Plan) -> str:
     c, x, y = p.c, p.x, p.y
     L, T, R, B = p.left, p.top, p.right, p.bottom
-    W, H = c.width, c.height
-    i = c.id  # checked in plan(): safe in attributes and url(#...)
-    a = [f'<svg xmlns="http://www.w3.org/2000/svg" id="{i}" class="hp{" hp-anim" if c.animate else ""}"',
-         f' viewBox="0 0 {number(W)} {number(H)}" width="{number(W)}" height="{number(H)}"',
-         f' role="img" aria-labelledby="{i}-title" aria-describedby="{i}-desc" tabindex="0"',
-         # spec §4.2: the scales actually used to draw this frame.
-         f' data-hp="1" data-hp-plot="{num(L)} {num(T)} {num(R)} {num(B)}"']
-    if x:
-        a.append(f' data-hp-x="{x.attr()}"')
-    a.append(f' data-hp-y="{y.attr()}" font-family="{FONT}" font-size="12">')
-    out = [''.join(a),
-           # spec §3.3: <title> and <desc> are the first two children.
-           f'<title id="{i}-title">{xml_text(c.title)}</title>',
-           f'<desc id="{i}-desc">{xml_text(_describe(p))}</desc>',
-           # The clip is padded a little, so strokes and end dots on the
-           # plot's edge are not cut. The plot above is the unpadded area.
-           f'<defs><clipPath id="{i}-clip"><rect x="{num(L - p.clip)}" y="{num(T - p.clip)}" '
-           f'width="{num(R - L + 2 * p.clip)}" height="{num(B - T + 2 * p.clip)}"/></clipPath></defs>']
+    i = c.id
+    scales = (f' data-hp-x="{x.attr()}"' if x else '') + f' data-hp-y="{y.attr()}"'
+    out = _svg_head(c, (L, T, R, B), p.clip, scales, _describe(p), c.animate)
 
     if p.legend:
         out.append('<g class="hp-legend" aria-hidden="true">')
