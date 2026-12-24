@@ -44,13 +44,16 @@ const CHARTS = [
   'log-x',
   'bins-linear',
   'pie-el',
+  'hbar-el',
+  'funnel-el',
 ]
 
 // SLIDES are the fixtures drawn as frames of a sliding window: their client
 // sections hold slide decisions and the anchored elements of a slide. The log
 // fixtures are charts too, whose decisions are between their reference and
-// frames given by their attributes.
-const SLIDES = ['slide', 'annotations-time', 'above-time', 'log-y', 'log-x', 'bins-time']
+// frames given by their attributes, and a horizontal chart's two frames are
+// one, which no x scale lets slide.
+const SLIDES = ['slide', 'annotations-time', 'above-time', 'log-y', 'log-x', 'bins-time', 'hbar-el']
 
 // page loads the client and a fixture's chart (or the chart xml), inside an
 // element with hx-plot:brush that is also the swap target, with the
@@ -104,7 +107,8 @@ function runSelect(file, s, companions) {
   if (at) {
     const target = s.target === 'svg' ? svg : svg.querySelector(s.target)
     assert.ok(target, s.target)
-    if (target !== svg) env.doc.under = [target]
+    if (s.over) cover(env, svg, s.over)
+    else if (target !== svg) env.doc.under = [target]
     if (s.tap) tap(env, target, at[0], at[1])
     else env.click(target, at[0], at[1], s.clickDetail ?? 1, s.modifiers)
   }

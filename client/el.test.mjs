@@ -195,6 +195,22 @@ test('select names the clicked series, else that of the row’s target, else tha
   assert.deepEqual(selected(p.env), [['a', '2025', 0], ['b', '2026', 1], ['c', '', 2]])
 })
 
+test('the select of a row band carries the point key of the clicked bar’s entry, or of its row’s one keyed entry', () => {
+  // A band row's entries may carry keys (spec §3.5), as in mode band.
+  const tips = { ...TIPS, rows: TIPS.rows.map((r) => ({ ...r, v: [[...r.v[0], 'k25'], r.k === 'A' ? [...r.v[1], 'k26'] : r.v[1]] })) }
+  const { env, q } = page({ xml: bands(tips) })
+  const keys = () => env.events.filter((e) => e.type === 'htmx:plot:select').map((e) => e.detail.key)
+  const click = (over) => {
+    env.doc.under = over
+    env.click(over[0], 110, 55)
+  }
+  click([q('#b-b-1-a'), q('#b-e-a')])
+  click([q('#b-b-2-a'), q('#b-e-a')])
+  click([q('#b-e-a')]) // two keys in the row, and no bar to tell them apart
+  click([q('#b-e-b')])
+  assert.deepEqual(keys(), ['k25', 'k26', undefined, 'k25'])
+})
+
 test('a swap under a resting pointer hits again at once, and once more when an animated chart has settled', () => {
   for (const anim of [false, true]) {
     const { env, box, q, move } = page({ xml: bands(TIPS, anim ? 'hp hp-anim' : 'hp') })

@@ -10,7 +10,8 @@ OUT/slide/<frame>.svg per frame. A fixture whose input it cannot read is skipped
 markers-time, whose dot sets valueTexts and omitMissing, above-time, whose dot sets above,
 dot-keys-xy, whose dots set classes and keys, dot-symbols-xy, whose dots set symbol and symbols, bar-keys-band and dot-keys-x, whose bars
 and dots set keys, keyorder-xy, whose chart sets keyOrder, log-y and log-x, whose axes set log,
-and bins-linear, bins-time and pie-el, whose marks, bins and a pie, render.py does not draw.
+bins-linear, bins-time, pie-el and funnel-el, whose marks, bins, a pie and a funnel, render.py does not draw,
+and hbar-el, whose chart sets horizontal.
 The language-neutral checker then runs each fixture's checks.json against
 them:
 
@@ -110,12 +111,15 @@ def chart_from_input(c: dict) -> Chart:
     omitMissing (markers-time), above (above-time), and a mark's classes
     and keys (dot-keys-xy, bar-keys-band, dot-keys-x), a dot's symbol and
     symbols (dot-symbols-xy), and for the chart's
-    keyOrder (keyorder-xy) and an axis's log (log-y, log-x), which it does
-    not read."""
+    keyOrder (keyorder-xy) and horizontal (hbar-el) and an axis's log
+    (log-y, log-x), which it does not read."""
     for axis in ('x', 'y'):
         if c.get(axis, {}).get('log'):
             # log-y, log-x: this renderer has linear, time and band axes.
             raise ValueError(f"a log scale ({axis}.log) is not supported")
+    if c.get('horizontal'):
+        # hbar-el: this renderer draws the categories along the bottom.
+        raise ValueError('a horizontal chart is not supported')
     if 'keyOrder' in c:
         # keyorder-xy: this renderer writes no ko, so the client steps
         # left to right (ko is optional: spec §3.5).

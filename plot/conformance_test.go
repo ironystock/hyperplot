@@ -42,6 +42,9 @@ type confChart struct {
 	Width   float64 `json:"width"`
 	Height  float64 `json:"height"`
 	Animate bool    `json:"animate"`
+	// Horizontal exchanges the places of the axes: the categories run down
+	// the left, the values along the bottom.
+	Horizontal bool `json:"horizontal"`
 	// KeyOrder is the keyboard order of a mode xy chart's points: "" or
 	// "x", "y" or "y-desc", written to the metadata as "ko" (spec §3.5).
 	KeyOrder string `json:"keyOrder"`
@@ -350,7 +353,7 @@ func (m *confMark) annotation(mi int) (Mark, error) {
 
 // chart maps the fixture's chart to a Chart.
 func (in *confChart) chart() (*Chart, error) {
-	c := &Chart{ID: in.ID, Title: in.Title, Width: in.Width, Height: in.Height, Animate: in.Animate, KeyOrder: in.KeyOrder}
+	c := &Chart{ID: in.ID, Title: in.Title, Width: in.Width, Height: in.Height, Animate: in.Animate, KeyOrder: in.KeyOrder, Horizontal: in.Horizontal}
 	c.Y.Unit = in.Y.Unit
 	c.X.Log, c.Y.Log = in.X.Log, in.Y.Log
 	b := in.Bubble
@@ -511,6 +514,15 @@ func (in *confChart) chart() (*Chart, error) {
 			c.Marks = append(c.Marks, Pie{
 				Name: name, X: cats, Y: y, Slots: m.Slots, Other: m.Other, Hole: m.Hole, NoLabels: m.NoLabels, Class: m.Class,
 			})
+		case "funnel":
+			cats, ok := x.(Categories)
+			if !ok {
+				return nil, fmt.Errorf("mark %d: a funnel needs categories", mi)
+			}
+			if m.Labels != nil {
+				return nil, fmt.Errorf("mark %d: a funnel has only name, x, y and class", mi)
+			}
+			c.Marks = append(c.Marks, Funnel{Name: name, X: cats, Y: y, Class: m.Class})
 		case "box":
 			cats, ok := x.(Categories)
 			if !ok {

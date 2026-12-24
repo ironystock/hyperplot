@@ -12,7 +12,7 @@ const NUMBER = /^-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$/
 
 // Every fixture of spec 1 but markers-time, above-time, dot-keys-xy,
 // dot-symbols-xy, keyorder-xy, bar-keys-band, dot-keys-x, log-y, log-x,
-// bins-linear, bins-time and pie-el: the fifteen this example
+// bins-linear, bins-time, pie-el, hbar-el and funnel-el: the fifteen this example
 // must pass (the Makefile's HPREQUIRE), and slide.
 test('fixture markers-time is skipped: a dot\'s valueTexts and omitMissing are not read', () => {
   assert.equal(supported(JSON.parse(fixture('markers-time/input.json')).chart), false)
@@ -109,11 +109,13 @@ for (const [name, keyed] of [
   })
 }
 
-test('fixture pie-el is skipped: this renderer draws no pie yet', () => {
-  assert.equal(supported(JSON.parse(fixture('pie-el/input.json')).chart), false)
-  // The checker still reads its assertions: the reference passes.
-  assert.deepEqual(fixtureProblems('pie-el', { chart: fixture('pie-el/chart.svg'), table: fixture('pie-el/table.html') }), [])
-})
+for (const [name, what] of [['pie-el', 'pie'], ['hbar-el', 'horizontal chart'], ['funnel-el', 'funnel']]) {
+  test(`fixture ${name} is skipped: this renderer draws no ${what} yet`, () => {
+    assert.equal(supported(JSON.parse(fixture(`${name}/input.json`)).chart), false)
+    // The checker still reads its assertions: the reference passes.
+    assert.deepEqual(fixtureProblems(name, { chart: fixture(`${name}/chart.svg`), table: fixture(`${name}/table.html`) }), [])
+  })
+}
 
 test('fixture keyorder-xy is skipped: the chart\'s keyOrder is not read', () => {
   assert.equal(supported(JSON.parse(fixture('keyorder-xy/input.json')).chart), false)

@@ -1,0 +1,110 @@
+{
+  "fixture": "hbar-el",
+  "about": "Two series of bars over three categories in a horizontal chart, one value missing: the categories run down the left and the values along the bottom, so the chart has no x or y scale the client could read and is in hover mode el. One row band per category (a target outside every series group, drawn before the marks) covers the plot, fills nothing and takes every pointer event; its row lists the series as a band's does, and its native title is the row's reading. The bars over the bands are no targets, keep the ids and titles they have in an upright chart, and name their series in a select.",
+  "level": 3,
+  "input": "input.json",
+  "reference": { "chart": "chart.svg", "table": "table.html" },
+  "forbid": {
+    "elements": ["script", "foreignObject"], "attrs": ["style", "data-hp-y"], "attrPrefixes": ["on"],
+    "where": [
+      { "sel": "svg", "attrs": ["transform"] },
+      { "sel": "g.hp-marks", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-labels", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-axis-x", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-hover", "attrs": ["transform"], "deep": true }
+    ]
+  },
+  "raw": { "absent": ["\r"] },
+  "server": [
+    {
+      "sel": "svg", "count": 1, "classes": ["hp"],
+      "attrs": { "id": "hb", "role": "img", "tabindex": "0", "aria-labelledby": "hb-title", "aria-describedby": "hb-desc", "data-hp": "1" },
+      "match": {
+        "data-hp-plot": "^-?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$"
+      }
+    },
+    { "sel": "svg[data-hp-x]", "count": 0, "should": true, "note": "no x scale; the kind band is allowed (spec §4.2)" },
+    { "sel": "svg.hp-anim", "count": 1, "should": true },
+    { "sel": "g.hp-marks > g.hp-series", "count": 2 },
+    { "sel": "g.hp-marks [data-hp-i]", "count": 3, "attrs": { "pointer-events": "all" }, "match": { "id": "^hb-e-.+$", "data-hp-i": "^[0-2]$" }, "note": "one target per category" },
+    { "sel": "g.hp-marks > path.hp-hit[data-hp-i]", "count": 3, "should": true, "note": "row bands: children of g.hp-marks, outside the series groups (the universal checks hold them to come first)" },
+    { "sel": "g.hp-series [data-hp-i]", "count": 0, "note": "a bar is no target" },
+    { "sel": "path.hp-hit#hb-e-675e4fa4", "count": 1, "attrs": { "data-hp-i": "0" }, "should": true },
+    { "sel": "path.hp-hit#hb-e-b3e29f1a", "count": 1, "attrs": { "data-hp-i": "1" }, "should": true },
+    { "sel": "path.hp-hit#hb-e-6b1595ce", "count": 1, "attrs": { "data-hp-i": "2" }, "should": true },
+    { "sel": "[data-hp-i] > title", "count": 3 },
+    { "sel": "[data-hp-i=\"0\"] > title", "count": 1, "text": "North: 2025 4, 2026 6" },
+    { "sel": "[data-hp-i=\"2\"] > title", "count": 1, "text": "West: 2025 no data, 2026 5" },
+    { "sel": "path.hp-bar", "count": 5, "match": { "id": "^hb-b-.+$" }, "note": "the missing value has no bar" },
+    { "sel": "g.hp-series[data-hp-series=\"2025\"] > path.hp-bar#hb-b-41293f26-675e4fa4", "count": 1, "should": true },
+    { "sel": "g.hp-series[data-hp-series=\"2026\"] > path.hp-bar#hb-b-40293d93-6b1595ce", "count": 1, "should": true },
+    { "sel": "path.hp-bar > title", "count": 5, "should": true },
+    { "sel": "g.hp-axis-x", "count": 1 },
+    { "sel": "g.hp-axis-y", "count": 1 },
+    { "sel": "g.hp-labels", "count": 1, "attrs": { "pointer-events": "none" }, "should": true },
+    { "sel": "rect.hp-band-hl", "count": 0, "should": true },
+    { "sel": "line.hp-crosshair", "count": 0, "should": true },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1,
+      "tips": {
+        "mode": "el", "count": 3, "k": ["North", "South", "West"], "names": ["2025", "2026"],
+        "entries": [[["2025", "4"], ["2026", "6"]], [["2025", "2"], ["2026", "3"]], [["2025", "–"], ["2026", "5"]]]
+      }
+    },
+    { "sel": "g.hp-hover > metadata.hp-tips", "count": 1, "should": true, "tips": { "slots": [[1, "2025"], [2, "2026"]] } },
+    { "in": "table", "sel": "table.hp-table", "count": 1, "attrs": { "id": "hb-table" } },
+    { "in": "table", "sel": "thead th", "count": 3, "attrs": { "scope": "col" } },
+    { "in": "table", "sel": "tbody > tr", "count": 3 },
+    { "in": "table", "sel": "tbody > tr > th", "count": 3, "attrs": { "scope": "row" } },
+    { "in": "table", "sel": "tr#hb-r-6b1595ce", "count": 1, "should": true },
+    { "in": "table", "sel": "tr#hb-r-675e4fa4 > td", "count": 2, "should": true }
+  ],
+  "client": {
+    "geometry": { "plot": [40.61, 26, 228, 98] },
+    "tips": { "mode": "el", "n": 3, "ord": [0, 1, 2], "k": ["North", "South", "West"] },
+    "hover": [
+      { "at": [42, 30], "over": ["#hb-e-675e4fa4"], "index": 0, "note": "anywhere in a category's row band: at its left end" },
+      { "at": [226, 30], "over": ["#hb-e-675e4fa4"], "index": 0, "note": "and at its right end, past its bars" },
+      { "at": [60, 56], "over": ["#hb-b-41293f26-b3e29f1a", "#hb-e-b3e29f1a"], "index": 1, "note": "a bar is no target: the band under it is" },
+      { "at": [60, 78], "over": ["#hb-e-6b1595ce"], "index": 2, "note": "where the missing bar would stand" },
+      { "at": [10, 38], "over": [], "index": -1, "note": "over the category labels, with no anchor near" }
+    ],
+    "tooltip": [
+      { "at": [60, 32], "over": ["#hb-b-41293f26-675e4fa4", "#hb-e-675e4fa4"], "heading": "North", "rows": [[1, "2025", "4"], [2, "2026", "6"]] },
+      { "at": [200, 86], "over": ["#hb-e-6b1595ce"], "heading": "West", "rows": [[1, "2025", "–"], [2, "2026", "5"]] }
+    ],
+    "keyboard": [
+      { "keys": ["Home"], "live": "North: 2025 4, 2026 6", "consumed": true },
+      { "keys": ["Home", "ArrowDown"], "live": "South: 2025 2, 2026 3", "consumed": true, "note": "down the rows" },
+      { "keys": ["Home", "ArrowRight", "ArrowRight"], "live": "West: 2025 no data, 2026 5", "consumed": true },
+      { "keys": ["End", "ArrowUp"], "live": "South: 2025 2, 2026 3", "consumed": true },
+      { "keys": ["End", "ArrowDown"], "live": "West: 2025 no data, 2026 5", "consumed": false, "note": "a step past the last row scrolls the page" }
+    ],
+    "select": [
+      {
+        "click": [60, 32], "target": "#hb-b-41293f26-675e4fa4", "over": ["#hb-b-41293f26-675e4fa4", "#hb-e-675e4fa4"],
+        "detail": { "chart": "hb", "x": "North", "series": "2025", "index": 0 },
+        "params": { "hp-chart": "hb", "hp-x": "North", "hp-series": "2025" },
+        "note": "a click on a bar names its series, as in an upright chart"
+      },
+      {
+        "click": [60, 90], "target": "#hb-b-40293d93-6b1595ce", "over": ["#hb-b-40293d93-6b1595ce", "#hb-e-6b1595ce"],
+        "detail": { "chart": "hb", "x": "West", "series": "2026", "index": 2 }
+      },
+      {
+        "click": [220, 60], "target": "#hb-e-b3e29f1a",
+        "detail": { "chart": "hb", "x": "South", "series": "", "index": 1 },
+        "params": { "hp-chart": "hb", "hp-x": "South" },
+        "note": "a click on the empty part of a band names its category alone"
+      },
+      { "keys": ["Home", "ArrowDown", "Enter"], "detail": { "chart": "hb", "x": "South", "series": "", "index": 1 } },
+      { "tap": [60, 32], "target": "#hb-b-41293f26-675e4fa4", "over": ["#hb-b-41293f26-675e4fa4", "#hb-e-675e4fa4"], "detail": { "chart": "hb", "x": "North", "series": "2025", "index": 0 } }
+    ],
+    "brush": [
+      { "from": 60, "to": 200, "detail": null, "note": "the values run along the bottom, but a horizontal chart is not brushable" }
+    ],
+    "slide": [
+      { "from": "chart", "to": "chart", "result": "none", "reason": "unsupported" }
+    ]
+  }
+}

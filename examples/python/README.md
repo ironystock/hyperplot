@@ -301,5 +301,6 @@ steps left to right, as spec §3.5 allows), and `bar-keys-band` and
 make optional, so a select there sends no `hp-key`), `log-y` and
 `log-x`, whose axes set `log`: it draws linear, time and band axes only,
 `bins-linear` and `bins-time`, whose `bins` mark it does not draw, and
-`pie-el`, a donut, since it draws no pies yet.
+`pie-el`, a donut, `hbar-el`, a horizontal chart, and `funnel-el`, since
+it draws none of those yet.
 [`hpcheck.json`](hpcheck.json) tells the checker which URLs to exercise.

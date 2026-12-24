@@ -179,7 +179,8 @@ that is not a string and a `p` in mode `x`; for entry point keys, on
 the `bar-keys-band` reference, a key that is not a non-empty string, an
 element after it, and a key in mode `xy`; for mode `el`, on the
 `pie-el` reference, a scale, an index, a target, a title, an entry or an
-anchor that breaks §3.5.1; for the keyboard order, on
+anchor that breaks §3.5.1, and on the `hbar-el` reference a row band out
+of place and a row that is not a band's; for the keyboard order, on
 the `keyorder-xy` reference, a `ko` other than `"y"` or `"y-desc"` and a
 `ko` in mode `x`; for log axes, on the `log-y` and `log-x` references, a
 domain that is not positive and ascending, and a key that is outside it or
