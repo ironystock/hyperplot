@@ -157,7 +157,7 @@ def size_text(c: Chart, m: Union[Pie, Funnel, Treemap], v: float) -> Optional[st
     the format gives no text, or the dash: a part without a value is left
     out, never written as a dash (spec §3.5)."""
     s = m.format(v) if m.format else value_form(v)
-    return None if s in ('', DASH) else s + c.unit
+    return None if s in ('', DASH) else wire_text(s + c.unit)
 
 
 def check_share(c: Chart, why: str) -> None:

@@ -4389,11 +4389,11 @@ def table_flat(p: Plan) -> str:
         cells = ''
         for s, pts, (_, _, v) in zip(p.series, r.points, _entries(p, r)):
             if part_labels(s):  # bubbles at a repeated x merge part by part, so the cells join to the value
-                cells += ''.join(MISSING_CELL if pv is None else f'<td>{xml_text(pv)}</td>'
+                cells += ''.join(MISSING_CELL if pv is None else f'<td>{xml_text(wire_text(pv))}</td>'
                                  for _, pv in parts_at(p, s, pts))
             else:
-                cells += f'<td>{xml_text(v)}</td>' if pts else MISSING_CELL
-        body.append(f'<tr id="{c.id}-r-{rk}">{lead}<th scope="row">{xml_text(r.t)}</th>{cells}</tr>')
+                cells += f'<td>{xml_text(wire_text(v))}</td>' if pts else MISSING_CELL
+        body.append(f'<tr id="{c.id}-r-{rk}">{lead}<th scope="row">{xml_text(wire_text(r.t))}</th>{cells}</tr>')
     return _table(c, [head, sub] if two else [head], body)
 
 

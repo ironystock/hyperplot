@@ -217,6 +217,8 @@ class Horizontal(Checks):
             (hchart(bar, y_log=True), 'log axis has no zero'),
             (hchart(bar, height=40), None),
             (hchart(bar, height=28), '480 x 28 is too small to draw a plot'),
+            (hchart(bar, width=math.inf), 'inf x 126 is too small to draw a plot'),
+            (hchart(bar, height=math.inf), '480 x inf is too small to draw a plot'),
             (hchart(), None),
             (hchart(Mark('dot', 'd', [], [])), None),
             (hchart(bar, Mark('bar', 'c', ['East', 'North'], [1, 2])), None),
@@ -384,6 +386,20 @@ class Horizontal(Checks):
         # A given height too low for the row of labels does without it.
         ten.height = 60
         self.assertEqual(texts(self.check(ten), 'hp-rule-label'), [])
+
+    def test_text(self):
+        """A target's title is its row's reading for any text (spec §3.7):
+        a lone surrogate is U+FFFD in both, and in the table (§3.8)."""
+        bad = 'b\ud800'
+        for c in (hchart(Mark('bar', bad, REGIONS, [1, 2, 3])), hchart(Mark('bar', 'a', [bad], [1])),
+                  hchart(Mark('dot', 'a', ['p'], [1], labels=[bad])), hchart(Mark('bar', 'a', ['p'], [1]), unit=bad),
+                  Chart('f', 'F', [Funnel(bad, [bad], [1])], unit=bad),
+                  Chart('t', 'T', [Treemap(bad, [bad], [1], format=lambda v: bad)], unit=bad)):
+            with self.subTest(marks=c.marks, unit=c.unit):
+                root = self.check(c)
+                target, = [el for el in root.iter() if el.get('data-hp-i') == '0']
+                self.assertEqual(target[0].text, reading(tips(root)['rows'][0]))
+                self.assertIn('\ufffd', target[0].text)
 
     def test_description(self):
         c = hchart(Mark('bar', 'a', REGIONS, [1, 2, 3]), x_label='Region', y_label='Revenue', unit=' USD')

@@ -90,8 +90,8 @@ def row_band(chart: str, i: int, key: str, box: Box, y: float, step: float, row:
     the plot, titled with what the client announces (spec §3.7)."""
     left, _, right, _ = box
     return (f'<path id="{chart}-e-{key}" class="hp-hit" data-hp-i="{i}" d="M{px(left)},{px(y - step / 2)}H{px(right)}'
-            f'V{px(y + step / 2)}H{px(left)}Z" fill="none" pointer-events="all"><title>{xml_text(reading(row))}</title>'
-            '</path>')
+            f'V{px(y + step / 2)}H{px(left)}Z" fill="none" pointer-events="all">'
+            f'<title>{xml_text(wire_text(reading(row)))}</title></path>')
 
 
 # ---- Horizontal charts -----------------------------------------------------------
@@ -161,7 +161,7 @@ def layout(c: Chart, x, y: y_linear, legend: bool, auto: bool = False) -> Box:
         top += TOP_ROW
     left = row_names(x.cats, x.centre, W)[1] if _bound(x, top, bottom) else MIN_NAMES
     right = W - 12
-    if not (left < right and top < bottom):
+    if not (left < right < math.inf and top < bottom < math.inf):
         raise ValueError(f'{W} x {c.height} is too small to draw a plot')
     value_ticks(y, right - left)
     if y.ticks:
