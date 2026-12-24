@@ -150,7 +150,7 @@ func (p *plan) bubbleRadii() float64 {
 // or none. Those are thinned to every k-th multiple when they would
 // crowd, keeping zero where it can and never fewer than two (see
 // linearTicks): on y when they would sit closer than the tick font size,
-// on x when their labels would (see xStepTicks). An automatic time x
+// on x when their labels would (see thinSteps). An automatic time x
 // domain is padded at each end by span·R/(P−2R) instead (see
 // bubbleTimePad). When an axis changed, the chart is laid out again with
 // every automatic linear domain pinned to its result (the round ends of
@@ -176,9 +176,9 @@ func (p *plan) layoutAll() {
 		var moved bool
 		value := func(s *series, i int) float64 { return s.hi[i] }
 		if p.c.Y.Log {
-			fitY, moved = p.bubbleFitLog(p.y.Domain(), p.b-p.t, R, value)
+			fitY, moved = p.bubbleFitLog(p.y.Domain(), p.valueLen(), R, value)
 		} else {
-			fitY, moved = p.bubbleFit(p.y.Domain(), p.b-p.t, R, true, value)
+			fitY, moved = p.bubbleFit(p.y.Domain(), p.valueLen(), R, true, value)
 		}
 		if moved && !p.c.Y.Log {
 			stepY = p.yLin.s.TickStep(p.yCount)
@@ -226,7 +226,7 @@ func (p *plan) layoutAll() {
 // a.Ticks(count), or, with step > 0 (an axis whose domain the bubbles
 // extended; see layoutAll), the multiples of step inside its domain (see
 // stepTicks), when there are any to write. With room > 0 (y: the tick
-// font size; x: the labels' width, see xStepTicks), those m multiples are
+// font size; x: the labels' width, see thinSteps), those m multiples are
 // thinned when neighbors would sit less than room px apart: every is the
 // smallest whole number that puts every every-th one room px apart or
 // more, but at most m − 1, and the ticks are the multiples of every·step
@@ -287,7 +287,7 @@ func stepEvery(a linearAxis, ts []float64, step float64, every int) []float64 {
 
 // xStepped reports whether the x ticks are an extended linear axis's:
 // the multiples of the step it carries (stepX, see layoutAll) inside its
-// domain, which xStepTicks thins by width in place of thin.
+// domain, which thinSteps thins by width in place of thin.
 func (p *plan) xStepped() bool {
 	if p.xk != xLinear || !(p.stepX > 0) {
 		return false
@@ -296,8 +296,9 @@ func (p *plan) xStepped() bool {
 	return stepTicks(d[0], d[1], p.stepX, 1) != nil
 }
 
-// xStepTicks thins all, an extended linear x axis's ticks (every multiple
-// of its step inside its domain), by linearTicks's rule, room being the
+// thinSteps thins all, the ticks of a, an extended linear x axis or the
+// value axis of a horizontal chart, of count ticks (every multiple of its
+// step inside its domain), by linearTicks's rule, room being the
 // widest of their labels (formatted by format, as all are drawn) plus the
 // gap thin keeps between x labels, so that two neighbors centered on
 // their ticks never come closer than that gap. An edge label anchored at
@@ -315,7 +316,7 @@ func (p *plan) xStepped() bool {
 // is 0 or more; when every choice overlaps, the two are drawn as they
 // are, never one alone. The plot's width is the current pass's (see
 // layout), so the labels are thinned for the plot they are drawn in.
-func (p *plan) xStepTicks(all []float64, format func(float64) string) []float64 {
+func (p *plan) thinSteps(a linearAxis, count int, step float64, all []float64, format func(float64) string) []float64 {
 	f := p.fTick
 	gap := math.Max(minLabelGap, f)
 	var widest float64
@@ -328,7 +329,7 @@ func (p *plan) xStepTicks(all []float64, format func(float64) string) []float64 
 		labels := make([]tickLabel, len(ticks))
 		for i, t := range ticks {
 			s := format(t)
-			labels[i] = tickLabel{v: p.xLin.Map(t), text: s, w: textwidth.Width(s, f), anchor: "middle"}
+			labels[i] = tickLabel{v: a.Map(t), text: s, w: textwidth.Width(s, f), anchor: "middle"}
 		}
 		p.anchorTicks(labels)
 		least := math.Inf(1)
@@ -339,18 +340,18 @@ func (p *plan) xStepTicks(all []float64, format func(float64) string) []float64 
 		}
 		return least
 	}
-	first := thinEvery(p.xLin, all, widest+gap)
-	ticks := stepEvery(p.xLin, all, p.stepX, first)
+	first := thinEvery(a, all, widest+gap)
+	ticks := stepEvery(a, all, step, first)
 	if space(ticks) >= gap {
 		return ticks
 	}
-	ticks = linearTicks(p.xLin, p.x.count, p.stepX, 1.5*widest+gap)
+	ticks = linearTicks(a, count, step, 1.5*widest+gap)
 	if space(ticks) >= 0 {
 		return ticks
 	}
 	best, most := ticks, math.Inf(-1)
 	for every := 1; every < len(all); every++ {
-		ts := stepEvery(p.xLin, all, p.stepX, every)
+		ts := stepEvery(a, all, step, every)
 		s := space(ts)
 		if s >= gap {
 			return ts

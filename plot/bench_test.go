@@ -112,6 +112,25 @@ func BenchmarkRenderPie6(b *testing.B) {
 	}}})
 }
 
+// BenchmarkRenderHorizontal50 draws 50 horizontal bars, each with the row
+// band the pointer hits.
+func BenchmarkRenderHorizontal50(b *testing.B) {
+	x := make(Categories, 50)
+	for i := range x {
+		x[i] = "category " + strconv.Itoa(i)
+	}
+	benchRender(b, &Chart{Title: "Bars", Horizontal: true, Marks: []Mark{Bar{Name: "a", X: x, Y: benchValues(50, 0)}}})
+}
+
+// BenchmarkRenderFunnel12 draws a funnel of twelve stages.
+func BenchmarkRenderFunnel12(b *testing.B) {
+	x, y := make(Categories, 12), make([]float64, 12)
+	for i := range x {
+		x[i], y[i] = "stage "+strconv.Itoa(i), 12000/float64(i+1)
+	}
+	benchRender(b, &Chart{Title: "Stages", Marks: []Mark{Funnel{Name: "People", X: x, Y: y}}})
+}
+
 // BenchmarkRenderTreemap500 draws a treemap at the cap: 500 leaves of very
 // uneven sizes in 8 groups.
 func BenchmarkRenderTreemap500(b *testing.B) {

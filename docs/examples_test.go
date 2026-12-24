@@ -147,8 +147,15 @@ func TestExampleIndexes(t *testing.T) {
 	}
 }
 
-// browserTest is the real-browser test that opens every example.
-const browserTest = "client/browser/examples.browser.mjs"
+// The real-browser tests that open every example: browserTest all but the
+// variants, whose pages variantsTest and shapesTest open, all through
+// browserShared.
+const (
+	browserTest   = "client/browser/examples.browser.mjs"
+	variantsTest  = "client/browser/variants.browser.mjs"
+	shapesTest    = "client/browser/variants-shapes.browser.mjs"
+	browserShared = "client/browser/examples.mjs"
+)
 
 var (
 	// jsComment matches a JavaScript block comment, or a line comment that
@@ -162,8 +169,10 @@ var (
 	// package under examples/, or a script such as examples/python/server.py.
 	entryGo     = regexp.MustCompile(`\bgo: '([^']+)'`)
 	entryScript = regexp.MustCompile(`'examples/([a-z0-9/-]+)/[A-Za-z0-9_-]+\.(?:py|mjs)'`)
-	// examplesLoop is the loop that turns every entry into a test, with no
-	// options (an option may skip it).
+	// opensExamples is the call that hands the list to browserShared.
+	opensExamples = regexp.MustCompile(`(?m)^openExamples\(examples\b`)
+	// examplesLoop is the loop in browserShared that turns every entry into
+	// a test, with no options (an option may skip it).
 	examplesLoop = regexp.MustCompile(`\bfor \(const ex of examples\) \{\s*test\(ex\.name, async \(\) => \{`)
 	// standaloneTest is standalone-svg's own test, with no options.
 	standaloneTest = regexp.MustCompile(`(?m)^test\('standalone-svg', async \(\) => \{`)
@@ -174,26 +183,32 @@ var (
 )
 
 // browserStarted returns the examples (directories under examples/) that
-// the browser test src opens, and what in src stops it from opening any.
+// the browser test src opens through shared (browserShared's source), and
+// what in the two stops it from opening any.
 // It reads the code only, not comments: an entry that is commented out
 // opens nothing. Each entry of the examples list starts a Go package
-// (go: '<dir>') or a script ('examples/<dir>/server.py'), and the loop
-// over the list must run every entry; standalone-svg and charttypes, which
+// (go: '<dir>') or a script ('examples/<dir>/server.py'), src must pass
+// the list to openExamples, and the loop over it there must run every
+// entry; standalone-svg and charttypes, which
 // write files rather than serving, need a test of their own each, since
 // building them (the buildGo argument) is not opening them.
-func browserStarted(src string) (started map[string]bool, problems []string) {
+func browserStarted(src, shared string) (started map[string]bool, problems []string) {
 	code := jsComment.ReplaceAllString(src, "")
+	shared = jsComment.ReplaceAllString(shared, "")
 	started = map[string]bool{}
-	if m := skipped.FindString(code); m != "" {
+	if m := skipped.FindString(code + shared); m != "" {
 		problems = append(problems, "skips a test ("+strings.TrimSuffix(m, "(")+"); every example must run")
 	}
 	list := examplesArray.FindStringSubmatch(code)
 	if list == nil {
 		return started, append(problems, "has no `const examples = [...]` list")
 	}
-	if !examplesLoop.MatchString(code) {
-		problems = append(problems, "has no `for (const ex of examples) { test(ex.name, ...` loop over the list")
-	} else {
+	switch {
+	case !opensExamples.MatchString(code):
+		problems = append(problems, "does not call `openExamples(examples)`")
+	case !examplesLoop.MatchString(shared):
+		problems = append(problems, browserShared+" has no `for (const ex of examples) { test(ex.name, ...` loop over the list")
+	default:
 		for _, e := range exampleEntry.FindAllStringSubmatch(list[1], -1) {
 			if m := entryGo.FindStringSubmatch(e[2]); m != nil {
 				started[m[1]] = true
@@ -211,14 +226,20 @@ func browserStarted(src string) (started map[string]bool, problems []string) {
 	return started, problems
 }
 
-// TestEveryExampleInBrowser checks that the browser test opens every
+// TestEveryExampleInBrowser checks that the browser tests open every
 // example (browserStarted says how). examples/basic is the README quick
 // start and listens on :8080 only, so it is left out; quickstart_test.go
 // keeps it equal to the README, whose chart the other examples cover.
 func TestEveryExampleInBrowser(t *testing.T) {
-	started, problems := browserStarted(readRepoFile(t, browserTest))
-	for _, p := range problems {
-		t.Errorf("%s %s", browserTest, p)
+	started := map[string]bool{}
+	for _, path := range []string{browserTest, variantsTest, shapesTest} {
+		opened, problems := browserStarted(readRepoFile(t, path), readRepoFile(t, browserShared))
+		for _, p := range problems {
+			t.Errorf("%s: %s", path, p)
+		}
+		for dir := range opened {
+			started[dir] = true
+		}
 	}
 	for _, dir := range exampleDirs(t) {
 		if dir != "basic" && !started[dir] {
@@ -231,8 +252,8 @@ func TestEveryExampleInBrowser(t *testing.T) {
 // as not opened when the browser test is changed so that it no longer
 // opens it, the ways a reader might not notice in review.
 func TestBrowserStartedMutations(t *testing.T) {
-	src := readRepoFile(t, browserTest)
-	started, problems := browserStarted(src)
+	src, shared := readRepoFile(t, browserTest), readRepoFile(t, browserShared)
+	started, problems := browserStarted(src, shared)
 	if len(problems) > 0 || !started["recipes/theming"] || !started["recipes/standalone-svg"] || !started["charttypes"] || !started["python"] || !started["node"] {
 		t.Fatalf("%s as it stands: started %v, problems %v", browserTest, started, problems)
 	}
@@ -241,11 +262,16 @@ func TestBrowserStartedMutations(t *testing.T) {
 		theming    = "  { name: 'theming', go: 'recipes/theming', charts: 3, check: darkTheme },\n"
 		afterTheme = "  { name: 'trace-theme',"
 		standalone = "test('standalone-svg', async"
-		nextFunc   = "// record forgets"
+		open       = "\nopenExamples(examples"
+		loop       = "  test(ex.name, async"
 	)
-	for _, s := range []string{theming, afterTheme, standalone, nextFunc, "  test(ex.name, async", "  { name: 'python',"} {
-		if n := strings.Count(src, s); n != 1 {
-			t.Fatalf("%s: %q occurs %d times, want 1; update this test", browserTest, s, n)
+	for _, s := range []string{theming, afterTheme, standalone, open, loop, "  { name: 'python',"} {
+		path, in := browserTest, src
+		if s == loop {
+			path, in = browserShared, shared
+		}
+		if n := strings.Count(in, s); n != 1 {
+			t.Fatalf("%s: %q occurs %d times, want 1; update this test", path, s, n)
 		}
 	}
 	replace := func(from, to string) func(string) string {
@@ -264,20 +290,21 @@ func TestBrowserStartedMutations(t *testing.T) {
 		{"standalone-svg skipped", replace(standalone, "test.skip('standalone-svg', async"), "recipes/standalone-svg", true},
 		{"standalone-svg with skip option", replace(standalone, "test('standalone-svg', { skip: 'flaky' }, async"), "recipes/standalone-svg", true},
 		{"standalone-svg deleted", func(s string) string {
-			before, _, _ := strings.Cut(s, standalone)
-			_, after, _ := strings.Cut(s, nextFunc)
-			return before + nextFunc + after
+			before, _, _ := strings.Cut(s, standalone) // the file's last test
+			return before
 		}, "recipes/standalone-svg", false},
-		{"loop skipped", replace("  test(ex.name, async", "  test.skip(ex.name, async"), "recipes/theming", true},
-		{"loop with skip option", replace("  test(ex.name, async", "  test(ex.name, { skip: true }, async"), "recipes/theming", true},
+		{"list not opened", replace(open, "\n// openExamples(examples"), "recipes/theming", true},
+		{"loop skipped", replace(loop, "  test.skip(ex.name, async"), "recipes/theming", true},
+		{"loop with skip option", replace(loop, "  test(ex.name, { skip: true }, async"), "recipes/theming", true},
 		{"entry with todo", replace("check: darkTheme },\n"+afterTheme, "check: darkTheme, todo: true },\n"+afterTheme), "", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			changed := tc.edit(src)
-			if changed == src {
+			// An edit finds its text in one of the two files.
+			changed, changedShared := tc.edit(src), tc.edit(shared)
+			if changed == src && changedShared == shared {
 				t.Fatal("the edit changed nothing; update this test")
 			}
-			started, problems := browserStarted(changed)
+			started, problems := browserStarted(changed, changedShared)
 			if tc.missing != "" && started[tc.missing] {
 				t.Errorf("examples/%s still counts as opened", tc.missing)
 			}

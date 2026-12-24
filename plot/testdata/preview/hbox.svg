@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="latency-by-endpoint" class="hp" viewBox="0 0 480 203" width="480" height="203" role="img" aria-labelledby="latency-by-endpoint-title" aria-describedby="latency-by-endpoint-desc" tabindex="0" data-hp="1" data-hp-plot="161.33 49 452 145" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12"><title id="latency-by-endpoint-title">Latency by endpoint</title><desc id="latency-by-endpoint-desc">Horizontal box plot of Latency over 3 categories, from GET /search to GET /healthz. Values (Latency) 0 to 200 ms. Whiskers reach 1.5 interquartile ranges; 1 outlier.</desc><style>.hp,.hp-spark,.hp-tip,.hp-table{--hp-surface:#ffffff;--hp-text:#191919;--hp-text-muted:#666666;--hp-grid:#e7e7e7;--hp-axis:#c2c2c2;--hp-series-1:#257de0;--hp-series-2:#f47230;--hp-series-3:#00b894;--hp-series-4:#f2a600;--hp-series-5:#ee7fac;--hp-series-6:#008a17;--hp-series-7:#6a4ce2;--hp-series-8:#ec4647;--hp-seq-1:#deebf7;--hp-seq-2:#9ecae1;--hp-seq-3:#6baed6;--hp-seq-4:#4292c6;--hp-seq-5:#2171b5;--hp-seq-6:#08519c;--hp-seq-7:#08306b;}
+@media (prefers-color-scheme:dark){:root:where(:not([data-theme="light"])) .hp,:root:where(:not([data-theme="light"])) .hp-spark,:root:where(:not([data-theme="light"])) .hp-tip,:root:where(:not([data-theme="light"])) .hp-table,svg.hp:root:not([data-theme="light"]){--hp-surface:#191919;--hp-text:#efefef;--hp-text-muted:#9c9c9c;--hp-grid:#303030;--hp-axis:#474747;--hp-series-1:#338ced;--hp-series-2:#e76624;--hp-series-3:#00a888;--hp-series-4:#d28e05;--hp-series-5:#e24d8b;--hp-series-6:#0aac23;--hp-series-7:#9887ef;--hp-series-8:#eb6263;--hp-seq-1:#08306b;--hp-seq-2:#08519c;--hp-seq-3:#2171b5;--hp-seq-4:#4292c6;--hp-seq-5:#6baed6;--hp-seq-6:#9ecae1;--hp-seq-7:#deebf7;}}
+:root[data-theme="dark"] .hp,:root[data-theme="dark"] .hp-spark,:root[data-theme="dark"] .hp-tip,:root[data-theme="dark"] .hp-table,svg.hp:root[data-theme="dark"]{--hp-surface:#191919;--hp-text:#efefef;--hp-text-muted:#9c9c9c;--hp-grid:#303030;--hp-axis:#474747;--hp-series-1:#338ced;--hp-series-2:#e76624;--hp-series-3:#00a888;--hp-series-4:#d28e05;--hp-series-5:#e24d8b;--hp-series-6:#0aac23;--hp-series-7:#9887ef;--hp-series-8:#eb6263;--hp-seq-1:#08306b;--hp-seq-2:#08519c;--hp-seq-3:#2171b5;--hp-seq-4:#4292c6;--hp-seq-5:#6baed6;--hp-seq-6:#9ecae1;--hp-seq-7:#deebf7;}
+.hp{color:var(--hp-text);max-width:100%;height:auto;overflow:visible;touch-action:pan-y pinch-zoom}
+.hp-spark{color:var(--hp-text);max-width:100%;height:auto;overflow:visible}
+.hp:focus{outline:none}
+.hp:focus-visible{outline:2px solid var(--hp-series-1);outline-offset:2px;border-radius:2px}
+.hp text{fill:var(--hp-text);fill-opacity:1}
+.hp .hp-tick,.hp .hp-axis-label,.hp .hp-legend-label,.hp .hp-label,.hp .hp-rule-label{fill:var(--hp-text-muted)}
+.hp .hp-tick{font-variant-numeric:tabular-nums}
+.hp .hp-label,.hp .hp-rule-label{paint-order:stroke;stroke:var(--hp-surface);stroke-width:3px;stroke-linejoin:round}
+.hp .hp-bg{fill:var(--hp-surface)}
+.hp .hp-grid{stroke:var(--hp-grid);stroke-opacity:1}
+.hp .hp-baseline{stroke:var(--hp-axis);stroke-opacity:1}
+.hp .hp-rule{stroke:var(--hp-text);stroke-opacity:.5}
+.hp .hp-span{fill:var(--hp-text);fill-opacity:.06;pointer-events:none}
+.hp .hp-shape{fill:none;stroke:var(--hp-axis);stroke-opacity:1;pointer-events:none}
+.hp .hp-shape-fill{fill:var(--hp-text);fill-opacity:.04;stroke:none}
+.hp .hp-dot,.hp .hp-end,.hp-spark .hp-end{stroke:var(--hp-surface)}
+.hp .hp-crosshair{stroke:var(--hp-text-muted);stroke-opacity:1;stroke-width:1.5px;vector-effect:non-scaling-stroke;pointer-events:none}
+.hp .hp-band-hl{fill:var(--hp-text);fill-opacity:.06;stroke:var(--hp-text-muted);stroke-opacity:1;stroke-width:1.5px;vector-effect:non-scaling-stroke;pointer-events:none}
+.hp .hp-brush{fill:currentColor;fill-opacity:.1;stroke:var(--hp-text-muted);stroke-opacity:1;stroke-width:1.5px;vector-effect:non-scaling-stroke;pointer-events:none}
+.hp circle.hp-focus{filter:drop-shadow(1px 0 var(--hp-surface)) drop-shadow(-1px 0 var(--hp-surface)) drop-shadow(0 1px var(--hp-surface)) drop-shadow(0 -1px var(--hp-surface))}
+.hp .hp-halo{stroke:var(--hp-surface)}
+:is([hx-plot\:brush],[data-hx-plot\:brush]) .hp{cursor:crosshair}
+.hp-s1{color:var(--hp-series-1)}
+.hp-s2{color:var(--hp-series-2)}
+.hp-s3{color:var(--hp-series-3)}
+.hp-s4{color:var(--hp-series-4)}
+.hp-s5{color:var(--hp-series-5)}
+.hp-s6{color:var(--hp-series-6)}
+.hp-s7{color:var(--hp-series-7)}
+.hp-s8{color:var(--hp-series-8)}
+.hp-up{fill:var(--hp-surface);stroke:currentColor;stroke-width:1.5px}
+.hp-down{fill:currentColor}
+.hp-total{color:var(--hp-text-muted)}
+.hp-link{stroke:var(--hp-text-muted);stroke-width:1px}
+.hp-box{fill:currentColor;fill-opacity:.12;stroke:currentColor;stroke-width:1.5px}
+.hp-median{stroke:currentColor;stroke-width:2px}
+.hp-outlier{fill:var(--hp-surface);stroke:currentColor;stroke-width:1.5px}
+.hp-candle{stroke:currentColor;stroke-width:1px}
+.hp-ohlc{fill:none;stroke-width:1.5px}
+.hp .hp-bubble{fill-opacity:.55;stroke-width:1px}
+.hp-q1{fill:var(--hp-seq-1);fill-opacity:1}
+.hp-q2{fill:var(--hp-seq-2);fill-opacity:1}
+.hp-q3{fill:var(--hp-seq-3);fill-opacity:1}
+.hp-q4{fill:var(--hp-seq-4);fill-opacity:1}
+.hp-q5{fill:var(--hp-seq-5);fill-opacity:1}
+.hp-q6{fill:var(--hp-seq-6);fill-opacity:1}
+.hp-q7{fill:var(--hp-seq-7);fill-opacity:1}
+.hp .hp-cell{stroke:var(--hp-surface)}
+.hp .hp-slice{stroke:var(--hp-surface)}
+.hp-series.hp-neutral,.hp-key.hp-neutral{color:var(--hp-text-muted)}
+.hp .hp-leader{stroke:var(--hp-text-muted);stroke-opacity:1}
+.hp .hp-tile,.hp .hp-group{stroke:var(--hp-surface)}
+.hp .hp-tile-label,.hp .hp-group-label{fill:var(--hp-text);stroke:none}
+@media (prefers-reduced-motion:no-preference){.hp-anim path,.hp-anim circle,.hp-anim rect,.hp-anim text{transition:d .35s ease-out,x .35s ease-out,y .35s ease-out,cx .35s ease-out,cy .35s ease-out,r .35s ease-out,opacity .35s ease-out}.hp-anim .hp-cell{transition:d .35s ease-out,fill .35s ease-out,opacity .35s ease-out}.hp-anim .hp-slice{transition:none}}
+.htmx-request .hp,.hp.htmx-request{opacity:.6;transition:opacity .2s .5s}
+.hp-tip{z-index:1000;box-sizing:border-box;max-width:min(320px,calc(100vw - 16px));padding:8px 10px;border-radius:6px;background:var(--hp-surface);color:var(--hp-text);box-shadow:0 0 0 1px color-mix(in srgb,var(--hp-text) 14%,transparent),0 4px 16px rgb(0 0 0/.14);font:12px/1.4 system-ui,-apple-system,'Segoe UI',sans-serif;font-variant-numeric:tabular-nums;pointer-events:none}
+.hp-tip-t{color:var(--hp-text-muted);margin-bottom:4px;overflow-wrap:anywhere}
+.hp-tip-row{display:flex;align-items:center;gap:6px}
+.hp-tip-v{font-weight:600;color:var(--hp-text);min-width:0;overflow-wrap:anywhere}
+.hp-tip-v:empty{display:none}
+.hp-tip-n{flex:none;max-width:60%;color:var(--hp-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hp-tip-v:empty+.hp-tip-n{max-width:none;flex:0 1 auto;min-width:0}
+.hp-tip .hp-key{flex:none;width:12px;height:2px;border-radius:1px;background:currentColor}
+.hp-tip .hp-key[data-hp-symbol=square]{height:12px;clip-path:polygon(2.46px 2.46px,9.54px 2.46px,9.54px 9.54px,2.46px 9.54px)}
+.hp-tip .hp-key[data-hp-symbol=x]{height:12px;clip-path:polygon(3.76px 1.52px,6px 3.76px,8.24px 1.52px,10.48px 3.76px,8.24px 6px,10.48px 8.24px,8.24px 10.48px,6px 8.24px,3.76px 10.48px,1.52px 8.24px,3.76px 6px,1.52px 3.76px)}
+.hp-tip .hp-key[data-hp-symbol=triangle]{height:12px;clip-path:polygon(6px 1.33px,11.39px 10.67px,0.61px 10.67px)}
+.hp-tip .hp-key[data-hp-symbol=triangle-down]{height:12px;clip-path:polygon(6px 10.67px,3.31px 6px,0.61px 1.33px,6px 1.33px,11.39px 1.33px,8.69px 6px)}
+.hp-tip .hp-key[data-hp-symbol=diamond]{height:12px;clip-path:polygon(6px 0.99px,11.01px 6px,6px 11.01px,0.99px 6px,3.49px 3.49px)}
+.hp-table{border-collapse:collapse;font-variant-numeric:tabular-nums;color:var(--hp-text);background:var(--hp-surface);font-size:.875em}
+.hp-table caption{text-align:left;font-weight:600;padding:0 0 6px}
+.hp-table th,.hp-table td{padding:4px 12px;text-align:right;border-bottom:1px solid var(--hp-grid)}
+.hp-table thead th{color:var(--hp-text-muted);font-weight:600;border-bottom-color:var(--hp-axis)}
+.hp-table th:first-child,.hp-table td:first-child{text-align:left;padding-left:0}
+.hp-table:has(tbody th+th) th:nth-child(2){text-align:left}
+.hp-table tbody th{font-weight:400}
+.hp-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media (forced-colors:active){.hp,.hp-spark{color:CanvasText}.hp .hp-marks,.hp .hp-key,.hp .hp-end,.hp-spark .hp-end{forced-color-adjust:none}.hp text,.hp .hp-tick,.hp .hp-axis-label,.hp .hp-legend-label,.hp .hp-label,.hp .hp-rule-label{fill:CanvasText}.hp .hp-grid{stroke:GrayText}.hp .hp-baseline,.hp .hp-rule,.hp .hp-crosshair{stroke:CanvasText}.hp .hp-dot,.hp .hp-end,.hp-spark .hp-end,.hp .hp-label,.hp .hp-rule-label{stroke:Canvas}.hp .hp-bg{fill:Canvas}.hp .hp-band-hl{fill:Highlight;fill-opacity:.25;stroke:Highlight;stroke-width:2px}.hp .hp-up{fill:Canvas}.hp .hp-outlier{fill:Canvas}.hp .hp-brush{fill:Highlight;fill-opacity:.25;stroke:Highlight}.hp .hp-span{fill:Highlight;fill-opacity:.25}.hp .hp-shape{stroke:CanvasText}.hp .hp-shape-fill{fill:CanvasText;stroke:none}.hp .hp-cell{stroke:Canvas}.hp circle.hp-focus{filter:drop-shadow(1px 0 Canvas) drop-shadow(-1px 0 Canvas) drop-shadow(0 1px Canvas) drop-shadow(0 -1px Canvas)}.hp .hp-slice,.hp .hp-halo{stroke:Canvas}.hp path.hp-focus{stroke:Highlight}.hp .hp-leader{stroke:CanvasText}.hp .hp-tile,.hp .hp-group{stroke:Canvas}.hp-tip{border:1px solid CanvasText;forced-color-adjust:none;background:Canvas;color:CanvasText}.hp-tip-t,.hp-tip-v,.hp-tip-n{color:CanvasText}}
+</style><rect class="hp-bg" width="480" height="203" fill="#fff"/><text class="hp-title" x="16" y="31" font-size="15" font-weight="600" fill="currentColor">Latency by endpoint</text><defs><clipPath id="latency-by-endpoint-clip"><rect x="155.33" y="43" width="302.67" height="108"/></clipPath></defs><g class="hp-grid" aria-hidden="true" stroke="currentColor" stroke-opacity="0.12"><line x1="234.5" x2="234.5" y1="49" y2="145"/><line x1="307.5" x2="307.5" y1="49" y2="145"/><line x1="379.5" x2="379.5" y1="49" y2="145"/><line x1="452.5" x2="452.5" y1="49" y2="145"/></g><g class="hp-marks" clip-path="url(#latency-by-endpoint-clip)"><path id="latency-by-endpoint-e-f126c99e" class="hp-hit" data-hp-i="0" d="M161.33,49H452V81H161.33Z" fill="none" pointer-events="all"><title>GET /search: Latency Low 42 ms; Q1 50.25 ms; Median 57.5 ms; Q3 65 ms; High 71 ms; Outliers 1 (130 ms); n 8</title></path><path id="latency-by-endpoint-e-4be25ff9" class="hp-hit" data-hp-i="1" d="M161.33,81H452V113H161.33Z" fill="none" pointer-events="all"><title>POST /checkout/payment-intents: Latency Low 80 ms; Q1 98 ms; Median 110 ms; Q3 133 ms; High 160 ms; Outliers 0; n 7</title></path><path id="latency-by-endpoint-e-9f3b3522" class="hp-hit" data-hp-i="2" d="M161.33,113H452V145H161.33Z" fill="none" pointer-events="all"><title>GET /healthz: Latency Low 4 ms; Q1 5 ms; Median 5 ms; Q3 6 ms; High 7 ms; Outliers 0; n 5</title></path><g id="latency-by-endpoint-s-23a45ef9" class="hp-series hp-s1" data-hp-series="Latency"><path id="latency-by-endpoint-b-23a45ef9-f126c99e" class="hp-box" d="M255.8,53.75H234.36V76.25H255.8ZM234.36,65H222.37M222.37,59V71M255.8,65H264.52M264.52,59V71" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5"><title>Latency · GET /search: Low 42 ms; Q1 50.25 ms; Median 57.5 ms; Q3 65 ms; High 71 ms; Outliers 1 (130 ms); n 8</title></path><path id="latency-by-endpoint-m-23a45ef9-f126c99e" class="hp-median" d="M244.9,53.75V76.25" fill="none" stroke="currentColor" stroke-width="2"/><circle class="hp-outlier" cx="350.27" cy="65" r="3" fill="none" stroke="currentColor" stroke-width="1.5"><title>Latency · GET /search: outlier 130 ms</title></circle><path id="latency-by-endpoint-b-23a45ef9-4be25ff9" class="hp-box" d="M354.63,85.75H303.76V108.25H354.63ZM303.76,97H277.6M277.6,91V103M354.63,97H393.87M393.87,91V103" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5"><title>Latency · POST /checkout/payment-intents: Low 80 ms; Q1 98 ms; Median 110 ms; Q3 133 ms; High 160 ms; Outliers 0; n 7</title></path><path id="latency-by-endpoint-m-23a45ef9-4be25ff9" class="hp-median" d="M321.2,85.75V108.25" fill="none" stroke="currentColor" stroke-width="2"/><path id="latency-by-endpoint-b-23a45ef9-9f3b3522" class="hp-box" d="M170.05,117.75H168.6V140.25H170.05ZM168.6,129H167.14M167.14,123V135M170.05,129H171.5M171.5,123V135" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5"><title>Latency · GET /healthz: Low 4 ms; Q1 5 ms; Median 5 ms; Q3 6 ms; High 7 ms; Outliers 0; n 5</title></path><path id="latency-by-endpoint-m-23a45ef9-9f3b3522" class="hp-median" d="M168.6,117.75V140.25" fill="none" stroke="currentColor" stroke-width="2"/></g></g><g class="hp-axis hp-axis-x" aria-hidden="true"><line class="hp-baseline" x1="161.5" x2="161.5" y1="49" y2="145" stroke="currentColor" stroke-opacity="0.3"/><text class="hp-tick" x="161.33" y="161" text-anchor="middle" fill="currentColor" fill-opacity="0.7">0</text><text class="hp-tick" x="234" y="161" text-anchor="middle" fill="currentColor" fill-opacity="0.7">50</text><text class="hp-tick" x="306.66" y="161" text-anchor="middle" fill="currentColor" fill-opacity="0.7">100</text><text class="hp-tick" x="379.33" y="161" text-anchor="middle" fill="currentColor" fill-opacity="0.7">150</text><text class="hp-tick" x="452" y="161" text-anchor="middle" fill="currentColor" fill-opacity="0.7">200</text><text class="hp-axis-label hp-xlabel" x="452" y="181" text-anchor="end" fill="currentColor" fill-opacity="0.7">Latency</text></g><g class="hp-axis hp-axis-y" aria-hidden="true"><text class="hp-tick" x="153.33" y="65" dy="0.32em" text-anchor="end" fill="currentColor" fill-opacity="0.7">GET /search</text><text class="hp-tick" x="153.33" y="97" dy="0.32em" text-anchor="end" fill="currentColor" fill-opacity="0.7">POST /checkout/paym…</text><text class="hp-tick" x="153.33" y="129" dy="0.32em" text-anchor="end" fill="currentColor" fill-opacity="0.7">GET /healthz</text></g><g class="hp-labels" aria-hidden="true" pointer-events="none"></g><g class="hp-hover" aria-hidden="true"><metadata class="hp-tips">{"mode":"el","pts":[[350.27,65],[393.87,97],[171.5,129]],"rows":[{"t":"GET /search","k":"GET /search","v":[[1,"Latency","Low 42 ms; Q1 50.25 ms; Median 57.5 ms; Q3 65 ms; High 71 ms; Outliers 1 (130 ms); n 8"]]},{"t":"POST /checkout/payment-intents","k":"POST /checkout/payment-intents","v":[[1,"Latency","Low 80 ms; Q1 98 ms; Median 110 ms; Q3 133 ms; High 160 ms; Outliers 0; n 7"]]},{"t":"GET /healthz","k":"GET /healthz","v":[[1,"Latency","Low 4 ms; Q1 5 ms; Median 5 ms; Q3 6 ms; High 7 ms; Outliers 0; n 5"]]}]}</metadata></g></svg>

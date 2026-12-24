@@ -524,13 +524,19 @@ func crossCorpus(t *testing.T) map[string]crossInput {
 
 	// Hover mode el: charts whose targets lie inside and outside the series
 	// groups, then each mutation of el_test.go.
-	for name, c := range map[string]*Chart{"pie": pieMutationChart(), "bands": bandsChart(), "treemap": treemapMutationChart()} {
+	for name, c := range map[string]*Chart{
+		"pie": pieMutationChart(), "bands": bandsChart(), "horizontal": rowsChart(), "funnel": funnelChart(1200, 480, 0, 31),
+		"treemap": treemapMutationChart(),
+	} {
 		table, err := c.Table()
 		if err != nil {
 			t.Fatal(err)
 		}
 		add("el/"+name, mustRender(t, c), []byte(table), false)
 	}
+	bandsKY, bandsKYTable := sparseBandsKY(t)
+	add("el/bands with a ky", bandsKY, bandsKYTable, false)
+	add("el/bands with a ky, a value", bandsKY, bytes.Replace(bandsKYTable, []byte("<td>30</td>"), []byte("<td>31</td>"), 1), true)
 	add("el/treemap, one row header", mustRender(t, treemapMutationChart()), oneRowHeader(t), false)
 	for _, m := range elMutations {
 		chart, table := mutateEl(t, m)

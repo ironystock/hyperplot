@@ -308,8 +308,9 @@ jobs:
           "$chrome" --version
           echo "CHROME_PATH=$chrome" >> "$GITHUB_ENV"
 
-      # Every browser test, including examples.browser.mjs, which opens
-      # every example (Go, Python and Node) in turn.
+      # Every browser test, including examples.browser.mjs and
+      # variants*.browser.mjs, which open every example (Go, Python and
+      # Node) in turn.
       - name: npm run test:browser
         working-directory: client
         env:

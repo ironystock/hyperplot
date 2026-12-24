@@ -13,7 +13,8 @@ import (
 // chart's data, the equivalent of the chart for screen readers, keyboard
 // users and anyone who wants exact numbers. Its caption is the chart's
 // title, and the x column is headed by X.Label ("Time", "Step" for a
-// [Waterfall], "Category" for a [Pie], "Item" for a [Treemap], or "X" when it is empty). There is one row per x value and
+// [Waterfall], "Category" for a [Pie] and with Horizontal, "Stage" for a
+// [Funnel], "Item" for a [Treemap], or "X" when it is empty). There is one row per x value and
 // one column per series, with values formatted like the tooltips
 // (Y.Format plus Y.Unit, or a Dot's ValueFormat, whose "" leaves the cell
 // empty) and "–" for missing values; Dot labels, when
@@ -97,6 +98,8 @@ func (p *plan) table() string {
 		xHead = "Time"
 	case p.has(kindWaterfall):
 		xHead = "Step"
+	case p.turn:
+		xHead = "Category"
 	default:
 		xHead = "X"
 	}
@@ -117,7 +120,7 @@ func (p *plan) seriesTable(t *tableWriter, xHead string) {
 		head, id string
 	}
 	var rows []row
-	if p.tipMode() == "band" {
+	if p.tipMode() == "band" || p.turn {
 		// Band rows share their categories' keys, so a row and its bars
 		// carry the same {catKey}. A line on a band axis (mode x) lists
 		// only the categories with a value, like its metadata.

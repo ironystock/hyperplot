@@ -120,6 +120,27 @@ var sections = []section{
 		},
 	},
 	{
+		ID:    "horizontal-charts",
+		Title: "Horizontal charts",
+		Entries: []entry{
+			{
+				Title: "Horizontal bars",
+				Chart: barsHorizontal,
+				Note:  "Long names stand beside the bars instead of under them. Hover anywhere in a row, or step through the rows with the arrow keys, to read every series in it.",
+			},
+			{
+				Title: "Horizontal boxes",
+				Chart: boxesHorizontal,
+				Note:  "The same Box mark on its side. The objective is a RuleY: Y holds the values, wherever they are drawn.",
+			},
+			{
+				Title: "Dot plot",
+				Chart: dotsHorizontal,
+				Note:  "One row per endpoint on a log scale, with room for as many rows as there are: without a Height, the chart is as tall as they need.",
+			},
+		},
+	},
+	{
 		ID:    "histograms", // not "histogram": that is a chart's id
 		Title: "Histogram",
 		Entries: []entry{
@@ -181,6 +202,17 @@ var sections = []section{
 				Title: "Donut with the rest folded",
 				Chart: donut,
 				Note:  "Nine sources, six slices: Fold sums the smallest into Other, drawn last in neutral ink. Six is the most a pie takes, since more colors around a ring cannot be told apart; for more parts, use bars.",
+			},
+		},
+	},
+	{
+		ID:    "funnels", // not "funnel": that is a chart's id
+		Title: "Funnel",
+		Entries: []entry{
+			{
+				Title: "Signups",
+				Chart: funnel,
+				Note:  "Each stage is a bar as wide as its value, with its conversion from the stage before. The tooltip and the table add the share of the first stage.",
 			},
 		},
 	},

@@ -61,6 +61,9 @@ type wireTipsRow struct {
 	KY json.RawMessage     `json:"ky"`
 	P  json.RawMessage     `json:"p"`
 	V  [][]json.RawMessage `json:"v"`
+	// band is set by checkEl for a row in mode el that is read as a band's
+	// is: its target, a row band, lies outside every series group.
+	band bool
 }
 
 // entryLen reports whether a row entry has the length of [slot, name,
@@ -183,7 +186,7 @@ func checkSpec(chart, table []byte) specReport {
 	tips := checkTips(&r, root, chart, geo, len(series), slots)
 	checkBins(&r, root, series, geo, tips)
 	if tips.Mode == "el" {
-		checkEl(&r, root, id, tips, geo, len(series))
+		checkEl(&r, root, id, tips, geo)
 	} else {
 		checkY(&r, root)
 	}
@@ -538,8 +541,9 @@ var canonicalIndex = regexp.MustCompile(`^(0|[1-9][0-9]{0,8})$`)
 
 // checkEl checks what mode el adds to §3.5 (checkTips has checked the
 // payload's shape): no x or y scale (§4.2), and the targets of §3.5.1 with
-// their rows' entries, ids (§4.1) and titles (§3.7).
-func checkEl(r *specReport, root *xnode, id string, tips wireTipsPayload, geo wireGeometry, nSeries int) {
+// their rows' entries, ids (§4.1) and titles (§3.7). It marks the rows of
+// row bands (wireTipsRow.band).
+func checkEl(r *specReport, root *xnode, id string, tips wireTipsPayload, geo wireGeometry) {
 	if geo.xKind != "" && geo.xKind != "band" {
 		r.addf("§3.2: mode el with data-hp-x kind %q, want none or band", geo.xKind)
 	}
@@ -592,14 +596,28 @@ func checkEl(r *specReport, root *xnode, id string, tips wireTipsPayload, geo wi
 			r.addf("§3.7: %s is titled %q, but its row reads %q", n.path(), got, want)
 		}
 	}
+	// grouped holds the elements after the first series group's start.
+	grouped := map[*xnode]bool{}
+	started := false
+	root.walk(func(n *xnode) {
+		started = started || n.name == "g" && n.hasClass("hp-series")
+		grouped[n] = started
+	})
 	for i, row := range tips.Rows {
 		n := targets[i]
 		g := holder(n, func(a *xnode) bool { return a.name == "g" && a.hasClass("hp-series") })
 		if n != nil && g == nil {
-			if len(row.V) != nSeries {
-				r.addf("§3.5: row %d, whose target lies outside every series group, lists %d series, want all %d", i, len(row.V), nSeries)
+			// Its row holds a band's entries, which checkTips has checked.
+			tips.Rows[i].band = true
+			if grouped[n] {
+				r.addf("§3.5.1: %s, a target outside every series group, does not come before them", n.path())
 			}
 			continue
+		}
+		for _, e := range row.V {
+			if len(e) == 4 {
+				r.addf("§3.5: row %d entry has a point key, but its target is no row band", i)
+			}
 		}
 		if len(row.V) != 1 {
 			r.addf("§3.5: row %d lists %d series, want 1", i, len(row.V))
@@ -816,10 +834,11 @@ func checkTips(r *specReport, root *xnode, raw []byte, geo wireGeometry, nSeries
 				continue
 			}
 			// The 4th element, the entry's point key, is a non-empty
-			// string, and only in modes x and band (§3.5).
+			// string, and only in modes x and band and in the rows of row
+			// bands (§3.5; checkEl reports it in other rows of mode el).
 			if len(e) == 4 {
 				var key string
-				if tips.Mode == "xy" || tips.Mode == "el" {
+				if tips.Mode == "xy" {
 					r.addf("§3.5: row %d entry has a point key in mode %s", i, tips.Mode)
 				} else if len(e[3]) == 0 || e[3][0] != '"' || json.Unmarshal(e[3], &key) != nil || key == "" {
 					r.addf("§3.5: row %d entry point key %s is not a non-empty string", i, e[3])
@@ -1033,7 +1052,7 @@ func checkTable(r *specReport, b []byte, id string, tips wireTipsPayload, order 
 	if len(rows) != len(tips.Rows) {
 		r.addf("§3.8: %d table rows for %d metadata rows", len(rows), len(tips.Rows))
 	}
-	if tips.Mode == "el" {
+	if tips.Mode == "el" && !slices.ContainsFunc(tips.Rows, func(row wireTipsRow) bool { return row.band }) {
 		order = nil // a row's values are its columns', in order
 	} else {
 		order = seriesOrder(r, tips, order, names, root, rows, cols)
@@ -1097,10 +1116,10 @@ func checkTable(r *specReport, b []byte, id string, tips wireTipsPayload, order 
 // x column keeps (Dot.XFormat). Since
 // rows are compared in order, this also checks the order §3.8 requires.
 // Text is compared as XML carries it: the controls §3.6 drops are dropped
-// from the metadata's strings too. In mode el (order nil) the cells after
-// the header hold the row's values by position: one, or one per series;
-// a row with a ky may have two headers, whose texts joined by ", " are
-// the row's heading.
+// from the metadata's strings too. In mode el the rows of row bands are a
+// band's; for others (order nil) the cells after the header hold the row's
+// one value. A row with a ky may have two headers, whose texts joined by
+// ", " are the row's heading.
 func checkTableRow(r *specReport, tr *xnode, rid, mode string, row wireTipsRow, cols []tableColumn, order []int) {
 	heading := ""
 	if row.T != nil {
@@ -1174,15 +1193,16 @@ func checkTableRow(r *specReport, tr *xnode, rid, mode string, row wireTipsRow, 
 
 // rowCells returns the values a table row of modes x and band holds
 // after its th[scope=row], one per column (a series' part cells joined),
-// and false when it has no single row heading or its cells do not match
-// a head with part columns (both reported by checkTableRow).
+// and false when it has neither one row header nor the two of a row with a
+// ky, or its cells do not match a head with part columns (all reported by
+// checkTable or checkTableRow).
 func rowCells(tr *xnode, cols []tableColumn) ([]string, bool) {
 	heads := query(tr, `tr > th[scope="row"]`)
-	if len(heads) != 1 {
+	if len(heads) != 1 && len(heads) != 2 {
 		return nil, false
 	}
 	cells := tr.elements()
-	at := slices.Index(cells, heads[0])
+	at := slices.Index(cells, heads[len(heads)-1])
 	if !hasParts(cols) {
 		return cellValues(cells[at+1:]), true
 	}

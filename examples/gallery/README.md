@@ -32,13 +32,14 @@ exported pages carry their Content Security Policy in a `<meta>` tag
 1. The cards: lines with and without direct labels, gaps, curves,
    a log y axis (`Axis.Log`), categorical and numeric x; single, stacked and banded areas (the band
    crosses zero); single, grouped and stacked bars, with negatives;
+   horizontal bars, boxes and a dot plot on a log axis (`Chart.Horizontal`);
    a histogram from raw values and stacked counts per time bucket
    (`Bins`); a cash-flow waterfall (hollow rises, filled falls, totals and a skipped
    step); a box plot of latency by region, from raw samples, with
    outliers; daily candlesticks (hollow rises, filled falls) with a
    moving average; a pie, and a donut whose smallest parts are folded
-   into one (`Pie`, `Fold`); a flat treemap, and one in groups
-   (`Treemap`); scatter plots with and without point labels, and on
+   into one (`Pie`, `Fold`); a signup funnel (`Funnel`); a flat treemap,
+   and one in groups (`Treemap`); scatter plots with and without point labels, and on
    log axes; bubbles
    (`Dot.Size`, `Chart.Bubble`), alone and beside plain dots; a heat map
    of minutes per 2 m square of a room (`Cells`), its walls drawn over

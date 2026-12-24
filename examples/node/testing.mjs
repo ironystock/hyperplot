@@ -159,7 +159,8 @@ export const fixture = (path) => readFileSync(new URL(path, fixtures), 'utf8')
  * fixtureProblems runs the checks.json of fixture against docs, a map of
  * {chart, table, 'frame-a', ...} to the raw text this renderer wrote. It
  * returns a list of problems (empty when everything passes), including the
- * `should` assertions, which this example meets.
+ * `should` assertions, which this example meets but for the wording of one
+ * description (KNOWN in render.test.mjs).
  */
 export function fixtureProblems(name, docs) {
   const checks = JSON.parse(fixture(join(name, 'checks.json')))
@@ -252,4 +253,16 @@ export function fixtureProblems(name, docs) {
     if (new Set(vals).size !== vals.length) problems.push(`${u.in ?? 'chart'}: ${u.attr} values repeat`)
   }
   return problems
+}
+
+/** parseChart parses what render() returned: root, table, tips (the hp-tips payload), desc and the raw svg. */
+export function parseChart({ svg, table }) {
+  const root = parseXml(svg)
+  return {
+    svg,
+    root,
+    table: parseXml(table),
+    tips: JSON.parse(text(select(root, 'metadata.hp-tips')[0])),
+    desc: text(select(root, 'svg > desc')[0]),
+  }
 }

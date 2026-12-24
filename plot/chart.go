@@ -6,7 +6,7 @@
 //
 // A [Chart] is plain data: a size, two axes and a list of marks ([Line],
 // [Area], [Bar], [Bins] (a histogram), [Dot] (with Size, a bubble chart),
-// [Waterfall], [Box] and [Candle], or a [Pie] or [Treemap]s alone, and the annotations
+// [Waterfall], [Box] and [Candle], or a [Pie] or a [Funnel] alone, or [Treemap]s alone, and the annotations
 // [RuleY], [RuleX], [SpanX], [SpanY] and [Shape]).
 // [Chart.Render] turns it into a self-describing, accessible SVG element
 // whose output is deterministic, so the same data always yields the same
@@ -70,7 +70,11 @@ type Chart struct {
 	// generated.
 	Description string
 	// Width and Height are the size in pixels, 640 × 320 by default. Each
-	// must be at least 50 and at most 32768.
+	// must be at least 50 and at most 32768. The default height of a chart
+	// with Horizontal, and of a [Funnel], follows from its number of
+	// categories instead: a row for each, as high as its bars at BarWidth
+	// (or its dots) plus 8 px, and at least 24 px and what its label needs.
+	// Set Height to keep a live chart's size as categories come and go.
 	Width, Height float64
 	// FontSize is the base font size in pixels, 12 by default, between 4
 	// and 96. It sizes every kind of chart text that TypeSizes leaves at
@@ -86,6 +90,25 @@ type Chart struct {
 	// Stack stacks Bars and Bins (and Areas) instead of grouping (or
 	// overlapping) them.
 	Stack bool
+	// Horizontal exchanges the places of the axes and not their roles: X
+	// still holds the categories, which run down the left in order of
+	// appearance, and Y the values, along the bottom. It suits long
+	// category names and many categories. It draws [Bar], [Box] and [Dot]
+	// over Categories; a [Funnel] is always horizontal. Any other mark, and
+	// x values of another kind, are errors.
+	//
+	// The marks keep all their options, and Stack stacks to the left and
+	// right of zero. A [RuleY] is a vertical line and a [SpanY] a vertical
+	// band, labeled above the plot; a [RuleX] and a [SpanX] mark a category
+	// and a run of categories, and SpanX.Height is the width of its band from
+	// the plot's left edge. Labels too wide for the left margin, at most a
+	// third of the chart, are cut, or split into two lines with
+	// X.WrapLabels.
+	//
+	// The chart is read in hover mode "el": the pointer reads the category
+	// whose row it is over, and the arrow keys step down the rows. A window
+	// of categories does not slide, and there is nothing to brush.
+	Horizontal bool
 	// Legend controls the legend; see [LegendMode].
 	Legend LegendMode
 	// Animate adds the "hp-anim" class, so that the stylesheet's CSS
@@ -407,14 +430,17 @@ var errNilChart = errors.New("hyperplot: nil *Chart")
 // Edges are not one more than Y, increasing and evenly spaced, or differ
 // from another Bins', or a Bins beside a bar, waterfall, box, candle or
 // cells, EqualScale without both X.Domain and Y.Domain or on such a chart, a
-// mark, Domain or option that an axis with Log cannot take (see [Axis]), or a
+// mark, Domain or option that an axis with Log cannot take (see [Axis]), a
 // Pie with a repeated category, Y or Slots of the wrong length, a Hole
 // outside [0, 0.9], an Other that is not a category, more than six
 // slices, NoLabels with more than three, too little Height for its labels
-// or any other mark beside it, or a Treemap with a repeated category, a Y
-// of the wrong length or a mark other than a Treemap beside it, or
-// Treemaps of more than 500 leaves in all or, when there are several, with
-// a Name that is empty or repeated.
+// or any other mark beside it, a Funnel with a repeated stage, Y of the
+// wrong length, a log Y axis or any other mark beside it, a Treemap with a
+// repeated category, a Y of the wrong length or a mark other than a Treemap
+// beside it, or Treemaps of more than 500 leaves in all or, when there are
+// several, with a Name that is empty or repeated, or with Horizontal a mark
+// other than a Bar, Box, Dot, Funnel, RuleY, RuleX, SpanX or SpanY, or x
+// values other than Categories.
 //
 // The output meets Level 3 of the hx-plot wire spec (spec/spec.md), which
 // the hx-plot htmx extension reads. The root carries data-hp="1" (the
@@ -423,8 +449,8 @@ var errNilChart = errors.New("hyperplot: nil *Chart")
 // rectangle in viewBox units), data-hp-x ("time ms0 ms1" in Unix
 // milliseconds, "linear d0 d1", "log d0 d1" or "band"; omitted when the
 // chart has no x values) and data-hp-y ("linear y0 y1" or "log y0 y1"), with domain numbers written in
-// full in the spec's number form; a Pie and a Treemap, which have no axes, have only
-// data-hp-plot. Every row of the hover metadata carries
+// full in the spec's number form; a Pie, a Funnel, a Treemap and a chart
+// with Horizontal have only data-hp-plot. Every row of the hover metadata carries
 // its x value's key "k" (an RFC 3339 time in UTC, a number, or the
 // category), which the extension sends back as hp-x on a select (a grouped
 // Treemap's leaf also its group's, "ky", sent as hp-y); points

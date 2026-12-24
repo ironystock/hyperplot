@@ -859,6 +859,67 @@ var goldenCases = []goldenCase{
 			Marks: []Mark{Pie{Name: "Votes", X: Categories{"Yes", "No"}, Y: []float64{0, nan}, Hole: 0.5}},
 		}
 	}},
+	// Horizontal charts and the funnel (row bands in mode el). Bars that
+	// cross zero, side by side, with a rule and a range of values, a marked
+	// category, names in two lines and one missing value.
+	{"hbar", true, func() *Chart {
+		x := Categories{"North America and the Caribbean", "Europe", "Middle East and North Africa", "Sub-Saharan Africa", "Asia Pacific"}
+		return &Chart{
+			ID: "growth-by-region", Title: "Growth by region", Width: 480, Horizontal: true, Animate: true,
+			X: Axis{Label: "Region", WrapLabels: true}, Y: Axis{Label: "Growth", Unit: "%"},
+			Marks: []Mark{
+				Bar{Name: "2025", X: x, Y: []float64{4.2, 1.1, -2.4, nan, 6.8}, Keys: []string{"na25", "", "me25", "", "ap25"}},
+				Bar{Name: "2026", X: x, Y: []float64{5.1, -0.8, -3.1, 2.2, 7.9}},
+				RuleY{Y: 5, Label: "Target"},
+				SpanY{From: -3, To: -1, Label: "At risk"},
+				RuleX{X: x[1:2], Labels: []string{"HQ"}},
+			},
+		}
+	}},
+	{"hbar_stacked", false, func() *Chart {
+		x := Categories{"Mon", "Tue", "Wed"}
+		return &Chart{
+			ID: "net", Title: "Net flow", Width: 400, Height: 180, Horizontal: true, Stack: true, BarRadius: 0,
+			Marks: []Mark{
+				Bar{Name: "in", X: x, Y: []float64{30, 40, 20}},
+				Bar{Name: "more", X: x, Y: []float64{10, nan, 15}},
+				Bar{Name: "out", X: x, Y: []float64{-20, -35, -5}},
+			},
+		}
+	}},
+	{"hbox", true, func() *Chart {
+		return &Chart{
+			ID: "latency-by-endpoint", Title: "Latency by endpoint", Width: 480, Horizontal: true,
+			Y: Axis{Unit: " ms", Label: "Latency", Zero: true},
+			Marks: []Mark{Box{Name: "Latency", X: Categories{"GET /search", "POST /checkout/payment-intents", "GET /healthz"}, Samples: [][]float64{
+				{42, 48, 51, 55, 60, 63, 71, 130}, {80, 95, 101, 110, 126, 140, 160}, {4, 5, 5, 6, 7},
+			}}},
+		}
+	}},
+	// Dots in two symbols on a log axis, one labeled, one missing.
+	{"hdot", true, func() *Chart {
+		x := Categories{"GET /search", "POST /checkout", "GET /healthz", "PUT /carts"}
+		return &Chart{
+			ID: "p50-p99", Title: "p50 and p99 by endpoint", Width: 480, Horizontal: true, Y: Axis{Log: true, Unit: " ms"},
+			Marks: []Mark{
+				Dot{Name: "p50", X: x, Y: []float64{42, 95, 4, 60}},
+				Dot{Name: "p99", X: x, Y: []float64{380, 2600, 21, nan}, Symbol: "diamond", Labels: []string{"", "slow", "", ""}},
+				RuleY{Y: 1000, Label: "1 s"},
+			},
+		}
+	}},
+	{"funnel", true, func() *Chart {
+		return &Chart{
+			ID: "signup-funnel", Title: "Signup funnel", Width: 480, Animate: true,
+			Marks: []Mark{Funnel{
+				Name: "People", X: Categories{"Visit", "Sign up", "Confirm <email>", "Start a trial", "Pay"},
+				Y: []float64{12000, 4800, nan, 1920, 310},
+			}},
+		}
+	}},
+	{"funnel_empty", false, func() *Chart {
+		return &Chart{ID: "no-funnel", Title: "Signup funnel", Width: 320, Marks: []Mark{Funnel{Name: "People", X: Categories{"Visit", "Pay"}, Y: []float64{0, nan}}}}
+	}},
 	// A grouped treemap: a leaf of one name in two groups, a leaf without
 	// data, one too small to draw, and names that are cut or dropped where
 	// their tiles have no room.

@@ -85,6 +85,7 @@ them from npm or a CDN. Ctrl-C stops it.
 | `text/event-stream`, `retry:`, `data:` lines, 503 with `HX-Reswap: none` | [`server.py`](server.py): `Handler.throughput_stream`; [`hp_wire.py`](hp_wire.py): `sse_message` |
 | `hx-plot:autosize` and `hp-w`, clamped to [50, 4096] | [`server.py`](server.py): `size` |
 | the chart: root attributes, ids, geometry, hover payload, table | [`render.py`](render.py): `render` |
+| pies and donuts, hovered slice by slice (mode `el`): slices, layout, labels, tips and table | [`render_el.py`](render_el.py): `build`, `layout`, `place_labels`, `tips_el`, `table_el`; [`textwidth.py`](textwidth.py) |
 | the pipeline: x mappers, mark list, stacking, y mappers, mode chooser, drawers, tips and table writers | [`render.py`](render.py): `X_MAPPERS`, `mark_list`, `stack`, `Y_MAPPERS`, `choose_mode`, `DRAWERS`, `TIPS_WRITERS`, `TABLE_WRITERS` |
 | FNV-1a keys with the collision rule | [`render.py`](render.py): `fnv1a`, `keys` |
 | value forms and escaping | [`hp_wire.py`](hp_wire.py), the spec's Appendix B verbatim |
@@ -131,7 +132,7 @@ per mark, stroked or, with `fill`, a faint wash (`hp-shape-fill`), with
 no id, key, row or label drawn, their bounding boxes joining the
 automatic domains, on a linear x only; a `label` is a sentence of the
 description) and
-stacked bars and areas, on a time, linear or band x axis, so it can render
+stacked bars and areas, on a time, linear, log or band x axis, so it can render
 the conformance fixtures. `Chart.equal_scale` (Go's `EqualScale`) makes
 one x unit span as many pixels as one y unit, for a rink or a court: it
 needs `x_domain` and `y_domain` and a linear x, and shrinks the plot
@@ -174,6 +175,49 @@ chart = Chart('heat', 'Goal rate', [
 ], x_domain=(-100, 100), y_domain=(-42.5, 42.5), equal_scale=True)
 ```
 
+Dots can be drawn as symbols (`Mark.symbol`, or `symbols` per point: Go's
+`Dot.Symbol` and `Dot.Symbols`): `square`, `x`, `triangle`,
+`triangle-down` and `diamond`, a `path.hp-dot` with the area of the circle
+it replaces, whose path starts at the dot's centre
+([§3.3](../../spec/spec.md#33-required-and-conventional-descendants)). The
+series' `symbol` is also its legend and tooltip key.
+
+`Bins` (Go's `Bins`) draws a histogram, or counts per time bucket: one
+`path.hp-bar.hp-bin` per interval between evenly spaced `edges` on a time
+or linear x, 1 px apart, side by side or stacked, beside lines, areas,
+dots and annotations. The intervals' centres are the rows of mode `x`, each
+headed by its range ("10–20"), and an automatic x domain runs from the
+first edge to the last. `bin_edges` and `bin_counts` (Go's `BinEdges` and
+`BinCounts`) make both from raw values:
+
+```python
+edges = bin_edges(latencies, 20)
+chart = Chart('hist', 'Latency', [Bins('Requests', edges, bin_counts(latencies, edges))], unit=' ms')
+```
+
+`Chart.x_log` and `Chart.y_log` (Go's `Axis.Log`) make an axis
+logarithmic, for data over several powers of ten: ticks at 1, 2 and 5
+times each power of ten or at the powers alone, and domains rounded
+outward to such a number. A value at or below zero is missing, never an
+error, and the description counts it. A log y takes lines, dots, bubbles,
+boxes and candles, a log x lines, areas and dots over numbers; what needs
+a zero or an even width there (bars, bins, areas on y, cells, shapes,
+`equal_scale`) raises.
+
+`Pie` (Go's `Pie`) has no axes and is drawn alone, so
+[`render_el.py`](render_el.py), a module of its own, draws it: slices
+clockwise from 12 o'clock, a donut with a `hole`, at most 6 with the
+`other` category last in neutral ink, each labelled with its category and
+share, around the pie or in columns with leader lines. It is hovered in
+mode `el` ([§3.5.1](../../spec/spec.md#351-targets-mode-el)): each slice
+is a target, `{id}-e-{rowKey}` with `data-hp-i`, whose native title is what
+the client announces. `fold` sums the smallest parts into one:
+
+```python
+xs, ys = fold(regions, visits, 5, 'Other')
+chart = Chart('share', 'Visits', [Pie('Visits', xs, ys, other='Other', hole=0.6)])
+```
+
 A mark's `css` (Go's `Class`) adds author
 classes after the `hp-*` ones on its series group, legend keys and end dot
 ([§3.3](../../spec/spec.md#33-required-and-conventional-descendants)), so a page's own stylesheet can
@@ -181,7 +225,7 @@ colour that series; an annotation's `css` goes on each of its rules and
 ranges, or on a shape's path, but not on its labels; names are checked as Go checks them. It is a pipeline with
 the seven stages of the [Node example](../node/README.md)'s renderer,
 numbered and named as there (in snake case): (1) x mappers (time, linear,
-band), (2) y mappers (linear), (3) the mark list with one drawer per kind
+log, band), (2) y mappers (linear, log), (3) the mark list with one drawer per kind
 of mark, (4) the mode chooser of [§3.5](../../spec/spec.md#35-hover-metadata)
 with one tips writer per mode, (5) the table writers (flat and point),
 (6) the key-set helper of [§4.1](../../spec/spec.md#41-identity) and (7)
@@ -259,7 +303,14 @@ python3 -m unittest discover examples/python
   reference's bytes, and cover the ramp classes for 2 to 7 steps, missing
   values and stable keys, the domains, cells alone and outside the
   domain, the overlay, the errors and sharing rules, `value_form`, and
-  `bin_xy`, `ratio` and `nice_thresholds` on Go's test tables.
+  `bin_xy`, `ratio` and `nice_thresholds` on Go's test tables. The tests
+  of symbols, bins, log axes and pies likewise run every assertion of
+  their fixtures and name the `should` ones this renderer misses, compare
+  what they draw with the reference (`pie-el`'s chart is its bytes, the
+  others' marks on its plot box), and run Go's tables: `bin_edges` and
+  `bin_counts`, log domains, ticks and labels, which marks a log axis
+  takes and what it leaves out, a pie's checks, arcs, labels, shares and
+  slots, `fold`, and `textwidth.py`.
 - `test_server.py`: a server on a free port with a fixed clock: CSP, XML
   well-formedness, 304s, `hp-w`, brush, select, the stream, and that no
   parameter gets a 5xx.
@@ -273,7 +324,7 @@ outside the repository:
 out=$(mktemp -d)
 python3 examples/python/render_fixtures.py "$out"
 python3 spec/hpcheck/hpcheck.py fixtures --out "$out" \
-    --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy
+    --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el
 python3 spec/hpcheck/hpcheck.py server http://127.0.0.1:8080 \
     --config examples/python/hpcheck.json \
     --spawn "python3 examples/python/server.py --addr 127.0.0.1:{port}"
@@ -283,7 +334,8 @@ python3 spec/hpcheck/hpcheck.py server http://127.0.0.1:8080 \
 `bars-band`, `scatter-xy`, `escaping`, `collisions`, `slide`,
 `waterfall-band`, `box-band`, `candle-time`, `series-class`,
 `annotations-time`, `annotations-linear`, `bubble-xy`,
-`annotations-shape` and `cells-xy`, and skips, with a note, one whose
+`annotations-shape`, `cells-xy`, `dot-symbols-xy`, `bins-linear`,
+`bins-time`, `log-y`, `log-x` and `pie-el`, and skips, with a note, one whose
 input sets what it does not read: `markers-time`, whose dot sets `valueTexts` and
 `omitMissing`, which this renderer does not read (it lists every series
 in every row and formats every value, as spec §3.5 allows), and
@@ -291,15 +343,16 @@ in every row and formats every value, as spec §3.5 allows), and
 draws every series in `g.hp-marks`, as spec §3.3 allows), and
 `dot-keys-xy`, whose dots set `classes` and `keys`, which it does not
 read (it writes no point classes, no `data-hp-key` and no row `p`, which
-spec §3.3 and §3.5 make optional), and `dot-symbols-xy`, whose dots set
-`symbol` and `symbols`, which it does not read (it draws every dot as a
-circle, as spec §3.3 allows), and `keyorder-xy`, whose chart sets
+spec §3.3 and §3.5 make optional), and `keyorder-xy`, whose chart sets
 `keyOrder`, which it does not read (it writes no `ko`, so the client
 steps left to right, as spec §3.5 allows), and `bar-keys-band` and
 `dot-keys-x`, whose bars and dots set `keys`, which it does not read
 (it writes no `data-hp-key` and no entry keys, which spec §3.3 and §3.5
-make optional, so a select there sends no `hp-key`), `log-y` and
-`log-x`, whose axes set `log`: it draws linear, time and band axes only,
-`bins-linear` and `bins-time`, whose `bins` mark it does not draw, and
-`pie-el`, a donut, and `treemap-el`, a treemap, since it draws neither yet.
+make optional, so a select there sends no `hp-key`). It draws no
+horizontal chart, funnel or treemap yet, so it skips `hbar-el`,
+`funnel-el` and `treemap-el` too.
+The dots of
+`dot-symbols-xy` set `classes` and `keys` too: beside symbols they are left
+out rather than refused, which the note on that fixture says, and one
+`should` of its `checks.json` is a warning.
 [`hpcheck.json`](hpcheck.json) tells the checker which URLs to exercise.

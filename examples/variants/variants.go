@@ -22,8 +22,8 @@ import (
 // pages is the site, in navigation and matrix order. It is a slice, not
 // a map, so every page and the matrix are the same bytes on every run.
 var pages = []*Page{
-	&linePage, &areaPage, &barPage, &histogramPage, &waterfallPage, &boxPage, &candlePage,
-	&piePage, &treemapPage, &scatterPage, &annotationsPage, &compactPage,
+	&linePage, &areaPage, &barPage, &horizontalPage, &histogramPage, &waterfallPage, &boxPage, &candlePage,
+	&piePage, &funnelPage, &treemapPage, &scatterPage, &annotationsPage, &compactPage,
 }
 
 // Mode is one thing a card demonstrates. A card has exactly one data mode

@@ -7,8 +7,16 @@ import (
 )
 
 // chartType names the chart's form, such as "Line chart" or "Stacked bar
-// chart".
+// chart", and "Horizontal bar chart" with Chart.Horizontal.
 func (p *plan) chartType() string {
+	s := p.uprightType()
+	if p.turn && len(p.series) > 0 {
+		s = "Horizontal " + strings.ToLower(s[:1]) + s[1:]
+	}
+	return s
+}
+
+func (p *plan) uprightType() string {
 	if p.has(kindWaterfall) {
 		return "Waterfall chart" // drawn alone (checkSharing)
 	}
@@ -174,6 +182,9 @@ func axisName(prefix, label string) string {
 }
 
 func (p *plan) describeX() string {
+	if p.turn {
+		return p.describeTurned()
+	}
 	c := p.c
 	switch p.xk {
 	case xTime:
@@ -213,7 +224,11 @@ func (p *plan) describeY() string {
 	if p.c.Y.Format == nil && lv == hv && lo < hi {
 		lv, hv = distinctPair(lo, hi)
 	}
-	return axisName("Y axis", p.c.Y.Label) + " " + lv + " to " + hv + p.c.Y.Unit + logNote(p.c.Y) + "."
+	name := axisName("Y axis", p.c.Y.Label)
+	if p.turn {
+		name = axisRole("Values", p.c.Y.Label)
+	}
+	return name + " " + lv + " to " + hv + p.c.Y.Unit + logNote(p.c.Y) + "."
 }
 
 // logNote is what the range of an axis ends with: ", log scale" with

@@ -297,6 +297,70 @@ func barsStackedNegative() *plot.Chart {
 	}
 }
 
+// ---- Horizontal charts ------------------------------------------------------
+
+// barsHorizontal puts the categories down the left (Chart.Horizontal). X
+// still holds them, and Y the values. No Height is set, so the chart is as
+// tall as its rows need.
+func barsHorizontal() *plot.Chart {
+	queues := plot.Categories{
+		"Integrations and the public API",
+		"Data exports and reports",
+		"Billing and invoices",
+		"Mobile apps on iOS and Android",
+		"Account access and passwords",
+	}
+	return &plot.Chart{
+		ID:         "bars-horizontal",
+		Title:      "Hours to first response by support queue",
+		Horizontal: true,
+		Y:          plot.Axis{Label: "hours", Unit: " h"},
+		Marks: []plot.Mark{
+			plot.Bar{Name: "May", X: queues, Y: []float64{7.4, 3.9, 4.2, 2.1, 1.6}},
+			plot.Bar{Name: "June", X: queues, Y: []float64{6.8, 4.1, 3.5, 2.6, 1.2}},
+		},
+	}
+}
+
+// boxesHorizontal turns a box plot on its side, beside names of any
+// length. RuleY marks a value, so here its line stands upright.
+func boxesHorizontal() *plot.Chart {
+	endpoints := plot.Categories{"GET /search", "GET /products/{id}", "PUT /carts/{id}"}
+	samples := make([][]float64, len(endpoints))
+	for i, e := range endpoints {
+		samples[i] = latencies(e, 200, 110-25*float64(i))
+	}
+	return &plot.Chart{
+		ID:         "boxes-horizontal",
+		Title:      "Request latency by endpoint",
+		Horizontal: true,
+		Y:          plot.Axis{Unit: " ms"},
+		Marks: []plot.Mark{
+			plot.Box{Name: "latency", X: endpoints, Samples: samples},
+			plot.RuleY{Y: 200, Label: "objective"},
+		},
+	}
+}
+
+// dotsHorizontal compares two percentiles per endpoint. A dot's place is
+// its value and not its length, so the axis can be a log one.
+func dotsHorizontal() *plot.Chart {
+	endpoints := plot.Categories{
+		"GET /search", "GET /products/{id}", "PUT /carts/{id}",
+		"POST /orders", "GET /healthz",
+	}
+	return &plot.Chart{
+		ID:         "dots-horizontal",
+		Title:      "Latency by endpoint",
+		Horizontal: true,
+		Y:          plot.Axis{Unit: " ms", Log: true},
+		Marks: []plot.Mark{
+			plot.Dot{Name: "p50", X: endpoints, Y: []float64{38, 12, 24, 95, 1.5}},
+			plot.Dot{Name: "p99", X: endpoints, Y: []float64{910, 140, 260, 2400, 6}},
+		},
+	}
+}
+
 // ---- Histogram --------------------------------------------------------------
 
 // histogram counts raw values in even intervals: BinEdges picks the edges
@@ -454,6 +518,25 @@ func donut() *plot.Chart {
 		Title: "Visits by source, last week",
 		Marks: []plot.Mark{
 			plot.Pie{Name: "Visits", X: x, Y: y, Other: "Other", Hole: 0.6},
+		},
+	}
+}
+
+// funnel draws the stages of a signup, top to bottom, and works out how
+// much of each reached the next.
+func funnel() *plot.Chart {
+	return &plot.Chart{
+		ID:    "funnel",
+		Title: "From visit to paid plan, last week",
+		Marks: []plot.Mark{
+			plot.Funnel{
+				Name: "People",
+				X: plot.Categories{
+					"Visited the site", "Opened an account", "Created a project",
+					"Invited a colleague", "Chose a paid plan",
+				},
+				Y: []float64{12000, 4800, 3100, 1450, 310},
+			},
 		},
 	}
 }

@@ -240,9 +240,12 @@ budget").
   is in `cells.go` and its helpers `BinXY`, `Ratio` and `NiceThresholds`
   in `bin.go`; the ramp it is coloured by is `Palette.Sequential`
   (`theme.go`, checked by `TestRampTokens` in `ramp_test.go`). `Pie` and
-  `Fold` (W5) are in `pie.go` and `Treemap` (W9) in `treemap.go`, on the
-  element pipeline of `el.go` (see
-  "Element charts" under "Output structure").
+  `Fold` (W5) are in `pie.go`, on the element pipeline of `el.go` (see
+  "Element charts" under "Output structure"). `Funnel` (W6) is in
+  `funnel.go`, on the same pipeline, and what it shares with
+  `Chart.Horizontal` (rows, their labels and their bands) is in
+  `horizontal.go` with the rest of the exchanged axes. `Treemap` (W9) is in
+  `treemap.go`, on the element pipeline too.
 - `hx/`: done and tested (see "htmx 4 integration"). The SSE framing tests
   parse `Stream` output with `sseparse_test.go`, a Go port of `parseSSE` from
   hx-sse 4.0.2 made by hand; it has not been checked mechanically against the
@@ -274,12 +277,12 @@ budget").
   alerts table) and `examples/builds/` (polling with `hx-ptag`, a scatter
   with brush, stacked bars with select, a filter form): done, each with a
   `main_test.go` in the dashboard's style. `examples/gallery/` shows every
-  mark and variant (34 cards) beside the source of the function that drew
+  mark and variant (46 cards) beside the source of the function that drew
   it, parsed from the embedded `charts.go` with `go/parser` at startup and
   looked up by the function actually called, so code and chart cannot
   drift; `-out DIR` writes it as static files with a `<meta>` CSP.
   `examples/variants/` is the live counterpart: one page per chart type
-  (line, area, bar, histogram, waterfall, box, candle, pie, treemap, scatter, annotations, compact), each a file declaring
+  (line, area, bar, horizontal, histogram, waterfall, box, candle, pie, funnel, treemap, scatter, annotations, compact), each a file declaring
   its cards in a `Page` value listed in `variants.go`, with the gallery's
   source technique. A card names its chart func and its modes; the
   framework wires each mode (SSE slide, polling with tags, select, brush,
@@ -302,7 +305,8 @@ budget").
   sparkline-table, standalone-svg and shot-map, each with preview SVGs
   its test keeps current and `make golden` rewrites). `examples/README.md` and
   `examples/recipes/README.md` index them (`docs/examples_test.go` fails
-  when one is missing), and `client/browser/examples.browser.mjs` opens
+  when one is missing), and `client/browser/examples.browser.mjs`
+  (`variants*.browser.mjs` for the variants' pages) opens
   every example in Chrome.
 - **Example clocks.** Every Go server that draws times (dashboard,
   sensors, builds, variants and the thirteen recipes other than
@@ -358,12 +362,15 @@ type Chart struct {
     ID          string  // DOM id; unique on the page, stable for live updates. Default: see below.
     Title       string  // accessible name (<title>); shown visibly only if ShowTitle or Standalone
     Description string  // accessible description (<desc>); auto-generated summary if empty
-    Width, Height float64 // default 640 × 320; minimum 50 each (smaller → error)
+    Width, Height float64 // default 640 × 320; minimum 50 each (smaller → error); a horizontal chart's and a Funnel's
+                        // default Height follows from its number of rows (W6, see "Layout")
     FontSize    float64 // default 12
     TypeSizes   TypeSizes // per-role text sizes; a zero field means FontSize (see "Layout")
     X, Y        Axis
     Marks       []Mark
     Stack       bool    // stack Bars (and Areas) instead of grouping/overlapping
+    Horizontal  bool    // exchange the axes' places, not their roles (W6): categories down the left, values along the
+                        // bottom; Bar, Box and Dot over Categories, with any annotation but Shape (see "Output structure")
     Legend      LegendMode // LegendAuto (default: shown for ≥2 series), LegendShow, LegendHide
     Animate     bool    // add the "hp-anim" class so CSS transitions animate morph updates
     Class       string  // author classes on the root <svg>, after hp and hp-anim; hp and hp-* are errors (see "Output structure")
@@ -441,7 +448,7 @@ func (s Sparkline) HTML() (template.HTML, error)        // for html/template, so
 func (s Sparkline) Component() Component
 var ErrTooManySeries error  // >8 series: fold into "Other" or use small multiples
 
-type Mark interface{ /* sealed */ }    // Line, Area, Bar, Dot, Waterfall, Box, Candle, Cells, Bins, RuleY, RuleX, SpanX, SpanY, Shape, or pointers to them
+type Mark interface{ /* sealed */ }    // Line, Area, Bar, Dot, Waterfall, Box, Candle, Cells, Bins, Pie, Funnel, Treemap, RuleY, RuleX, SpanX, SpanY, Shape, or pointers to them
 type Line struct { Name string; X Values; Y []float64; Curve Curve; Slot int; Points bool
     PointRadius float64      // px of the Points dots; 0 = 4, otherwise in [0.5, 100]; validated without Points too
     Class string
@@ -466,7 +473,7 @@ type Dot struct {            // one point per value: a scatter plot, or with Siz
     XFormat func(i int, x string) string // the x text of plotted point i (given hyperplot's x text) in its mode xy
                              // row heading and its <title>; "" = no x (a labelled point reads its label alone); mode x and
                              // band headings, the table, row keys and ids keep the x (see "Output structure", hover metadata)
-    OmitMissing bool         // leave the series out of tooltip rows (modes x and band) where it has no plotted point,
+    OmitMissing bool         // leave the series out of tooltip rows (modes x and band, and Horizontal) where it has no plotted point,
                              // rather than list "–"; the table, legend, description and titles are unchanged
     Above  bool              // draw the series over the axes and rules, in g.hp-marks.hp-above (a zero line's
                              // goal markers); its group, tooltips, keyboard reading and table are unchanged
@@ -480,7 +487,7 @@ type Dot struct {            // one point per value: a scatter plot, or with Siz
     Classes []string         // one entry per point: author classes for that point's circle and drawn label
                              // ("" none), validated as Class; nil = none (see "Output structure", point classes)
     Keys   []string          // one entry per point: the author's key for it ("" none), written as data-hp-key on
-                             // its circle and, in hover mode xy, as its row's "p", or in modes x and band as its
+                             // its circle and, in hover mode xy, as its row's "p", or in modes x and band, and with Horizontal, as its
                              // series' entry key in the row of its x (shared by repeats at that x, or none when two
                              // differ), which a select sends as hp-key
     Symbol string            // every dot as "square", "x", "triangle", "triangle-down" or "diamond", with the legend
@@ -584,6 +591,13 @@ type Pie struct {            // the parts of a whole, clockwise from 12 o'clock 
     Class    string
 }
 func Fold(x Categories, y []float64, keep int, other string) (Categories, []float64) // the keep largest in x's order, then other with the sum of the rest, always
+type Funnel struct {         // the stages of a process as centred horizontal bars, top to bottom (W6); drawn alone
+    Name  string               // what the values count, "Signups"
+    X     Categories           // the stages in order, each at most once; at most 12 is the advice, not a rule
+    Y     []float64            // NaN, ±Inf, beyond ±1e300 and below 0 = missing
+    Slot  int
+    Class string
+}
 type Treemap struct {        // the parts of a whole as tiles; several marks are groups (W9); alone, or beside other Treemaps
     Name  string               // the group; required, and distinct, when the chart has several; alone, stands in for Y.Label
     X     Categories           // leaf names, each at most once in the mark; at most 500 in the chart
@@ -651,6 +665,15 @@ outside [0, 0.9], an `Other` that is not a category, more than 6 slices
 (also wrapping `ErrTooManySeries`; `Fold` makes them fit), `NoLabels`
 with more than 3, or a `Height` too small for one column of all its
 labels (a rule on the count and the font size, never on the sizes),
+with `Horizontal` (W6) a mark that has no horizontal form (`hyperplot:
+mark 0 (Line "p50"): a Horizontal chart cannot draw a Line; it draws Bar,
+Box, Dot and Funnel`; so too `Area`, `Bins`, `Waterfall`, `Candle`,
+`Cells`, `Pie`, `Treemap` and `Shape`) or a mark, `RuleX` or `SpanX` over anything
+but categories (`a Horizontal chart needs Categories x values`, by the
+column's type, so an empty live chart fails or passes as a full one
+does), a `Funnel` (W6) beside any other mark or annotation, whose `X` and
+`Y` differ in length, with a repeated stage, a `Slot` outside 0–8, or
+with `Y.Log`,
 a `Treemap` (W9) beside any mark that is not one (`hyperplot: mark 1
 (RuleY) cannot share a chart with mark 0 (Treemap "Cloud"): a Treemap
 shares one only with other Treemaps`), whose `Y` does not match `X` in
@@ -704,8 +727,9 @@ drawn and not counted (W13). A bubble's size that is missing or negative
 makes its point missing, exactly as a missing y does: no circle, no `pts`
 entry, no payload row and no table row (W4). A pie's size that is
 missing or negative keeps its row, which reads `"–"`, and its legend
-entry, draws no slice, and is counted (W5); a treemap leaf's keeps its row
-and is counted too (W9). A `Chart` field that
+entry, draws no slice, and is counted (W5), and so does a funnel's stage
+(W6); a treemap leaf's keeps its row and is counted too (W9). `Horizontal`
+on a `Funnel`, which always is, is ignored. A `Chart` field that
 does not apply to a mark is ignored, not an error: `Stack` and the grouping of `BarWidth` on a
 `Waterfall`, whose steps take a single bar's width (at most `BarWidth`),
 and `Stack` on `Box` and `Candle`. `BarWidth` still caps a box, as it caps
@@ -1572,14 +1596,17 @@ the Go renderer's exact output, which meets Level 3.
   *A new element mark* needs: an entry in `markTypes` (`build.go`) with
   `el` set; a type that implements `elMark`; its classes in `theme.go`
   and spec.md's Appendix C; and a fixture. The checkers, the client, the
-  table and the legend need nothing. Three things a pie does not use are
-  ready for the next ones, and `TestElPipeline` draws them with a small
-  test mark, `elBands`: a row whose target lies outside every group and
-  reads every series (a band or a wedge over several marks), a target
-  that is not drawn (`fill="none"`), and marks in a group that are no
-  target (`elGroup.draw`, before the group's targets, and `elGroup.over`,
-  after them, which a treemap's borders use). Not built until a chart
-  needs it: a grid of rows (`cols`), in new-marks.md §4.1.
+  table and the legend need nothing. Three things a pie does not use
+  serve the others, a funnel and a treemap among them, and `TestElPipeline`
+  draws them with a small test mark, `elBands`: a row whose target lies
+  outside every group and reads several series (a band or a wedge over
+  several marks), a target that is not drawn (`fill="none"`), and marks in
+  a group that are no target (`elGroup.draw`, before the group's targets,
+  and `elGroup.over`, after them, which a treemap's borders use). A mark
+  whose rows run down the chart sets `elChart.autoHeight` and `axes`, and
+  takes its bands and their labels from `horizontal.go`, as a funnel does.
+  Not built until a chart needs it: a grid of rows (`cols`), in
+  new-marks.md §4.1.
 - **Pie (`Pie`, W5).** One series group per slice in drawing order (`X`'s,
   `Other` last), each holding at most one `path.hp-slice`; the group of a
   slice of 0%, of a missing size or too thin to draw (its rim's ends
@@ -1604,6 +1631,74 @@ the Go renderer's exact output, which meets Level 3.
   slices: Compute 45% ($450K), …. Total $1M."`, `"Donut chart"` with a
   hole, `"No data."` when nothing has a size, when the rims are drawn in
   the grid's ink.
+- **Horizontal charts (`Chart.Horizontal`, W6; `horizontal.go`).** The
+  places of the axes are exchanged, not their roles: `X` is still the
+  categories, now down the left in first appearance order, and `Y` the
+  values, along the bottom. It is a transposition of the one pipeline and
+  not a second renderer. A plan keeps every position by its data role (the
+  key axis, the value axis), and `p.turn` gives the key axis the plot's
+  height and the value axis its width; whatever puts a position on the
+  screen goes through `series.at`, `plan.xy` or an `axisPath`. A new mark
+  that works by these is ready to turn; `checkHorizontal` refuses it until
+  it is listed there, so none is drawn wrongly by default.
+
+  ```xml
+  <svg class="hp" … data-hp-plot="…">                    (no data-hp-x, no data-hp-y)
+    <g class="hp-grid" …>…a vertical line per value tick…</g>
+    <g class="hp-marks" clip-path="url(#{ID}-clip)">
+      <path id="{ID}-e-{catkey}" class="hp-hit" data-hp-i="{row}" d="…" fill="none" pointer-events="all"><title>{reading}</title></path>   (a row band per category, first)
+      <g id="{ID}-s-{key}" class="hp-series hp-s{slot}" …>…as in an upright chart…</g>
+    </g>
+    <g class="hp-axis hp-axis-x" …>…value labels, line.hp-baseline (vertical, at zero)…</g>
+    <g class="hp-axis hp-axis-y" …>…category labels…</g>
+    <g class="hp-rules" …>…RuleY, vertical lines…</g>
+    <g class="hp-labels" aria-hidden="true" pointer-events="none">…</g>
+    <g class="hp-hover" aria-hidden="true"><metadata class="hp-tips">{"mode":"el","pts":[…],"rows":[…]}</metadata></g>
+  </svg>
+  ```
+
+  The mode is `el`, with a **row band** (spec.md §3.5.1) per category,
+  its step high and the plot wide, under every series, so the marks keep
+  their own titles and a click on one names its series while anywhere else
+  in the band names the category alone. A row's entries are those of mode
+  `band` (`plan.entries`): every series in order, or fewer with
+  `Dot.OmitMissing`, with point keys. Its anchor is the end of the mark
+  that reaches farthest from the baseline, at the middle of the band. No
+  `line.hp-crosshair` and no `rect.hp-band-hl` is written; the client
+  outlines the band. The table is an upright bar chart's. Dots alone are
+  read by category too, where an upright chart of dots alone is read by
+  point (mode `xy`).
+
+  What the rest does: `Stack` stacks away from zero to both sides; `RuleY`
+  is a vertical line and `SpanY` a vertical band, labelled in a row of
+  their own above the plot; `RuleX` and `SpanX`, at categories, run across
+  the plot, labelled at its right end, and `SpanX.Height` is then a width
+  from the plot's left edge. None of them carries `hp-xa`. Labels that find
+  no room are left out, and the description names them all the same.
+  `X.Label` stands at the top left (`hp-ylabel`) and `Y.Label` at the
+  bottom right (`hp-xlabel`): the classes name the places. `Y.Log` works
+  as it does upright (dots and boxes), as do symbols, bubbles, `Dot.Labels`
+  and `Dot.Above`. Nothing slides or brushes, since no axis is declared.
+  `KeyOrder` is ignored, as in modes `x` and `band`. The description reads
+  "Horizontal bar chart with 2 series: 2025, 2026. Categories (Region): 5,
+  from A to E. Values (Revenue) 0 to 150 USD." A default id does not depend
+  on `Horizontal`. With it unset, output is byte-identical to what it was.
+- **Funnel (`Funnel`, W6).** An element mark with one series group, whose
+  rows are the stages: a row band each, first in `g.hp-marks`, and over it
+  `path.hp-bar.hp-funnel` with the id `{ID}-b-{serieskey}-{catkey}` and a
+  bar's title. The bar is centred, `value / largest value` of the plot
+  wide, with corners of radius 2. One entry per row, with the parts `""`,
+  `Conversion` (from the last stage before it that has a value) and
+  `Overall` (from the first that has one): `"4,800; Conversion 40%;
+  Overall 40%"`. A conversion has three significant digits, may pass 100%,
+  and is left out where it would divide by 0. A missing stage keeps its
+  band, label and row (`"–"`) and is passed over by the next conversion.
+  `text.hp-label` right of the plot gives the value and the conversion
+  ("1,200 · 40%"). `g.hp-axis-x` is there and empty; there is no grid. The
+  table is Stage | {Name} | Conversion | Overall. Description: "Funnel of
+  Signups over 5 stages, from Visit (12,000) to Paid (310): 2.58% of the
+  first stage.", then the count of stages with no data; "No data." when no
+  stage is above 0.
 - **Treemap (`Treemap`, W9).** Two levels at most: each mark is a group,
   `g.hp-series` with its name, and its leaves are the targets,
   `<path id="{ID}-e-{rowKey}" class="hp-tile" data-hp-i="{row}" d="Mx,yHx1Vy1HxZ" fill="currentColor" fill-opacity="0.3" stroke="#fff" stroke-width="1">`.
@@ -1854,8 +1949,8 @@ stays at f; neither has a role.
     axis; a log axis would not draw them evenly wide`). Buckets that grow
     by a factor go in a `Bar` over `Categories`.
   - `Cells`, `Shape` and `EqualScale` need linear axes, and `Log` with
-    `Zero` is an error. A `Pie` has no axes, so it ignores `Log` as it
-    ignores the rest of `Axis`, but not an `Axis` that is wrong in itself
+    `Zero` is an error. A `Pie` and a `Treemap` have no axes, so they ignore `Log` as they
+    ignore the rest of `Axis`, but not an `Axis` that is wrong in itself
     (`Log` with `Zero`, a `Domain` from 0). `checkLog` lists the marks that may, so a new mark
     is refused until someone has worked it out (`TestLogMarks` counts its
     table against `markTypes`).
@@ -2299,6 +2394,33 @@ Details settled during implementation:
   margin (12 px) when no direct labels are drawn; the margin is not widened for
   it, as it is not for plain dots.
 
+**Horizontal charts and funnels** (W6, `layoutTurned`, `layoutRows`):
+
+- *Height.* With `Height` 0 the chart is as tall as its rows need: header,
+  rows and axis, clamped to [50, 32768]. A row is the tallest of its marks
+  side by side at the size their options ask for (bars and boxes `BarWidth`
+  each, stacked bars one; a dot its symbol's reach twice; a bubble
+  `Bubble.Radius` twice) plus 8, its label plus 6 (two lines with
+  `X.WrapLabels`), and 24, a pointer target's least size (WCAG 2.5.8). It
+  so depends on the categories, the series and the options, never on the
+  values: a live chart keeps its height until a category comes or goes. A
+  set `Height` is kept, and the rows share what it leaves.
+- *Left margin.* The widest category label plus the tick gap, up to a
+  third of the chart; longer labels are cut, or with `X.WrapLabels` first
+  split over two lines where the rows have room (step ≥ 2f + 4). Labels are
+  never rotated. Rows closer than a label's height thin their labels as a
+  band axis does, `X.KeepTick`'s last. `X.Hide` drops the column.
+- *Bottom.* The value ticks and then `Y.Label`, as an x axis; the tick
+  count follows the width (one per 90 px). A last tick label that spills
+  past the plot widens the right margin, as on a time axis.
+- *Top.* The header as elsewhere, and with a labelled `RuleY` or `SpanY` a
+  row of the rule label's size above the plot, left out of a chart too
+  short for it. It depends on the marks' labels, not on where they fall,
+  so the plot stays put as the data moves.
+- *A funnel* has no axis below it. Its right margin is the widest value
+  label plus 8; when that would take half the chart, no value labels are
+  drawn. A row whose name is thinned has no value label either.
+
 ## Visual spec (from data-viz practice; non-negotiable defaults)
 
 - **Marks:** lines 2 px with round joins and caps. Bars are at most `BarWidth`
@@ -2674,6 +2796,16 @@ Details settled during implementation:
   the pointer never falls between two. The rest (`Other`) is neutral ink
   and last. The cap of six slices comes from the ring rule under
   "Measured floors".
+- **Horizontal bars** (W6) are the way to show long names and many
+  categories: names run along the bars and are read without tilting. They
+  keep an upright bar's look, its rounded end at the data and its 2 px
+  gaps, and groups run top to bottom in series order, as the legend does.
+- **Funnels are bars, not trapezoids.** A stage's width is its value and
+  nothing else; sloping sides would draw numbers between two stages that
+  are in neither. The bars are centred, with small corners all round, since
+  neither end is a baseline. One colour: the stages are one series, told
+  apart by their names. Each value and its conversion stand beside the
+  bar, in muted ink.
 - **Treemaps: area, then names.** A tile is a 30% wash of its group's
   colour, parted from its neighbours by a 1 px stroke in the surface
   colour and from other groups' by a 3 px one, drawn on the tiles, so the
@@ -3087,6 +3219,9 @@ Rules:
   both default schemes. Under forced colours slices and halo are stroked
   in `Canvas`, `path.hp-focus` in `Highlight` and leaders in
   `CanvasText`.
+- Horizontal charts and funnels (W6) add no rule. A row band (`hp-hit`)
+  is `fill="none"` by its attribute, `path.hp-focus` outlines it like any
+  target, and `hp-funnel` is a hook for pages, drawn as `hp-bar`.
 - Treemaps (`Treemap`): `.hp .hp-tile,.hp .hp-group{stroke:var(--hp-surface)}`
   (`Canvas` under forced colours) and
   `.hp .hp-tile-label,.hp .hp-group-label{fill:var(--hp-text);stroke:none}`,
@@ -3170,13 +3305,19 @@ Rules:
   a native `<title>` that says what the client announces, and the table
   has one row per element. A pie's parts are spoken with their share
   (`"Compute: Spend $450K; Share 45%"`), and its total is in the table's
-  footer and the description. A treemap's leaves are read group by group,
-  each with its group's name first, and its table heads each row by the
-  group and the leaf.
+  footer and the description. A horizontal chart (W6) is read a category at
+  a time, top to bottom, every series in one announcement, as mode `band`
+  is, and a funnel a stage at a time with its conversions. Touch: a tap
+  reads the row under it wherever in the row it lands, and a vertical
+  swipe still scrolls the page (`browser/horizontal.browser.mjs`). A
+  treemap's leaves (W9) are read group by group, each with its group's name
+  first, and its table heads each row by the group and the leaf.
 - `Chart.Table()` returns a `<table class="hp-table">` whose `<caption>` is the
   title (or "Chart data"), with one row per x value and one column per series. The x
-  column is headed by `X.Label`, or "Time" (time axes), "Step" (a waterfall) or "X"
-  when that is empty. Values
+  column is headed by `X.Label`, or "Time" (time axes), "Step" (a waterfall),
+  "Category" (a pie, a horizontal chart), "Stage" (a funnel), "Item" (a
+  treemap, after a "Group" column when it has groups) or "X" when
+  that is empty. Values
   use the same formatter plus unit. Dot labels become the first column when present.
   A chart of only dots lists one row per point instead (Label, Series when there
   are several, X, Y); with a sized `Dot` (W4) the Y column is two part
@@ -3577,6 +3718,8 @@ below the table):
 | `hx-plot.js` with dot symbols (2026-12-23) | 64,648 | 20,644 | 8,755 |
 | `hx-plot.js` with groups under `display: none` hidden in Chrome (2026-12-23) | 64,962 | 20,769 | 8,793 |
 | `hx-plot.js` with hover mode `el` (W5, 2026-12-23) | 68,460 | 21,933 | 9,262 |
+| `hx-plot.js` with the keyboard's row scrolled into view (W6, 2026-12-24) | 68,645 | 21,986 | 9,291 |
+| `hx-plot.js` with second row keys (W9, 2026-12-24) | 69,031 | 22,079 | 9,336 |
 | `hx-plot-brush.js` 0.2.0 | 9,663 | 3,161 | 1,631 |
 | `hx-plot-brush.js` 0.2.0 after the second review's fixes | 10,684 | 3,360 | 1,735 |
 | `hx-plot-tween.js` 0.2.0 | 4,717 | 1,674 | 923 |
@@ -3585,7 +3728,7 @@ below the table):
 | `hx-plot-marks.js` (v0.19.0, 2026-12-20) | 5,570 | 1,575 | 860 |
 | `hx-plot-marks.js` with a large dot's reach (its r plus half its stroke) | 6,064 | 1,658 | 903 |
 | `hx-plot-marks.js` with dot symbols (2026-12-23) | 6,696 | 1,784 | 990 |
-| `hx-plot-marks.js` using the core's visibility check (2026-12-23) | 6,537 | 1,733 | 972 |
+| `hx-plot-marks.js` using the core's visibility check (2026-12-23) | 6,537 | 1,733 | 971 |
 | htmx 4.0.2 `htmx.js` | | 37,541 | 13,414 |
 | htmx 4.0.2 `hx-sse.js` | 17,482 | 5,918 | 2,363 |
 | htmx 4.0.2 `hx-live.js` | 35,656 | 15,011 | 5,775 |
@@ -3738,19 +3881,17 @@ moves a symbol without scaling it, both in the core because every chart
 page needs them. Reading hidden groups right in Chrome takes +125 / +38,
 and mode `el` +1,164 / +469, more than gate G1's prototype
 because v0.16.0 to v0.19.0 gave hovering more to do (hidden points, exact
-ties, the tooltip's hold, history copies). With all three
-the core measures 21,933 and 9,262, leaving 595 and 466, of which the
-plan's estimates for W9 and W10 (260 / 125) would leave about 335 and
-341. The marks companion reads a symbol's centre and corners
+ties, the tooltip's hold, history copies). W6 takes +53 / +29: a key
+step in mode `el` scrolls its row into view. W9's second key takes
++93 / +45, as estimated (+90 / +45): `ky` in `parseTips`, in the row key
+the keyboard carry-over compares and in the select detail, and `hp-y`.
+With all of these the core measures 22,079 and 9,336, leaving 449 and
+392, of which the plan's estimate for W10 (170 / 80) would leave about
+279 and 312. The marks companion reads a symbol's centre and corners
 from its `d`, +126 / +87, and now calls the core's visibility check
-instead of its own: 1,733 and 972, leaving 315 and 52. The tween
+instead of its own: 1,733 and 971, leaving 315 and 53. The tween
 companion leaves symbols out, +13 / +8: 1,856 and 1,023, 1 byte gzipped
 under its budget, so its next change needs a trim or a decision.
-W9's second key takes +93 / +44 (estimated +90 / +45; the same run gzips
-W5's core to 9,261, a byte less than above): `ky` in
-`parseTips`, in the row key the keyboard carry-over compares and in the
-select detail, and `hp-y`. The core measures 22,026 and 9,305, leaving
-502 and 423 for W10.
 
 **Enforcement.** `client/build.mjs` (Node built-ins only) backs two
 scripts: `npm run size` minifies and gzips the four files, counts each
@@ -3984,6 +4125,11 @@ readable, vendorable files.
   the status region stay, and the next scroll that brings the point back
   shows the tooltip (refilled if a step changed its row meanwhile). Pointer
   tooltips close on scroll as before.
+  In mode `el`, whose rows may run down a chart taller than the screen, a
+  key step first scrolls its row's target into view (`scrollIntoView`,
+  `block: "nearest"`, which keeps clear of `scroll-padding-top` and does
+  nothing for a row in view). Only a key press scrolls, never a swap, and
+  no other mode does.
 - **Survives morph.** In the extension hook `htmx_after_swap` (which SSE
   messages also run; an app that restricts `htmx.config.extensions` must
   include `plot`), re-apply the active
@@ -4477,6 +4623,19 @@ Python.
   `elementsFromPoint` from `fakedom.mjs`'s `doc.under`, and
   `browser/el.browser.mjs` hits, outlines, scans, taps, selects and
   morphs pies in Chrome.
+- **Horizontal charts and funnels** (W6): `horizontal_test.go` tries
+  `Horizontal` with every mark (drawn, or its error) and every option,
+  bars against the same chart upright, keys, automatic heights, labels,
+  annotations and the description; `funnel_test.go` the conversions, the
+  bars, the labels and the errors. `FuzzHorizontal` renders both from any
+  marks, values and options through `checkSpec`. The row-band rules are
+  broken one at a time in `elMutations`, for both checkers.
+  `BenchmarkRenderHorizontal50` takes as long as the upright 50 bars
+  plus a third (0.24 ms against 0.18), `BenchmarkRenderFunnel12` about 0.1 ms.
+  `browser/horizontal.browser.mjs` measures long names at phone width,
+  touches (a swipe down a chart that fills the screen scrolls the
+  page, and a tap reads a row), and steps by key down a chart taller than
+  the screen, whose every row must come into view.
 - **Treemaps** (W9): `treemap_test.go` checks `squarify` against the worked
   example of Bruls et al., equal sizes on boxes of equal and nearly equal
   sides, and that boxes fill theirs without gaps or overlaps for zeros,
@@ -4543,7 +4702,9 @@ Python.
   `make conformance` (in `make test`, `make check` and a CI job) runs the
   checker on what those tests never read: the files the Python and Node
   fixture renderers write (`hpcheck fixtures --out DIR --require
-  line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy`), the
+  line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el`,
+  the Makefile's `HPREQUIRE`, and for Node's files also `dot-keys-xy` and
+  `dot-keys-x`: `HPREQUIRE_NODE`), the
   gallery's and the variants' `-out` exports (`hpcheck file`, every chart
   kind against the universal rules), and the dashboard, variants, Python
   and Node servers through their configs (`spec/hpcheck/targets/` and
@@ -4701,7 +4862,11 @@ Python.
   server logs the timed-out client leaving, and a stopped server keeps the
   frame. It fails on a page error or a CSP violation, but not on console
   errors, since Chrome logs every 5xx.
-  `examples.browser.mjs` opens every example in one Chrome, one at a time:
+  `examples.browser.mjs` opens every example but the variants, and
+  `variants.browser.mjs` and `variants-shapes.browser.mjs` the pages of
+  those, each file in one Chrome, one page at a time, through
+  `openExamples` in `examples.mjs` (three files since 2026-12-24: one had
+  grown to within 20 s of the 180 s limit per file):
   `harness.buildGo` builds all the Go examples with one `go build`, and
   `harness.startServer` runs each (or the Python and Node servers, with
   `PYTHON` and `node`) on `127.0.0.1:0` and reads the port from its
@@ -4798,7 +4963,8 @@ Python.
   W4, of a bubble chart's point table with part columns) and
   requires the same verdict, and the expected one, on each (and, W5, of
   a pie's chart and table and of `elBands`: every rule of spec.md §3.5.1,
-  `elMutations` in `el_test.go`, with W9's second key); with
+  `elMutations` in `el_test.go`, with W6's row bands and W9's second key,
+  and rows that are both, `sparseBandsKY`); with
   `HP_CROSSCHECK_DIR` it adds charts taken from pages (the gallery and
   variants exports). It needs Python and is skipped under `-short`. The
   part-column rules both apply: part columns are read only when a head
@@ -4984,26 +5150,26 @@ open" below.
    `spec/hpcheck/` (one standard-library Python file), rather than a
    script in the example's directory: it runs every fixture's
    `checks.json` and the universal checks of `checkSpec` on any renderer's
-   output, and checks a running server over HTTP. Both examples' fixture
-   output passes every fixture but `markers-time`, `above-time`, `dot-keys-xy`, `dot-symbols-xy`, `keyorder-xy`, `bar-keys-band`, `dot-keys-x`, `log-y`, `log-x`, `bins-linear`, `bins-time`, `pie-el` and `treemap-el`: `line-time`, `empty`, `bars-band`,
-   `escaping`, `collisions`, `scatter-xy` (required since the
+   output, and checks a running server over HTTP. Both examples also draw
+   dot symbols, bins, log axes and, with Go's text widths ported
+   (`textwidth.py`, `textwidth.mjs`), pies in mode `el` (2026-12-24), so
+   both must pass every fixture of `HPREQUIRE`: `line-time`, `empty`,
+   `bars-band`, `escaping`, `collisions`, `scatter-xy` (required since the
    pipelines, wave W1 of ADR 0007's plan, drew dots on a linear axis),
    `waterfall-band` (W2), `box-band` and `candle-time` (W3),
    `series-class` (author classes, v0.4.0), `annotations-time` and
-   `annotations-linear` (W13), `bubble-xy` (W4), `annotations-shape` (shot map, Phase 1) and `cells-xy`
-   (Phase 2); both skip `markers-time` (v0.14.0), whose short rows and
-   empty value are MAYs they do not use, `above-time` (v0.15.0),
-   whose second `g.hp-marks` is a MAY they do not use, and `dot-keys-xy`
-   (v0.16.0), whose point classes, `data-hp-key` and row `p` are optional
-   too (their readers reject `classes` and `keys`), and `keyorder-xy`
-   (v0.17.0), whose payload field `ko` is optional (their readers reject
-   `keyOrder`), and `dot-symbols-xy`, whose symbols are optional (their
-   readers reject `symbol` and `symbols`), and `bar-keys-band` and `dot-keys-x` (v0.18.0), whose
-   `data-hp-key` and entry keys are optional too (their readers reject
-   `keys`), and `log-y` and `log-x` (W12), until the ports have a log
-   mapper (their readers reject `log`), and `bins-linear` and `bins-time`
-   (W14), whose port is open, and `pie-el`, until W5c ports the pie, and
-   `treemap-el`, until W9's second PR ports the treemap;
+   `annotations-linear` (W13), `bubble-xy` (W4), `annotations-shape` (shot
+   map, Phase 1), `cells-xy` (Phase 2), `dot-symbols-xy` (v0.20.0),
+   `log-y` and `log-x` (W12), `bins-linear` and `bins-time` (W14) and
+   `pie-el` (W5). Both skip `markers-time` (v0.14.0), whose short rows and
+   empty value are MAYs they do not use, `above-time` (v0.15.0), whose
+   second `g.hp-marks` is a MAY they do not use, `keyorder-xy` (v0.17.0),
+   whose payload field `ko` is optional, `bar-keys-band` (v0.18.0),
+   whose `data-hp-key` and entry keys are optional too, and `hbar-el`,
+   `funnel-el` (W6) and `treemap-el` (W9), until those waves' ports. Python also skips
+   `dot-keys-xy` (v0.16.0) and `dot-keys-x` (v0.18.0), whose point
+   classes, keys and row `p` are optional; Node draws both
+   (`HPREQUIRE_NODE`). Both renderers pass their fixtures,
    and both servers, like the dashboard, pass the server checks (`make
    conformance`, also a CI job that has not run on GitHub yet). ADR 0005's
    confirmation names this item.
@@ -5230,7 +5396,7 @@ open" below.
   `Dot.Symbols` draw dots as squares, x's, triangles and diamonds, with the
   legend and tooltip keys to match (see "Output structure", "Visual spec").
   Additive within spec 1 (spec.md §2.3), with the fixture `dot-symbols-xy`,
-  which the Python and Node examples skip; their ports are open. The core
+  which the Python and Node examples draw too. The core
   budget was raised with it (see "Size budget").
 - **A fixture for the exact-tie rule** (spec.md §6.5, v0.17.0): two
   coincident dots, one series `Above` and earlier in mark order, with a
@@ -5285,11 +5451,23 @@ open" below.
   the spec stays version 1: the released 0.19.0 client, run once against
   a pie in Chrome, shows no tooltip and selects nothing there, without an
   error, and the native titles and the table read it. What the build
-  changed from the plan is in its §15. Open: W5c, the Python and Node
-  ports (both skip `pie-el`); the slice cap (the plan's question 6), where
+  changed from the plan is in its §15. W5c, the ports, is done
+  (`examples/python/render_el.py`, `examples/node/pie.mjs`). Open: the
+  slice cap (the plan's question 6), where
   slots 1, 2, 7, 5 for four slices would pass every simulation, at the
   price of a slot rule of its own; and a check in Firefox and Safari, as
-  the browser tests run Chrome only. **W9 (the treemap, and the second row
+  the browser tests run Chrome only. **W6 (horizontal
+  charts and the funnel): PR A done** (2026-12-24): `Chart.Horizontal`
+  for `Bar`, `Box` and `Dot`, row bands in mode `el`, and `Funnel` (see
+  "Horizontal charts" and "Funnel" under "Output structure", "Layout" and
+  "Visual spec"), with the classes `hp-hit` and `hp-funnel` and the
+  `hbar-el` and `funnel-el` fixtures. The client gained one thing, a key
+  step in mode `el` that scrolls its row into view: rows that
+  read several series, and their point keys, already worked in mode `el`.
+  All additive, so the spec stays version 1. What the build changed from
+  the plan is in its §16. Open: the Python and Node ports (both skip the
+  two fixtures), and the automatic height (the plan's question 19), which
+  is built as proposed. **W9 (the treemap, and the second row
   key): done in Go and the client** (2026-12-24). `Treemap` in two levels
   (see "Treemap" under "Output structure", "Visual spec", "CSS" and
   "Size budget"); the row field `ky`, the select detail's `y` and the
@@ -5297,7 +5475,7 @@ open" below.
   §4.1, §4.3, §5.1, §5.2, §6.6, §6.7); the classes `hp-tile`, `hp-group`,
   `hp-tile-label` and `hp-group-label`; and the `treemap-el` fixture. All
   additive, so the spec stays version 1. What the build changed from the
-  plan is in its §16. Open: the Python and Node ports (both skip
+  plan is in its §17. Open: the Python and Node ports (both skip
   `treemap-el`), deeper trees (the plan's question 13), and Firefox and
   Safari. **W2 (parts and the waterfall)**:
   `Waterfall` (see "Public API", "Visual spec" and the Waterfall entry
@@ -5380,8 +5558,8 @@ open" below.
   proposes and still to confirm (ADR 0007's plan, §11 items 9 and 10): keys
   at the intervals' centres, not their starts, and even edges only, so
   calendar months, and local days across a clock change, need a `Bar` over
-  `Categories`. The Python and Node examples do not draw bins yet (they
-  skip both fixtures, which are not in `HPREQUIRE`). Left open: a `Bins`
+  `Categories`. The Python and Node examples draw bins too (both fixtures
+  are in `HPREQUIRE`). Left open: a `Bins`
   has no `Keys`, a threshold (`RuleX`) is drawn under the bars like every
   annotation, so it shows only above them, and the newest bucket of a live
   window has no row while the window ends before its middle.
@@ -5453,9 +5631,8 @@ open" below.
   the documented CSS recipe is order-independent and keeps the theme's
   forced colours (see "CSS"). A span is at least 1 px wide
   (`max(x(To) − x(From), 1)` from x(From), in all three servers), so a
-  short penalty never vanishes. No `Chart.Horizontal` yet: how
-  annotations turn on a horizontal chart (plan §5.8, a `RuleX` at a
-  category drawn across) is left for W6. Labeled points are still open
+  short penalty never vanishes. On a horizontal chart (W6) they turn
+  with the axes: see "Horizontal charts". Labeled points are still open
   (below).
 - **Layout controls: done**, released in v0.6.0. `Chart.TypeSizes`,
   `Chart.BarRadius` (with `SquareCorners`), `Chart.DirectLabels`
@@ -6018,8 +6195,9 @@ open" below.
   Appendix C lists point classes. A version-1 client ignores `p` and
   selects as before. A new fixture, `dot-keys-xy`, pins it (its class,
   key and `p` assertions are `should`s; `params.json` gains three client
-  and three server cases); the Python and Node examples skip it (their
-  readers reject `classes` and `keys`), so it is not in `HPREQUIRE`.
+  and three server cases); the Python example skips it (its
+  reader rejects `classes` and `keys`), so it is not in `HPREQUIRE`; the
+  Node example draws it since 2026-12-24 (`HPREQUIRE_NODE`).
   `checkSpec` and hpcheck check that `p` is a string and appears only in
   mode `xy`; the fixtures' `tips` assertion gains `p`. With `Classes`
   and `Keys` nil, output is byte-identical; the one new golden is
@@ -6093,9 +6271,9 @@ open" below.
   `build.mjs` agree is open; the tooling is unchanged.
 - **Core budget headroom.** Raised to 22,528 and 9,728 on 2026-12-23
   for dot symbols, W5, W9 and W10 together (see "Size budget"). With dot
-  symbols and W5 the core measures 21,933 bytes minified and 9,262 gzipped,
-  595 and 466 under it, which W9 and W10 are to use; the marks companion
-  has 315 and 52 left, the tween companion 192 and 1.
+  symbols, W5, W6 and W9 the core measures 22,079 bytes minified and 9,336
+  gzipped, 449 and 392 under it, which W10 is to use; the marks companion
+  has 315 and 53 left, the tween companion 192 and 1.
 - **Keyed dot ids.** Dots have no ids, so a morph matches them by
   position within their series group: when a filter on the server drops
   one event from a live chart, every later dot of the series morphs into
@@ -6183,11 +6361,14 @@ open" below.
   says focus on light grounds uses ink, not gold. Found by the trace-theme
   recipe; to decide between a per-theme focus color and a clarification
   in the brand doc.
-- Horizontal bars. `Bar` draws vertical columns only, and `Box` vertical
-  boxes.
-- Log axes (W12: `Axis.Log`, `scale.Log`) are done in the Go server. Open:
-  the Python and Node ports (`log-y` and `log-x` join `HPREQUIRE` with
-  them), and a brush on a log x axis in `hx-plot-brush.js`.
+- Horizontal charts and funnels (W6) are done in the Go server. Open: the
+  Python and Node ports (`hbar-el` and `funnel-el` join `HPREQUIRE` with
+  them), and turning a waterfall or candles, which are errors today.
+- Treemaps (W9) are done in the Go server and the client. Open: the Python
+  and Node ports (`treemap-el` joins `HPREQUIRE` with them).
+- Log axes (W12: `Axis.Log`, `scale.Log`) are done in the Go server and
+  the Python and Node examples. Open: a brush on a log x axis in
+  `hx-plot-brush.js`.
 - Small multiples: a helper that lays out one chart per group with shared
   scales, which `ErrTooManySeries` already recommends.
 - Labeled points: an annotation at one (x, y) with a note, beyond
@@ -6322,8 +6503,8 @@ open" below.
 
 **Other examples**
 
-- Browser coverage is a smoke test. `examples.browser.mjs` opens every
-  example but `basic` (fixed port) and checks one update or gesture each;
+- Browser coverage is a smoke test. `examples.browser.mjs` and
+  `variants*.browser.mjs` open every example but `basic` (fixed port) and check one update or gesture each;
   only the dashboard has gesture-by-gesture browser tests, and only the
   sse-events and errors-noswap recipes have browser tests of their own.
   The sensors' select and brush, the builds' brush and filters, and the
@@ -6345,8 +6526,8 @@ open" below.
   element's `hx-get`).
 - variants: some allowed combinations have unit tests but no browser
   test: Poll with Autosize or AutosizeBoth, Slide with Select, Brush with
-  Select. `examples.browser.mjs` opens every page and the index, watches
-  every live card update, follows every matrix link, and drives a select
+  Select. `variants*.browser.mjs` open every page and the index, watch
+  every live card update, follow every matrix link, and drive a select
   on line, area, bar and scatter and a brush on line, scatter and
   annotations; the deeper checks each page's author ran once in Chrome (a
   click inside a stacked layer, the band axis refusing a brush, the live
@@ -6467,6 +6648,50 @@ open" below.
   `size` on another mark (Node ignores it; Go's types have no such
   field) and treats a `bubble.max` or `bubble.radius` beyond 1e300 as
   invalid, where Go accepts such a `Max`.
+- Where the Node example's dot symbols, log axes, bins and pies (`pie.mjs`,
+  `symbols.mjs`, `log.mjs`, `bins.mjs`) differ from Go's. Symbols: the paths are
+  Go's; a scatter's legend keys are circles only beside a series with a
+  symbol, and squares otherwise. `keys` is read on dots only, not on
+  bars or waterfalls, and `keyOrder`, `valueTexts`, `omitMissing` and
+  `above` are not read. Log axes: domains, ticks and coordinates follow
+  `scale.Log`; the description uses the example's own words ("X axis time
+  (UTC) from …", "Line chart of p95, p50."), so `log-y`'s `svg > desc`
+  `should` fails (hpcheck warns; `render.test.mjs` pins it as the only
+  one); values, titles and the description have no thousands separators
+  ("GET · 1000: 30" for "GET · 1,000: 30"); and a log x on which no value
+  can be drawn has no `data-hp-x`, where Go writes `log 1 10`. Bins: a
+  time interval is headed in UTC and the example's 24-hour
+  style ("Mar 3, 14:05–14:10"), edges have no thousands separators, and
+  "-" stands for Go's "−"; the left margin comes from the ported
+  `textwidth` table, so that the bars stand where the reference's do,
+  while the other cartesian charts keep the 6.6 px estimate; there are no
+  helpers like `BinEdges` and `BinCounts`. Pies: `pie-el`'s SVG is Go's
+  byte for byte, but values have no thousands separators, K or M
+  ("1103" for "1,103"), so the native titles, the description, the hover
+  data and the table differ there, and nothing drawn does; and there is
+  no `Fold`. A value under 1e-4 on a log y axis, or in a pie, is written
+  as Go writes it ("1.5×10⁻⁹"), so that it does not read as 0.
+- The Python example's symbols, bins, log axes and pies follow Go but for
+  this. Symbols: `classes` and `keys` are read past beside them, not
+  drawn. Bins: values, ticks and domains are the example's own (so
+  `bins-linear`'s y runs to 8 where Go's runs to 10), and an interval is
+  headed in `Chart.heading`'s form ("14:05:00–14:10:00", or the days while
+  `heading` is the default and the edges are midnights), not in Go's
+  words. Log axes: `x_log` and `y_log` on the chart; a reversed
+  domain is an error, as on its linear axes (Go reverses the axis), and so
+  is one whose ends are equal (Go: automatic); x ticks number one per
+  70 px, as on its linear axes, and fewer, down to one, where labels at
+  7 px a character would crowd; there is no x axis when every x is at or below zero
+  (Go writes `log 1 10`), and `Chart.decimals` still rounds
+  what is shown, but leaves a value under 1 on a log y three significant
+  digits, so that 0.004 never reads 0. Pies: the chart's SVG for
+  `pie-el` is Go's byte for byte, sizes take `Pie.format` rather than an
+  axis's, no label or type size can be set, and there is no standalone
+  form. `textwidth.py` takes the
+  wide characters from Unicode's width data where Go lists scripts, so
+  wide punctuation, Bopomofo and emoji below U+1F300 (U+3001, U+231A)
+  count as 1 em (Go: 0.6), and halfwidth katakana and hangul as 0.6
+  (Go: 1).
 - The Node example's zoom URL (`HX-Push-Url: /?from=…&to=…`) drops the
   `theme` parameter, so reloading a zoomed page returns to the system
   theme.

@@ -47,8 +47,8 @@ type tile struct {
 	Slug string
 	// Title is the caption under the thumbnail.
 	Title string
-	// Constructors are the Go values (and, for bubbles and donuts, the
-	// field) that draw the type.
+	// Constructors are the Go values (and, for horizontal bars, bubbles and
+	// donuts, the field) that draw the type.
 	Constructors []string
 	// Alt is the files' <title> and the README's alt text. On a chart it
 	// is also the visible title, so it stays short.
@@ -63,6 +63,11 @@ var tiles = []tile{
 	{"line", "Line", []string{"plot.Line"}, "Requests per second", lineChart},
 	{"area", "Area", []string{"plot.Area"}, "Storage used, TB", areaChart},
 	{"bar", "Bar", []string{"plot.Bar"}, "Deploys per quarter", barChart},
+	{
+		"horizontal", "Horizontal bar",
+		[]string{"plot.Bar", "Horizontal"},
+		"First response by queue, hours", horizontalChart,
+	},
 	{
 		"histogram", "Histogram",
 		[]string{"plot.Bins"},
@@ -88,6 +93,11 @@ var tiles = []tile{
 		"donut", "Donut",
 		[]string{"plot.Pie", "Hole"},
 		"Visits by source", donutChart,
+	},
+	{
+		"funnel", "Funnel",
+		[]string{"plot.Funnel"},
+		"Signups, last week", funnelChart,
 	},
 	{
 		"treemap", "Treemap",
@@ -247,6 +257,31 @@ func barChart() *plot.Chart {
 			plot.Bar{Name: "2025", X: q, Y: []float64{42, 51, 47, 58}},
 			plot.Bar{Name: "2026", X: q, Y: []float64{55, 63, 60, 71}},
 		},
+	}
+}
+
+// horizontalChart ranks support queues by their wait: names too long to
+// stand under columns.
+func horizontalChart() *plot.Chart {
+	return &plot.Chart{
+		Horizontal: true,
+		Y:          plot.Axis{Ticks: 3},
+		Marks: []plot.Mark{plot.Bar{
+			Name: "First response",
+			X:    plot.Categories{"Integrations", "Data exports", "Billing", "Sign-in"},
+			Y:    []float64{6.8, 4.1, 3.5, 1.2},
+		}},
+	}
+}
+
+// funnelChart is a week of signups, stage by stage.
+func funnelChart() *plot.Chart {
+	return &plot.Chart{
+		Marks: []plot.Mark{plot.Funnel{
+			Name: "People",
+			X:    plot.Categories{"Visit", "Sign up", "Confirm", "Pay"},
+			Y:    []float64{1200, 480, 310, 95},
+		}},
 	}
 }
 

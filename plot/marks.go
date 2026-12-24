@@ -1,8 +1,8 @@
 package plot
 
 // Mark is one layer of a chart: a [Line], [Area], [Bar], [Bins], [Dot],
-// [Waterfall], [Box], [Candle], [Cells], [Pie] or [Treemap], or an annotation: [RuleY],
-// [RuleX], [SpanX], [SpanY] or [Shape].
+// [Waterfall], [Box], [Candle], [Cells], [Pie], [Funnel] or [Treemap], or an
+// annotation: [RuleY], [RuleX], [SpanX], [SpanY] or [Shape].
 // Marks share the chart's scales, so several marks can be combined in a
 // single plot. Pointers to marks (*Line and so on) are accepted too.
 //
@@ -244,7 +244,7 @@ type Dot struct {
 	// the keyboard reading, wherever it has no plotted point at the row's
 	// x value (no point there, or only points with a missing x, y or size,
 	// which are not plotted), in hover modes "x" and "band" (a chart with
-	// a line, area or bar beside the dots): a row then lists the
+	// a line, area or bar beside the dots) and with Chart.Horizontal: a row then lists the
 	// series that have a point there, in series order, rather than every
 	// series with "–" for the others. It is for sparse markers, such as
 	// goals drawn on a game's shot flow, whose "–" would fill most rows.
@@ -713,10 +713,14 @@ type series struct {
 	// lo and hi are the lower and upper edges in data units, owned by
 	// the renderer. Missing points are NaN.
 	lo, hi []float64
-	// px, pyLo and pyHi are pixel positions, NaN when missing.
+	// px, pyLo and pyHi are pixel positions, NaN when missing: px on the
+	// axis of the x values, pyLo and pyHi on that of the y values. turn is
+	// Chart.Horizontal, where px runs down the screen and pyLo and pyHi run
+	// across it: read a point's place on the screen with at.
 	px, pyLo, pyHi []float64
+	turn           bool
 	// snapY is how far snapDots moved each point of a kindDot onto a
-	// line in y (drawn minus mapped position), nil when it moved none.
+	// line along the y values' axis (drawn minus mapped position), nil when it moved none.
 	snapY []float64
 	round []bool // kindBar: whether a bar's data end is rounded
 	// total is kindWaterfall's running total after each step, owned by

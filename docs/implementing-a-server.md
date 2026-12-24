@@ -783,6 +783,9 @@ keyboard reading on any page.
       child `<title>` that reads the row, and the root has no `data-hp-y`
       ([§3.5.1](../spec/spec.md#351-targets-mode-el); Appendix B's
       `reading` writes the title, and the `pie-el` fixture shows a chart).
+      A horizontal chart and a funnel use it too, with a row band per
+      category as the elements, before the series groups (`hbar-el`,
+      `funnel-el`).
 - [ ] One `g.hp-series` per data series (at most 8) inside `g.hp-marks`,
       with a unique slot class `hp-s1` to `hp-s8` and `data-hp-series`.
 - [ ] No `transform` on the root, the marks, labels, x axis and hover

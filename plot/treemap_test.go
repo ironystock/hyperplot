@@ -61,6 +61,8 @@ func TestTreemapValidation(t *testing.T) {
 		{"after a line", Chart{Marks: []Mark{line, &ab}}, `hyperplot: mark 1 (Treemap "n") cannot share a chart with mark 0 (Line "l")` + alone},
 		{"two and a rule", Chart{Marks: []Mark{ab, Treemap{Name: "m"}, RuleY{Y: 1}}}, `hyperplot: mark 2 (RuleY) cannot share a chart with mark 0 (Treemap "n")` + alone},
 		{"with a pie", Chart{Marks: []Mark{ab, Pie{Name: "p"}}}, `hyperplot: mark 1 (Pie "p") cannot share a chart with mark 0 (Treemap "n")` + alone},
+		{"with a funnel", Chart{Marks: []Mark{ab, Funnel{Name: "f"}}}, `hyperplot: mark 1 (Funnel "f") cannot share a chart with mark 0 (Treemap "n")` + alone},
+		{"after a funnel", Chart{Marks: []Mark{Funnel{Name: "f"}, ab}}, `hyperplot: mark 1 (Treemap "n") cannot share a chart with mark 0 (Funnel "f"): a Funnel is drawn alone`},
 		{"after a pie", Chart{Marks: []Mark{Pie{Name: "p"}, ab}}, `hyperplot: mark 1 (Treemap "n") cannot share a chart with mark 0 (Pie "p"): a Pie is drawn alone`},
 		{"log axes", Chart{X: Axis{Log: true}, Y: Axis{Log: true}, Marks: []Mark{ab}}, ""},
 		{"tiny", Chart{Width: 50, Height: 50, Marks: []Mark{ab, Treemap{Name: "m", X: ab.X, Y: ab.Y}}}, ""},

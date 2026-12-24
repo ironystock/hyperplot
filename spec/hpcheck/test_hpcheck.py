@@ -1545,7 +1545,7 @@ class ElementTest(unittest.TestCase):
              'has no pointer-events="all"'),
             ('another slot', '[[2,"Visits"', '[[3,"Visits"', '§3.5: row 1 has slot 3'),
             ('two entries', '"25; Share 25%"]]', '"25; Share 25%"],[3,"m","1"]]', '§3.5: row 1 lists 2 series, want 1'),
-            ('point key', '"25; Share 25%"]', '"25; Share 25%","k"]', 'point key in mode el'),
+            ('point key', '"25; Share 25%"]', '"25; Share 25%","k"]', 'has a point key, but its target is no row band'),
             ('row without a key', '"k":"Direct",', '', 'row 1 has no k'),
             ('anchor count', '"pts":[', '"pts":[[100,60],', '6 pts for 5 rows'),
             ('anchor outside', '"pts":[[137.6', '"pts":[[237.6', 'is outside data-hp-plot'),
@@ -1561,6 +1561,33 @@ class ElementTest(unittest.TestCase):
             with self.subTest(want=want):
                 v = hpcheck.check_spec(self.CHART, self.mutated(old, new, self.TABLE))
                 self.assertTrue(any(want in m for m in v), f'want {want!r} in {v}')
+
+    def test_row_bands(self):
+        """Row bands: targets outside every series group, whose rows are a
+        band's. On the hbar-el reference, and the table with it."""
+        chart, table = read('hbar-el', 'chart.svg'), read('hbar-el', 'table.html')
+        self.assertEqual(hpcheck.check_spec(chart, table), [])
+        band = '<path id="hb-e-675e4fa4"'
+        for name, old, new, want in [
+            ('after the series', band, '<g id="hb-s-x" class="hp-series hp-s3" data-hp-series="x"></g>' + band,
+             'does not come before them'),
+            ('point key', '[2,"2026","6"]', '[2,"2026","6","k"]', None),
+            ('empty point key', '[2,"2026","6"]', '[2,"2026","6",""]', 'is not a non-empty string'),
+            ('series out of order', '[1,"2025","4"],[2,"2026","6"]', '[2,"2026","6"],[1,"2025","4"]',
+             'the other way round'),
+            ('series twice', '[2,"2026","6"]', '[1,"2025","6"]', 'lists slot 1 twice'),
+            ('not hit', ' pointer-events="all"', '', 'has no pointer-events="all"'),
+        ]:
+            with self.subTest(name=name):
+                v = hpcheck.check_spec(self.mutated(old, new, chart), table)
+                if want is None:
+                    self.assertEqual(v, [])
+                else:
+                    self.assertTrue(any(want in m for m in v), f'want {want!r} in {v}')
+        # A series left out of a row where the table says it has no data.
+        sparse = self.mutated('[1,"2025","–"],', '', chart)
+        sparse = self.mutated('West: 2025 no data, 2026 5', 'West: 2026 5', sparse)
+        self.assertEqual(hpcheck.check_spec(sparse, table), [])
 
     TREEMAP = read('treemap-el', 'chart.svg')
     TREEMAP_TABLE = read('treemap-el', 'table.html')

@@ -73,6 +73,9 @@ func (s *series) withCSS(cls string) string {
 // group not drawn above (see writeAbove), in series order.
 func (p *plan) writeMarks(w *svg.Writer) {
 	w.Open("g", svg.A("class", "hp-marks"), svg.A("clip-path", "url(#"+p.id+"-clip)"))
+	if p.turn {
+		p.writeRowBands(w)
+	}
 	p.writeSeries(w, false)
 	w.Close("g")
 }
@@ -227,15 +230,16 @@ func (p *plan) writeDots(w *svg.Writer, s *series) {
 		if math.IsNaN(s.pyHi[i]) {
 			continue
 		}
+		cx, cy := s.at(i)
 		var a []svg.Attr
 		tag := "circle"
 		if s.rad != nil {
-			a = bubbleAttrs(s.pointCSS("hp-dot hp-bubble", i), s.px[i], s.pyHi[i], s.rad[i])
+			a = bubbleAttrs(s.pointCSS("hp-dot hp-bubble", i), cx, cy, s.rad[i])
 		} else if y := s.symbol(i); y != nil {
 			tag = "path"
-			a = symbolAttrs(s.pointCSS("hp-dot", i), y, s.px[i], s.pyHi[i], s.dotRad)
+			a = symbolAttrs(s.pointCSS("hp-dot", i), y, cx, cy, s.dotRad)
 		} else {
-			a = dotAttrs(s.pointCSS("hp-dot", i), s.px[i], s.pyHi[i], s.dotRad)
+			a = dotAttrs(s.pointCSS("hp-dot", i), cx, cy, s.dotRad)
 		}
 		if k := s.pointKey(i); k != "" {
 			a = append(a, svg.A("data-hp-key", k))
@@ -315,9 +319,13 @@ func (p *plan) writeBars(w *svg.Writer, s *series, gi, n int) {
 		if s.round[i] {
 			r = p.barR // Chart.BarRadius: 4 by default, 0 for SquareCorners
 		}
+		path := barPath
+		if p.turn {
+			path = barPathTurned
+		}
 		a := []svg.Attr{
 			svg.A("id", p.id+"-b-"+s.key+"-"+p.catKey[ci]), svg.A("class", "hp-bar"),
-			svg.A("d", barPath(x, thick, base, end, r)), svg.A("fill", "currentColor"),
+			svg.A("d", path(x, thick, base, end, r)), svg.A("fill", "currentColor"),
 		}
 		if k := s.pointKey(i); k != "" {
 			a = append(a, svg.A("data-hp-key", k))

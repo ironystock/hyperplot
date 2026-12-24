@@ -73,6 +73,14 @@ heat-map cells and shapes.
 <tr>
 <td align="center">
 <picture>
+  <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/horizontal-dark.svg">
+  <img src="examples/charttypes/preview/horizontal.svg" alt="First response by queue, hours" width="260">
+</picture><br>
+<a href="https://hyperplot.vibehyper.media/charts/horizontal/">Horizontal bar</a><br>
+<code>plot.Bar</code> + <code>Horizontal</code>
+</td>
+<td align="center">
+<picture>
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/histogram-dark.svg">
   <img src="examples/charttypes/preview/histogram.svg" alt="Requests by latency, ms" width="260">
 </picture><br>
@@ -87,6 +95,8 @@ heat-map cells and shapes.
 <a href="https://hyperplot.vibehyper.media/charts/waterfall/">Waterfall</a><br>
 <code>plot.Waterfall</code>
 </td>
+</tr>
+<tr>
 <td align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/box-dark.svg">
@@ -95,8 +105,6 @@ heat-map cells and shapes.
 <a href="https://hyperplot.vibehyper.media/charts/box/">Box plot</a><br>
 <code>plot.Box</code>
 </td>
-</tr>
-<tr>
 <td align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/candle-dark.svg">
@@ -113,6 +121,8 @@ heat-map cells and shapes.
 <a href="https://hyperplot.vibehyper.media/charts/pie/">Pie</a><br>
 <code>plot.Pie</code>
 </td>
+</tr>
+<tr>
 <td align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/donut-dark.svg">
@@ -121,8 +131,14 @@ heat-map cells and shapes.
 <a href="https://hyperplot.vibehyper.media/charts/donut/">Donut</a><br>
 <code>plot.Pie</code> + <code>Hole</code>
 </td>
-</tr>
-<tr>
+<td align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/funnel-dark.svg">
+  <img src="examples/charttypes/preview/funnel.svg" alt="Signups, last week" width="260">
+</picture><br>
+<a href="https://hyperplot.vibehyper.media/charts/funnel/">Funnel</a><br>
+<code>plot.Funnel</code>
+</td>
 <td align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/treemap-dark.svg">
@@ -131,6 +147,8 @@ heat-map cells and shapes.
 <a href="https://hyperplot.vibehyper.media/charts/treemap/">Treemap</a><br>
 <code>plot.Treemap</code>
 </td>
+</tr>
+<tr>
 <td align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/scatter-dark.svg">
@@ -147,8 +165,6 @@ heat-map cells and shapes.
 <a href="https://hyperplot.vibehyper.media/charts/bubble/">Bubble</a><br>
 <code>plot.Dot</code> + <code>Size</code>
 </td>
-</tr>
-<tr>
 <td align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/annotations-dark.svg">
@@ -158,7 +174,9 @@ heat-map cells and shapes.
 <code>plot.RuleY</code> <code>plot.RuleX</code><br>
 <code>plot.SpanX</code> <code>plot.SpanY</code>
 </td>
-<td align="center">
+</tr>
+<tr>
+<td colspan="3" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/sparklines-dark.svg">
   <img src="examples/charttypes/preview/sparklines.svg" alt="Sparklines of requests, latency and errors" width="260">
@@ -558,7 +576,7 @@ keeps its slot colour ([DESIGN.md](docs/DESIGN.md#css-themecss)).
 |---|---|---|
 | `Line` | A 2 px line per series | Linear, monotone or step curves; breaks at `NaN`; end dot (`EndRadius` sizes it), optional point dots (`PointRadius` sizes them) |
 | `Area` | A filled wash with a line on top | Stacks with `Chart.Stack`; `Base` draws a band between two series; end dot (`EndRadius` sizes it) |
-| `Bar` | One column per category | Grouped side by side, or stacked with `Chart.Stack`; rounded data ends; `Keys` gives each bar a key of yours, which a select sends as `hp-key` |
+| `Bar` | One column per category, or with `Chart.Horizontal` one row | Grouped side by side, or stacked with `Chart.Stack`; rounded data ends; `Keys` gives each bar a key of yours, which a select sends as `hp-key` |
 | `Bins` | One bar per interval of a number or time axis: a histogram, or counts per time bucket | Evenly spaced `Edges` (`Floats` or `Times`), one more than the values; `BinEdges` and `BinCounts` make both from raw values; bars fill their intervals, side by side or stacked with `Chart.Stack`; tooltips are headed by the range ("10–20 ms", "Mar 3, 2026 2:05–2:10 PM"); calendar months, which are not evenly wide, go in a `Bar` |
 | `Dot` | One point per value | Scatter plots; optional per-point `Labels`, drawn beside the dots where they fit and read in full by tooltips and the table (`LabelFormat` draws shorter text; `LabelsAvoidLines` moves them off lines); `ValueFormat` sets the value they read, or none for a marker; `XFormat` sets the x they read (a game clock for an event on a rink), or none; `OmitMissing` leaves sparse markers out of tooltip rows where they have no point; `Above` draws them over the axes and rules (goals on a zero line); `Classes` puts your own CSS classes on single points (filters in plain CSS); `Keys` gives each point a key of yours, which a select sends as `hp-key`; `Symbol` and `Symbols` draw squares, x's, triangles or diamonds in place of circles, for a series or for single points; `Radius` sizes the dots; with `Size`, bubbles whose area shows a third value on one scale for every series (`Chart.Bubble`); tooltips read "41 ms; Requests 1.2K" |
 | `Waterfall` | A running total as floating bars | Increases hollow, decreases filled, totals from zero in neutral ink, 1 px links between steps; `Totals` marks opening balances and subtotals; `Keys` gives each step a key of yours, as `Bar`'s; tooltips read "Change +12; Total 140" |
@@ -566,6 +584,7 @@ keeps its slot colour ([DESIGN.md](docs/DESIGN.md#css-themecss)).
 | `Candle` | A candlestick per x value: wick from low to high, body from open to close | Up hollow, down filled, in one colour (never red and green); OHLC bars when bodies are under 5 px wide; time, linear or category x; tooltips read "Open 10.2; High 12; Low 9.8; Close 11.5; Change +1.3" |
 | `Cells` | A heat map: square cells in data units, coloured by value in 2 to 7 steps of a sequential ramp | Counts binned with `BinXY`, rates from them with `Ratio`, steps from `NiceThresholds`; an empty cell is not drawn; the legend keys each step |
 | `Pie` | The parts of a whole as slices, clockwise from 12 o'clock; with `Hole`, a donut | At most six slices, each labelled with its category and share; `Fold` sums the smallest parts into one and `Other` draws it last, in neutral ink; tooltips read "Spend $450K; Share 45%"; a select sends the slice's category. For totals, or many parts, use bars |
+| `Funnel` | The stages of a process as centred bars, top to bottom, each as wide as its value | Each value and its conversion stand beside the bar; tooltips read "Signups 4,800; Conversion 40%; Overall 40%"; a stage without data keeps its row; a select sends the stage |
 | `Treemap` | The parts of a whole as tiles, each as large as its share; several marks are groups, with a name, a colour and a heavier border each | For many parts, up to 500 in 8 groups, two levels deep; tiles keep the order given, so a live one keeps its layout; names where they fit; tooltips read "Spend $450K; Share 36%; Of group 65%"; a select sends the leaf as `hp-x` and its group as `hp-y`. To compare sizes exactly, use bars |
 | `RuleY` | A horizontal reference line | Targets, thresholds, averages; not a series |
 | `RuleX` | Vertical reference lines at x values | Deploys, incidents, period ends; optional labels at the top; not a series |
@@ -579,7 +598,8 @@ a `RuleY` target; a `Waterfall` is drawn alone, with annotations only,
 `Box` marks only with each other and annotations, a `Candle` (one per
 chart) with lines, such as a moving average, and annotations, `Bins` with
 lines, areas, dots, annotations and `Bins` on the same edges, a `Cells`
-(one per chart) with dots and annotations on `Floats` x, a `Pie` alone, and `Treemap`s only with each other. The x
+(one per chart) with dots and annotations on `Floats` x, a `Pie` or a
+`Funnel` alone, and `Treemap`s only with each other. The x
 values pick the scale: `Floats` (linear), `Times`
 (time) or `Categories` (band). `Log: true` on an `Axis` makes a numeric
 axis logarithmic, for heavy-tailed data in lines and dots: values at or
@@ -590,6 +610,29 @@ practice: a colourblind-aware 8-colour palette in a fixed order (and a
 7-step sequential ramp for cells), each with its own dark mode, recessive
 gridlines, direct labels when they fit, and a legend only when it is
 needed.
+
+`Chart.Horizontal` turns a chart of `Bar`, `Box` or `Dot` marks over
+`Categories`, for long names and many categories. The axes change places
+and keep their roles: `X` is still the categories, now down the left, `Y`
+the values, and a `RuleY` target a vertical line. Leave `Height` out and
+the chart is as tall as its rows need. The pointer, the arrow keys and a
+select read a row at a time; such a chart does not slide or brush:
+
+```go
+chart := plot.Chart{
+	ID:         "queues",
+	Horizontal: true,
+	Y:          plot.Axis{Label: "Hours", Unit: " h"},
+	Marks: []plot.Mark{
+		plot.Bar{
+			Name: "First response",
+			X:    plot.Categories{"Integrations and the public API", "Data exports and reports", "Billing"},
+			Y:    []float64{6.8, 4.1, 3.5},
+		},
+		plot.RuleY{Y: 4, Label: "Target"},
+	},
+}
+```
 
 A `Dot` with `Size` draws a bubble chart: each size is the circle's area,
 on one scale shared by every sized `Dot`, so bubbles compare across
@@ -771,7 +814,7 @@ Known gaps, all on the [roadmap](docs/DESIGN.md#roadmap):
   planned; its budget has been raised twice, to 22 KiB and 9.5 KiB now.
 - Touch readers can't brush, and mobile screen-reader users can't select or
   brush, in spec 1; pages should offer the plain HTML equivalents.
-- The Go renderer has no horizontal bars, small multiples,
+- The Go renderer has no small multiples,
   labeled-point annotations, or locale option
   (labels follow US conventions).
 

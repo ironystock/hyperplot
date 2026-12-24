@@ -142,6 +142,23 @@ test('keys step in row order, over rows without a position, and leave steps past
   assert.equal(env.live.textContent, 'C: 2025 2, 2026 12')
 })
 
+test('a key step scrolls the target of its row into view, by the least distance; a pointer and a swap scroll nothing', () => {
+  const { env, svg, q, move, box } = page()
+  const seen = []
+  for (const s of ['a', 'b']) q('#b-e-' + s).scrollIntoView = (o) => seen.push([s, plain(o)])
+  move(110, 80, [q('#b-e-b')])
+  svg.focus()
+  env.key('Home')
+  env.key('ArrowDown')
+  env.key('End') // a row without a target
+  assert.deepEqual(seen, [['a', { block: 'nearest' }], ['b', { block: 'nearest' }]])
+  env.key('Home')
+  swap(env, box, () => {})
+  env.timers()
+  assert.equal(env.internal.cur().i, 0)
+  assert.equal(seen.length, 3, 'one more, for the key alone')
+})
+
 test('ArrowDown and ArrowUp stay the page’s in the other modes', () => {
   const env = load()
   const svg = env.chart({ tips: { mode: 'x', xs: [0, 1], rows: [{ t: 'a', v: [] }, { t: 'b', v: [] }] } })
@@ -193,6 +210,22 @@ test('select names the clicked series, else that of the row’s target, else tha
   p.svg.focus()
   for (const key of ['Home', 'Enter', 'ArrowDown', 'Enter', 'ArrowDown', 'Enter']) p.env.key(key)
   assert.deepEqual(selected(p.env), [['a', '2025', 0], ['b', '2026', 1], ['c', '', 2]])
+})
+
+test('the select of a row band carries the point key of the clicked bar’s entry, or of its row’s one keyed entry', () => {
+  // A band row's entries may carry keys (spec §3.5), as in mode band.
+  const tips = { ...TIPS, rows: TIPS.rows.map((r) => ({ ...r, v: [[...r.v[0], 'k25'], r.k === 'A' ? [...r.v[1], 'k26'] : r.v[1]] })) }
+  const { env, q } = page({ xml: bands(tips) })
+  const keys = () => env.events.filter((e) => e.type === 'htmx:plot:select').map((e) => e.detail.key)
+  const click = (over) => {
+    env.doc.under = over
+    env.click(over[0], 110, 55)
+  }
+  click([q('#b-b-1-a'), q('#b-e-a')])
+  click([q('#b-b-2-a'), q('#b-e-a')])
+  click([q('#b-e-a')]) // two keys in the row, and no bar to tell them apart
+  click([q('#b-e-b')])
+  assert.deepEqual(keys(), ['k25', 'k26', undefined, 'k25'])
 })
 
 // groups is a treemap's payload: rows named by a leaf k and its group ky.

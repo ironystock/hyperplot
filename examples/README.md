@@ -54,8 +54,8 @@ clock that starts at a fixed instant and draws in UTC
 
 | Example | Shows | Run |
 |---|---|---|
-| [gallery](gallery/) | every mark and variant the Go renderer draws (lines, areas, bars, histograms, a waterfall, a box plot, candlesticks, a pie and a donut, treemaps, scatter, bubbles, rules, vertical rules, shaded ranges, shapes at equal scale, binned heat cells, fixed domains, formats, type sizes, square bars and floor bands, edge cases, sparklines, a data table), each card beside the Go function that drew it, in light and dark | `go run ./examples/gallery` |
-| [variants](variants/) | a live gallery: one page per chart type (line, area, bar, histogram, waterfall, box, candle, pie, treemap, scatter (with bubbles), annotations, compact), each card beside the Go function that drew it and the modes it supports (static, a sliding window over SSE, polling with content tags, select, brush, autosize, themes), with an index matrix of chart type × mode | `go run ./examples/variants` |
+| [gallery](gallery/) | every mark and variant the Go renderer draws (lines, areas, bars, horizontal bars, boxes and dots, histograms, a waterfall, a box plot, candlesticks, a pie and a donut, a funnel, treemaps, scatter, bubbles, rules, vertical rules, shaded ranges, shapes at equal scale, binned heat cells, fixed domains, formats, type sizes, square bars and floor bands, edge cases, sparklines, a data table), each card beside the Go function that drew it, in light and dark | `go run ./examples/gallery` |
+| [variants](variants/) | a live gallery: one page per chart type (line, area, bar, horizontal bar, histogram, waterfall, box, candle, pie, funnel, treemap, scatter (with bubbles), annotations, compact), each card beside the Go function that drew it and the modes it supports (static, a sliding window over SSE, polling with content tags, select, brush, autosize, themes), with an index matrix of chart type × mode | `go run ./examples/variants` |
 | [charttypes](charttypes/) | the chart-type thumbnails at the top of the repository README: one small standalone SVG per type, light and dark, kept current by its test and `make golden` | `go run ./examples/charttypes -out DIR` |
 
 `go run ./examples/gallery -out out/gallery` writes the same pages as
@@ -157,7 +157,10 @@ and checker READMEs and at the top of their scripts, and pass
 
 The browser test, [`examples.browser.mjs`](../client/browser/examples.browser.mjs),
 starts every example but `basic` on a free port in turn (the variants
-once per page) and opens it in one Chrome: the page must draw all its
+once per page, in
+[`variants.browser.mjs`](../client/browser/variants.browser.mjs) and
+[`variants-shapes.browser.mjs`](../client/browser/variants-shapes.browser.mjs)) and
+opens it in one Chrome: the page must draw all its
 charts with no console error,
 failed request or Content Security Policy violation; it must load
 `hx-plot.js` (all but sparkline-table) and answer the keyboard; a live

@@ -23,7 +23,12 @@ func (p *plan) inPlot(x, y float64) bool {
 }
 
 func (p *plan) writeLabels(w *svg.Writer) {
-	w.Open("g", svg.A("class", "hp-labels"), svg.A("aria-hidden", "true"))
+	group := []svg.Attr{svg.A("class", "hp-labels"), svg.A("aria-hidden", "true")}
+	if p.turn {
+		// A target under a label keeps its native title (spec/spec.md §3.3).
+		group = append(group, svg.A("pointer-events", "none"))
+	}
+	w.Open("g", group...)
 	// End dots: every line (without Points) and area, on its last point.
 	for _, s := range p.series {
 		if x, y, ok := p.endDot(s); ok {
@@ -191,20 +196,28 @@ type dotLabelItem struct {
 
 // positions returns ring k of the item's positions (see dotRing).
 func (it *dotLabelItem) positions(f float64, k uint8) [ringSides]labelCand {
-	return dotRing(it.s.px[it.i], it.s.pyHi[it.i], it.s.dotR(it.i), it.tw, f, float64(k))
+	x, y := it.s.at(it.i)
+	return dotRing(x, y, it.s.dotR(it.i), it.tw, f, float64(k))
 }
 
 // fits reports whether position b of the item fits the plot (see
 // labelFits), tested where it would be around the dot's mapped point: a
-// dot that snapDots moved onto a line (in y only) takes its label with
+// dot that snapDots moved onto a line (along the value axis only) takes its label with
 // it, on the same side, even where the move takes it half a pixel past
 // the plot's edge (a dot at 0 on the zero line at the plot bottom).
 func (it *dotLabelItem) fits(p *plan, b box) bool {
 	if s := it.s; s.snapY != nil {
-		dy := s.snapY[it.i]
-		b = box{b.x0, b.y0 - dy, b.x1, b.y1 - dy}
+		dx, dy := p.xy(0, s.snapY[it.i])
+		b = box{b.x0 - dx, b.y0 - dy, b.x1 - dx, b.y1 - dy}
 	}
 	return p.labelFits(b)
+}
+
+// across reports whether a rule line lies across b from the item's dot (see
+// ruleLines.across).
+func (it *dotLabelItem) across(rules ruleLines, b box) bool {
+	x, y := it.s.at(it.i)
+	return rules.across(x, y, b)
 }
 
 // at returns the item's position; it must have one.
@@ -225,7 +238,8 @@ func (it *dotLabelItem) reach(f float64) box {
 
 // own returns the obstacle of the item's dot (see dotBox).
 func (it *dotLabelItem) own() box {
-	return dotBox(it.s.px[it.i], it.s.pyHi[it.i], it.s.dotR(it.i))
+	x, y := it.s.at(it.i)
+	return dotBox(x, y, it.s.dotR(it.i))
 }
 
 // placeDotLabels places Dot labels beside their points, greedily in mark
@@ -312,8 +326,8 @@ func (p *plan) placeDotLabels() ([]dotLabel, *boxGrid) {
 	// and the end dot of a line without Points or of an area.
 	for _, s := range p.series {
 		if s.kind == kindDot || s.kind == kindLine && s.points {
-			for i, x := range s.px {
-				if y := s.pyHi[i]; !math.IsNaN(y) && p.inPlot(x, y) {
+			for i := range s.px {
+				if x, y := s.at(i); !math.IsNaN(s.pyHi[i]) && p.inPlot(x, y) {
 					addDot(x, y, s.dotR(i))
 				}
 			}
@@ -337,8 +351,8 @@ func (p *plan) placeDotLabels() ([]dotLabel, *boxGrid) {
 			continue
 		}
 		for i, label := range s.drawn {
-			x, y := s.px[i], s.pyHi[i]
-			if label == "" || math.IsNaN(y) || !p.inPlot(x, y) {
+			x, y := s.at(i)
+			if label == "" || math.IsNaN(s.pyHi[i]) || !p.inPlot(x, y) {
 				continue
 			}
 			text := textwidth.Truncate(label, f, maxW)
@@ -360,7 +374,7 @@ func (p *plan) placeDotLabels() ([]dotLabel, *boxGrid) {
 			if !it.fits(p, c.b) || !placed.free(c.b) || lines && !segs.clear(c.b) {
 				continue
 			}
-			if (k > nearRing || mode == placeOffLines) && rules.across(it.s.px[it.i], it.s.pyHi[it.i], c.b) {
+			if (k > nearRing || mode == placeOffLines) && it.across(rules, c.b) {
 				continue
 			}
 			if k > nearRing {
@@ -409,7 +423,7 @@ func (p *plan) placeDotLabels() ([]dotLabel, *boxGrid) {
 			if it.ring == 0 || !it.s.avoidLines {
 				continue
 			}
-			if b := it.at(f).b; !segs.clear(b) || rules.across(it.s.px[it.i], it.s.pyHi[it.i], b) {
+			if b := it.at(f).b; !segs.clear(b) || it.across(rules, b) {
 				crossing = append(crossing, k)
 			}
 		}
@@ -496,7 +510,11 @@ func (p *plan) addRuleLabels(g *boxGrid) {
 	}
 	rules, ys := p.visibleRules()
 	for i, r := range rules {
-		if r.Label != "" {
+		if p.turn {
+			if t := p.ruleText[i]; t.text != "" {
+				g.add(p.ruleLabelBox(t.text, t.x, t.y, t.anchor))
+			}
+		} else if r.Label != "" {
 			text, ly := p.ruleYLabel(r.Label, ys[i])
 			g.add(p.ruleLabelBox(text, p.r, ly, "end"))
 		}
@@ -690,7 +708,8 @@ func (g *boxGrid) nearest(own, b box) bool {
 
 // ruleLines holds the positions of the drawn rule lines, sorted: the x of
 // each RuleX line and the y of each RuleY line inside the Y domain, as
-// drawn (on half pixels, see crisp).
+// drawn (on half pixels, see crisp); in a horizontal chart the other way
+// round.
 type ruleLines struct{ xs, ys []float64 }
 
 // ruleLines returns the chart's rule lines.
@@ -702,6 +721,9 @@ func (p *plan) ruleLines() ruleLines {
 		}
 	}
 	_, r.ys = p.visibleRules()
+	if p.turn {
+		r.xs, r.ys = r.ys, r.xs
+	}
 	sort.Float64s(r.xs)
 	sort.Float64s(r.ys)
 	return r

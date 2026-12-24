@@ -18,6 +18,7 @@ type elBands struct {
 	names []string
 	cats  Categories
 	vals  [][]float64 // per series, per category
+	kys   []string    // per category; nil for rows without a ky
 }
 
 func (elBands) isMark() {}
@@ -37,6 +38,9 @@ func (m *elBandsView) markName() string { return "" }
 
 func (m *elBandsView) build(p *plan, _ []markView) (*elChart, error) {
 	e := &elChart{desc: "Bands.", rowHead: []string{"Category"}}
+	if m.kys != nil {
+		e.rowHead = []string{"Group", "Category"}
+	}
 	m.bars = make([][]string, len(m.names))
 	for i, n := range m.names {
 		e.groups = append(e.groups, elGroup{name: n, id: n, slot: i + 1, draw: func(w *svg.Writer) {
@@ -51,6 +55,10 @@ func (m *elBandsView) build(p *plan, _ []markView) (*elChart, error) {
 	}
 	for j, c := range m.cats {
 		r := elRow{t: c, k: c, group: -1, class: "hp-hit", paint: []svg.Attr{svg.A("fill", "none"), svg.A("pointer-events", "all")}}
+		if m.kys != nil {
+			r.ky, r.heads = m.kys[j], [2]string{m.kys[j], c}
+			r.t = m.kys[j] + ", " + c
+		}
 		for i, n := range m.names {
 			v := missing
 			if validSize(m.vals[i][j]) {
@@ -190,6 +198,16 @@ func textChart() *Chart {
 	return c
 }
 
+// rowsChart is a horizontal chart whose rows hold what only row bands may:
+// two series, one of them left out of a row, and a point key.
+func rowsChart() *Chart {
+	x := Categories{"a & b", "c"}
+	return &Chart{ID: "b", Title: "Rows", Width: 240, Horizontal: true, Marks: []Mark{
+		Bar{Name: "2025", X: x, Y: []float64{10, 20}, Keys: []string{"k1", "k2"}},
+		Dot{Name: "2026", X: x, Y: []float64{30, nan}, OmitMissing: true},
+	}}
+}
+
 // treemapMutationChart draws two groups, whose rows have a ky; both have a
 // leaf "a".
 func treemapMutationChart() *Chart {
@@ -216,6 +234,46 @@ func TestSpecCheckOneRowHeader(t *testing.T) {
 		t.Fatalf("not one header a row:\n%s", table)
 	}
 	assertSpec(t, "one row header", mustRender(t, treemapMutationChart()), table)
+}
+
+// sparseBandsKY returns a chart of row bands whose rows have a ky, and list
+// one of the two series each, with a table whose columns run the other way
+// round than the series groups and whose head does not name them. Only the
+// cells behind its two row headers tell which column is which.
+func sparseBandsKY(t *testing.T) (chart, table []byte) {
+	t.Helper()
+	c := &Chart{ID: "b", Title: "Bands", Width: 200, Height: 120, Marks: []Mark{elBands{
+		names: []string{"2025", "2026"}, cats: Categories{"a", "a"}, kys: []string{"g", "h"}, vals: [][]float64{{10, nan}, {nan, 30}},
+	}}}
+	h, err := c.Table()
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertSpec(t, "row bands with a ky", mustRender(t, c), []byte(h))
+	replace := func(s string, pairs ...string) []byte {
+		for i := 0; i < len(pairs); i += 2 {
+			if !strings.Contains(s, pairs[i]) {
+				t.Fatalf("%q not in\n%s", pairs[i], s)
+			}
+		}
+		return []byte(strings.NewReplacer(pairs...).Replace(s))
+	}
+	const gone = `<td><span aria-hidden="true">–</span><span class="hp-sr"> no data</span></td>`
+	return replace(string(mustRender(t, c)), `,[2,"2026","–"]`, ``, `[1,"2025","–"],`, ``, `, 2026 no data`, ``, `2025 no data, `, ``),
+		replace(string(h), `>2025</th>`, `>second</th>`, `>2026</th>`, `>first</th>`,
+			`<td>10</td>`+gone, gone+`<td>10</td>`, gone+`<td>30</td>`, `<td>30</td>`+gone)
+}
+
+// TestSpecCheckBandsKY holds the rules of row bands and of a ky to the same
+// rows: a band's entries, under two row headers.
+func TestSpecCheckBandsKY(t *testing.T) {
+	chart, table := sparseBandsKY(t)
+	assertSpec(t, "sparse row bands with a ky", chart, table)
+	// A value in no column of its series is still reported.
+	bad := strings.Replace(string(table), "<td>30</td>", "<td>31</td>", 1)
+	if v := checkSpec(chart, []byte(bad)); !strings.Contains(strings.Join(v, "\n"), "but its metadata row") {
+		t.Errorf("reported %q", v)
+	}
 }
 
 // secondHead heads the second body row of treemapMutationChart's table.
@@ -255,7 +313,7 @@ var elMutations = []elMutation{
 	{"no title", pieMutationChart, false, `<title>a: n 3; Share 75%</title>`, ``, "no <title> as its first child"},
 	{"title not first", pieMutationChart, false, `<title>a: n 3; Share 75%</title>`, `<desc>x</desc><title>a: n 3; Share 75%</title>`, "no <title> as its first child"},
 	{"entry slot", pieMutationChart, false, `[[2,"n"`, `[[3,"n"`, "row 1 has slot 3"},
-	{"point key", pieMutationChart, false, `"1; Share 25%"]`, `"1; Share 25%","k1"]`, "point key in mode el"},
+	{"point key", pieMutationChart, false, `"1; Share 25%"]`, `"1; Share 25%","k1"]`, "has a point key, but its target is no row band"},
 	{"two entries", pieMutationChart, false, `[[2,"n","1; Share 25%"]]`, `[[2,"n","1; Share 25%"],[3,"m","1"]]`, "row 1 lists 2 series, want 1"},
 	{"row without a key", pieMutationChart, false, `"k":"b",`, ``, "row 1 has no k"},
 	{"anchor count", pieMutationChart, false, `"pts":[[`, `"pts":[[1,1],[`, "4 pts for 3 rows"},
@@ -265,7 +323,18 @@ var elMutations = []elMutation{
 	{"table heading", pieMutationChart, true, `<th scope="row">a</th>`, `<th scope="row">b</th>`, "is headed"},
 	{"unfilled target", bandsChart, false, ` pointer-events="all"`, ``, `no pointer-events="all"`},
 	{"hit class alone", bandsChart, false, ` fill="none" pointer-events="all"`, ` fill="red"`, `no pointer-events="all"`},
-	{"one series of two", bandsChart, false, `,[2,"2026","30"]`, ``, "lists 1 series, want all 2"},
+	// The row of a row band is a band's: a series with no value there may be
+	// left out, and an entry may carry its point key.
+	{"one series of two", bandsChart, false, `,[2,"2026","30"]`, ``, "but its row reads"},
+	{"point key in a row band", bandsChart, false, `[2,"2026","30"]`, `[2,"2026","30","k"]`, ""},
+	{"empty point key", bandsChart, false, `[2,"2026","30"]`, `[2,"2026","30",""]`, "is not a non-empty string"},
+	{"series out of order", bandsChart, false, `[1,"2025","10"],[2,"2026","30"]`, `[2,"2026","30"],[1,"2025","10"]`, "the other way round"},
+	{"series twice", bandsChart, false, `[2,"2026","30"]`, `[1,"2026","30"]`, "lists slot 1 twice"},
+	{"a sparse series listed", rowsChart, false, `[1,"2025","20","k2"]`, `[1,"2025","20","k2"],[2,"2026","–"]`, "but its row reads"},
+	{"an empty row", rowsChart, false, `[1,"2025","20","k2"]`, ``, "but its row reads"},
+	{"horizontal, x scale", rowsChart, false, `data-hp-plot=`, `data-hp-x="linear 0 1" data-hp-plot=`, "mode el with data-hp-x kind"},
+	{"horizontal, table value", rowsChart, true, `<td>20</td>`, `<td>21</td>`, "but its metadata row"},
+	{"row band after the groups", bandsChart, false, `<path id="b-e-`, `<g class="hp-series hp-s3" id="b-s-x"></g><path id="b-e-`, "does not come before them"},
 }
 
 // TestReading checks the sentence of a row against the forms the client's
