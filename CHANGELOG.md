@@ -30,8 +30,8 @@ under **Changed** and marked **Breaking**.
   in its detail and sends it as **`hp-y`** (§5.1, §6.6), which `hx.Selected` reads
   into `Selection.Y` (`hx.ParamY`). `checkSpec` and hpcheck check them.
 - Conformance: the `treemap-el` fixture, the `ky` check on the metadata,
-  and `hp-y` cases in `params.json`. The Python and Node examples do not
-  draw treemaps yet and skip the fixture.
+  and `hp-y` cases in `params.json`. The Node example does not
+  draw treemaps yet and skips the fixture.
 - A Treemap page in the variants, two treemap cards in the gallery and a
   Treemap thumbnail in the README.
 - `Chart.Horizontal` (Go): `Bar`, `Box` and `Dot` over `Categories` with
@@ -54,8 +54,8 @@ under **Changed** and marked **Breaking**.
   the classes `hp-hit` and `hp-funnel`. The client reads them as it does a
   pie; new is that in mode `el` a key step scrolls the row it lands on into
   view, since a chart of rows can be taller than the screen. The
-  fixtures `hbar-el` and `funnel-el` pin them; the Python and Node examples
-  skip both for now.
+  fixtures `hbar-el` and `funnel-el` pin them; the Node example
+  skips both for now.
 - Horizontal bar and Funnel pages in the variants, four cards in the
   gallery and two thumbnails in the README.
 - Pie and donut charts (Go): `plot.Pie` draws the parts of a whole as
@@ -122,6 +122,11 @@ under **Changed** and marked **Breaking**.
 - The Node example draws dot symbols, point classes and keys, log axes,
   bins, and pies with hover mode `el`, and must pass the same six fixtures
   and `dot-keys-xy` and `dot-keys-x`. What it drew before is
+  byte-identical.
+- The Python example draws horizontal charts (`Chart.horizontal`: bars,
+  boxes, dots and bubbles, with rules and ranges), `Funnel`, and `Treemap`
+  in one or two levels, reads `hp-y` (`selected`), and must pass
+  `hbar-el`, `funnel-el` and `treemap-el`. What it drew before is
   byte-identical.
 
 ### Changed

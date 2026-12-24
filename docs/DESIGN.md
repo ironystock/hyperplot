@@ -4704,7 +4704,8 @@ Python.
   fixture renderers write (`hpcheck fixtures --out DIR --require
   line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el`,
   the Makefile's `HPREQUIRE`, and for Node's files also `dot-keys-xy` and
-  `dot-keys-x`: `HPREQUIRE_NODE`), the
+  `dot-keys-x`: `HPREQUIRE_NODE`, for Python's also `hbar-el`, `funnel-el`
+  and `treemap-el`: `HPREQUIRE_PYTHON`), the
   gallery's and the variants' `-out` exports (`hpcheck file`, every chart
   kind against the universal rules), and the dashboard, variants, Python
   and Node servers through their configs (`spec/hpcheck/targets/` and
@@ -5164,9 +5165,10 @@ open" below.
    `pie-el` (W5). Both skip `markers-time` (v0.14.0), whose short rows and
    empty value are MAYs they do not use, `above-time` (v0.15.0), whose
    second `g.hp-marks` is a MAY they do not use, `keyorder-xy` (v0.17.0),
-   whose payload field `ko` is optional, `bar-keys-band` (v0.18.0),
-   whose `data-hp-key` and entry keys are optional too, and `hbar-el`,
-   `funnel-el` (W6) and `treemap-el` (W9), until those waves' ports. Python also skips
+   whose payload field `ko` is optional, and `bar-keys-band` (v0.18.0),
+   whose `data-hp-key` and entry keys are optional too. Python draws
+   `hbar-el`, `funnel-el` (W6) and `treemap-el` (W9)
+   (`HPREQUIRE_PYTHON`), which Node skips until its port. Python also skips
    `dot-keys-xy` (v0.16.0) and `dot-keys-x` (v0.18.0), whose point
    classes, keys and row `p` are optional; Node draws both
    (`HPREQUIRE_NODE`). Both renderers pass their fixtures,
@@ -5465,7 +5467,8 @@ open" below.
   step in mode `el` that scrolls its row into view: rows that
   read several series, and their point keys, already worked in mode `el`.
   All additive, so the spec stays version 1. What the build changed from
-  the plan is in its §16. Open: the Python and Node ports (both skip the
+  the plan is in its §16. The Python example draws all of it but `Bar.Keys`
+  (2026-12-24). Open: the Node port (it skips the
   two fixtures), and the automatic height (the plan's question 19), which
   is built as proposed. **W9 (the treemap, and the second row
   key): done in Go and the client** (2026-12-24). `Treemap` in two levels
@@ -5475,7 +5478,8 @@ open" below.
   §4.1, §4.3, §5.1, §5.2, §6.6, §6.7); the classes `hp-tile`, `hp-group`,
   `hp-tile-label` and `hp-group-label`; and the `treemap-el` fixture. All
   additive, so the spec stays version 1. What the build changed from the
-  plan is in its §17. Open: the Python and Node ports (both skip
+  plan is in its §17. The Python example draws it and reads `hp-y`
+  (2026-12-24). Open: the Node port (it skips
   `treemap-el`), deeper trees (the plan's question 13), and Firefox and
   Safari. **W2 (parts and the waterfall)**:
   `Waterfall` (see "Public API", "Visual spec" and the Waterfall entry
@@ -6361,11 +6365,12 @@ open" below.
   says focus on light grounds uses ink, not gold. Found by the trace-theme
   recipe; to decide between a per-theme focus color and a clarification
   in the brand doc.
-- Horizontal charts and funnels (W6) are done in the Go server. Open: the
-  Python and Node ports (`hbar-el` and `funnel-el` join `HPREQUIRE` with
-  them), and turning a waterfall or candles, which are errors today.
-- Treemaps (W9) are done in the Go server and the client. Open: the Python
-  and Node ports (`treemap-el` joins `HPREQUIRE` with them).
+- Horizontal charts and funnels (W6) are done in the Go server and the
+  Python example. Open: the Node port (`hbar-el` and `funnel-el` join
+  `HPREQUIRE` with it), and turning a waterfall or candles, which are errors
+  today.
+- Treemaps (W9) are done in the Go server, the client and the Python
+  example. Open: the Node port (`treemap-el` joins `HPREQUIRE` with it).
 - Log axes (W12: `Axis.Log`, `scale.Log`) are done in the Go server and
   the Python and Node examples. Open: a brush on a log x axis in
   `hx-plot-brush.js`.
@@ -6692,6 +6697,23 @@ open" below.
   wide punctuation, Bopomofo and emoji below U+1F300 (U+3001, U+231A)
   count as 1 em (Go: 0.6), and halfwidth katakana and hangul as 0.6
   (Go: 1).
+- Where the Python example's horizontal charts, funnels and treemaps
+  (`render_rows.py`, `render_treemap.py`) differ from Go's. Funnels and
+  treemaps do not: `funnel-el` and `treemap-el` are Go's byte for byte,
+  chart and table, and so was every random one compared. A horizontal
+  chart has Go's rows, ids, order, titles, table, description, name column
+  and automatic height, but the renderer's own looks: square bars, one
+  legend row (Go wraps a long one), its linear ticks
+  (thinned where their labels would crowd) and values without thousands
+  separators, K or M. No axis titles are drawn (`y_label` names the values
+  in the description), a dot's label does not dodge another's, and an
+  anchor may lie under 1 px from Go's, which snaps its baselines. A bar mark
+  with no values at all is an empty one, not an error. The height is
+  automatic when `Chart.height` is 0, not when it is left out (that is
+  320, as before), and 0 is an error on any other chart, a treemap
+  too. `Hide`, `CategoryFormat`, `KeepTick`, `WrapLabels` and a bar's
+  `keys` are not read. A long name is whole in a tooltip (Go cuts at 100
+  characters).
 - The Node example's zoom URL (`HX-Push-Url: /?from=…&to=…`) drops the
   `theme` parameter, so reloading a zoomed page returns to the system
   theme.
