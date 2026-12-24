@@ -167,6 +167,12 @@ func checkSpec(chart, table []byte) specReport {
 				r.addf("§4.1: median id %q is not %s-m-%s-{xKey}", med.get("id"), id, key)
 			}
 		}
+		// Targets (a bullet's and a gauge's) are {id}-t-{seriesKey}-{xKey}.
+		for _, n := range query(g, "path.hp-target") {
+			if xk, ok := strings.CutPrefix(n.get("id"), id+"-t-"+key+"-"); !ok || xk == "" {
+				r.addf("§4.1: target id %q is not %s-t-%s-{xKey}", n.get("id"), id, key)
+			}
+		}
 	}
 	// Connectors (a waterfall's links) have ids {id}-l-{xKey}.
 	for _, l := range query(root, "path.hp-link") {
@@ -176,6 +182,7 @@ func checkSpec(chart, table []byte) specReport {
 	}
 	checkSymbolDots(&r, root)
 	checkAnnotations(&r, root, id)
+	checkRangeGroup(&r, root)
 	for _, s := range []string{"circle.hp-focus", "path.hp-focus", "path.hp-halo", "rect.hp-brush", "[data-hp-active]"} {
 		if len(query(root, s)) > 0 {
 			r.addf("§3.3: the server emitted %s, which only the client writes", s)
@@ -305,7 +312,7 @@ func checkNoTransform(r *specReport, root *xnode) {
 		}
 	}
 	check(root)
-	for _, s := range []string{"g.hp-marks", "g.hp-annot", "g.hp-overlay", "g.hp-labels", "g.hp-axis-x", "g.hp-hover"} {
+	for _, s := range []string{"g.hp-marks", "g.hp-annot", "g.hp-ranges", "g.hp-overlay", "g.hp-labels", "g.hp-axis-x", "g.hp-hover"} {
 		for _, g := range query(root, s) {
 			g.walk(func(n *xnode) {
 				check(n)
@@ -378,6 +385,32 @@ func checkAnnotations(r *specReport, root *xnode, id string) {
 	}
 	checkOverlay(r, root, id)
 	checkAbove(r, root, id)
+}
+
+// checkRangeGroup checks g.hp-ranges (§3.3, a bullet's ranges): at most
+// one, a child of the root after g.hp-annot and before rect.hp-band-hl and
+// g.hp-marks, so that it paints over the grid and the annotations and under
+// everything else. checkNoTransform covers its transforms.
+func checkRangeGroup(r *specReport, root *xnode) {
+	groups := query(root, "g.hp-ranges")
+	if len(groups) > 1 {
+		r.addf("§3.3: %d g.hp-ranges groups, at most 1", len(groups))
+	}
+	for _, g := range groups {
+		if g.parent != root {
+			r.addf("§3.3: %s is not a child of the root", g.path())
+		}
+		for _, a := range query(root, "g.hp-annot") {
+			if before(root, g, "g.hp-annot") {
+				r.addf("§3.3: %s comes before %s", g.path(), a.path())
+			}
+		}
+		for _, s := range []string{"rect.hp-band-hl", "g.hp-marks"} {
+			if !before(root, g, s) {
+				r.addf("§3.3: %s does not come before %s", g.path(), s)
+			}
+		}
+	}
 }
 
 // checkOverlay checks g.hp-overlay (§3.3, ADR 0008): a child of the root

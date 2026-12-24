@@ -496,6 +496,11 @@ def check_spec(chart: bytes, table: bytes | None = None) -> list[str]:
         for med in query(g, 'path.hp-median'):
             if not med.get('id').startswith(f'{cid}-m-{key}-'):
                 r.append(f'§4.1: median id {med.get("id")!r} is not {cid}-m-{key}-{{xKey}}')
+        # Targets (a bullet's and a gauge's): {id}-t-{seriesKey}-{xKey}.
+        for n in query(g, 'path.hp-target'):
+            pre = f'{cid}-t-{key}-'
+            if not n.get('id').startswith(pre) or n.get('id') == pre:
+                r.append(f'§4.1: target id {n.get("id")!r} is not {pre}{{xKey}}')
     # Connectors (a waterfall's step links): {id}-l-{xKey} (§4.1). Only the
     # form: the key's derivation is RECOMMENDED, not required.
     for link in query(root, 'path.hp-link'):
@@ -504,6 +509,7 @@ def check_spec(chart: bytes, table: bytes | None = None) -> list[str]:
             r.append(f'§4.1: link id {lid!r} is not {cid}-l-{{xKey}}')
     _check_symbol_dots(r, root)
     _check_annotations(r, root, cid)
+    _check_range_group(r, root)
     for s in ('circle.hp-focus', 'path.hp-focus', 'path.hp-halo', 'rect.hp-brush', '[data-hp-active]'):
         if query(root, s):
             r.append(f'§3.3: the server emitted {s}, which only the client writes')
@@ -692,7 +698,7 @@ def _check_no_transform(r: list[str], root: Node):
         if n.attr('transform') is not None:
             r.append(f'§3.3: {n.path()} carries a transform attribute')
     check(root)
-    for s in ('g.hp-annot', 'g.hp-overlay', 'g.hp-marks', 'g.hp-labels', 'g.hp-axis-x', 'g.hp-hover'):
+    for s in ('g.hp-annot', 'g.hp-ranges', 'g.hp-overlay', 'g.hp-marks', 'g.hp-labels', 'g.hp-axis-x', 'g.hp-hover'):
         for g in query(root, s):
             for n in g.walk():
                 check(n)
@@ -753,6 +759,27 @@ def _check_annotations(r: list[str], root: Node, cid: str):
                 r.append(f'§4.1: {s} id {aid!r} is not {cid}-a-{{annKey}}')
     _check_overlay(r, root, cid)
     _check_above(r, root, cid)
+
+
+def _check_range_group(r: list[str], root: Node):
+    """As Go's checkRangeGroup: g.hp-ranges (§3.3, a bullet's ranges) is at
+    most one, a child of the root after g.hp-annot and before
+    rect.hp-band-hl and g.hp-marks. _check_no_transform covers its
+    transforms."""
+    groups = query(root, 'g.hp-ranges')
+    if len(groups) > 1:
+        r.append(f'§3.3: {len(groups)} g.hp-ranges groups, at most 1')
+    order = {id(n): i for i, n in enumerate(root.walk())}
+    for g in groups:
+        at = order[id(g)]
+        if g.parent is not root:
+            r.append(f'§3.3: {g.path()} is not a child of the root')
+        for a in query(root, 'g.hp-annot'):
+            if at < order[id(a)]:
+                r.append(f'§3.3: {g.path()} comes before {a.path()}')
+        for s in ('rect.hp-band-hl', 'g.hp-marks'):
+            if any(at > order[id(n)] for n in query(root, s)[:1]):
+                r.append(f'§3.3: {g.path()} comes after {s}')
 
 
 def _check_overlay(r: list[str], root: Node, cid: str):

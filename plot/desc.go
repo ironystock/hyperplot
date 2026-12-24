@@ -20,6 +20,9 @@ func (p *plan) uprightType() string {
 	if p.has(kindWaterfall) {
 		return "Waterfall chart" // drawn alone (checkSharing)
 	}
+	if p.has(kindBullet) {
+		return "Bullet chart" // drawn alone (checkSharing)
+	}
 	if p.has(kindBox) {
 		return "Box plot" // drawn only with other boxes (checkSharing)
 	}
@@ -89,6 +92,11 @@ func (p *plan) description() string {
 	b.WriteString(p.chartType())
 	if len(p.series) == 1 && p.series[0].kind == kindWaterfall {
 		b.WriteString(p.describeWaterfall(p.series[0]))
+		p.describeRules(&b)
+		return b.String()
+	}
+	if len(p.series) == 1 && p.series[0].kind == kindBullet {
+		b.WriteString(p.describeBullet(p.series[0]))
 		p.describeRules(&b)
 		return b.String()
 	}

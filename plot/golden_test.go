@@ -952,6 +952,72 @@ var goldenCases = []goldenCase{
 			Marks: []Mark{Treemap{Name: "Cloud", X: Categories{"Compute"}, Y: []float64{0}}, Treemap{Name: "People", X: Categories{"Salaries"}, Y: []float64{nan}}},
 		}
 	}},
+	// Bullets in every state: under, on and over a target, above the last
+	// range, a target without a value and a value without a target, ranges
+	// that start below zero.
+	{"bullet", true, func() *Chart {
+		return &Chart{
+			ID: "bullet", Title: "Revenue against goal", Animate: true, Y: Axis{Label: "Revenue", Unit: " K"},
+			Marks: []Mark{Bullet{
+				Name: "Revenue", X: Categories{"North", "South", "East", "West", "Online"},
+				Y: []float64{270, 140, 225, nan, 330}, Target: []float64{250, 200, 225, 180, nan},
+				Ranges: []Range{{150, "Poor"}, {225, "Satisfactory"}, {300, "Good"}},
+			}},
+		}
+	}},
+	{"bullet_horizontal", true, func() *Chart {
+		return &Chart{
+			ID: "bullet-h", Title: "Margin by product", Width: 480, Horizontal: true, Y: Axis{Unit: "%"}, X: Axis{Label: "Product"},
+			Marks: []Mark{
+				Bullet{
+					Name: "Margin", Class: "margin", Slot: 2,
+					X: Categories{"Notebooks", "Pens & <pencils>", "Desk lamps, refurbished and sold by third parties", "Chairs"},
+					Y: []float64{22, -8, 0, 31}, Target: []float64{18, 5, 10, 31},
+					Ranges: []Range{{0, "Loss"}, {15, ""}, {40, "On plan"}},
+				},
+				RuleY{Y: 12, Label: "Industry"},
+			},
+		}
+	}},
+	{"bullet_plain", false, func() *Chart {
+		return &Chart{
+			ID: "bullet-plain", Title: "No targets, no ranges", Width: 320, Height: 200,
+			Marks: []Mark{&Bullet{X: Categories{"a", "b"}, Y: []float64{3, 5}}},
+		}
+	}},
+	{"bullet_empty", false, func() *Chart {
+		return &Chart{
+			ID: "bullet-empty", Title: "Waiting for data", Width: 320, Height: 200, Y: Axis{Unit: " K"},
+			Marks: []Mark{Bullet{
+				Name: "Revenue", X: Categories{"North", "South"}, Y: []float64{nan, nan}, Target: []float64{250, 200},
+				Ranges: []Range{{75, ""}, {150, ""}, {225, ""}, {300, ""}, {375, ""}},
+			}},
+		}
+	}},
+	{"gauge", true, func() *Chart {
+		return &Chart{
+			ID: "gauge", Title: "CPU load", Width: 320, Height: 220, Animate: true, Y: Axis{Unit: "%"},
+			Marks: []Mark{Gauge{
+				Name: "CPU", Value: 72, Max: 100, Target: 80,
+				Ranges: []Range{{50, "Low"}, {80, "Good"}, {100, "High"}},
+			}},
+		}
+	}},
+	{"gauge_outside", false, func() *Chart {
+		return &Chart{
+			ID: "gauge-outside", Title: "Temperature", Width: 280, Height: 180, Y: Axis{Label: "Outdoors", Unit: " °C"},
+			Marks: []Mark{&Gauge{
+				Value: 47.5, Min: -20, Max: 40, Target: -25, Slot: 5, Class: "hot",
+				Ranges: []Range{{0, ""}, {25, ""}},
+			}},
+		}
+	}},
+	{"gauge_empty", false, func() *Chart {
+		return &Chart{
+			ID: "gauge-empty", Title: "Waiting for data", Width: 240, Height: 140,
+			Marks: []Mark{Gauge{Name: "Queue", Value: nan, Max: 500, Target: nan}},
+		}
+	}},
 	{"rink_empty", false, func() *Chart {
 		// The same rink before the first event: NoEmptyText leaves out
 		// the "No data" message, so the page shows an empty rink; the

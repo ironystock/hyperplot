@@ -79,6 +79,7 @@ func (p *plan) render() []byte {
 	}
 	p.writeYLabel(&w)
 	p.writeGrid(&w)
+	p.writeRanges(&w)
 	// The band highlight belongs to hover mode band (spec/spec.md §3.5),
 	// not to bars as such.
 	if p.tipMode() == "band" {
