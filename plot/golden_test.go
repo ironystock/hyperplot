@@ -699,6 +699,40 @@ var goldenCases = []goldenCase{
 			},
 		}
 	}},
+	// Element charts (hover mode el). Labels stand around the pie where
+	// they have room, Other comes last in neutral ink, and a slice of 0%
+	// has a label but no path.
+	{"pie", true, func() *Chart {
+		return &Chart{
+			ID: "spend-pie", Title: "Cloud spend by service",
+			Marks: []Mark{Pie{
+				Name: "Spend",
+				X:    Categories{"Compute", "Other", "Storage", "Network"},
+				Y:    []float64{450, 100, 250, 200}, Other: "Other",
+			}},
+			X: Axis{Label: "Service"},
+			Y: Axis{Unit: "K", Format: func(v float64) string { return "$" + strconv.FormatFloat(v, 'f', -1, 64) }},
+		}
+	}},
+	// Three thin slices near 12 o'clock put every label into a column on
+	// its side, joined by leaders; markup in a name is text, a long name is
+	// cut, one slice has no data and one is exactly 0.
+	{"donut", true, func() *Chart {
+		return &Chart{
+			ID: "errors-donut", Title: "Errors by cause", Width: 420, Height: 240, Animate: true,
+			Marks: []Mark{&Pie{
+				Name: "Errors",
+				X:    Categories{`<b>Timeouts</b> & "resets"`, "DNS", "Upstream connection refused by the peer", "TLS", "Quota", "None"},
+				Y:    []float64{900, 12, 10, 8, nan, 0}, Hole: 0.6, Class: "cause",
+			}},
+		}
+	}},
+	{"pie_empty", false, func() *Chart {
+		return &Chart{
+			ID: "pie-empty", Title: "Nothing yet", Width: 320, Height: 200,
+			Marks: []Mark{Pie{Name: "Votes", X: Categories{"Yes", "No"}, Y: []float64{0, nan}, Hole: 0.5}},
+		}
+	}},
 	{"rink_empty", false, func() *Chart {
 		// The same rink before the first event: NoEmptyText leaves out
 		// the "No data" message, so the page shows an empty rink; the

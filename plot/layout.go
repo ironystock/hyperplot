@@ -235,15 +235,18 @@ func (p *plan) layoutHeader(budget float64) float64 {
 	if p.showTitle() && c.Title != "" {
 		titleH = math.Round(f*1.25) + 10
 	}
-	if c.Y.Label != "" {
-		yLabelH = p.fAxis + 6
+	nSeries := len(p.series)
+	if p.el != nil {
+		nSeries = len(p.el.groups)
+	} else if c.Y.Label != "" {
+		yLabelH = p.fAxis + 6 // an element chart has no y axis to label
 	}
 	switch c.Legend {
 	case LegendShow:
-		p.showLegend = len(p.series) > 0
+		p.showLegend = nSeries > 0
 	case LegendAuto:
 		// Cells' ramp keys are the only key to their colors.
-		p.showLegend = len(p.series) >= 2 || p.has(kindCells)
+		p.showLegend = nSeries >= 2 || p.has(kindCells)
 	}
 	maxName := math.Max(40, math.Min(200, cw-24))
 	var entries []legendEntry

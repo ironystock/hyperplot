@@ -1,0 +1,310 @@
+package plot
+
+import (
+	"math"
+	"strconv"
+	"strings"
+
+	"github.com/ironystock/hyperplot/internal/svg"
+)
+
+// This file is the pipeline of element charts: charts whose marks are not
+// drawn on an x and a y axis (a Pie's slices), read in hover mode el
+// (spec/spec.md §3.5.1). It shares the chart's sizes, header, legend,
+// tooltip rows and table head with charts on axes, and nothing else, so a
+// chart on axes never runs any of it.
+//
+// A new element mark plugs in with an entry in markTypes (build.go) whose
+// markView has el set, and a type that implements elMark: build turns the
+// mark's data into an elChart (series groups, rows in reading order, table
+// columns), layout gives each row its anchor and its target's path, and
+// decorate draws what is not data. The pipeline then writes the ids, the
+// titles, data-hp-i, the metadata, the table, the legend and the root
+// geometry, and the spec's rules on them hold by construction.
+
+// elMark is a mark drawn without axes.
+type elMark interface {
+	// markName returns the mark's Name, as the caller set it.
+	markName() string
+	// build validates the chart's marks, of which this is the first
+	// element mark, and returns the chart's elements, not yet placed. It
+	// says which other marks may join it.
+	build(p *plan, marks []markView) (*elChart, error)
+	// layout places e in the content box p.cl to p.cr, below top and
+	// above p.cb: it sets p.l, p.t, p.r and p.b, the box data-hp-plot
+	// writes, which must hold every target and every anchor, and each
+	// row's anchor and target.
+	layout(p *plan, e *elChart, top float64)
+	// decorate draws what the pipeline does not: guides into grid
+	// (g.hp-grid, under the marks) and labels into labels (g.hp-labels,
+	// over them).
+	decorate(p *plan, e *elChart, grid, labels *svg.Writer)
+}
+
+// elChart is an element chart's content, as its mark built it.
+type elChart struct {
+	mark  elMark
+	marks []markView // every mark of the chart, for its default id
+	desc  string     // the description, unless the Chart has its own
+
+	groups []elGroup // the series groups, at most maxSeries, in drawing order
+	rows   []elRow   // the metadata and table rows, in reading and keyboard order
+
+	// The table: the heading of the row headers, the value columns, which
+	// line up with every row's values, and the cells of a total row, one
+	// per part or plain column (nil for no <tfoot>).
+	rowHead string
+	cols    []headCol
+	foot    []string
+
+	// minHeight is the least height below the header the mark can be drawn
+	// in; the header drops rows (see layoutHeader) to leave it.
+	minHeight float64
+	// snaps leaves hp-anim off the chart, whatever Chart.Animate says: its
+	// targets hold arcs, which neither CSS nor the tween companion can
+	// interpolate (spec/spec.md §6.8.4).
+	snaps bool
+	// empty reports that the chart has nothing to draw: it says "No data".
+	empty bool
+}
+
+// elGroup is one series group: a named, colored part of the chart.
+type elGroup struct {
+	name  string // data-hp-series and the legend's label, never ""
+	id    string // what the group's key is hashed from (spec/spec.md §4.1)
+	slot  int
+	class string // classes after hp-s{slot}: hp-neutral, then author classes
+	// draw writes the group's marks that are no row's target, under its
+	// targets (a bar over the row band that is the target); nil for none.
+	draw func(w *svg.Writer)
+	key  string // set by planEl
+}
+
+// elRow is one metadata row, with its target when it has one.
+type elRow struct {
+	t, k   string
+	values []elValue // one per value column
+	x, y   float64   // the anchor
+
+	// The row's target: the path that the pointer hits, in series group
+	// group, or outside every group for -1 (a band across them all, whose
+	// row then reads every series). d is "" for a row without a target (a
+	// slice of 0%), which the keyboard, the table and, where it lies off
+	// every target, its anchor reach.
+	group    int
+	d, class string
+	paint    []svg.Attr // how the target is filled and stroked
+
+	key string // set by planEl
+}
+
+// elValue is what one row says in one value column: the entry's slot (0
+// for none) and name, and its parts, or one plain value for a column
+// without parts. A part with no value is "".
+type elValue struct {
+	slot  int
+	name  string
+	parts []string
+}
+
+// text returns the value of v in column c as the metadata writes it.
+func (c headCol) text(v elValue) string {
+	if c.parts != nil {
+		return joinParts(c.parts, v.parts)
+	}
+	return v.parts[0]
+}
+
+// planEl plans a chart that has an element mark.
+func (p *plan) planEl(marks []markView) error {
+	var first elMark
+	for _, v := range marks {
+		if first == nil {
+			first = v.el
+		}
+	}
+	e, err := first.build(p, marks)
+	if err != nil {
+		return err
+	}
+	e.mark, e.marks = first, marks
+	p.el = e
+	if p.id == "" {
+		p.id = defaultID(p.defaultIDKey())
+	}
+	seen := make(map[string]bool, len(e.groups))
+	for i := range e.groups {
+		e.groups[i].key = uniqueKey(e.groups[i].id, seen)
+	}
+	seen = make(map[string]bool, len(e.rows))
+	for i := range e.rows {
+		e.rows[i].key = uniqueKey(e.rows[i].k, seen)
+	}
+
+	if p.c.Standalone {
+		p.pad = standalonePad
+	}
+	p.cl, p.cr, p.ct, p.cb = p.pad, p.w-p.pad, p.pad, p.h-p.pad
+	p.clip = clipPad
+	h := p.cb - p.ct
+	e.mark.layout(p, e, p.layoutHeader(h-math.Max(h/2, e.minHeight)))
+	return nil
+}
+
+// legend returns one entry per series group, in the groups' order.
+func (e *elChart) legend() []legendEntry {
+	es := make([]legendEntry, len(e.groups))
+	for i, g := range e.groups {
+		es[i] = legendEntry{slot: g.slot, extra: g.class, label: g.name, key: keySwatch}
+	}
+	return es
+}
+
+// row returns row i as the tooltip payload has it.
+func (e *elChart) row(i int) tipRow {
+	r := e.rows[i]
+	v := make([]tipEntry, len(r.values))
+	for j, x := range r.values {
+		v[j] = tipEntry{slot: x.slot, name: tipName(x.name), value: e.cols[j].text(x)}
+	}
+	return tipRow{t: r.t, k: r.k, v: v}
+}
+
+// reading returns what a row says, as the client announces it and as a
+// target's <title> must (spec/spec.md §3.7): "Compute: Spend $450K; Share
+// 45%".
+func (r tipRow) reading() string {
+	var vs []string
+	for _, e := range r.v {
+		s := e.value
+		if s == missing {
+			s = "no data"
+		}
+		if e.name != "" && s != "" {
+			s = e.name + " " + s
+		} else {
+			s = e.name + s
+		}
+		if s != "" {
+			vs = append(vs, s)
+		}
+	}
+	v := strings.Join(vs, ", ")
+	if r.t != "" && v != "" {
+		return r.t + ": " + v
+	}
+	return r.t + v
+}
+
+// tipsEl is the payload for mode "el".
+type tipsEl struct {
+	pts  [][2]float64
+	rows []tipRow
+}
+
+func (e *elChart) tips() tipsEl {
+	t := tipsEl{pts: make([][2]float64, len(e.rows)), rows: make([]tipRow, len(e.rows))}
+	for i, r := range e.rows {
+		t.pts[i] = [2]float64{r2(r.x), r2(r.y)}
+		t.rows[i] = e.row(i)
+	}
+	return t
+}
+
+// writeEl writes an element chart after its legend, in the order of
+// spec/spec.md §3.3: the guides, the targets outside every group (under
+// the marks, so that these keep their native titles), the series groups,
+// the labels and the metadata.
+func (p *plan) writeEl(w *svg.Writer) {
+	e := p.el
+	var grid, labels svg.Writer
+	e.mark.decorate(p, e, &grid, &labels)
+	w.Open("g", svg.A("class", "hp-grid"), svg.A("aria-hidden", "true"),
+		svg.A("stroke", "currentColor"), svg.A("stroke-opacity", "0.12"))
+	w.RawBytes(grid.Bytes())
+	w.Close("g")
+
+	w.Open("g", svg.A("class", "hp-marks"), svg.A("clip-path", "url(#"+p.id+"-clip)"))
+	p.writeTargets(w, -1)
+	for i, g := range e.groups {
+		class := "hp-series hp-s" + strconv.Itoa(g.slot)
+		if g.class != "" {
+			class += " " + g.class
+		}
+		w.Open("g", svg.A("id", p.id+"-s-"+g.key), svg.A("class", class), svg.A("data-hp-series", g.name))
+		if g.draw != nil {
+			g.draw(w)
+		}
+		p.writeTargets(w, i)
+		w.Close("g")
+	}
+	w.Close("g")
+
+	// The labels let the pointer through, so that a target under one keeps
+	// its native title (§3.3).
+	w.Open("g", svg.A("class", "hp-labels"), svg.A("pointer-events", "none"), svg.A("aria-hidden", "true"))
+	w.RawBytes(labels.Bytes())
+	if e.empty && !p.c.NoEmptyText {
+		w.Elem("text", "No data", mutedText("hp-label hp-empty", (p.l+p.r)/2, (p.t+p.b)/2,
+			svg.A("dy", "0.32em"), svg.A("text-anchor", "middle"))...)
+	}
+	w.Close("g")
+
+	w.Open("g", svg.A("class", "hp-hover"), svg.A("aria-hidden", "true"))
+	w.Open("metadata", svg.A("class", "hp-tips"))
+	w.RawBytes(e.tips().appendJSON(nil)) // escaped as writeHover says
+	w.Close("metadata")
+	w.Close("g")
+}
+
+// writeTargets writes the targets of group (-1: those outside every
+// group), in row order.
+func (p *plan) writeTargets(w *svg.Writer, group int) {
+	for i, r := range p.el.rows {
+		if r.group != group || r.d == "" {
+			continue
+		}
+		w.Open("path", append([]svg.Attr{
+			svg.A("id", p.id+"-e-"+r.key), svg.A("class", r.class),
+			svg.A("data-hp-i", strconv.Itoa(i)), svg.A("d", r.d),
+		}, r.paint...)...)
+		w.Elem("title", p.el.row(i).reading())
+		w.Close("path")
+	}
+}
+
+// table writes the rows as a flat table (spec/spec.md §3.8): one body row
+// per metadata row, in the same order, and the totals in a <tfoot>.
+func (e *elChart) table(t *tableWriter, p *plan) {
+	t.head([]string{e.rowHead}, e.cols)
+	cell := func(v string) {
+		if v == "" {
+			v = missing
+		}
+		t.value(v)
+	}
+	t.raw("<tbody>")
+	for _, r := range e.rows {
+		t.row(p.id + "-r-" + r.key)
+		t.cell("th", "row", r.t)
+		for j, v := range r.values {
+			if e.cols[j].parts == nil {
+				t.value(v.parts[0])
+				continue
+			}
+			for _, part := range v.parts {
+				cell(part)
+			}
+		}
+		t.raw("</tr>")
+	}
+	t.raw("</tbody>")
+	if e.foot != nil {
+		t.raw("<tfoot><tr>")
+		t.cell("th", "row", "Total")
+		for _, v := range e.foot {
+			cell(v)
+		}
+		t.raw("</tr></tfoot>")
+	}
+}

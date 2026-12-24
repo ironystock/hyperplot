@@ -27,7 +27,7 @@ func (p *plan) render() []byte {
 		w.Grow(8192)
 	}
 	class := "hp"
-	if c.Animate {
+	if c.Animate && (p.el == nil || !p.el.snaps) {
 		class += " hp-anim"
 	}
 	if p.css != "" {
@@ -72,6 +72,11 @@ func (p *plan) render() []byte {
 	w.Close("clipPath")
 	w.Close("defs")
 	p.writeLegend(&w)
+	if p.el != nil {
+		p.writeEl(&w)
+		w.Close("svg")
+		return w.Bytes()
+	}
 	p.writeYLabel(&w)
 	p.writeGrid(&w)
 	// The band highlight belongs to hover mode band (spec/spec.md §3.5),
