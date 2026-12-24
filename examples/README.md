@@ -81,6 +81,7 @@ each one is.
 | [filters-form](recipes/filters-form/) | one form that redraws three charts, plus a summary updated by `<hx-partial>` | `go run ./examples/recipes/filters-form` |
 | [select-drilldown](recipes/select-drilldown/) | click or Enter on a bar for its detail, with a plain link per bar | `go run ./examples/recipes/select-drilldown` |
 | [brush-zoom](recipes/brush-zoom/) | drag to zoom a live chart; the zoom is a URL and Back undoes it | `go run ./examples/recipes/brush-zoom` |
+| [small-multiples](recipes/small-multiples/) | one live chart per region on the same axes (`plot.Align`), with one legend; a drag across any panel zooms all of them | `go run ./examples/recipes/small-multiples` |
 | [errors-noswap](recipes/errors-noswap/) | a live chart that keeps its last good frame when the server answers 503, 500, 429, times out or sends 204, with a status line that says why | `go run ./examples/recipes/errors-noswap` |
 | [static-page](recipes/static-page/) | charts rendered once, no htmx: `hx-plot.js` alone adds tooltips, a crosshair and keyboard reading | `go run ./examples/recipes/static-page` |
 | [sizing](recipes/sizing/) | scaled by CSS, `hx-plot:autosize` and `hx-plot:autosize="both"` | `go run ./examples/recipes/sizing` |

@@ -1484,6 +1484,39 @@ func ExampleUnits() {
 	// Output: 4 icons; Staff · Engineering: 37 people
 }
 
+// Three regions side by side: the same axes, the same colors, and a plot of
+// the same size at the same place in each svg. The page lays them out, with
+// one legend for all.
+func ExampleAlign() {
+	hours := plot.Floats{0, 6, 12, 18}
+	panel := func(id, region string, orders, returns []float64) plot.Chart {
+		return plot.Chart{
+			ID: id, Title: "Orders, " + region, Width: 240, Height: 160,
+			Legend: plot.LegendHide,
+			Marks: []plot.Mark{
+				plot.Line{Name: "Orders", X: hours, Y: orders},
+				plot.Line{Name: "Returns", X: hours, Y: returns},
+			},
+		}
+	}
+	panels, err := plot.Align([]plot.Chart{
+		panel("eu", "EU", []float64{40, 90, 120, 70}, []float64{4, 6, 9, 5}),
+		panel("us", "US", []float64{310, 180, 260, 420}, []float64{22, 12, 18, 35}),
+	}, plot.ShareXY)
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, c := range panels {
+		if _, err := c.Render(); err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println(c.Title, c.Y.Domain)
+	}
+	// Output:
+	// Orders, EU [0 600]
+	// Orders, US [0 600]
+}
+
 func ExampleFold() {
 	teams := plot.Categories{"Web", "API", "Data", "Mail", "Docs", "Ops", "QA"}
 	hours := []float64{120, 310, 95, 12, 8, 240, 20}
