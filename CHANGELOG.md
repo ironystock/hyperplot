@@ -9,6 +9,14 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-24
+
+A minor release, additive within spec version 1. New chart types: pies and
+donuts, histograms, horizontal bars, funnels, treemaps, bullets, gauges,
+heatmaps, radars, unit charts, dumbbells, slope charts and diverging bars;
+with log axes, small multiples and a showcase of two whole pages. The
+Python and Node examples draw them all.
+
 ### Added
 
 - `examples/showcase`: two whole pages drawn by hyperplot. Launch night
@@ -2102,7 +2110,8 @@ published.
 - The client README's jsDelivr URLs for `htmx-ext-plot` are marked as not
   working until the package is published.
 
-[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/ironystock/hyperplot/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/ironystock/hyperplot/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/ironystock/hyperplot/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/ironystock/hyperplot/compare/v0.17.1...v0.18.0

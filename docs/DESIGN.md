@@ -97,9 +97,8 @@ promoted later without breaking anything.
 
 v0 (everything below) is implemented, documented and tested against this
 document. The first module version was `v0.2.0` (2026-11-29); the latest
-is `v0.20.0` (2026-12-23: dots drawn as symbols, `Dot.Symbol` and
-`Dot.Symbols`, and series hidden by `display: none` passed over in
-Chrome), shared with the extension's 0.20.0; the npm package is not published yet.
+is `v0.21.0` (2026-12-24: the chart types of ADR 0007, log axes, small
+multiples and the showcase), shared with the extension's 0.21.0; the npm package is not published yet.
 Known gaps
 and planned work are listed under [Roadmap](#roadmap).
 
@@ -266,7 +265,7 @@ budget").
   JavaScript original. `TestStreamOutlivesWriteTimeout` and
   `TestStreamDisconnectOverHTTP` depend on timing (about 360 ms of sleeps,
   with a 15 s safety timeout) and could be slow on a heavily loaded machine.
-- `client/`: `hx-plot.js` 0.20.0 (npm `htmx-ext-plot`), its companions
+- `client/`: `hx-plot.js` 0.21.0 (npm `htmx-ext-plot`), its companions
   `hx-plot-brush.js`, `hx-plot-tween.js` and
   `hx-plot-marks.js`, and the Go package that embeds and serves all four. `node --test` covers the pure helpers, the
   conformance fixtures' client expectations and, through `fakedom.mjs`, the
@@ -4884,7 +4883,7 @@ while building:
   (still the double-load guard, and the documented exception to htmx's
   no-globals pattern). Events `htmx:plot:resize`, `htmx:plot:select`,
   `htmx:plot:brush`. `client/package.json`: name `htmx-ext-plot`, version
-  0.20.0 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
+  0.21.0 (0.2.0 was the first release), `main`/`unpkg`/`jsdelivr` `hx-plot.js`,
   `files` `hx-plot.js`, `hx-plot.min.js`, `hx-plot.min.js.map`,
   `hx-plot.css`, `README.md`, `peerDependencies`
   `{"htmx.org": ">=4.0.2 <5"}` (4.0.2 is the only release the tests run
@@ -6066,6 +6065,11 @@ open" below.
   heading to be the server's words, the table's row header reading the
   category (§3.8, §2.3), and both checkers accept it. No golden,
   preview or reference byte changed.
+- **Done:** `v0.21.0` (2026-12-24): waves W5 to W12, W14 and W15 of
+  [new-marks.md](design/new-marks.md) (see "Charts"), with their Python and
+  Node ports, and the showcase. To do: README captions of 13 chart types link
+  to `examples/variants` until the website has their pages (`awaitingPage` in
+  `examples/charttypes/main_test.go`).
 - **Done:** `v0.20.0` (2026-12-23): dot symbols (Puckdelta's request): `Dot.Symbol` and
   `Dot.Symbols` draw dots as squares, x's, triangles and diamonds, with the
   legend and tooltip keys to match (see "Output structure", "Visual spec").

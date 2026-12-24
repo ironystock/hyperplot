@@ -194,6 +194,25 @@ func TestPreview(t *testing.T) {
 // type.
 const liveCharts = "https://hyperplot.vibehyper.media/charts/"
 
+// awaitingPage names, by slug, the file of examples/variants that a caption
+// links while the website has no page for its type. Drop an entry, and link
+// the page in the README, once the page is up.
+var awaitingPage = map[string]string{
+	"bullet":     "bullet.go",
+	"diverging":  "diverging.go",
+	"donut":      "pie.go",
+	"dumbbell":   "dumbbell.go",
+	"funnel":     "funnel.go",
+	"gauge":      "gauge.go",
+	"histogram":  "histogram.go",
+	"horizontal": "horizontal.go",
+	"pie":        "pie.go",
+	"radar":      "radar.go",
+	"slope":      "slope.go",
+	"treemap":    "treemap.go",
+	"units":      "units.go",
+}
+
 // gridCols is the number of tiles in each row of the README's grid.
 const gridCols = 3
 
@@ -207,7 +226,7 @@ var previewRef = regexp.MustCompile(`examples/charttypes/preview/([^"'\s)]+)`)
 // last row holds its tiles from the left, or one tile in a cell spanning
 // them all), and its cells, in tile
 // order, show each tile's dark and light files in a <picture>, with the
-// alt text, a caption linking the live chart, and the constructors. The
+// alt text, a caption linking the live chart (or awaitingPage), and the constructors. The
 // README references no other file in preview/, and each file once.
 func TestReadme(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join("..", "..", "README.md"))
@@ -280,11 +299,18 @@ func TestReadme(t *testing.T) {
 	const pre = "examples/charttypes/preview/"
 	for i, tl := range tiles {
 		cell := cells[i]
+		link := liveCharts + tl.Slug + "/"
+		if f, ok := awaitingPage[tl.Slug]; ok {
+			link = "examples/variants/" + f
+			if _, err := os.Stat(filepath.Join("..", "variants", f)); err != nil {
+				t.Error(err)
+			}
+		}
 		for _, s := range []string{
 			`<source media="(prefers-color-scheme: dark)" srcset="` +
 				pre + fileName(tl.Slug, true) + `">`,
 			`<img src="` + pre + fileName(tl.Slug, false) + `" alt="` + tl.Alt + `"`,
-			`<a href="` + liveCharts + tl.Slug + `/">` + tl.Title + `</a>`,
+			`<a href="` + link + `">` + tl.Title + `</a>`,
 		} {
 			if !strings.Contains(cell, s) {
 				t.Errorf("README.md: cell %d (%s) lacks %s", i+1, tl.Slug, s)
