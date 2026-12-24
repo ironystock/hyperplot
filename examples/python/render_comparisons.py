@@ -16,8 +16,9 @@ from dataclasses import dataclass, replace
 from typing import Callable, Optional
 
 from hp_wire import number, xml_text
-from render import (DUMBBELL_RADIUS, Mark, Pen, Plan, Point, Series, _desc, _describe_dropped, _describe_y,
-                    _plural, finite, num)
+from render import (DUMBBELL_RADIUS, Chart, Mark, Pen, Plan, Point, Series, _desc, _describe_dropped, _describe_y,
+                    _plural, finite, legend_entries, num)
+from render_el import LegendItem, legend_items
 from textwidth import truncate, width
 
 FONT_SIZE = 12
@@ -78,6 +79,16 @@ def _check_neutral(marks: list[Mark]) -> None:
     if n % 2 and not marks[n // 2].neutral:
         raise ValueError(f'{_desc(n // 2, marks[n // 2])}: {n} diverging bars without a neutral middle; an odd count '
                          'needs one')
+
+
+def legend(c: Chart, series: list[Series], room: float) -> tuple[list[LegendItem], int]:
+    """The legend of dumbbells, diverging bars, or lines of which any has
+    end_labels, as placed, and its height. It wraps, as Go's does: these
+    charts have up to eight names, a level's are often long, and an end
+    label may lose its name, which the legend alone then gives. None when
+    it would take more than room px (render_rows.legend_room)."""
+    return legend_items([LegendItem(label, key='line' if s.kind == 'line' else shape, cls=cls.removeprefix('hp-key '))
+                         for s in series for cls, shape, label, _ in legend_entries([s])], c.width, room)
 
 
 # ---- Diverging bars ----------------------------------------------------------------

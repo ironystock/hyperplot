@@ -7387,9 +7387,9 @@ open" below.
   Go's as fractions of a fixed domain. Its values are in the example's
   form (two decimals, no thousands separators, K or M) with Go's "−", so
   its axis writes "-10" where its tooltip has "−10", as beside a box. Its
-  legend is Go's, the only one here that wraps and that a low chart leaves
-  out. A bar that passes a fixed domain ends at the plot's edge, where Go's
-  runs on and is clipped.
+  legend is Go's, which wraps and which a low chart leaves out, as are
+  those of the comparison charts below. A bar that passes a fixed domain
+  ends at the plot's edge, where Go's runs on and is clipped.
 - Where the Python example's radars, unit charts, dumbbells, diverging bars
   and slope charts (`render_radar.py`, `render_units.py`,
   `render_comparisons.py`) differ from Go's. Radars and unit charts are Go's
@@ -7405,8 +7405,10 @@ open" below.
   shapes, tables and descriptions, and, on one plot and domain, its places
   of dots, links, bar ends, end labels and their lines, but for this. They
   stand on the plot, ticks and domain of this renderer's other marks, with
-  its one legend row, square bars and values (two decimals, where Go keeps
-  four significant digits, and no thousands separators, K or M). A
+  its square bars and values (two decimals, where Go keeps
+  four significant digits, and no thousands separators, K or M). Their
+  legend is Go's, which wraps, has a short stroke per line and is left out
+  of a low chart, but that a dot's key is 10 px wide, not 8. A
   dumbbell's values, which have parts, take Go's "−", as a bullet's do; a
   slope chart's take a hyphen, as other lines'. Dumbbells and diverging
   bars take no color slot of their own, as this renderer's bars, dots and
@@ -7417,8 +7419,9 @@ open" below.
   marks it with the line's round cap. The center line of
   diverging bars is the baseline. A diverging bar that passes a fixed
   domain ends at the plot's edge, as a bullet's does, and in a horizontal
-  row with nothing but the neutral level the anchor may stand at the other
-  end of the bar, which are equally far from the center.
+  row that reaches as far on one side of the center as on the other, such
+  as one with nothing but the neutral level, the anchor may stand at the
+  other end: the last bit of a float picks one, here and in Go.
 - The Node example's zoom URL (`HX-Push-Url: /?from=…&to=…`) drops the
   `theme` parameter, so reloading a zoomed page returns to the system
   theme.

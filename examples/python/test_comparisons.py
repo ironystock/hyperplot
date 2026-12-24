@@ -92,6 +92,59 @@ def shape(root: ET.Element, *names: str) -> dict[str, str]:
     return {el.get('id'): el.tag + re.sub(r'-?[\d.]+', '0', el.get('d') or '') for n in names for el in with_class(root, n)}
 
 
+class Legends(Checks):
+    NAMES = [f'Series number {i}' for i in range(8)]
+
+    def legend(self, c: Chart) -> list[tuple[str, str, str]]:
+        """Each entry's label, its key's element and its key's classes, all
+        inside the chart and above the plot."""
+        svg, table = render(c)
+        self.assertEqual(hpcheck.check_spec(svg.encode(), table.encode()), [])
+        root, out = ET.fromstring(svg), []
+        for item in with_class(root, 'hp-legend-item'):
+            key, label = item[-2], item[-1]
+            self.assertLessEqual(float(label.get('x')) + width(label.text, 12), c.width)
+            self.assertLess(float(label.get('y')), plot(root)[1])
+            out.append((label.text, key.tag.removeprefix(SVG), key.get('class')))
+        return out
+
+    def test_wraps(self):
+        """Eight names take the rows they need on a narrow chart, upright,
+        turned and on a log axis, where one row would leave most of them
+        outside it."""
+        cats = ['a', 'b']
+        dots = [Mark('dumbbell', n, cats, [i + 1, 9 - i]) for i, n in enumerate(self.NAMES)]
+        bars = [Mark('diverging', n, cats, [i, i]) for i, n in enumerate(self.NAMES)]
+        lines = [Mark('line', n, cats, [i + 1, 9 - i], points=True, end_labels=True) for i, n in enumerate(self.NAMES)]
+        for marks, kw in ((dots, {}), (dots, {'horizontal': True}), (dots, {'horizontal': True, 'height': 0}), (dots, {'y_log': True}),
+                          (bars, {}), (bars, {'horizontal': True, 'height': 0}), (lines, {})):
+            with self.subTest(kind=marks[0].kind, **kw):
+                c = Chart('w', 'W', marks, **{'width': 300, 'height': 260, **kw})
+                self.assertEqual([name for name, _, _ in self.legend(c)], self.NAMES)
+        rows = [float(drawn(Chart('w', 'W', dots, width=w, height=0, horizontal=True)).get('height')) for w in (1200, 300)]
+        self.assertEqual(rows[1] - rows[0], 3 * 18)  # and an automatic height has room for them
+
+    def test_keys(self):
+        """The keys keep their shapes and classes, and a candle beside a
+        line with end labels those of its encoding."""
+        two = ['a', 'b']
+        self.assertEqual(self.legend(Chart('k', 'K', dumbbells('p q', [1, 2], [3, 4], cats=two, css='mine'), width=300)),
+                         [('p', 'circle', 'hp-key hp-s1 mine'), ('q', 'path', 'hp-key hp-s2 mine')])
+        self.assertEqual(self.legend(Chart('k', 'K', levels([1], [2], [3]), width=300)),
+                         [('a', 'rect', 'hp-key hp-s1'), ('b', 'rect', 'hp-key hp-s3 hp-neutral'), ('c', 'rect', 'hp-key hp-s2')])
+        candle = Mark('candle', 'ACME', two, open=[5, 6], high=[9, 9], low=[1, 1], close=[6, 5])
+        for on, kind in ((True, 'line'), (False, 'rect')):
+            self.assertEqual(self.legend(Chart('k', 'K', [candle, Mark('line', 'MA', two, [5, 6], end_labels=on)], width=300)),
+                             [('Up', 'rect', 'hp-key hp-s1 hp-up'), ('Down', 'rect', 'hp-key hp-s1 hp-down'), ('MA', kind, 'hp-key hp-s2')])
+
+    def test_low(self):
+        """A chart too low for its legend leaves it out, as Go's does, and one
+        series has none."""
+        lines = [Mark('line', n, ['a', 'b'], [1, 2], end_labels=True) for n in self.NAMES]
+        self.assertEqual(self.legend(Chart('w', 'W', lines, width=200, height=90)), [])
+        self.assertEqual(self.legend(Chart('w', 'W', lines[:1])), [])
+
+
 class Dumbbells(Checks):
     def test_fixture(self):
         self.assertEqual(failed_assertions('dumbbell-band'), [])

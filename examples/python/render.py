@@ -2411,7 +2411,7 @@ class Plan:
     # The height of the legend in px, 0 for none: one row for two or more
     # series or for cells, and what a bullet's keys need.
     legend: int = 0
-    keys: list = field(default_factory=list)  # a bullet's legend, placed (render_ranges.legend)
+    keys: list = field(default_factory=list)  # a legend that wraps, placed (render_ranges.legend, render_comparisons.legend)
     clip: float = CLIP_PAD  # how far the clip rect overhangs the plot (_clip)
     ends: list = field(default_factory=list)  # the labels of lines with end_labels (render_comparisons.end_labels)
 
@@ -2905,6 +2905,8 @@ def plan(c: Chart) -> Plan:
     legend, legend_keys = LEGEND_ROW * (len(series) > 1 or cl is not None), []
     if bl is not None:
         legend_keys, legend = render_ranges.legend(c, series[0], render_rows.legend_room(c))
+    elif len(series) > 1 and any(s.kind in ('dumbbell', 'diverging') or s.mark.end_labels for s in series):
+        legend_keys, legend = render_comparisons.legend(c, series, render_rows.legend_room(c))
     layout = _layout
     if c.horizontal:
         layout = partial(render_rows.layout, auto=c.height == 0)
@@ -4841,7 +4843,7 @@ def render(c: Chart) -> tuple[str, str]:
     return (render_rows.svg if p.turn else _svg)(p), TABLE_WRITERS['point' if p.mode == 'xy' else 'flat'](p)
 
 
-def _legend(p: Plan) -> list[tuple[str, str, str, str]]:
+def legend_entries(series: list[Series]) -> list[tuple[str, str, str, str]]:
     """The legend's entries, in series order, as (key class, key shape,
     label, fill-opacity or ''): a dot series or a dumbbell a dot, or its symbol's name
     (SYMBOLS) when it is drawn as one, any other a swatch, and a candle
@@ -4854,7 +4856,7 @@ def _legend(p: Plan) -> list[tuple[str, str, str, str]]:
     but a ramp key ends with its series' author classes, after the hp-*
     ones (spec §3.3)."""
     out = []
-    for s in p.series:
+    for s in series:
         cls = f'hp-key hp-s{s.slot}'
         if s.kind == 'candle':
             out += [(s.classes(f'{cls} hp-up'), 'hollow', 'Up', ''),
@@ -4889,9 +4891,24 @@ def _svg_head(c: Chart, box: tuple[float, float, float, float], clip: float, sca
             f'width="{num(R - L + 2 * clip)}" height="{num(B - T + 2 * clip)}"/></clipPath></defs>']
 
 
+def key_svg(cls: str, shape: str, opacity: str, x: float, y: float) -> str:
+    """One key of legend_entries, 10 px wide from x, its middle at y."""
+    if shape in SYMBOLS:  # the outline alone, the middle of its height on the row's
+        d = SYMBOLS[shape].outline(x + 5, y - DOT_RADIUS * SYMBOLS[shape].mid, DOT_RADIUS)
+        return f'<path class="{cls}" d="{d}" fill="currentColor" data-hp-symbol="{shape}"/>'
+    if shape == 'dot':
+        return f'<circle class="{cls}" cx="{num(x + 5)}" cy="{num(y)}" r="4" fill="currentColor"/>'
+    if shape == 'hollow':  # inset by half its stroke, so its outer size is the swatch's
+        return (f'<rect class="{cls}" x="{num(x + UP_STROKE / 2)}" y="{num(y - 5 + UP_STROKE / 2)}" '
+                f'width="{num(10 - UP_STROKE)}" height="{num(10 - UP_STROKE)}" rx="1.5" fill="none" '
+                f'stroke="currentColor" stroke-width="{number(UP_STROKE)}"/>')
+    fo = f' fill-opacity="{opacity}"' if opacity else ''
+    return f'<rect class="{cls}" x="{num(x)}" y="{num(y - 5)}" width="10" height="10" rx="2" fill="currentColor"{fo}/>'
+
+
 def _legend_svg(p: Plan) -> list[str]:
-    """g.hp-legend with the entries of _legend, or a bullet's own (Plan.keys),
-    or nothing."""
+    """g.hp-legend with the entries of legend_entries in one row, or those
+    of a legend that wraps (Plan.keys), or nothing."""
     if not p.legend:
         return []
     if p.keys:
@@ -4899,20 +4916,8 @@ def _legend_svg(p: Plan) -> list[str]:
         return render_el.legend_svg(p.keys)
     out = ['<g class="hp-legend" aria-hidden="true">']
     lx = 0.0
-    for cls, shape, label, opacity in _legend(p):
-        if shape in SYMBOLS:  # the outline alone, the middle of its height on the row's
-            d = SYMBOLS[shape].outline(lx + 5, 9 - DOT_RADIUS * SYMBOLS[shape].mid, DOT_RADIUS)
-            key = f'<path class="{cls}" d="{d}" fill="currentColor" data-hp-symbol="{shape}"/>'
-        elif shape == 'dot':
-            key = f'<circle class="{cls}" cx="{num(lx + 5)}" cy="9" r="4" fill="currentColor"/>'
-        elif shape == 'hollow':  # inset by half its stroke, so its outer size is the swatch's
-            key = (f'<rect class="{cls}" x="{num(lx + UP_STROKE / 2)}" y="{num(4 + UP_STROKE / 2)}" '
-                   f'width="{num(10 - UP_STROKE)}" height="{num(10 - UP_STROKE)}" rx="1.5" fill="none" '
-                   f'stroke="currentColor" stroke-width="{number(UP_STROKE)}"/>')
-        else:
-            fo = f' fill-opacity="{opacity}"' if opacity else ''
-            key = f'<rect class="{cls}" x="{num(lx)}" y="4" width="10" height="10" rx="2" fill="currentColor"{fo}/>'
-        out.append(f'<g class="hp-legend-item">{key}<text class="hp-legend-label" x="{num(lx + 16)}" '
+    for cls, shape, label, opacity in legend_entries(p.series):
+        out.append(f'<g class="hp-legend-item">{key_svg(cls, shape, opacity, lx, 9)}<text class="hp-legend-label" x="{num(lx + 16)}" '
                    f'y="9" dy="0.32em" fill="currentColor" fill-opacity="0.7">{xml_text(label)}</text></g>')
         lx += 16 + len(label) * 6.5 + 14
     out.append('</g>')

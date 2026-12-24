@@ -342,7 +342,8 @@ chart = Chart('seats', 'Seats', [
 
 Three charts compare values within a category, on the axes of the other
 marks; [`render_comparisons.py`](render_comparisons.py) holds what is
-theirs. Two or more marks of the kind `dumbbell` (Go's `Dumbbell`) over the
+theirs. Their legends wrap on a narrow chart, as a bullet's does, where
+those of lines, bars and dots stay in one row. Two or more marks of the kind `dumbbell` (Go's `Dumbbell`) over the
 same categories draw a dot each, joined by a line in every category. With
 two, the second's values name the change ("58%; Change +12%"). Each has a
 shape of its own, or its `symbol`:

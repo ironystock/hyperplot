@@ -39,7 +39,7 @@ from typing import Optional, Sequence, Union
 from hp_wire import join_parts, number, reading, tips_json, wire_text, xml_attr, xml_text
 from render import (CLIP_PAD, DASH, ELEMENTS, LEGEND_ROW, MAX_SERIES, MISSING_CELL, Bullet, Chart, Funnel, Gauge, Pie, Rule,
                     Treemap, _check_css, _check_id, _desc, _plural, _round_half_up, _svg_head, _table, author_classes,
-                    coord, finite, keys, num, value_form)
+                    coord, finite, key_svg, keys, num, value_form)
 from textwidth import truncate, width
 
 # The most slices, Other included. They sit in a ring, so the last coloured
@@ -57,7 +57,8 @@ MAX_LABEL = 160  # the widest a label is drawn
 # The width of each kind of legend key: a swatch of a series' or a ramp
 # step's colour; a radar's outline; the icon of a unit chart; a target's line; a range's shade, outlined; a cell without
 # data; and none, for a title of the items after it, which stands where a
-# key would.
+# key would. The others are 10 px wide: a dot, a symbol and a hollow swatch
+# (render.key_svg).
 KEY_WIDTHS = {'swatch': 10, 'line': 16, 'icon': 10, 'target': 3, 'range': 10, 'nodata': 10, 'none': -6}
 KEY_GAP = 6  # between a key and its label
 LEGEND_GAP = 16  # between two items
@@ -237,7 +238,7 @@ def legend_items(items: list[LegendItem], W: float, budget: float) -> tuple[list
         x, row = 0.0, 0
         for it in items:
             it.text = truncate(it.name, FONT_SIZE, room)
-            w = KEY_WIDTHS[it.key] + KEY_GAP + width(it.text, FONT_SIZE)
+            w = KEY_WIDTHS.get(it.key, 10) + KEY_GAP + width(it.text, FONT_SIZE)
             if x > 0 and x + w > W:
                 x, row = 0.0, row + 1
             it.x, it.y = x, (row + 0.5) * LEGEND_ROW
@@ -274,10 +275,9 @@ def legend_svg(items: Sequence[LegendItem]) -> list[str]:
         elif it.key == 'none':
             key = ''
         else:
-            key = (f'<rect class="{cls}" x="{num(x)}" y="{num(y - 5)}" width="10" height="10" rx="2" '
-                   f'fill="currentColor"{shade}/>')
+            key = key_svg(cls, it.key, it.opacity, x, y)
         out.append(f'<g class="hp-legend-item">{whole}{key}<text class="hp-legend-label" '
-                   f'x="{num(x + KEY_WIDTHS[it.key] + KEY_GAP)}" y="{num(y)}" dy="0.32em" fill="currentColor" '
+                   f'x="{num(x + KEY_WIDTHS.get(it.key, 10) + KEY_GAP)}" y="{num(y)}" dy="0.32em" fill="currentColor" '
                    f'fill-opacity="0.7">{xml_text(it.text)}</text></g>')
     return [*out, '</g>']
 
