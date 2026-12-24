@@ -288,13 +288,13 @@ func (m *radar) layout(p *plan, e *elChart, top float64) {
 		}
 		return float64(lo)
 	}
-	labelled := true
+	labeled := true
 	m.rim = fit(true)
 	if m.rim < minRadarLabels {
-		labelled = false
+		labeled = false
 		m.rim = math.Max(fit(false), 4)
 	}
-	up, down, _ := reach(m.rim, labelled)
+	up, down, _ := reach(m.rim, labeled)
 	m.cx = math.Round((p.cl + p.cr) / 2)
 	m.cy = math.Round(top + up + math.Max(h-up-down, 0)/2)
 	m.ro = m.rim + radarReach
@@ -307,7 +307,7 @@ func (m *radar) layout(p *plan, e *elChart, top float64) {
 		r.d = m.sector(m.turnOf(i)-half, m.turnOf(i)+half)
 		r.x, r.y = m.at(m.turnOf(i), m.rim)
 	}
-	if labelled {
+	if labeled {
 		m.placeLabels(p, names, width, height)
 	} else {
 		for i := range m.rings {
@@ -347,6 +347,7 @@ func (m *radar) scale(p *plan) {
 // that meets another is left out, X.KeepTick's last.
 func (m *radar) placeLabels(p *plan, names []spokeLabel, width, height func(spokeLabel) float64) {
 	f := p.fTick
+	keep := func(i int) bool { return i < len(p.catKeep) && p.catKeep[i] }
 	place := func(i int) {
 		l := names[i]
 		if l.line1 == "" {
@@ -385,12 +386,12 @@ func (m *radar) placeLabels(p *plan, names []spokeLabel, width, height func(spok
 		m.labels = append(m.labels, l)
 	}
 	for i := range names {
-		if p.catKeep != nil && p.catKeep[i] {
+		if keep(i) {
 			place(i)
 		}
 	}
 	for i := range names {
-		if p.catKeep == nil || !p.catKeep[i] {
+		if !keep(i) {
 			place(i)
 		}
 	}

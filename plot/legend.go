@@ -143,7 +143,8 @@ func (p *plan) writeLegend(w *svg.Writer) {
 		return
 	}
 	w.Open("g", append([]svg.Attr{svg.A("class", "hp-legend"), svg.A("aria-hidden", "true")}, fontSize(p.fLegend, p.f)...)...)
-	for _, it := range p.legend {
+	for i := range p.legend {
+		it := &p.legend[i]
 		cls := it.keyClass()
 		w.Open("g", svg.A("class", "hp-legend-item"))
 		if it.text != it.label {
