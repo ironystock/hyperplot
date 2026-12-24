@@ -1,0 +1,133 @@
+{{define "launch" -}}
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#111a1a">
+<meta name="description" content="A simulated rocket launch, told live from the countdown to orbit by charts that a server draws.">
+<!-- noSwap: an error page from a proxy, a timeout or middleware never
+     replaces a chart (spec/spec.md §4.5). -->
+<meta name="htmx-config" content='{"noSwap":[204,304,"4xx","5xx"]}'>
+<title>Launch night</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/launch-plot.css">
+<link rel="stylesheet" href="/static/launch-charts.css">
+<link rel="stylesheet" href="/static/launch.css">
+<!-- htmx and its extension load in order and without defer: a deferred htmx
+     4.0.2 can start before a deferred extension has loaded, and the stream
+     would then never connect. hx-plot.js and its companions may defer:
+     brush is for the zoom, marks for the dots of the events. -->
+<script src="https://cdn.jsdelivr.net/npm/htmx.org@4.0.2/dist/htmx.min.js" integrity="sha384-6NzMyCdh08UZ4b4M17SJJKQLdDijx4z2IqqKLKD0Q/PzCFQLpFuk3konY0WgqbTy" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/htmx.org@4.0.2/dist/ext/hx-sse.min.js" integrity="sha384-5zdqOOgEI+w1bvDhFjUeS1VYpPKkc1DFc4+WnvUe849JkM4u0s7JSeGpLon7/sRU" crossorigin="anonymous"></script>
+<script defer src="/static/hx-plot.js"></script>
+<script defer src="/static/hx-plot-brush.js"></script>
+<script defer src="/static/hx-plot-marks.js"></script>
+<script defer src="/static/showcase.js"></script>
+</head>
+<body>
+<header class="top">
+  <h1>Launch night</h1>
+  <p class="simulated">Simulated flight</p>
+  <nav aria-label="Showcase"><a href="/light">A year of light</a> <a href="/">All pages</a></nav>
+</header>
+<main>
+<p id="status" class="sr-only" role="status"></p>
+<noscript><p class="noscript">This is the flight as it was when the page loaded. Reload to catch up; with JavaScript it moves by itself.</p></noscript>
+{{- /*
+  Two gestures, one answer. A drag across a chart (hx-plot:brush) becomes a
+  request from the outer element, with hp-x0 and hp-x1; a click on an
+  event's dot, or Enter on one, a request from the inner one, with hp-key.
+  Both ask for the live part again, for the new view, and it replaces the
+  old one with its stream: a plain innerHTML swap, because a new stream
+  address must not be morphed into a connected element. (settle:0 because
+  nothing should move from the old view to the new one.) #view holds what
+  the page shows now, so a zoom keeps the event and an event the zoom.
+
+  #flight itself asks once the page has loaded, and when its width changes:
+  hx-plot:autosize adds the width (hp-w), and the charts are drawn for it.
+  Only that answer has a stream, so a page never opens two.
+*/}}
+<div hx-plot:brush hx-get="/launch/flight" hx-trigger="htmx:plot:brush" hx-include="#view input"
+     hx-target="#flight" hx-swap="innerHTML settle:0" hx-sync="#flight:replace">
+  <div hx-get="/launch/flight" hx-trigger="htmx:plot:select" hx-include="#view input"
+       hx-target="#flight" hx-swap="innerHTML settle:0" hx-sync="#flight:replace">
+    <div id="flight" hx-plot:autosize hx-get="/launch/flight" hx-trigger="load, htmx:plot:resize"
+         hx-include="#view input" hx-swap="innerHTML settle:0" hx-sync="#flight:replace">{{template "flight" .Live}}</div>
+  </div>
+</div>
+</main>
+<footer>
+  <p>Plover is a fictional rocket. A program flies it by the laws of motion, second by second, so its speed, altitude and propellant agree. The charts are SVG, drawn by <a href="https://github.com/ironystock/hyperplot">hyperplot</a> on the server and kept live by htmx.</p>
+</footer>
+</body>
+</html>
+{{- end}}
+
+{{define "flight" -}}
+{{- /* One stream moves everything: each message is all of "live", morphed
+       in, so nodes, focus and an open tooltip stay. */ -}}
+<div class="flight"{{with .Stream}} hx-sse:connect="{{.}}" hx-swap="innerMorph"{{end}}>{{template "live" .}}</div>
+{{- end}}
+
+{{define "live" -}}
+<div id="view" hidden>
+  {{- if .View.Event}}<input type="hidden" name="event" value="{{.View.Event}}">{{end}}
+  {{- if .View.From | ne .View.To}}<input type="hidden" name="from" value="{{.View.From}}"><input type="hidden" name="to" value="{{.View.To}}">{{end -}}
+</div>
+<section class="clock" aria-label="Where the flight is">
+  <p class="count">{{.Clock}}</p>
+  <div class="news">
+    <p class="now">{{.Now}}</p>
+    <p class="next">{{.Next}}</p>
+  </div>
+</section>
+<section class="altitude" aria-labelledby="altitude-name">
+  <header>
+    <h2 id="altitude-name">Altitude <small>km</small></h2>
+    <p class="key"><span class="flown">flown</span> <span class="planned">planned</span></p>
+  </header>
+  {{.Altitude}}
+  <form class="zoom" action="/launch" method="get" aria-label="Zoom to a stretch of the flight"
+        hx-get="/launch/flight" hx-target="#flight" hx-swap="innerHTML settle:0" hx-sync="#flight:replace">
+    <p>{{if .Zoom.On}}Zoomed in.{{else}}Drag across a chart to zoom in, or click a dot to read about it.{{end}}</p>
+    {{if .Zoom.Event}}<input type="hidden" name="event" value="{{.Zoom.Event}}">{{end}}
+    <label>From <input id="from" name="from" value="{{.Zoom.From}}" size="7" autocomplete="off" spellcheck="false"></label>
+    <label>to <input id="to" name="to" value="{{.Zoom.To}}" size="7" autocomplete="off" spellcheck="false"></label>
+    <button id="zoom-in">Zoom</button>
+    {{if .Zoom.On}}<a id="zoom-out" class="button" href="{{.Zoom.Live.Page}}" {{template "to-flight" .Zoom.Live}}>Back to live</a>{{end}}
+  </form>
+</section>
+<section class="story" aria-labelledby="story-name">
+  <p class="kicker">{{.Story.Heading}}{{with .Story.When}}, {{.}}{{end}}</p>
+  <h2 id="story-name" tabindex="-1">{{.Story.Name}}</h2>
+  <p>{{.Story.Text}}</p>
+  {{with .Story.Facts}}{{template "facts" .}}{{end}}
+  {{if .Story.Pinned}}<p><a id="follow" href="{{.Story.Follow.Page}}" {{template "to-flight" .Story.Follow}}>Follow the flight</a></p>{{end}}
+</section>
+<section class="dials" aria-label="Speed and propellant">
+  <figure><figcaption>Speed <small>and what an orbit needs</small></figcaption>{{.Gauge}}</figure>
+  <figure><figcaption>Propellant left <small>%, with the plan as a mark</small></figcaption>{{.Propellant}}</figure>
+  {{template "facts" .Facts}}
+</section>
+<section class="strips" aria-label="The flight in detail">
+  {{range .Strips}}<figure><figcaption>{{.Name}} <small>{{.Note}}</small></figcaption>{{.SVG}}</figure>
+  {{end}}
+</section>
+<section class="log" aria-labelledby="log-name">
+  <h2 id="log-name">Flight log</h2>
+  <table>
+    <thead><tr><th scope="col">Count</th><th scope="col">Event</th><th scope="col">km up</th><th scope="col">km/h</th></tr></thead>
+    <tbody>
+    {{range .Log}}<tr id="log-{{.Key}}" class="{{.State}}{{if .Reading}} reading{{end}}"><td>{{.Time}}</td><th scope="row"><a id="read-{{.Key}}" href="{{.Link.Page}}" {{template "to-flight" .Link}}{{if .Reading}} aria-current="true"{{end}}>{{.Name}}</a>{{with .Late}} <small>{{.}}</small>{{end}}</th><td>{{.Altitude}}</td><td>{{.Speed}}</td></tr>
+    {{end}}</tbody>
+  </table>
+</section>
+{{- end}}
+
+{{define "to-flight"}}hx-get="{{.Fragment}}" hx-target="#flight" hx-swap="innerHTML settle:0" hx-sync="#flight:replace"{{end}}
+
+{{define "facts" -}}
+<dl class="facts">{{range .}}<div><dt>{{.Name}}</dt><dd>{{.Value}}{{with .Unit}} <span>{{.}}</span>{{end}}</dd></div>{{end}}</dl>
+{{- end}}

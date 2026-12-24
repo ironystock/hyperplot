@@ -884,6 +884,7 @@ lists them all.
 
 | Kind | Examples | Start with |
 |---|---|---|
+| Showcase | [two whole pages](examples/showcase/), designed first and charted throughout: a simulated rocket launch told live over one SSE stream, and an almanac of the sun and the moon for any place, date and year | `go run ./examples/showcase` |
 | Servers in other languages | [Python](examples/python/) and [Node](examples/node/), standard library only, with the same pages and URLs | `python3 examples/python/server.py` (`python` on Windows) |
 | Go demos | the [dashboard](examples/dashboard/) (every pattern on one page), [sensors](examples/sensors/) (SSE sparkline tiles, select, brush, alerts) and [builds](examples/builds/) (polling, scatter with brush, stacked bars with select, filters) | `go run ./examples/dashboard` |
 | Chart gallery | the [gallery](examples/gallery/): every mark and variant, each beside the Go code that drew it, in light and dark; `-out` writes it as static files. The [chart types](examples/charttypes/) draw the thumbnails [above](#what-it-draws) | `go run ./examples/gallery` |
@@ -936,7 +937,8 @@ spec.
   client are built, with the current status and the [roadmap](docs/DESIGN.md#roadmap).
 - [Architecture decision records](docs/adr/README.md): why it is built this
   way, including [why the extension is the product](docs/adr/0005-htmx-community-first.md).
-- [Examples](examples/README.md): servers in Python and Node, three Go
+- [Examples](examples/README.md): a [showcase](examples/showcase/) of two
+  whole pages, servers in Python and Node, three Go
   demos (the [dashboard](examples/dashboard/), run with `make demo`, has
   polling, SSE, filters, drill-down and brush-to-zoom on one page), a
   chart gallery, a live gallery of every chart type in every mode, and

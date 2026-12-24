@@ -1,0 +1,44 @@
+/* What the almanac adds to its charts: the colors of the sky, which its
+   keys and its front cover use as well. */
+:root {
+  --night: #1d2a4a;
+  --sea: #4c4d78;
+  --dusk: #96809c;
+  --day: #f3c64a;
+  --chosen: #b8431f;
+}
+:root[data-theme='dark'] {
+  --night: #0b0f1d;
+  --sea: #2c3259;
+  --dusk: #6b5f86;
+  --day: #e9bd4c;
+  --chosen: #ff9d6e;
+}
+/* The chart itself names the system font, so it inherits the page's too. */
+.hp, .hp text, .hp-tip { font-family: inherit; }
+.hp-tip { font-size: 15px; }
+#year .hp-series { stroke: none; }
+#year .hp-area { fill-opacity: 1; }
+#year .hp-line, #year .hp-end { display: none; }
+#year .sea, .hp-tip .sea { color: var(--sea); }
+#year .dusk, .hp-tip .dusk { color: var(--dusk); }
+#year .day, .hp-tip .day { color: var(--day); }
+.hp-tip .sunrise { color: var(--day); }
+.hp .hp-span.night { fill: var(--night); fill-opacity: 1; }
+#height .hp-span.night { fill-opacity: .5; }
+#height .hp-span.sea { fill: var(--night); fill-opacity: .3; }
+#height .hp-span.dusk { fill: var(--night); fill-opacity: .14; }
+#year .halo { stroke: var(--hp-surface); stroke-width: 5px; stroke-opacity: .85; }
+#year .chosen { stroke: var(--hp-text); stroke-width: 2px; stroke-opacity: 1; }
+/* Light on the night it mostly stands over, whichever the edition. */
+#year .hp-rule-label { fill: #f6f0e2; stroke: var(--night); stroke-width: 5px; stroke-linejoin: round; }
+.hp .solstice .hp-line { stroke-dasharray: 1 5; stroke-linecap: round; }
+#height .hp-end { display: none; }
+#height .sun .hp-line { stroke-width: 3px; }
+#year, #moon { cursor: pointer; }
+/* February 30 is not a day without data; it is no day. */
+#moon .hp-nodata { display: none; }
+@media (forced-colors: active) {
+  .hp .hp-span, #year .hp-series, #year .halo, #year .chosen { forced-color-adjust: none; }
+  #year .hp-rule-label { fill: CanvasText; stroke: Canvas; }
+}

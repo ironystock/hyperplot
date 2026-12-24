@@ -11,6 +11,13 @@ under **Changed** and marked **Breaking**.
 
 ### Added
 
+- `examples/showcase`: two whole pages drawn by hyperplot. Launch night
+  tells a simulated rocket flight live, seven charts, a clock and a log
+  over one SSE stream, with zoom by dragging and events to read. A year of
+  light is an almanac of the sun and the moon for 20 cities or any
+  latitude, any date from 1970 to 2100, computed with the standard library
+  and tested against the US Naval Observatory's tables; every choice has
+  an address and works without JavaScript. `go run ./examples/showcase`.
 - Radars (Go): `plot.Radar` draws a series as a closed outline over 3 to 12
   spokes, up to five on the same spokes and one scale. The pointer reads
   every series on the nearest spoke (`"Speed: 2025 80, 2026 65"`), and a
