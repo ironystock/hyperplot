@@ -26,6 +26,7 @@
 // nothing.
 import { assignSlots, authorClass, markName, MAX_SERIES, num, round2, validSize, valueNumber } from './common.mjs'
 import { elementChart, noData, sizeText, wrapLegend } from './elements.mjs'
+import { holdBox, minMargins } from './margins.mjs'
 import { shareText } from './pie.mjs'
 import { textWidth, truncate } from './textwidth.mjs'
 import { wireText, xmlText } from './wire.mjs'
@@ -43,8 +44,8 @@ const drawn = ([x0, y0, x1, y1]) => x1 - x0 >= MIN_TILE && y1 - y0 >= MIN_TILE
 // can interpolate d.
 const boxPath = ([x0, y0, x1, y1]) => `M${num(x0)},${num(y0)}H${num(x1)}V${num(y1)}H${num(x0)}Z`
 
-/** renderTreemap returns {svg, table} for a chart with treemaps, as render() does. */
-export function renderTreemap(chart) {
+/** planTreemap lays a chart with treemaps out: elementChart's plan. */
+export function planTreemap(chart) {
   const { width = 640, height = 320 } = chart
   const groups = check(chart)
   const grouped = groups.length > 1
@@ -52,7 +53,7 @@ export function renderTreemap(chart) {
   const name = wireText(chart.y?.label || (grouped ? '' : groups[0].m.name) || '')
 
   const legend = wrapLegend(grouped ? groups.map((g) => ({ name: g.name, cls: g.cls })) : [], width, height / 2)
-  const box = [0, round2(legend.height), round2(width), round2(height)]
+  const box = holdBox(minMargins(chart), width, height, [0, legend.height, width, height]).map(round2)
   const boxes = grouped ? squarify(groups.map((g) => (total > 0 ? g.total / total : 0)), box) : [box]
   let small = 0 // leaves too small to draw
   const rows = groups.flatMap((g, group) => {

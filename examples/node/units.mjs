@@ -21,6 +21,7 @@ import { catRows, catSeries, catTitle, describeValues, plural, seriesPhrase } fr
 import { finite, markName, MAX_SERIES, validSize, valueNumber } from './common.mjs'
 import { elementChart, noData, valueWriter, wrapLegend } from './elements.mjs'
 import { ICON_NAMES, iconPath } from './icons.mjs'
+import { holdBox, minMargins } from './margins.mjs'
 import { autoHeight, bands, MIN_ROW, rowAxis, rowBand, rowLabels, ROW_PAD, ROW_TEXT } from './rows.mjs'
 import { xmlText } from './wire.mjs'
 
@@ -31,8 +32,8 @@ const MIN_PITCH = 6 // the least
 const MAX_ICONS = 1000
 const LINES = 2 // the lines of icons a row of automatic height has room for
 
-/** renderUnits returns {svg, table} for a chart with units, as render() does. */
-export function renderUnits(chart) {
+/** planUnits lays a chart with units out: elementChart's plan, with what an icon stands for (per) and what it was asked to (asked). */
+export function planUnits(chart) {
   const { width = 640 } = chart
   const data = check(chart)
   const { cats, series, asked, icon } = data
@@ -56,7 +57,8 @@ export function renderUnits(chart) {
     ]
   }
 
-  return elementChart(chart, {
+  const plan = elementChart(chart, {
+    cats,
     width,
     height,
     box,
@@ -85,6 +87,7 @@ export function renderUnits(chart) {
     axes: '<g class="hp-axis hp-axis-x" aria-hidden="true"></g>' + rowAxis(names, L),
     labels: values.length ? '' : noData(box),
   })
+  return { ...plan, per, asked }
 }
 
 // check checks the chart's marks, as Go's units.build does, and returns
@@ -116,6 +119,7 @@ function check(chart) {
 function layout(chart, { cats, series, asked, icon }, values, write) {
   const { width = 640 } = chart
   const n = cats.length
+  const margins = minMargins(chart, true)
   const row = Math.max(LINES * FULL_PITCH + ROW_PAD, MIN_ROW, ROW_TEXT)
   const items = series.map(({ name, cls }) => ({ name, cls, shape: 'icon', icon }))
   // need is the icons of the chart, and of its longest row.
@@ -126,12 +130,13 @@ function layout(chart, { cats, series, asked, icon }, values, write) {
   for (let per = asked; ;) {
     const key = per === 1 ? [] : [{ name: `= ${perText(per, chart, write)}`, cls: 'hp-neutral', shape: 'icon', icon }]
     const legend = wrapLegend([...items, ...key], width, chart.height === undefined ? Infinity : chart.height / 2, 2 - key.length)
-    const height = chart.height ?? autoHeight(legend.height + TOP + Math.max(n, 1) * row)
-    const T = legend.height + TOP
-    const B = Math.max(height, T + 1)
+    const top = legend.height + TOP
+    const height = chart.height ?? autoHeight(Math.max(top, margins?.top ?? 0) + Math.max(n, 1) * row + (margins?.bottom ?? 0))
+    const hold = (...box) => holdBox(margins, width, height, box)
+    const [, T, , B] = hold(0, top, width, Math.max(height, top + 1))
     const band = bands(n, T, B)
     const names = rowLabels(cats, band, width)
-    const [L, R] = [names.width, Math.max(width, names.width + 1)]
+    const [L, , R] = hold(names.width, T, Math.max(width, names.width + 1), B)
     const out = { per, legend: legend.svg, height, box: [L, T, R, B], band, names: names.labels, grid: { pitch: 0, line: 0 } }
     if (!n) return out
     const h = band.step - Math.min(ROW_PAD, band.step / 4)

@@ -6,7 +6,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { compact } from './common.mjs'
 import { RAMP_CLASSES, rampClass } from './ramp.mjs'
-import { chartFromInput, supported } from './render-fixtures.mjs'
+import { chartFromInput, chartsFromInput, supported } from './render-fixtures.mjs'
 import { boxEdges, boxSummary, bubbleFit, bubblePad, bubbleRadii, bubbleScale, candleEdges, candleState, chooseMode, quantile7, render, shapePath, stack, statsSummary, waterfallEdges } from './render.mjs'
 import { elements, fixture, fixtureProblems, parseXml, select, text } from './testing.mjs'
 import { thinSteps } from './ticks.mjs'
@@ -89,27 +89,27 @@ const LOG_Y_DESC = 'Line chart of p95, p50. X axis time (UTC) from Mar 3, 14:00:
   'Y axis 1 to 1000 ms, log scale. 2 values at or below zero are not shown.'
 const KNOWN = { 'log-y': [`chart svg > desc: text ${JSON.stringify(LOG_Y_DESC)}, want `] }
 
-// Every fixture of spec 1 but markers-time, above-time, keyorder-xy,
-// bar-keys-band and multiples: those this example must pass (the Makefile's HPREQUIRE_NODE), and slide.
+// Every fixture of spec 1 but markers-time, above-time, keyorder-xy and
+// bar-keys-band: those this example must pass (the Makefile's HPREQUIRE_NODE), and slide.
 const DRAWN = ['line-time', 'empty', 'bars-band', 'escaping', 'collisions', 'scatter-xy', 'slide', 'waterfall-band', 'box-band', 'candle-time', 'series-class', 'annotations-time', 'annotations-linear', 'bubble-xy', 'annotations-shape', 'cells-xy',
   'dot-keys-xy', 'dot-keys-x', 'dot-symbols-xy', 'log-y', 'log-x', 'bins-linear', 'bins-time', 'pie-el', 'hbar-el', 'funnel-el', 'treemap-el', 'bullet-band', 'bullet-el', 'gauge-el', 'heatmap-el',
-  'radar-el', 'units-el', 'dumbbell-band', 'slope-band', 'diverging-band']
+  'radar-el', 'units-el', 'dumbbell-band', 'slope-band', 'diverging-band', 'multiples']
 
-test('every fixture is drawn but the four with a skip test above, and multiples', () => {
+test('every fixture is drawn but the four with a skip test above', () => {
   const skipped = readdirSync(new URL('../../spec/conformance/', import.meta.url), { withFileTypes: true })
     .filter((d) => d.isDirectory() && !DRAWN.includes(d.name)).map((d) => d.name)
-  assert.deepEqual(skipped.sort(), ['above-time', 'bar-keys-band', 'keyorder-xy', 'markers-time', 'multiples'])
+  assert.deepEqual(skipped.sort(), ['above-time', 'bar-keys-band', 'keyorder-xy', 'markers-time'])
 })
 
 for (const name of DRAWN) {
   test(`fixture ${name}: every server assertion passes, should included`, () => {
     const input = JSON.parse(fixture(`${name}/input.json`))
     const docs = {}
-    for (const [frame, c] of input.frames ? Object.entries(input.frames) : [['chart', input.chart]]) {
+    for (const [doc, c] of chartsFromInput(input)) {
       assert.ok(supported(c))
-      const { svg, table } = render(chartFromInput(c))
-      docs[frame] = svg
-      if (input.table) docs.table = table
+      const { svg, table } = render(c)
+      docs[doc] = svg
+      if (input.table) docs[input.panels ? `${doc}-table` : 'table'] = table
     }
     const known = KNOWN[name] ?? []
     const problems = fixtureProblems(name, docs)

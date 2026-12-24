@@ -17,6 +17,8 @@
 // y.unit in hover and table; y.label names them when name is empty.
 import { assignSlots, authorClass, finite, markName, num, pow10, validSize, valueNumber } from './common.mjs'
 import { elementChart, noData, sizeText } from './elements.mjs'
+import { catList, spread, stepsProblem } from './categories.mjs'
+import { holdBox, minMargins } from './margins.mjs'
 import { autoHeight, BAND_PAINT, bands, BAR_WIDTH, MIN_ROW, rowAxis, rowBand, rowLabels, ROW_LABEL_GAP, ROW_PAD, ROW_TEXT, sideBySide, thin } from './rows.mjs'
 import { textWidth } from './textwidth.mjs'
 import { wireText, xmlAttr, xmlText } from './wire.mjs'
@@ -27,8 +29,8 @@ const RADIUS = 2 // of a bar's corners
 const VALUE_GAP = 8 // between the plot and the values right of it
 const PART_LABELS = ['', 'Conversion', 'Overall']
 
-/** renderFunnel returns {svg, table} for a chart with a funnel, as render() does. */
-export function renderFunnel(chart) {
+/** planFunnel lays a chart with a funnel out: elementChart's plan. */
+export function planFunnel(chart) {
   const { id, width = 640 } = chart
   const { m, css, cats } = check(chart)
   const [slot] = assignSlots([{ pin: m.slot }])
@@ -59,14 +61,15 @@ export function renderFunnel(chart) {
   // The stages' names left of the plot, and their values in a margin right
   // of it that is as wide as the widest, so that none is cut or in the way
   // of a bar. A chart whose values would take half of it draws none.
-  const height = chart.height ?? autoHeight(TOP + Math.max(cats.length, 1) * Math.max(BAR_WIDTH + ROW_PAD, MIN_ROW, ROW_TEXT))
-  const [T, B] = [TOP, Math.max(height, TOP + 1)]
+  const margins = minMargins(chart, true)
+  const height = chart.height ?? autoHeight(Math.max(TOP, margins?.top ?? 0) + Math.max(cats.length, 1) * Math.max(BAR_WIDTH + ROW_PAD, MIN_ROW, ROW_TEXT) + (margins?.bottom ?? 0))
+  const hold = (...box) => holdBox(margins, width, height, box)
+  const [, T, , B] = hold(0, TOP, width, Math.max(height, TOP + 1))
   const band = bands(cats.length, T, B)
   const names = rowLabels(cats, band, width)
-  const L = names.width
   const room = Math.max(0, ...values.map((v) => textWidth(v, F))) + VALUE_GAP
   const shown = room <= width / 2
-  const R = Math.max(width - (shown ? room : 0), L + 1)
+  const [L, , R] = hold(names.width, T, Math.max(width - (shown ? room : 0), names.width + 1), B)
 
   const { offset, thick } = sideBySide(band, 0, 1)
   const mid = (L + R) / 2
@@ -86,6 +89,7 @@ export function renderFunnel(chart) {
   const draw = (key, rowKeys, tips) => rows.map((r, i) => r.bar && `<path id="${xmlAttr(id)}-b-${key}-${rowKeys[i]}" class="hp-bar hp-funnel" d="${r.bar}" fill="currentColor">` +
     `<title>${xmlText(`${groupName} · ${r.t}: ${tips[i].v[0][2]}`)}</title></path>`).filter(Boolean).join('')
   return elementChart(chart, {
+    cats,
     width,
     height,
     box: [L, T, R, B],
@@ -119,7 +123,11 @@ function check(chart) {
   const twice = cats.find((c, i) => cats.indexOf(c) !== i)
   if (twice !== undefined) throw fail(`category ${JSON.stringify(twice)} appears more than once`)
   if (chart.y?.log) throw fail('a funnel needs a linear y axis; a log axis has no zero')
-  return { m, css, cats }
+  const list = catList(chart)
+  if (!list) return { m, css, cats }
+  const problem = stepsProblem(cats, list)
+  if (problem) throw fail(problem)
+  return { m: { ...m, y: spread(cats, m.y, list) }, css, cats: list }
 }
 
 /** conversion returns v as a percentage of from with three significant digits ("40%", "2.58%"), or null when from is 0 or it is no number that can be written. */

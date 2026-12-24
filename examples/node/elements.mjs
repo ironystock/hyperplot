@@ -2,9 +2,10 @@
 // Their targets are elements, path[data-hp-i], rather than places on an
 // axis: a row's reading as its target's title, a legend that wraps, and
 // the whole document of a funnel, a treemap, a gauge, a heatmap, a radar or
-// a unit chart (elementChart). A pie writes its own, and a horizontal chart (horizontal.mjs) keeps its axes.
+// a unit chart (elementChart). A pie writes its own (elementPlan), and a horizontal chart (horizontal.mjs) keeps its axes.
 import { cell, DASH, dashText, FONT, num, round2, th, valueNumber } from './common.mjs'
 import { iconPath } from './icons.mjs'
+import { frameOf } from './margins.mjs'
 import { symbolKeyPath } from './symbols.mjs'
 import { textWidth, truncate } from './textwidth.mjs'
 import { joinParts, keys, number, tipsJson, xmlAttr, xmlText } from './wire.mjs'
@@ -109,10 +110,18 @@ export function svgHead({ id, title = '', animate }, width, height, [L, T, R, B]
 export const noData = ([L, T, R, B]) => `<text class="hp-label hp-empty" x="${num((L + R) / 2)}" y="${num((T + B) / 2)}" dy="0.32em" text-anchor="middle" fill="currentColor" fill-opacity="0.7">No data</text>`
 
 /**
- * elementChart writes a chart of elements and its table, as Go's writeEl
- * does: { svg, table } from
+ * elementPlan returns a chart of elements laid out, for render() to write and
+ * align() to read: { el: true, type (its marks'), cats (the categories it
+ * could share), frame (the margins around its plot, box), draw() }. draw
+ * returns { svg, table }.
+ */
+export const elementPlan = (type, { width, height, box, cats = [] }, draw) => ({ el: true, type, cats, frame: frameOf(box, width, height), draw })
+
+/**
+ * elementChart returns the plan (elementPlan) of a chart of elements, whose
+ * draw writes it and its table, as Go's writeEl does, from
  *
- *   width, height, box ([L, T, R, B]), desc, legend (wrapLegend's svg);
+ *   cats, width, height, box ([L, T, R, B]), desc, legend (wrapLegend's svg);
  *   groups: [{ name, keyInput, cls (after hp-series), draw(key, rowKeys)
  *     and over(key, rowKeys), what it draws under and over its targets }];
  *   rows, in reading order: [{ t, k, ky and heads (the texts of the two row
@@ -129,7 +138,9 @@ export const noData = ([L, T, R, B]) => `<text class="hp-label hp-empty" x="${nu
  *     order: its number of columns. Its table is a matrix (§3.8);
  *   grid, axes, labels: their svg.
  */
-export function elementChart(chart, e) {
+export const elementChart = (chart, e) => elementPlan(chart.marks[0].type, e, () => writeElements(chart, e))
+
+function writeElements(chart, e) {
   const { id, title = '' } = chart
   const i0 = xmlAttr(id)
   const rows = e.rows.map((r) => ({ t: r.t, k: r.k, ...(r.ky ? { ky: r.ky } : {}), v: r.values ?? [[r.slot, r.name, joinParts(r.parts.map((v, j) => [e.partLabels[j], v]))]] }))

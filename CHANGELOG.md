@@ -31,8 +31,12 @@ under **Changed** and marked **Breaking**.
   charts of one size line up.
 - Conformance: the `multiples` fixture, whose `input.json` has `panels`, and
   the `same` assertion, an attribute with one value in every panel, in both
-  validators. The spec and the client are unchanged. The Python and Node
-  examples do not align panels yet and skip it.
+  validators. The spec and the client are unchanged. The Python example
+  does not align panels yet and skips it.
+- Small multiples in the Node example: `align()` returns the panels of a
+  figure on shared axes, with one color and one shape per name and plots at
+  one place, and its charts take `x.categories` and `minMargins`. It draws the
+  `multiples` fixture, and `make conformance` requires it of Node.
 - Radars (Go): `plot.Radar` draws a series as a closed outline over 3 to 12
   spokes, up to five on the same spokes and one scale. The pointer reads
   every series on the nearest spoke (`"Speed: 2025 80, 2026 65"`), and a

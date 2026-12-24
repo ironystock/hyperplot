@@ -5337,8 +5337,8 @@ Python.
   checker on what those tests never read: the files the Python and Node
   fixture renderers write (`hpcheck fixtures --out DIR --require
   line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el,hbar-el,funnel-el,treemap-el,bullet-band,bullet-el,gauge-el,heatmap-el,radar-el,units-el,dumbbell-band,slope-band,diverging-band`,
-  the Makefile's `HPREQUIRE`, and for Node's files also `dot-keys-xy` and
-  `dot-keys-x`: `HPREQUIRE_NODE`), the
+  the Makefile's `HPREQUIRE`, and for Node's files also `dot-keys-xy`,
+  `dot-keys-x` and `multiples`: `HPREQUIRE_NODE`), the
   gallery's and the variants' `-out` exports (`hpcheck file`, every chart
   kind against the universal rules), and the dashboard, variants, Python
   and Node servers through their configs (`spec/hpcheck/targets/` and
@@ -6169,7 +6169,8 @@ open" below.
   input and the `same` assertion in both validators; and the
   small-multiples recipe. The spec, the client's scripts and the stylesheet
   are unchanged. What the build changed from the plan is in its §22. Open:
-  the Python and Node ports (both skip the fixture). **W2 (parts and the waterfall)**:
+  the Python port, which skips the fixture; the Node example draws it
+  (2026-12-24; `HPREQUIRE_NODE`). **W2 (parts and the waterfall)**:
   `Waterfall` (see "Public API", "Visual spec" and the Waterfall entry
   under "Output structure"); values with parts in the payload, the native
   titles and the table's part columns (spec.md §3.5, §3.7, §3.8, with
@@ -7078,9 +7079,10 @@ open" below.
   the Python and Node examples. Open: a brush on a log x axis in
   `hx-plot-brush.js`.
 - Small multiples (W15: `Align`, `Axis.Categories`, `Chart.MinMargins`) are
-  done in the Go server, with a recipe; the client needed nothing. Open: an
-  `align()` in the Python and Node examples (`multiples` joins `HPREQUIRE`
-  with them), and Shift+Arrow between panels, which is client work.
+  done in the Go server, with a recipe, and in the Node example
+  (`align.mjs`); the client needed nothing. Open: an
+  `align()` in the Python example (`multiples` joins `HPREQUIRE`
+  with it), and Shift+Arrow between panels, which is client work.
 - Labeled points: an annotation at one (x, y) with a note, beyond
   `RuleY`, `RuleX`, `SpanX` and `SpanY` (W13, done above). A labeled
   `Dot` covers part of it today.
@@ -7469,6 +7471,25 @@ open" below.
   options named above are not read. Errors keep the example's style, with
   marks named by their types ("a dumbbell chart needs 2 or more dumbbell
   marks").
+- Where the Node example's small multiples (`align.mjs`, `categories.mjs`,
+  `margins.mjs`) differ from Go's. `align(charts, share)` takes `'xy'`,
+  `'x'`, `'y'` or `'none'`; one chart comes back as it is, with nothing
+  pinned (Go fills in what it drew, to the same bytes). Slots, shapes,
+  categories, thresholds, rows, the largest bubble, the scales of radars and
+  fixed domains are Go's, on every random figure compared, and so are, without
+  bubbles, times and log axes. The values of `horizontal` charts and `per` are
+  too, but where labels are written differently ("1000" for "1,000") and
+  leave another width for ticks or icons. The domain of an upright linear
+  axis holds the same data, rounded once by the example's own rule, so its
+  ends and ticks can differ; each upright chart keeps the step of its own
+  ticks on it. The margins are the widest that the example's own charts
+  need, whose labels beside upright charts are estimated at one width a
+  character: the plots of a figure line up as Go's do, not at Go's place,
+  except where `minMargins` asks for more than either needs, which gives
+  Go's. A bar without categories, which Go refuses, is a chart waiting for
+  data. Errors read `align: chart 2: …`, those of `render()` included, and
+  more than 8 names have no error type of their own. `x.categories` and
+  `minMargins` work without `align()`, as in Go.
 - The Python example's symbols, bins, log axes and pies follow Go but for
   this. Symbols: `classes` and `keys` are read past beside them, not
   drawn. Bins: values, ticks and domains are the example's own (so
