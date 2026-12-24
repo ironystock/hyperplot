@@ -2284,23 +2284,41 @@ def cmd_file(args) -> int:
 
 
 class Client:
-    """Plain HTTP requests to one server."""
+    """Plain HTTP requests to one server, over one connection for as long as
+    the server keeps it open: a new one for each request, thousands in a
+    long run, can use up the ports of a Windows machine."""
 
     def __init__(self, base: str, timeout: float = 10):
         u = urlsplit(base)
         if u.scheme != 'http' or not u.hostname:
             raise Usage(f'BASEURL {base!r}: want http://host:port')
         self.host, self.port, self.prefix, self.timeout = u.hostname, u.port or 80, u.path.rstrip('/'), timeout
+        self.conn = http.client.HTTPConnection(self.host, self.port, timeout=timeout)
 
     def get(self, path: str, headers: dict[str, str] | None = None):
         """(status, headers with lower-case names, body bytes)."""
-        conn = http.client.HTTPConnection(self.host, self.port, timeout=self.timeout)
+        kept = self.conn.sock is not None
         try:
-            conn.request('GET', self.prefix + path, headers=headers or {})
-            r = conn.getresponse()
+            return self._get(path, headers)
+        except ConnectionError:
+            # The server may close a connection it kept, at any time; on a
+            # new one the same is a failure.
+            if not kept:
+                raise
+            return self._get(path, headers)
+
+    def _get(self, path: str, headers: dict[str, str] | None):
+        try:
+            self.conn.request('GET', self.prefix + path, headers=headers or {})
+            r = self.conn.getresponse()
             return r.status, {k.lower(): v for k, v in r.getheaders()}, r.read()
-        finally:
-            conn.close()
+        except BaseException:
+            self.close()
+            raise
+
+    def close(self):
+        """Give up the connection; the next get opens another."""
+        self.conn.close()
 
 
 def _join(url: str, query: str) -> str:
@@ -2481,6 +2499,7 @@ def check_sse(rep: Report, c: Client, s: dict):
     """§4.5: text/event-stream; each message's data: lines form a fragment
     that passes the universal checks; no CR; retry: (should)."""
     url, want, timeout = s['url'], int(s.get('frames', 2)), float(s.get('timeout', 10))
+    c.close()  # a server with one thread cannot answer two connections
     conn = http.client.HTTPConnection(c.host, c.port, timeout=timeout)
     try:
         conn.request('GET', c.prefix + url, headers={'Accept': 'text/event-stream', 'HX-Request': 'true'})
@@ -2666,10 +2685,13 @@ def cmd_server(args) -> int:
             base = f'{u.scheme}://{u.hostname}:{port}{u.path}'
             proc, log = spawn(args.spawn.replace('{port}', str(port)), u.hostname, port)
         rep.note(f'checking {base} at Level {level}')
+        client = Client(base)
         try:
-            run_server_checks(rep, Client(base), cfg, level)
+            run_server_checks(rep, client, cfg, level)
         except (OSError, http.client.HTTPException) as e:
             rep.fail(f'§2: {e}', base)
+        finally:
+            client.close()
         # A spawned server that died during the run answered nothing after
         # that; whatever did answer was not it.
         if proc is not None and proc.poll() is not None:

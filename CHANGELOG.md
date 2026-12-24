@@ -288,6 +288,9 @@ under **Changed** and marked **Breaking**.
   label or a series name that is itself a dash, no longer stand in the
   table as a bare dash, which screen readers skip: the cell is written as a
   missing value is (spec §3.8). In Go, and in the Python and Node examples.
+- hpcheck asks a server for everything over one connection for as long as
+  the server keeps it open. A long run opened thousands, which on Windows
+  could use up the ports and fail with WinError 10048.
 
 ## [0.20.0] - 2026-12-23
 

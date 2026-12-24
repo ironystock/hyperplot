@@ -2182,6 +2182,60 @@ CONFIG = {
 }
 
 
+class ClientTest(unittest.TestCase):
+    """hpcheck's connections, to a server that answers GET /N with N and
+    closes after `most` answers on one connection, without saying so."""
+
+    def serve(self, most: int) -> tuple[hpcheck.Client, list]:
+        opened = []
+
+        class Counting(BaseHTTPRequestHandler):
+            protocol_version = 'HTTP/1.1'
+
+            def setup(self):
+                super().setup()
+                opened.append(self)
+                self.answers = 0
+
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header('Content-Length', str(len(self.path)))
+                self.end_headers()
+                self.wfile.write(self.path.encode())
+                self.answers += 1
+                self.close_connection = self.answers >= most
+
+            def log_message(self, *args):
+                pass
+
+        srv = ThreadingHTTPServer(('127.0.0.1', 0), Counting)
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        client = hpcheck.Client(f'http://127.0.0.1:{srv.server_address[1]}')
+        self.addCleanup(client.close)
+        return client, opened
+
+    def test_one_connection(self):
+        client, opened = self.serve(100)
+        self.assertEqual([client.get(f'/{n}')[2] for n in range(20)], [b'/%d' % n for n in range(20)])
+        self.assertEqual(len(opened), 1)
+
+    def test_closed_by_the_server(self):
+        client, opened = self.serve(2)
+        self.assertEqual([client.get(f'/{n}')[2] for n in range(6)], [b'/%d' % n for n in range(6)])
+        self.assertEqual(len(opened), 3)
+
+    def test_no_second_try_on_a_new_connection(self):
+        client, _ = self.serve(100)
+        for kept, tries in ((False, 1), (True, 2)):
+            if kept:
+                client.get('/')
+            with self.subTest(kept=kept), mock.patch.object(client, '_get', side_effect=ConnectionResetError) as get:
+                self.assertRaises(ConnectionResetError, client.get, '/')
+                self.assertEqual(get.call_count, tries)
+
+
 class ServerTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix='hpcheck-')
