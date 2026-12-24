@@ -145,7 +145,7 @@ func TestRoutes(t *testing.T) {
 		{"launch", "/launch", nil, "text/html", 7, `<p class="count">T&#43;02:52</p>`},
 		{"launch zoomed", "/launch?from=60&to=120", nil, "text/html", 7, `Back to live`},
 		{"launch zoomed, as the form writes it", "/launch?from=T%2B01%3A00&to=2:00", nil, "text/html", 7, `value="T&#43;02:00"`},
-		{"launch event", "/launch?event=maxq", nil, "text/html", 7, `<h2 id="story-name">Max Q</h2>`},
+		{"launch event", "/launch?event=maxq", nil, "text/html", 7, `<h2 id="story-name" tabindex="-1">Max Q</h2>`},
 		{"flight", "/launch/flight", htmxHeader(), "text/html", 7, `hx-sse:connect="/launch/stream?hp-w=1200" hx-swap="innerMorph"`},
 		{"light", "/light", nil, "text/html", 4, `<h2>Reykjavik, 2026</h2>`},
 		{"light fragment", "/light?place=quito", htmxHeader(), "text/html", 4, `<h2>Quito, 2026</h2>`},

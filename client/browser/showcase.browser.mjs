@@ -148,6 +148,7 @@ test('launch night: a drag zooms every chart, and Back to live returns', async (
   await page.click('#zoom-out')
   await atPath(/^\/launch$/)
   await waitText('#status', /live/)
+  await waitFor(page, () => document.activeElement.id === 'zoom-in', null, { what: 'the focus on the zoom button, as Back to live is gone' })
   await connected()
   assert.equal(await page.locator('#zoom-out').count(), 0)
 
@@ -222,6 +223,7 @@ test('launch night: read an event from its dot and from the log', async () => {
   await page.click('#follow')
   await atPath(/^\/launch\?from=60&to=300$/)
   await waitText('#story-name', /In orbit/)
+  await waitFor(page, () => document.activeElement.id === 'story-name', null, { what: 'the focus on the story, as the link is gone' })
   await page.goBack()
   await waitText('#story-name', /Engine 5/)
   await connected()
@@ -274,6 +276,17 @@ test('a year of light: every choice changes the page, the address and the contro
   await page.selectOption('#with-1', '')
   await waitFor(page, () => document.querySelectorAll('#daylight .hp-series').length === 2, null, { what: 'two places on the radar' })
   await shows({ with: ['tromso', ''] })
+
+  // A date typed digit by digit: no answer comes between, and it is one step.
+  const steps = await page.evaluate(() => history.length)
+  await page.locator('#date').click({ position: { x: 12, y: 18 } })
+  await page.keyboard.type('06212031', { delay: 120 })
+  await atPath(/date=2031-06-21/)
+  await shows({ date: '2031-06-21' })
+  assert.equal(await page.evaluate(() => history.length), steps + 1, 'one step of history')
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'date', 'the focus stays in the date')
+  await page.fill('#date', '2027-02-28')
+  await shows({ title: /^Sydney, 2027$/, date: '2027-02-28' })
 
   // A click in the year chart, and one in the moon calendar.
   await page.mouse.click(...(await at('year', 0.5)))
