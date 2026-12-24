@@ -4273,6 +4273,7 @@ below the table):
 | `hx-plot.js` with the keys of a grid (W10, 2026-12-24) | 70,041 | 22,304 | 9,448 |
 | `hx-plot-brush.js` 0.2.0 | 9,663 | 3,161 | 1,631 |
 | `hx-plot-brush.js` 0.2.0 after the second review's fixes | 10,684 | 3,360 | 1,735 |
+| `hx-plot-brush.js` leaving no empty `style` attribute (2026-12-24) | 10,845 | 3,373 | 1,740 |
 | `hx-plot-tween.js` 0.2.0 | 4,717 | 1,674 | 923 |
 | `hx-plot-tween.js` 0.2.0 after the second review's fixes | 5,514 | 1,842 | 1,014 |
 | `hx-plot-tween.js` leaving dot symbols out (2026-12-23) | 5,743 | 1,856 | 1,023 |
@@ -5039,7 +5040,10 @@ while building:
   stored value through the new geometry and redraws the rectangle (a slide
   does not translate a rectangle being dragged: its dragged edge stays under
   the pointer); releasing removes the inline `user-select` and an emptied
-  `style` attribute; the drag
+  `style` attribute, which it reads first: Chrome writes the attribute only
+  when something reads it, and `removeAttribute` before that leaves an
+  empty one to be written later, which htmx's settle would copy to a new
+  chart against a strict `style-src`; the drag
   ends on `lostpointercapture`, `pointercancel`, or a frame whose x kind
   cannot be brushed. Keyboard: Shift+Arrow and Shift+Home/End set
   `cur.anchor` (by key) and extend, the rectangle spans the two rows' x;
@@ -5411,6 +5415,8 @@ Python.
   starts shorter than its box, a chart in a modal `<dialog>` (tooltip
   painted, status region in the accessibility tree), a click on a line
   of a brushable chart (its series), Escape during a drag (no select),
+  a quick press whose click replaces the chart (no `style` attribute left
+  or copied, no policy violation),
   and elements named `hyperplot`. `harness.startStatic()` also serves
   htmx's own extensions at `/ext/hx-*.js`.
   `dashboard.browser.mjs` drives the dashboard's gestures: a real drag
@@ -7231,11 +7237,10 @@ open" below.
   by a generated stylesheet that matches `data-hp-i`. The left margin
   follows the widest tick label, so charts stacked on one time axis pad
   their labels to line up; `Chart.MinMargins` (W15) now does this, and the
-  showcase has yet to use it. After a quick press on a brushable chart, Chrome
-  leaves an empty `style` attribute on the `<svg>` (`removeAttribute` on a
-  style it has not serialized yet, in `hx-plot-brush.js`), which htmx's
-  settle copies on an `innerHTML` swap: a console error under a strict
-  `style-src`, avoided there with `settle:0`.
+  showcase has yet to use it. For a new width the live part is swapped
+  with `settle:0`: htmx gives a new element the `width` and `height` of the
+  old one with its id until an `innerHTML` swap settles, so a chart drawn
+  for the new width would be stretched to the old one for a frame.
 - The recipes are longer than one pattern needs: the live recipes'
   `main.go` files run 273 to 502 lines and the static ones 153 to 398,
   mostly the deliberately repeated server setup (now with the clock

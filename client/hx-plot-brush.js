@@ -104,10 +104,12 @@
   // so the release clicks the chart; that click must select nothing either.
   function stop(cancelled) {
     if (drag) {
-      const st = drag.svg.style
-      st.removeProperty?.('user-select')
-      // An emptied style attribute would stay in the page (and in copies of it).
-      if (!st.length) drag.svg.removeAttribute('style')
+      const { svg } = drag
+      svg.style.removeProperty?.('user-select')
+      // An emptied style attribute would stay in the page, and htmx copies
+      // it to a new chart, which a strict style-src refuses. (Chrome writes
+      // the attribute only when it is read, and removes none before that.)
+      if (!svg.getAttribute('style')) svg.removeAttribute('style')
     }
     if (drag && cancelled) ended = drag.svg
     drag = null

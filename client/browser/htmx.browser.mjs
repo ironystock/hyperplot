@@ -111,6 +111,12 @@ before(async () => {
 
   // Gestures on a brushable chart, without requests.
   server.page('/brush', head(['htmx', 'hx-plot', 'hx-plot-brush']) + `<div hx-plot:brush>${LINE}</div></body></html>`)
+  // A click that replaces the chart, whose attributes htmx copies to the new one.
+  server.page(
+    '/press',
+    head(['htmx', 'hx-plot', 'hx-plot-brush']) + `<div hx-plot:brush hx-get="/pressed" hx-trigger="htmx:plot:select" hx-swap="innerHTML">${LINE}</div></body></html>`,
+  )
+  server.frames('/pressed', [LINE.replace('</title>', ', pressed</title>')])
 
   // An element that clobbers window.hyperplot, before the scripts.
   server.page(
@@ -424,6 +430,34 @@ test('a click on a line of a brushable chart names its series; Escape during a d
   assert.deepEqual(await page.evaluate(() => window.__brush), [])
   assert.equal(await page.locator('#lt rect.hp-brush').count(), 0)
   noErrors()
+})
+
+test('a quick press on a brushable chart leaves no style attribute, for htmx to copy against the policy', async () => {
+  await page.goto(server.url + '/press')
+  await ready()
+  const [x, y] = await at('lt', 100, 50)
+  // No move and no other script between the press and the click: Chrome has
+  // not written the style the press sets as an attribute by the release.
+  await page.mouse.move(x, y)
+  await page.evaluate(() => {
+    window.__old = document.getElementById('lt')
+    window.__violations = 0
+    document.addEventListener('securitypolicyviolation', () => window.__violations++)
+  })
+  await page.mouse.down()
+  await page.mouse.up()
+  await waitFor(page, () => /pressed/.test(document.querySelector('#lt title').textContent), null, { what: 'the new chart' })
+  await page.waitForTimeout(200) // past the settle delay
+  assert.deepEqual(await page.evaluate(() => [window.__old, document.getElementById('lt')].map((s) => s.hasAttribute('style'))), [false, false])
+  assert.equal(await page.evaluate(() => window.__violations), 0)
+  noErrors()
+
+  // An author's own inline style stays.
+  await page.evaluate(() => (document.getElementById('lt').style.color = 'red'))
+  await page.locator('#lt').dispatchEvent('pointerdown', { clientX: x, clientY: y, pointerId: 7, pointerType: 'mouse', isPrimary: true })
+  assert.match(await page.evaluate(() => document.getElementById('lt').getAttribute('style')), /user-select: none/)
+  await page.locator('#lt').dispatchEvent('pointercancel', { pointerId: 7, pointerType: 'mouse' })
+  assert.equal(await page.evaluate(() => document.getElementById('lt').getAttribute('style')), 'color: red;')
 })
 
 test('elements named or with the id "hyperplot" do not stop the extension', async () => {

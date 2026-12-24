@@ -496,7 +496,7 @@ against the budgets in `build.mjs`:
 | File | Minified (budget) | Minified + gzip (budget) |
 |---|---|---|
 | `hx-plot.js` | 22,304 (22,528) | 9,448 (9,728) |
-| `hx-plot-brush.js` | 3,361 (4,096) | 1,736 (2,048) |
+| `hx-plot-brush.js` | 3,373 (4,096) | 1,740 (2,048) |
 | `hx-plot-tween.js` | 1,856 (2,048) | 1,023 (1,024) |
 | `hx-plot-marks.js` | 1,733 (2,048) | 971 (1,024) |
 
