@@ -1796,6 +1796,29 @@ func BinCounts(values []float64, edges Floats) []float64
 * **Python and Node**: edges, centre keys, range headings. S–M each.
 * **Effort**: Go M.
 
+**W14 status: PR A done**; the Python and Node ports are open. Built as
+above, with these differences and additions:
+
+* `Bins` has `Class`, as every series does, and no `Keys`.
+* The axis error is not built, since there is no log scale yet (W12), nor
+  one for `Chart.Horizontal` (W6): those waves add them.
+* No edges, or one, with no `Y` is an empty series, so a live chart with
+  no data yet draws "No data" (`BinEdges` of nothing returns nil).
+* Edges that are `Floats` may also differ by a few units in the last place
+  of the largest edge, which exceeds 1e-9 of a narrow interval far from
+  zero.
+* An interval whose value is missing keeps its row, reading `"–"`: without
+  one the nearest-x hover would read its neighbour (now a SHOULD of spec
+  §3.5). One whose centre is outside the domain is drawn, clipped, without
+  a row.
+* Headings keep the date (`"Mar 3, 2026 2:05–2:10 PM"`), as every time
+  heading does; whole days read as dates; a range from a negative number is
+  written `"−20 to −10 ms"`.
+* Side by side, the bars of one interval are 1 px apart and intervals a
+  fifth of their width, at most 8 px, so that each interval reads as a
+  group.
+* The bars' ids are keyed in axis order (spec §4.1), overscan included.
+
 ## 6. Element charts
 
 These charts take the chart for themselves (§3.5) and go through the
@@ -2995,7 +3018,7 @@ both validators, the conformance README and the documents of §4.9 item 8.
 | **W11** dumbbell, slope, diverging | `Dumbbell`, `Line.EndLabels`, `Diverging` | §3.5 mode rule (dumbbells, diverging, lines on band), §4.1 `-d-` | `dumbbell-band`, `slope-band`, `diverging-band` | 2.4 | | 0.4 | 2.4 | 2.4 | 7.6 |
 | **W12** log scale | `scale.Log`, `Axis.Log`, `log` kinds | §2.2 y kinds, §3.2, §4.2 grammar | `log-y`, `log-x` | 1.5 | | 0.4 | 1 | 1 | 3.9 |
 | **W13** annotations | **done** (2026-12-04, ahead of order, with `Class`; §5.8): `RuleX`, `SpanX`, `SpanY`, `g.hp-annot` | §3.3 order, transforms and author classes, §4.1 `-a-`, Appendix C | `annotations-time`, `annotations-linear` | 0.7 | | 0.8 | 0.4 | 0.4 | 2.3 |
-| **W14** bins | `Bins`, `BinEdges`, `BinCounts`; bar ids by row key; the bar rounding skips non-Categories x without an error (`TestBarOnNonCategoryX`), so this wave gives bins their own rounding and writer, or a validation error | §4.1 bars, §4.2 bars on time and linear, §5.2, §5.3 | `bins-linear`, `bins-time` | 1 | | 0.4 | 0.7 | 0.7 | 2.8 |
+| **W14** bins | **PR A done** (§5.9; the Python and Node ports are open): `Bins`, `BinEdges`, `BinCounts`; bar ids by row key; bins have their own geometry and writer, since the bar rounding skips non-Categories x without an error (`TestBarOnNonCategoryX`) | §4.1 bars, §4.2 bars on time and linear, §5.2, §5.3 | `bins-linear`, `bins-time` | 1 | | 0.4 | 0.7 | 0.7 | 2.8 |
 | **W15** small multiples | `Align`, `Share`, `Axis.Categories`, `Chart.MinMargins`; the recipe | none | `multiples` (`panels` input, `same` assertion) | 1 | | 0.4 | 0.4 | 0.4 | 2.2 |
 | **total** | | | | **23.5** | **3.2** | **8.4** | **18.2** | **18.2** | **71.5** |
 

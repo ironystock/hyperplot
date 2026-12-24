@@ -9,6 +9,28 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+### Added
+
+- `plot.Bins`, one bar per interval of a linear or time x axis: histograms
+  and counts per time bucket, side by side or stacked, beside lines, areas,
+  dots and annotations. `Edges` (`Floats` or `Times`) are evenly spaced
+  and one more than the values. `plot.BinEdges` picks round, even edges
+  over raw values and `plot.BinCounts` counts the values between them. An
+  interval's tooltip and table row are headed by its range ("10–20 ms",
+  "Mar 3, 2026 2:05–2:10 PM", "Mar 3, 2026" for a day), and the bars slide,
+  select and brush. Other charts are byte-identical, and the client is
+  unchanged.
+- Wire spec, additive within version 1: bars over the intervals of a time
+  or linear axis (`path.hp-bar.hp-bin`) use mode `x`, with rows, row keys
+  and bar ids at the intervals' centres and a row for an interval without a
+  value (spec.md §3.3, §3.5, §4.1, §4.2); on such a chart a server matches
+  the interval that contains `hp-x` (§5.2) and SHOULD widen a brush to
+  whole intervals (§5.3). `checkSpec` and hpcheck check them, and the
+  `bins-linear` and `bins-time` fixtures pin them; the Python and Node
+  examples skip both for now.
+- A Histogram page in the variants, two histogram cards in the gallery and
+  a Histogram thumbnail in the README.
+
 ## [0.19.0] - 2026-12-21
 
 A minor release from Puckdelta's goal click-through pilot, additive

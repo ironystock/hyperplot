@@ -779,6 +779,30 @@ Enter never names a series. The `#detail` element is a polite live region,
 so screen readers hear the result; the extension can't know what the
 request did.
 
+### Histograms: find the interval
+
+On a histogram (`plot.Bins`) `hp-x` is the center of the selected
+interval, because that is where its row is drawn: `2026-03-03T14:07:30Z`
+for the five minutes from 14:05. Answer with the interval that holds it
+([spec §5.2](../spec/spec.md#52-select)):
+
+```go
+// bucketOf returns the ends of the interval that holds x: edges are the
+// chart's Bins.Edges.
+func bucketOf(edges plot.Times, x time.Time) (from, to time.Time, ok bool) {
+	for i := 1; i < len(edges); i++ {
+		if !x.Before(edges[i-1]) && x.Before(edges[i]) {
+			return edges[i-1], edges[i], true
+		}
+	}
+	return from, to, false // not on this chart: no selection
+}
+```
+
+When the intervals are a fixed step in UTC, `at.Truncate(step)` is the
+start of the one that holds `at`. The [variants](../examples/variants/)'
+histogram page opens an interval's requests this way.
+
 ### Many points at one x: point keys
 
 `hp-x` names an x value, and in a scatter several points can share one: two
@@ -977,6 +1001,22 @@ bookmark show the same view. On a linear axis use `Brush.Floats` and
 `Axis.Domain` instead. The [server guide](implementing-a-server.md#step-4-the-page-and-the-live-element)
 builds the same page in Python.
 
+On a histogram, widen the range to whole intervals before drawing it: a
+keyboard brush sends the centers of the first and last intervals, which
+would cut both bars in half ([spec §5.3](../spec/spec.md#53-brush)).
+
+```go
+// wholeBuckets widens t0 to t1, a brushed range, to the edges of the
+// intervals that hold its ends, for buckets of step in UTC.
+func wholeBuckets(t0, t1 time.Time, step time.Duration) (from, to time.Time) {
+	from, to = t0.Truncate(step), t1.Truncate(step)
+	if to.Before(t1) || to.Equal(from) {
+		to = to.Add(step)
+	}
+	return from, to
+}
+```
+
 ## Pattern 7: sliding windows
 
 Runnable: the [polling-ptag](../examples/recipes/polling-ptag/) and
@@ -988,7 +1028,7 @@ the window moves, the extension compares the old and new frames' x domains
 technique Mike Bostock described for path transitions. Without it, a CSS
 transition of the line's `d` moves every vertex towards its neighbour's old
 value, and the line wobbles in place. This needs no code beyond
-`Chart.Animate`, but three things make it look right:
+`Chart.Animate`, but these things make it look right:
 
 - **Fix the window.** Set `X.TimeDomain` to the window, rather than letting
   the domain follow the data, so every frame's domain is exactly the
@@ -1004,6 +1044,11 @@ value, and the line wobbles in place. This needs no code beyond
   outside the domain (clipped) but leaves it out of the tooltips and the
   table, so during a slide the line reaches the plot's left edge instead of
   leaving a gap.
+- **End a histogram's window where its newest interval ends.** An interval
+  of a `plot.Bins` has a tooltip and a table row once its center is in the
+  window, so a window that ends now leaves the newest one without them
+  until half of it has passed. Keep the interval before the window too:
+  it is drawn, clipped, and slides out.
 - **Keep annotations that are leaving.** Vertical rules and shaded x
   ranges (`RuleX`, `SpanX`) slide with the line. One outside the window is
   still drawn, clipped, without its label and out of the description, so

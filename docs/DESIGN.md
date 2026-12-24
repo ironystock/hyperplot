@@ -274,7 +274,7 @@ budget").
   looked up by the function actually called, so code and chart cannot
   drift; `-out DIR` writes it as static files with a `<meta>` CSP.
   `examples/variants/` is the live counterpart: one page per chart type
-  (line, area, bar, waterfall, box, candle, scatter, annotations, compact), each a file declaring
+  (line, area, bar, histogram, waterfall, box, candle, scatter, annotations, compact), each a file declaring
   its cards in a `Page` value listed in `variants.go`, with the gallery's
   source technique. A card names its chart func and its modes; the
   framework wires each mode (SSE slide, polling with tags, select, brush,
@@ -1626,7 +1626,9 @@ stays at f; neither has a role.
   that share it, and a bar runs between its edges less 0.5 px at each end,
   so intervals are 1 px apart; when they are under 3 px wide there is no
   gap, which would take a third of the ink. Several `Bins` split the
-  interval evenly, in mark order and with no gap between them, or stack
+  interval evenly in mark order, 1 px apart (none under 3 px each), with
+  a fifth of the interval, at most 8 px, between intervals, so that one
+  interval's bars read as a group; or they stack
   (`Stack`), positive values upward and negative ones downward, 2 px apart
   as bars are. `writeBins` never reaches the bars' rounding, which goes by
   category (`computeEdges`).
