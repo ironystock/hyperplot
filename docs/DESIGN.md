@@ -6702,7 +6702,9 @@ open" below.
   is whole in tooltips and native titles, where Go cuts it at 100
   characters, and the widths of `textwidth.py` differ as above; with
   neither, funnels and treemaps are Go's byte for byte, chart and table
-  (`funnel-el`, `treemap-el` and every random one compared). A horizontal
+  (`funnel-el`, `treemap-el` and every random one compared), but that a
+  table escapes no `"` or line break in text and leaves the caption of an
+  untitled chart empty (Go: "Chart data"). A horizontal
   chart has Go's rows, ids, order, titles, table, description, names and
   automatic height, on linear and log values, but for this. Its bars are
   square. It has one legend row, always drawn, where Go wraps a long one

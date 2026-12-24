@@ -127,7 +127,7 @@ under **Changed** and marked **Breaking**.
   boxes, dots and bubbles, with rules and ranges), `Funnel`, and `Treemap`
   in one or two levels, reads `hp-y` (`selected`), and must pass
   `hbar-el`, `funnel-el` and `treemap-el`. What it drew before is
-  byte-identical.
+  byte-identical, but for lone surrogates (see Fixed).
 
 ### Changed
 
@@ -139,6 +139,9 @@ under **Changed** and marked **Breaking**.
 
 - `scale.FormatExponent` writes the right number for subnormal values: 1e-310
   was `0.0×10⁻³⁰⁸`.
+- The Python example writes a lone surrogate as U+FFFD in the table of a
+  chart with rows, and in a pie's sizes and titles, as in the metadata. It
+  dropped it there, so the two differed (spec §3.7, §3.8).
 
 ## [0.20.0] - 2026-12-23
 
