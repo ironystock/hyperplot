@@ -340,8 +340,13 @@ test('on a phone no name is cut off or touches another, and the whole tooltip is
   await page.setViewportSize({ width: 340, height: 640 })
   try {
     await open('/phone')
-    const got = await page.evaluate(() =>
-      [...document.querySelectorAll('svg.hp')].map((svg) => {
+    // The names are checked in the font the server measures by, since the
+    // system's differs from machine to machine.
+    const got = await page.evaluate(() => {
+      const sheet = new CSSStyleSheet()
+      sheet.replaceSync('.hp{font-family:Arial,"Liberation Sans",Helvetica,sans-serif}')
+      document.adoptedStyleSheets = [sheet]
+      const names = [...document.querySelectorAll('svg.hp')].map((svg) => {
         const box = svg.getBoundingClientRect()
         const texts = [...svg.querySelectorAll('.hp-tick, .hp-legend-label')].map((e) => [e.textContent, e.getBoundingClientRect()])
         const bad = texts.filter(([, a]) => a.left < box.left - 0.5 || a.right > box.right + 0.5 || a.top < box.top - 0.5 || a.bottom > box.bottom + 0.5).map(([t]) => t)
@@ -351,8 +356,10 @@ test('on a phone no name is cut off or touches another, and the whole tooltip is
           }),
         )
         return [svg.id, texts.length > 1, bad]
-      }),
-    )
+      })
+      document.adoptedStyleSheets = []
+      return names
+    })
     assert.deepEqual(got, ['ra', 'fill-radar', 'radar-empty', 'un', 'raised-units', 'units-empty'].map((id) => [id, true, []]))
     assert.ok((await page.evaluate(() => document.documentElement.scrollWidth)) <= 340, 'the page does not scroll sideways')
     for (const id of ['ra', 'fill-radar', 'un', 'raised-units']) {
