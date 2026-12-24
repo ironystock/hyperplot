@@ -51,6 +51,7 @@ func TestLogMarks(t *testing.T) {
 		{"Bar, stacked", []Mark{Bar{Name: "b", X: cats, Y: ys}, Bar{Name: "c", X: cats, Y: ys}}, true, noCats + `(Bar "b") has Categories`, `hyperplot: mark 0 (Bar "b"): bars ` + noZero},
 		{"Dot", []Mark{Dot{Name: "d", X: fx, Y: ys, Labels: []string{"p", "", "r"}}}, false, "", ""},
 		{"Dot, bubbles", []Mark{Dot{Name: "d", X: fx, Y: ys, Size: []float64{1, 20, 300}}}, false, "", ""},
+		{"Dot, symbols", []Mark{Dot{Name: "d", X: fx, Y: ys, Symbol: "x", Symbols: []string{"", "circle", "triangle"}}}, false, "", ""},
 		{"Waterfall", []Mark{Waterfall{Name: "w", X: cats, Y: ys}}, false, noCats + `(Waterfall "w") has Categories`, `hyperplot: mark 0 (Waterfall "w"): waterfalls ` + noZero},
 		{"Box, samples", []Mark{Box{Name: "x", X: cats, Samples: [][]float64{ys, ys, ys}}}, false, noCats + `(Box "x") has Categories`, ""},
 		{"Box, stats", []Mark{Box{Name: "x", X: cats[:1], Stats: []BoxStats{{1, 2, 3, 40, 500}}}}, false, noCats + `(Box "x") has Categories`, ""},
@@ -349,6 +350,36 @@ func TestLogDropped(t *testing.T) {
 	}
 }
 
+// TestLogSymbols checks a dot drawn as a symbol on log axes: it stands
+// where its circle would, and a point that a log axis leaves out takes its
+// symbol with it, so that the others keep theirs.
+func TestLogSymbols(t *testing.T) {
+	dot := Dot{Name: "d", X: Floats{1, 10, 0, 100, 1000}, Y: []float64{2, 0, 5, 30, 400}}
+	c := &Chart{ID: "s", X: Axis{Log: true}, Y: Axis{Log: true}, Marks: []Mark{dot}}
+	circles := regexp.MustCompile(`<circle class="hp-dot" cx="([^"]+)" cy="([^"]+)"`).FindAllStringSubmatch(string(mustRender(t, c)), -1)
+	dot.Symbols = []string{"x", "square", "triangle", "diamond", "triangle-down"}
+	c.Marks = []Mark{dot}
+	out := mustRender(t, c)
+	table, err := c.Table()
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertSpec(t, "symbols", out, []byte(table))
+	paths := regexp.MustCompile(`<path class="hp-dot" d="M([^,]+),([^H]+)H.*? data-hp-symbol="([^"]+)"`).FindAllStringSubmatch(string(out), -1)
+	names := []string{"x", "diamond", "triangle-down"} // points 0, 3 and 4
+	if len(circles) != len(names) || len(paths) != len(names) {
+		t.Fatalf("%d circles and %d symbols, want %d of each", len(circles), len(paths), len(names))
+	}
+	for i, want := range names {
+		if m := paths[i]; m[3] != want || m[1] != circles[i][1] || m[2] != circles[i][2] {
+			t.Errorf("symbol %d is %q at %s,%s; want %q at %s,%s", i, m[3], m[1], m[2], want, circles[i][1], circles[i][2])
+		}
+	}
+	if want := "2 values at or below zero are not shown."; !strings.Contains(string(out), want) {
+		t.Errorf("no %q in the description", want)
+	}
+}
+
 // TestLogMissingRow checks what a value at or below zero reads as beside
 // another series' value: a dash, never 0.
 func TestLogMissingRow(t *testing.T) {
@@ -547,6 +578,7 @@ func FuzzRenderLog(f *testing.F) {
 	f.Add(1e300, 1e300, 1e300, uint16(0x1b))
 	f.Add(1.0, 1.000001, 1.0000015, uint16(0x43))
 	f.Add(math.NaN(), math.Inf(1), -1e300, uint16(0x23))
+	f.Add(0.5, 30.0, 900.0, uint16(0x7803)) // symbols
 	f.Fuzz(func(t *testing.T, a, b, c float64, flags uint16) {
 		vals := [3]float64{a, b, c}
 		at := func(i int) float64 { return vals[i%3] * float64(1+i/3) }
@@ -562,6 +594,11 @@ func FuzzRenderLog(f *testing.F) {
 		dot := Dot{Name: "dot", X: x, Y: zs}
 		if flags&128 != 0 {
 			dot.Size = ys
+		} else if flags&2048 != 0 {
+			dot.Symbols = make([]string, n)
+			for i := range n {
+				dot.Symbols[i] = dotSymbols[i%len(dotSymbols)].name
+			}
 		}
 		ch.Marks = []Mark{
 			Line{Name: "line", X: x, Y: ys, Points: true},

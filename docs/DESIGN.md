@@ -1647,7 +1647,7 @@ stays at f; neither has a role.
     left out for its y counts when its x lies inside the x domain, one
     left out for its x always does. A caller's own `Description` replaces
     it.
-  - *Marks on log Y:* `Line`, `Dot` (bubbles too), `Box` and `Candle`,
+  - *Marks on log Y:* `Line`, `Dot` (bubbles and symbols too), `Box` and `Candle`,
     whose marks are positions. A `Box` takes its quartiles, whiskers and
     count from its samples above zero, as values (not of their
     logarithms). `Bar`, `Area` (with a `Base` or stacked too) and
