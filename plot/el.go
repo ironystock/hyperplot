@@ -61,6 +61,14 @@ type elChart struct {
 	cols    []headCol
 	foot    []string
 
+	// grid is the number of columns of a grid (a Heatmap's), 0 for none: the
+	// rows are then its cells, whole grid rows of them in row-major order,
+	// each grid row with a ky of its own. The keyboard steps through them
+	// four ways, and the table is a matrix (spec/spec.md §3.5, §3.8).
+	grid int
+	// keys is the legend, nil for one entry per group.
+	keys []legendEntry
+
 	// autoHeight is the height below the header of a chart without a Height;
 	// 0 for a mark that takes the default height, as every chart does.
 	autoHeight float64
@@ -112,6 +120,9 @@ type elRow struct {
 	group    int
 	d, class string
 	paint    []svg.Attr // how the target is filled and stroked
+	// over writes the target after those of its group that lack it, whose
+	// strokes would cover its own where they touch.
+	over bool
 
 	key string // set by planEl
 }
@@ -184,8 +195,12 @@ func (p *plan) planEl(marks []markView) error {
 	return nil
 }
 
-// legend returns one entry per series group, in the groups' order.
+// legend returns one entry per series group, in the groups' order, or
+// the chart's own.
 func (e *elChart) legend() []legendEntry {
+	if e.keys != nil {
+		return e.keys
+	}
 	es := make([]legendEntry, len(e.groups))
 	for i, g := range e.groups {
 		es[i] = legendEntry{slot: g.slot, extra: g.class, label: g.name, key: keySwatch}
@@ -231,12 +246,13 @@ func (r tipRow) reading() string {
 
 // tipsEl is the payload for mode "el".
 type tipsEl struct {
+	cols int // the columns of a grid, 0 for none
 	pts  [][2]float64
 	rows []tipRow
 }
 
 func (e *elChart) tips() tipsEl {
-	t := tipsEl{pts: make([][2]float64, len(e.rows)), rows: make([]tipRow, len(e.rows))}
+	t := tipsEl{cols: e.grid, pts: make([][2]float64, len(e.rows)), rows: make([]tipRow, len(e.rows))}
 	for i := range e.rows {
 		t.pts[i] = [2]float64{r2(e.rows[i].x), r2(e.rows[i].y)}
 		t.rows[i] = e.row(i)
@@ -297,14 +313,16 @@ func (p *plan) writeEl(w *svg.Writer) {
 }
 
 // writeTargets writes the targets of group (-1: those outside every
-// group), in row order.
+// group), in row order, those with over last.
 func (p *plan) writeTargets(w *svg.Writer, group int) {
-	for i := range p.el.rows {
-		r := &p.el.rows[i]
-		if r.group != group || r.d == "" {
-			continue
+	for _, over := range []bool{false, true} {
+		for i := range p.el.rows {
+			r := &p.el.rows[i]
+			if r.group != group || r.d == "" || r.over != over {
+				continue
+			}
+			p.writeTarget(w, r.key, i, r.class, r.d, r.paint, p.el.row(i))
 		}
-		p.writeTarget(w, r.key, i, r.class, r.d, r.paint, p.el.row(i))
 	}
 }
 
@@ -321,8 +339,12 @@ func (p *plan) writeTarget(w *svg.Writer, key string, i int, class, d string, pa
 
 // table writes the rows as a flat table (spec/spec.md §3.8): one body row
 // per metadata row, in the same order, and the totals in a <tfoot>. A row
-// with a ky has two row headers.
+// with a ky has two row headers. A grid is a matrix instead.
 func (e *elChart) table(t *tableWriter, p *plan) {
+	if e.grid > 0 {
+		e.matrix(t, p)
+		return
+	}
 	t.head(e.rowHead, e.cols)
 	cell := func(v string) {
 		if v == "" {
@@ -368,4 +390,29 @@ func (e *elChart) table(t *tableWriter, p *plan) {
 		}
 		t.raw("</tr></tfoot>")
 	}
+}
+
+// matrix writes the table of a grid (spec/spec.md §3.8): a head row of an
+// empty corner and one heading per column, and one body row per grid row,
+// headed by its ky, whose key gives its id. The corner is no heading: the
+// chart has a label for its columns and none for its rows.
+func (e *elChart) matrix(t *tableWriter, p *plan) {
+	t.raw("<thead><tr><td></td>")
+	for i := range e.grid {
+		t.cell("th", "col", e.rows[i].k)
+	}
+	t.raw("</tr></thead><tbody>")
+	seen := make(map[string]bool)
+	for i := range e.rows {
+		r := &e.rows[i]
+		if i%e.grid == 0 {
+			t.row(p.id + "-r-" + uniqueKey(r.ky, seen))
+			t.cell("th", "row", r.ky)
+		}
+		t.value(e.cols[0].text(r.values[0]))
+		if i%e.grid == e.grid-1 {
+			t.raw("</tr>")
+		}
+	}
+	t.raw("</tbody>")
 }

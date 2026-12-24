@@ -26,7 +26,9 @@ import (
 // [Dot] has Size, its Y column is two part columns, the y value and the
 // size. A Pie lists one row per slice, its size and share, and the total
 // in a <tfoot>, and a Treemap one per leaf, headed by its group too when
-// there are several, with its share of the group. Points outside the x domain (the
+// there are several, with its share of the group. A
+// [Heatmap] has a table of its own shape: one row per row of the grid, headed
+// by its name, and one column per column of it. Points outside the x domain (the
 // overscan point of a sliding window) have no row.
 //
 // The table's id is the chart's id plus "-table", and each body row has a

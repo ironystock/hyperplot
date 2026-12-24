@@ -526,7 +526,7 @@ func crossCorpus(t *testing.T) map[string]crossInput {
 	// groups, then each mutation of el_test.go.
 	for name, c := range map[string]*Chart{
 		"pie": pieMutationChart(), "bands": bandsChart(), "horizontal": rowsChart(), "funnel": funnelChart(1200, 480, 0, 31),
-		"treemap": treemapMutationChart(),
+		"treemap": treemapMutationChart(), "heatmap": heatmapMutationChart(),
 	} {
 		table, err := c.Table()
 		if err != nil {

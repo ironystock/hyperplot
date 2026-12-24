@@ -1032,8 +1032,9 @@ def _decode_tips(text: str) -> dict:
         raise ValueError('not an object')
     out = {'mode': t.get('mode', ''), 'xs': t.get('xs') or [], 'bw': t.get('bw'), 'top': t.get('top'),
            'bottom': t.get('bottom'), 'pts': t.get('pts') or [], 'rows': t.get('rows') or []}
-    if 'ko' in t:
-        out['ko'] = t['ko']  # checked by _check_tips: present only when written
+    for k in ('ko', 'cols'):
+        if k in t:
+            out[k] = t[k]  # checked by _check_tips: present only when written
     if not isinstance(out['mode'], str):
         raise ValueError('mode is not a string')
     if not isinstance(out['xs'], list) or not all(_is_num(x) for x in out['xs']):
@@ -1098,6 +1099,7 @@ def _check_tips(r: list[str], root: Node, raw: bytes, geo: Geometry, n_series: i
         elif not isinstance(tips['ko'], str) or tips['ko'] not in ('y', 'y-desc'):
             r.append(f'§3.5: ko {json.dumps(tips["ko"])} is not "y" or "y-desc"')
     n = len(rows)
+    _check_grid(r, tips)
     if mode in ('x', 'band'):
         if len(xs) != n:
             r.append(f'§3.5: {len(xs)} xs for {n} rows')
@@ -1237,6 +1239,39 @@ def _check_tips(r: list[str], root: Node, raw: bytes, geo: Geometry, n_series: i
     return tips
 
 
+def _check_grid(r: list[str], tips: dict):
+    """Checks cols, the number of columns of a grid (§3.5): an integer of 1
+    or more, only in mode el, whose rows are then whole grid rows in
+    row-major order, each cell naming its column by k and its grid row by
+    ky. (Two grid rows with one ky, or two columns with one k, repeat a pair
+    of keys, which _check_tips reports.) Sets tips['grid'] to cols when the
+    rows are whole grid rows of it."""
+    if 'cols' not in tips:
+        return
+    cols, rows = tips['cols'], tips['rows']
+    if tips['mode'] != 'el':
+        r.append(f'§3.5: cols in mode {tips["mode"]}')
+        return
+    if not _is_num(cols) or not 1 <= cols <= 1 << 31 or cols != int(cols):
+        r.append(f'§3.5: cols {json.dumps(cols)} is not an integer of 1 or more')
+        return
+    w = int(cols)
+    if len(rows) % w:
+        r.append(f'§3.5: {len(rows)} rows are not whole grid rows of {w}')
+        return
+    tips['grid'] = w
+    for i, row in enumerate(rows):
+        first, top = rows[i - i % w], rows[i % w]
+        if 'ky' not in row:
+            r.append(f'§3.5: row {i} of a grid has no ky')
+        elif 'ky' in first and row['ky'] != first['ky']:
+            r.append(f'§3.5: row {i} has ky {json.dumps(row["ky"])}, but its grid row began with {json.dumps(first["ky"])}')
+        if row.get('k') is not None and top.get('k') is not None and row['k'] != top['k']:
+            r.append(f'§3.5: row {i} has k {row["k"]!r}, but its column begins with {top["k"]!r}')
+        if len(row.get('v') or []) != 1:
+            r.append(f'§3.5: row {i} of a grid lists {len(row.get("v") or [])} entries, want 1')
+
+
 def _cell_values(cells: list[Node]) -> list[str]:
     out = []
     for c in cells:
@@ -1263,6 +1298,10 @@ def _check_table(r: list[str], b: bytes, cid: str, tips: dict, order: list[int] 
         r.append('§3.8: the table has no leading <caption>')
     if not query(root, 'table > thead > tr > th[scope="col"]'):
         r.append('§3.8: no thead row of th[scope=col]')
+    if tips.get('grid'):
+        _check_matrix(r, root, cid, tips)
+        _check_missing_cells(r, root)
+        return
     cols = _table_columns(r, root)
     rows = query(root, 'table > tbody > tr')
     meta = tips.get('rows', [])
@@ -1292,12 +1331,56 @@ def _check_table(r: list[str], b: bytes, cid: str, tips: dict, order: list[int] 
                 r.append(f'§3.8: row {rid} is not headed by one th[scope=row]')
         if i < len(meta):
             _check_table_row(r, tr, rid, tips.get('mode'), meta[i], cols, order)
+    _check_missing_cells(r, root)
+
+
+def _check_missing_cells(r: list[str], root: Node):
+    """Checks the form of a missing value in a table (§3.8)."""
+    for tr in query(root, 'table > tbody > tr'):
         for td in query(tr, 'td'):
             if td.text().strip() == MISSING:
-                r.append(f'§3.8: row {rid} writes a missing value as a bare dash')
+                r.append(f'§3.8: row {tr.get("id")} writes a missing value as a bare dash')
     for sr in query(root, 'td > span.hp-sr'):
         if sr.text() != ' no data':
             r.append(f'§3.8: missing-value text {sr.text()!r}')
+
+
+def _check_matrix(r: list[str], root: Node, cid: str, tips: dict):
+    """Checks the table of a grid (§3.8): one head row of a corner and a
+    heading per column, and one body row per grid row, headed once, whose
+    cells hold the values of its metadata rows. The headings' texts are the
+    server's."""
+    w, meta = tips['grid'], tips['rows']
+    head = query(root, 'table > thead > tr')
+    if len(head) != 1:
+        r.append(f'§3.8: the table of a grid has {len(head)} head rows, want 1')
+    else:
+        cells = head[0].elements()
+        if len(cells) != w + 1:
+            r.append(f"§3.8: the head of a grid's table has {len(cells)} cells for {w} columns and a corner")
+        for i, c in enumerate(cells):
+            if not (c.name == 'th' and c.get('scope') == 'col') and (i > 0 or c.name != 'td'):
+                r.append(f"§3.8: head cell {i} of a grid's table is no th[scope=col]")
+    rows = query(root, 'table > tbody > tr')
+    if len(rows) * w != len(meta):
+        r.append(f'§3.8: {len(rows)} table rows for {len(meta) // w} grid rows')
+    ids = set()
+    for i, tr in enumerate(rows):
+        rid = tr.get('id')
+        if not rid.startswith(cid + '-r-') or rid in ids:
+            r.append(f'§4.1: table row id {rid!r} is not a unique {cid}-r-{{rowKey}}')
+        ids.add(rid)
+        cells = tr.elements()
+        if not cells or cells[0].name != 'th' or cells[0].get('scope') != 'row' or len(query(tr, 'tr > th')) != 1:
+            r.append(f'§3.8: row {rid} is not headed by one th[scope=row]')
+            continue
+        if (i + 1) * w > len(meta):
+            continue
+        values = [xml_chars(row['v'][0][2]) for row in meta[i * w:(i + 1) * w]
+                  if len(row.get('v') or []) == 1 and _entry(row['v'][0])]
+        got = _cell_values(cells[1:])
+        if got != values:
+            r.append(f'§3.8: row {rid} holds {got!r}, but its metadata rows {values!r}')
 
 
 def _table_columns(r: list[str], root: Node) -> list[tuple[int, str | None]] | None:
@@ -1658,6 +1741,9 @@ def _check_tips_assert(w: dict, n: Node) -> list[str]:
         kys = [row.get('ky') for row in rows]
         if kys != w['ky']:
             errs.append(f'tips ky {kys}, want {w["ky"]}')
+    if w.get('cols') is not None and tips.get('cols') != w['cols']:
+        # The columns of a grid, which must be present and equal.
+        errs.append(f'tips cols {tips.get("cols")!r}, want {w["cols"]!r}')
     if w.get('p') is not None:
         # Every row's point key, in order; null for a row without one.
         ps = [row.get('p') for row in rows]

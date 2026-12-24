@@ -53,6 +53,7 @@ func TestHorizontalMarks(t *testing.T) {
 		{"Cells", []Mark{Cells{Name: "h", Size: 1, Cols: 1}}, false, no(0, `Cells "h"`, "Cells")},
 		{"Pie", []Mark{Pie{Name: "p", X: regions, Y: ys}}, false, no(0, `Pie "p"`, "a Pie")},
 		{"Treemap", []Mark{Treemap{Name: "t", X: regions, Y: ys}}, false, no(0, `Treemap "t"`, "a Treemap")},
+		{"Heatmap", []Mark{Heatmap{Name: "h", X: regions, Rows: regions, Y: ys}}, false, no(0, `Heatmap "h"`, "a Heatmap")},
 		{"elBands", []Mark{elBands{}}, false, no(0, "elBands", "a elBands")},
 		{"Shape", []Mark{bar, Shape{Figures: []Figure{ShapeCircle(0, 0, 1)}}}, false, no(1, "Shape", "a Shape")},
 

@@ -54,6 +54,7 @@ with a handful of points, and the times are all on 2026-03-03 in UTC.
 | `hbar-el/` | 3 | two series of bars over three categories in a horizontal chart (`horizontal`), one value missing: mode `el` with one row band per category (`path.hp-hit`, a `should`), its target, outside every series group and before the marks, taking the pointer over the whole plot, titled with a row that lists the series as a band's does; no `data-hp-y` and no numeric x scale; bars with the ids and titles they have in an upright chart, which are no targets. The client reads a category anywhere in its band, steps down the rows, leaves a step past the last to the page, names a clicked bar's series, and never slides (`unsupported`) or brushes |
 | `funnel-el/` | 3 | a funnel of four stages, one of them 0: mode `el` with one row band per stage, one series whose values hold parts (the count, its conversion from the stage before, and from the first), a stage of 0 with a bar of no width, a stage after it with no conversion, and part columns that join back to each value, with missing cells for the parts a value lacks |
 | `treemap-el/` | 3 | a treemap (`treemap`) of two groups and five leaves, 400 × 200, with a leaf "Other" in both groups and one leaf too small to draw: mode `el` with one series group per group of leaves, one target per drawn leaf, a second row key `ky` on every row (spec §3.5), rows unique by the two keys, ids of targets and table rows from both (`should`: the hash of `k`, U+001F and `ky`), a row, an anchor and no target for the undrawn leaf, borders and labels that take no pointer events (`should`), and a table with two row headers per row (one is allowed too) and the total in a `<tfoot>`. The client hovers the tile under the pointer, steps through the leaves group by group, and selects by click, tap and Enter with `y` in the detail and `hp-y` in the parameters, the undrawn leaf naming its group too |
+| `heatmap-el/` | 3 | a heatmap (`heatmap`) of three rows by four columns, 400 × 160, with a value of zero, a negative one, three equal to a threshold, one `null` and one cell that is not in the input: mode `el` with `cols` in the payload (spec §3.5), so a row for every cell, `k` its column and `ky` its row; one target per cell in one series group, the ramp classes (`should`), the two cells without data hollow with a slash (`hp-nodata`, a `should`), values printed in the cells (`should`), the kind `band` and no `data-hp-y`, and a table that is a matrix: a table row per grid row, its id from `ky` alone (`should`: the hash). The client steps in four directions, takes Home and End as the ends of a row and Ctrl+Home and Ctrl+End as those of the chart, stays on its cell at an edge, reads a cell without data as "no data", and selects with the column as `hp-x` and the row as `hp-y` |
 | `params.json` | 2, 3 | what the extension adds to requests, and how servers read `hp-*` parameters |
 
 Each chart directory holds:
@@ -89,7 +90,7 @@ fixtures use:
 | `y.unit` | a suffix on every formatted y value (`" ms"`) | none |
 | `y.label` | what the y values measure: in a `treemap` chart the name of every row's entry (`"Spend"`) and the head of the sizes' column | none |
 | `bubble` | the size scale shared by every `dot` with `size`: `{"max", "radius", "label", "unit"}`, each optional. A point of size s is drawn with radius `radius`·sqrt(s / `max`), so its area shows the size; `max` 0 or absent is the largest drawn size in the chart, and `radius` 0 or absent is 20. A radius is at most a quarter of the plot's shorter side. The size is the value's second part, `{label} {size}` (`label` defaults to `"Size"`, the size formatted as the server likes, then `unit` as `y.unit` is appended). With automatic domains the reference pads them so the largest bubble fits; a fixed `x.domain` or `y.domain` is kept exactly. Ignored when no `dot` has `size` | none |
-| `marks[].type` | `line`, `bar`, `dot`, `waterfall`, `box`, `candle`, `bins`, `pie`, `funnel`, `treemap` or `cells` (below), or an annotation: `rulex`, `spanx`, `spany` or `shape` (below) | |
+| `marks[].type` | `line`, `bar`, `dot`, `waterfall`, `box`, `candle`, `bins`, `pie`, `funnel`, `treemap`, `heatmap` or `cells` (below), or an annotation: `rulex`, `spanx`, `spany` or `shape` (below) | |
 | `marks[].name` | the series name | an unnamed series |
 | `marks[].x` | `{"times": […]}` (RFC 3339), `{"floats": […]}` or `{"categories": […]}`; a `bins` has `edges` instead | |
 | `marks[].y` | numbers; `null` is a missing value (for a `waterfall`, the change at each step: `null` skips the step and the running total carries over); a `box` has no `y`, and a `candle` has none either (its prices are `open`, `high`, `low`, `close`) | |
@@ -119,8 +120,10 @@ fixtures use:
 | `marks[].noLabels` | `pie` only: `true` leaves out the slices' labels, which a server SHOULD allow for three slices at most | `false` |
 | `marks[].x0`, `marks[].y0`, `marks[].cellSize`, `marks[].cols` | `cells` only: the grid's lower-left corner in data units, the width and height of a cell in data units (finite and positive), and the number of cells in a row (at least 1). Cell i covers [`x0` + c·`cellSize`, `x0` + (c+1)·`cellSize`) × [`y0` + r·`cellSize`, `y0` + (r+1)·`cellSize`), with c = i mod `cols` and r = ⌊i / `cols`⌋ | |
 | `marks[].values` | `cells` only: one number per cell, row-major with the bottom row first, a whole number of rows; `null` is an empty cell: not drawn, no row | |
-| `marks[].thresholds` | `cells` only: 1 to 6 numbers, strictly ascending, splitting the values into 2 to 7 steps: a value is in step 1 below the first, in step i+1 at or above the i-th and below the next. Steps take the ramp classes of spec §3.3 | |
+| `marks[].thresholds` | `cells` and `heatmap` only: 1 to 6 numbers, strictly ascending, splitting the values into 2 to 7 steps: a value is in step 1 below the first, in step i+1 at or above the i-th and below the next. Steps take the ramp classes of spec §3.3 | |
 | `marks[].headings`, `marks[].texts` | `cells` only: one string per value; a non-empty heading replaces the cell's x and y ranges as its row's heading, and a non-empty text replaces its formatted value | none |
+| `marks[].rows` | `heatmap` only: `{"categories": […]}`, the row of each value, as `x` holds its column | |
+| `marks[].showValues` | `heatmap` only: `true` prints each value in its cell (spec §3.3), without the unit. The reference prints all of them or, where one does not fit, none | `false` |
 
 The annotation marks (spec §3.3 "Annotations") are not series: no slot,
 legend entry, metadata row or table row. A `rulex` draws a vertical rule
@@ -184,6 +187,16 @@ zero, and missing ones, join the open row and take no space. A group's name take
 space from its leaves either. A leaf whose tile would be under 4 px wide or high is
 not drawn: it has a row, and no target.
 
+A `heatmap` (spec §3.5.1) is drawn alone. Its `x`, `rows` and `y` hold one
+entry per cell, in any order: the column, the row and the value. Columns
+and rows stand in the order in which they first appear, the first row at
+the top. A cell that is not in the input, and one whose value is `null`,
+has no data: it is drawn hollow, has a row like any other, and its value
+is `"–"`. Every cell is an entry of the one series, slot 0, whose name is
+the heatmap's `name`; a row has the column as `k`, the row as `ky` and
+both, `"Tue, Noon"`, as its heading. `thresholds` splits the values as a
+`cells` mark's does. `y.unit` follows the values.
+
 A `shape` (spec §3.3 "Shapes") needs a linear x (`floats`, or no x values
 yet). Each `shape` mark is drawn as one path of its figures, one subpath
 each, in `g.hp-annot` before every rule and range; a shape none of whose
@@ -241,7 +254,8 @@ them.
   - `tips`: checks on the JSON in a `metadata.hp-tips` match; each key given
     is checked: `mode`, `count` (number of rows), `k` (every row's key, in
     order), `ky` (every row's second key, in order, `null` for a row
-    without one), `names` (the distinct series names of all rows' entries, in
+    without one), `cols` (the payload's columns, which must be present and
+    equal), `names` (the distinct series names of all rows' entries, in
     order of first appearance), `slots` (the distinct `[slot, name]`
     pairs, in order of first appearance), `entries` (every row's
     entries, in order, as `[name, value]`; a `null` value matches any, as
@@ -260,7 +274,8 @@ them.
   reference files:
   - `geometry`: the parsed `data-hp-plot`, `data-hp-x` and `data-hp-y`.
   - `tips`: the parsed payload (`mode`, `n` points, keyboard `ord`, row keys,
-    and second keys `ky` where given).
+    second keys `ky` where given, and the columns `cols` of a grid, absent for
+    any other chart).
   - `hover`: a pointer at viewBox coordinates `at` activates `index` (-1: none);
     `scale` and `active` as under `select`. `over`, when given (here and under
     `tooltip`), lists selectors of the elements that lie

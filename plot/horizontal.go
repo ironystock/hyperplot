@@ -275,20 +275,29 @@ func (p *plan) layoutRows() float64 {
 	if p.c.X.Hide {
 		return hiddenLeft
 	}
+	var margin float64
+	p.xTicks, margin = p.rowLabels(p.x.band, p.cats, p.catLabels, p.catKeep)
+	return margin
+}
+
+// rowLabels returns the labels beside the rows of band, one per category,
+// or its text in labels when that is not nil, and the margin they need;
+// keep is as for thinKeep, nil for none. See layoutRows.
+func (p *plan) rowLabels(band scale.Band, cats, labels []string, keep []bool) (ts []tickLabel, margin float64) {
 	f := p.fTick
 	maxW := math.Max((p.cr-p.cl)/3-tickGap, 0)
-	twoLines := p.c.X.WrapLabels && p.x.band.Step() >= f+(f+2)+rowLabelGap
+	twoLines := p.c.X.WrapLabels && band.Step() >= f+(f+2)+rowLabelGap
 	widest := 0.0
-	ts := make([]tickLabel, 0, len(p.cats))
-	for i, text := range p.cats {
-		if p.catLabels != nil {
-			text = p.catLabels[i]
+	ts = make([]tickLabel, 0, len(cats))
+	for i, text := range cats {
+		if labels != nil {
+			text = labels[i]
 		}
 		if text == "" {
 			continue
 		}
 		// A label's extent along its axis (v, w) is its height.
-		t := tickLabel{v: p.bandCenter(i), w: f, anchor: "middle", i: i}
+		t := tickLabel{v: band.MapIndex(i) + band.Bandwidth()/2, w: f, anchor: "middle", i: i}
 		w := textwidth.Width(text, f)
 		if w > maxW && twoLines {
 			if a, b, ok := splitLabel(text, f); ok {
@@ -305,12 +314,12 @@ func (p *plan) layoutRows() float64 {
 		widest = math.Max(widest, w)
 		ts = append(ts, t)
 	}
-	if p.catKeep != nil {
-		p.xTicks, _ = thinKeep(ts, p.catKeep, rowLabelGap)
+	if keep != nil {
+		ts, _ = thinKeep(ts, keep, rowLabelGap)
 	} else {
-		p.xTicks = thin(ts, rowLabelGap)
+		ts = thin(ts, rowLabelGap)
 	}
-	return math.Max(widest+tickGap, minLeft)
+	return ts, math.Max(widest+tickGap, minLeft)
 }
 
 // valueTicksTurned sets the value scale of a horizontal chart for the
@@ -367,14 +376,17 @@ func (p *plan) valueTicksTurned() []tickLabel {
 	return thin(out, math.Max(minLabelGap, f))
 }
 
-// writeRowAxis writes g.hp-axis-y of a horizontal chart: the rows' labels,
+// writeRowAxis writes g.hp-axis-y of a horizontal chart: the rows' labels.
+func (p *plan) writeRowAxis(w *svg.Writer) { p.writeRowLabels(w, p.xTicks) }
+
+// writeRowLabels writes g.hp-axis-y with the labels ts of rows,
 // right-aligned beside the plot. A label on two lines is two tspans, about
 // the middle of its row.
-func (p *plan) writeRowAxis(w *svg.Writer) {
+func (p *plan) writeRowLabels(w *svg.Writer, ts []tickLabel) {
 	w.Open("g", append([]svg.Attr{svg.A("class", "hp-axis hp-axis-y"), svg.A("aria-hidden", "true")}, fontSize(p.fTick, p.f)...)...)
 	x := p.l - tickGap
 	dy := svg.A("dy", "0.32em")
-	for _, t := range p.xTicks {
+	for _, t := range ts {
 		if t.line2 == "" {
 			w.Elem("text", t.text, mutedText("hp-tick", x, t.v, dy, svg.A("text-anchor", "end"))...)
 			continue

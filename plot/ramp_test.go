@@ -1,6 +1,7 @@
 package plot
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -15,7 +16,9 @@ import (
 //     between neighbors, with a span of at least 55;
 //   - lightness stays monotone under the three color-vision simulations;
 //   - step 1 has at least 1.2:1 contrast against the surface, so the
-//     lowest values still show as cells.
+//     lowest values still show as cells;
+//   - the ink of a value printed on a step has 4.5:1 on it, and the outline
+//     of a cell without data 3:1 against the surface.
 //
 // Every value must also survive Theme.CSS unchanged.
 func TestRampTokens(t *testing.T) {
@@ -66,6 +69,22 @@ func TestRampTokens(t *testing.T) {
 			if r := contrastRatio(hexRGB(t, pl.Sequential[0]), bg); r < 1.2 {
 				t.Errorf("step 1 %s: %.3f:1 against the surface %s, want 1.2:1", pl.Sequential[0], r, pl.Surface)
 			}
+			// A value printed on a step (Heatmap.ShowValues) has 4.5:1.
+			for i, c := range pl.Sequential {
+				ink := inkOn(c)
+				if !strings.Contains(css, "--hp-on-seq-"+strconv.Itoa(i+1)+":"+ink+";") {
+					t.Errorf("the ink of step %d, %s, is not declared as --hp-on-seq-%d", i+1, ink, i+1)
+				}
+				r := contrastRatio(hexRGB(t, ink+ink[1:]), hexRGB(t, c))
+				t.Logf("step %d: %s on %s, %.2f:1", i+1, ink, c, r)
+				if r < 4.5 {
+					t.Errorf("%s on step %d %s: %.2f:1, want 4.5:1", ink, i+1, c, r)
+				}
+			}
+			// The outline and slash of a cell without data, in --hp-text-muted.
+			if r := contrastRatio(hexRGB(t, pl.TextMuted), bg); r < 3 {
+				t.Errorf("a cell without data: %.2f:1 against the surface, want 3:1", r)
+			}
 		})
 	}
 }
@@ -94,6 +113,59 @@ func TestRampFallsBackByStep(t *testing.T) {
 	}
 	if strings.Contains(css, "url(") {
 		t.Error("an invalid ramp value reached the CSS")
+	}
+}
+
+// TestInkOn checks the ink of a value on a step: black or white, whichever
+// has more contrast, for the colors it can measure, and the default theme's
+// for others, as well as that no color defeats both.
+func TestInkOn(t *testing.T) {
+	for c, want := range map[string]string{
+		"#fff": "#000", "#000": "#fff", "#ffffff": "#000", "#767676": "#000", "#757575": "#fff", "#0000ff": "#fff", "#0f0": "#000",
+		"": "", "red": "", "#12": "", "#12345": "", "#12345g": "", "#ggg": "", "rgb(0,0,0)": "", "#12345678": "",
+	} {
+		if got := inkOn(c); got != want {
+			t.Errorf("inkOn(%q) = %q, want %q", c, got, want)
+		}
+	}
+	for v := range 256 {
+		c := fmt.Sprintf("#%02x%02x%02x", v, v, v)
+		ink := inkOn(c)
+		if r := contrastRatio(hexRGB(t, ink+ink[1:]), hexRGB(t, c)); r < 4.5 {
+			t.Errorf("%s on %s: %.2f:1", ink, c, r)
+		}
+	}
+	th := DefaultTheme()
+	th.Light.Sequential = [7]string{0: "#000", 1: "oklch(0.2 0 0)"}
+	css := th.CSS()
+	light, _, _ := strings.Cut(css, "prefers-color-scheme")
+	for i, want := range []string{"#fff", inkOn(DefaultTheme().Light.Sequential[1])} {
+		if decl := "--hp-on-seq-" + strconv.Itoa(i+1) + ":" + want + ";"; !strings.Contains(light, decl) {
+			t.Errorf("the CSS lacks %s", decl)
+		}
+	}
+}
+
+// TestHeatmapCSS pins the rules only a heatmap needs: a cell without data
+// is an outline in the muted ink, CanvasText in forced colors, and a value
+// takes the ink of its step, there too.
+func TestHeatmapCSS(t *testing.T) {
+	normal, forced, _ := strings.Cut(Stylesheet(), "@media (forced-colors:active){")
+	for i := 1; i <= 7; i++ {
+		n := strconv.Itoa(i)
+		if want := ".hp .hp-cell-label.hp-q" + n + "{fill:var(--hp-on-seq-" + n + ")}"; !strings.Contains(normal, want) {
+			t.Errorf("the stylesheet lacks %s", want)
+		}
+	}
+	for _, want := range []string{".hp .hp-nodata{fill:none;stroke:var(--hp-text-muted)}", ".hp .hp-cell-label{stroke:none}"} {
+		if !strings.Contains(normal, want) {
+			t.Errorf("the stylesheet lacks %s", want)
+		}
+	}
+	for _, want := range []string{".hp .hp-nodata{stroke:CanvasText}", ".hp .hp-cell-label{forced-color-adjust:none;stroke:none}"} {
+		if !strings.Contains(forced, want) {
+			t.Errorf("forced colors lack %s", want)
+		}
 	}
 }
 

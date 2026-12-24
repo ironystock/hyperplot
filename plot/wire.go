@@ -113,6 +113,9 @@ func (k xkey) rowKey(kind xKind) string {
 func (p *plan) geometryAttrs() []svg.Attr {
 	plot := svg.Num(p.l) + " " + svg.Num(p.t) + " " + svg.Num(p.r) + " " + svg.Num(p.b)
 	attrs := []svg.Attr{svg.A("data-hp-plot", plot)}
+	if p.el != nil && p.el.grid > 0 {
+		return append(attrs, svg.A("data-hp-x", "band")) // the grid's columns
+	}
 	if p.tipMode() == "el" {
 		return attrs // no scales: mode el has neither an x nor a y (§4.2)
 	}

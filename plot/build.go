@@ -503,6 +503,7 @@ var markTypes = []func(Mark) (markView, bool){
 	viewAs(func(m Pie) markView { return markView{kind: "Pie", el: &pie{Pie: m}} }),
 	viewAs(func(m Funnel) markView { return markView{kind: "Funnel", el: &funnel{Funnel: m}} }),
 	viewAs(func(m Treemap) markView { return markView{kind: "Treemap", el: &treemap{Treemap: m}} }),
+	viewAs(func(m Heatmap) markView { return markView{kind: "Heatmap", el: &heatmap{Heatmap: m}} }),
 	viewAs(func(m RuleY) markView { return markView{kind: "RuleY", rule: m} }),
 	viewAs(func(m RuleX) markView {
 		return markView{kind: "RuleX", ann: &annot{kind: annRuleX, x: m.X, labels: m.Labels, css: m.Class}}

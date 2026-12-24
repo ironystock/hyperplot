@@ -217,6 +217,14 @@ func treemapMutationChart() *Chart {
 	}}
 }
 
+// heatmapMutationChart draws a grid of two rows by two columns, one cell of
+// which has no data.
+func heatmapMutationChart() *Chart {
+	return &Chart{ID: "h", Title: "H", Width: 240, Marks: []Mark{
+		Heatmap{Name: "n", X: Categories{"a", "b", "a"}, Rows: Categories{"r", "r", "s"}, Y: []float64{1, 2, 3}},
+	}}
+}
+
 // oneRowHeader returns treemapMutationChart's table with one row header a
 // row, its heading t, which the spec allows as well (§3.8).
 func oneRowHeader(t *testing.T) []byte {
@@ -335,6 +343,36 @@ var elMutations = []elMutation{
 	{"horizontal, x scale", rowsChart, false, `data-hp-plot=`, `data-hp-x="linear 0 1" data-hp-plot=`, "mode el with data-hp-x kind"},
 	{"horizontal, table value", rowsChart, true, `<td>20</td>`, `<td>21</td>`, "but its metadata row"},
 	{"row band after the groups", bandsChart, false, `<path id="b-e-`, `<g class="hp-series hp-s3" id="b-s-x"></g><path id="b-e-`, "does not come before them"},
+	// A grid: cols, whole grid rows of two keys, and a table that is a
+	// matrix. Without cols the rows are read one by one, and so is the table.
+	{"a grid without cols", heatmapMutationChart, false, `"cols":2,`, ``, "2 table rows for 4 metadata rows"},
+	{"cols of 1", heatmapMutationChart, false, `"cols":2,`, `"cols":1,`, "but its column begins with"},
+	{"cols of another width", heatmapMutationChart, false, `"cols":2,`, `"cols":4,`, "but its grid row began with"},
+	{"part of a grid row", heatmapMutationChart, false, `"cols":2,`, `"cols":3,`, "4 rows are not whole grid rows of 3"},
+	{"cols of 0", heatmapMutationChart, false, `"cols":2,`, `"cols":0,`, "cols 0 is not an integer of 1 or more"},
+	{"negative cols", heatmapMutationChart, false, `"cols":2,`, `"cols":-2,`, "cols -2 is not an integer of 1 or more"},
+	{"cols not whole", heatmapMutationChart, false, `"cols":2,`, `"cols":2.5,`, "cols 2.5 is not an integer of 1 or more"},
+	{"cols as text", heatmapMutationChart, false, `"cols":2,`, `"cols":"2",`, "is not an integer of 1 or more"},
+	{"null cols", heatmapMutationChart, false, `"cols":2,`, `"cols":null,`, "is not an integer of 1 or more"},
+	{"cols written as a decimal", heatmapMutationChart, false, `"cols":2,`, `"cols":2.0,`, ""},
+	{"cols in mode x", func() *Chart {
+		return &Chart{ID: "x", Title: "X", Marks: []Mark{Line{Name: "a", X: Floats{1}, Y: []float64{1}}}}
+	}, false, `{"mode":"x",`, `{"mode":"x","cols":1,`, "cols in mode x"},
+	{"a cell without a ky", heatmapMutationChart, false, `"k":"b","ky":"r"`, `"k":"b"`, "row 1 of a grid has no ky"},
+	{"a cell of another row", heatmapMutationChart, false, `"k":"b","ky":"r"`, `"k":"b","ky":"q"`, "but its grid row began with"},
+	{"a cell of another column", heatmapMutationChart, false, `"k":"b","ky":"s"`, `"k":"c","ky":"s"`, "but its column begins with"},
+	{"a cell of two entries", heatmapMutationChart, false, `[[0,"n","2"]]`, `[[0,"n","2"],[0,"m","2"]]`, "of a grid lists 2 entries, want 1"},
+	{"a cell of none", heatmapMutationChart, false, `[[0,"n","2"]]`, `[]`, "of a grid lists 0 entries, want 1"},
+	{"a cell's value", heatmapMutationChart, true, `<td>2</td>`, `<td>3</td>`, "but its metadata rows"},
+	{"two cells the other way round", heatmapMutationChart, true, `<td>1</td><td>2</td>`, `<td>2</td><td>1</td>`, "but its metadata rows"},
+	{"a cell too few", heatmapMutationChart, true, `<td>1</td>`, ``, "but its metadata rows"},
+	{"a head cell too few", heatmapMutationChart, true, `<th scope="col">b</th>`, ``, "cells for 2 columns and a corner"},
+	{"a corner with a name", heatmapMutationChart, true, `<tr><td></td>`, `<tr><th scope="col">Day</th>`, ""},
+	{"a head cell that is none", heatmapMutationChart, true, `<th scope="col">b</th>`, `<td>b</td>`, "head cell 2 of a grid's table is no th[scope=col]"},
+	{"a grid row without a header", heatmapMutationChart, true, `<th scope="row">r</th>`, `<td>r</td>`, "is not headed by one th[scope=row]"},
+	{"a grid row of two headers", heatmapMutationChart, true, `<th scope="row">r</th>`, `<th scope="row">r</th><th scope="row">r</th>`, "is not headed by one th[scope=row]"},
+	{"a table row's id", heatmapMutationChart, true, `id="h-r-`, `id="h-c-`, "is not a unique h-r-{rowKey}"},
+	{"a bare dash in a grid", heatmapMutationChart, true, `<span aria-hidden="true">–</span><span class="hp-sr"> no data</span>`, `–`, "writes a missing value as a bare dash"},
 }
 
 // TestReading checks the sentence of a row against the forms the client's

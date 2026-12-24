@@ -210,7 +210,8 @@
 //
 // A leaf of a grouped treemap (several plot.Treemap marks) is named by two
 // keys, itself and its group: a select sends the group as hp-y, and
-// [Selection.Y] holds it.
+// [Selection.Y] holds it. So is a cell of a heatmap (plot.Heatmap): hp-x is
+// its column and hp-y its row.
 //
 // [Brushed] reads a brush. A brush and a poll often share a URL, and the
 // handler tells them apart by whether Brushed reports one. [Brush.Times]

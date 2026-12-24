@@ -137,6 +137,16 @@ func BenchmarkRenderTreemap500(b *testing.B) {
 	benchRender(b, treemapAtCap())
 }
 
+// BenchmarkRenderHeatmap168 draws a heatmap of 7 days by 24 hours.
+func BenchmarkRenderHeatmap168(b *testing.B) {
+	benchRender(b, weekOfHours())
+}
+
+// BenchmarkRenderHeatmap2000 draws a heatmap at the cap, 40 rows of 50.
+func BenchmarkRenderHeatmap2000(b *testing.B) {
+	benchRender(b, heatmapAtCap())
+}
+
 // BenchmarkRenderTreemap30 draws a treemap of 30 leaves in 3 groups.
 func BenchmarkRenderTreemap30(b *testing.B) {
 	c := &Chart{Title: "Spend", Y: Axis{Label: "Spend"}}
