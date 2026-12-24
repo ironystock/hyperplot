@@ -28,9 +28,10 @@ const maxUnlabelled = 3
 const maxHole = 0.9
 
 const (
-	sliceReach  = 8  // a label's distance from the rim, and a 0% slice's anchor's
-	columnReach = 16 // the distance of a label column from the rim
-	leaderGap   = 3  // between a leader and its label
+	sliceReach  = 8   // a label's distance from the rim, and a 0% slice's anchor's
+	columnReach = 16  // the distance of a label column from the rim
+	leaderGap   = 3   // between a leader and its label
+	maxLabel    = 160 // the widest a label is drawn
 )
 
 // Pie draws the parts of a whole as slices of a circle, clockwise from 12
@@ -155,11 +156,12 @@ func (sliceCountError) Unwrap() error   { return ErrTooManySeries }
 type pie struct {
 	Pie
 	slices []slice
-	// labelW is the widest a label may be drawn, set by layout.
-	labelW float64
-	cx, cy float64
-	ro, ri float64 // the outer and inner radius
-	top    float64 // the top of the room below the header
+	// left and right are the chart's sides, which bound the labels (set by
+	// layout, like the rest).
+	left, right float64
+	cx, cy      float64
+	ro, ri      float64 // the outer and inner radius
+	top         float64 // the top of the room below the header
 }
 
 type slice struct {
@@ -424,19 +426,20 @@ func (m *pie) at(t, r float64) (x, y float64) {
 func (m *pie) layout(p *plan, e *elChart, top float64) {
 	f := p.fDirect
 	w, h := p.cr-p.cl, p.cb-top
-	m.top = top
+	m.top, m.left, m.right = top, p.cl, p.cr
 	m.cx, m.cy = math.Round((p.cl+p.cr)/2), math.Round((top+p.cb)/2)
 	r := h/2 - sliceReach
 	if m.NoLabels {
 		r = math.Min(r, w/2-sliceReach)
 	} else if len(m.slices) > 0 {
 		r -= f // half a label above the rim, and room to breathe
-		// Names are cut only where the pie would otherwise be left with
-		// less than two fifths of the width.
-		m.labelW = math.Min(160, math.Max(w/2-columnReach-math.Min(r, w/5), 40))
+		// The pie makes room for names only down to two fifths of the
+		// width. (A name then has what its place leaves it: see label.)
+		labelW := math.Min(maxLabel, math.Max(w/2-columnReach-math.Min(r, w/5), 40))
+		shareW := textwidth.Width(" >99.9%", f) // the widest a share can be
 		widest := 0.0
 		for _, s := range m.slices {
-			widest = math.Max(widest, m.shareW(f)+textwidth.Width(m.cut(s.name, f), f))
+			widest = math.Max(widest, shareW+textwidth.Width(textwidth.Truncate(s.name, f, math.Max(labelW-shareW, 0)), f))
 		}
 		r = math.Min(r, w/2-columnReach-widest)
 	}
@@ -456,12 +459,18 @@ func (m *pie) layout(p *plan, e *elChart, top float64) {
 	}
 }
 
-// shareW is the room a label keeps for its share, the widest it can be.
-func (m *pie) shareW(f float64) float64 { return textwidth.Width(" >99.9%", f) }
-
-// cut shortens a slice's name to the room its label has.
-func (m *pie) cut(name string, f float64) string {
-	return textwidth.Truncate(name, f, math.Max(m.labelW-m.shareW(f), 0))
+// label returns the text of a slice's label that runs from x to the right
+// (side 1) or to the left (side -1): its name, cut only where the label
+// would leave the chart or pass maxLabel, and its share.
+func (m *pie) label(s slice, x, side, f float64) string {
+	room := m.right - x
+	if side < 0 {
+		room = x - m.left
+	}
+	share := " " + s.share
+	// (Half a unit more: the pie's center is rounded to a whole one.)
+	room = math.Min(room+0.5, maxLabel) - textwidth.Width(share, f)
+	return textwidth.Truncate(s.name, f, math.Max(room, 0)) + share
 }
 
 // sector returns the path of the slice from a to b turns, or "" when it is
@@ -543,6 +552,7 @@ func (m *pie) placeLabels(p *plan) []sliceLabel {
 	f := p.fDirect
 	type midLabel struct {
 		sliceLabel
+		s   slice
 		mid float64
 	}
 	var ls []midLabel
@@ -552,14 +562,17 @@ func (m *pie) placeLabels(p *plan) []sliceLabel {
 		if s.share == "" {
 			continue
 		}
-		l := midLabel{mid: (s.from + s.to) / 2}
-		l.text = m.cut(s.name, f) + " " + s.share
+		l := midLabel{s: s, mid: (s.from + s.to) / 2}
 		l.x, l.y = m.at(l.mid, m.ro+sliceReach)
-		w := textwidth.Width(l.text, f)
-		b := box{l.x, l.y - f/2 - 1, l.x + w, l.y + f/2 + 1}
+		side := 1.0
 		l.anchor = "start"
 		if l.mid > 0.5 {
-			l.anchor = "end"
+			side, l.anchor = -1, "end"
+		}
+		l.text = m.label(s, l.x, side, f)
+		w := textwidth.Width(l.text, f)
+		b := box{l.x, l.y - f/2 - 1, l.x + w, l.y + f/2 + 1}
+		if side < 0 {
 			b.x0, b.x1 = l.x-w, l.x
 		}
 		touch = touch || slices.ContainsFunc(boxes, b.overlaps)
@@ -589,6 +602,7 @@ func (m *pie) placeLabels(p *plan) []sliceLabel {
 			}
 			for _, l := range col {
 				l.x = m.cx + side*(m.ro+columnReach)
+				l.text = m.label(l.s, l.x, side, f)
 				x, y := m.at(l.mid, m.ro+2)
 				l.leader = new(svg.Path).M(x, y).L(l.x-side*leaderGap, l.y).String()
 			}

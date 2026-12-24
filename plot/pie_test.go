@@ -334,6 +334,33 @@ func TestPieLabels(t *testing.T) {
 	}
 }
 
+// TestPieLabelsKeepNames checks that a chart as wide as a phone writes the
+// names in full where they fit beside the slices: the labels, not the
+// colors, tell four slices apart.
+func TestPieLabelsKeepNames(t *testing.T) {
+	for _, tt := range []struct {
+		w, h float64
+		x    Categories
+		y    []float64
+		want []string
+	}{
+		{292, 260, Categories{"Compute", "Storage", "Network", "Support"}, []float64{450, 280, 170, 100}, []string{"Compute 45%", "Storage 28%", "Network 17%", "Support 10%"}},
+		{200, 200, letters(3), ones(3), []string{"a 33.3%", "b 33.3%", "c 33.3%"}},
+	} {
+		p, err := newPlan(&Chart{Width: tt.w, Height: tt.h, Marks: []Mark{Pie{X: tt.x, Y: tt.y}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, l := range p.el.mark.(*pie).placeLabels(p) {
+			got = append(got, l.text)
+		}
+		if !slices.Equal(got, tt.want) {
+			t.Errorf("%v wide: labels %q, want %q", tt.w, got, tt.want)
+		}
+	}
+}
+
 // ring is a circle of n colored slices, in slots 1 to n, with Other or
 // without.
 type ring struct {

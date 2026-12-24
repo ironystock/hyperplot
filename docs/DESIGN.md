@@ -2437,6 +2437,8 @@ Details settled during implementation:
   the rim. When any two labels would touch, all of them move into a
   column on each side, 16 units off the rim, spread to one line each and
   joined to their slices by `path.hp-leader` lines; none is ever dropped.
+  A name is cut only where its label would leave the chart (or pass 160
+  units); the radius makes room for names down to two fifths of the width.
   The pie's place and radius depend on the chart's size and the category
   names, never on the sizes, so a live pie stays put. Slices are parted
   by a 2 px stroke in the surface colour drawn on them, not by a gap, so
