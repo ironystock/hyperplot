@@ -132,8 +132,11 @@ as symbols (`path.hp-dot` and `data-hp-symbol`; §3.3, §6.5), whose `d` is
 written so that a version-1 client of before them finds, hovers and
 selects each point (it shows the plain key in the tooltip, and squeezes a
 symbol while a slide changes the scale, both cosmetic; the
-`hx-plot-marks.js` of v0.19.0 counts only circles as keyed dots, so a
-page takes both scripts from one release). Client behaviour that
+`hx-plot-marks.js` of v0.19.0 counts only circles as keyed dots, and its
+`hx-plot-tween.js`, which works only where CSS cannot set `d` (Safari),
+makes the client lose the symbols' elements after a value change, so that
+it shows and selects points the page's CSS hides: a page takes the core and
+its companions from one release). Client behaviour that
 changes no markup stays within version 1 too, as the v0.17.0 tie rule
 did (§6.5); since v0.19.0: Ctrl+Enter and Meta+Enter select (§6.5,
 §6.6); the tooltip takes no pointer events, and the pointer's hold on it
