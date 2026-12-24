@@ -121,7 +121,7 @@ func securityHeaders(next http.Handler) http.Handler {
 
 // index serves the front page: two covers, each with one chart of its page.
 func (s *server) index(w http.ResponseWriter, r *http.Request) {
-	width, height := 480.0, 360.0
+	width, height := 480.0, 420.0
 	if firstWidth(r) == phoneWidth {
 		width, height = 296, 230
 	}
