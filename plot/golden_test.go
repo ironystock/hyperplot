@@ -953,7 +953,8 @@ var goldenCases = []goldenCase{
 		}
 	}},
 	// A heatmap with values in its cells, a cell without data and one that
-	// is missing, zero and negative values, and markup in the names.
+	// is missing, zero and negative values, a value on every step of the
+	// ramp, and markup in the names.
 	{"heatmap", true, func() *Chart {
 		return &Chart{
 			ID: "p95-heatmap", Title: "Latency by day and part of the day", Animate: true, X: Axis{Label: "Part of the day"}, Y: Axis{Unit: " ms"},
@@ -961,7 +962,7 @@ var goldenCases = []goldenCase{
 				Name: "p95",
 				X:    Categories{"Night", "Morning", "<i>Noon</i> & after", "Evening", "Night", "Morning", "<i>Noon</i> & after", "Evening", "Night", "Morning", "Evening"},
 				Rows: Categories{"Mon", "Mon", "Mon", "Mon", "Tue", "Tue", "Tue", "Tue", "Weekend", "Weekend", "Weekend"},
-				Y:    []float64{12, 48, 95, 60, 18, 52, nan, 75, 0, -2, 31}, Thresholds: []float64{10, 20, 40, 60, 80, 90}, ShowValues: true,
+				Y:    []float64{12, 48, 95, 60, 18, 52, nan, 85, 0, -2, 31}, Thresholds: []float64{10, 20, 40, 60, 80, 90}, ShowValues: true,
 			}},
 		}
 	}},
