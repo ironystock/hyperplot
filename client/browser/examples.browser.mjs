@@ -141,7 +141,7 @@ test('charttypes', async () => {
   const run = spawnSync(bins.bin('./examples/charttypes'), ['-out', out], { encoding: 'utf8' })
   assert.equal(run.status, 0, run.stderr)
   const svgs = readdirSync(out).filter((f) => f.endsWith('.svg'))
-  assert.equal(svgs.length, 26, `expected a light and a dark file for thirteen types, got ${svgs}`)
+  assert.equal(svgs.length, 30, `expected a light and a dark file for fifteen types, got ${svgs}`)
   const server = await startStatic()
   for (const f of svgs) {
     server.handle('/' + f, (req, res) => res.writeHead(200, { 'content-type': 'image/svg+xml' }).end(readFileSync(join(out, f))))
