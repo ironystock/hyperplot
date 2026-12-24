@@ -42,7 +42,7 @@ func TestRangeErrors(t *testing.T) {
 // it ends, and a bound below zero keeps its minus out of the dash.
 func TestRangeText(t *testing.T) {
 	p := &plan{c: &Chart{}, yUnit: " K"}
-	labelled := []Range{{150, "Poor"}, {225, ""}, {300, "Good"}}
+	labeled := []Range{{150, "Poor"}, {225, ""}, {300, "Good"}}
 	below := []Range{{-20, ""}, {-10, ""}, {0, ""}, {5, ""}}
 	for _, tc := range []struct {
 		rs   []Range
@@ -50,12 +50,12 @@ func TestRangeText(t *testing.T) {
 		from float64
 		want string
 	}{
-		{labelled, -1e9, nan, "Poor"},
-		{labelled, 150, nan, "Poor"},
-		{labelled, 150.001, nan, "150–225 K"},
-		{labelled, 225, nan, "150–225 K"},
-		{labelled, 300, nan, "Good"},
-		{labelled, 300.5, nan, "above Good"},
+		{labeled, -1e9, nan, "Poor"},
+		{labeled, 150, nan, "Poor"},
+		{labeled, 150.001, nan, "150–225 K"},
+		{labeled, 225, nan, "150–225 K"},
+		{labeled, 300, nan, "Good"},
+		{labeled, 300.5, nan, "above Good"},
 		{below, -20, nan, "up to −20 K"},
 		{below, -20, -40, "−40 to −20 K"},
 		{below, -15, nan, "−20 to −10 K"},
