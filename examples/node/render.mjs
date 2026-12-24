@@ -271,6 +271,8 @@ import { binAt, checkBins, intervals, numberRange, sameEdges, spanWords, timeRan
 import { authorClass, assignSlots, cell, classNames, clean, compact, DASH, finite, FONT, markName, MAX_SERIES, MINUS, num, plainNumber, round2, th, validSize, valueNumber } from './common.mjs'
 import { svgHead, target } from './elements.mjs'
 import { renderFunnel } from './funnel.mjs'
+import { renderGauge } from './gauge.mjs'
+import { renderHeatmap } from './heatmap.mjs'
 import * as turned from './horizontal.mjs'
 import { checkLog, describeDropped, dropNonPositive, fixedLogDomain, logDomain, logFit, logMap, logTicks, niceLog, spacedTicks, withinDecade } from './log.mjs'
 import { renderPie } from './pie.mjs'
@@ -348,7 +350,7 @@ function linearTicks(d0, d1, step, len, extended) {
 }
 
 // The marks drawn as elements, and what draws a chart that has one.
-const ELEMENT_CHARTS = { pie: renderPie, funnel: renderFunnel, treemap: renderTreemap }
+const ELEMENT_CHARTS = { pie: renderPie, funnel: renderFunnel, treemap: renderTreemap, gauge: renderGauge, heatmap: renderHeatmap }
 
 const TIME_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400].map((s) => s * 1000)
 

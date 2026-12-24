@@ -3,7 +3,7 @@
 // axis: a row's reading as its target's title, a legend that wraps, and
 // the whole document of a funnel or a treemap (elementChart). A pie writes
 // its own, and a horizontal chart (horizontal.mjs) keeps its axes.
-import { cell, DASH, FONT, num, round2, th } from './common.mjs'
+import { cell, DASH, FONT, num, round2, th, valueNumber } from './common.mjs'
 import { symbolKeyPath } from './symbols.mjs'
 import { textWidth, truncate } from './textwidth.mjs'
 import { joinParts, keys, number, tipsJson, xmlAttr, xmlText } from './wire.mjs'
@@ -86,12 +86,12 @@ export function wrapLegend(items, width, budget, least = 2) {
   return [longest, Math.min(longest, 60)].map((max) => legendRows(items, width, max)).find((l) => l.height <= budget) ?? { svg: '', height: 0 }
 }
 
-/** svgHead opens a chart's root, up to and with its defs: a root of mode el has data-hp-plot, the box [L, T, R, B], and no data-hp-x or data-hp-y. clip is how far the marks may pass the box. */
-export function svgHead({ id, title = '', animate }, width, height, [L, T, R, B], desc, clip = CLIP_PAD) {
+/** svgHead opens a chart's root, up to and with its defs: a root of mode el has data-hp-plot, the box [L, T, R, B], and no data-hp-x or data-hp-y, but data-hp-x="band" for a grid. clip is how far the marks may pass the box. */
+export function svgHead({ id, title = '', animate }, width, height, [L, T, R, B], desc, clip = CLIP_PAD, grid = false) {
   const i0 = xmlAttr(id)
   return `<svg xmlns="http://www.w3.org/2000/svg" id="${i0}" class="hp${animate ? ' hp-anim' : ''}" viewBox="0 0 ${number(width)} ${number(height)}" ` +
     `width="${number(width)}" height="${number(height)}" role="img" aria-labelledby="${i0}-title" aria-describedby="${i0}-desc" tabindex="0" ` +
-    `data-hp="1" data-hp-plot="${[L, T, R, B].map(num).join(' ')}" font-family="${FONT}" font-size="${F}">` +
+    `data-hp="1" data-hp-plot="${[L, T, R, B].map(num).join(' ')}"${grid ? ' data-hp-x="band"' : ''} font-family="${FONT}" font-size="${F}">` +
     `<title id="${i0}-title">${xmlText(title)}</title><desc id="${i0}-desc">${xmlText(desc)}</desc>` +
     `<defs><clipPath id="${i0}-clip"><rect x="${num(L - clip)}" y="${num(T - clip)}" width="${num(R - L + 2 * clip)}" height="${num(B - T + 2 * clip)}"/></clipPath></defs>`
 }
@@ -105,14 +105,16 @@ export const noData = ([L, T, R, B]) => `<text class="hp-label hp-empty" x="${nu
  *
  *   width, height, box ([L, T, R, B]), desc, legend (wrapLegend's svg);
  *   groups: [{ name, keyInput, cls (after hp-series), draw(key, rowKeys)
- *     and over(), what it draws under and over its targets }];
+ *     and over(key, rowKeys), what it draws under and over its targets }];
  *   rows, in reading order: [{ t, k, ky and heads (the texts of the two row
  *     headers) for rows with two keys, slot, name, parts (null where
  *     missing), x, y (the anchor), group (the index of the group its target
  *     is in, -1 for outside and under them all), d ('' for no target), cls,
- *     paint }];
+ *     paint, over (whether it is drawn after its group's other targets) }];
  *   partLabels, valueHead, rowHeads and foot (the parts of a total row,
  *     undefined for one that takes no total, or null for no row);
+ *   cols, for a grid (spec §3.5.1), whose rows are its cells in row-major
+ *     order: its number of columns. Its table is a matrix (§3.8);
  *   grid, axes, labels: their svg.
  */
 export function elementChart(chart, e) {
@@ -123,26 +125,54 @@ export function elementChart(chart, e) {
   // (spec §4.1); its target and its table row share it.
   const rowKeys = keys(e.rows.map((r) => (r.ky ? `${r.k}\u001f${r.ky}` : r.k)))
   const groupKeys = keys(e.groups.map((g) => g.keyInput))
-  const targets = (gi) => e.rows.map((r, i) => (r.group === gi && r.d ? target(id, rowKeys[i], i, r.cls, r.d, r.paint, rows[i]) : '')).join('')
-  const tips = { mode: 'el', pts: e.rows.map((r) => [round2(r.x), round2(r.y)]), rows }
-  const svg = svgHead(chart, e.width, e.height, e.box, e.desc) + (e.legend ?? '') +
+  const targets = (gi) => [false, true].flatMap((over) => e.rows.map((r, i) => (r.group === gi && r.d && Boolean(r.over) === over ? target(id, rowKeys[i], i, r.cls, r.d, r.paint, rows[i]) : ''))).join('')
+  const tips = { mode: 'el', ...(e.cols ? { cols: e.cols } : {}), pts: e.rows.map((r) => [round2(r.x), round2(r.y)]), rows }
+  const svg = svgHead(chart, e.width, e.height, e.box, e.desc, undefined, Boolean(e.cols)) + (e.legend ?? '') +
     `<g class="hp-grid" aria-hidden="true" stroke="currentColor" stroke-opacity="0.12">${e.grid ?? ''}</g>` +
     `<g class="hp-marks" clip-path="url(#${i0}-clip)">${targets(-1)}` +
     e.groups.map((g, gi) => `<g id="${i0}-s-${groupKeys[gi]}" class="hp-series ${g.cls}" data-hp-series="${xmlAttr(g.name)}">` +
-      `${g.draw?.(groupKeys[gi], rowKeys, rows) ?? ''}${targets(gi)}${g.over?.() ?? ''}</g>`).join('') + '</g>' +
+      `${g.draw?.(groupKeys[gi], rowKeys, rows) ?? ''}${targets(gi)}${g.over?.(groupKeys[gi], rowKeys) ?? ''}</g>`).join('') + '</g>' +
     (e.axes ?? '') +
     // The labels let the pointer through to a target under one.
     `<g class="hp-labels" pointer-events="none" aria-hidden="true">${e.labels}</g>` +
     `<g class="hp-hover" aria-hidden="true"><metadata class="hp-tips">${tipsJson(tips)}</metadata></g></svg>`
 
-  const partHeads = e.partLabels.map((l) => `<th scope="col" data-hp-part="${xmlAttr(l)}">${xmlText(l || e.valueHead)}</th>`).join('')
+  // A column of values without parts has no data-hp-part.
+  const partHeads = e.partLabels.length < 2 ? th(e.valueHead) : e.partLabels.map((l) => `<th scope="col" data-hp-part="${xmlAttr(l)}">${xmlText(l || e.valueHead)}</th>`).join('')
   const rowHead = (s) => `<th scope="row">${xmlText(s)}</th>`
   const span = e.rowHeads.length > 1 ? ` colspan="${e.rowHeads.length}"` : ''
-  const table = `<table class="hp-table" id="${i0}-table"><caption>${xmlText(title)}</caption>` +
+  const start = `<table class="hp-table" id="${i0}-table"><caption>${xmlText(title)}</caption>`
+  if (e.cols) return { svg, table: `${start}${matrix(i0, e, rows)}</table>` }
+  const table = start +
     `<thead><tr>${e.rowHeads.map(th).join('')}${partHeads}</tr></thead><tbody>` +
     e.rows.map((r, i) => `<tr id="${i0}-r-${rowKeys[i]}">${(r.heads ?? [r.t]).map(rowHead).join('')}${r.parts.map((v) => cell(v ?? DASH)).join('')}</tr>`).join('') +
     '</tbody>' + (e.foot ? `<tfoot><tr><th scope="row"${span}>Total</th>${e.foot.map((v) => (v === undefined ? '<td></td>' : cell(v ?? DASH))).join('')}</tr></tfoot>` : '') + '</table>'
   return { svg, table }
+}
+
+// matrix writes the table of a grid: a head row of an empty corner and a
+// heading per column, and a row per grid row, headed by its ky, whose key
+// gives its id.
+function matrix(i0, { cols }, rows) {
+  const lines = Array.from({ length: rows.length / cols }, (_, r) => rows.slice(r * cols, (r + 1) * cols))
+  const lineKeys = keys(lines.map(([first]) => first.ky))
+  return `<thead><tr><td></td>${lines[0].map((c) => th(c.k)).join('')}</tr></thead><tbody>` +
+    lines.map((line, r) => `<tr id="${i0}-r-${lineKeys[r]}"><th scope="row">${xmlText(line[0].ky)}</th>${line.map((c) => cell(c.v[0][2])).join('')}</tr>`).join('') + '</tbody>'
+}
+
+/** textPart is a value's part, or null, no value, for a text that a formatter has made a dash of: a table would read it as missing. */
+export const textPart = (t) => ([DASH, ''].includes(t.trim()) ? null : t)
+
+/**
+ * valueWriter returns how a bullet, a gauge and a heatmap write their values:
+ * number(v), y.format's text or the number alone; value(v), with y.unit when
+ * the chart has no format; and part(v), value's as a part (textPart).
+ */
+export function valueWriter(chart) {
+  const { format, unit = '' } = chart.y ?? {}
+  const number = (v) => (format ? format(v) : valueNumber(v))
+  const value = (v) => number(v) + (format ? '' : unit)
+  return { number, value, part: (v) => textPart(value(v)) }
 }
 
 /** sizeText writes a funnel's or a treemap's value: y.format's text, or the number and y.unit; null, no value, for a formatter's dash. */
