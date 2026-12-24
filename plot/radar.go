@@ -420,9 +420,12 @@ func (m *radar) polygon(r float64) string {
 // for any values, so that CSS can move its corners along the spokes; else
 // it is one open line per run of neighboring spokes with values, and the
 // wash goes from each to the center. A value between two missing ones is
-// its dot alone.
+// its dot alone, and without spokes there is nothing.
 func (m *radar) outline(ys []float64) (line, wash string) {
 	n := len(ys)
+	if n == 0 {
+		return "", ""
+	}
 	first := -1 // the spoke after a missing value
 	for i := range ys {
 		if !m.drawn(ys[(i+n-1)%n]) {

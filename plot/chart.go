@@ -387,7 +387,8 @@ type Axis struct {
 	// beyond it).
 	Domain [2]float64
 	// TimeDomain fixes a time domain. It is used when both ends are
-	// non-zero; both must then fall in years 1 to 9999 in UTC.
+	// non-zero; both must then fall in years 1 to 9999 in UTC. Two equal
+	// ends show that time with a second on each side.
 	TimeDomain [2]time.Time
 	// Zero always includes 0 in a numeric domain. Charts with bars, bins
 	// or areas always include 0 on Y. It cannot be combined with Log.

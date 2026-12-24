@@ -383,6 +383,27 @@ test('both pages fit 360, 768 and 1280 pixels, and their text has contrast', asy
   await page.setViewportSize({ width: 1280, height: 900 })
 })
 
+test('launch night: a chart drawn for a new width is never shown at the old one', async () => {
+  // htmx gives a new element the width of the old one with its id until the
+  // swap settles, which would stretch the chart for a frame.
+  await page.addInitScript(() => {
+    window.__widths = []
+    new MutationObserver((list) => {
+      for (const m of list) if (m.target.matches('svg.hp')) window.__widths.push(`${m.target.id}: ${m.oldValue}`)
+    }).observe(document, { subtree: true, attributeFilter: ['width'], attributeOldValue: true })
+  })
+  await page.setViewportSize({ width: 768, height: 900 }) // the first page is drawn for a desktop
+  await page.goto(still.url + '/launch')
+  await connected()
+  const drawn = (width) => waitFor(page, (w) => document.querySelector('#speed').getAttribute('width') === w, width, { what: `charts ${width} wide` })
+  await drawn('720')
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await drawn('795')
+  await page.waitForTimeout(100)
+  assert.deepEqual(await page.evaluate(() => window.__widths), [])
+  clean()
+})
+
 test('in forced colors the lines and the marked date take the system\'s colors', async () => {
   try {
     for (const colorScheme of ['light', 'dark']) {
