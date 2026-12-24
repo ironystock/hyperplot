@@ -111,7 +111,9 @@ attributes in the number form (§1.1, §4.2); the hover metadata: its raw
 text, its JSON, its mode, its rows and their keys, a row's point key `p`
 a string and only in mode `xy`, a row's second key `ky` a non-empty
 string, only in mode `el` and on every row or none, whose rows are then
-unique by both keys, an entry's point key (its 4th element) a
+unique by both keys, the columns of a grid `cols` an integer of 1 or more,
+only in mode `el`, whose rows are then whole grid rows, each with one `ky`,
+one `k` per column and one entry per cell, an entry's point key (its 4th element) a
 non-empty string and only in modes `x` and `band`, that each key mapped
 through the geometry lands where its row is drawn (§3.5, §4.2, §4.3), and
 that a bar over an interval (`path.hp-bin`) is an `hp-bar` in mode `x` on a
@@ -120,7 +122,9 @@ the chart has one series (§4.2); and,
 with the table, its caption, headers (part columns under one header row
 or two, with colgroups), row ids, and rows that match the metadata row for
 row, a series' part cells joined into its value (§3.5, §3.8; in a chart
-of only dots, a point's part cells, such as a bubble's y and size); in
+of only dots, a point's part cells, such as a bubble's y and size), or, of
+a grid, the matrix: a corner and a heading per column, and a row per grid
+row whose cells hold the metadata's values; in
 mode `el`, no y scale, an anchor per row inside the plot, and the targets:
 one per index at most, in `g.hp-marks` and not nested, their ids, their
 `<title>` equal to their row's reading, `pointer-events="all"` where they
@@ -185,12 +189,16 @@ anchor that breaks §3.5.1; on the `hbar-el` reference a row band out
 of place and a row that is not a band's; for second keys, on the
 `treemap-el` reference, a `ky` that is missing from one row, empty or no
 string, a pair of keys that repeats, and row headers that are three, one
-among rows of two, swapped or of another group; for the keyboard order, on
+among rows of two, swapped or of another group; for grids, on the
+`heatmap-el` reference, a `cols` that is no whole number above 0, does not
+divide the rows or stands in another mode, cells out of their row or
+column, and a table with a head, a row, a heading or a value that is not
+the grid's; for the keyboard order, on
 the `keyorder-xy` reference, a `ko` other than `"y"` or `"y-desc"` and a
 `ko` in mode `x`; for log axes, on the `log-y` and `log-x` references, a
 domain that is not positive and ascending, and a key that is outside it or
 does not map to its point through the logarithm), the fixtures' `tips`
-assertions `entries`, `ky`, `p`, `entryKeys` and `ko` against changed charts, of fixture output, and of a small
+assertions `entries`, `ky`, `cols`, `p`, `entryKeys` and `ko` against changed charts, of fixture output, and of a small
 fake server (no `304`, a `5xx` on a junk brush, a CR in a stream, no
 `retry:`, a fixed width, a brush that is ignored, a `NaN` width for junk
 `hp-w`), a stream with CRLF line ends that must pass, pages with a chart

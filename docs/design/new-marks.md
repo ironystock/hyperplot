@@ -11,8 +11,9 @@ route (`Cells`, in mode `xy`) that lands W10's ramp and cell names early:
 §3.2, §3.3, §3.5 and §4.3. W5a and W5b (hover mode `el` and the pie) were
 built on 2026-12-23, against v0.19.0; §15 records where they differ from
 the text below, §16 where W6 (horizontal charts and the funnel, built on
-2026-12-24) does, and §17 where W9's PR A (the treemap and `ky`, built on
-2026-12-24) does.
+2026-12-24) does, §17 where W9's PR A (the treemap and `ky`, built on
+2026-12-24) does, and §18 where W10's PR A (the heatmap and `cols`, built
+on 2026-12-24) does.
 
 This is the detailed design behind ADR 0007: one hover mode for every chart
 that x, band and xy cannot hit, one convention for readings with several
@@ -54,6 +55,7 @@ field, starting with its name).
 15. [What W5 changed](#15-what-w5-changed)
 16. [What W6 changed](#16-what-w6-changed)
 17. [What W9 changed](#17-what-w9-changed)
+18. [What W10 changed](#18-what-w10-changed)
 
 ## 1. Scope and coverage
 
@@ -2173,6 +2175,8 @@ const (
 
 ### 6.6 Heatmap (W10, with `cols` and a ramp)
 
+Built; §18 lists what differs from this section.
+
 `Cells` ([ADR 0008](../adr/0008-binned-cells-in-mode-xy.md)) lands the
 ramp, `hp-cell`, `hp-q1` … `hp-q7`, the step table and the threshold
 rule first; this section's `Heatmap` reuses them unchanged and adds the
@@ -3041,7 +3045,7 @@ both validators, the conformance README and the documents of §4.9 item 8.
 | **W7** bullet + gauge | `Bullet`, `Range`, `Gauge`; `g.hp-ranges` | §3.3 order, §4.1 `-t-` | `bullet-band`, `bullet-el`, `gauge-el` | 1.4 | | 0.4 | 1.4 | 1.4 | 4.6 |
 | **W8** radar + units | `Radar`, `Units`, `Icon` | none beyond W5 and W6 | `radar-el`, `units-el` | 2 | | 0.4 | 1.7 | 1.7 | 5.8 |
 | **W9** treemap + `ky` | **PR A done** (2026-12-24; §17), PR B (the ports) open: `Treemap`; `ky`, `hp-y`, `y`; `hx.Selection.Y`, `hx.ParamY` | §3.5 `ky`, §3.8 two row headers, §4.3, §5.1, §5.2, §6.6, §6.7, §6.8.6, §6.9, §9.1, Appendix B `hp-y` | `treemap-el`, `params.json` `hp-y` cases | 1.4 | 0.4 | 0.8 | 1 | 1 | 4.6 |
-| **W10** heatmap + `cols` | `Heatmap`, ramp tokens, `TestRampTokens`, matrix table, grid keys | §3.5 `cols`, §3.8 matrix, §4.1 matrix rows, §6.5 grid keys, §6.8.2 `fill` | `heatmap-el` | 2 | 0.4 | 0.8 | 1 | 1 | 5.2 |
+| **W10** heatmap + `cols` | **PR A done** (2026-12-24; §18), PR B (the ports) open: `Heatmap` over categories, the ink tokens (the ramp and `TestRampTokens` came with `Cells`), matrix table, grid keys | §3.5 `cols`, §3.8 matrix, §4.1 matrix rows, §6.5 grid keys, §6.8.2 `fill` | `heatmap-el` | 2 | 0.4 | 0.8 | 1 | 1 | 5.2 |
 | **W11** dumbbell, slope, diverging | `Dumbbell`, `Line.EndLabels`, `Diverging` | §3.5 mode rule (dumbbells, diverging, lines on band), §4.1 `-d-` | `dumbbell-band`, `slope-band`, `diverging-band` | 2.4 | | 0.4 | 2.4 | 2.4 | 7.6 |
 | **W12** log scale | **done** (2026-12-23, with the ports 2026-12-24; §5.7): `scale.Log`, `Axis.Log`, `log` kinds | §2.2 y kinds, §3.2, §4.2 grammar | `log-y`, `log-x` | 1.5 | | 0.4 | 1 | 1 | 3.9 |
 | **W13** annotations | **done** (2026-12-04, ahead of order, with `Class`; §5.8): `RuleX`, `SpanX`, `SpanY`, `g.hp-annot` | §3.3 order, transforms and author classes, §4.1 `-a-`, Appendix C | `annotations-time`, `annotations-linear` | 0.7 | | 0.8 | 0.4 | 0.4 | 2.3 |
@@ -3683,3 +3687,65 @@ Firefox and WebKit; and trees deeper than two levels (question 13).
 `hp-y` with no more work in the client, `hx` or the keys. `elGroup.over`
 draws over a group's targets, and `elRow.heads` gives two row headers; the
 matrix table and `cols` are still to come.
+
+## 18. What W10 changed
+
+W10's PR A (Go, the client, both checkers, the fixture and the documents)
+was built on 2026-12-24 on W9. [spec.md](../../spec/spec.md) and
+[DESIGN.md](../DESIGN.md) hold what was built; where §4.1.1, §4.11, §6.6,
+§7 and §8 above differ, they are superseded. The differences, all for the
+maintainer to confirm:
+
+* **`X` is `Categories` only.** Columns over `Times` with a `Bucket` are
+  not built and no field stands in for them: without a slide they are
+  categories with formatted names, which a caller can write today, and the
+  payload would have to say how wide a bucket is (`bucketMs`, §4.10) for
+  the slide to come later. Additive when it does.
+* **What `Cells` had settled** (ADR 0008) is used as it is: the table of
+  steps, the classes, the `fill-opacity` fallbacks, a value on an edge in
+  the step above it, at most six thresholds, the legend's ranges
+  (`"10–20 ms"`, `"< 10 ms"`, `"≥ 40 ms"`) and `NiceThresholds`. So the
+  top step is open, not closed as §6.6 has it, and no value lies outside
+  the steps.
+* **Steps without `Thresholds`** are five round ones over the values or
+  `Y.Domain`, as planned. They move with a live chart's values; the godoc
+  and spec.md §3.5.1 say to fix them.
+* **A printed value has an ink per step.** §6.6 gave `hp-cell-label` the
+  ramp class and no colours. No one ink has 4.5:1 on all seven steps, so
+  the theme writes seven more tokens, `--hp-on-seq-1..7`, black or white
+  by contrast with the step. They are worked out, not a field of
+  `Palette`; a page that overrides `--hp-seq-*` in CSS must override these
+  as well.
+* **`ShowValues` prints all or none.** One value left out for want of room
+  would look like a missing one.
+* **The corner is always an empty `<td>`.** §6.6 put `X.Label` there, but
+  that names the columns, and the corner heads the column of row names.
+  The rule of §3.8 allows a `th scope="col"` for other servers.
+* **Empty names are errors**, of a column or of a row: `ky` cannot be empty.
+* **Cells without data come last** in their group, so their outline is not
+  under a neighbour's stroke; `data-hp-i` is then not in document order,
+  which nothing asks for. They are stroked in the muted ink.
+* **Values all missing** draw a grid of slashed cells, not the words "No
+  data", which are for a chart without cells.
+* **At an edge a key stays, is consumed and announces its cell again.** To
+  have the same words read twice, the client empties the status region
+  first. Ctrl+Home and Ctrl+End are taken in a grid only; with Meta they
+  stay the browser's.
+* **`cols` is checked by the client** (a whole number that divides the
+  rows) and ignored otherwise.
+* **Cost**: +225 / +112 bytes in the core, above the plan's +170 / +80; the
+  core measures 22,304 / 9,448 and keeps 224 / 280 of its budget. The tween
+  companion is untouched. A week of hours takes 0.33 ms and 51 KB; the cap
+  of 2,000 cells 4.6 ms and 606 KB (72 KB gzipped), 853 KB with values
+  printed. The cap is as planned, and it is far above what fits a page.
+* **Older clients**: v0.20.0 does not know mode `el` and leaves a heatmap
+  alone; tested in Chrome with that release, every cell's title and every
+  table cell are right. A client with `el` and without `cols` hovers and
+  selects the same and steps in row order, ArrowDown to the next cell.
+  Hence spec 1.
+* **On a phone** the rows keep 24 px and the columns do not: 24 of them at
+  320 px are 11 to 16 px wide. A scrub, the keyboard and the table reach
+  every cell.
+
+**Left open**: PR B, the Python and Node ports (both skip `heatmap-el`);
+columns over `Times`; a diverging ramp; Firefox and WebKit.

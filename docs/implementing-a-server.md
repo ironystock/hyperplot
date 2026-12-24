@@ -853,6 +853,11 @@ The page gets drill-down on click or Enter, and brush-to-zoom with history.
       `ky` together are unique, ids hash both, and a select matches `hp-x`
       and `hp-y` together ([§4.1](../spec/spec.md#41-identity),
       [§5.2](../spec/spec.md#52-select)).
+- [ ] A grid of cells (a heatmap) writes `cols`: every cell is a row, one
+      without data too, `k` its column and `ky` its row, and the table is a
+      matrix with one table row per grid row, its id made from `ky`
+      ([§3.5](../spec/spec.md#35-hover-metadata),
+      [§3.8](../spec/spec.md#38-the-table-equivalent)).
 - [ ] Brush: `hp-x0` and `hp-x1` are ordered by the server; any RFC 3339
       time is accepted on a time axis (and SHOULD the `datetime-local` form,
       read in the chart's zone); any finite JSON number on a linear axis,

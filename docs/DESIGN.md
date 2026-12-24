@@ -245,7 +245,8 @@ budget").
   `funnel.go`, on the same pipeline, and what it shares with
   `Chart.Horizontal` (rows, their labels and their bands) is in
   `horizontal.go` with the rest of the exchanged axes. `Treemap` (W9) is in
-  `treemap.go`, on the element pipeline too.
+  `treemap.go` and `Heatmap` (W10) in `heatmap.go`, on the element pipeline
+  too; a heatmap takes its steps, ramp classes and legend from `cells.go`.
 - `hx/`: done and tested (see "htmx 4 integration"). The SSE framing tests
   parse `Stream` output with `sseparse_test.go`, a Go port of `parseSSE` from
   hx-sse 4.0.2 made by hand; it has not been checked mechanically against the
@@ -282,7 +283,7 @@ budget").
   looked up by the function actually called, so code and chart cannot
   drift; `-out DIR` writes it as static files with a `<meta>` CSP.
   `examples/variants/` is the live counterpart: one page per chart type
-  (line, area, bar, horizontal, histogram, waterfall, box, candle, pie, funnel, treemap, scatter, annotations, compact), each a file declaring
+  (line, area, bar, horizontal, histogram, waterfall, box, candle, pie, funnel, treemap, heatmap, scatter, annotations, compact), each a file declaring
   its cards in a `Page` value listed in `variants.go`, with the gallery's
   source technique. A card names its chart func and its modes; the
   framework wires each mode (SSE slide, polling with tags, select, brush,
@@ -437,7 +438,7 @@ func (c *Chart) Component() Component                    // satisfies templ.Comp
 func (c *Chart) Table() (template.HTML, error)          // accessible <table> equivalent of the data
 func Stylesheet() string                                 // DefaultTheme().CSS()
 type Palette struct { Surface, Text, TextMuted, Grid, Axis string; Series [8]string
-    Sequential [7]string }   // the cells' ramp, --hp-seq-1 … 7, from near the surface to far from it; "" falls back to the default's step
+    Sequential [7]string }   // the cells' ramp, --hp-seq-1 … 7, from near the surface to far from it; "" falls back to the default's step; CSS works out the ink of each step, --hp-on-seq-1 … 7
 type Theme struct { Light, Dark Palette }
 func DefaultTheme() Theme; func (t Theme) CSS() string
 func TraceTheme() Theme                                  // opt-in branded palette (see "Trace theme")
@@ -448,7 +449,7 @@ func (s Sparkline) HTML() (template.HTML, error)        // for html/template, so
 func (s Sparkline) Component() Component
 var ErrTooManySeries error  // >8 series: fold into "Other" or use small multiples
 
-type Mark interface{ /* sealed */ }    // Line, Area, Bar, Dot, Waterfall, Box, Candle, Cells, Bins, Pie, Funnel, Treemap, RuleY, RuleX, SpanX, SpanY, Shape, or pointers to them
+type Mark interface{ /* sealed */ }    // Line, Area, Bar, Dot, Waterfall, Box, Candle, Cells, Bins, Pie, Funnel, Treemap, Heatmap, RuleY, RuleX, SpanX, SpanY, Shape, or pointers to them
 type Line struct { Name string; X Values; Y []float64; Curve Curve; Slot int; Points bool
     PointRadius float64      // px of the Points dots; 0 = 4, otherwise in [0.5, 100]; validated without Points too
     Class string
@@ -605,6 +606,13 @@ type Treemap struct {        // the parts of a whole as tiles; several marks are
     Slot  int                  // the group's color slot; 0 = the lowest free one
     Class string
 }                            // Y.Label names the sizes, X.Label ("Item") heads the leaves' names
+type Heatmap struct {        // a grid of cells over two sets of categories, coloured by steps (W10); alone in its chart
+    Name       string        // what the values measure; "" = Y.Label
+    X, Rows    Categories    // the column and the row of each value, in the order they first appear; no empty names, no cell twice, at most 2,000 cells
+    Y          []float64     // NaN, ±Inf and beyond ±1e300 = missing, as is a cell not listed
+    Thresholds []float64     // 1 to 6 ascending edges, as Cells'; nil = five round steps over the values or Y.Domain
+    ShowValues bool          // print the values in the cells, all or none
+}
 type DirectLabelMode int // DirectLabelsAuto (default: the rules under "Visual spec"), DirectLabelsHide
 type Values interface{ Len() int /* sealed */ } // Floats, Times, Categories
 type Floats []float64; type Times []time.Time; type Categories []string
@@ -668,7 +676,7 @@ labels (a rule on the count and the font size, never on the sizes),
 with `Horizontal` (W6) a mark that has no horizontal form (`hyperplot:
 mark 0 (Line "p50"): a Horizontal chart cannot draw a Line; it draws Bar,
 Box, Dot and Funnel`; so too `Area`, `Bins`, `Waterfall`, `Candle`,
-`Cells`, `Pie`, `Treemap` and `Shape`) or a mark, `RuleX` or `SpanX` over anything
+`Cells`, `Pie`, `Treemap`, `Heatmap` and `Shape`) or a mark, `RuleX` or `SpanX` over anything
 but categories (`a Horizontal chart needs Categories x values`, by the
 column's type, so an empty live chart fails or passes as a full one
 does), a `Funnel` (W6) beside any other mark or annotation, whose `X` and
@@ -680,6 +688,12 @@ shares one only with other Treemaps`), whose `Y` does not match `X` in
 length, with a repeated leaf, a `Slot` outside 0–8 or pinned twice, or,
 among several, without a `Name` or with another's, and more than 500
 leaves in all,
+a `Heatmap` (W10) beside any other mark or annotation (`hyperplot: mark 1
+(RuleY) cannot share a chart with mark 0 (Heatmap "p95"): a Heatmap is
+drawn alone`), whose `X` or `Rows` does not match `Y` in length, with an
+empty column or row name (`X[3] is empty; each column needs a name`), a
+cell given twice, `Thresholds` that are more than 6, not finite or not
+ascending, or more than 2,000 cells (rows times columns, listed or not),
 more than 8 series (wrapping `ErrTooManySeries`), a non-finite fixed `Domain`, a
 time in `Times` or a used `TimeDomain` outside years 1 to 9999 in UTC (its row key
 or `data-hp-x` end could not be an RFC 3339 time value, spec.md §1.1, nor parsed
@@ -728,7 +742,9 @@ makes its point missing, exactly as a missing y does: no circle, no `pts`
 entry, no payload row and no table row (W4). A pie's size that is
 missing or negative keeps its row, which reads `"–"`, and its legend
 entry, draws no slice, and is counted (W5), and so does a funnel's stage
-(W6); a treemap leaf's keeps its row and is counted too (W9). `Horizontal`
+(W6); a treemap leaf's keeps its row and is counted too (W9), and a
+heatmap's cell, whether missing or not listed, keeps its place, drawn
+hollow (W10). `Horizontal`
 on a `Funnel`, which always is, is ignored. A `Chart` field that
 does not apply to a mark is ignored, not an error: `Stack` and the grouping of `BarWidth` on a
 `Waterfall`, whose steps take a single bar's width (at most `BarWidth`),
@@ -1605,8 +1621,8 @@ the Go renderer's exact output, which meets Level 3.
   and `elGroup.over`, after them, which a treemap's borders use). A mark
   whose rows run down the chart sets `elChart.autoHeight` and `axes`, and
   takes its bands and their labels from `horizontal.go`, as a funnel does.
-  Not built until a chart needs it: a grid of rows (`cols`), in
-  new-marks.md §4.1.
+  A mark whose rows are the cells of a grid sets `elChart.grid`: the payload
+  gets `cols` and `elChart.matrix` writes the table (a heatmap, below).
 - **Pie (`Pie`, W5).** One series group per slice in drawing order (`X`'s,
   `Other` last), each holding at most one `path.hp-slice`; the group of a
   slice of 0%, of a missing size or too thin to draw (its rim's ends
@@ -1731,6 +1747,38 @@ the Go renderer's exact output, which meets Level 3.
   55%, People 30%, Other 15%. Total $1.2M. 2 items are too small to draw;
   the table lists every item."`; a single Treemap names its largest leaf
   in place of the groups.
+- **Heatmap (`Heatmap`, W10).** One series group with the heatmap's name
+  and slot 1's class, holding a target for every cell of the grid, in
+  row-major order,
+  `<path id="{ID}-e-{rowKey}" class="hp-cell hp-q{N}" data-hp-i="{row}" d="Mx,yHx1Vy1HxZ" fill="currentColor" fill-opacity="…">`.
+  A cell without data, given as missing or not given at all, is
+  `path.hp-cell.hp-nodata` with a slash after its outline,
+  `M x,y1 L x1,y`, `fill="none"`, `stroke="currentColor"` and
+  `pointer-events="all"`; those come after the others (`elRow.over`), or
+  the surface-coloured strokes of later neighbours would cover half their
+  outlines. So `data-hp-i` is not in document order. Steps, classes and
+  opacities are `Cells`' (`cellGrid.class`, `rampOpacity`,
+  `rampLegend`). Without `Thresholds` they come from `NiceThresholds` for
+  five steps over the values, or over `Y.Domain`, and values all equal,
+  or too close for that, still get a step. Cells that share an edge write
+  the same coordinate. The root has `data-hp-x="band"` and no
+  `data-hp-y`. The payload has `cols`; a row is `t` `"Mon, 2 PM"`, `k` the
+  column, `ky` the row, and one entry `[0, Name, "45 ms"]`, `"–"` without
+  data. Its keys hash both; a table row's id hashes the grid row alone.
+  The table is a matrix (`elChart.matrix`): an empty corner `<td>`, a column
+  heading per column, a row per grid row. The columns' names are ticks as
+  on any band axis, in `g.hp-axis-x` (thinned, wrapped or staggered by
+  `X`'s settings), the rows' are placed as a horizontal chart's
+  (`rowLabels`), in `g.hp-axis-y`. A chart without a `Height` gives a row
+  24 px (`minRow`) or what its text needs. Labels of `ShowValues` are
+  `<text class="hp-label hp-cell-label hp-q{N}">` at the cells' centres,
+  in the `TypeSizes.DotLabel` size, without the unit; if one of them does
+  not fit its cell with 1.5 px on each side, none is written. The legend
+  is the name as a title without a key, a key per step, and "No data" with
+  a small slashed box when a cell has none. Description: `"Heatmap of p95:
+  7 rows (Mon to Sun) by 24 columns (00 to 23). Values 3 ms to 120 ms in 5
+  steps. Highest: 120 ms at Thu, 14; …; 2 cells have no data."`, with up
+  to three of the highest; "No data." when no cell has any.
 - **Text in `hp-labels`.** Direct labels are `<text class="hp-label hp-direct">`,
   Dot labels `<text class="hp-label hp-dot-label">` (holding
   `Dot.LabelFormat`'s text where it is set; a point whose text is `""`
@@ -1949,7 +1997,7 @@ stays at f; neither has a role.
     axis; a log axis would not draw them evenly wide`). Buckets that grow
     by a factor go in a `Bar` over `Categories`.
   - `Cells`, `Shape` and `EqualScale` need linear axes, and `Log` with
-    `Zero` is an error. A `Pie` and a `Treemap` have no axes, so they ignore `Log` as they
+    `Zero` is an error. A `Pie`, a `Treemap` and a `Heatmap` have no numeric axes, so they ignore `Log` as they
     ignore the rest of `Axis`, but not an `Axis` that is wrong in itself
     (`Log` with `Zero`, a `Domain` from 0). `checkLog` lists the marks that may, so a new mark
     is refused until someone has worked it out (`TestLogMarks` counts its
@@ -2782,6 +2830,25 @@ Details settled during implementation:
   at least 8 L* (normal vision), the ramp spans at least 55 L*, step 7 is
   farther from the surface than step 1, and step 1 has at least 1.2:1
   contrast against the surface, so it is not lost on it.
+- **Heatmaps: the ramp for the overview, words for the values.** The cells
+  of a `Heatmap` take the same ramp and steps, but fill a table of two
+  categories, so a cell without data is drawn, not left out: a hollow box
+  with a slash, in muted ink, a shape no step has, so neither a hole in
+  the ramp nor its lowest step can be mistaken for it. Neighbouring steps
+  are too close to read a value from (adjacent ones may differ by as
+  little as 8 L*), so the value is always elsewhere too: the tooltip, the
+  native title, the status region, the table, the legend's ranges and,
+  with `ShowValues`, the cell. No single ink has 4.5:1 on all seven steps
+  of either scheme, so a printed value takes black or white by its step
+  (`--hp-on-seq-N`, whichever has the higher contrast, which is never
+  under 4.58:1). Measured in Chrome (`browser/heatmap.browser.mjs`), step
+  1 to 7: default light 17.33, 11.99, 8.65, 6.16, 5.13, 7.87, 12.76, and
+  default dark the same in reverse; Trace light 16.31, 12.14, 8.78, 6.19,
+  4.93, 7.33, 10.78; Trace dark 12.38, 8.23, 5.38, 5.91, 8.61, 12.15,
+  16.73. The no-data outline has 5.74:1 or more against the surface. Rows
+  are at least 24 px high; columns share the width, so 24 of them on a
+  phone are 11 to 16 px wide, under WCAG 2.5.8's 24, which a scrub, the
+  keyboard and the table make up for (its "equivalent" exception).
 - **Pies: few slices, every one labelled.** Colour never tells slices
   apart on its own: each is labelled beside the pie with its category and
   its share (`text.hp-slice-label`, muted ink), at its middle, 8 units off
@@ -2849,6 +2916,7 @@ Details settled during implementation:
 | series 7 violet | `#6a4ce2` | `#9887ef` |
 | series 8 red | `#ec4647` | `#eb6263` |
 | sequential 1 … 7 (`--hp-seq-N`) | `#deebf7` `#9ecae1` `#6baed6` `#4292c6` `#2171b5` `#08519c` `#08306b` | `#08306b` `#08519c` `#2171b5` `#4292c6` `#6baed6` `#9ecae1` `#deebf7` |
+| ink on step 1 … 7 (`--hp-on-seq-N`, derived) | black on 1 to 4, white on 5 to 7 | white on 1 to 3, black on 4 to 7 |
 
 The sequential ramp is ColorBrewer's Blues from its second step, reversed
 in dark mode so that step 7 is always farthest from the surface (see
@@ -2975,7 +3043,7 @@ Rules:
 ### CSS (Theme.CSS)
 
 - Custom properties `--hp-surface`, `--hp-text`, `--hp-text-muted`, `--hp-grid`,
-  `--hp-axis`, `--hp-series-1..8`, `--hp-seq-1..7` are declared on `.hp, .hp-spark, .hp-tip, .hp-table`.
+  `--hp-axis`, `--hp-series-1..8`, `--hp-seq-1..7`, `--hp-on-seq-1..7` are declared on `.hp, .hp-spark, .hp-tip, .hp-table`.
 - Dark mode is a **selected** palette, not an inversion, applied two ways:
   `@media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) .hp {…} }`
   and `:root[data-theme="dark"] .hp {…}` (and likewise for `.hp-spark`, `.hp-tip` and `.hp-table`).
@@ -3231,6 +3299,18 @@ Rules:
   leaves' column at the left, as the groups' is, not at the right like a
   number. Under forced colours the names are `CanvasText` with the halo in
   `Canvas`, as all text of a chart is.
+- Heatmaps (`Heatmap`) add to the cells' rules
+  `.hp .hp-nodata{fill:none;stroke:var(--hp-text-muted)}` (`CanvasText`
+  under forced colours), after `.hp .hp-cell`'s surface stroke, and, for a
+  value printed in a cell, `.hp .hp-cell-label{stroke:none}` and
+  `.hp .hp-cell-label.hp-q1{fill:var(--hp-on-seq-1)}` … `.hp-q7`. The
+  halo of other labels would show as a smudge on a cell. Under forced
+  colours the cells keep their ramp, so `.hp .hp-cell-label` has
+  `forced-color-adjust: none` to keep the ink that goes with it. The
+  `--hp-on-seq-N` tokens are worked out from `Palette.Sequential` when it
+  is `#rgb` or `#rrggbb`, and are the default theme's for a step written
+  any other way; a page that sets `--hp-seq-N` in its own CSS sets
+  `--hp-on-seq-N` too.
 - `.hp-table`: a visually tidy table that is also screen-reader friendly, with
   tabular numerals. `.hp-sr` is visually hidden text for screen readers (1 px,
   `clip-path: inset(50%)`).
@@ -3312,12 +3392,17 @@ Rules:
   swipe still scrolls the page (`browser/horizontal.browser.mjs`). A
   treemap's leaves (W9) are read group by group, each with its group's name
   first, and its table heads each row by the group and the leaf.
+  A heatmap (W10) is read cell by cell, `"Mon, 2 PM: Latency 45 ms"` or
+  `"… no data"`, in the four directions of the grid, with Home and End for
+  the ends of a row and Ctrl+Home and Ctrl+End for those of the chart. A key
+  stopped at an edge announces its cell again. The table has the grid's
+  own rows and columns, with headers for both.
 - `Chart.Table()` returns a `<table class="hp-table">` whose `<caption>` is the
   title (or "Chart data"), with one row per x value and one column per series. The x
   column is headed by `X.Label`, or "Time" (time axes), "Step" (a waterfall),
   "Category" (a pie, a horizontal chart), "Stage" (a funnel), "Item" (a
   treemap, after a "Group" column when it has groups) or "X" when
-  that is empty. Values
+  that is empty (a heatmap's table is a matrix, with an empty corner). Values
   use the same formatter plus unit. Dot labels become the first column when present.
   A chart of only dots lists one row per point instead (Label, Series when there
   are several, X, Y); with a sized `Dot` (W4) the Y column is two part
@@ -3720,6 +3805,7 @@ below the table):
 | `hx-plot.js` with hover mode `el` (W5, 2026-12-23) | 68,460 | 21,933 | 9,262 |
 | `hx-plot.js` with the keyboard's row scrolled into view (W6, 2026-12-24) | 68,645 | 21,986 | 9,291 |
 | `hx-plot.js` with second row keys (W9, 2026-12-24) | 69,031 | 22,079 | 9,336 |
+| `hx-plot.js` with the keys of a grid (W10, 2026-12-24) | 70,041 | 22,304 | 9,448 |
 | `hx-plot-brush.js` 0.2.0 | 9,663 | 3,161 | 1,631 |
 | `hx-plot-brush.js` 0.2.0 after the second review's fixes | 10,684 | 3,360 | 1,735 |
 | `hx-plot-tween.js` 0.2.0 | 4,717 | 1,674 | 923 |
@@ -3885,9 +3971,11 @@ ties, the tooltip's hold, history copies). W6 takes +53 / +29: a key
 step in mode `el` scrolls its row into view. W9's second key takes
 +93 / +45, as estimated (+90 / +45): `ky` in `parseTips`, in the row key
 the keyboard carry-over compares and in the select detail, and `hp-y`.
-With all of these the core measures 22,079 and 9,336, leaving 449 and
-392, of which the plan's estimate for W10 (170 / 80) would leave about
-279 and 312. The marks companion reads a symbol's centre and corners
+W10's grid keys take +225 / +112, more than the estimate of +170 / +80:
+stopping at an edge with the cell announced again, hidden cells in four
+directions, and the check that `cols` fits the rows. With all of these,
+the four the raise was for, the core measures 22,304 and 9,448, leaving
+224 and 280. The marks companion reads a symbol's centre and corners
 from its `d`, +126 / +87, and now calls the core's visibility check
 instead of its own: 1,733 and 971, leaving 315 and 53. The tween
 companion leaves symbols out, +13 / +8: 1,856 and 1,023, 1 byte gzipped
@@ -4104,6 +4192,16 @@ readable, vendorable files.
   descending (bottom to top), with `"y-desc"` ascending (top to bottom),
   then by viewBox x, then by index; `parseTips` passes `o.ko` in mode xy
   only, and any other value is the default.
+  In mode el a payload with `cols` (W10, a heatmap) steps in a grid:
+  `parseTips` keeps `cols` when it is a whole number above 0 that divides
+  the number of rows and every row has a position, and drops it otherwise,
+  so a bad one steps the rows one after another. In `onKeyDown` a key has a
+  step (1, or `cols` for ArrowUp and ArrowDown) and bounds (the grid row
+  for the others); Ctrl+Home and Ctrl+End, taken in a grid only, have the
+  whole chart's. A step that finds no shown cell in its bounds stays, is
+  `preventDefault`-ed, and announces the cell again: the status region is
+  emptied and written a frame later, since the same text twice is read
+  once.
   Steps pass over hidden points (above): a step searches in its direction
   from where it would land, then back from there; with none shown the keys
   are not `preventDefault`-ed and nothing is announced. A keyboard point
@@ -4651,6 +4749,26 @@ Python.
   0.13 ms. `browser/el.browser.mjs` hits and selects its tiles, measures
   the names on them in Chrome, in both schemes and under forced colours,
   and checks that they glide after a morph and don't under reduced motion.
+- **Heatmaps** (W10): `heatmap_test.go` checks validation, the rows and
+  the step of values at zero, below it, on an edge, equal and missing; the
+  markup and the order of cells without data; that cells meet and that the
+  rows keep 24 px; long names at 320 px; `ShowValues`; what stays put in a
+  live chart; and the size at the cap. `FuzzHeatmap` renders any names,
+  values and thresholds through `checkSpec`. The rules of `cols` and of
+  the matrix table have mutations for both checkers (`elMutations`), and
+  `TestInkOn` and `TestHeatmapCSS` check the inks. 168 cells, a week of
+  hours, take 0.33 ms and 51 KB, their table 3.5 KB; the cap of 2,000
+  takes 4.6 ms and 606 KB (72 KB gzipped), its table 30 KB, and 853 KB
+  with the values printed (`BenchmarkRenderHeatmap168`,
+  `BenchmarkRenderHeatmap2000`, `TestHeatmapSize`). In Chrome a chart at
+  the cap is parsed in 0.6 ms, hovers in 6.8 ms with the frame, and steps
+  by key in 0.2 ms. `grid.test.mjs` covers the keys;
+  `browser/heatmap.browser.mjs` the pointer, touch, a morph, a phone's
+  width and the inks of all four schemes with and without forced colours.
+  It also loads the released v0.20.0 client over a heatmap, from the git
+  tag: that client changes nothing, and every value is right in the titles
+  and the table. Where the tag is not there (CI's shallow checkout) those
+  two tests are skipped.
 - Benchmarks: render 1 line × 1,000 points, 8 series × 200 points, 50 bars,
   a 50-step waterfall, and (W3) box plots (2 series × 8 categories × 200
   samples; 10⁶ samples in 4 categories, whose cost is one sort per
@@ -5166,7 +5284,8 @@ open" below.
    second `g.hp-marks` is a MAY they do not use, `keyorder-xy` (v0.17.0),
    whose payload field `ko` is optional, `bar-keys-band` (v0.18.0),
    whose `data-hp-key` and entry keys are optional too, and `hbar-el`,
-   `funnel-el` (W6) and `treemap-el` (W9), until those waves' ports. Python also skips
+   `funnel-el` (W6), `treemap-el` (W9) and `heatmap-el` (W10), until those
+   waves' ports. Python also skips
    `dot-keys-xy` (v0.16.0) and `dot-keys-x` (v0.18.0), whose point
    classes, keys and row `p` are optional; Node draws both
    (`HPREQUIRE_NODE`). Both renderers pass their fixtures,
@@ -5477,7 +5596,16 @@ open" below.
   additive, so the spec stays version 1. What the build changed from the
   plan is in its §17. Open: the Python and Node ports (both skip
   `treemap-el`), deeper trees (the plan's question 13), and Firefox and
-  Safari. **W2 (parts and the waterfall)**:
+  Safari. **W10 (the heatmap, and grid keys): done in Go and the client**
+  (2026-12-24). `Heatmap` over two sets of categories (see "Heatmap" under
+  "Output structure", "Visual spec", "CSS" and "Size budget"), on the ramp
+  and the steps of `Cells`; the payload's `cols` and the client's grid
+  keys; the matrix table (spec.md §3.4, §3.5, §3.5.1, §3.8, §4.1, §6.5,
+  §8); the classes `hp-nodata` and `hp-cell-label`, the tokens
+  `--hp-on-seq-1..7`; and the `heatmap-el` fixture. All additive, so the
+  spec stays version 1. What the build changed from the plan is in its
+  §18. Open: the Python and Node ports (both skip `heatmap-el`), columns
+  over `Times`, and Firefox and Safari. **W2 (parts and the waterfall)**:
   `Waterfall` (see "Public API", "Visual spec" and the Waterfall entry
   under "Output structure"); values with parts in the payload, the native
   titles and the table's part columns (spec.md §3.5, §3.7, §3.8, with
@@ -6271,8 +6399,8 @@ open" below.
   `build.mjs` agree is open; the tooling is unchanged.
 - **Core budget headroom.** Raised to 22,528 and 9,728 on 2026-12-23
   for dot symbols, W5, W9 and W10 together (see "Size budget"). With dot
-  symbols, W5, W6 and W9 the core measures 22,079 bytes minified and 9,336
-  gzipped, 449 and 392 under it, which W10 is to use; the marks companion
+  symbols, W5, W6, W9 and W10 the core measures 22,304 bytes minified and
+  9,448 gzipped, 224 and 280 under it; the marks companion
   has 315 and 53 left, the tween companion 192 and 1.
 - **Keyed dot ids.** Dots have no ids, so a morph matches them by
   position within their series group: when a filter on the server drops
@@ -6366,6 +6494,10 @@ open" below.
   them), and turning a waterfall or candles, which are errors today.
 - Treemaps (W9) are done in the Go server and the client. Open: the Python
   and Node ports (`treemap-el` joins `HPREQUIRE` with them).
+- Heatmaps (W10) are done in the Go server and the client. Open: the
+  Python and Node ports (`heatmap-el` joins `HPREQUIRE` with them);
+  columns over `Times` in buckets, which would need the payload to say how
+  wide one is, and later a slide; and a diverging ramp.
 - Log axes (W12: `Axis.Log`, `scale.Log`) are done in the Go server and
   the Python and Node examples. Open: a brush on a log x axis in
   `hx-plot-brush.js`.
