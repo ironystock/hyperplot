@@ -35,6 +35,13 @@ test('the legend of end labels wraps, and gives the names they lose', () => {
   assert.ok(items.every((el) => Number(el.attrs.x) < 200), String(items.map((el) => el.attrs.x)))
   assert.deepEqual([...new Set(select(f.root, '.hp-key').map((el) => el.name))], ['line'])
   assert.ok(Number(f.root.attrs['data-hp-plot'].split(' ')[1]) > 26 + 18) // the plot starts under its rows
+  // A candle beside them keeps the keys of its encoding.
+  const days = { categories: ['Mon', 'Tue'] }
+  const candle = { type: 'candle', name: 'ACME', x: days, open: [50, 52], high: [55, 56], low: [48, 49], close: [54, 50] }
+  const keys = (extra) => select(draw([candle, line('MA', [51, 52], { x: days, ...extra })]).root, 'g.hp-legend-item').map((el) => [text(select(el, 'text')[0]), select(el, '.hp-key')[0].attrs])
+  const [up, down, ma] = keys()
+  assert.deepEqual([up, down], keys({ endLabels: false }).slice(0, 2).map(([name, attrs], i) => [name, { ...attrs, x: [up, down][i][1].x }]))
+  assert.deepEqual([up[0], down[0], ma[0]], ['Up', 'Down', 'MA'])
   // A line without end labels keeps the example's one row of swatches.
   const plain = draw(names.map((n) => line(n, [50, 55], { endLabels: false })), { width: 300, height: 260 })
   assert.deepEqual([...new Set(select(plain.root, '.hp-key').map((el) => el.name))], ['rect'])

@@ -48,6 +48,8 @@ function keySvg({ cls, shape, opacity, icon }, x, y) {
       const [x0, x1, y0, y1] = [x + 0.5, x + 9.5, y - 4.5, y + 4.5].map(num)
       return `<path ${c} d="M${x0},${y0}H${x1}V${y1}H${x0}ZM${x0},${y1}L${x1},${y0}" fill="none" stroke="currentColor"/>`
     }
+    case 'hollow': // a candle that rose, inset by half its stroke
+      return `<rect ${c} x="${num(x + 0.75)}" y="${num(y - 4.25)}" width="8.5" height="8.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/>`
     case 'line':
       return `<line ${c} x1="${num(x + 1)}" y1="${num(y)}" x2="${num(x + 15)}" y2="${num(y)}" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`
     case 'icon':
@@ -82,7 +84,7 @@ function legendRows(items, width, max) {
 /**
  * wrapLegend returns a chart's legend and its height: one { name, cls (the
  * key's classes after hp-key), shape (a dot's symbol, 'target', 'range',
- * 'nodata', 'line', 'dot', 'icon' for its icon, 'none' for a name without a
+ * 'nodata', 'hollow', 'line', 'dot', 'icon' for its icon, 'none' for a name without a
  * key, or nothing for a swatch), opacity (of a swatch or a range) } per item. Fewer than least need no
  * legend. Where its rows would take more than budget px, the names are cut
  * short, and where they still would it is left out.

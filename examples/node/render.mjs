@@ -664,7 +664,8 @@ function seriesLegend(series) {
     if (s.type === 'line') return 'line' // beside end labels: a horizontal chart has no lines
     return shaped && s.type === 'dot' ? s.symbol ?? 'circle' : null
   }
-  return series.map((s) => ({ name: s.name, cls: slotClass(s), shape: shape(s) }))
+  return series.flatMap((s) => (s.type !== 'candle' ? [{ name: s.name, cls: slotClass(s), shape: shape(s) }] // as legendSvg's keys of a candle
+    : [{ name: 'Up', cls: slotClass(s, 'hp-up'), shape: 'hollow' }, { name: 'Down', cls: slotClass(s, 'hp-down') }]))
 }
 
 // compareCtx adds to ctx what dumbbell.mjs or diverging.mjs draws the chart's
