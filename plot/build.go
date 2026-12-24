@@ -236,7 +236,10 @@ func newPlan(c *Chart) (*plan, error) {
 		return nil, err
 	}
 	if slices.ContainsFunc(views, func(v markView) bool { return v.el != nil }) {
-		return p, p.planEl(views)
+		if err := p.planEl(views); err != nil {
+			return nil, err
+		}
+		return p, nil
 	}
 	if err := p.buildSeries(views); err != nil {
 		return nil, err

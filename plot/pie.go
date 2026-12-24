@@ -38,7 +38,7 @@ const (
 // about five parts at most, one of them clearly large or small; to
 // compare totals, or many parts, use bars.
 //
-// Every slice is labelled beside the pie with its category and its share
+// Every slice is labeled beside the pie with its category and its share
 // ("Compute 45%"). Labels that would collide move to a column on each
 // side, joined to their slices by leader lines; none is dropped, so a
 // chart too short for them is an error. Tooltips, the table and the
@@ -143,12 +143,12 @@ func Fold(x Categories, y []float64, keep int, other string) (Categories, []floa
 	return append(fx, other), append(fy, rest)
 }
 
-// tooManySlices is the error of a Pie over maxSlices, an ErrTooManySeries
+// sliceCountError is the error of a Pie over maxSlices, an ErrTooManySeries
 // with a message of its own.
-type tooManySlices struct{ msg string }
+type sliceCountError struct{ msg string }
 
-func (e tooManySlices) Error() string { return e.msg }
-func (tooManySlices) Unwrap() error   { return ErrTooManySeries }
+func (e sliceCountError) Error() string { return e.msg }
+func (sliceCountError) Unwrap() error   { return ErrTooManySeries }
 
 // pie is a Pie as an elMark. Its slices are the elChart's rows, one per
 // group, in drawing order: X's, with Other last.
@@ -204,7 +204,7 @@ func (m *pie) build(p *plan, marks []markView) (*elChart, error) {
 		return nil, fmt.Errorf("%sOther %q is not a category", pre, other)
 	}
 	if n > maxSlices {
-		return nil, tooManySlices{fmt.Sprintf("%s%d slices; at most %d, Other included, can be told apart around a ring (fold the rest into Other with Fold)", pre, n, maxSlices)}
+		return nil, sliceCountError{fmt.Sprintf("%s%d slices; at most %d, Other included, can be told apart around a ring (fold the rest into Other with Fold)", pre, n, maxSlices)}
 	}
 	if m.NoLabels && n > maxUnlabelled {
 		return nil, fmt.Errorf("%sNoLabels needs at most %d slices, Other included; %d would be told apart by color alone", pre, maxUnlabelled, n)
@@ -532,18 +532,18 @@ func (m *pie) placeLabels(p *plan) []sliceLabel {
 		return nil
 	}
 	f := p.fDirect
-	type labelled struct {
+	type midLabel struct {
 		sliceLabel
 		mid float64
 	}
-	var ls []labelled
+	var ls []midLabel
 	var boxes []box
 	touch := false
 	for _, s := range m.slices {
 		if s.share == "" {
 			continue
 		}
-		l := labelled{mid: (s.from + s.to) / 2}
+		l := midLabel{mid: (s.from + s.to) / 2}
 		l.text = m.cut(s.name, f) + " " + s.share
 		l.x, l.y = m.at(l.mid, m.ro+sliceReach)
 		w := textwidth.Width(l.text, f)
@@ -560,13 +560,13 @@ func (m *pie) placeLabels(p *plan) []sliceLabel {
 	if touch {
 		step := f + 2
 		for _, side := range []float64{1, -1} {
-			var col []*labelled
+			var col []*midLabel
 			for i := range ls {
 				if (ls[i].anchor == "start") == (side > 0) {
 					col = append(col, &ls[i])
 				}
 			}
-			slices.SortStableFunc(col, func(a, b *labelled) int { return cmp.Compare(a.y, b.y) })
+			slices.SortStableFunc(col, func(a, b *midLabel) int { return cmp.Compare(a.y, b.y) })
 			// Down, each clear of the one above, then up from the bottom:
 			// the column fits, as build checked.
 			lo, hi := m.top+step/2, p.cb-step/2

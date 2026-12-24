@@ -204,8 +204,8 @@ type tipsEl struct {
 
 func (e *elChart) tips() tipsEl {
 	t := tipsEl{pts: make([][2]float64, len(e.rows)), rows: make([]tipRow, len(e.rows))}
-	for i, r := range e.rows {
-		t.pts[i] = [2]float64{r2(r.x), r2(r.y)}
+	for i := range e.rows {
+		t.pts[i] = [2]float64{r2(e.rows[i].x), r2(e.rows[i].y)}
 		t.rows[i] = e.row(i)
 	}
 	return t
@@ -260,7 +260,8 @@ func (p *plan) writeEl(w *svg.Writer) {
 // writeTargets writes the targets of group (-1: those outside every
 // group), in row order.
 func (p *plan) writeTargets(w *svg.Writer, group int) {
-	for i, r := range p.el.rows {
+	for i := range p.el.rows {
+		r := &p.el.rows[i]
 		if r.group != group || r.d == "" {
 			continue
 		}
@@ -284,7 +285,8 @@ func (e *elChart) table(t *tableWriter, p *plan) {
 		t.value(v)
 	}
 	t.raw("<tbody>")
-	for _, r := range e.rows {
+	for i := range e.rows {
+		r := &e.rows[i]
 		t.row(p.id + "-r-" + r.key)
 		t.cell("th", "row", r.t)
 		for j, v := range r.values {
