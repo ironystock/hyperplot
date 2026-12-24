@@ -3153,6 +3153,8 @@ DESIGN.md, "Bubble padding".)
    and 8,387 after W10, leaving about 317 of 8,704. Keep everything in the
    core with the W5 gate (8,429, with the halo never movable), or decide
    now to ship `hx-plot-shapes.js` with the grid keys and the re-hit?
+   (W10 put the grid keys in the core, which measures 9,448 with them,
+   under the budget of 9,728 set on 2026-12-23; §18.)
 4. **Decided: they snap.** **Pies and gauges snap** on live updates in this plan; arc animation is
    later work. Acceptable for the first release?
 5. **Decided: the standard model; pie select = the slice** (`hp-series`
@@ -3196,7 +3198,8 @@ DESIGN.md, "Bubble padding".)
 15. **Decided: accepted** (with ADR 0008's D6 to D14, which land the ramp
     with `Cells`). **`Palette` gains a field**, which breaks unkeyed
     `Palette{…}` literals in users' code. Acceptable at 0.x with a
-    changelog note (listed under Changed, marked Breaking).
+    changelog note (listed under Changed, marked Breaking). W10 adds no
+    field: the inks of the steps are worked out from the ramp (§18).
 16. **Simplified slope and small multiples.** A slope chart is `Line`s with
     `EndLabels`, and small multiples are `Align` plus a recipe, not a
     figure type; both keep a fixture and the Python and Node work. Does
@@ -3747,5 +3750,6 @@ maintainer to confirm:
   320 px are 11 to 16 px wide. A scrub, the keyboard and the table reach
   every cell.
 
-**Left open**: PR B, the Python and Node ports (both skip `heatmap-el`);
+**Left open**: none of §11's open questions is about the heatmap. PR B,
+the Python and Node ports (both skip `heatmap-el`);
 columns over `Times`; a diverging ramp; Firefox and WebKit.
