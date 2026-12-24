@@ -130,6 +130,21 @@ var tiles = []tile{
 		"Seats on the 8:15", unitsChart,
 	},
 	{
+		"dumbbell", "Dumbbell",
+		[]string{"plot.Dumbbell"},
+		"Commute in 2020 and 2025, min", dumbbellChart,
+	},
+	{
+		"slope", "Slope",
+		[]string{"plot.Line", "EndLabels"},
+		"Share of energy by source", slopeChart,
+	},
+	{
+		"diverging", "Diverging bars",
+		[]string{"plot.Diverging"},
+		"Survey answers", divergingChart,
+	},
+	{
 		"scatter", "Scatter",
 		[]string{"plot.Dot"},
 		"Latency vs payload size", scatterChart,
@@ -438,6 +453,57 @@ func unitsChart() *plot.Chart {
 		Marks: []plot.Mark{
 			plot.Units{Name: "Taken", X: cars, Y: []float64{17, 12, 9}},
 			plot.Units{Name: "Free", X: cars, Y: []float64{3, 8, 11}},
+		},
+	}
+}
+
+// dumbbellChart is the commute in three cities in two years. The shapes tell
+// the years apart without the legend.
+func dumbbellChart() *plot.Chart {
+	cities := plot.Categories{"Austin", "Chicago", "Denver"}
+	return &plot.Chart{
+		Horizontal: true,
+		Y:          plot.Axis{Ticks: 3},
+		Marks: []plot.Mark{
+			plot.Dumbbell{Name: "2020", X: cities, Y: []float64{24, 38, 31}},
+			plot.Dumbbell{Name: "2025", X: cities, Y: []float64{29, 33, 22}},
+		},
+	}
+}
+
+// slopeChart is where power came from in two years, each source named at
+// the ends of its line.
+func slopeChart() *plot.Chart {
+	years := plot.Categories{"2020", "2025"}
+	c := &plot.Chart{
+		Legend: plot.LegendHide, // the ends of the lines name them
+		Y:      plot.Axis{Unit: "%", Ticks: 3},
+	}
+	for _, s := range []struct {
+		name     string
+		from, to float64
+	}{{"Coal", 38, 24}, {"Gas", 27, 35}, {"Wind", 6, 12}} {
+		c.Marks = append(c.Marks, plot.Line{
+			Name: s.name, X: years, Y: []float64{s.from, s.to}, Points: true, EndLabels: true,
+		})
+	}
+	return c
+}
+
+// divergingChart is a survey: disagreement left of the line, agreement
+// right of it, and the neutral answers centered on it.
+func divergingChart() *plot.Chart {
+	questions := plot.Categories{"Quick", "Friendly", "Fair price"}
+	return &plot.Chart{
+		Legend:     plot.LegendHide, // no room; the tooltips name the levels
+		Horizontal: true,
+		Y:          plot.Axis{Unit: "%", Ticks: 5},
+		Marks: []plot.Mark{
+			plot.Diverging{Name: "Strongly disagree", X: questions, Y: []float64{8, 6, 17}},
+			plot.Diverging{Name: "Disagree", X: questions, Y: []float64{17, 11, 26}},
+			plot.Diverging{Name: "Neutral", X: questions, Y: []float64{15, 12, 21}, Neutral: true},
+			plot.Diverging{Name: "Agree", X: questions, Y: []float64{38, 41, 25}},
+			plot.Diverging{Name: "Strongly agree", X: questions, Y: []float64{22, 30, 11}},
 		},
 	}
 }

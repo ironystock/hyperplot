@@ -20,7 +20,8 @@ import (
 // empty) and "–" for missing values; Dot labels, when
 // present, fill the first column. A series whose values have parts (a
 // Waterfall's change and running total, a [Box]'s quartiles, a
-// [Candle]'s prices, a [Bullet]'s target and range) has one column per part, headed with data-hp-part,
+// [Candle]'s prices, a [Bullet]'s target and range, the change of the second
+// of two [Dumbbell]s) has one column per part, headed with data-hp-part,
 // whose cells join back to the tooltip's value. A chart of only dots (and
 // [Cells]) lists one row per point instead, and one per drawn cell; when a
 // [Dot] has Size, its Y column is two part columns, the y value and the

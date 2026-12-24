@@ -31,7 +31,8 @@ exported pages carry their Content Security Policy in a `<meta>` tag
 
 1. The cards: lines with and without direct labels, gaps, curves,
    a log y axis (`Axis.Log`), categorical and numeric x; single, stacked and banded areas (the band
-   crosses zero); single, grouped and stacked bars, with negatives;
+   crosses zero); single, grouped and stacked bars, with negatives, and one
+   series of gains and losses;
    horizontal bars, boxes and a dot plot on a log axis (`Chart.Horizontal`);
    a histogram from raw values and stacked counts per time bucket
    (`Bins`); a cash-flow waterfall (hollow rises, filled falls, totals and a skipped
@@ -43,7 +44,9 @@ exported pages carry their Content Security Policy in a `<meta>` tag
    (`Bullet`), and a load on its scale (`Gauge`); a heatmap of a week by
    hour, and one with its values printed and cells without data
    (`Heatmap`); two laptops compared as outlines, and one filled
-   (`Radar`); seats and visitors as rows of icons (`Units`); scatter plots with and without point labels, and on
+   (`Radar`); seats and visitors as rows of icons (`Units`); two years joined
+   by a line (`Dumbbell`), a slope chart (`Line.EndLabels`) and a survey on
+   both sides of a center line (`Diverging`); scatter plots with and without point labels, and on
    log axes; bubbles
    (`Dot.Size`, `Chart.Bubble`), alone and beside plain dots; a heat map
    of minutes per 2 m square of a room (`Cells`), its walls drawn over

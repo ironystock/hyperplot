@@ -163,7 +163,7 @@ cd examples/node && node --test
 
 `wire.test.mjs` checks the helpers against the spec's examples and every
 server case of [`params.json`](../../spec/conformance/params.json).
-`render.test.mjs` renders every fixture but `markers-time`, `above-time`, `keyorder-xy`, `bar-keys-band`, `radar-el` and `units-el` (`line-time`, `empty`,
+`render.test.mjs` renders every fixture but `markers-time`, `above-time`, `keyorder-xy`, `bar-keys-band`, `radar-el`, `units-el`, `dumbbell-band`, `slope-band` and `diverging-band` (`line-time`, `empty`,
 `bars-band`, `escaping`, `collisions`, `scatter-xy`, `slide`,
 `waterfall-band`, `box-band`, `candle-time`, `series-class`,
 `annotations-time`, `annotations-linear`, `bubble-xy`,
@@ -179,8 +179,10 @@ it draws every series in `g.hp-marks`, as spec §3.3 allows;
 does not read: it writes no `ko`, so the client steps left to right, as
 spec §3.5 allows; `bar-keys-band`'s bars set `keys`, which it reads on
 dots only: it writes no `data-hp-key` on a bar and no entry keys for it,
-as spec §3.3 and §3.5 allow; `radar-el` is a radar and `units-el` a unit
-chart, which it does not draw yet) and runs
+as spec §3.3 and §3.5 allow; `radar-el` is a radar, `units-el` a unit
+chart, and `dumbbell-band` and `diverging-band` a dumbbell and a diverging
+bar chart, which it does not draw yet, and `slope-band`'s lines set
+`points` and `endLabels`, which it does not read) and runs
 their `checks.json` assertions, `should` ones included (all hold but one:
 `log-y`'s description is this example's own words), with a small XML
 parser and selector matcher in `testing.mjs` (Node has no XML parser built

@@ -2,8 +2,8 @@ package plot
 
 // Mark is one layer of a chart: a [Line], [Area], [Bar], [Bins], [Dot],
 // [Waterfall], [Box], [Candle], [Cells], [Pie], [Funnel], [Treemap], [Bullet],
-// [Gauge], [Heatmap], [Radar] or [Units], or an annotation: [RuleY],
-// [RuleX], [SpanX], [SpanY] or [Shape].
+// [Gauge], [Heatmap], [Radar], [Units], [Dumbbell] or [Diverging], or an
+// annotation: [RuleY], [RuleX], [SpanX], [SpanY] or [Shape].
 // Marks share the chart's scales, so several marks can be combined in a
 // single plot. Pointers to marks (*Line and so on) are accepted too.
 //
@@ -76,6 +76,26 @@ type Line struct {
 	// (it is still validated): its point dots take PointRadius. The ring
 	// around the dot is CSS; see [Dot.Radius].
 	EndRadius float64
+	// EndLabels writes the series' name and value beside its first point
+	// ("Ohio 46") and its last ("58 Ohio"), as in a slope chart: Lines
+	// over two categories, or a few more, with Points and EndLabels. The
+	// slope then reads as the change, and the names stand where the lines
+	// end, so none is told by color alone.
+	//
+	// Labels on one side that would collide are moved apart vertically,
+	// with a thin line back to each point they leave, and never dropped;
+	// in a plot too low for all of them they are drawn closer than their
+	// height. The lines give up room for them, up to a third of the plot
+	// on each side; a longer name is cut, or left out where three of its
+	// letters do not fit, before its value is. A line with one valid point
+	// has one label. A line that starts or ends at a category between the
+	// first and the last has its label there, and where the categories are
+	// closer than the label is wide it may cover what stands beside it. X
+	// must be Categories. The labels have the size
+	// TypeSizes.DirectLabel, and stand in place of the chart's direct
+	// labels. Pin the order of the categories with the first Line: the axis
+	// follows it.
+	EndLabels bool
 }
 
 // Area draws a series as a filled area with a 2px line on its upper edge.
@@ -108,6 +128,12 @@ type Area struct {
 // categories are drawn side by side as a grouped column chart, or stacked
 // when Chart.Stack is set (positive values stack upward and negative
 // values downward). Each category may appear at most once in X.
+//
+// A value below zero is drawn down from the baseline (to its left with
+// [Chart.Horizontal]), so one Bar with gains and losses is a diverging bar
+// chart as it is: its position and its sign, not its color, tell the two
+// apart. For levels stacked on both sides of a center line, such as the
+// answers of a survey, see [Diverging].
 type Bar struct {
 	// Name identifies the series in the legend, tooltips and data table.
 	Name string
@@ -688,6 +714,8 @@ type series struct {
 	dotRad, endRad float64
 	kind           seriesKind
 	points         bool
+	endLabels      bool // kindLine: Line.EndLabels
+	neutral        bool // kindDiverging: Diverging.Neutral
 	avoidLines     bool // kindDot: Dot.LabelsAvoidLines
 	omitMissing    bool // kindDot: Dot.OmitMissing
 	above          bool // kindDot: Dot.Above, drawn in g.hp-marks.hp-above
@@ -747,6 +775,9 @@ type series struct {
 	// as checkRanges returns them, nil for none.
 	target []float64
 	ranges []Range
+	// from is the first of two kindDumbbell series, on the second (see
+	// checkDumbbells).
+	from *series
 }
 
 type seriesKind int
@@ -762,6 +793,8 @@ const (
 	kindCells
 	kindBins
 	kindBullet
+	kindDumbbell
+	kindDiverging
 )
 
 // kindSet is a set of series kinds, one bit per kind.
@@ -800,6 +833,10 @@ func (k seriesKind) String() string {
 		return "Bins"
 	case kindBullet:
 		return "Bullet"
+	case kindDumbbell:
+		return "Dumbbell"
+	case kindDiverging:
+		return "Diverging"
 	default:
 		return "Dot"
 	}

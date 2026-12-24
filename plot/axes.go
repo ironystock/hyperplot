@@ -12,7 +12,7 @@ import (
 func crisp(y float64) float64 { return math.Round(y) + 0.5 }
 
 // baselineY returns the y of the baseline (in a horizontal chart the x): the zero line when the chart
-// has bars, bins, areas, a waterfall or bullets and 0 is in the domain, and the plot
+// has bars, bins, areas, a waterfall, bullets or diverging bars and 0 is in the domain, and the plot
 // bottom (the left edge) otherwise.
 func (p *plan) baselineY() float64 {
 	if p.zeroLine() {
@@ -35,7 +35,7 @@ func (p *plan) valueLine(v float64) []svg.Attr {
 
 // zeroLine reports whether the baseline is the zero line (see baselineY).
 func (p *plan) zeroLine() bool {
-	if !p.has(kindBar, kindArea, kindWaterfall, kindBins, kindBullet) {
+	if !p.has(kindBar, kindArea, kindWaterfall, kindBins, kindBullet, kindDiverging) {
 		return false
 	}
 	d := p.y.Domain()

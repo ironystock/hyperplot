@@ -10,8 +10,9 @@ input.json and writes OUT/<fixture>/chart.svg and table.html, or one
 OUT/slide/<frame>.svg per frame. A fixture whose input it cannot read is skipped, with a note:
 markers-time, whose dot sets valueTexts and omitMissing, above-time, whose dot sets above,
 dot-keys-xy, whose dots set classes and keys, bar-keys-band and dot-keys-x, whose bars
-and dots set keys, keyorder-xy, whose chart sets keyOrder, and radar-el and units-el, whose marks
-(a radar and units) render.py does not draw. dot-symbols-xy is rendered without
+and dots set keys, keyorder-xy, whose chart sets keyOrder, slope-band, whose lines set points and
+endLabels, and radar-el, units-el, dumbbell-band and diverging-band, whose marks (a radar, units,
+dumbbells and diverging bars) render.py does not draw. dot-symbols-xy is rendered without
 the classes and keys its points set too, which the note on it says.
 The language-neutral checker then runs each fixture's checks.json against
 them:
@@ -217,8 +218,8 @@ def chart_from_input(c: dict) -> Chart:
     marks this renderer does not draw, and for a dot's valueTexts and
     omitMissing (markers-time), above (above-time), and a mark's classes
     and keys (dot-keys-xy, bar-keys-band, dot-keys-x) but beside symbols
-    (dot-symbols-xy), and for the chart's keyOrder (keyorder-xy), which it
-    does not read."""
+    (dot-symbols-xy), for a line's points and endLabels (slope-band), and
+    for the chart's keyOrder (keyorder-xy), which it does not read."""
     if 'keyOrder' in c:
         # keyorder-xy: this renderer writes no ko, so the client steps
         # left to right (ko is optional: spec §3.5).
@@ -255,6 +256,10 @@ def chart_from_input(c: dict) -> Chart:
             # above-time: this renderer draws every series in g.hp-marks
             # (allowed by spec §3.3).
             raise ValueError("a dot's above is not supported")
+        if 'points' in m or 'endLabels' in m:
+            # slope-band: this renderer draws a line alone, without dots or
+            # labels at its ends.
+            raise ValueError("a line's points and endLabels are not supported")
         if ('classes' in m or 'keys' in m) and not ('symbol' in m or 'symbols' in m):
             # dot-keys-xy, bar-keys-band, dot-keys-x: this renderer writes
             # no point classes, no data-hp-key, no row p and no entry

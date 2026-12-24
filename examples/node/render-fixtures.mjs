@@ -6,7 +6,8 @@
 //
 // writes OUT/<fixture>/chart.svg and table.html (or frame-*.svg for the
 // slide fixture). Every fixture of spec 1 but markers-time, above-time,
-// keyorder-xy, bar-keys-band, radar-el and units-el is supported: line-time, empty, bars-band, escaping, collisions, scatter-xy, slide, waterfall-band (a
+// keyorder-xy, bar-keys-band, radar-el, units-el, dumbbell-band, slope-band
+// and diverging-band is supported: line-time, empty, bars-band, escaping, collisions, scatter-xy, slide, waterfall-band (a
 // waterfall's type "waterfall" and its "totals"), box-band (a box's
 // type "box" with "samples" or "stats", and "minMax"), candle-time (a
 // candle's type "candle" with "open", "high", "low" and "close") and
@@ -38,8 +39,10 @@
 // optional.
 // So is keyorder-xy, whose chart sets "keyOrder": this renderer writes no
 // "ko", so the client steps left to right, which spec §3.5 allows.
-// And so are radar-el and units-el: this renderer draws no radar or unit
-// chart yet.
+// And so are radar-el, units-el, dumbbell-band and diverging-band: this
+// renderer draws no radar, unit chart, dumbbell or diverging bar yet. Nor
+// does it read a line's "points" and "endLabels", so slope-band is skipped
+// too.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -79,12 +82,12 @@ export function chartFromInput(c) {
  * Any data mark or annotation may carry a class (series-class); render()
  * validates it, a shape's figures, a cells grid, and a dot's size and the
  * chart's bubble scale. A dot's valueTexts and omitMissing (markers-time)
- * and above (above-time), a bar's keys (bar-keys-band) and the chart's
- * keyOrder (keyorder-xy) are not read, so a chart with any of them is not
- * supported.
+ * and above (above-time), a bar's keys (bar-keys-band), a line's points
+ * and endLabels (slope-band) and the chart's keyOrder (keyorder-xy) are not
+ * read, so a chart with any of them is not supported.
  */
 export function supported(c) {
-  return !('keyOrder' in c) && (c.marks ?? []).every((m) => !('valueTexts' in m || 'omitMissing' in m || 'above' in m || (m.type !== 'dot' && 'keys' in m))) &&
+  return !('keyOrder' in c) && (c.marks ?? []).every((m) => !('valueTexts' in m || 'omitMissing' in m || 'above' in m || 'points' in m || 'endLabels' in m || (m.type !== 'dot' && 'keys' in m))) &&
     (c.marks ?? []).every((m) => ['rule', 'rulex', 'spanx', 'spany', 'shape', 'cells', 'bins', 'gauge'].includes(m.type) ||
     (['line', 'area', 'dot', 'candle'].includes(m.type) && Boolean(m.x?.times ?? m.x?.floats ?? m.x?.categories)) ||
     (['bar', 'waterfall', 'box', 'bullet', 'pie', 'funnel', 'treemap', 'heatmap'].includes(m.type) && Boolean(m.x?.categories)))

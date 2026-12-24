@@ -53,6 +53,9 @@ const CHARTS = [
   'heatmap-el',
   'radar-el',
   'units-el',
+  'dumbbell-band',
+  'slope-band',
+  'diverging-band',
 ]
 
 // SLIDES are the fixtures drawn as frames of a sliding window: their client

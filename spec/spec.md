@@ -187,7 +187,11 @@ row order, reading and selecting each one right. The ranges and targets of bulle
 gauges (`g.hp-ranges`, `hp-target`; §3.3, §3.5.1, §4.1) were added within
 version 1 as well: a version-1 client never reads a range, clicks and
 hovers over one as over the empty plot, takes a target for one more mark of
-its series, and shows a gauge as any chart in mode `el`. Any change that
+its series, and shows a gauge as any chart in mode `el`. So were dumbbell
+and diverging bar charts and the labels at the ends of lines (§3.3, §4.1):
+their rows are those of any chart in mode `band`, `x` or `el`, a dot is
+clicked as a mark of its series, and the client reads no link and no label.
+Any change that
 would make a version-1 client misread a chart increments it. A client that meets a chart
 whose `data-hp` is a version it does not know MUST NOT use that chart's
 geometry (§4.2) and MAY still offer Level 1 behaviour if the metadata
@@ -297,7 +301,11 @@ One series of a mark that draws the parts of a whole MAY be the **rest**:
 the parts too small to show, summed (a pie's Other). It takes a slot like
 any series, and its group and its legend key MAY carry `hp-neutral` after
 `hp-s{N}`, which draws it in neutral ink in place of the slot's colour, so
-that it never reads as one more category. In mode `el`, `g.hp-labels`
+that it never reads as one more category. The middle level of a diverging
+bar chart (below) MAY carry it too; its entries keep its slot, by which a
+client finds the group and gives the tooltip's key the same ink. As no one
+sees that slot, a server SHOULD give it the one after all the other
+levels', so that levels that touch have neighbouring slots. In mode `el`, `g.hp-labels`
 SHOULD carry `pointer-events="none"`, so that a label over a target does
 not hide the target's native title.
 
@@ -544,6 +552,53 @@ version 1; the [`bullet-band`](../spec/conformance/bullet-band/checks.json)
 and [`bullet-el`](../spec/conformance/bullet-el/checks.json) fixtures show
 them.
 
+**Comparisons of categories.** Three charts compare a few measurements of
+each category. All were added within spec version 1.
+
+- *Dumbbells.* A **dumbbell chart** draws a dot per category for each of
+  two or more series, and in each category a line from its lowest dot to
+  its highest. It is read in mode `band` (`el` when horizontal), a row per
+  category that lists every series. The dots are `.hp-dot` in their series
+  group and MUST each have an id (§4.1), so that a morph moves a dot to its
+  new value; plain dots need none. The lines, `path.hp-link`, are of no
+  series: they MUST lie in `g.hp-marks` outside every series group, and
+  SHOULD come before the series, so that the dots cover their ends, and let
+  the pointer through (`pointer-events="none"`), so that a click on one
+  names the category alone (§6.6). A category with fewer than two values, or whose
+  values are equal, SHOULD have no line. Which dot is which MUST NOT rest
+  on colour alone, as it is all that gives a change its direction: the
+  reference gives each series a symbol (above). Dots at one place SHOULD
+  stand side by side, or the last would hide the others. With two series
+  the second's value SHOULD give the change from the first as a part
+  (§3.5): `"58%; Change +12%"`.
+- *Slopes.* A **slope chart** is lines over two or more categories, read in
+  mode `x` as such lines are, with the series' name and value beside each
+  line's first and last point: `text.hp-label.hp-end-label` in
+  `g.hp-labels`. Labels that would collide SHOULD be moved apart and not
+  dropped, as the names are what tells the lines apart without colour, with
+  a `path.hp-leader` from a label that moved back to its point. The
+  `hp-leader` elements SHOULD come after all the labels and the labels
+  SHOULD keep the order of the series, whichever stands higher, as a morph
+  matches both by position (§4.4).
+- *Diverging bars.* A **diverging bar chart** stacks the levels of a scale,
+  such as the answers from "Strongly disagree" to "Strongly agree", on both
+  sides of a centre line at zero: the first half of the series, from the
+  most negative, below it (left of it when horizontal), and the second half
+  above it (right). The middle one of an odd number is centred on the line,
+  half on either side, as one bar. The segments are bars, `path.hp-bar`
+  with a bar's ids (§4.1), and a row lists every level in level order. The
+  values are magnitudes, in the metadata, the table and the titles, and the
+  tick labels of the value axis MUST be magnitudes on both sides, without a
+  sign, as a sign would say that a share is below zero. `data-hp-y` still
+  holds the domain that is drawn, its lower end below zero. A server SHOULD
+  let the axis reach as far on one side as on the other, and SHOULD draw
+  shares that do not add up to 100 as they are, not scaled.
+
+The [`dumbbell-band`](../spec/conformance/dumbbell-band/checks.json),
+[`slope-band`](../spec/conformance/slope-band/checks.json) and
+[`diverging-band`](../spec/conformance/diverging-band/checks.json) fixtures
+show them.
+
 **Positions are in root viewBox units.** The client moves elements with the
 CSS `transform` property during a slide (§6.8.3) and maps the pointer to
 viewBox units, and an inline CSS transform replaces an SVG `transform`
@@ -576,7 +631,7 @@ dot drawn with a size (a bubble), or `path.hp-dot` for a dot drawn as a
 symbol; a bar over an interval of a time or
 linear axis (§4.2) as `path.hp-bar.hp-bin`; a waterfall's steps as
 `path.hp-bar` with one of `hp-up`, `hp-down` or `hp-total`, and its
-connectors as `path.hp-link`; a box as `path.hp-box`, its median as
+connectors, and a dumbbell chart's, as `path.hp-link`; a box as `path.hp-box`, its median as
 `path.hp-median` and its outliers as `circle.hp-outlier`; a candle as
 `path.hp-candle` with `hp-up` or `hp-down`, and with `hp-ohlc` when it is
 drawn as an OHLC bar; a slice of a pie as `path.hp-slice`, with its label
@@ -594,8 +649,9 @@ ranges as above; annotations as above, in `g.hp-annot`
 (`line.hp-rule.hp-rule-x`, `path.hp-span`, `path.hp-shape` with
 `hp-shape-fill` on a filled one, with `hp-xa` on those placed on x), and
 shapes over the data in `g.hp-overlay`;
-`g.hp-labels` for direct labels (`text.hp-direct`), dot labels
-(`text.hp-dot-label`), annotation labels (`text.hp-rule-label`), end
+`g.hp-labels` for direct labels (`text.hp-direct`), the labels at the ends
+of a line (`text.hp-end-label`, and `path.hp-leader` for one that moved),
+dot labels (`text.hp-dot-label`), annotation labels (`text.hp-rule-label`), end
 dots (`circle.hp-end`) and the message of a chart with no data
 (`text.hp-label.hp-empty`, "No data", at the plot's centre; a server MAY
 leave it out where the page shows an empty chart its own way, such as an
@@ -693,8 +749,8 @@ cells of a grid of categories (a heatmap), each row's
 value then being read from its own element, or if the chart is
 **horizontal**, its categories running down the vertical axis and its
 values along the bottom (§3.5.1); otherwise **`band`** if it has any
-mark drawn per category band (boxes, waterfall steps, bars and candles over
-categories); otherwise **`x`** if it has any line or area, any bar
+mark drawn per category band (boxes, waterfall steps, dumbbells, bars and
+candles over categories); otherwise **`x`** if it has any line or area, any bar
 or candle over a time or linear axis, or no data marks at all; otherwise (only dots,
 with sizes or without, and cells) **`xy`**. A cell (§3.3) is a point at
 its centre, its row's `k` the key of the centre's x, its `t` a heading
@@ -845,7 +901,9 @@ Rules:
   bubble (a dot drawn with a size) its y, then its size,
   `"41 ms; Requests 1.2K"`; a slice of a pie its size, then its share of
   the whole, `"$450K; Share 45%"`; a leaf of a grouped treemap its share
-  of its group too, `"$450K; Share 36%; Of group 65%"`; a bullet its value,
+  of its group too, `"$450K; Share 36%; Of group 65%"`; the second of a
+  dumbbell chart's two series its value, then the change from the first,
+  `"58%; Change +12%"`; a bullet its value,
   its target and its range, `"270 K; Target 250 K; Range Good"`, and a gauge
   its scale after them, `"72%; Target 80%; Range Good; Scale 0% to 100%"`. Appendix B's `join_parts` writes the form.
 - The JSON MUST be written with `<`, `>` and `&` escaped as `\u003c`,
@@ -926,8 +984,8 @@ allows six, its Other included).
 A **horizontal chart** exchanges the places of a chart's axes and not
 their roles: x values are still the categories, now down the left in the
 order of their first appearance, and y values are still the numbers, along
-the bottom. Only marks over categories (bars, bullets, boxes, dots) can be drawn
-so. Each category has a row band and a row, read as a row of mode `band`
+the bottom. Only marks over categories (bars, diverging bars, bullets, boxes, dots,
+dumbbells) can be drawn so, and not lines. Each category has a row band and a row, read as a row of mode `band`
 is; bars, boxes, dots, rules and the table keep the markup, ids and native
 titles they have in an upright chart. `g.hp-axis-x` holds what stands
 along the bottom (the values' tick labels and the baseline, a vertical
@@ -1088,7 +1146,7 @@ every channel. Appendix B has `xml_text` and `xml_attr` in Python.
 
 ### 3.7 Native fallback
 
-Each data element that reads one x (a bar, box, candle, waterfall step,
+Each data element that reads one x (a bar or a segment, box, candle, waterfall step,
 funnel stage, bullet, target, dot, bubble, cell, outlier or row of a series' icons) SHOULD have a `<title>` child,
 `"{series} · {x label}: {value}"`, with the value's parts (§3.5), or
 `"{series} · {x label}"` when the value is empty, so
@@ -1207,6 +1265,8 @@ Level 2:
   and stable for as long as the series exists;
 - MUST give every bar, box, candle, waterfall step and funnel stage's bar an id,
   `{id}-b-{seriesKey}-{xKey}`;
+- MUST give every dot of a dumbbell chart (§3.3) an id,
+  `{id}-d-{seriesKey}-{xKey}`;
 - MUST give every target of a bullet or a gauge (`path.hp-target`, §3.3) an id,
   `{id}-t-{seriesKey}-{xKey}`;
 - MUST give every box median an id, `{id}-m-{seriesKey}-{xKey}`;
@@ -1215,7 +1275,7 @@ Level 2:
 - MUST give every target of mode `el` (§3.5.1) that is not itself a
   series group an id, `{id}-e-{rowKey}`;
 - MUST give every connector (a waterfall's link from one step to the
-  next) an id, `{id}-l-{xKey}`;
+  next, a dumbbell chart's line in a category) an id, `{id}-l-{xKey}`;
 - MUST give every vertical rule and shaded range (§3.3) an id,
   `{id}-a-{annKey}`, and its label, when drawn, `{id}-a-{annKey}-l`
   (a shape, §3.3, needs no id and takes no key: the morph matches it by
@@ -1223,7 +1283,7 @@ Level 2:
 - MUST give a table `id="{id}-table"` and every body row an id,
   `{id}-r-{rowKey}`, stable for as long as the row's x value is in the
   table (and a page MUST NOT show the same chart's table twice);
-- MUST NOT reuse an id for a different series, bar, target, cell, median, connector,
+- MUST NOT reuse an id for a different series, bar, dot, target, cell, median, connector,
   annotation or row, and MUST keep every id unique, even when two series
   share a name (or two annotations are the same).
 
@@ -1249,7 +1309,8 @@ hash is free.
 | median `{xKey}` | as bars | as bars |
 | target mark `{xKey}` (`-t-`) | as bars, so a bullet and its target share `{xKey}`; in a gauge its one row | the category; a gauge's name |
 | cell `{cellKey}` | the series' drawn cells, in row-major order | `"{cx}/{cy}"`, the cell's centre x and y in the **number** form (§1.1), computed as in §3.3, so a cell keeps its id while other cells empty or fill |
-| connector `{xKey}` | as bars, so a connector shares the `{xKey}` of the step at its left end | the category of the connector's left end |
+| dumbbell dot `{xKey}` (`-d-`) | as bars, so the dots of a category share `{xKey}` with one another, their line and their table row | the category |
+| connector `{xKey}` | as bars, so a connector shares the `{xKey}` of the step at its left end, or of the dots it joins | the category of the connector's left end, or a dumbbell's own |
 | annotation `{annKey}` | the vertical rules and shaded ranges, in mark order and, within a mark, in value order | `"{type}:{from}[/{to}]:{label}"`: `type` is `rulex`, `spanx` or `spany`; `from` and `to` are the **keys** (§1.1) of the x values, or for `spany` the two y values in the **number** form, `/{to}` only for a range; `label` is the label, or empty |
 | table row `{rowKey}`, modes x and band | the table's rows, in row order | the row's **key** (§1.1); in mode band this gives the same keys as the categories, so a band row and its bars share `{xKey}` |
 | target and table row `{rowKey}`, mode `el` | the rows, in row order | the row's `k`, or, for a row with a `ky`, `k`, then U+001F, then `ky`, so a target and its table row share `{rowKey}` |
@@ -1307,7 +1368,7 @@ keeps too few digits below that to describe the scale. A value at or below
 zero has no place on it: it is missing, in the metadata, the table and the
 marks alike (§3.5, §3.8), never drawn at an edge, and a server SHOULD say
 in the description how many it left out, and that the scale is
-logarithmic. Marks that are lengths from zero (bars, bullets, areas and waterfall
+logarithmic. Marks that are lengths from zero (bars, diverging ones too, bullets, areas and waterfall
 steps over a log y axis) are not defined on a log scale, which has no
 zero, nor are candles or bars over intervals (below) over a log x axis,
 which would not draw them evenly wide; cells and shapes need linear axes
@@ -2431,6 +2492,9 @@ on the native fallback (§3.7).
   brush, in spec 1. Pages SHOULD therefore offer the plain HTML equivalents
   of §5.5 for every gesture they rely on; the chart remains `role="img"`.
 - Motion respects `prefers-reduced-motion` (§6.8.5).
+- The two sides of a diverging bar chart, and the direction of a change in
+  a dumbbell or slope chart, are told by place, shape and words, never by
+  colour alone (§3.3).
 - Charts degrade to monochrome without a stylesheet (§3.4), and the
   reference stylesheet handles forced colours.
 - With a keyboard, `line.hp-crosshair`, `rect.hp-band-hl` and
@@ -2753,7 +2817,7 @@ pages may style them.
 | `hp-bin` | `path` (with `hp-bar`) | a bar over an interval of a time or linear axis: a histogram, time-bucketed counts (§4.2) |
 | `hp-bubble` | `circle` (with `hp-dot`) | a dot drawn with a size, a bubble: its area shows the size; hovered by its centre like any dot (§3.7) |
 | `hp-up`, `hp-down`, `hp-total` | bar-like `path` (with `hp-bar` or `hp-candle`), and the legend keys (`rect.hp-key`) that show them | direction without hue: an increase drawn hollow, a decrease filled, a total in neutral ink (waterfall steps; candles use `hp-up` and `hp-down`) |
-| `hp-link` | `path` | a connector between marks (a waterfall's step links) |
+| `hp-link` | `path` | a connector between marks (a waterfall's step links, a dumbbell chart's lines) |
 | `hp-box`, `hp-median`, `hp-outlier` | `path`, `path`, `circle` | a box plot: the box with its whiskers and caps, the median line, an outlier |
 | `hp-candle` | `path` (with `hp-up` or `hp-down`) | a candlestick: its wick and body in one path |
 | `hp-cell` | `path` | a cell of a grid of binned positions (§3.3), or of a heatmap, a target of mode `el` (§3.5.1), outlined in the surface colour |
@@ -2771,11 +2835,11 @@ pages may style them.
 | `hp-range-edge` | `path` | a line at the end of each range |
 | `hp-gauge-track`, `hp-gauge-value` | `path`, `path` | a gauge's ring where no range covers it, and the arc of its value (§3.5.1) |
 | `hp-gauge-label` | `text` (with `hp-label`) | a gauge's value, and the name of its range, inside the arc |
-| `hp-slice-label`, `hp-leader` | `text` (with `hp-label`), `path` | a slice's label beside the pie, and the line that leads to it from the slice where labels stand in columns |
+| `hp-slice-label`, `hp-leader` | `text` (with `hp-label`), `path` | a slice's label beside the pie, and the line that leads to it from the slice where labels stand in columns; `hp-leader` also from the end of a line to a label that moved |
 | `hp-tile` | `path` | a leaf of a treemap, a target of mode `el` (§3.5.1): a wash of the slot's colour, outlined in the surface colour |
 | `hp-group` | `path` | the border of a group of a treemap, in the surface colour, over its tiles |
 | `hp-tile-label`, `hp-group-label` | `text` (with `hp-label`) | a tile's name, and a group's (semibold) at the top left of its tiles |
-| `hp-neutral` † | `g.hp-series`, `rect.hp-key` (with `hp-s{N}`), tooltip keys | the rest, a pie's Other: neutral ink in place of the slot's colour (§3.3) |
+| `hp-neutral` † | `g.hp-series`, `rect.hp-key` (with `hp-s{N}`), tooltip keys | the rest, a pie's Other, or the middle level of a diverging bar chart: neutral ink in place of the slot's colour (§3.3) |
 | `hp-q1` … `hp-q7` | `path.hp-cell`, `rect.hp-key`, `text.hp-cell-label` | the ramp's seven steps, from near the surface to far from it: a cell's step, its legend key, and the ink of a value printed on it (§3.4) |
 | `hp-ohlc` | `path` (with `hp-candle`) | a candle too narrow to read hollow from filled, drawn as an OHLC bar: the wick, an open tick left and a close tick right |
 | `hp-rules`, `hp-rule`, `hp-rule-label` | `g`, `line`, `text` | reference lines; `hp-rule` and `hp-rule-label` also on vertical rules and the labels of annotations |
@@ -2788,6 +2852,7 @@ pages may style them.
 | `hp-shape-fill` | `path` (with `hp-shape`) | a filled shape: a faint wash instead of an outline |
 | `hp-labels` † | `g` | text over the plot |
 | `hp-label`, `hp-direct` †, `hp-dot-label` † | `text` | labels: every label, a series label at its end, a dot's label |
+| `hp-end-label` | `text` (with `hp-label`) | a line's name and value beside its first and last points, as in a slope chart (§3.3) |
 | `hp-end` † | `circle` | the newest point of a line |
 | `hp-empty` † | `text` | the "No data" message of a chart with no data, which a server MAY leave out (§3.3) |
 | `hp-band-hl` † | `rect` | the band highlight |

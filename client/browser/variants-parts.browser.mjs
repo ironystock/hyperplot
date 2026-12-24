@@ -1,7 +1,8 @@
 // The variants' pages (examples/variants) of the parts of a whole (pies,
 // funnels, treemaps), of values against a scale (bullets, gauges), of
-// grids (heatmaps), radars and units in a real browser; variants.browser.mjs and
-// variants-shapes.browser.mjs open the others, and the first says how.
+// grids (heatmaps), radars and units in a real browser; variants.browser.mjs,
+// variants-shapes.browser.mjs and variants-comparisons.browser.mjs open the
+// others, and the first says how.
 //
 // Run with `npm run test:browser` (see harness.mjs).
 import { openExamples, variantsSelect } from './examples.mjs'

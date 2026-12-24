@@ -1,0 +1,17 @@
+{
+  "spec": 1,
+  "chart": {
+    "id": "sl",
+    "title": "Share with a degree",
+    "width": 320,
+    "height": 200,
+    "animate": true,
+    "y": { "domain": [40, 60], "unit": "%" },
+    "marks": [
+      { "type": "line", "name": "Ohio", "x": { "categories": ["2020", "2025"] }, "y": [46, 58], "points": true, "endLabels": true },
+      { "type": "line", "name": "Iowa", "x": { "categories": ["2020", "2025"] }, "y": [58, 47], "points": true, "endLabels": true },
+      { "type": "line", "name": "Utah", "x": { "categories": ["2020", "2025"] }, "y": [52, 57], "points": true, "endLabels": true }
+    ]
+  },
+  "table": true
+}

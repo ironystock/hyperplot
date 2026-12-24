@@ -152,6 +152,34 @@ func BenchmarkRenderGauge(b *testing.B) {
 	}}})
 }
 
+// BenchmarkRenderDumbbell50 draws two dumbbell marks over 50 categories,
+// turned.
+func BenchmarkRenderDumbbell50(b *testing.B) {
+	x := numbered(50)
+	benchRender(b, &Chart{Title: "Change", Horizontal: true, Marks: []Mark{
+		Dumbbell{Name: "Before", X: x, Y: benchValues(50, 0)}, Dumbbell{Name: "After", X: x, Y: benchValues(50, 1)},
+	}})
+}
+
+// BenchmarkRenderSlope8 draws a slope chart of eight lines, whose labels
+// are close together.
+func BenchmarkRenderSlope8(b *testing.B) {
+	c := &Chart{Title: "Change"}
+	for i := range 8 {
+		c.Marks = append(c.Marks, slopeLine("Series "+strconv.Itoa(i), 50+float64(i), 60-float64(i%3)))
+	}
+	benchRender(b, c)
+}
+
+// BenchmarkRenderDiverging20 draws five levels over 20 categories, turned.
+func BenchmarkRenderDiverging20(b *testing.B) {
+	c := &Chart{Title: "Survey", Horizontal: true}
+	for i := range 5 {
+		c.Marks = append(c.Marks, Diverging{Name: "Level " + strconv.Itoa(i), X: numbered(20), Y: benchValues(20, float64(i)), Neutral: i == 2})
+	}
+	benchRender(b, c)
+}
+
 // BenchmarkRenderTreemap500 draws a treemap at the cap: 500 leaves of very
 // uneven sizes in 8 groups.
 func BenchmarkRenderTreemap500(b *testing.B) {

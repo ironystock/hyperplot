@@ -1,8 +1,8 @@
 // Every example in a real browser (examples/README.md): the Go dashboard,
 // sensors, builds and gallery, the chart types, the fourteen Go recipes,
 // and the Python and Node servers; variants.browser.mjs,
-// variants-shapes.browser.mjs and variants-parts.browser.mjs open the
-// variants' pages the same way. Each one is started on a free port in turn, opened
+// variants-shapes.browser.mjs, variants-parts.browser.mjs and
+// variants-comparisons.browser.mjs open the variants' pages the same way. Each one is started on a free port in turn, opened
 // in one Chrome (reused from example to example), and checked
 // (examples.mjs) for what any reader would notice first:
 //
@@ -46,7 +46,7 @@ const examples = [
   { name: 'dashboard', go: 'dashboard', args: ['-speed', SPEED], charts: 8, live: '#throughput' },
   { name: 'sensors', go: 'sensors', args: ['-speed', SPEED], charts: 14, live: '#tiles svg.hp-spark', shot: true },
   { name: 'builds', go: 'builds', args: ['-speed', SPEED], charts: 5, check: selectDay, shot: true },
-  { name: 'gallery', go: 'gallery', charts: 58, check: all(darkTheme, cellFocus), shot: true },
+  { name: 'gallery', go: 'gallery', charts: 62, check: all(darkTheme, cellFocus), shot: true },
   { name: 'polling-ptag', go: 'recipes/polling-ptag', charts: 1, live: '#connections', liveTimeout: 25000, check: notModified },
   { name: 'sse-stream', go: 'recipes/sse-stream', charts: 1, live: '#throughput' },
   { name: 'sse-events', go: 'recipes/sse-events', charts: 1, live: '#queue' },
@@ -74,7 +74,7 @@ test('charttypes', async () => {
   const run = spawnSync(bins.bin('./examples/charttypes'), ['-out', out], { encoding: 'utf8' })
   assert.equal(run.status, 0, run.stderr)
   const svgs = readdirSync(out).filter((f) => f.endsWith('.svg'))
-  assert.equal(svgs.length, 42, `expected a light and a dark file for twenty-one types, got ${svgs}`)
+  assert.equal(svgs.length, 48, `expected a light and a dark file for twenty-four types, got ${svgs}`)
   const server = await startStatic()
   for (const f of svgs) {
     server.handle('/' + f, (req, res) => res.writeHead(200, { 'content-type': 'image/svg+xml' }).end(readFileSync(join(out, f))))

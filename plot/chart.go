@@ -6,7 +6,8 @@
 //
 // A [Chart] is plain data: a size, two axes and a list of marks ([Line],
 // [Area], [Bar], [Bins] (a histogram), [Dot] (with Size, a bubble chart),
-// [Waterfall], [Box] and [Candle], a [Bullet], or a [Pie], a [Funnel], a
+// [Waterfall], [Box] and [Candle], [Dumbbell]s or [Diverging]s with their
+// own kind alone, a [Bullet], or a [Pie], a [Funnel], a
 // [Gauge] or a [Heatmap] alone, or [Treemap]s, [Radar]s or [Units] alone,
 // and the annotations [RuleY], [RuleX], [SpanX], [SpanY] and [Shape]).
 // [Chart.Render] turns it into a self-describing, accessible SVG element
@@ -97,9 +98,10 @@ type Chart struct {
 	// Horizontal exchanges the places of the axes and not their roles: X
 	// still holds the categories, which run down the left in order of
 	// appearance, and Y the values, along the bottom. It suits long
-	// category names and many categories. It draws [Bar], [Box], [Bullet] and
-	// [Dot] over Categories; a [Funnel] and [Units] are always horizontal. Any
-	// other mark, and x values of another kind, are errors.
+	// category names and many categories. It draws [Bar], [Box], [Bullet],
+	// [Diverging], [Dot] and [Dumbbell] over Categories; a [Funnel] and
+	// [Units] are always horizontal. Any other mark, and x values of another
+	// kind, are errors.
 	//
 	// The marks keep all their options, and Stack stacks to the left and
 	// right of zero. A [RuleY] is a vertical line and a [SpanY] a vertical
@@ -372,9 +374,9 @@ type Axis struct {
 	// rounded outward to 1, 2 or 5 times a power of ten, and is never
 	// less than wide enough to read.
 	//
-	// On Y it takes [Line], [Dot] (with or without Size), [Box] (its
-	// statistics are those of the samples above zero) and [Candle].
-	// [Bar], [Bullet], [Bins], [Area] and [Waterfall] need a linear Y axis, since a
+	// On Y it takes [Line], [Dot] (with or without Size), [Dumbbell], [Box]
+	// (its statistics are those of the samples above zero) and [Candle].
+	// [Bar], [Bullet], [Bins], [Diverging], [Area] and [Waterfall] need a linear Y axis, since a
 	// log axis has no zero to draw them from. On X it needs [Floats], and
 	// takes Line, Area and Dot. A [Funnel] and a [Radar] need a linear Y
 	// axis too. [Cells], [Shape], Zero and
@@ -458,9 +460,13 @@ var errNilChart = errors.New("hyperplot: nil *Chart")
 // repeated category, a Y of the wrong length or a mark of another kind
 // beside it, Radars over one, two or more than twelve spokes, more than five
 // of them or a log Y axis under them, Units with a Per that is negative or
-// not finite, an unknown Icon, or a Per or Icon unlike the first's, or with
-// Horizontal a mark other than a Bar, Box, Bullet, Dot, Funnel, Units, RuleY,
-// RuleX, SpanX or SpanY, or x values other than Categories.
+// not finite, an unknown Icon, or a Per or Icon unlike the first's, a
+// Dumbbell or a Diverging alone, beside another kind of data mark or over
+// other categories than the first's, an odd number of Diverging marks whose
+// middle one is not Neutral, or Neutral on any other, EndLabels on a Line
+// over anything but Categories, or with Horizontal a mark other than a Bar,
+// Box, Bullet, Diverging, Dot, Dumbbell, Funnel, Units, RuleY, RuleX, SpanX
+// or SpanY, or x values other than Categories.
 //
 // The output meets Level 3 of the hx-plot wire spec (spec/spec.md), which
 // the hx-plot htmx extension reads. The root carries data-hp="1" (the

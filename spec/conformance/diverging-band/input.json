@@ -1,0 +1,19 @@
+{
+  "spec": 1,
+  "chart": {
+    "id": "dv",
+    "title": "What visitors say",
+    "width": 400,
+    "height": 200,
+    "animate": true,
+    "y": { "unit": "%" },
+    "marks": [
+      { "type": "diverging", "name": "Strongly disagree", "x": { "categories": ["Service", "Prices"] }, "y": [5, 20] },
+      { "type": "diverging", "name": "Disagree", "x": { "categories": ["Service", "Prices"] }, "y": [12, 28] },
+      { "type": "diverging", "name": "Neutral", "x": { "categories": ["Service", "Prices"] }, "y": [15, 0], "neutral": true },
+      { "type": "diverging", "name": "Agree", "x": { "categories": ["Service", "Prices"] }, "y": [40, null] },
+      { "type": "diverging", "name": "Strongly agree", "x": { "categories": ["Service", "Prices"] }, "y": [28, 22] }
+    ]
+  },
+  "table": true
+}

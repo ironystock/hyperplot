@@ -47,7 +47,7 @@ func (p *plan) setClip() {
 	p.dotMax = dotRadius
 	dots := false
 	for _, s := range p.series {
-		if s.kind == kindDot && s.size == nil || s.kind == kindLine && s.points {
+		if s.kind == kindDot && s.size == nil || s.kind == kindLine && s.points || s.kind == kindDumbbell {
 			p.dotMax = math.Max(p.dotMax, s.dotReach())
 			dots = true
 		}
@@ -58,7 +58,13 @@ func (p *plan) setClip() {
 	}
 }
 
-func (s *series) class() string { return s.withCSS("hp-series hp-s" + strconv.Itoa(s.slot)) }
+func (s *series) class() string {
+	cls := "hp-series hp-s" + strconv.Itoa(s.slot)
+	if s.neutral {
+		cls += " hp-neutral"
+	}
+	return s.withCSS(cls)
+}
 
 // withCSS returns the class attribute cls, of an element marked with the
 // series' hp-s{slot}, followed by the series' author classes (Class).
@@ -76,6 +82,7 @@ func (p *plan) writeMarks(w *svg.Writer) {
 	if p.turn {
 		p.writeRowBands(w)
 	}
+	p.writeDumbbellLinks(w)
 	p.writeSeries(w, false)
 	w.Close("g")
 }
@@ -142,6 +149,10 @@ func (p *plan) writeSeries(w *svg.Writer, above bool) {
 			p.writeLine(w, s)
 		case kindBar:
 			p.writeBars(w, s, gi, bars)
+		case kindDiverging:
+			p.writeBars(w, s, 0, 1)
+		case kindDumbbell:
+			p.writeDumbbell(w, s)
 		case kindDot:
 			p.writeDots(w, s)
 		case kindWaterfall:
@@ -299,6 +310,7 @@ func (p *plan) groupGeometry(gi, n int) (offset, thick float64) {
 	return (bw-group)/2 + float64(gi)*(thick+gap), thick
 }
 
+// writeBars draws the bars of a Bar, or the segments of a Diverging.
 func (p *plan) writeBars(w *svg.Writer, s *series, gi, n int) {
 	offset, thick := p.barGeometry(gi, n)
 	// Checked: a Bar's x is Categories, and its bars are placed by band.
@@ -314,7 +326,7 @@ func (p *plan) writeBars(w *svg.Writer, s *series, gi, n int) {
 		ci := p.catIdx[cat]
 		x := p.x.band.MapIndex(ci) + offset
 		base, end := s.pyLo[i], s.pyHi[i]
-		if p.c.Stack && s.lo[i] != 0 {
+		if (p.c.Stack || s.kind == kindDiverging) && s.lo[i] != 0 && !s.neutral {
 			base = stackGap(base, end)
 		}
 		r := 0.0

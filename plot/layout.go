@@ -143,10 +143,7 @@ func (p *plan) layout() {
 		ticks = linearTicks(p.yLin, count, p.stepY, ft) // labels at least their height apart
 	}
 	p.yCount = count
-	format := c.Y.Format
-	if format == nil {
-		format = p.y.TickFormat(ticks, count)
-	}
+	format := p.yTickFormat(ticks, count)
 	left := float64(hiddenLeft)
 	if !c.Y.Hide {
 		var widest float64
@@ -360,7 +357,8 @@ func (p *plan) setXScale() {
 		p.x.tim = scale.Time{Domain: [2]time.Time{t0, t1}, Range: [2]float64{p.l, p.r}, Location: c.Location}
 		p.x.ms = timeWire(t0, t1)
 	case xBand:
-		p.x.band = scale.NewBand(p.cats, p.l, p.r)
+		l, r := p.planEndLabels()
+		p.x.band = scale.NewBand(p.cats, l, r)
 	default:
 		lo, hi, fixed := p.xDomain()
 		if c.X.Log {
@@ -793,10 +791,11 @@ func thinRun(out, run []tickLabel, left, right *tickLabel, gap float64, work int
 // are drawn. Labels are
 // drawn for 2–4 line and area series, all or nothing: if any two would
 // sit within their font size plus 2 px of each other vertically, none
-// are drawn. DirectLabelsHide draws none.
+// are drawn. DirectLabelsHide draws none, and nor does a chart with a
+// Line's EndLabels, which name the series already.
 func (p *plan) planDirectLabels() float64 {
 	n := len(p.series)
-	if n < 2 || n > 4 || p.c.DirectLabels == DirectLabelsHide {
+	if n < 2 || n > 4 || p.c.DirectLabels == DirectLabelsHide || p.endLabeled() {
 		return 0
 	}
 	f := p.fDirect

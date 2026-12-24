@@ -196,7 +196,9 @@ column, and a table with a head, a row, a heading or a value that is not
 the grid's; on the `radar-el` reference, an outline with a fill, a wedge
 the pointer misses and a series left out of a row; for ranges and targets, on
 the bullet and gauge references, a `g.hp-ranges` out of place, doubled or
-carrying a transform, and a target without its id; for the keyboard order, on
+carrying a transform, and a target without its id; for the dots of a dumbbell chart, on the
+`dumbbell-band` reference, a dot without its id, with a bar's, with the
+other series' or without a category; for the keyboard order, on
 the `keyorder-xy` reference, a `ko` other than `"y"` or `"y-desc"` and a
 `ko` in mode `x`; for log axes, on the `log-y` and `log-x` references, a
 domain that is not positive and ascending, and a key that is outside it or
