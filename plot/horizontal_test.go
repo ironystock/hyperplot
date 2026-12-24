@@ -351,7 +351,7 @@ func TestHorizontalKeys(t *testing.T) {
 
 // TestHorizontalHeight checks the height a chart gets without one.
 func TestHorizontalHeight(t *testing.T) {
-	many := make(Categories, 3000)
+	many := make(Categories, maxSize/32) // rows of 32 px fill the largest chart
 	for i := range many {
 		many[i] = "c" + strconv.Itoa(i)
 	}
