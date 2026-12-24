@@ -285,7 +285,7 @@ func (m *pie) build(p *plan, marks []markView) (*elChart, error) {
 			bad++
 		}
 		m.slices = append(m.slices, s)
-		e.rows = append(e.rows, elRow{t: cat, k: cat, values: []elValue{v}, group: g, class: "hp-slice", paint: paint})
+		e.rows = append(e.rows, elRow{t: gr.name, k: cat, values: []elValue{v}, group: g, class: "hp-slice", paint: paint})
 	}
 	e.empty = total == 0
 	if total > 0 {

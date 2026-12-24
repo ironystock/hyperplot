@@ -1503,7 +1503,8 @@ the Go renderer's exact output, which meets Level 3.
   donut's hole two more, the other way round). Points come from
   `math.Sincos` rounded to two decimals, with quarter turns exact and no
   fused multiply-add. This is the renderer's first trigonometry: the
-  goldens pin it on the platforms CI runs. Rows: `t` and `k` the category,
+  goldens pin it on the platforms CI runs. Rows: `t` and `k` the category
+  (`t` the series name, "Series 2", for a slice whose category is empty),
   one entry `[slot, Name, "{size}; Share {share}"]`; the anchor lies at
   the slice's middle, halfway between the radii, and for a row without a
   slice 8 units outside the rim, where the pointer reaches it. A share has

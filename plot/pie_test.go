@@ -220,6 +220,10 @@ func TestPieEntries(t *testing.T) {
 	if want := []string{"hp-series hp-s1 party|A", "hp-series hp-s2 party|Series 2", "hp-series hp-s3 party|B", "hp-series hp-s4 hp-neutral party|Rest"}; !slices.Equal(names, want) {
 		t.Errorf("groups %q, want %q", names, want)
 	}
+	// A slice without a name is read by the one its label and legend show.
+	if got := *tips.Rows[1].T; got != "Series 2" || *tips.Rows[1].K != "" {
+		t.Errorf("unnamed slice: heading %q, key %q", got, *tips.Rows[1].K)
+	}
 	if got, want := query(root, "desc")[0].text(), "Pie chart of Votes with 4 slices: A 87.5% (7.0 k), Series 2, B <0.1% (0.0 k), Rest 12.5% (1.0 k). Total 8.0 k. 1 slice with no data."; got != want {
 		t.Errorf("description %q\nwant        %q", got, want)
 	}
