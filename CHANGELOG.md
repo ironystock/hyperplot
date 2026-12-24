@@ -43,10 +43,17 @@ under **Changed** and marked **Breaking**.
   stylesheet, are a little larger.
 - The core script's size budget is 22,528 bytes minified and 9,728 gzipped
   (from 20,480 and 8,704), raised once for dot symbols and the marks planned
-  next. The core is 20,644 and 8,755.
+  next. The core is 20,769 and 8,793.
 
 ### Fixed
 
+- A series the page hides with `display: none` on its group (`.hp-s2 {
+  display: none }`) is passed over in Chrome too, by the pointer, the
+  keys, the tooltip, select and the tab stop, as spec.md §6.5 has it.
+  Chrome's `checkVisibility` is true for such a group and all it holds, so
+  the client also asks the group's computed `display`.
+  `hx-plot-marks.js` now uses the core's check, one more reason to load
+  both from one release.
 - spec.md §6.5 said that a row with two or more keyed entries marks nothing
   (`data-hp-active`). That holds for the keyboard only: the dot under the
   pointer is marked however many keyed entries its row has, as the

@@ -100,7 +100,7 @@ Lint config check: `golangci-lint config verify`.
   ("Size budget"); it runs the terser devDependency through `npx`, so it
   needs `npm ci` in `client/`. `make check` and CI run it. `npm run
   build` writes the `.min.js` files, which are not committed. The core
-  budget was raised once (2026-11-29); don't grow the core without a
+  budget was raised twice (2026-11-29, 2026-12-23); don't grow the core without a
   reason, and move a new feature to a companion before raising it again.
 - **Browser tests** (`client/browser/`) use `playwright-core` and an
   installed Chrome (`CHROME_PATH`); `HP_BROWSER_TMP` sets where Chrome

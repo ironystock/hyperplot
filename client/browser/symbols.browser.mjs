@@ -296,6 +296,42 @@ test('the keyboard steps through symbols and circles alike, and Enter and a clic
   noErrors()
 })
 
+test('a whole series hidden by display: none on its group is skipped, and the chart gives up its tab stop with its last', async () => {
+  await open('/fixture')
+  /** hide applies css to the page (none: takes it back) and clicks beside the chart, after which the client reads the page again. */
+  const hide = async (css) => {
+    // (A constructed sheet, which a strict style-src allows.)
+    await page.evaluate((css) => {
+      const sheet = new CSSStyleSheet()
+      sheet.replaceSync(css)
+      document.adoptedStyleSheets = [sheet]
+    }, css)
+    await page.mouse.click(1200, 880)
+    await page.waitForTimeout(400)
+  }
+  const tabindex = () => page.getAttribute('#ds', 'tabindex')
+  const x = (await dots()).find((d) => d.key === 'ev-2')
+  assert.equal((await hover(x.x, x.y))?.v[0], '20')
+  await hide('#ds g.hp-series[data-hp-series=Shots]{display:none}')
+  assert.equal(await hover(x.x, x.y), null, 'nothing under the hidden series')
+  await page.mouse.move(1200, 880)
+  await page.waitForTimeout(400)
+  await page.focus('#ds')
+  const read = new Set()
+  for (let i = 0; i < 8; i++) {
+    await page.keyboard.press(i ? 'ArrowRight' : 'Home')
+    read.add(await page.evaluate(() => document.querySelector('div.hp-live').textContent))
+  }
+  assert.ok(![...read].some((t) => t.includes('Shots')), [...read].join(' | '))
+  assert.ok([...read].some((t) => t.includes('Goals')), [...read].join(' | '))
+  await hide('#ds g.hp-series{display:none}')
+  assert.equal(await tabindex(), '-1', 'nothing left to step through')
+  await hide('')
+  assert.equal(await tabindex(), '0')
+  assert.equal((await hover(x.x, x.y))?.v[0], '20', 'shown again')
+  noErrors()
+})
+
 test('a symbol hidden by CSS is skipped by the pointer and the keyboard', async () => {
   await open('/fixture')
   const x = (await dots()).find((d) => d.key === 'ev-2')

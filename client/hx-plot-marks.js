@@ -31,8 +31,6 @@
   let act = null // the active dot of the last hit: {svg, j (its row), el, key, series}
   let marked = null // the element that carries data-hp-active
 
-  // shows reports whether el is rendered (as hx-plot.js reads it).
-  const shows = (el) => !el?.checkVisibility || el.checkVisibility({ visibilityProperty: true })
   // group returns chart svg's series group with slot s, or null.
   const group = (svg, s) => svg.querySelector('g.hp-series.hp-s' + s)
   // nums returns the numbers that place the dot el: its centre (cx, cy),
@@ -88,7 +86,7 @@
         const j = rowOf(t, el)
         const g = el.parentNode
         const key = t.rows[j]?.v.find((v) => group(svg, v[0]) === g)?.[3]
-        if (key && shows(el)) {
+        if (key && I.shows(el)) {
           best = d
           act = { svg, j, el, key, series: g.getAttribute('data-hp-series') }
         }
@@ -113,11 +111,11 @@
     active(I, c) {
       const t = c && I.tips(c.svg)
       let el = null
-      if (t?.mode === 'xy') el = (t.rows[c.i]?.p && shows(t.els?.[c.i]) && t.els?.[c.i]) || null
+      if (t?.mode === 'xy') el = (t.rows[c.i]?.p && I.shows(t.els?.[c.i]) && t.els?.[c.i]) || null
       else if (t?.mode === 'x') {
         if (c.src === 'p') el = act?.svg === c.svg && act.j === c.i ? act.el : null
         else {
-          const [a, b] = t.rows[c.i]?.v.filter((v) => v[3] && shows(group(c.svg, v[0]))) || []
+          const [a, b] = t.rows[c.i]?.v.filter((v) => v[3] && I.shows(group(c.svg, v[0]))) || []
           el = (a && !b && dotsOf(t, group(c.svg, a[0]), c.i)[0]) || null
         }
       }

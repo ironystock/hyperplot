@@ -3216,6 +3216,7 @@ below the table):
 | `hx-plot.js` with the v0.19.0 trims (2026-12-20) | | 20,210 | 8,592 |
 | `hx-plot.js` with Ctrl/Meta+Enter, the geometric tooltip hold and the marks hooks (2026-12-20) | 63,815 | 20,456 | 8,688 |
 | `hx-plot.js` with dot symbols (2026-12-23) | 64,648 | 20,644 | 8,755 |
+| `hx-plot.js` with groups under `display: none` hidden in Chrome (2026-12-23) | 64,962 | 20,769 | 8,793 |
 | `hx-plot-brush.js` 0.2.0 | 9,663 | 3,161 | 1,631 |
 | `hx-plot-brush.js` 0.2.0 after the second review's fixes | 10,684 | 3,360 | 1,735 |
 | `hx-plot-tween.js` 0.2.0 | 4,717 | 1,674 | 923 |
@@ -3224,6 +3225,7 @@ below the table):
 | `hx-plot-marks.js` (v0.19.0, 2026-12-20) | 5,570 | 1,575 | 860 |
 | `hx-plot-marks.js` with a large dot's reach (its r plus half its stroke) | 6,064 | 1,658 | 903 |
 | `hx-plot-marks.js` with dot symbols (2026-12-23) | 6,696 | 1,784 | 990 |
+| `hx-plot-marks.js` using the core's visibility check (2026-12-23) | 6,537 | 1,733 | 972 |
 | htmx 4.0.2 `htmx.js` | | 37,541 | 13,414 |
 | htmx 4.0.2 `hx-sse.js` | 17,482 | 5,918 | 2,363 |
 | htmx 4.0.2 `hx-live.js` | 35,656 | 15,011 | 5,775 |
@@ -3370,9 +3372,10 @@ estimated at about 22,040 and 9,340 with everything in. v0.19.0 had left 24
 and 16 bytes. The companions' budgets are unchanged. Dot symbols take
 +188 / +67 of it: the tooltip key's `data-hp-symbol` and the slide that
 moves a symbol without scaling it, both in the core because every chart
-page needs them. The core measures 20,644 and 8,755, leaving 1,884 and
-973 for the rest. The marks companion reads a symbol's centre and corners
-from its `d`, +126 / +87: 1,784 and 990, leaving 264 and 34. The tween
+page needs them. With hidden groups read right in Chrome (+125 / +38)
+the core measures 20,769 and 8,793, leaving 1,759 and 935 for the rest. The marks companion reads a symbol's centre and corners
+from its `d`, +126 / +87, and now calls the core's visibility check
+instead of its own: 1,733 and 972, leaving 315 and 52. The tween
 companion leaves symbols out, +13 / +8: 1,856 and 1,023, 1 byte gzipped
 under its budget, so its next change needs a trim or a decision.
 
@@ -3456,7 +3459,10 @@ readable, vendorable files.
   Points the page's CSS hides are passed over (spec.md §6.5; v0.16.0,
   for filters such as Puckdelta's, whose rink hides events by team, kind,
   period and player). `shows(el)` asks `el.checkVisibility({visibilityProperty:
-  true})` (true without the method, so older browsers behave as before),
+  true})` and the computed `display` of every `g` at and above `el` (Chrome
+  keeps a box for a `g` with `display: none`, and `checkVisibility` is true
+  for it and all it holds); it is true without the method, so older
+  browsers behave as before; `hx-plot-marks.js` calls it through `I.shows`,
   and `seen(svg, t, i)` returns row i as the reader sees it, or null when
   hidden. In mode xy, `pointEls(svg, t)` maps each point to its element
   by walking its slot's `g.hp-series.hp-s{slot} > *` (slot 0: the
@@ -5613,9 +5619,9 @@ open" below.
   `build.mjs` agree is open; the tooling is unchanged.
 - **Core budget headroom.** Raised to 22,528 and 9,728 on 2026-12-23
   for dot symbols, W5, W9 and W10 together (see "Size budget"). With dot
-  symbols the core measures 20,644 bytes minified and 8,755 gzipped, 1,884
-  and 973 under it, which the other three are to use; the marks companion
-  has 264 and 34 left, the tween companion 192 and 1.
+  symbols the core measures 20,769 bytes minified and 8,793 gzipped, 1,759
+  and 935 under it, which the other three are to use; the marks companion
+  has 315 and 52 left, the tween companion 192 and 1.
 - **Keyed dot ids.** Dots have no ids, so a morph matches them by
   position within their series group: when a filter on the server drops
   one event from a live chart, every later dot of the series morphs into

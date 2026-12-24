@@ -192,9 +192,10 @@ class El {
   // checkVisibility stands in for Element.checkVisibility: false when the
   // element is not in the document, or it or an ancestor has display
   // "none", or, with visibilityProperty, when the nearest visibility set on
-  // it or an ancestor is "hidden" or "collapse". Each call is counted in
-  // the document's visibilityChecks. load({checkVisibility: false})
-  // removes it, as in an older browser.
+  // it or an ancestor is "hidden" or "collapse". As in Chrome, display
+  // "none" on an SVG g does not count: only getComputedStyle tells. Each
+  // call is counted in the document's visibilityChecks.
+  // load({checkVisibility: false}) removes it, as in an older browser.
   get checkVisibility() {
     const doc = this.ownerDocument
     if (doc.noCheckVisibility) return undefined
@@ -203,7 +204,7 @@ class El {
       if (!this.isConnected) return false
       let vis = ''
       for (let n = this; n instanceof El; n = n.parentNode) {
-        if (n.display === 'none') return false
+        if (n.display === 'none' && n.localName !== 'g') return false
         vis ||= n.visibility
       }
       return !visibilityProperty || !/^(hidden|collapse)$/.test(vis)
@@ -557,7 +558,7 @@ export function load({ htmx = true, reducedMotion = false, config = {}, companio
     console,
     getComputedStyle: (el) => {
       const [t, r, b, l] = el.padding
-      return { paddingTop: t + 'px', paddingRight: r + 'px', paddingBottom: b + 'px', paddingLeft: l + 'px', overflowY: el.overflowY, scrollPaddingTop: el.scrollPaddingTop }
+      return { paddingTop: t + 'px', paddingRight: r + 'px', paddingBottom: b + 'px', paddingLeft: l + 'px', display: el.display || 'inline', overflowY: el.overflowY, scrollPaddingTop: el.scrollPaddingTop }
     },
     performance: {
       now: () => env.clock,
