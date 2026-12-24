@@ -255,7 +255,7 @@
 // equivalent (§3.8). The visual layout is this file's own choice; the spec
 // only fixes what the client reads.
 import { binAt, checkBins, intervals, numberRange, sameEdges, spanWords, timeRange } from './bins.mjs'
-import { authorClass, assignSlots, cell, classNames, DASH, finite, FONT, markName, MAX_SERIES, MINUS, num, plainNumber, round2, th, validSize } from './common.mjs'
+import { authorClass, assignSlots, cell, classNames, DASH, exponent, finite, FONT, markName, MAX_SERIES, MINUS, num, plainNumber, pow10, round2, th, validSize, valueNumber } from './common.mjs'
 import { checkLog, describeDropped, dropNonPositive, fixedLogDomain, logDomain, logFit, logMap, logTicks, niceLog, spacedTicks, withinDecade } from './log.mjs'
 import { renderPie } from './pie.mjs'
 import { checkSymbols, ringOutside, symbolKeyPath, symbolPath, symbolReach } from './symbols.mjs'
@@ -376,8 +376,8 @@ export function render(chart) {
   const { id, title = '', width = 640, height = 320, animate = false } = chart
   const unit = chart.y?.unit ?? ''
   // On a log axis values lie decades apart, so they keep about four
-  // significant digits, as Go's do, and not one decimal.
-  const fmt = chart.y?.format ?? (chart.y?.log ? (v) => plainNumber(v) + unit : (v) => number(Math.round(v * 10) / 10) + unit)
+  // significant digits, however small, as Go's do, and not one decimal.
+  const fmt = chart.y?.format ?? (chart.y?.log ? (v) => valueNumber(v) + unit : (v) => number(Math.round(v * 10) / 10) + unit)
 
   const bubble = bubbleScale(chart)
   const { series, rules, annots, hasUnder, hasOver, xKind, valueKind } = markList(chart)
@@ -1889,44 +1889,6 @@ export function bubbleFit(points, n0, n1, length, zero = true) {
 
 const COMPACT = [[1e12, 'T'], [1e9, 'B'], [1e6, 'M'], [1e3, 'K']]
 
-// pow10 is 10**n as Go's math.Pow10 computes it (a product or quotient of
-// two correctly rounded powers), so mantissas divide out as in Go.
-const pow10 = (n) => (n >= 0
-  ? Number(`1e${Math.floor(n / 32) * 32}`) * Number(`1e${n % 32}`)
-  : Number(`1e-${Math.floor(-n / 32) * 32}`) / Number(`1e${-n % 32}`))
-
-const SUPERSCRIPTS = { '-': '⁻', 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹' }
-const superscript = (e) => [...String(e)].map((c) => SUPERSCRIPTS[c]).join('')
-const trim = (s) => (s.includes('.') ? s.replace(/0+$/, '').replace(/\.$/, '') : s)
-
-// fixedEven is m.toFixed(d) for 0 < m < 1e21, but rounding an exact tie
-// (1.0625 to "1.062") half to even, as Go's strconv does; toFixed rounds
-// it up. toFixed(60) writes m's binary value exactly here (m < 16).
-function fixedEven(m, d) {
-  const exact = m.toFixed(60)
-  const at = exact.indexOf('.') + d + 1
-  if (/^50*$/.test(exact.slice(at))) {
-    const down = exact.slice(0, d ? at : at - 1)
-    if (Number(down.at(-1)) % 2 === 0) return down
-  }
-  return m.toFixed(d)
-}
-
-// exponent writes a > 0 in Go's scientific notation, trailing zeros
-// dropped: a mantissa of d decimals and a superscript power of ten
-// ("1.5×10⁻⁹", "1.234×10¹⁵"). The mantissa is a divided by the power, as
-// Go divides it. A subnormal a (under 2.2e-308) takes its mantissa from
-// toExponential, where Go misreads its power of ten.
-function exponent(a, d) {
-  if (a < 2.2250738585072014e-308) {
-    const [m, e] = a.toExponential(d).split('e')
-    return `${trim(m)}×10${superscript(Number(e))}`
-  }
-  let e = Math.floor(Math.log10(a))
-  if (fixedEven(a / pow10(e), d).startsWith('10')) e++ // 9.9996 rounds to "10.000"
-  return `${trim(fixedEven(a / pow10(e), d))}×10${superscript(e)}`
-}
-
 /**
  * compact formats a size without a unit as Go's formatSize does: under
  * 1,000 (after rounding to four significant digits) the value form ("12",
@@ -2027,10 +1989,11 @@ function partLabels(s) {
 // often have cents, it keeps about four significant digits as Go's
 // formatValue does (3 − ⌊log10 |v|⌋ decimals, from 0 to 8; whole numbers
 // from 1000), where ctx.fmt keeps one decimal, and writes the minus sign
-// (U+2212) as Go does.
+// (U+2212) as Go does. On a log axis a small one keeps its digits too
+// (valueNumber).
 function fineValue(ctx, v) {
   if (ctx.chart.y?.format) return ctx.fmt(v)
-  return plainNumber(v) + (ctx.chart.y?.unit ?? '')
+  return (ctx.y.log ? valueNumber : plainNumber)(v) + (ctx.chart.y?.unit ?? '')
 }
 
 // waterfallValue formats a waterfall value as ctx.fmt does, with U+2212

@@ -28,6 +28,49 @@ export function plainNumber(v) {
   return (v < 0 && t !== '0' ? MINUS : '') + t
 }
 
+// pow10 is 10**n as Go's math.Pow10 computes it (a product or quotient of
+// two correctly rounded powers), so mantissas divide out as in Go.
+export const pow10 = (n) => (n >= 0
+  ? Number(`1e${Math.floor(n / 32) * 32}`) * Number(`1e${n % 32}`)
+  : Number(`1e-${Math.floor(-n / 32) * 32}`) / Number(`1e${-n % 32}`))
+
+const SUPERSCRIPTS = { '-': '⁻', 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹' }
+const superscript = (e) => [...String(e)].map((c) => SUPERSCRIPTS[c]).join('')
+const trim = (s) => (s.includes('.') ? s.replace(/0+$/, '').replace(/\.$/, '') : s)
+
+// fixedEven is m.toFixed(d) for 0 < m < 1e21, but rounding an exact tie
+// (1.0625 to "1.062") half to even, as Go's strconv does; toFixed rounds
+// it up. toFixed(60) writes m's binary value exactly here (m < 16).
+function fixedEven(m, d) {
+  const exact = m.toFixed(60)
+  const at = exact.indexOf('.') + d + 1
+  if (/^50*$/.test(exact.slice(at))) {
+    const down = exact.slice(0, d ? at : at - 1)
+    if (Number(down.at(-1)) % 2 === 0) return down
+  }
+  return m.toFixed(d)
+}
+
+// exponent writes a > 0 in Go's scientific notation, trailing zeros
+// dropped: a mantissa of d decimals and a superscript power of ten
+// ("1.5×10⁻⁹", "1.234×10¹⁵"). The mantissa is a divided by the power, as
+// Go divides it. A subnormal a (under 2.2e-308) takes its mantissa from
+// toExponential, where Go misreads its power of ten.
+export function exponent(a, d) {
+  if (a < 2.2250738585072014e-308) {
+    const [m, e] = a.toExponential(d).split('e')
+    return `${trim(m)}×10${superscript(Number(e))}`
+  }
+  let e = Math.floor(Math.log10(a))
+  if (fixedEven(a / pow10(e), d).startsWith('10')) e++ // 9.9996 rounds to "10.000"
+  return `${trim(fixedEven(a / pow10(e), d))}×10${superscript(e)}`
+}
+
+// valueNumber is plainNumber, but writes a value under 1e-4 as Go does, in
+// scientific notation ("1.5×10⁻⁹"): on a log axis, or as a pie's share of a
+// whole, a value that small is drawn, and must not read as "0".
+export const valueNumber = (v) => (v !== 0 && Math.abs(v) < 1e-4 ? (v < 0 ? MINUS : '') + exponent(Math.abs(v), 2) : plainNumber(v))
+
 const CLASS_NAME = /^[A-Za-z][A-Za-z0-9_-]*$/
 const MAX_CLASS_NAME = 64 // bytes; a valid name is ASCII, so its length is its bytes
 

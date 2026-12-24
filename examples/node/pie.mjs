@@ -20,7 +20,7 @@
 // A pie is drawn alone, at most six slices, three with noLabels; more, a
 // category twice, an other that is not one, columns that disagree and a
 // hole out of range throw, as in Go.
-import { assignSlots, authorClass, cell, DASH, finite, FONT, markName, num, plainNumber, round2, th, validSize } from './common.mjs'
+import { assignSlots, authorClass, cell, DASH, finite, FONT, markName, num, plainNumber, round2, th, validSize, valueNumber } from './common.mjs'
 import { textWidth, truncate } from './textwidth.mjs'
 import { joinParts, keys, number, tipsJson, wireText, xmlAttr, xmlText } from './wire.mjs'
 
@@ -133,7 +133,7 @@ function plan(chart, height) {
   const slots = assignSlots(order.map((i) => ({ pin: m.slots?.[i] })))
   const unit = chart.y?.unit ?? ''
   const size = (v) => {
-    const t = chart.y?.format ? chart.y.format(v) : plainNumber(v) + unit
+    const t = chart.y?.format ? chart.y.format(v) : valueNumber(v) + unit
     return t === DASH ? null : t // a formatter's dash is no value
   }
   const total = order.reduce((a, i) => a + (validSize(ys[i]) ? ys[i] : 0), 0)

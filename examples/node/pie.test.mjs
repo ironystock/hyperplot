@@ -94,6 +94,12 @@ test('shareText never says nothing or everything of a part', () => {
   assert.deepEqual([0, 1e-6, 0.125, 0.5, 0.9999, 1].map(shareText), ['0%', '<0.1%', '12.5%', '50%', '>99.9%', '100%'])
 })
 
+test('a small size never reads as 0', () => {
+  const f = draw(pie([1e-9, 3e-9]))
+  assert.deepEqual(f.tips.rows.map((r) => r.v[0][2]), ['1×10⁻⁹; Share 25%', '3×10⁻⁹; Share 75%'])
+  assert.match(f.desc, / Total 4×10⁻⁹\.$/)
+})
+
 test('names: an unnamed pie, an unnamed category, y.format', () => {
   const f = draw({ type: 'pie', x: { categories: ['', 'B'] }, y: [1, 1] }, { y: { format: (v) => `$${v}` } })
   assert.equal(text(select(f.root, '[data-hp-i="0"] > title')[0]), 'Series 1: $1; Share 50%')

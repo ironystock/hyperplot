@@ -6377,15 +6377,18 @@ open" below.
   `should` fails (hpcheck warns; `render.test.mjs` pins it as the only
   one); values, titles and the description have no thousands separators
   ("GET · 1000: 30" for "GET · 1,000: 30"); and a log x on which no value
-  can be drawn has no `data-hp-x`, where Go writes `log 1 10`. Bins: a time interval is headed in UTC and the example's 24-hour
+  can be drawn has no `data-hp-x`, where Go writes `log 1 10`. Bins: a
+  time interval is headed in UTC and the example's 24-hour
   style ("Mar 3, 14:05–14:10"), edges have no thousands separators, and
   "-" stands for Go's "−"; the left margin comes from the ported
   `textwidth` table, so that the bars stand where the reference's do,
   while the other cartesian charts keep the 6.6 px estimate; there are no
   helpers like `BinEdges` and `BinCounts`. Pies: `pie-el`'s SVG is Go's
-  byte for byte, but values have no thousands separators, K or M, or
-  exponent form ("1103" for "1,103"), which also moves the labels that
-  hold them, and there is no `Fold`.
+  byte for byte, but values have no thousands separators, K or M
+  ("1103" for "1,103"), so the native titles, the description, the hover
+  data and the table differ there, and nothing drawn does; and there is
+  no `Fold`. A value under 1e-4 on a log y axis, or in a pie, is written
+  as Go writes it ("1.5×10⁻⁹"), so that it does not read as 0.
 - The Node example's zoom URL (`HX-Push-Url: /?from=…&to=…`) drops the
   `theme` parameter, so reloading a zoomed page returns to the system
   theme.

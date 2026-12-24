@@ -47,6 +47,12 @@ test('a log y axis: attributes, compact tick labels, values with four digits', (
   ;[0.0123, 45000, 7].forEach((v, i) => assert.ok(Math.abs(at[i] - (B - (Math.log10(v / y0) / Math.log10(y1 / y0)) * (B - T))) < 0.01))
 })
 
+test('a small value on a log axis keeps its digits: it never reads as 0', () => {
+  assert.deepEqual(draw([line([1e-9, 2.5e-7, 0.0001, 0.02])]).tips.rows.map((r) => r.v[0][2]), ['1×10⁻⁹', '2.5×10⁻⁷', '0.0001', '0.02'])
+  const c = draw([{ type: 'candle', name: 'c', x: { floats: [1] }, open: [2e-9], high: [4e-9], low: [1e-9], close: [1.5e-9] }])
+  assert.equal(c.tips.rows[0].v[0][2], 'Open 2×10⁻⁹; High 4×10⁻⁹; Low 1×10⁻⁹; Close 1.5×10⁻⁹; Change −5×10⁻¹⁰')
+})
+
 test('ticks never crowd, however short or narrow the plot', () => {
   for (const [width, height] of [[80, 60], [120, 90], [400, 240], [900, 600]]) {
     for (const top of [30, 700, 1e5, 1e12]) {
