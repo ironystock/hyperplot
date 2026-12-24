@@ -1,0 +1,31 @@
+{{define "index" -}}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Two pages whose charts a server draws: a rocket launch told live, and an almanac of the sun and the moon.">
+<title>hyperplot showcase</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/index.css">
+</head>
+<body>
+<header>
+  <h1>Two pages, drawn by a server</h1>
+  <p>Every chart in them is SVG from hyperplot, and every move is an htmx request.</p>
+</header>
+<main>
+  <article class="launch">
+    <h2><a href="/launch">Launch night</a></h2>
+    <p>A rocket on its way to orbit, told live. A new count starts every twelve minutes. Simulated flight.</p>
+    <img src="/launch.svg" width="720" height="420" alt="The altitude of the flight that is on now, against its plan.">
+  </article>
+  <article class="light">
+    <h2><a href="/light">A year of light</a></h2>
+    <p>An almanac of the sun and the moon, for the place and the date you choose.</p>
+    <img src="/light.svg" width="720" height="420" alt="Night, twilight and day in Reykjavik through this year.">
+  </article>
+</main>
+</body>
+</html>
+{{- end}}
