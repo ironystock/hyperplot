@@ -72,12 +72,27 @@ func (p *plan) holdBox() {
 	p.b = math.Max(math.Min(p.b, p.h-bottom), p.t+1)
 }
 
-// holdRound holds a round plot, of radius r about cx with its top edge at t,
-// to the least margins: where it lies outside them it returns the largest
-// that fits, no larger than it was and no smaller than least, in the middle
-// of the room they leave. ratio is the height of its box over its width: 1
-// for a circle, half for the upper half of one.
-func (p *plan) holdRound(cx, t, r, ratio, least float64) (float64, float64, float64) {
+// roundPlot is what the plot of a Pie, a Gauge or a Radar asks of its chart.
+type roundPlot struct {
+	// r is the radius of its box, the largest the chart has room for, and
+	// least the smallest there is, whatever the room.
+	r, least float64
+	// ratio is the height of the box over its width: 1 for a circle, half
+	// for the upper half of one.
+	ratio float64
+	// room returns the part of the chart in which the box may stand when it
+	// has radius r, what is written around it having its own: a smaller
+	// radar's labels do not come in as far as its rim does.
+	room func(r float64) box
+}
+
+// holdRound holds a round plot about cx with its top edge at t to the least
+// margins, and returns both and its radius: where it lies outside them, the
+// largest that fits, no larger than it was, in the middle of the room they
+// leave. It keeps o for Align.
+func (p *plan) holdRound(o roundPlot, cx, t float64) (float64, float64, float64) {
+	p.round = o
+	r, ratio, least := o.r, o.ratio, o.least
 	if p.margins == (Margins{}) {
 		return cx, t, r
 	}
@@ -92,4 +107,60 @@ func (p *plan) holdRound(cx, t, r, ratio, least float64) (float64, float64, floa
 	cx = math.Max(r, math.Min(p.w-r, (x0+x1)/2))
 	t = math.Max(0, math.Min(p.h-high, (y0+y1-high)/2))
 	return cx, t, r
+}
+
+// roundRoom returns where the box of p's round plot, which is laid out, may
+// stand when it has radius r: its room between the least margins, or, along
+// an axis on which that does not hold the least box there is, where it is.
+func (p *plan) roundRoom(r float64) box {
+	b := p.round.room(r)
+	top, bottom := p.upDown()
+	b.x0, b.x1 = math.Max(b.x0, p.margins.Left), math.Min(b.x1, p.w-p.margins.Right)
+	b.y0, b.y1 = math.Max(b.y0, top), math.Min(b.y1, p.h-bottom)
+	if b.x1-b.x0 < 2*p.round.least {
+		b.x0, b.x1 = p.l, p.r
+	}
+	if b.y1-b.y0 < 2*p.round.least*p.round.ratio {
+		b.y0, b.y1 = p.t, p.b
+	}
+	return b
+}
+
+// commonRound returns the least margins that give the round plots of ps, of
+// one kind in charts of one size, one box: the largest that every chart has
+// room for, as near the middle of that as whole pixels go. Its radius and
+// place are rounded to the two decimals data-hp-plot is written with, so
+// that charts that have it already keep it.
+func commonRound(ps []*plan) Margins {
+	up := func(v float64) float64 { return math.Ceil(v*100-1e-6) / 100 }
+	down := func(v float64) float64 { return math.Floor(v*100+1e-6) / 100 }
+	p, least, ratio := ps[0], ps[0].round.least, ps[0].round.ratio
+	r := math.Inf(1)
+	for _, q := range ps {
+		r = math.Min(r, (q.r-q.l)/2)
+	}
+	r = math.Max(down(r), least)
+	var b box
+	for { // r only falls, by a hundredth or more
+		b = box{math.Inf(-1), math.Inf(-1), math.Inf(1), math.Inf(1)}
+		for _, q := range ps {
+			o := q.roundRoom(r)
+			b = box{math.Max(b.x0, o.x0), math.Max(b.y0, o.y0), math.Min(b.x1, o.x1), math.Min(b.y1, o.y1)}
+		}
+		b = box{up(b.x0), up(b.y0), down(b.x1), down(b.y1)}
+		fits := math.Max(down(math.Min(r, math.Min((b.x1-b.x0)/2, (b.y1-b.y0)/(2*ratio)))), least)
+		if fits >= r {
+			break
+		}
+		r = fits
+	}
+	// within returns the start of the box, size long, in lo to hi and in a
+	// chart full px long.
+	within := func(lo, hi, size, full float64) float64 {
+		v := math.Max(lo, math.Min(hi-size, math.Round((lo+hi-size)/2)))
+		return math.Max(0, math.Min(full-size, v))
+	}
+	wide, high := float64(2*r), float64(2*r*ratio)
+	x, y := within(b.x0, b.x1, wide, p.w), within(b.y0, b.y1, high, p.h)
+	return Margins{y, math.Max(p.w-(x+wide), 0), math.Max(p.h-(y+high), 0), x}
 }

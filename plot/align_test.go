@@ -736,6 +736,206 @@ func TestAlignSizes(t *testing.T) {
 	if d := widest(Margins{}, a.frame); d != widest(Margins{}, b.frame) {
 		t.Errorf("margins %v and %v", a.frame, b.frame)
 	}
+
+	// Panels of every kind in four sizes settle: aligned again they stay.
+	pairs := alignable()
+	sizes := [][2]float64{{640, 320}, {320, 200}, {240, 140}, {200, 300}}
+	for _, name := range mapKeys(pairs) {
+		for share := ShareXY; share <= ShareNone; share++ {
+			var charts []Chart
+			for i, s := range sizes {
+				for _, k := range []int{i % 2, 1 - i%2} {
+					c := pairs[name][k]
+					c.Width, c.Height = s[0], s[1]
+					charts = append(charts, c)
+				}
+			}
+			out, docs := aligned(t, share, charts...)
+			again, err := Align(out, share)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i := range out {
+				if i%2 == 1 {
+					allSame(t, docs[i-1:i+1], hpPlot)
+				}
+				if !bytes.Equal(mustRender(t, &out[i]), mustRender(t, &again[i])) {
+					t.Errorf("%s, share %d: chart %d is drawn differently when aligned twice", name, share, i)
+				}
+			}
+		}
+	}
+}
+
+// TestAlignRound checks that round plots of one size get one box, as large as
+// every chart has room for, and lose nothing to charts of another size.
+func TestAlignRound(t *testing.T) {
+	gauge := func(c *Chart) { c.Marks = []Mark{Gauge{Name: "a", Value: 3, Max: 10}} }
+	pie := func(c *Chart) {
+		c.Marks = []Mark{Pie{X: Categories{"Search", "Direct", "A category with a long name"}, Y: []float64{5, 3, 2}}}
+	}
+	radar := func(c *Chart) {
+		c.Marks = []Mark{Radar{X: Categories{"Speed", "Power", "Range", "Cost", "Comfort"}, Y: []float64{5, 3, 2, 4, 1}}}
+	}
+	size := func(w, h float64) Chart { return Chart{Width: w, Height: h} }
+	titled := func(w, h float64) Chart { return Chart{Width: w, Height: h, Title: "Panel", ShowTitle: true} }
+	in := func(m Margins) Chart { return Chart{Width: 320, Height: 200, MinMargins: m} }
+	for _, tt := range []struct {
+		name   string
+		set    func(*Chart)
+		charts []Chart
+		want   []float64 // the width of each plot; 0 for that of the chart alone
+	}{
+		{"one large", gauge, []Chart{size(320, 200), size(240, 140), size(240, 140)}, []float64{0, 0, 0}},
+		{"one large", pie, []Chart{size(320, 200), size(240, 140), size(240, 140)}, []float64{0, 0, 0}},
+		{"one large", radar, []Chart{size(320, 200), size(240, 140), size(240, 140)}, []float64{0, 0, 0}},
+		{"one tall", gauge, []Chart{size(320, 200), size(320, 400)}, []float64{0, 0}},
+		// There is room below for the plot that a title pushes down.
+		{"a title over room", gauge, []Chart{size(200, 200), titled(200, 200)}, []float64{194, 194}},
+		{"a title over room", pie, []Chart{size(300, 300), titled(300, 300)}, []float64{0, 0}},
+		{"a title over room", radar, []Chart{size(200, 300), titled(200, 300)}, []float64{0, 0}},
+		{"two with their own margins", gauge, []Chart{in(Margins{Left: 100}), in(Margins{Right: 100})}, []float64{120, 120}},
+		{"margins of one", gauge, []Chart{in(Margins{Left: 100}), size(320, 200)}, []float64{217, 217}},
+	} {
+		alone := make([]float64, len(tt.charts))
+		for i := range tt.charts {
+			tt.set(&tt.charts[i])
+			p := mustPlan(t, &tt.charts[i])
+			alone[i] = p.r - p.l
+		}
+		out, docs := aligned(t, ShareXY, tt.charts...)
+		at := map[boxKind]string{}
+		for i := range out {
+			p := mustPlan(t, &out[i])
+			want := tt.want[i]
+			if want == 0 {
+				want = alone[i]
+			}
+			if got := p.r - p.l; math.Abs(got-want) > 0.02 {
+				t.Errorf("%s: %s %d is %v px wide, want %v (alone %v)", tt.name, p.boxKind().mark, i, got, want, alone[i])
+			}
+			plot, k := docs[i].get(hpPlot), p.boxKind()
+			if at[k] == "" {
+				at[k] = plot
+			}
+			if at[k] != plot {
+				t.Errorf("%s: %s %d has its plot at %q, one of its size at %q", tt.name, k.mark, i, plot, at[k])
+			}
+		}
+	}
+}
+
+// TestAlignSigns checks that a chart waiting for its series beside Diverging
+// charts writes their axis as they do, in sizes, and that no other does.
+func TestAlignSigns(t *testing.T) {
+	ab := Categories{"a", "b"}
+	level := func(name string) Diverging { return Diverging{Name: name, X: ab, Y: []float64{80, 60}} }
+	full := Chart{Marks: []Mark{level("no"), level("yes")}}
+	turned := full
+	turned.Horizontal = true
+	line := Chart{Marks: []Mark{Line{Name: "no", X: ab, Y: []float64{-80, 80}}}}
+	sizes := []string{"100", "50", "0", "50", "100"}
+	values := []string{"−100", "−50", "0", "50", "100"}
+	for _, tt := range []struct {
+		name   string
+		share  Share
+		charts []Chart // the last waits
+		want   []string
+	}{
+		{"no marks", ShareXY, []Chart{full, {}}, sizes},
+		{"y alone", ShareY, []Chart{{}, full, {}}, sizes},
+		{"horizontal", ShareXY, []Chart{turned, {Horizontal: true}}, nil}, // as its partner, whatever the ticks
+		{"a rule", ShareXY, []Chart{full, {Marks: []Mark{RuleY{Y: -40}}}}, sizes},
+		{"bars without values", ShareXY, []Chart{full, {Marks: []Mark{Bar{Name: "no", X: ab, Y: []float64{nan, nan}}}}}, values},
+		{"beside values too", ShareXY, []Chart{full, line, {}}, values},
+		{"y not shared", ShareX, []Chart{full, {Y: Axis{Domain: [2]float64{-100, 100}}}}, values},
+	} {
+		out, docs := aligned(t, tt.share, tt.charts...)
+		again, err := Align(out, tt.share)
+		if err != nil {
+			t.Fatal(err)
+		}
+		last, axis := len(out)-1, "y"
+		if out[0].Horizontal {
+			axis = "x"
+		}
+		if tt.want == nil {
+			tt.want = tickTexts(docs[0], axis)
+			if slices.ContainsFunc(tt.want, func(s string) bool { return strings.HasPrefix(s, "−") }) || len(tt.want) < 2 {
+				t.Errorf("%s: ticks %q", tt.name, tt.want)
+			}
+		}
+		if got := tickTexts(docs[last], axis); !slices.Equal(got, tt.want) {
+			t.Errorf("%s: ticks %q, want %q", tt.name, got, tt.want)
+		}
+		if !bytes.Equal(mustRender(t, &out[last]), mustRender(t, &again[last])) {
+			t.Errorf("%s: drawn differently when aligned twice", tt.name)
+		}
+	}
+}
+
+// TestAlignBubblesAtZero checks bubbles that the zero end of a domain cuts:
+// they widen their own chart's domain once and the figure's no further, and a
+// chart that shares its axes with none is drawn as it was.
+func TestAlignBubblesAtZero(t *testing.T) {
+	bubbles := func(xs Floats, ys, sizes []float64) Chart {
+		return Chart{Width: 120, Height: 90, Marks: []Mark{Dot{Name: "l", X: xs, Y: ys, Size: sizes}}}
+	}
+	charts := []Chart{
+		bubbles(Floats{0, 5, 10}, []float64{0, 3, 9.9}, []float64{9, 4, 1}),
+		bubbles(Floats{600, 1200, 2500}, []float64{7100, 3800, 500}, []float64{5, 4, 6}),
+		bubbles(Floats{260, 70, 190}, []float64{590, 680, 410}, []float64{4, 5, 3}),
+		bubbles(Floats{-9, -1}, []float64{-3, -0.1}, []float64{1, 9}),
+		bubbles(Floats{10, 17}, []float64{72, 34}, []float64{1, 2}),
+	}
+	pie := Chart{Marks: []Mark{Pie{X: Categories{"a", "b"}, Y: []float64{1, 2}, Slots: []int{2, 3}}}}
+	for i, c := range charts {
+		c.ID = "c"
+		want := mustRender(t, &c)
+		for share := ShareXY; share <= ShareNone; share++ {
+			for _, figure := range [][]Chart{{c}, {c, pie}} {
+				out, _ := aligned(t, share, figure...)
+				if got := mustRender(t, &out[0]); !bytes.Equal(got, want) {
+					t.Errorf("chart %d of %d charts, share %d: drawn differently", i, len(figure), share)
+				}
+			}
+		}
+	}
+
+	// A chart cut at zero that holds all the rest gives the figure its domain.
+	alone, small := checkedDoc(t, &charts[0]), bubbles(Floats{4, 6}, []float64{4, 6}, []float64{1, 1})
+	_, docs := aligned(t, ShareXY, charts[0], small)
+	if got, want := attrsOf(docs, hpY), alone.get(hpY); got[0] != want || got[1] != want {
+		t.Errorf("y %q, want %q, which holds every bubble that a domain can", got, want)
+	}
+}
+
+// TestAlignEmptyCells checks that a grid that waits for its values takes any
+// domain Align gives it, and that a caller's still has to fit it.
+func TestAlignEmptyCells(t *testing.T) {
+	grid := Cells{Name: "g", X0: -5, Y0: 5, Size: 5, Cols: 5, Thresholds: []float64{1}}
+	dots := Dot{Name: "s", X: Floats{18, 18}, Y: []float64{3, 20}}
+	alone := Chart{ID: "c", Width: 240, Height: 140, Marks: []Mark{grid, dots}}
+	want := mustRender(t, &alone)
+	fixed := Chart{X: Axis{Domain: [2]float64{0, 32}}, Marks: []Mark{Line{Name: "s", X: Floats{1, 2}, Y: []float64{1, 2}}}}
+	for _, figure := range [][]Chart{{alone}, {alone, {Marks: []Mark{grid}}}, {alone, fixed}} {
+		out, docs := aligned(t, ShareXY, figure...)
+		if len(out) == 1 {
+			if !bytes.Equal(mustRender(t, &out[0]), want) {
+				t.Error("one chart is drawn differently")
+			}
+			continue
+		}
+		allSame(t, docs, hpX, hpY)
+		if _, err := Align(out, ShareXY); err != nil {
+			t.Errorf("aligned again: %v", err)
+		}
+		c := out[0]
+		c.X.Domain = [2]float64{12, 32}
+		if _, err := c.Render(); err == nil || !strings.Contains(err.Error(), "X.Domain edge 12 cuts through a column of cells") {
+			t.Errorf("another domain: error %v", err)
+		}
+	}
 }
 
 // TestAlignEqualScale checks that rinks aligned with one another keep equal
@@ -779,18 +979,26 @@ func TestAlignConcurrent(t *testing.T) {
 	}
 }
 
+// plotKind is what charts have in common whose plots stand at one place.
+type plotKind struct {
+	mark  string
+	autoH bool // as high as its rows are many
+	w, h  float64
+}
+
 // FuzzAlign aligns two to five charts made from fuzzed names, categories
 // and values, of kinds picked by mix, and checks that Align never panics,
 // that every chart it returns renders, meets the spec and tells its own
-// data, and that the charts agree on what share says they share. opt picks
-// share, sizes, options of the axes, a list of categories and margins.
+// data, that the charts agree on what share says they share, and that
+// aligning them again changes nothing. opt picks share, sizes, options of the
+// axes, a list of categories and margins.
 func FuzzAlign(f *testing.F) {
 	f.Add("p50", "Mon", 1.0, 2.0, 3.0, uint32(0), uint32(0))
 	f.Add(`<script>"&'`, "\x00\xff", math.NaN(), math.Inf(1), -1e300, uint32(0x12345), uint32(0xffff))
 	f.Add("", "", 0.0, 0.0, 0.0, uint32(0x55555), uint32(0x1234))
 	f.Add("a", "b", 1e300, -1e300, 5e-324, uint32(0x01234), uint32(0x4321))
 	for k := range uint32(14) {
-		f.Add("cat", "Q", 10.0, 250.0, -3.5, k*0x11111, 0x0777*k)
+		f.Add("cat", "Q", 10.0, 250.0, -3.5, k*0x11111, 1<<26|0x0777*k)
 		f.Add("n", "é", 3.0, 7.5, 1e6, k+(k+1)%14*16+(k+2)%14*256, 0x1357*k)
 	}
 	f.Fuzz(func(t *testing.T, name, cat string, a, b, c float64, mix, opt uint32) {
@@ -813,6 +1021,9 @@ func FuzzAlign(f *testing.F) {
 			*ch = Chart{ID: "f" + strconv.Itoa(i), Title: name, ShowTitle: i == 1, Stack: opt&(1<<17) != 0, Y: Axis{Label: map[bool]string{true: cat}[i == 0]}}
 			if opt&(1<<18) != 0 {
 				ch.Width, ch.Height = 200, 120
+			}
+			if opt&(1<<26) != 0 {
+				ch.Width, ch.Height = float64(180+90*(i%3)), float64(120+70*(i/2%2))
 			}
 			if opt&(1<<19) != 0 && i == 0 {
 				ch.Y.Domain = [2]float64{b, c}
@@ -864,7 +1075,11 @@ func FuzzAlign(f *testing.F) {
 			}
 			return
 		}
-		kinds := map[int]string{} // the plot of the first chart of each kind
+		again, err := Align(out, share)
+		if err != nil {
+			t.Fatalf("aligned again: %v", err)
+		}
+		kinds := map[plotKind]string{} // the plot of the first chart of each kind
 		slots := map[string]string{}
 		y := ""
 		for i := range out {
@@ -883,12 +1098,12 @@ func FuzzAlign(f *testing.F) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			if b2, err := again[i].Render(); err != nil || !bytes.Equal(b, b2) {
+				t.Errorf("chart %d is drawn differently when aligned twice (%v)", i, err)
+			}
 			p := mustPlan(t, &out[i])
 			if !p.autoH || share == ShareXY {
-				k := p.boxKind()
-				if p.autoH { // as high as its rows are many
-					k = 10 + int(p.h)
-				}
+				k := plotKind{p.boxKind().mark, p.autoH, p.w, p.h}
 				if plot := doc.get(hpPlot); kinds[k] == "" {
 					kinds[k] = plot
 				} else if kinds[k] != plot {

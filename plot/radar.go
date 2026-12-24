@@ -254,11 +254,11 @@ func (m *radar) layout(p *plan, e *elChart, top float64) {
 	width := func(l spokeLabel) float64 {
 		return math.Max(textwidth.Width(l.line1, f), textwidth.Width(l.line2, f))
 	}
-	// reach returns how far a radar of radius r reaches above and below its
-	// center, and whether its labels have the width they ask for.
-	reach := func(r float64, labels bool) (up, down float64, ok bool) {
-		up, down = r+radarReach, r+radarReach
-		ok = up <= w/2
+	// reach returns how far a radar of radius r reaches from its center, up,
+	// down and to either side, its labels having the width they ask for, and
+	// whether there is room for that.
+	reach := func(r float64, labels bool) (up, down, side float64, ok bool) {
+		up, down, side = r+radarReach, r+radarReach, r+radarReach
 		for i, l := range names {
 			if !labels || l.line1 == "" {
 				continue
@@ -271,16 +271,16 @@ func (m *radar) layout(p *plan, e *elChart, top float64) {
 				down = math.Max(down, v+f/12) // a descender reaches below the box
 			}
 			if math.Abs(dx) > 1e-9 {
-				ok = ok && float64(math.Abs(dx)*(r+radarGap))+math.Min(width(l), w/4) <= w/2
+				side = math.Max(side, float64(math.Abs(dx)*(r+radarGap))+math.Min(width(l), w/4))
 			}
 		}
-		return up, down, ok && up+down <= h
+		return up, down, side, side <= w/2 && up+down <= h
 	}
 	fit := func(labels bool) float64 {
 		lo, hi := 0, int(math.Min(w, h)/2)+1 // lo fits, or is the least; hi does not
 		for hi-lo > 1 {
 			mid := (lo + hi) / 2
-			if _, _, ok := reach(float64(mid), labels); ok {
+			if _, _, _, ok := reach(float64(mid), labels); ok {
 				lo = mid
 			} else {
 				hi = mid
@@ -294,11 +294,15 @@ func (m *radar) layout(p *plan, e *elChart, top float64) {
 		labeled = false
 		m.rim = math.Max(fit(false), 4)
 	}
-	up, down, _ := reach(m.rim, labeled)
+	up, down, _, _ := reach(m.rim, labeled)
 	m.cx = math.Round((p.cl + p.cr) / 2)
 	m.cy = math.Round(top + up + math.Max(h-up-down, 0)/2)
 	m.ro = m.rim + radarReach
-	cx, t, ro := p.holdRound(m.cx, m.cy-m.ro, m.ro, 1, 4+radarReach)
+	o := roundPlot{r: m.ro, least: 4 + radarReach, ratio: 1, room: func(ro float64) box {
+		up, down, side, _ := reach(ro-radarReach, labeled && ro-radarReach >= minRadarLabels)
+		return box{p.cl + (side - ro), top + (up - ro), p.cr - (side - ro), p.cb - (down - ro)}
+	}}
+	cx, t, ro := p.holdRound(o, m.cx, m.cy-m.ro)
 	m.cx, m.cy, m.ro, m.rim = cx, t+ro, ro, ro-radarReach
 	labeled = labeled && m.rim >= minRadarLabels
 	p.l, p.r, p.t, p.b = m.cx-m.ro, m.cx+m.ro, m.cy-m.ro, m.cy+m.ro

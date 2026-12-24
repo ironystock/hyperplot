@@ -199,16 +199,26 @@ func (p *plan) layoutAll() {
 	p.bubbleRadii()
 }
 
+// bubbleX and bubbleY return a bubble's value on a numeric x axis (NaN for
+// none) and on the y axis.
+func bubbleX(s *series, i int) float64 {
+	if x, ok := s.x.(Floats); ok {
+		return x[i]
+	}
+	return math.NaN()
+}
+
+func bubbleY(s *series, i int) float64 { return s.hi[i] }
+
 // fitBubblesY returns the Y domain that holds every bubble, the largest of
 // radius r, of a chart that is laid out: the one it has, or with moved a
 // wider one, with the tick step of the one it has (0 on a log axis).
 func (p *plan) fitBubblesY(r float64) (fit [2]float64, step float64, moved bool) {
-	value := func(s *series, i int) float64 { return s.hi[i] }
 	if p.c.Y.Log {
-		fit, moved = p.bubbleFitLog(p.y.Domain(), p.valueLen(), r, value)
+		fit, moved = p.bubbleFitLog(p.y.Domain(), p.valueLen(), r, bubbleY)
 		return fit, 0, moved
 	}
-	if fit, moved = p.bubbleFit(p.y.Domain(), p.valueLen(), r, true, value); moved {
+	if fit, moved = p.bubbleFit(p.y.Domain(), p.valueLen(), r, true, bubbleY); moved {
 		step = p.yLin.s.TickStep(p.yCount)
 	}
 	return fit, step, moved
@@ -216,17 +226,11 @@ func (p *plan) fitBubblesY(r float64) (fit [2]float64, step float64, moved bool)
 
 // fitBubblesX is fitBubblesY for a linear or log x axis.
 func (p *plan) fitBubblesX(r float64) (fit [2]float64, step float64, moved bool) {
-	value := func(s *series, i int) float64 {
-		if x, ok := s.x.(Floats); ok {
-			return x[i]
-		}
-		return math.NaN()
-	}
 	if p.c.X.Log {
-		fit, moved = p.bubbleFitLog(p.x.lin.Domain(), p.r-p.l, r, value)
+		fit, moved = p.bubbleFitLog(p.x.lin.Domain(), p.r-p.l, r, bubbleX)
 		return fit, 0, moved
 	}
-	if fit, moved = p.bubbleFit(p.x.lin.Domain(), p.r-p.l, r, true, value); moved {
+	if fit, moved = p.bubbleFit(p.x.lin.Domain(), p.r-p.l, r, true, bubbleX); moved {
 		step = p.xLin.s.TickStep(p.x.count)
 	}
 	return fit, step, moved
@@ -490,6 +494,25 @@ func (p *plan) bubbleFit(n [2]float64, plotLen, rMax float64, zero bool, value f
 		return n, false
 	}
 	return [2]float64{lo, hi}, lo != n0 || hi != n1
+}
+
+// bubbleCut reports whether a bubble reaches past an end of n, the domain an
+// linear axis is drawn with, that bubbleFit could move: past one at zero it
+// stays cut in any domain. plotLen and value are bubbleFit's.
+func (p *plan) bubbleCut(n [2]float64, plotLen float64, value func(s *series, i int) float64) bool {
+	S := n[1] - n[0]
+	for _, s := range p.series {
+		for i, r := range s.rad {
+			v := value(s, i)
+			if !(r > 0) || !valid(v) {
+				continue
+			}
+			if n[0] != 0 && v-r*S/plotLen < n[0] || n[1] != 0 && v+r*S/plotLen > n[1] {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // bubbleTimePad pads an automatic time axis for a bubble of radius r px

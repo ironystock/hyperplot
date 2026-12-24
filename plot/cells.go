@@ -204,7 +204,9 @@ func (p *plan) checkCells(s *series, desc func() string) error {
 		return fail("Texts has %d values but Values has %d", len(g.texts), n)
 	}
 	g.headings, g.texts = validTexts(g.headings), validTexts(g.texts)
-	if d := p.c.X.Domain; d[0] != d[1] {
+	// (A domain that Align gave the chart holds the whole of every grid that
+	// has cells, and may end anywhere in one that waits for them.)
+	if d := p.c.X.Domain; d[0] != d[1] && !p.c.X.aligned() {
 		lo, hi := math.Min(d[0], d[1]), math.Max(d[0], d[1])
 		for _, e := range []float64{lo, hi} {
 			if e <= g.edgeX(0) || e >= g.edgeX(g.cols) {

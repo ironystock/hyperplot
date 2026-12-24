@@ -397,10 +397,12 @@ func (m *pie) layout(p *plan, e *elChart, top float64) {
 	m.top, m.left, m.right = top, p.cl, p.cr
 	m.cx, m.cy = math.Round((p.cl+p.cr)/2), math.Round((top+p.cb)/2)
 	r := h/2 - sliceReach
+	var side, over float64 // what the labels take beside the pie and above it
 	if m.NoLabels || len(m.slices) == 0 {
 		r = math.Min(r, w/2-sliceReach)
 	} else {
-		r -= f // half a label above the rim, and room to breathe
+		over = f // half a label above the rim, and room to breathe
+		r -= over
 		// The pie makes room for names only down to two fifths of the
 		// width. (A name then has what its place leaves it: see label.)
 		labelW := math.Min(maxLabel, math.Max(w/2-columnReach-math.Min(r, w/5), 40))
@@ -410,10 +412,13 @@ func (m *pie) layout(p *plan, e *elChart, top float64) {
 			widest = math.Max(widest, shareW+textwidth.Width(textwidth.Truncate(s.name, f, math.Max(labelW-shareW, 0)), f))
 		}
 		r = math.Min(r, w/2-columnReach-widest)
+		side = columnReach + widest - sliceReach
 	}
 	m.ro = math.Max(math.Floor(r), 4)
 	reach := m.ro + sliceReach
-	cx, t, reach := p.holdRound(m.cx, m.cy-reach, reach, 1, 4+sliceReach)
+	room := box{p.cl + side, top + over, p.cr - side, p.cb - over}
+	o := roundPlot{r: reach, least: 4 + sliceReach, ratio: 1, room: func(float64) box { return room }}
+	cx, t, reach := p.holdRound(o, m.cx, m.cy-reach)
 	m.cx, m.cy, m.ro = cx, t+reach, reach-sliceReach
 	m.ri = r2(m.ro * m.Hole)
 	p.l, p.r, p.t, p.b = m.cx-reach, m.cx+reach, m.cy-reach, m.cy+reach

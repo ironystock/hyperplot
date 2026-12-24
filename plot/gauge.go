@@ -222,7 +222,9 @@ func (m *gauge) layout(p *plan, e *elChart, top float64) {
 	m.left, m.right = p.cl, p.cr
 	m.cx = math.Round((p.cl + p.cr) / 2)
 	m.cy = math.Round(top + (h-row-r+gaugeReach)/2 + r)
-	cx, t, r := p.holdRound(m.cx, m.cy-r, r, 0.5, 4)
+	room := box{p.cl + gaugeReach, top + gaugeReach, p.cr - gaugeReach, p.cb - row}
+	o := roundPlot{r: r, least: 4, ratio: 0.5, room: func(float64) box { return room }}
+	cx, t, r := p.holdRound(o, m.cx, m.cy-r)
 	m.cx, m.cy = cx, t+r
 	m.ro = r
 	m.ri = r - math.Max(math.Round(r/4), 3)

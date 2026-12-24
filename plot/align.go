@@ -38,7 +38,8 @@ const (
 	maxPanels = 64
 	// maxAlignPasses bounds Align's searches for domains that hold every
 	// bubble and for margins that hold every label. Both only ever grow,
-	// and settle in two or three passes.
+	// and settle in two or three passes. (Round plots have margins of their
+	// own; see commonRound.)
 	maxAlignPasses = 8
 )
 
@@ -64,8 +65,11 @@ const (
 //     [Dumbbell] marks have one shape per name too.
 //   - The place of the plot. MinMargins are the widest any chart needs, so
 //     that the plots of charts of one Width and Height have one size and
-//     position. Charts on axes line up with each other, and so do pies,
-//     gauges, radars and treemaps each with their own kind.
+//     position, and those of charts of other sizes start and end as far from
+//     the edges. Charts on axes line up with each other, and so do treemaps.
+//     Pies, gauges and radars line up each with those of their kind and of
+//     their Width and Height: one of another size has nothing to line up
+//     with them, and is drawn as large as it has room for.
 //
 // Axes are shared by their role, not by their place, so a chart with
 // Horizontal shares its categories as X and its values as Y. Marks without
@@ -87,8 +91,9 @@ const (
 //
 // A chart without data takes part: it draws the shared axes, says "No data"
 // and adds no values to the domains, though its marks still ask for zero, as
-// bars do, or for zero in the middle, as [Diverging] does. With one chart there is nothing to line
-// up, and only its colors and scales are written out.
+// bars do, or for zero in the middle, as [Diverging] does. A chart alone, or
+// the only one of its kind, has nothing to share but its colors, and is
+// otherwise drawn as it was.
 //
 // Give each chart an ID, and a Title that names its panel ("Spend, EU"),
 // since both default to what the charts have in common. For a live page,
@@ -130,6 +135,9 @@ func Align(charts []Chart, share Share) ([]Chart, error) {
 		return nil, err
 	}
 	a.shapes()
+	if len(charts) == 1 {
+		return a.out, nil // nothing to share: it draws its own scales
+	}
 	if a.x {
 		if err := a.xKinds(); err != nil {
 			return nil, err
@@ -177,12 +185,21 @@ type sharedAxis struct {
 	// kind is the kind of the x axis: a chart without x values of its own,
 	// which would draw none, draws that one.
 	kind xKind
+	// sizes says that the charts draw Diverging bars on the y axis, whose
+	// ticks give sizes, without a sign: a chart without series, which would
+	// give values, does as they do.
+	sizes bool
 	// step is the tick step of a linear domain that bubbles extended, which
 	// ends on no round number (see linearTicks); 0 for none. It is the step
 	// of the domain of, and no other's: a caller may set the axis another.
 	step float64
-	of   [2]float64
+	// of is the domain Align gave the axis. It holds all that the chart
+	// draws, so what an axis checks of a caller's domain holds for it.
+	of [2]float64
 }
+
+// aligned reports whether the axis has a domain that Align gave it.
+func (a *Axis) aligned() bool { return a.Domain == a.shared.of && a.Domain[0] != a.Domain[1] }
 
 // sharedStep returns the tick step Align gave the axis with its Domain, or
 // 0 for a domain that is not Align's.
@@ -567,10 +584,10 @@ func (e *extent) add(lo, hi float64) {
 }
 
 // domains gives the charts on axes one Y domain, one X domain and one
-// largest bubble, each where it is shared.
+// largest bubble, each where it is shared. One alone keeps its own.
 func (a *aligner) domains() error {
 	is := a.onAxes()
-	if len(is) == 0 {
+	if len(is) < 2 {
 		return nil
 	}
 	if a.x || a.y {
@@ -689,16 +706,34 @@ func (a *aligner) domains() error {
 			break
 		}
 	}
+	sizes := a.y && a.sizes(is)
 	for _, i := range is {
 		c := &a.out[i]
 		if a.x {
 			c.X.shared.of = c.X.Domain
 		}
 		if a.y {
-			c.Y.shared.of = c.Y.Domain
+			c.Y.shared.of, c.Y.shared.sizes = c.Y.Domain, sizes
 		}
 	}
 	return nil
+}
+
+// sizes reports whether the charts at is that draw series all draw Diverging
+// bars, or, aligned before, a chart without any draws an axis for them.
+func (a *aligner) sizes(is []int) bool {
+	some := false
+	for _, i := range is {
+		p := a.plans[i]
+		if len(p.series) == 0 {
+			some = some || p.c.Y.shared.sizes
+		} else if !p.has(kindDiverging) {
+			return false
+		} else {
+			some = true
+		}
+	}
+	return some
 }
 
 // keep writes the domains q draws into chart i, for unite.
@@ -778,7 +813,8 @@ func (e *timeExtent) add(t time.Time) {
 func (e timeExtent) equal(f timeExtent) bool { return e.lo.Equal(f.lo) && e.hi.Equal(f.hi) }
 
 // refit widens the domains of the charts at is to hold their bubbles, and
-// reports whether it had to. joint are the plans domains laid out.
+// reports whether it had to: a bubble that zero cuts, which no domain makes
+// whole, asks for nothing. joint are the plans domains laid out.
 func (a *aligner) refit(is []int, joint []*plan, fixedY, fixedX bool) bool {
 	widened := false
 	for k, i := range is {
@@ -800,7 +836,7 @@ func (a *aligner) refit(is []int, joint []*plan, fixedY, fixedX bool) bool {
 		if r <= 0 {
 			continue
 		}
-		if a.y && !fixedY {
+		if a.y && !fixedY && (c.Y.Log || q.bubbleCut(q.y.Domain(), q.valueLen(), bubbleY)) {
 			if fit, step, moved := q.fitBubblesY(r); moved {
 				out.Y.Domain, widened = fit, true
 				if out.Y.shared.step == 0 {
@@ -808,7 +844,7 @@ func (a *aligner) refit(is []int, joint []*plan, fixedY, fixedX bool) bool {
 				}
 			}
 		}
-		if a.x && !fixedX && q.xk == xLinear {
+		if a.x && !fixedX && q.xk == xLinear && (c.X.Log || q.bubbleCut(q.x.lin.Domain(), q.r-q.l, bubbleX)) {
 			if fit, step, moved := q.fitBubblesX(r); moved {
 				out.X.Domain, widened = fit, true
 				if out.X.shared.step == 0 {
@@ -933,30 +969,40 @@ func (a *aligner) heatmaps() error {
 	return nil
 }
 
-// boxKind returns the kind of plot of p: Align lines up those of one kind.
-func (p *plan) boxKind() int {
+// boxKind is a kind of plot: Align lines up those of one kind.
+type boxKind struct {
+	mark string // "" on axes, or with the rows and columns of one
+	// w and h are the size of a chart with a round plot, which has nothing
+	// to line up with in a chart of another size; 0 for the other kinds.
+	w, h float64
+}
+
+func (k boxKind) round() bool { return k.w > 0 }
+
+func (p *plan) boxKind() boxKind {
 	if p.el != nil {
 		switch p.el.mark.(type) {
 		case *treemap:
-			return 1
+			return boxKind{mark: "treemap"}
 		case *pie:
-			return 2
+			return boxKind{"pie", p.w, p.h}
 		case *gauge:
-			return 3
+			return boxKind{"gauge", p.w, p.h}
 		case *radar:
-			return 4
+			return boxKind{"radar", p.w, p.h}
 		}
 	}
-	return 0 // on axes, or with the rows and columns of one
+	return boxKind{}
 }
 
 // lineUp gives the charts whose plots are of one kind the widest margins any
 // of them needs, and Units one value per icon. Either may take room from a
 // plot, and with it change the labels beside it, so it goes on until nothing
-// grows.
+// grows. Round plots, which stand in the middle of the room they have, have
+// more around them than they need: those get one box instead.
 func (a *aligner) lineUp() error {
 	for pass := 0; ; pass++ {
-		margins := map[int]Margins{}
+		margins, n := map[boxKind]Margins{}, map[boxKind]int{}
 		per := 0.0
 		plans := make([]*plan, len(a.out))
 		for i := range a.out {
@@ -965,19 +1011,24 @@ func (a *aligner) lineUp() error {
 				return chartError{i, err}
 			}
 			plans[i] = p
-			k := p.boxKind()
-			margins[k] = widest(margins[k], p.frame)
+			if k := p.boxKind(); !k.round() {
+				margins[k] = widest(margins[k], p.frame)
+				n[k]++
+			}
 			if m, ok := p.unitsMark(); ok {
 				per = math.Max(per, m.per)
 			}
 		}
-		if len(a.out) == 1 || pass == maxAlignPasses {
+		if pass == 0 {
+			a.lineUpRound(plans)
+		}
+		if pass == maxAlignPasses {
 			return nil
 		}
 		done := true
 		for i, p := range plans {
-			if m := margins[p.boxKind()]; a.out[i].MinMargins != m {
-				a.out[i].MinMargins, done = m, false
+			if k := p.boxKind(); n[k] > 1 && a.out[i].MinMargins != margins[k] {
+				a.out[i].MinMargins, done = margins[k], false
 			}
 			if m, ok := p.unitsMark(); ok && a.y && m.asked != per {
 				done = false
@@ -990,6 +1041,22 @@ func (a *aligner) lineUp() error {
 		}
 		if done {
 			return nil
+		}
+	}
+}
+
+// lineUpRound gives the round plots of one kind in charts of one size one
+// box. plans are the charts' as they are.
+func (a *aligner) lineUpRound(plans []*plan) {
+	groups := map[boxKind][]*plan{}
+	for _, p := range plans {
+		if k := p.boxKind(); k.round() {
+			groups[k] = append(groups[k], p)
+		}
+	}
+	for i, p := range plans {
+		if ps := groups[p.boxKind()]; len(ps) > 1 {
+			a.out[i].MinMargins = commonRound(ps)
 		}
 	}
 }
