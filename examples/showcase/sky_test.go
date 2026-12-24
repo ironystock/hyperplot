@@ -175,6 +175,35 @@ func TestMoonPhasesAgainstUSNO(t *testing.T) {
 	}
 }
 
+// TestNextPhase checks that the next phase is the same from every day before
+// it, back to the one before. The moon is up to a day off its average pace,
+// which a search from close by does not notice.
+func TestNextPhase(t *testing.T) {
+	for deg, published := range map[float64][]string{ // of 2026
+		0:   {"01-18T19:52", "02-17T12:01", "03-19T01:23", "04-17T11:52", "05-16T20:01", "06-15T02:54", "07-14T09:43", "08-12T17:37", "09-11T03:27", "10-10T15:50", "11-09T07:02", "12-09T00:52"},
+		90:  {"01-26T04:47", "02-24T12:27", "03-25T19:18", "04-24T02:32", "05-23T11:11", "06-21T21:55", "07-21T11:05", "08-20T02:46", "09-18T20:44", "10-18T16:12", "11-17T11:48", "12-17T05:42"},
+		180: {"01-03T10:03", "02-01T22:09", "03-03T11:38", "04-02T02:12", "05-01T17:23", "05-31T08:45", "06-29T23:56", "07-29T14:36", "08-28T04:18", "09-26T16:49", "10-26T04:12", "11-24T14:53", "12-24T01:28"},
+		270: {"01-10T15:48", "02-09T12:43", "03-11T09:38", "04-10T04:51", "05-09T21:10", "06-08T10:00", "07-07T19:29", "08-06T02:21", "09-04T07:51", "10-03T13:25", "11-01T20:28", "12-01T06:08", "12-30T18:59"},
+	} {
+		var last time.Time
+		for _, s := range published {
+			want, err := time.Parse("2006-01-02T15:04", "2026-"+s)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if last.IsZero() {
+				last = want.AddDate(0, 0, -20)
+			}
+			for from := last.Add(time.Hour); from.Before(want.Add(-time.Hour)); from = from.Add(24 * time.Hour) {
+				if got := nextPhase(from, deg); got.Sub(want).Abs() > 3*time.Minute {
+					t.Errorf("phase %v after %s: got %s, want %s", deg, from.Format(time.DateOnly), got.Format(time.RFC3339), s)
+				}
+			}
+			last = want
+		}
+	}
+}
+
 func TestMoonLitAgainstUSNO(t *testing.T) {
 	// The first five days of each month of 2027.
 	published := [5][12]float64{

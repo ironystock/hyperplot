@@ -75,7 +75,7 @@ tables of the [US Naval Observatory](https://aa.usno.navy.mil/data):
 |---|---|---|
 | Sunrise, sunset, solar noon, civil twilight | to the minute (61 s, as the tables are rounded to minutes) | 19 days from 1975 to 2090 in ten cities, from Singapore to Longyearbyen and McMurdo |
 | Moonrise and moonset | within 2 minutes | 12 of those days |
-| New, full and half moons | within 3 minutes | 30 of them in 1975, 2000, 2027 and 2060 |
+| New, full and half moons | within 3 minutes | 30 of them in 1975, 2000, 2027 and 2060, and all 50 of 2026, asked for from every day before them |
 | Share of the moon that is lit | to the table's 1% | the first five days of each month of 2027 |
 | Equinoxes and solstices | the right date | 2027, in three time zones |
 

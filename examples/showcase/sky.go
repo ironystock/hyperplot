@@ -256,9 +256,14 @@ func moonAge(t time.Time) float64 { return turn(moon(t).lon - sun(t).lon) }
 func nextPhase(t time.Time, deg float64) time.Time {
 	ahead := turn(deg - moonAge(t))
 	const perDay = 360 / 29.530589 // degrees a day, on average
-	guess := t.Add(time.Duration(ahead / perDay * 24 * float64(time.Hour)))
+	in := func(deg float64) time.Duration { return time.Duration(deg / perDay * 24 * float64(time.Hour)) }
 	off := func(t time.Time) float64 { return halfTurn(moonAge(t) - deg) }
-	// The moon is never more than 0.7 day off its average.
+	// The moon hurries and lags: over a few weeks it can be more than a day
+	// off its average. So correct the guess by what it misses, twice.
+	guess := t.Add(in(ahead))
+	for range 2 {
+		guess = guess.Add(-in(off(guess)))
+	}
 	at, ok := crossing(off, guess.Add(-20*time.Hour), guess.Add(20*time.Hour))
 	if !ok {
 		return guess // unreachable for the years the page serves
