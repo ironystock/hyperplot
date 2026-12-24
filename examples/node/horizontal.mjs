@@ -12,9 +12,9 @@
 // rules, ranges and their labels. A series' px is its place down the plot,
 // and its pyLo and pyHi are places across it.
 import { hasTarget } from './bullet.mjs'
-import { barPath, divergingDomain } from './diverging.mjs'
+import { barPath, divergingDomain, signless } from './diverging.mjs'
 import { DUMBBELL_R } from './dumbbell.mjs'
-import { compact, finite, markName, num, SHARED } from './common.mjs'
+import { aligned, compact, finite, markName, num } from './common.mjs'
 import { wrapLegend } from './elements.mjs'
 import { fixedLogDomain, logDomain, logMap, logTicks, niceLog, withinDecade } from './log.mjs'
 import { autoHeight, bands, BAR_GAP, BAR_WIDTH, MIN_ROW, rowLabels, ROW_PAD, ROW_TEXT, sideBySide, thin } from './rows.mjs'
@@ -38,7 +38,6 @@ const OUTLIER_R = 3
 const MAX_OUTLIER_TITLES = 50 // per box, so that a huge sample cannot write a title each
 const MAX_PX = 1e6
 
-const levels = (series) => series.some((s) => s.type === 'diverging') // whose values are magnitudes on both sides of a line
 const clampPx = (v) => Math.min(Math.max(v, -MAX_PX), MAX_PX)
 const crisp = (v) => Math.round(v) + 0.5 // a 1 px line on a half pixel covers one row of them
 
@@ -68,7 +67,7 @@ export function checkHorizontal(chart) {
 // label or a pointer's target. A symbol or a bubble counts whether its
 // point is drawn or not.
 function rowHeight(series, stacked, bubble) {
-  const bars = levels(series) ? 1 : series.filter((s) => s.type === 'bar' || s.type === 'bullet').length
+  const bars = series.some((s) => s.type === 'diverging') ? 1 : series.filter((s) => s.type === 'bar' || s.type === 'bullet').length
   const boxes = series.filter((s) => s.type === 'box').length
   const reach = Math.max(0, ...series.filter((s) => s.type === 'dot' || s.type === 'dumbbell').map((s) => (s.size ? bubble.radius
     : s.type === 'dumbbell' ? symbolReach(s.symbol, DUMBBELL_R) : Math.max(DOT_R, symbolReach(s.symbol, DOT_R), ...(s.symbols ?? []).map((y) => symbolReach(y, DOT_R))))))
@@ -109,7 +108,7 @@ export function layoutTurned({ chart, margins, series, rules, annots, bubble, x:
   const values = ask.centred ? divergingDomain([ask.lo, ask.hi]) : [ask.lo, ask.hi]
   const scale = (right) => {
     const R = Math.max(width - right, L + 1)
-    return { R, y: valueScale(chart.y ?? {}, values, ask.zero, L, R, width, fit, levels(series)) }
+    return { R, y: valueScale(chart.y ?? {}, values, ask.zero, L, R, width, fit, signless(series, chart.y)) }
   }
   const right = Math.max(MIN_RIGHT, margins?.right ?? 0)
   let { R, y } = scale(right)
@@ -125,7 +124,7 @@ export function layoutTurned({ chart, margins, series, rules, annots, bubble, x:
 // or for y.zero; one the bubbles set (fit) is used as it is. Where values are
 // magnitudes on both sides of zero, so are the labels.
 function valueScale(axis, [lo, hi], zero, L, R, width, fit, magnitudes) {
-  const shared = axis[SHARED]?.of?.every((v, i) => v === axis.domain?.[i]) ? axis[SHARED].step : null // of a domain that align() widened for bubbles
+  const shared = aligned(axis)?.step // of a domain that align() widened for bubbles
   const log = Boolean(axis.log)
   const count = Math.max(2, Math.round((R - L) / VALUE_SPACING))
   const given = log ? fixedLogDomain(axis) : fixedDomain(axis, 'y')

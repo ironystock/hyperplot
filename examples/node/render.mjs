@@ -298,10 +298,10 @@
 import { binAt, checkBins, intervals, numberRange, sameEdges, spanWords, timeRange } from './bins.mjs'
 import { bulletExtent, bulletLabels, bulletLegend, bulletMarks, bulletParts, bulletRanges, bulletShown, checkBullet, describeBullet, hasTarget } from './bullet.mjs'
 import { catList, useCatList } from './categories.mjs'
-import { authorClass, assignSlots, cell, classNames, clean, compact, DASH, dashText, finite, FONT, markName, MAX_SERIES, MINUS, num, plainNumber, round2, SHARED, th, validSize, valueNumber } from './common.mjs'
+import { aligned, authorClass, assignSlots, cell, classNames, clean, compact, DASH, dashText, finite, FONT, markName, MAX_SERIES, MINUS, num, plainNumber, round2, SHARED, th, validSize, valueNumber } from './common.mjs'
 import { svgHead, target, valueWriter, wrapLegend } from './elements.mjs'
 import { describeSlope, endLabelBox, endLabelsSvg, isSlope, planEndLabels } from './endlabels.mjs'
-import { checkDivergings, describeDivergings, divergingBars, divergingDomain, divergingEdges, fromCentre } from './diverging.mjs'
+import { checkDivergings, describeDivergings, divergingBars, divergingDomain, divergingEdges, fromCentre, signless } from './diverging.mjs'
 import { checkDumbbells, describeDumbbells, dumbbellKey, dumbbellLabels, dumbbellMarks, dumbbellParts, DUMBBELL_R } from './dumbbell.mjs'
 import { planFunnel } from './funnel.mjs'
 import { planGauge } from './gauge.mjs'
@@ -315,7 +315,7 @@ import { rampClass, rampKeys, RAMP_OPACITY } from './ramp.mjs'
 import { BAND_PAINT, bands, rowAxis, rowBand } from './rows.mjs'
 import { checkSymbols, dotSvg, symbolKeyPath, symbolReach } from './symbols.mjs'
 import { textWidth as fontWidth } from './textwidth.mjs'
-import { fixedDomain, nice, steps, thinSteps } from './ticks.mjs'
+import { cuts, fixedDomain, nice, steps, thinSteps } from './ticks.mjs'
 import { planTreemap } from './treemap.mjs'
 import { planUnits } from './units.mjs'
 import { joinParts, keys, number, timeValue, tipsJson, wireText, xmlAttr, xmlChars, xmlText } from './wire.mjs'
@@ -1567,8 +1567,10 @@ function cellsSeries(chart, m, mi, index) {
     if (m[f] != null && (!Array.isArray(m[f]) || m[f].length !== n)) throw fail(`${f} has ${Array.isArray(m[f]) ? m[f].length : 0} values but values has ${n}`)
   }
   // A fixed x domain's edge inside the grid lies on a grid line, so that
-  // no cell straddles it (half in its tooltip rows, half not).
-  const d = chart.x?.domain
+  // no cell straddles it (half in its tooltip rows, half not). One that
+  // align() gave holds the whole of every grid with values, and may cut only
+  // through one that waits for them.
+  const d = aligned(chart.x) ? null : chart.x?.domain
   if (Array.isArray(d) && finite(d[0]) && finite(d[1]) && d[0] !== d[1]) {
     for (const e of [Math.min(d[0], d[1]), Math.max(d[0], d[1])]) {
       if (e <= x0 || e >= xEnd) continue
@@ -1727,15 +1729,11 @@ function yAsk(axis, series, rules, extra) {
   }
 }
 
-// sharedTicks returns what align() (align.mjs) says of the ticks of axis,
-// whose fixed domain is the one it gave: { step, thin }, or null. They are
-// the multiples of step, the largest that the charts of one size rounded the
-// domain to, thinned with thin where they would crowd (thinSteps).
-function sharedTicks(axis) {
-  const s = axis?.[SHARED]
-  const d = axis?.domain
-  return s?.step && d && s.of[0] === d[0] && s.of[1] === d[1] ? s : null
-}
+// sharedStep returns the step of the ticks of an axis whose fixed domain
+// align() (align.mjs) gave it, or 0. They are the multiples of step, the
+// largest that the charts of one size rounded the domain to, thinned where
+// they would crowd (thinSteps).
+const sharedStep = (axis) => aligned(axis)?.step ?? 0
 
 const xMappers = {
   // time's fit ({ r, len }, or none) is the largest bubble radius and the
@@ -1778,21 +1776,22 @@ const xMappers = {
     const count = Math.max(2, Math.floor((R - L) / 70))
     const fixed = chart.x?.domain
     const auto = !(fixed && finite(fixed[0]) && finite(fixed[1]) && fixed[0] !== fixed[1])
-    const shared = auto ? null : sharedTicks(chart.x)
-    const extended = shared ? shared.thin : Boolean(auto && over?.[3])
+    const shared = auto ? 0 : sharedStep(chart.x)
+    const extended = Boolean(auto ? over?.[3] : shared)
     let d0 = null
     let d1 = null
     let step = 1
     if (!auto) {
       [d0, d1] = [Math.min(...fixed), Math.max(...fixed)]
-      step = shared?.step ?? nice(d1 - d0, count)
+      step = shared || nice(d1 - d0, count)
     } else if (over) {
       [d0, d1] = over
       step = over[2] ?? nice(d1 - d0, count)
     } else {
       const { lo, hi, pad } = ask
       if (lo !== null) {
-        const [a, b] = widen(lo, hi)
+        let [a, b] = widen(lo, hi)
+        if (!cuts(b - a, count)) [a, b] = [lo - 1, hi + 1]
         step = nice(b - a, count)
         d0 = ask.whole ? a : Math.min(clean(Math.floor(a / step) * step), a)
         d1 = ask.whole ? b : Math.max(clean(Math.ceil(b / step) * step), b)
@@ -1938,14 +1937,14 @@ const yMappers = {
     if (centred) [lo, hi] = divergingDomain([lo, hi])
     if (lo > hi) [lo, hi] = [0, 1]
     if (zero) [lo, hi] = [Math.min(lo, 0), Math.max(hi, 0)]
-    if (lo === hi) [lo, hi] = lo - 1 === lo ? widen(lo, hi) : [lo - 1, hi + 1] // a degenerate domain is widened (spec §4.2)
     const count = Math.max(2, Math.floor((B - T) / 32))
+    if (!cuts(hi - lo, count)) [lo, hi] = lo - 1 === lo ? widen(lo, hi) : [lo - 1, hi + 1] // a degenerate domain is widened (spec §4.2)
     let y0, y1, step
     const fixed = fixedDomain(axis, 'y')
-    const shared = fixed && sharedTicks(axis)
+    const shared = fixed ? sharedStep(axis) : 0
     if (fixed) {
       [y0, y1] = fixed
-      step = shared?.step ?? nice(y1 - y0, count)
+      step = shared || nice(y1 - y0, count)
     } else if (over) {
       [y0, y1] = over
       step = over[2] ?? nice(y1 - y0, count)
@@ -1955,12 +1954,11 @@ const yMappers = {
       y1 = clean(Math.ceil(hi / step) * step)
       if (y0 === y1) [y0, y1] = [lo, hi] // values too close together for clean
     }
-    const extended = Boolean(fixed ? shared?.thin : over?.[3])
+    const extended = Boolean(fixed ? shared : over?.[3])
     let ticks = []
     if (shared || (over && !fixed)) ticks = (extended ? thinSteps(y0, y1, step, B - T, TICK_GAP_Y) : steps(y0, y1, step)).filter((v, i, all) => i === 0 || v > all[i - 1])
     else for (let v = y0; v <= y1 + step / 1e6 && !(v <= ticks.at(-1)); v = clean(v + step)) ticks.push(v)
-    const levels = series.some((s) => s.type === 'diverging')
-    return { y0, y1, step, extended, ticks, label: levels ? (v) => number(Math.abs(v)) : number, fixed: Boolean(fixed), map: (v) => B - ((v - y0) / (y1 - y0)) * (B - T) }
+    return { y0, y1, step, extended, ticks, label: signless(series, axis) ? (v) => number(Math.abs(v)) : number, fixed: Boolean(fixed), map: (v) => B - ((v - y0) / (y1 - y0)) * (B - T) }
   },
 
   // log is the y scale of an axis with log, as xMappers.log is x's. Its
@@ -2153,6 +2151,13 @@ export function fitBubbles(series, axis, d0, d1, len, log) {
   const points = bubblePoints(series, axis)
   if (!log) return bubbleFit(points, d0, d1, len)
   return logFit(bubbleFit(points.map(([v, r]) => [Math.log10(v), r]), Math.log10(d0), Math.log10(d1), len, false), d0, d1)
+}
+
+/** cutsBubble reports whether a bubble reaches past an end of an axis, drawn from d0 to d1 over len px, that fitBubbles could move: past one at zero it stays cut in any domain. */
+export function cutsBubble(series, axis, d0, d1, len, log) {
+  if (log) return true // fitBubbles tells
+  const S = d1 - d0
+  return bubblePoints(series, axis).some(([v, r]) => (d0 !== 0 && v - (r * S) / len < d0) || (d1 !== 0 && v + (r * S) / len > d1))
 }
 
 // sizeValue formats a bubble's size as its part reads it: bubble.format,

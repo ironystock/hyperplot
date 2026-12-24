@@ -23,7 +23,7 @@ import { holdRound, minMargins } from './margins.mjs'
 import { at, sector, turn } from './ring.mjs'
 import { thin } from './rows.mjs'
 import { textWidth, truncate } from './textwidth.mjs'
-import { roundDomain, roundTicks } from './ticks.mjs'
+import { fixedDomain, roundDomain, roundTicks } from './ticks.mjs'
 import { number, xmlText } from './wire.mjs'
 
 const F = 12 // the font size
@@ -49,16 +49,16 @@ export function planRadar(chart) {
 
   // The scale's values, but for the rim's rounding, whose steps depend on
   // the radius.
-  const d = chart.y?.domain
-  const fixed = Boolean(d) && d[0] !== d[1]
-  let [lo, hi] = fixed ? [Math.min(...d), Math.max(...d)] : [0, 0]
+  const domain = fixedDomain(chart.y, 'y')
+  const fixed = domain !== null
+  let [lo, hi] = domain ?? [0, 0]
   const drawn = (v) => v !== null && v >= lo
   const values = series.flatMap((s) => s.ys.filter(drawn))
   if (!fixed) hi = values.reduce((a, v) => Math.max(a, v), 0)
   if (!(hi > lo) || (!fixed && hi < 1e-290)) hi = 1 // all zero, or nothing
 
   const turnOf = (i) => i / n
-  const { rim, cx, cy, labeled } = place(cats, turnOf, width, legend.height + TOP, height, minMargins(chart))
+  const { rim, cx, cy, labeled, round } = place(cats, turnOf, width, legend.height + TOP, height, minMargins(chart))
   const ring = { cx, cy, ro: rim + REACH, ri: 0 }
   const count = Math.max(2, Math.round(rim / RING_SPACING))
   if (!fixed) hi = roundDomain(lo, hi, false, count)[1]
@@ -83,6 +83,7 @@ export function planRadar(chart) {
     width,
     height,
     box,
+    round,
     desc: describe(data, values, { lo, hi, drawn }, write),
     legend: legend.svg,
     groups: series.map((s, j) => ({
@@ -126,25 +127,24 @@ const sideOf = (dx) => (dx > SIDE ? 'start' : dx < -SIDE ? 'end' : 'middle')
  * place returns the largest radar, on whole px, that fits under top with its
  * names, which ask for a quarter of the width each at most, and without them
  * where it would be too small, held to the least margins (holdRound):
- * { rim (its radius), cx, cy, labeled }. None of it depends on the values, so that a live radar keeps its place.
+ * { rim (its radius), cx, cy, labeled, round (holdRound's) }. None of it depends on the values, so that a live radar keeps its place.
  */
 function place(cats, turnOf, width, top, height, margins) {
   const h = Math.max(height - top, 1)
   const widths = cats.map((c) => Math.min(textWidth(c, F), width / 4))
-  // How far a radar of radius r reaches above and below its centre, and
-  // whether there is room for it.
+  // How far a radar of radius r reaches from its centre with its names, up,
+  // down and to either side, and whether there is room for it.
   const reach = (r, labels) => {
-    let [up, down] = [r + REACH, r + REACH]
-    let ok = up <= width / 2
+    let [up, down, side] = [r + REACH, r + REACH, r + REACH]
     cats.forEach((c, i) => {
       if (!labels || c === '') return
       const [dx, dy] = turn(turnOf(i))
       const v = Math.abs(dy) * (r + LABEL_GAP + F / 2) + F / 2
       if (dy < 0) up = Math.max(up, v)
       else down = Math.max(down, v + F / 12) // a descender reaches lower
-      if (sideOf(dx) !== 'middle') ok = ok && Math.abs(dx) * (r + LABEL_GAP) + widths[i] <= width / 2
+      if (sideOf(dx) !== 'middle') side = Math.max(side, Math.abs(dx) * (r + LABEL_GAP) + widths[i])
     })
-    return { up, down, ok: ok && up + down <= h }
+    return { up, down, side, ok: side <= width / 2 && up + down <= h }
   }
   const fit = (labels) => {
     let [lo, hi] = [0, Math.trunc(Math.min(width, h) / 2) + 1] // lo fits, or is the least; hi does not
@@ -160,9 +160,14 @@ function place(cats, turnOf, width, top, height, margins) {
   if (!labeled) rim = Math.max(fit(false), 4)
   const { up, down } = reach(rim, labeled)
   const cy = Math.round(top + up + Math.max(h - up - down, 0) / 2)
-  const [cx, y0, ro] = holdRound(margins, width, height, [Math.round(width / 2), cy - rim - REACH, rim + REACH], 1, 4 + REACH)
+  const room = (r) => {
+    const { up, down, side } = reach(r - REACH, labeled && r - REACH >= MIN_LABELED)
+    return [side - r, top + (up - r), width - (side - r), height - (down - r)]
+  }
+  const round = { r: rim + REACH, least: 4 + REACH, ratio: 1, room }
+  const [cx, y0, ro] = holdRound(margins, width, height, round, Math.round(width / 2), cy - rim - REACH)
   rim = ro - REACH
-  return { rim, labeled: labeled && rim >= MIN_LABELED, cx, cy: y0 + ro }
+  return { rim, labeled: labeled && rim >= MIN_LABELED, cx, cy: y0 + ro, round }
 }
 
 const path = (points) => points.map(([x, y], i) => `${i ? 'L' : 'M'}${num(x)},${num(y)}`).join('')

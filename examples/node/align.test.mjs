@@ -401,6 +401,113 @@ test('charts of two sizes keep them, and line up by their margins', () => {
   assert.deepEqual(margins[0], margins[1])
 })
 
+/** settled aligns charts as aligned does, and again, which changes nothing. */
+function settled(share, ...charts) {
+  const { out, docs } = aligned(share, ...charts)
+  assert.deepEqual(align(out, share).map(render), out.map(render))
+  return { out, docs }
+}
+const alone = (chart) => parseChart(render({ id: 'w', title: 'Alone', ...chart }))
+const plotOf = (doc) => doc.root.attrs[PLOT].split(' ').map(Number)
+
+test('panels of every kind in four sizes settle', () => {
+  for (const [name, pair] of Object.entries(pairs())) {
+    for (const share of ['xy', 'x', 'y', 'none']) {
+      const sizes = [[640, 320], [320, 200], [240, 140], [200, 300]]
+      const { docs } = settled(share, ...sizes.flatMap(([width, height], i) => [0, 1].map((k) => ({ ...pair[(i + k) % 2], width, height }))))
+      for (let i = 0; i < docs.length; i += 2) assert.equal(...attrs(docs.slice(i, i + 2), PLOT), `${name}, ${share}, ${sizes[i / 2]}`)
+    }
+  }
+})
+
+test('pies, gauges and radars line up with those of their size, and are no smaller than that takes', () => {
+  const marks = [
+    { type: 'gauge', name: 'a', value: 3, max: 10 },
+    { type: 'pie', x: cats('Search', 'Direct', 'A category with a long name'), y: [5, 3, 2] },
+    { type: 'radar', name: 'a', x: cats('Speed', 'Power', 'Range', 'Cost', 'Comfort'), y: [5, 3, 2, 4, 1] },
+  ]
+  const [gauge] = marks
+  const wide = (doc) => plotOf(doc)[2] - plotOf(doc)[0]
+  const large = { width: 320, height: 200 }
+  for (const [mark, charts, want] of [ // want: how wide each plot is, null for as wide as alone
+    ...marks.map((m) => [m, [large, { width: 240, height: 140 }, { width: 240, height: 140 }], null]),
+    [gauge, [large, { width: 320, height: 400 }], null],
+    [gauge, [{ ...large, minMargins: { left: 100 } }, { ...large, minMargins: { right: 100 } }], 120],
+    [gauge, [{ ...large, minMargins: { left: 100 } }, large], 217],
+  ]) {
+    const given = charts.map((c) => ({ ...c, ...of(mark) }))
+    const { docs } = settled('xy', ...given)
+    const at = {}
+    docs.forEach((d, i) => {
+      const said = `${mark.type} ${i} of ${JSON.stringify(charts)}`
+      const least = want ?? wide(alone(given[i]))
+      assert.ok(Math.abs(wide(d) - least) < 0.02, `${said}: ${wide(d)} px wide, not ${least}`)
+      assert.equal(d.root.attrs[PLOT], at[d.root.attrs.viewBox] ??= d.root.attrs[PLOT], said)
+    })
+  }
+})
+
+test('the ticks beside diverging bars have no sign, in a chart that has no marks too', () => {
+  const ab = cats('a', 'b')
+  const full = of(...['no', 'yes'].map((name) => ({ type: 'diverging', name, x: ab, y: [80, 60] })))
+  const empty = { type: 'bar', name: 'no', x: ab, y: [null, null] }
+  const sizes = ticks(alone(full), 'y')
+  assert.deepEqual([sizes.length, sizes[0], sizes.at(-1)], [9, '80', '80'])
+  const values = sizes.map((t, i) => (i < 4 ? `-${t}` : t))
+  for (const [share, charts, want] of [
+    ['xy', [full, of()], sizes],
+    ['y', [of(), full, of()], sizes],
+    ['xy', [full, of({ type: 'rule', y: -40 })], sizes],
+    ['xy', [full, of(empty)], values],
+    ['xy', [full, of(line('no', ab, [-80, 80])), of()], values],
+    ['x', [full, { y: { domain: [-80, 80] }, ...of() }], values],
+  ]) {
+    const { docs } = settled(share, ...charts)
+    assert.deepEqual(ticks(docs.at(-1), 'y'), want)
+    // Without bars that part from it the axis line is not the zero line.
+    assert.equal(Number(select(docs.at(-1).root, '.hp-baseline')[0].attrs.y1), plotOf(docs.at(-1))[3] + 0.5)
+  }
+  const { docs } = settled('xy', { ...full, horizontal: true }, { ...of(), horizontal: true })
+  assert.deepEqual(ticks(docs[1], 'x'), ticks(docs[0], 'x'))
+  assert.ok(!ticks(docs[1], 'x').some((t) => t.startsWith('-')))
+})
+
+test('the only chart on axes, or the only one of its kind, is drawn beside others as it was', () => {
+  const x = cats('a', 'b', 'c')
+  const y = [1, 2, 3]
+  const pie = of({ type: 'pie', x, y })
+  for (const mark of [
+    line('l', xs(0, 1, 2), y),
+    { type: 'dot', name: 'z', x: xs(0, 90), y: [0.1, 400], size: [100, 3] },
+    { type: 'gauge', name: 'g', value: 3, max: 10 },
+    { type: 'treemap', name: 't', x, y },
+    { type: 'radar', name: 'r', x, y },
+  ]) {
+    const { docs } = settled('y', pie, of(mark))
+    for (const name of [PLOT, X, Y]) assert.equal(docs[1].root.attrs[name], alone(of(mark)).root.attrs[name], `${mark.type}: ${name}`)
+  }
+})
+
+test('a grid that waits for its values asks for no room, so the domain of the others may cut through it', () => {
+  const grid = { type: 'cells', name: 'g', x0: -5, y0: 5, cellSize: 5, cols: 5, values: [], thresholds: [1] }
+  const chart = { width: 240, height: 140, ...of(grid, { type: 'dot', name: 's', x: xs(18, 18), y: [3, 20] }) }
+  for (const other of [of(grid), { x: { domain: [0, 32] }, ...of(line('s', xs(1, 2), [1, 2])) }]) {
+    const { out, docs } = settled('xy', chart, other)
+    same(docs, X, Y)
+    // A caller's domain may not.
+    assert.throws(() => render({ ...out[0], x: { ...out[0].x, domain: [12, 32] } }), /edge 12 cuts through a column of cells/)
+  }
+})
+
+test('a bubble that zero cuts asks for no more room, however often its chart is aligned', () => {
+  const chart = { id: 'z', ...of({ type: 'dot', name: 'l', x: xs(0, 90), y: [0.1, 400], size: [100, 3], slot: 1 }) }
+  for (const share of ['xy', 'x', 'y']) {
+    const pair = align([chart, chart], share)
+    assert.deepEqual(pair.map(render), [chart, chart].map(render))
+    assert.deepEqual(align(pair, share).map(render), pair.map(render))
+  }
+})
+
 test('rinks aligned with one another keep equal units and one plot', () => {
   const rink = (unit, n) => ({ equalScale: true, width: 400, height: 400, x: { domain: [0, 100] }, y: { domain: [-42.5, 42.5], unit }, ...of({ type: 'dot', name: 'Shots', x: { floats: Array(n).fill(0) }, y: Array(n).fill(0) }) })
   const { docs } = aligned('xy', rink('', 0), rink(' feet', 3), rink('', 1))

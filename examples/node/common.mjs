@@ -6,9 +6,17 @@ export const DASH = '–' // U+2013: a missing value (spec §3.5)
 export const FONT = "system-ui, -apple-system, 'Segoe UI', sans-serif"
 export const MAX_SERIES = 8 // the stylesheet has eight colour slots (spec §3.3)
 // The key under which align() (align.mjs) notes on a chart's axis what no
-// field says: the kind of the x values of the charts it is shared with, and
-// how its domain's ticks run (render.mjs, sharedTicks).
+// field says: { kind (of the x values of the charts it is shared with),
+// signless (whether they draw diverging bars on y, whose ticks are
+// magnitudes), of (the domain it gave the axis), step (that domain's ticks'
+// where they are kept, else 0) }.
 export const SHARED = Symbol('shared')
+
+/** aligned returns what align() noted of the domain an axis has, or null when the domain is another or none: a caller may set one. */
+export function aligned(axis) {
+  const [s, d] = [axis?.[SHARED], axis?.domain]
+  return s?.of && d && s.of[0] === d[0] && s.of[1] === d[1] ? s : null
+}
 export const MINUS = '−' // U+2212: a waterfall writes negative values with the minus sign, as Go does
 
 // num writes a coordinate: rounded to 2 decimals, in the number form (spec §3.5).

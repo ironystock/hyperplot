@@ -27,6 +27,7 @@ import { elementChart, noData, textPart, valueWriter, wrapLegend } from './eleme
 import { holdBox, minMargins } from './margins.mjs'
 import { niceThresholds, rampClass, rampKeys, RAMP_OPACITY } from './ramp.mjs'
 import { autoHeight, bands, MIN_ROW, rowAxis, rowLabels, thin } from './rows.mjs'
+import { fixedDomain } from './ticks.mjs'
 import { textWidth, truncate } from './textwidth.mjs'
 import { wireText, xmlText } from './wire.mjs'
 
@@ -128,6 +129,7 @@ function check(chart) {
   const [xs, ys] = [m.x, m.rows].map(({ categories }) => categories.map((c) => wireText(c ?? '')))
   if (xs.length !== m.y.length) throw fail(`x has ${xs.length} values but y has ${m.y.length}`)
   if (ys.length !== m.y.length) throw fail(`rows has ${ys.length} values but y has ${m.y.length}`)
+  const domain = fixedDomain(chart.y, 'y')
   const thresholds = m.thresholds ?? []
   if (thresholds.length > MAX_THRESHOLDS) throw fail(`thresholds has ${thresholds.length} edges; give 1 to ${MAX_THRESHOLDS}`)
   if (!thresholds.every((t, i) => finite(t) && (i === 0 || t > thresholds[i - 1]))) throw fail(`thresholds ${JSON.stringify(thresholds)} must be finite and strictly ascending`)
@@ -149,16 +151,16 @@ function check(chart) {
     given.add(at)
     if (finite(v)) values[at] = v
   })
-  return { m, cols: [...cols.keys()], rows: [...rows.keys()], values, edges: thresholds.length ? thresholds : steps(chart.y?.domain, values) }
+  return { m, cols: [...cols.keys()], rows: [...rows.keys()], values, edges: thresholds.length ? thresholds : steps(domain, values) }
 }
 
 /**
  * steps returns the thresholds of a heatmap that sets none: five round steps
- * over the domain or the values, or, where they cannot be split so (they are
+ * over its domain (fixedDomain's), or without one the values, or, where they cannot be split so (they are
  * too large for how close they are), one step for the largest.
  */
 export function steps(domain, values) {
-  const over = domain && domain[0] !== domain[1] ? domain : values
+  const over = domain ?? values
   const drawn = over.filter(finite)
   return niceThresholds(over, STEPS) ?? (drawn.length ? [Math.max(...drawn)] : null)
 }

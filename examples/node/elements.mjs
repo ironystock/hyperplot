@@ -112,16 +112,17 @@ export const noData = ([L, T, R, B]) => `<text class="hp-label hp-empty" x="${nu
 /**
  * elementPlan returns a chart of elements laid out, for render() to write and
  * align() to read: { el: true, type (its marks'), cats (the categories it
- * could share), frame (the margins around its plot, box), draw() }. draw
+ * could share), box ([L, T, R, B], its plot), frame (the margins around it),
+ * round (what a round plot asks of the chart: holdRound), draw() }. draw
  * returns { svg, table }.
  */
-export const elementPlan = (type, { width, height, box, cats = [] }, draw) => ({ el: true, type, cats, frame: frameOf(box, width, height), draw })
+export const elementPlan = (type, { width, height, box, round, cats = [] }, draw) => ({ el: true, type, cats, box, frame: frameOf(box, width, height), round, draw })
 
 /**
  * elementChart returns the plan (elementPlan) of a chart of elements, whose
  * draw writes it and its table, as Go's writeEl does, from
  *
- *   cats, width, height, box ([L, T, R, B]), desc, legend (wrapLegend's svg);
+ *   cats, width, height, box ([L, T, R, B]), round (elementPlan's), desc, legend (wrapLegend's svg);
  *   groups: [{ name, keyInput, cls (after hp-series), draw(key, rowKeys)
  *     and over(key, rowKeys), what it draws under and over its targets }];
  *   rows, in reading order: [{ t, k, ky and heads (the texts of the two row
