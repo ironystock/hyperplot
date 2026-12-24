@@ -16,17 +16,17 @@ import (
 // earth, which would give the rocket a push, and the wind.
 
 const (
-	earthRadius = 6371e3        // m
-	gravity     = 3.986004e14   // the earth's mass times the gravitational constant, m³/s²
-	g0          = 9.80665       // m/s², the g of "3 g" and of specific impulse
-	seaPressure = 101325.0      // Pa
-	seaDensity  = 1.225         // kg/m³
-	airScale    = 7400.0        // m: up there the air is e times thinner
-	orbitHeight = 200e3         // m, the circular orbit it aims for
-	dragArea    = 0.36 * 11.0   // m²: the drag coefficient times the cross-section
-	payload     = 14500.0       // kg
-	fairing     = 1900.0        // kg
-	maxLoad     = 4 * g0        // the engines throttle down to keep the push below this
+	earthRadius = 6371e3      // m
+	gravity     = 3.986004e14 // the earth's mass times the gravitational constant, m³/s²
+	g0          = 9.80665     // m/s², the g of "3 g" and of specific impulse
+	seaPressure = 101325.0    // Pa
+	seaDensity  = 1.225       // kg/m³
+	airScale    = 7400.0      // m: up there the air is e times thinner
+	orbitHeight = 200e3       // m, the circular orbit it aims for
+	dragArea    = 0.36 * 11.0 // m²: the drag coefficient times the cross-section
+	payload     = 14500.0     // kg
+	fairing     = 1900.0      // kg
+	maxLoad     = 4 * g0      // the engines throttle down to keep the push below this
 )
 
 // stage is one of the rocket's two: masses in kg, thrust in N at sea level
@@ -106,14 +106,14 @@ func simulate(engineOut float64) *flight {
 	const dt = 0.05
 	f := &flight{when: map[string]int{}}
 	var (
-		r, angle      = earthRadius, 0.0 // where it is: distance from the center, and around it
-		up, along     float64            // m/s
-		tank1, tank2  = booster.propellant, upper.propellant
-		dry           = booster.empty + upper.empty + payload + fairing
-		stacked       = true        // the booster is still attached
-		off           = math.Inf(1) // when its engines went off
-		inOrbit       bool
-		peakAir       float64
+		r, angle     = earthRadius, 0.0 // where it is: distance from the center, and around it
+		up, along    float64            // m/s
+		tank1, tank2 = booster.propellant, upper.propellant
+		dry          = booster.empty + upper.empty + payload + fairing
+		stacked      = true        // the booster is still attached
+		off          = math.Inf(1) // when its engines went off
+		inOrbit      bool
+		peakAir      float64
 	)
 	note := func(event string, t float64) {
 		if _, done := f.when[event]; !done {

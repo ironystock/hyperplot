@@ -43,9 +43,26 @@ func newYear(year int) time.Time { return time.Date(year, 1, 1, 0, 0, 0, 0, time
 // 6, 12 and 18.
 const perStep = 3
 
+// inMonths writes a date as a number for the year chart's axis, whose unit
+// is a month: 6.67 is 21 June. The first of a month stands a hair after the
+// whole number, so that the axis's format can tell a day from a tick.
+func inMonths(d time.Time) float64 {
+	length := float64(d.AddDate(0, 1, -d.Day()).Day())
+	return math.Round((float64(d.Month())+(float64(d.Day())-0.99)/length)*1e4) / 1e4
+}
+
+// monthsDate is the inverse of inMonths.
+func monthsDate(year int, v float64) time.Time {
+	first := time.Date(year, time.Month(math.Floor(v)), 1, 0, 0, 0, 0, time.UTC)
+	length := float64(first.AddDate(0, 1, -1).Day())
+	return first.AddDate(0, 0, int((v-math.Floor(v))*length))
+}
+
 // yearChart draws night, twilight and day over a year, with a line at the
 // chosen date. Each band is an area from dawn to dusk painted over the
-// longer one before it.
+// longer one before it. The bands hide what is under them, and only a Shape
+// can be drawn over the data; a Shape needs an axis of numbers, not times.
+// So the chart counts in months, and spells the dates out itself.
 //
 // The clock's day starts at midnight, but a northern summer evening does
 // not end there: in Reykjavik the sun sets at four minutes past. So the
@@ -61,7 +78,7 @@ func yearChart(p place, day time.Time, width, height float64) *plot.Chart {
 	last := first + 24/perStep
 
 	days := yearOf(p, day.Year())
-	x := make(plot.Times, len(days))
+	x := make(plot.Floats, len(days))
 	band := func(name, class string, of func(sunDay) stretch) plot.Area {
 		a := plot.Area{Name: name, X: x, Class: class, Y: make([]float64, len(days)), Base: make([]float64, len(days))}
 		for i, d := range days {
@@ -82,21 +99,28 @@ func yearChart(p place, day time.Time, width, height float64) *plot.Chart {
 		return a
 	}
 	for i, d := range days {
-		x[i] = d.Date
+		x[i] = inMonths(d.Date)
 	}
 	sea := band("Nautical dusk", "sea", func(d sunDay) stretch { return d.Nautical })
 	dusk := band("Civil dusk", "dusk", func(d sunDay) stretch { return d.Civil })
 	light := band("Sunset", "day", func(d sunDay) stretch { return d.Day })
+	at := inMonths(day)
+	line := []plot.Figure{plot.ShapeLine(at, first, at, last)}
 	return &plot.Chart{
 		ID: "year", Title: "Night, twilight and day in " + p.Name + ", " + strconv.Itoa(day.Year()),
 		Description: "The hours of the day from bottom to top, for every day of the year. " + yearInWords(days),
 		Width:       width, Height: height, Animate: true,
 		Legend: plot.LegendHide, DirectLabels: plot.DirectLabelsHide,
 		X: plot.Axis{
-			TimeDomain:      [2]time.Time{days[0].Date, days[len(days)-1].Date},
-			TimeFormat:      func(t time.Time) string { return t.Format("Jan") },
-			TimeValueFormat: longDate,
-			Ticks:           monthTicks(width),
+			Domain: [2]float64{1, x[len(x)-1]},
+			Ticks:  monthTicks(width),
+			Format: func(v float64) string {
+				d := monthsDate(day.Year(), v)
+				if v == math.Floor(v) {
+					return d.Format("Jan")
+				}
+				return longDate(d)
+			},
 		},
 		Y: plot.Axis{
 			Domain: [2]float64{first, last}, Ticks: 8, NoGrid: true,
@@ -112,7 +136,11 @@ func yearChart(p place, day time.Time, width, height float64) *plot.Chart {
 			sea, dusk, light,
 			// For the tooltip and the keyboard: its line is not drawn.
 			plot.Line{Name: "Sunrise", X: x, Y: light.Base, Class: "sunrise"},
-			plot.RuleX{X: plot.Times{day}, Labels: []string{shortDate(day)}, Class: "chosen"},
+			// The chosen date: a light line under a dark one, to show on
+			// every band. The rule is there for its label.
+			plot.Shape{Figures: line, Over: true, Class: "halo"},
+			plot.Shape{Figures: line, Over: true, Class: "chosen"},
+			plot.RuleX{X: plot.Floats{at}, Labels: []string{shortDate(day)}},
 		},
 	}
 }
@@ -243,7 +271,7 @@ func moonCalendar(p place, year int, width float64) *plot.Chart {
 	}
 	c := &plot.Chart{
 		ID: "moon", Title: "How much of the moon is lit at noon in " + p.Name + ", every day of " + strconv.Itoa(year),
-		Width: width, Height: 380, Animate: true, Y: plot.Axis{Unit: "%"},
+		Width: width, Height: 380, Animate: true, Legend: plot.LegendHide, Y: plot.Axis{Unit: "%"},
 	}
 	if width < moonNarrow {
 		for day := 1; day <= 31; day++ {
@@ -252,7 +280,7 @@ func moonCalendar(p place, year int, width float64) *plot.Chart {
 			}
 		}
 		h.X, h.Rows = h.Rows, h.X
-		c.Height = 31*20 + 70
+		c.Height = 31*20 + 30
 	} else {
 		for month := 1; month <= 12; month++ {
 			for day := 1; day <= 31; day++ {

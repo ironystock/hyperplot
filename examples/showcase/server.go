@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"embed"
+	"errors"
 	"html/template"
 	"io/fs"
 	"log"
@@ -61,9 +62,6 @@ func (s *server) routes() http.Handler {
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.index)
-	mux.HandleFunc("GET /launch.svg", s.launchCover)
-	mux.HandleFunc("GET /light.svg", s.lightCover)
-
 	mux.HandleFunc("GET /launch", s.launch)
 	mux.HandleFunc("GET /launch/flight", s.launchFlight)
 	mux.HandleFunc("GET /launch/stream", s.launchStream) // server-sent events
@@ -72,6 +70,9 @@ func (s *server) routes() http.Handler {
 
 	// Each page's stylesheet is hyperplot's for the page's theme, then the
 	// page's own.
+	// The front page has a chart of each, so it nests both, and each cover's
+	// charts get their own colors.
+	mux.Handle("GET /static/index-plot.css", stylesheet(".launch{"+glass.CSS()+"}\n.light{"+paper.CSS()+"}\n"))
 	mux.Handle("GET /static/launch-plot.css", stylesheet(glass.CSS()))
 	mux.Handle("GET /static/light-plot.css", stylesheet(paper.CSS()+moonMarkCSS()))
 	mux.Handle("GET /static/hx-plot.js", client.Handler())
@@ -118,38 +119,20 @@ func securityHeaders(next http.Handler) http.Handler {
 	})
 }
 
-// index serves the front page: two covers, each a chart as an image.
+// index serves the front page: two covers, each with one chart of its page.
 func (s *server) index(w http.ResponseWriter, r *http.Request) {
-	s.render(w, r, "index", nil)
-}
-
-// launchCover draws the flight so far, as a picture for the front page.
-func (s *server) launchCover(w http.ResponseWriter, r *http.Request) {
-	m := view{}.moment(s.now())
-	m.From, m.To = countFrom, flightEnd
-	c := altitudeChart(m, 720, 420)
-	c.Title, c.Theme = "Altitude, km", &glass
-	s.cover(w, r, c)
-}
-
-// lightCover draws a year of daylight in Reykjavik.
-func (s *server) lightCover(w http.ResponseWriter, r *http.Request) {
+	width, height := 480.0, 360.0
+	if firstWidth(r) == phoneWidth {
+		width, height = 296, 230
+	}
 	reykjavik, _ := cityByKey("reykjavik")
-	c := yearChart(reykjavik, s.today(), 720, 420)
-	c.Title, c.Theme = "Night, twilight and day in Reykjavik", &paper
-	s.cover(w, r, c)
-}
-
-func (s *server) cover(w http.ResponseWriter, r *http.Request, c *plot.Chart) {
-	c.Standalone = true
-	svg, err := c.Render()
-	if err != nil {
+	launch, err1 := altitudeChart(view{From: countFrom, To: flightEnd}.moment(s.now()), width, height).HTML()
+	light, err2 := yearChart(reykjavik, s.today(), width, height).HTML()
+	if err := errors.Join(err1, err2); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	w.Header().Set("Content-Type", "image/svg+xml")
-	w.Header().Set("Cache-Control", "no-cache")
-	_, _ = w.Write(svg)
+	s.render(w, r, "index", struct{ Launch, Light template.HTML }{launch, light})
 }
 
 // today is the date on the server's clock, as midnight UTC.

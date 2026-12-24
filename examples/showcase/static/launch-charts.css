@@ -1,0 +1,14 @@
+/* What launch night adds to its charts: a dashed plan, the stages' burns as two
+   tints, and lines that say whether an event is behind or ahead. */
+.hp .plan .hp-line { stroke-dasharray: 3 5; stroke-width: 2px; }
+.hp .plan.hp-end, .hp .hp-end.plan { display: none; }
+.hp .hp-span.first { fill: var(--hp-series-1); fill-opacity: .05; }
+.hp .hp-span.second { fill: var(--hp-series-2); fill-opacity: .07; }
+.hp .hp-rule.past { stroke: var(--hp-text); stroke-opacity: .5; }
+.hp .hp-rule.ahead { stroke: var(--hp-text-muted); stroke-opacity: .5; stroke-dasharray: 2 4; }
+.hp .events, .hp-tip .events { color: var(--hp-text); }
+.hp .events .hp-dot { cursor: pointer; }
+.hp .events [data-hp-active] { stroke: var(--hp-text); stroke-width: 3px; }
+@media (forced-colors: active) {
+  .hp .hp-rule.past, .hp .hp-rule.ahead { stroke: CanvasText; }
+}

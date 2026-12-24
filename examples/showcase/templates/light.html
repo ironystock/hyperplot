@@ -11,6 +11,7 @@
 <title>A year of light</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/static/light-plot.css">
+<link rel="stylesheet" href="/static/light-charts.css">
 <link rel="stylesheet" href="/static/light.css">
 <script src="https://cdn.jsdelivr.net/npm/htmx.org@4.0.2/dist/htmx.min.js" integrity="sha384-6NzMyCdh08UZ4b4M17SJJKQLdDijx4z2IqqKLKD0Q/PzCFQLpFuk3konY0WgqbTy" crossorigin="anonymous"></script>
 <script defer src="/static/hx-plot.js"></script>
@@ -63,6 +64,7 @@
   {{.Year}}
   <p class="note">{{.ClockNote}} Click a day to turn to it.</p>
 </section>
+<div class="leaves">
 <section class="today" aria-labelledby="day-name">
   <h3 id="day-name">{{.Day.Date}}</h3>
   <p class="lead">{{.Day.Sun}}</p>
@@ -75,14 +77,16 @@
   <p class="key"><span class="sun">sun</span> <span class="moon">moon</span> <span class="june">the sun on 21 June</span> <span class="december">and on 21 December</span></p>
   {{.Height}}
 </section>
-<section class="moons" aria-labelledby="moon-name">
-  <h3 id="moon-name">How much of the moon is lit</h3>
-  <div class="calendar {{.MoonClass}}">{{.Moon}}</div>
-</section>
 <section class="hours" aria-labelledby="hours-name">
   <h3 id="hours-name">Hours of daylight by month</h3>
   {{.Radar}}
 </section>
+<section class="moons" aria-labelledby="moon-name">
+  <h3 id="moon-name">How much of the moon is lit</h3>
+  <p class="key">new moon <i class="ramp"></i> full moon</p>
+  <div class="calendar {{.MoonClass}}">{{.Moon}}</div>
+</section>
+</div>
 <section class="tables">
   {{range .Tables}}<details><summary>{{.Title}}, as a table</summary><div class="scroll" tabindex="0" role="region" aria-label="{{.Title}}">{{.HTML}}</div></details>
   {{end}}
@@ -98,7 +102,7 @@
   being dragged; "preview" keeps those steps out of the history.
 */ -}}
 <form id="choices" action="/light" method="get" aria-label="Place and date"
-      hx-get="/light" hx-trigger="submit, change delay:200ms" hx-target="#almanac" hx-swap="innerMorph" hx-sync="#almanac:replace">
+      hx-get="/light" hx-trigger="submit, change" hx-target="#almanac" hx-swap="innerMorph" hx-sync="#almanac:replace">
   <input type="hidden" name="was" value="{{.Was}}">
   {{if .Night}}<input type="hidden" name="edition" value="night">{{end}}
   <label class="place">Place

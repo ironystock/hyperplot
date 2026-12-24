@@ -201,18 +201,18 @@ func stripCharts(m moment, width float64) []*plot.Chart {
 	}
 	deep := roundUp(-low)
 	return []*plot.Chart{
-		strip(m, "speed", "Speed, with the plan", width, 128, false,
+		strip(m, "speed", "Speed, with the plan", width, 160, false,
 			plot.Axis{Unit: " km/h", Domain: [2]float64{0, roundUp(topSpeed)}, Format: tick},
 			plot.Line{Name: "Planned speed", X: planX, Y: planY, Slot: 2, Class: "plan"},
 			plot.Line{Name: "Speed", X: x, Y: y, Slot: 1, EndRadius: 5}),
-		strip(m, "gap", "Altitude compared with the plan", width, 104, false,
+		strip(m, "gap", "Altitude compared with the plan", width, 140, false,
 			plot.Axis{Unit: " km", Domain: [2]float64{-deep, deep / 5}, Format: tick},
 			plot.RuleY{Y: 0},
 			plot.Area{Name: "Off the plan", X: x, Y: gapY, Slot: 4, EndRadius: 5}),
-		strip(m, "load", "Load on the satellite", width, 104, false,
+		strip(m, "load", "Load on the satellite", width, 140, false,
 			plot.Axis{Unit: " g", Domain: [2]float64{0, max(2, roundUp(topLoad))}, Format: tick},
 			plot.Line{Name: "Load", X: loadX, Y: loadY, Slot: 8, EndRadius: 5}),
-		strip(m, "air", "Air pressure on the nose", width, 126, true,
+		strip(m, "air", "Air pressure on the nose", width, 164, true,
 			plot.Axis{Unit: " kPa", Domain: [2]float64{0, max(2, roundUp(topAir))}, Format: tick},
 			plot.Area{Name: "Air pressure", X: airX, Y: airY, Slot: 5, EndRadius: 5}),
 	}
@@ -273,13 +273,30 @@ func thousands(v float64) string {
 	return s
 }
 
-// tick writes a value of the charts that share a time axis. Short numbers
-// are padded with spaces as wide as a digit, so that the plots all start
-// at the same distance from the left.
+// tick writes a value of the charts that share a time axis. The space left
+// of a plot follows from its widest tick label, so whole numbers, which
+// the ticks are and a measured value hardly ever is, are made as wide as
+// "30,000" with spaces, and the plots stand under each other. In the font
+// widths that hyperplot reckons with, two spaces are as wide as a digit.
 func tick(v float64) string {
-	s := thousands(v)
-	if math.Abs(v) < 1000 {
-		s = strings.Replace(strconv.FormatFloat(math.Round(v*10)/10, 'f', -1, 64), "-", "−", 1)
+	s := short(v)
+	if v == 0 || v != math.Trunc(v) {
+		return s
 	}
-	return s
+	wide := 0
+	for _, r := range s {
+		wide += 2
+		if r == ',' {
+			wide--
+		}
+	}
+	return strings.Repeat("\u00a0", max(0, 11-wide)) + s
+}
+
+// short writes a value with at most one decimal, such as "68.9" or "9,180".
+func short(v float64) string {
+	if math.Abs(v) >= 1000 {
+		return thousands(v)
+	}
+	return strings.Replace(strconv.FormatFloat(math.Round(v*10)/10, 'f', -1, 64), "-", "−", 1)
 }

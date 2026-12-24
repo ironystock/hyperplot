@@ -6,11 +6,6 @@
   --dim: #65583f;
   --rule: #2a2118;
   --hair: #cfc3a8;
-  --chosen: #b8431f;
-  --night: #1d2a4a;
-  --sea: #4c4d78;
-  --dusk: #96809c;
-  --day: #f3c64a;
   --sun: #b8431f;
   --moon: #2d5d7c;
   --june: #9a6a00;
@@ -22,11 +17,6 @@
   --dim: #b3ad9f;
   --rule: #b3ad9f;
   --hair: #3a4260;
-  --chosen: #ff9d6e;
-  --night: #0b0f1d;
-  --sea: #2c3259;
-  --dusk: #6b5f86;
-  --day: #e9bd4c;
   --sun: #f08a5d;
   --moon: #7fb7dc;
   --june: #e0b04a;
@@ -78,6 +68,8 @@ svg.hp { display: block; width: 100%; margin-top: 8px; }
 .key .dusk { --c: var(--dusk); }
 .key .sea { --c: var(--sea); }
 .key .night { --c: var(--night); }
+.key .ramp { align-self: center; width: 126px; height: 13px; margin: 0 -8px; background: linear-gradient(to right, #1d2a4a 14.3%, #36446a 14.3% 28.6%, #5a678c 28.6% 42.9%, #8a92aa 42.9% 57.1%, #c0bfba 57.1% 71.4%, #ecdc9c 71.4% 85.7%, #fff3b0 85.7%); }
+:root[data-theme='dark'] .key .ramp { background: linear-gradient(to right, #0b1020 14.3%, #27304f 14.3% 28.6%, #465177 28.6% 42.9%, #747d9d 42.9% 57.1%, #aeaeb4 57.1% 71.4%, #e3d499 71.4% 85.7%, #fff3b0 85.7%); }
 .height .key span::before { width: 20px; height: 0; vertical-align: 5px; border: 0; border-top: 3px solid var(--c); background: none; }
 .key .sun { --c: var(--sun); }
 .key .moon { --c: var(--moon); }
@@ -104,34 +96,16 @@ footer { margin-top: 48px; padding: 14px 0 48px; border-top: 4px double var(--ru
 footer p { max-width: 82ch; }
 footer p + p { margin-top: 8px; }
 
-/* The sky in the charts. */
-.hp text, .hp-tip { font-family: inherit; }
-.hp-tip { font-size: 15px; }
-#year .hp-series { stroke: none; }
-#year .hp-area { fill-opacity: 1; }
-#year .hp-line, #year .hp-end { display: none; }
-#year .sea, .hp-tip .sea { color: var(--sea); }
-#year .dusk, .hp-tip .dusk { color: var(--dusk); }
-#year .day, .hp-tip .day { color: var(--day); }
-.hp-tip .sunrise { color: var(--day); }
-.hp .hp-span.night { fill: var(--night); fill-opacity: 1; }
-#height .hp-span.night { fill-opacity: .5; }
-#height .hp-span.sea { fill: var(--night); fill-opacity: .3; }
-#height .hp-span.dusk { fill: var(--night); fill-opacity: .14; }
-.hp .hp-rule.chosen { stroke: var(--chosen); stroke-width: 2px; stroke-opacity: 1; }
-#year .hp-rule-label { fill: var(--ink); stroke-width: 5px; }
-.hp .solstice .hp-line { stroke-dasharray: 1 5; stroke-linecap: round; }
-#height .hp-end { display: none; }
-#height .sun .hp-line { stroke-width: 3px; }
-#year, #moon { cursor: pointer; }
-
-@container almanac (width >= 720px) {
+@container almanac (width >= 560px) {
+  #choices { grid-template-columns: 1.3fr 1.5fr 1.1fr .8fr; }
+  #choices fieldset { grid-column: 1 / 4; }
+}
+@container almanac (width >= 1000px) {
   #choices { grid-template-columns: 1.3fr 1.5fr 1.1fr .7fr 2fr auto; }
   #choices fieldset { grid-column: auto; }
 }
 @container almanac (width >= 900px) {
-  .today { float: left; width: calc((100% - 48px) / 3); }
-  .height, .moons { float: right; width: calc((100% - 48px) * 2 / 3); }
+  .leaves { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); column-gap: 48px; }
 }
 @media (max-width: 480px) {
   body { padding: 0 16px; }
@@ -139,9 +113,7 @@ footer p + p { margin-top: 8px; }
   .today dl { grid-template-columns: 1fr; }
 }
 @media (forced-colors: active) {
-  .key span::before { forced-color-adjust: none; }
-  .hp .hp-span { forced-color-adjust: none; }
-  .hp .hp-rule.chosen { stroke: Highlight; }
+  .key span::before, .key .ramp { forced-color-adjust: none; }
 }
 @media print {
   #choices, .today nav, .top nav { display: none; }

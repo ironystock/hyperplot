@@ -61,7 +61,7 @@ func inYears(day time.Time) time.Time {
 		return newYear(firstYear)
 	}
 	if day.Year() > lastYear {
-		return newYear(lastYear + 1).AddDate(0, 0, -1)
+		return newYear(lastYear+1).AddDate(0, 0, -1)
 	}
 	return day
 }
@@ -166,8 +166,8 @@ func sliderValue(p place) float64 { return math.Round(p.Lat*2)/2 + 0 }
 func (c choice) pick(sel hx.Selection) (choice, bool) {
 	switch sel.Chart {
 	case "year":
-		if t, err := sel.Time(); err == nil && t.Year() == c.Day.Year() {
-			return c.on(t.UTC().Truncate(24 * time.Hour)), true
+		if v, err := sel.Float(); err == nil && v >= 1 && v < 13 {
+			return c.on(monthsDate(c.Day.Year(), v)), true
 		}
 	case "moon":
 		// Its columns are days or months, whichever fits the screen.
@@ -291,22 +291,22 @@ func (c choice) almanac(today time.Time, width float64) (almanac, error) {
 		return svg
 	}
 	a.Year = draw(yearChart(c.Place, c.Day, w.year, yearHeight), false)
-	a.Height = draw(heightChart(c.Place, c.Day, w.height, 300), false)
+	a.Height = draw(heightChart(c.Place, c.Day, w.height, w.high), false)
 	a.Radar = draw(daylightRadar(append([]place{c.Place}, c.With...), c.Day.Year(), w.radar), true)
 	a.Moon = draw(moonCalendar(c.Place, c.Day.Year(), w.moon), true)
 	return a, err
 }
 
-type lightWidths struct{ year, height, moon, radar float64 }
+type lightWidths struct{ year, height, moon, radar, high float64 }
 
 // lightColumns returns the widths of the charts in a page area of the given
 // width, as light.css lays them out.
 func lightColumns(width float64) lightWidths {
 	if width < 900 {
-		return lightWidths{width, width, width, min(width, 440)}
+		return lightWidths{width, width, width, min(width, 440), 280}
 	}
 	third := math.Floor((width - 48) / 3)
-	return lightWidths{year: width, height: width - 48 - third, moon: width - 48 - third, radar: third}
+	return lightWidths{year: width, height: width - 48 - third, moon: width - 48 - third, radar: third, high: 400}
 }
 
 // ---- Handler ------------------------------------------------------------------

@@ -223,7 +223,7 @@ func launchView(v view, now time.Time, width float64) (launchLive, error) {
 		View: v, Clock: count(m.T), Now: last.Name,
 		Zoom: zoomBar{On: v.zoomed(), From: count(m.From), To: count(m.To), Event: v.Event, Live: view{Event: v.Event}.link()},
 		Facts: []fact{
-			{"Altitude", tick(r.Altitude), "km"},
+			{"Altitude", short(r.Altitude), "km"},
 			{"Climbing", thousands(toTen(max(0, r.Climb))), "km/h"},
 			{"From the pad", thousands(r.Downrange), "km"},
 			{"Engines", strconv.Itoa(r.Burning), "burning"},
@@ -245,7 +245,7 @@ func launchView(v view, now time.Time, width float64) (launchLive, error) {
 		l := logLine{Key: e.Key, Name: e.Name, Time: count(m.expected(e)), State: "ahead", Reading: e.Key == v.Event}
 		if e.At <= m.T {
 			at := actual.at(e.At)
-			l.State, l.Altitude, l.Speed = "past", tick(at.Altitude), thousands(toTen(at.Speed))
+			l.State, l.Altitude, l.Speed = "past", short(at.Altitude), thousands(toTen(at.Speed))
 			if late := e.At - e.Plan; late > 0 && !e.Surprise {
 				l.Late = strconv.Itoa(late) + " s late"
 			}
@@ -258,9 +258,9 @@ func launchView(v view, now time.Time, width float64) (launchLive, error) {
 	}
 
 	main, side := columns(width)
-	height := 380.0
+	height := 440.0
 	if main < 560 {
-		height = 280
+		height = 300
 	}
 	strips := stripCharts(m, main)
 	d.Strips = []figure{
@@ -320,9 +320,9 @@ func storyOf(v view, m moment, last event) story {
 	r := actual.at(e.At)
 	s.When = "at " + s.When
 	s.Facts = []fact{
-		{"Altitude", tick(r.Altitude), "km"},
+		{"Altitude", short(r.Altitude), "km"},
 		{"Speed", thousands(toTen(r.Speed)), "km/h"},
-		{"Off the plan", strconv.FormatFloat(offPlan(e.At)+0, 'f', 1, 64), "km"},
+		{"Off the plan", short(math.Round(offPlan(e.At)*10)/10 + 0), "km"},
 	}
 	return s
 }

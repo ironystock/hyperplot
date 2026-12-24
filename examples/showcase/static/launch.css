@@ -48,8 +48,8 @@ small { font-size: 13px; font-weight: 400; color: var(--dim); }
   font-variant-numeric: tabular-nums;
   text-shadow: 0 0 48px rgb(250 228 49 / .28);
 }
-.now { font-size: clamp(22px, 3cqw, 36px); font-weight: 600; line-height: 1.15; }
-.next { margin-top: 4px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.news .now { font-size: clamp(22px, 3cqw, 36px); font-weight: 600; line-height: 1.15; }
+.news .next { margin-top: 4px; color: var(--dim); font-variant-numeric: tabular-nums; }
 
 h2, figcaption { font-size: 16px; font-weight: 600; }
 .altitude header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
@@ -78,20 +78,20 @@ h2, figcaption { font-size: 16px; font-weight: 600; }
 
 .dials { display: grid; gap: 20px 32px; }
 .dials figcaption, .strips figcaption { margin-bottom: 4px; }
-.dials .facts { margin: 0; justify-content: space-between; }
+.dials .facts { margin: 0; display: grid; grid-template-columns: 1fr 1fr; }
 .strips { display: grid; gap: 14px; }
 
 .log h2 { padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 .log table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
 .log th, .log td { padding: 6px 10px 6px 0; text-align: left; font-weight: 400; border-bottom: 1px solid var(--line); vertical-align: baseline; }
 .log thead th { color: var(--dim); font-size: 13px; }
-.log td:first-child { width: 9ch; font-family: var(--digits); }
+.log td:first-child { width: 10ch; padding-right: 4px; font-family: var(--digits); }
 .log th:nth-child(n + 3), .log td:nth-child(n + 3) { padding-right: 0; text-align: right; white-space: nowrap; }
 .log td:nth-child(3) { width: 7ch; }
 .log td:nth-child(4) { width: 8ch; }
 .log a { color: var(--ink); }
 .log .ahead td, .log .ahead a { color: var(--dim); }
-.log .now td:first-child, .log .now a { color: var(--flown); font-size: inherit; font-weight: 600; }
+.log .now td:first-child, .log .now a { color: var(--flown); font-weight: 600; }
 .log .reading { box-shadow: inset 3px 0 var(--flown); }
 .log .reading td:first-child { padding-left: 10px; }
 .log small { white-space: nowrap; color: var(--signal); }
@@ -99,21 +99,9 @@ h2, figcaption { font-size: 16px; font-weight: 600; }
 footer { margin-top: 48px; padding: 18px 0 40px; border-top: 1px solid var(--line); color: var(--dim); font-size: 14px; }
 footer p { max-width: 78ch; }
 
-/* What the page adds to the charts: a dashed plan, the stages' burns as two
-   tints, and lines that say whether an event is behind or ahead. */
-.hp .plan .hp-line { stroke-dasharray: 3 5; stroke-width: 2px; }
-.hp .plan.hp-end, .hp .hp-end.plan { display: none; }
-.hp .hp-span.first { fill: var(--flown); fill-opacity: .05; }
-.hp .hp-span.second { fill: var(--plan); fill-opacity: .07; }
-.hp .hp-rule.past { stroke: var(--ink); stroke-opacity: .5; }
-.hp .hp-rule.ahead { stroke: var(--dim); stroke-opacity: .5; stroke-dasharray: 2 4; }
-.hp .events, .hp-tip .events { color: var(--ink); }
-.hp .events .hp-dot { cursor: pointer; }
-.hp .events [data-hp-active] { stroke: var(--ink); stroke-width: 3px; }
-
 @container flight (width >= 560px) and (width < 900px) {
   .dials { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .dials .facts { grid-column: 1 / -1; justify-content: flex-start; }
+  .dials .facts { grid-column: 1 / -1; grid-template-columns: repeat(4, auto); }
 }
 @container flight (width >= 900px) {
   .flight { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); column-gap: 40px; grid-template-rows: auto auto auto 1fr;
@@ -131,5 +119,4 @@ footer p { max-width: 78ch; }
 }
 @media (forced-colors: active) {
   .key span::before { border-top-color: CanvasText; }
-  .hp .hp-rule.past, .hp .hp-rule.ahead { stroke: CanvasText; }
 }

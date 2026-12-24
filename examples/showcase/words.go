@@ -28,7 +28,6 @@ func (c choice) dayWords(days []sunDay) dayWords {
 		return hourText(p.hours(t, d.Noon))
 	}
 	length := d.Day.length(d.Noon)
-	change := length - p.daylight(c.Day.AddDate(0, 0, -1))
 	return dayWords{
 		Date: c.Day.Format("Monday, 2 January 2006"),
 		Sun:  sunInWords(p, d),
@@ -39,7 +38,7 @@ func (c choice) dayWords(days []sunDay) dayWords {
 			{"Sun highest", clock(d.Noon), fmt.Sprintf("at %s°", signed(math.Round(sunAltitude(d.Noon, p.Lat, p.Lon))+0))},
 			{"Sunset", clock(d.Day.To), ""},
 			{"Last light", clock(d.Civil.To), ""},
-			{"Daylight", lengthText(length), changeText(change)},
+			{"Daylight", lengthText(length), ""},
 		},
 	}
 }
@@ -47,31 +46,45 @@ func (c choice) dayWords(days []sunDay) dayWords {
 // lengthText writes how long the sun is up: "21 h 9 min".
 func lengthText(d time.Duration) string {
 	m := int(d.Round(time.Minute) / time.Minute)
+	switch m {
+	case 0:
+		return "none"
+	case 24 * 60:
+		return "all 24 h"
+	}
 	return fmt.Sprintf("%d h %d min", m/60, m%60)
 }
 
-// changeText compares a day's length with that of the day before.
-func changeText(d time.Duration) string {
-	s := int(d.Round(time.Second) / time.Second)
-	sign := "+"
-	if s < 0 {
-		sign, s = "−", -s
-	}
+// changeInWords compares a day's length with that of the day before, as one
+// more sentence. A change of under a second is not worth one.
+func changeInWords(d time.Duration) string {
+	s := int(d.Abs().Round(time.Second) / time.Second)
 	if s == 0 {
-		return "same as the day before"
+		return ""
 	}
-	return fmt.Sprintf("%s%d:%02d since the day before", sign, s/60, s%60)
+	text := plural(s%60, "second")
+	if s >= 60 {
+		text = plural(s/60, "minute")
+		if s%60 != 0 {
+			text += " and " + plural(s%60, "second")
+		}
+	}
+	if d < 0 {
+		return " That is " + text + " less than the day before."
+	}
+	return " That is " + text + " more than the day before."
+}
+
+func plural(n int, unit string) string {
+	if n == 1 {
+		return "1 " + unit
+	}
+	return fmt.Sprintf("%d %ss", n, unit)
 }
 
 // inWords writes a length of time in a sentence: "21 hours and 9 minutes".
 func inWords(d time.Duration) string {
 	m := int(d.Round(time.Minute) / time.Minute)
-	plural := func(n int, unit string) string {
-		if n == 1 {
-			return "1 " + unit
-		}
-		return fmt.Sprintf("%d %ss", n, unit)
-	}
 	switch h := m / 60; {
 	case h == 0:
 		return plural(m, "minute")
@@ -120,12 +133,12 @@ func sunInWords(p place, d sunDay) string {
 	case day.To.IsZero():
 		return "The sun rises at " + clock(day.From) + " and stays up through the night."
 	}
-	s := "The sun rises at " + clock(day.From) + " and sets at " + clock(day.To) + ": " + inWords(day.length(d.Noon)) + " of daylight."
+	s := "The sun rises at " + clock(day.From) + " and sets at " + clock(day.To) + ": " + inWords(day.length(d.Noon)) + " of daylight." + changeInWords(day.length(d.Noon)-p.daylight(d.Date.AddDate(0, 0, -1)))
 	switch {
 	case d.Civil.Always:
-		s += " Between the two it never gets dark enough for a lamp."
+		s += " All night it stays light enough to see by."
 	case d.Nautical.Always:
-		s += " Between the two it is twilight, and never quite night."
+		s += " The night is a deep twilight from end to end."
 	}
 	return s
 }

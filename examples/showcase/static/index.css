@@ -16,7 +16,7 @@ h2 a::after { content: ''; position: absolute; inset: 0; }
 article:hover h2 a { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; }
 h2 a:focus-visible { outline: none; }
 h2 a:focus-visible::after { outline: 4px solid currentColor; outline-offset: -10px; }
-img { display: block; width: 100%; height: auto; margin-top: auto; }
+svg.hp { display: block; width: 100%; margin-top: auto; cursor: inherit; }
 .launch { background: #111a1a; color: #efecd6; }
 .launch h2 { color: #fae431; font-weight: 600; letter-spacing: -.02em; }
 .light { background: #f6f0e2; color: #2a2118; font-family: 'Iowan Old Style', 'Palatino Linotype', 'URW Palladio L', P052, Palatino, Georgia, serif; }
