@@ -40,7 +40,8 @@ const (
 // up: with a Per of 10, 37 is four icons, and 4 is none. Tooltips, titles
 // and the table give the value itself, never the rounded one; the
 // description says when values were rounded, and the legend, unless each
-// icon is 1, what one icon stands for. No icon is ever cut to show a part.
+// icon is 1, what one icon stands for: in Y.Format, or as a plain number
+// where that rounds it to another (0.4 to "0"). No icon is ever cut to show a part.
 //
 // Icons stand in lines of tens, with a gap after every tenth, and shrink to
 // fit. When the values need more than 1,000 icons, or icons less than 6 px
@@ -183,12 +184,32 @@ func (m *units) setPer(p *plan, e *elChart, per float64) {
 	}
 }
 
-// perText is what one icon stands for, in the Y format.
+// perText is what one icon stands for, in the Y format unless that is too
+// coarse to say it.
 func (m *units) perText(p *plan) string {
-	if s := p.partText(m.per); s != "" {
-		return s
+	s := p.yValue(m.per)
+	if lo, hi := aroundStep(m.per); s == p.yValue(lo) || s == p.yValue(hi) {
+		return formatValue(m.per) + p.yUnit // "0" for 0.4, or "2" for 2.5
 	}
-	return formatValue(m.per) + p.yUnit // Y.Format writes no value
+	return s
+}
+
+// aroundStep returns the numbers on either side of v that have one digit
+// fewer: 2 and 3 for 2.5, and 0 and 10 for 2.
+func aroundStep(v float64) (lo, hi float64) {
+	digits, exp, _ := strings.Cut(strconv.FormatFloat(v, 'e', -1, 64), "e")
+	e, _ := strconv.Atoi(exp)
+	d := int(digits[0] - '0')
+	if len(digits) == 1 {
+		d, e = 0, e+1
+	}
+	// Parsed, as in nextStep; past the largest float it is +Inf, whose
+	// text is no number's.
+	at := func(d int) float64 {
+		f, _ := strconv.ParseFloat(strconv.Itoa(d)+"e"+strconv.Itoa(e), 64)
+		return f
+	}
+	return at(d), at(d + 1)
 }
 
 // icons returns how many icons y is drawn as: y/per rounded to the nearest

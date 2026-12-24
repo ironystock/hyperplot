@@ -225,6 +225,52 @@ func TestUnitsReadings(t *testing.T) {
 	}
 }
 
+// TestUnitsPerText checks that a Y.Format too coarse for what one icon
+// stands for does not make the legend and the description say something
+// else, and that any other is kept.
+func TestUnitsPerText(t *testing.T) {
+	fixed := func(n int, by float64, unit string) func(float64) string {
+		return func(v float64) string { return strconv.FormatFloat(v*by, 'f', n, 64) + unit }
+	}
+	for _, tt := range []struct {
+		name   string
+		per    float64
+		format func(float64) string
+		want   string
+	}{
+		{"no format", 0.4, nil, "0.4 kg"},
+		{"rounded to 0", 0.4, fixed(0, 1, ""), "0.4 kg"},
+		{"rounded up", 0.6, fixed(0, 1, ""), "0.6 kg"},
+		{"rounded down", 2.5, fixed(0, 1, ""), "2.5 kg"},
+		{"thousands of a hundred", 100, fixed(0, 1e-3, "K"), "100 kg"},
+		{"thousands", 2000, fixed(0, 1e-3, "K"), "2K kg"},
+		{"a digit that says it", 0.3, fixed(1, 1, ""), "0.3 kg"},
+		{"whole numbers", 10, fixed(0, 1, ""), "10 kg"},
+		{"percent", 0.05, fixed(0, 100, "%"), "5% kg"},
+		{"percent of a third", 1.0 / 3, fixed(0, 100, "%"), "33% kg"},
+		{"one text for all", 10, func(float64) string { return "x" }, "10 kg"},
+		{"a dash", 10, func(float64) string { return "–" }, "10 kg"},
+		{"most", 1e300, func(v float64) string { return strconv.FormatFloat(v, 'g', -1, 64) }, "1e+300 kg"},
+	} {
+		c := unitsChart(tt.per, []float64{tt.per})
+		c.Y = Axis{Format: tt.format, Unit: " kg"}
+		root, _, _ := bubbleDOM(t, c)
+		if got := legendLabels(root); got != "A|= "+tt.want {
+			t.Errorf("%s: legend %q, want %q", tt.name, got, "A|= "+tt.want)
+		}
+		if got := query(root, "desc")[0].text(); !strings.Contains(got, "Each icon is "+tt.want+".") {
+			t.Errorf("%s: description %q lacks %q", tt.name, got, tt.want)
+		}
+	}
+	// What a raised Per was raised from, too.
+	c := unitsChart(0.4, []float64{4000})
+	c.Y.Format = fixed(0, 1, "")
+	root, _, _ := bubbleDOM(t, c)
+	if got := query(root, "desc")[0].text(); !strings.Contains(got, "raised from 0.4 so that") {
+		t.Errorf("description %q does not say what Per was raised from", got)
+	}
+}
+
 // TestUnitsIcons checks each icon's outline: one closed subpath each, in
 // the box it is given.
 func TestUnitsIcons(t *testing.T) {
