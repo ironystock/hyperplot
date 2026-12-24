@@ -5,7 +5,7 @@
 //   node examples/node/render-fixtures.mjs OUT
 //
 // writes OUT/<fixture>/chart.svg and table.html (or frame-*.svg for the
-// slide fixture). Every fixture of spec 1 but markers-time, above-time, dot-keys-xy, keyorder-xy, bar-keys-band and dot-keys-x is supported: line-time, empty,
+// slide fixture). Every fixture of spec 1 but markers-time, above-time, dot-keys-xy, keyorder-xy, bar-keys-band, dot-keys-x, bins-linear and bins-time is supported: line-time, empty,
 // bars-band, escaping, collisions, scatter-xy, slide, waterfall-band (a
 // waterfall's type "waterfall" and its "totals"), box-band (a box's
 // type "box" with "samples" or "stats", and "minMax"), candle-time (a
@@ -19,7 +19,8 @@
 // cells-xy (the data mark "cells", with "x0", "y0", "cellSize", "cols",
 // "values", null where missing, "thresholds", "headings" and "texts", and
 // a shape with "over" in g.hp-overlay). A fixture with a mark this
-// renderer does not draw is skipped, and so is markers-time, whose dot
+// renderer does not draw is skipped (bins-linear and bins-time, whose
+// mark is "bins"), and so is markers-time, whose dot
 // sets "valueTexts" and "omitMissing": this renderer lists every series
 // in every row and formats every value, as spec §3.5 allows. So is
 // above-time, whose dot sets "above": this renderer draws every series
@@ -65,7 +66,8 @@ export function chartFromInput(c) {
  * annotations rulex, spanx, spany and shape (under the data, or over it).
  * Any data mark or annotation may carry a class (series-class); render()
  * validates it, a shape's figures, a cells grid, and a dot's size and the
- * chart's bubble scale. A dot's valueTexts and omitMissing (markers-time),
+ * chart's bubble scale. Bins (bins-linear, bins-time) are not drawn. A
+ * dot's valueTexts and omitMissing (markers-time),
  * above (above-time), and a mark's classes and keys (dot-keys-xy,
  * bar-keys-band, dot-keys-x) are not read, so a chart with any of them is
  * not supported.

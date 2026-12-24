@@ -64,13 +64,13 @@ func r2(v float64) float64 {
 
 // tipMode returns the hover mode (spec/spec.md §3.5): "band" for charts
 // with bars, a waterfall, boxes or a candle over Categories, "xy" for
-// charts with only dots and cells, and "x" otherwise (lines, areas, and a
-// candle over time or linear x).
+// charts with only dots and cells, and "x" otherwise (lines, areas, bins,
+// and a candle over time or linear x).
 func (p *plan) tipMode() string {
 	if p.has(kindBar, kindWaterfall, kindBox) || p.has(kindCandle) && p.xk == xBand {
 		return "band"
 	}
-	if len(p.series) > 0 && !p.has(kindLine, kindArea, kindCandle) {
+	if len(p.series) > 0 && !p.has(kindLine, kindArea, kindCandle, kindBins) {
 		return "xy"
 	}
 	return "x"
@@ -315,7 +315,8 @@ func (p *plan) bandHeadings() map[string]string {
 	return heads
 }
 
-// xcol is one distinct x value that has at least one plotted point.
+// xcol is one distinct x value that has at least one plotted point, or
+// the center of a Bins' interval.
 type xcol struct {
 	k  xkey
 	s  *series // first series with a point here, for formatting x
@@ -327,7 +328,10 @@ type xcol struct {
 // outside the x domain (the overscan point of a sliding window) are drawn,
 // clipped, but have no column: the pointer, which has no horizontal bound
 // in mode x, could otherwise land on data that is not visible
-// (spec/spec.md §3.5).
+// (spec/spec.md §3.5). An interval of a Bins has a column even where every
+// value is missing, so that the pointer over it does not read its
+// neighbor's; its column is formatted by the Bins, so an interval's heading
+// is its range, whatever other mark has a point at its center.
 func (p *plan) xColumns(idx []pointIdx) []xcol {
 	n := 0
 	for _, s := range p.series {
@@ -335,6 +339,15 @@ func (p *plan) xColumns(idx []pointIdx) []xcol {
 	}
 	cols := make([]xcol, 0, n)
 	seen := make(map[xkey]bool, n)
+	if s := p.firstBins(); s != nil {
+		for i := range s.y {
+			if p.xInDomain(s, i) {
+				k, _ := keyOf(s.x, i)
+				seen[k] = true
+				cols = append(cols, xcol{k, s, i, s.px[i]})
+			}
+		}
+	}
 	for si, s := range p.series {
 		for i := range s.y {
 			if math.IsNaN(s.hi[i]) || !p.xInDomain(s, i) {

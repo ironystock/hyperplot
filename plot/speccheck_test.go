@@ -168,6 +168,7 @@ func checkSpec(chart, table []byte) specReport {
 
 	geo := checkGeometry(&r, root)
 	tips := checkTips(&r, root, chart, geo, len(series), slots)
+	checkBins(&r, root, series, geo, tips)
 
 	if table != nil {
 		checkTable(&r, table, id, tips, order, names)
@@ -735,6 +736,47 @@ func checkKey(r *specReport, k string, geo wireGeometry) {
 		}
 		if v < geo.x0 || v > geo.x1 {
 			r.addf("§3.5: row key %q is outside the x domain [%v, %v]", k, geo.x0, geo.x1)
+		}
+	}
+}
+
+// binPathRe matches a bin's path in the reference's form, a rectangle
+// M x0,base V top H x1 V base Z, and takes its x0 and x1.
+var binPathRe = regexp.MustCompile(`^M\s*(-?[\d.]+)[\s,]+-?[\d.]+\s*V\s*-?[\d.]+\s*H\s*(-?[\d.]+)\s*V\s*-?[\d.]+\s*Z$`)
+
+// checkBins checks the bars over intervals of a time or linear axis
+// (path.hp-bin, §3.3, §4.2, W14): each is an hp-bar, ided like one, on an
+// x axis with a domain in mode x; and in a chart of one series, where a
+// bar fills its interval, each bar whose center is inside the plot has a
+// row there. Bars drawn side by side share an interval, so their centers
+// say nothing, and a path in another form is not measured.
+func checkBins(r *specReport, root *xnode, series []*xnode, geo wireGeometry, tips wireTipsPayload) {
+	bins := query(root, "path.hp-bin")
+	if len(bins) == 0 {
+		return
+	}
+	if tips.Mode != "x" || geo.xKind != "time" && geo.xKind != "linear" {
+		r.addf("§4.2: bins in mode %q on a %q x axis, want mode x on a time or linear one", tips.Mode, geo.xKind)
+	}
+	for _, n := range bins {
+		if !n.hasClass("hp-bar") {
+			r.addf("§3.3: %s is an hp-bin without hp-bar", n.path())
+		}
+		m := binPathRe.FindStringSubmatch(n.get("d"))
+		if m == nil || len(series) != 1 {
+			continue
+		}
+		x0, err0 := strconv.ParseFloat(m[1], 64)
+		x1, err1 := strconv.ParseFloat(m[2], 64)
+		if err0 != nil || err1 != nil || math.Max(math.Abs(x0), math.Abs(x1)) >= 1e6 {
+			continue // 1e6: an end the reference clamped
+		}
+		c := (x0 + x1) / 2
+		if c <= geo.l+geometryTolerance || c >= geo.r-geometryTolerance {
+			continue
+		}
+		if !slices.ContainsFunc(tips.Xs, func(x float64) bool { return math.Abs(x-c) <= geometryTolerance }) {
+			r.addf("§4.2: no row at the center %v of bin %s", c, n.get("id"))
 		}
 	}
 }

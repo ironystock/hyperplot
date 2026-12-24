@@ -145,7 +145,7 @@ cd examples/node && node --test
 
 `wire.test.mjs` checks the helpers against the spec's examples and every
 server case of [`params.json`](../../spec/conformance/params.json).
-`render.test.mjs` renders every fixture but `markers-time`, `above-time`, `dot-keys-xy`, `keyorder-xy`, `bar-keys-band` and `dot-keys-x` (`line-time`, `empty`,
+`render.test.mjs` renders every fixture but `markers-time`, `above-time`, `dot-keys-xy`, `keyorder-xy`, `bar-keys-band`, `dot-keys-x`, `bins-linear` and `bins-time` (`line-time`, `empty`,
 `bars-band`, `escaping`, `collisions`, `scatter-xy`, `slide`,
 `waterfall-band`, `box-band`, `candle-time`, `series-class`,
 `annotations-time`, `annotations-linear`, `bubble-xy`,

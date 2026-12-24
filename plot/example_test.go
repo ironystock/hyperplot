@@ -734,6 +734,85 @@ func ExampleCandle() {
 	// true
 }
 
+func ExampleBins() {
+	// A histogram of raw latencies: BinEdges picks round edges, BinCounts
+	// counts the values between them.
+	latencies := []float64{12, 18, 21, 24, 25, 27, 31, 33, 38, 44, 52}
+	edges := plot.BinEdges(latencies, 5)
+	chart := &plot.Chart{
+		ID:    "latency",
+		Title: "Latency",
+		X:     plot.Axis{Unit: " ms"},
+		Marks: []plot.Mark{
+			plot.Bins{Name: "Requests", Edges: edges, Y: plot.BinCounts(latencies, edges)},
+			plot.RuleX{X: plot.Floats{40}, Labels: []string{"target"}},
+		},
+	}
+	svg, err := chart.Render()
+	if err != nil {
+		log.Fatal(err)
+	}
+	s := string(svg)
+	fmt.Println(edges, strings.Count(s, "hp-bin"), "bars")
+	fmt.Println(strings.Contains(s, "<title>Requests · 20–30 ms: 4</title>"))
+	// Output:
+	// [10 20 30 40 50 60] 5 bars
+	// true
+}
+
+func ExampleBins_time() {
+	// Counts per time bucket: evenly spaced instants, and an index by
+	// division. The window ends where the newest bucket does, and the
+	// bucket before it stays to slide out.
+	const buckets, step = 13, 5 * time.Minute
+	now := time.Date(2026, time.March, 3, 14, 3, 0, 0, time.UTC)
+	end := now.Truncate(step).Add(step)
+	start := end.Add(-buckets * step)
+	edges := make(plot.Times, buckets+1)
+	for i := range edges {
+		edges[i] = start.Add(time.Duration(i) * step)
+	}
+	counts := make([]float64, buckets)
+	for _, at := range []time.Time{now, now.Add(-time.Minute), now.Add(-4 * time.Minute)} {
+		if i := int(at.Sub(start) / step); !at.Before(start) && i < buckets {
+			counts[i]++
+		}
+	}
+	chart := &plot.Chart{
+		ID:    "traffic",
+		X:     plot.Axis{TimeDomain: [2]time.Time{edges[1], end}},
+		Marks: []plot.Mark{plot.Bins{Name: "Requests", Edges: edges, Y: counts}},
+	}
+	svg, err := chart.Render()
+	if err != nil {
+		log.Fatal(err)
+	}
+	s := string(svg)
+	fmt.Println(strings.Contains(s, "<title>Requests · Mar 3, 2026 2:00–2:05 PM: 2</title>"))
+	fmt.Println(strings.Contains(s, `"k":"2026-03-03T14:02:30Z"`)) // the center, sent on a click
+	// Output:
+	// true
+	// true
+}
+
+func ExampleBinEdges() {
+	fmt.Println(plot.BinEdges([]float64{3, 41, 97}, 10))
+	fmt.Println(plot.BinEdges([]float64{-0.12, 0.31}, 5))
+	fmt.Println(plot.BinEdges([]float64{42, 42}, 10))
+	// Output:
+	// [0 10 20 30 40 50 60 70 80 90 100]
+	// [-0.2 -0.1 0 0.1 0.2 0.3 0.4]
+	// [40 50]
+}
+
+func ExampleBinCounts() {
+	// A value on an edge counts in the interval it starts, and one on the
+	// last edge in the last interval.
+	fmt.Println(plot.BinCounts([]float64{0, 5, 10, 20, 25}, plot.Floats{0, 10, 20}))
+	// Output:
+	// [2 2]
+}
+
 func ExampleLine_class() {
 	// Class lets a page color a series from its own stylesheet, with no
 	// style attributes, for example:

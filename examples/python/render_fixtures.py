@@ -9,7 +9,8 @@ input.json and writes OUT/<fixture>/chart.svg and table.html, or one
 OUT/slide/<frame>.svg per frame. A fixture whose input it cannot read is skipped, with a note:
 markers-time, whose dot sets valueTexts and omitMissing, above-time, whose dot sets above,
 dot-keys-xy, whose dots set classes and keys, bar-keys-band and dot-keys-x, whose bars
-and dots set keys, and keyorder-xy, whose chart sets keyOrder.
+and dots set keys, keyorder-xy, whose chart sets keyOrder, and bins-linear and bins-time,
+whose mark is bins, which render.py does not draw.
 The language-neutral checker then runs each fixture's checks.json against
 them:
 

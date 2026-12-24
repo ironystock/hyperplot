@@ -576,6 +576,47 @@ var goldenCases = []goldenCase{
 			},
 		}
 	}},
+	{"bins", true, func() *Chart {
+		// A histogram on numeric x: one missing and one empty interval, a
+		// threshold, and a line through the centers.
+		return &Chart{
+			ID: "hist", Title: "Response times",
+			X: Axis{Label: "Latency", Unit: " ms"}, Y: Axis{Label: "Requests"},
+			Marks: []Mark{
+				Bins{
+					Name: "Requests", Edges: Floats{0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120},
+					Y: []float64{2, 18, 57, 96, 121, 88, 61, 34, nan, 9, 0, 3},
+				},
+				Line{
+					Name: "Fit", X: Floats{5, 15, 25, 35, 45, 55, 65, 75, 85, 95, 105, 115},
+					Y: []float64{5, 21, 58, 99, 116, 95, 58, 32, 16, 8, 3, 1}, Curve: CurveMonotone,
+				},
+				RuleX{X: Floats{75}, Labels: []string{"p90"}},
+			},
+		}
+	}},
+	{"bins_time_stacked", true, func() *Chart {
+		// Counts per five minutes in a sliding window with one overscan
+		// bucket on the left: stacked, with values below zero.
+		e := minutes(14, 5)
+		return &Chart{
+			ID: "traffic", Title: "Requests", Stack: true,
+			X: Axis{TimeDomain: [2]time.Time{e[1], e[13]}},
+			Marks: []Mark{
+				Bins{Name: "OK", Edges: e, Y: []float64{30, 34, 41, 38, 45, 52, 49, 57, 61, 55, 48, 44, 40}},
+				Bins{Name: "Errors", Edges: e, Y: []float64{2, 0, 3, 1, nan, 9, 14, 6, 3, 2, 1, 0, 2}},
+				Bins{Name: "Dropped", Edges: e, Y: []float64{-3, -1, 0, -2, -4, -9, -7, -3, -2, 0, -1, -1, -2}},
+			},
+		}
+	}},
+	{"bins_grouped", false, func() *Chart {
+		// Two histograms side by side, in intervals below zero.
+		e := Floats{-3, -2, -1, 0, 1, 2, 3}
+		return &Chart{ID: "ab", Title: "Error", Marks: []Mark{
+			Bins{Name: "A", Edges: e, Y: []float64{1, 6, 14, 13, 5, 2}, Class: "control"},
+			Bins{Name: "B", Edges: e, Y: []float64{3, 9, 12, 8, 4, 1}, Slot: 3},
+		}}
+	}},
 	{"cells_rink", true, func() *Chart {
 		// A heat map of shots on the rink (testHeat): counts in 10 ft
 		// cells from BinXY, five steps from NiceThresholds, empty cells

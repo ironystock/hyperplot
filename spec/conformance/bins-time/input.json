@@ -1,0 +1,50 @@
+{
+  "spec": 1,
+  "about": "Counts per five minutes in a 30-minute sliding window with fixed domains, stepping by one bucket. frame-b keeps the bucket that just left (14:00 to 14:05) as overscan: it is drawn and clipped, without a row, so that it can slide out.",
+  "frames": {
+    "frame-a": {
+      "id": "bt",
+      "title": "Traffic",
+      "width": 240,
+      "height": 120,
+      "animate": true,
+      "x": { "timeDomain": ["2026-03-03T14:00:00Z", "2026-03-03T14:30:00Z"] },
+      "y": { "domain": [0, 100] },
+      "marks": [
+        {
+          "type": "bins",
+          "name": "Requests",
+          "edges": {
+            "times": [
+              "2026-03-03T14:00:00Z", "2026-03-03T14:05:00Z", "2026-03-03T14:10:00Z", "2026-03-03T14:15:00Z",
+              "2026-03-03T14:20:00Z", "2026-03-03T14:25:00Z", "2026-03-03T14:30:00Z"
+            ]
+          },
+          "y": [10, 40, 30, 60, 0, 20]
+        }
+      ]
+    },
+    "frame-b": {
+      "id": "bt",
+      "title": "Traffic",
+      "width": 240,
+      "height": 120,
+      "animate": true,
+      "x": { "timeDomain": ["2026-03-03T14:05:00Z", "2026-03-03T14:35:00Z"] },
+      "y": { "domain": [0, 100] },
+      "marks": [
+        {
+          "type": "bins",
+          "name": "Requests",
+          "edges": {
+            "times": [
+              "2026-03-03T14:00:00Z", "2026-03-03T14:05:00Z", "2026-03-03T14:10:00Z", "2026-03-03T14:15:00Z",
+              "2026-03-03T14:20:00Z", "2026-03-03T14:25:00Z", "2026-03-03T14:30:00Z", "2026-03-03T14:35:00Z"
+            ]
+          },
+          "y": [10, 40, 30, 60, 0, 20, 70]
+        }
+      ]
+    }
+  }
+}

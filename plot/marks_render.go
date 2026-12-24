@@ -77,16 +77,18 @@ func (p *plan) writeAbove(w *svg.Writer) {
 }
 
 // writeSeries writes the group of every series whose above is above, in
-// series order. Bars and boxes are grouped over every series, wherever
-// each is drawn, so where a series is drawn moves no bar or box.
+// series order. Bars, bins and boxes are grouped over every series,
+// wherever each is drawn, so where a series is drawn moves none of them.
 func (p *plan) writeSeries(w *svg.Writer, above bool) {
-	barIndex, bars, boxIndex, boxes := 0, 0, 0, 0
+	barIndex, bars, boxIndex, boxes, binIndex, bins := 0, 0, 0, 0, 0, 0
 	for _, s := range p.series {
 		switch s.kind {
 		case kindBar:
 			bars++
 		case kindBox:
 			boxes++
+		case kindBins:
+			bins++
 		}
 	}
 	for _, s := range p.series {
@@ -98,6 +100,9 @@ func (p *plan) writeSeries(w *svg.Writer, above bool) {
 		case kindBox:
 			gi = boxIndex
 			boxIndex++
+		case kindBins:
+			gi = binIndex
+			binIndex++
 		}
 		if s.above != above {
 			continue
@@ -125,6 +130,8 @@ func (p *plan) writeSeries(w *svg.Writer, above bool) {
 			p.writeCandles(w, s)
 		case kindCells:
 			p.writeCells(w, s)
+		case kindBins:
+			p.writeBins(w, s, gi, bins)
 		}
 		w.Close("g")
 	}
@@ -251,8 +258,8 @@ func (p *plan) groupGeometry(gi, n int) (offset, thick float64) {
 
 func (p *plan) writeBars(w *svg.Writer, s *series, gi, n int) {
 	offset, thick := p.barGeometry(gi, n)
-	// Checked: bars are placed by category band. A bar-like mark on time
-	// or numeric x draws nothing here until it has a writer of its own.
+	// Checked: a Bar's x is Categories, and its bars are placed by band.
+	// Bars on a time or numeric x are Bins, drawn by writeBins.
 	cats, ok := s.x.(Categories)
 	if !ok {
 		return
@@ -265,12 +272,7 @@ func (p *plan) writeBars(w *svg.Writer, s *series, gi, n int) {
 		x := p.x.band.MapIndex(ci) + offset
 		base, end := s.pyLo[i], s.pyHi[i]
 		if p.c.Stack && s.lo[i] != 0 {
-			// Leave a surface-colored gap above the segment below.
-			if end <= base {
-				base = math.Max(base-barGap, end)
-			} else {
-				base = math.Min(base+barGap, end)
-			}
+			base = stackGap(base, end)
 		}
 		r := 0.0
 		if s.round[i] {
@@ -287,6 +289,15 @@ func (p *plan) writeBars(w *svg.Writer, s *series, gi, n int) {
 		w.Elem("title", p.pointTitle(s, i))
 		w.Close("path")
 	}
+}
+
+// stackGap moves the base of a stacked segment toward its end by the gap
+// between segments, so that the surface shows above the segment below.
+func stackGap(base, end float64) float64 {
+	if end <= base {
+		return math.Max(base-barGap, end)
+	}
+	return math.Min(base+barGap, end)
 }
 
 // barPath returns a bar from the baseline y0 to the data end y1, with
