@@ -1039,6 +1039,7 @@ func checkTable(r *specReport, b []byte, id string, tips wireTipsPayload, order 
 		order = seriesOrder(r, tips, order, names, root, rows, cols)
 	}
 	ids := map[string]bool{}
+	headers := 0 // the row headers of the first row with a ky
 	for i, tr := range rows {
 		rid := tr.get("id")
 		if !strings.HasPrefix(rid, id+"-r-") || ids[rid] {
@@ -1047,11 +1048,16 @@ func checkTable(r *specReport, b []byte, id string, tips wireTipsPayload, order 
 		ids[rid] = true
 		if tips.Mode != "xy" {
 			// A label column may come first (dot labels); the x label is
-			// the row's one th[scope=row]. A row with a ky may have two.
+			// the row's one th[scope=row]. A row with a ky may have two,
+			// if every row has.
 			switch heads := query(tr, `tr > th[scope="row"]`); {
 			case i < len(tips.Rows) && tips.Rows[i].KY != nil:
 				if len(heads) != 1 && len(heads) != 2 {
 					r.addf("§3.8: row %s is not headed by one or two th[scope=row]", rid)
+				} else if headers == 0 {
+					headers = len(heads)
+				} else if len(heads) != headers {
+					r.addf("§3.8: row %s has %d row headers, the rows before it %d", rid, len(heads), headers)
 				}
 			case len(heads) != 1:
 				r.addf("§3.8: row %s is not headed by one th[scope=row]", rid)

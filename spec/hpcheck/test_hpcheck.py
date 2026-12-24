@@ -1588,6 +1588,7 @@ class ElementTest(unittest.TestCase):
         two = '<th scope="row">Cloud</th><th scope="row">Other</th>'
         for name, new, want in [
             ('three', two + '<th scope="row">x</th>', 'is not headed by one or two th[scope=row]'),
+            ('one', '<th scope="row">Cloud, Other</th>', 'has 1 row headers, the rows before it 2'),
             ('swapped', '<th scope="row">Other</th><th scope="row">Cloud</th>', "is headed 'Other, Cloud'"),
             ('another group', '<th scope="row">People</th><th scope="row">Other</th>', "is headed 'People, Other'"),
         ]:

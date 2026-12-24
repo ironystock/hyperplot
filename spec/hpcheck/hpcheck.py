@@ -1264,6 +1264,7 @@ def _check_table(r: list[str], b: bytes, cid: str, tips: dict, order: list[int] 
     else:
         order = _series_order(r, tips, order or [], names or [], root, rows, cols)
     ids = set()
+    headers = 0  # the row headers of the first row with a ky
     for i, tr in enumerate(rows):
         rid = tr.get('id')
         if not rid.startswith(cid + '-r-') or rid in ids:
@@ -1271,9 +1272,13 @@ def _check_table(r: list[str], b: bytes, cid: str, tips: dict, order: list[int] 
         ids.add(rid)
         if tips.get('mode') != 'xy':
             heads = len(query(tr, 'tr > th[scope="row"]'))
-            if i < len(meta) and 'ky' in meta[i]:  # which may have two
+            if i < len(meta) and 'ky' in meta[i]:  # which may have two, if every row has
                 if heads not in (1, 2):
                     r.append(f'§3.8: row {rid} is not headed by one or two th[scope=row]')
+                elif not headers:
+                    headers = heads
+                elif heads != headers:
+                    r.append(f'§3.8: row {rid} has {heads} row headers, the rows before it {headers}')
             elif heads != 1:
                 r.append(f'§3.8: row {rid} is not headed by one th[scope=row]')
         if i < len(meta):

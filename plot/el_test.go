@@ -224,6 +224,7 @@ const secondHead = `<th scope="row">g</th><th scope="row">b</th>`
 var elMutations = []elMutation{
 	{"two row headers", treemapMutationChart, true, `<td>`, `<td>`, ""},
 	{"three row headers", treemapMutationChart, true, secondHead, secondHead + `<th scope="row">x</th>`, "is not headed by one or two th[scope=row]"},
+	{"one row header among rows of two", treemapMutationChart, true, secondHead, `<th scope="row">g, b</th>`, "has 1 row headers, the rows before it 2"},
 	{"another group's header", treemapMutationChart, true, secondHead, `<th scope="row">h</th><th scope="row">b</th>`, `but its metadata row reads "g, b"`},
 	{"row headers the other way round", treemapMutationChart, true, secondHead, `<th scope="row">b</th><th scope="row">g</th>`, "is headed"},
 	{"two row headers without a ky", pieMutationChart, true, `<th scope="row">a</th>`, `<th scope="row">a</th><th scope="row">a</th>`, "is not headed by one th[scope=row]"},
