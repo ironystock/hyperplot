@@ -275,6 +275,10 @@ under **Changed** and marked **Breaking**.
 - The Python example writes a lone surrogate as U+FFFD in the table of a
   chart with rows, and in a pie's sizes and titles, as in the metadata. It
   dropped it there, so the two differed (spec §3.7, §3.8).
+- A dash with spaces around it from a format of the caller's, and a dot's
+  label or a series name that is itself a dash, no longer stand in the
+  table as a bare dash, which screen readers skip: the cell is written as a
+  missing value is (spec §3.8). In Go, and in the Python and Node examples.
 
 ## [0.20.0] - 2026-12-23
 

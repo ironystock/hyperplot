@@ -3047,7 +3047,7 @@ const tableWriters = {
     }
     return tableStart(ctx) +
       `<thead>${head}</thead><tbody>` +
-      rows.map((r, j) => `<tr id="${i}-r-${rowKeys[j]}">${labelled ? `<td>${xmlText(labels(ctx.columns[j]))}</td>` : ''}` +
+      rows.map((r, j) => `<tr id="${i}-r-${rowKeys[j]}">${labelled ? cell(dashText(labels(ctx.columns[j]))) : ''}` +
         `<th scope="row">${xmlText(r.t)}</th>${cells(r, ctx.columns[j])}</tr>`).join('') +
       '</tbody></table>'
   },
@@ -3073,8 +3073,8 @@ const tableWriters = {
     for (const { s, points } of pointList(ctx)) {
       const rowKeys = s.type === 'cells' ? points.map((n) => s.cells.key[n]) : keys(points.map((n) => ctx.x.key(s.xs[n])))
       points.forEach((n, j) => {
-        body += `<tr id="${i}-r-${s.key}-${rowKeys[j]}">${labelled ? `<td>${xmlText(s.labels?.[n] ?? '')}</td>` : ''}` +
-          `${multi ? `<td>${xmlText(s.name)}</td>` : ''}<th scope="row">${xmlText(pointHeading(ctx, s, n))}</th>${values(s, n).map((v) => cell(v ?? DASH)).join('')}</tr>`
+        body += `<tr id="${i}-r-${s.key}-${rowKeys[j]}">${labelled ? cell(dashText(s.labels?.[n] ?? '')) : ''}` +
+          `${multi ? cell(dashText(s.name)) : ''}<th scope="row">${xmlText(pointHeading(ctx, s, n))}</th>${values(s, n).map((v) => cell(v ?? DASH)).join('')}</tr>`
       })
     }
     const cells = ctx.series.some((s) => s.type === 'cells')

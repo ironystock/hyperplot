@@ -123,6 +123,11 @@ func FuzzRender(f *testing.F) {
 	f.Add("p50", "lbl", 10.0, 20.0, 30.0, uint8(0), uint32(3+8*6+96*(0b1111<<16)))
 	f.Add("q", "cat", -5.0, 12.0, -3.0, uint8(5), uint32(2+8*4+96*(0b1111<<16|0b100)))
 	f.Add("cash", "step", 100.0, 1e6+7, -20.0, uint8(20), uint32(5*8+96*(0b1011<<16)))
+	// A Dot label, a name and a category that are a dash themselves: by
+	// point in one and two series, by x beside a line, and on categories.
+	f.Add("–", "–", 1.0, 2.0, 3.0, uint8(15), uint32(8*3))
+	f.Add("–", " – ", 1.0, 2.0, 3.0, uint8(25), uint32(1+8*3))
+	f.Add("–", "x", 1.0, 2.0, 3.0, uint8(8), uint32(2+8*3))
 	// Dot and end-dot radii: dots, lines and areas on numeric x at r 9, 16
 	// and 23; in fixed domains with labels and points; on categories with
 	// bubbles; and rejected (105 past 100, NaN).

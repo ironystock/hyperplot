@@ -4559,7 +4559,7 @@ def table_flat(p: Plan) -> str:
     for rk, r in zip(keys(r.k for r in p.rows), p.rows):
         lead = ''
         if labelled:
-            lead = f'<td>{xml_text(", ".join(pt.label for pts in r.points for pt in pts if pt.label))}</td>'
+            lead = _value_cell(dash_text(', '.join(pt.label for pts in r.points for pt in pts if pt.label)))
         cells = ''
         for s, pts, (_, _, v) in zip(p.series, r.points, _entries(p, r)):
             if part_labels(s):  # bubbles at a repeated x merge part by part, so the cells join to the value
@@ -4600,7 +4600,7 @@ def table_point(p: Plan) -> str:
         mine = [pt for t, pt in p.points if t is s]
         row_keys = [s.grid.key[pt.cell] for pt in mine] if s.kind == 'cells' else keys(pt.k for pt in mine)
         for rk, pt in zip(row_keys, mine):
-            cells = f'<td>{xml_text(pt.label)}</td>' * labelled + f'<td>{xml_text(s.name)}</td>' * multi
+            cells = _value_cell(dash_text(pt.label)) * labelled + _value_cell(dash_text(s.name)) * multi
             vals = _value_cell(value(p, s, pt) if s.kind == 'cells' else p.fmt(pt.v))
             if sized is not None:
                 vals += _value_cell(size_text(p, pt.size) if s.sized else DASH)

@@ -72,7 +72,8 @@ func (t *tableWriter) cell(tag, scope, text string) {
 }
 
 // value writes a value cell, spelling out a missing value for screen
-// readers.
+// readers. A label or a series name that is itself a dash goes through it
+// too (dashText): a bare dash in a <td> reads as blank whoever wrote it.
 func (t *tableWriter) value(text string) {
 	if text == missing {
 		t.b.WriteString("<td>" + missingCell + "</td>")
@@ -165,7 +166,7 @@ func (p *plan) seriesTable(t *tableWriter, xHead string) {
 					}
 				}
 			}
-			t.cell("td", "", strings.Join(labels, ", "))
+			t.value(dashText(strings.Join(labels, ", ")))
 		}
 		t.cell("th", "row", r.head)
 		for si, e := range p.entries(idx, r.k, false) {
@@ -306,10 +307,10 @@ func (p *plan) pointTable(t *tableWriter, xHead string) {
 				if s.labels != nil {
 					label = s.labels[i]
 				}
-				t.cell("td", "", label)
+				t.value(dashText(label))
 			}
 			if multi {
-				t.cell("td", "", s.label)
+				t.value(dashText(s.label))
 			}
 			t.cell("th", "row", p.xValue(s, i))
 			switch {
