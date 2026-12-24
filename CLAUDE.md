@@ -170,7 +170,8 @@ is a change to the wire and needs the spec change described above.
 Table-driven tests; `Example*` functions for public API; a well-formedness
 fuzz test over chart inputs that also runs the spec checks; benchmarks
 (1 line × 1,000 points, 8 series × 200 points, 50 bars; target well under
-1 ms for typical charts). The client is tested with `node --test` in
+1 ms for typical charts). Benchmarks and work tests stay at sizes a page
+would show: about 1,000 points at most, or a mark's own cap. The client is tested with `node --test` in
 `client/` (no dependencies; `dom.test.mjs`, `swap.test.mjs`,
 `brush.test.mjs`, `tween.test.mjs` and `marks.test.mjs` run the scripts against
 `fakedom.mjs`, and `conformance.test.mjs` runs the fixtures' client

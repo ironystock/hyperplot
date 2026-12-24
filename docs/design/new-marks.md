@@ -1223,7 +1223,9 @@ element-chart cells add a `<title>`, `data-hp-i`, an id and a JSON row
 with an anchor, so they cost more. Each wave adds benchmarks and states
 the result in DESIGN.md: `BenchmarkRenderPie8`, `Heatmap168` (7 × 24, the
 typical case) and `Heatmap2000` (the cap), `Treemap500`, `Radar6x3`,
-`Box` over 10⁶ samples (W3: `BenchmarkRenderBox1e6`), `Units1000`.
+`Box` over 4 × 1,000 samples (W3: `BenchmarkRenderBox4x1000`), `Units1000`.
+No benchmark or work test goes past what a page would show (about 1,000
+points) or a mark's own cap (decided 2026-12-24).
 Target: under 1 ms for the typical
 sizes, and a documented time and size at each cap; a cap that misses a
 reasonable figure is lowered before its wave lands. W3 measured
@@ -1360,7 +1362,7 @@ type BoxStats struct{ Low, Q1, Median, Q3, High float64 }
 * **Live**: box and median tween; outliers matched by position, count
   changes snap. Select (band); no brush.
 * **Edge cases**: an empty sample `"–"`; n = 1 is a flat box without
-  whiskers; all equal is flat; 10⁶ samples cost one sort per category
+  whiskers; all equal is flat; many samples cost one sort per category
   (benchmark); on a log axis (W12) values ≤ 0 are left out and counted.
 * **Fixture `box-band`**: two series × two categories; A from samples
   (`[1,2,3,4,5,6,7,8,9,40]`, whose R-7 quartiles are Q1 3.25, median 5.5
@@ -1516,7 +1518,7 @@ type BubbleScale struct {
 
 ### 5.5 Horizontal bars, boxes and dot plots (W6)
 
-**Done** (2026-12-24, Go, PR A; the ports are left). §16 says what the
+**Done** (2026-12-24, with the Python and Node ports). §16 says what the
 build changed.
 
 `Chart.Horizontal` (§4.6) with `Bar`, `Box` and `Dot`; the marks are
@@ -1559,7 +1561,7 @@ unchanged.
 
 ### 5.6 Funnel (W6)
 
-**Done** (2026-12-24, Go, PR A; the ports are left). §16 says what the
+**Done** (2026-12-24, with the Python and Node ports). §16 says what the
 build changed.
 
 ```go
@@ -3037,10 +3039,10 @@ both validators, the conformance README and the documents of §4.9 item 8.
 | **W3** box + candle | `Box`, `BoxStats`, `Candle` (with OHLC below 5 px); the bar rounding skips non-Categories x without an error (`TestBarOnNonCategoryX`), so this wave gives the candle its own rounding and writer, or a validation error | §3.5 mode rule (boxes, candles), §4.1 `-m-` | `box-band`, `candle-time` | 2 | | 0.4 | 2 | 2 | 6.4 |
 | **W4** bubble | **done** (2026-12-07, with the ports; §5.4, §11 item 18): `Dot.Size`, `BubbleScale`, `Chart.Bubble`, `circle.hp-bubble`, the point table's part columns; no client change | §3.7 bubbles | `bubble-xy` | 1 | | 0.4 | 1 | 1 | 3.4 |
 | **W5** mode `el` + pie and donut | **done** (2026-12-23, with the ports, W5c, 2026-12-24; §15): the element pipeline, `Pie`, `Fold`; mode `el` in the core (without `cols` and `ky`); text-width ports; the slice-ring colour check | §1, §1.1, §2.2 mode, §2.3, §3.2, §3.3, §3.5 `el`, §3.5.1, §3.7, §3.8 flat and `tfoot`, §4.1 `-e-` and series, §4.2, §4.3, §6.5, §6.6, §6.8.4, §6.8.8, §8, Appendix B row keys | `pie-el` | 2 | 1.4 | 1.4 | 1.4 | 1.4 | 7.6 |
-| **W6** horizontal + funnel | **PR A done** (2026-12-24; §16), and the Node port; the Python port open: `Chart.Horizontal` (Bar, Box, Dot), row bands, `Funnel` | §3.5.1 row bands | `hbar-el`, `funnel-el` | 2.7 | | 0.4 | 1.4 | 1.4 | 5.9 |
+| **W6** horizontal + funnel | **done** (2026-12-24, with the ports; §16): `Chart.Horizontal` (Bar, Box, Dot), row bands, `Funnel` | §3.5.1 row bands | `hbar-el`, `funnel-el` | 2.7 | | 0.4 | 1.4 | 1.4 | 5.9 |
 | **W7** bullet + gauge | `Bullet`, `Range`, `Gauge`; `g.hp-ranges` | §3.3 order, §4.1 `-t-` | `bullet-band`, `bullet-el`, `gauge-el` | 1.4 | | 0.4 | 1.4 | 1.4 | 4.6 |
 | **W8** radar + units | `Radar`, `Units`, `Icon` | none beyond W5 and W6 | `radar-el`, `units-el` | 2 | | 0.4 | 1.7 | 1.7 | 5.8 |
-| **W9** treemap + `ky` | **PR A done** (2026-12-24; §17), and of PR B the Node port; the Python port open: `Treemap`; `ky`, `hp-y`, `y`; `hx.Selection.Y`, `hx.ParamY` | §3.5 `ky`, §3.8 two row headers, §4.3, §5.1, §5.2, §6.6, §6.7, §6.8.6, §6.9, §9.1, Appendix B `hp-y` | `treemap-el`, `params.json` `hp-y` cases | 1.4 | 0.4 | 0.8 | 1 | 1 | 4.6 |
+| **W9** treemap + `ky` | **done** (2026-12-24, with the ports; §17): `Treemap`; `ky`, `hp-y`, `y`; `hx.Selection.Y`, `hx.ParamY` | §3.5 `ky`, §3.8 two row headers, §4.3, §5.1, §5.2, §6.6, §6.7, §6.8.6, §6.9, §9.1, Appendix B `hp-y` | `treemap-el`, `params.json` `hp-y` cases | 1.4 | 0.4 | 0.8 | 1 | 1 | 4.6 |
 | **W10** heatmap + `cols` | `Heatmap`, ramp tokens, `TestRampTokens`, matrix table, grid keys | §3.5 `cols`, §3.8 matrix, §4.1 matrix rows, §6.5 grid keys, §6.8.2 `fill` | `heatmap-el` | 2 | 0.4 | 0.8 | 1 | 1 | 5.2 |
 | **W11** dumbbell, slope, diverging | `Dumbbell`, `Line.EndLabels`, `Diverging` | §3.5 mode rule (dumbbells, diverging, lines on band), §4.1 `-d-` | `dumbbell-band`, `slope-band`, `diverging-band` | 2.4 | | 0.4 | 2.4 | 2.4 | 7.6 |
 | **W12** log scale | **done** (2026-12-23, with the ports 2026-12-24; §5.7): `scale.Log`, `Axis.Log`, `log` kinds | §2.2 y kinds, §3.2, §4.2 grammar | `log-y`, `log-x` | 1.5 | | 0.4 | 1 | 1 | 3.9 |
@@ -3610,8 +3612,7 @@ The differences:
   longer scrolls the page inside the chart, stepped to rows nobody could
   see: no outline and no tooltip.
 
-**Left open**: the Python port (it skips `hbar-el` and `funnel-el`; Node's
-is done, 2026-12-24); Firefox and WebKit, as for W5.
+**Left open**: Firefox and WebKit, as for W5.
 
 **For the waves that follow**: a mark over categories turns by itself if it
 draws through `series.at`, `plan.xy` or an `axisPath` and is added to
@@ -3676,8 +3677,8 @@ maintainer to confirm:
 * **Appendix B** gained no helper: Appendix A gives the key of a row with
   `ky` as an example, which `docs/wire_test.go` checks.
 
-**Left open**: PR B's Python port (it skips `treemap-el`; Node's is done);
-Firefox and WebKit; and trees deeper than two levels (question 13).
+**Left open**: Firefox and WebKit; and trees deeper than two levels
+(question 13).
 
 **For W10**: a heatmap's rows carry `ky` (the grid row) and select with
 `hp-y` with no more work in the client, `hx` or the keys. `elGroup.over`

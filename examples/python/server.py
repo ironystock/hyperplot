@@ -48,7 +48,7 @@ import time
 import traceback
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Callable, Optional
+from typing import Callable, NamedTuple, Optional
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
 import data
@@ -112,12 +112,23 @@ def size(value: Optional[str], default: float) -> float:
     return min(max(v, 50.0), 4096.0) if v > 0 else default
 
 
-def selected(q: dict[str, str]) -> Optional[tuple[str, str, str]]:
-    """(hp-chart, hp-x, hp-series) of a select, or None when hp-x is
-    missing or empty: no selection (spec §5.2)."""
+class Selection(NamedTuple):
+    """A select (spec §5.2), as sent. x is the row key's k. y is its ky,
+    which only a chart whose rows have a key in two parts sends, such as a
+    grouped treemap: the leaf is x and its group y. series is '' for a
+    select that named no series."""
+    chart: str
+    x: str
+    y: str
+    series: str
+
+
+def selected(q: dict[str, str]) -> Optional[Selection]:
+    """hp-chart, hp-x, hp-y and hp-series of a select, or None when hp-x is
+    missing or empty: no selection, whatever hp-y says (spec §5.2)."""
     if not q.get('hp-x'):
         return None
-    return q.get('hp-chart', ''), q['hp-x'], q.get('hp-series', '')
+    return Selection(q.get('hp-chart', ''), q['hp-x'], q.get('hp-y', ''), q.get('hp-series', ''))
 
 
 def brushed(q: dict[str, str]) -> Optional[tuple[str, str, str]]:
@@ -345,16 +356,16 @@ class App:
         (markup, status for the live region). A missing or unknown hp-x is
         no selection (spec §5.2): the detail closes, with a note when a
         window was asked for. hp-x is a category this server wrote, so it
-        is matched exactly; hp-series must name a region, or is ignored."""
+        is matched exactly; hp-series must name a region, or is ignored.
+        The rows of this chart have one key, so hp-y is not read."""
         sel = selected(q)
-        if sel is None or sel[0] not in ('', 'requests'):
+        if sel is None or sel.chart not in ('', 'requests'):
             return '', 'Detail closed.'
-        _, cat, series = sel
-        start = dict(self.windows()).get(cat)
+        start = dict(self.windows()).get(sel.x)
         if start is None:
             note = 'That window is no longer shown. Pick one of the bars.'
             return f'<p class="note">{xml_text(note)}</p>', note
-        regions = [series] if series in data.REGIONS else list(data.REGIONS)
+        regions = [sel.series] if sel.series in data.REGIONS else list(data.REGIONS)
         minutes = [start + timedelta(seconds=MINUTE * n) for n in range(data.WINDOW // MINUTE)]
         first = int(start.timestamp()) // MINUTE
         span = f'{hhmm(start)} to {hhmm(start + timedelta(seconds=data.WINDOW))} UTC'

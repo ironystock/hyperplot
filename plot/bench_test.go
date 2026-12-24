@@ -8,6 +8,10 @@ import (
 	"time"
 )
 
+// The benchmarks draw charts of the sizes that pages show: up to about
+// 1,000 points, or a mark's own cap. A larger chart costs the browser more
+// than the server, so its render time says nothing useful.
+
 func benchTimes(n int) Times {
 	x := make(Times, n)
 	for i := range x {
@@ -95,12 +99,12 @@ func BenchmarkRenderBox2x8(b *testing.B) {
 	benchRender(b, &Chart{Title: "Boxes", Marks: []Mark{Box{Name: "a", X: x, Samples: a}, Box{Name: "b", X: x, Samples: c}}})
 }
 
-// BenchmarkRenderBox1e6 draws a box plot of 10⁶ samples, four categories
-// of 250,000: one sort per category (plan §5.2), and outliers (normal
-// tails beyond Tukey's fences, about 0.7%) drawn without titles past 50.
-func BenchmarkRenderBox1e6(b *testing.B) {
-	x, s := benchSamples(4, 250000)
-	benchRender(b, &Chart{Title: "A million samples", Marks: []Mark{Box{Name: "a", X: x, Samples: s}}})
+// BenchmarkRenderBox4x1000 draws a box plot of many samples, four
+// categories of 1,000: one sort per category (plan §5.2), and the outliers
+// (normal tails beyond Tukey's fences, about 0.7%).
+func BenchmarkRenderBox4x1000(b *testing.B) {
+	x, s := benchSamples(4, 1000)
+	benchRender(b, &Chart{Title: "Many samples", Marks: []Mark{Box{Name: "a", X: x, Samples: s}}})
 }
 
 // BenchmarkRenderPie6 draws a donut of six slices, the most a Pie has,
