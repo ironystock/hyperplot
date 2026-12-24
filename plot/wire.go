@@ -141,9 +141,8 @@ func (p *plan) geometryAttrs() []svg.Attr {
 
 // wireDomain writes a domain as "d0 d1" with d0 < d1. The scales draw a
 // degenerate domain (one point) at the middle of the range, so widening it
-// symmetrically, by
-// pad or by the smallest power-of-two multiple of pad that changes d0,
-// describes the same drawing; the spec requires d0 < d1.
+// symmetrically, by 1 or by the smallest power of two that changes both
+// ends, describes the same drawing; the spec requires d0 < d1.
 func wireDomain(d0, d1 float64) string {
 	if d0 > d1 {
 		d0, d1 = d1, d0
