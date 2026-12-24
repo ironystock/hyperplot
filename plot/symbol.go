@@ -58,8 +58,18 @@ var dotSymbols = []*dotSymbol{
 		// dots have, would leave little of a small x: it goes outside.
 		name: "x", reach: symDiamond, ringOutside: true,
 		pts: [][2]float64{
-			{-symX, -2 * symX}, {0, -symX}, {symX, -2 * symX}, {2 * symX, -symX}, {symX, 0}, {2 * symX, symX},
-			{symX, 2 * symX}, {0, symX}, {-symX, 2 * symX}, {-2 * symX, symX}, {-symX, 0}, {-2 * symX, -symX},
+			{-symX, -2 * symX},
+			{0, -symX},
+			{symX, -2 * symX},
+			{2 * symX, -symX},
+			{symX, 0},
+			{2 * symX, symX},
+			{symX, 2 * symX},
+			{0, symX},
+			{-symX, 2 * symX},
+			{-2 * symX, symX},
+			{-symX, 0},
+			{-2 * symX, -symX},
 		},
 	},
 	{
@@ -69,8 +79,12 @@ var dotSymbols = []*dotSymbol{
 	{
 		name: "triangle-down", reach: symTriApex, mid: symTriShift,
 		pts: [][2]float64{
-			{0, symTriApex}, {-symTriHalf / 2, symTriBase / 2}, {-symTriHalf, -symTriBase},
-			{0, -symTriBase}, {symTriHalf, -symTriBase}, {symTriHalf / 2, symTriBase / 2},
+			{0, symTriApex},
+			{-symTriHalf / 2, symTriBase / 2},
+			{-symTriHalf, -symTriBase},
+			{0, -symTriBase},
+			{symTriHalf, -symTriBase},
+			{symTriHalf / 2, symTriBase / 2},
 		},
 	},
 	{

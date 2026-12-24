@@ -137,7 +137,7 @@ func TestDotSymbolMarkup(t *testing.T) {
 	}
 	s := p.series[0]
 	out := string(mustRender(t, c))
-	n := func(v float64) string { return svg.Num(v) }
+	n := svg.Num
 	for i, want := range []string{
 		`" fill="currentColor" stroke="#fff" stroke-width="2" stroke-linejoin="round" paint-order="stroke" data-hp-symbol="x" data-hp-key="k1"><title>a · 1: 1</title></path>`,
 		`" fill="currentColor" stroke="#fff" stroke-width="2" stroke-linejoin="round" data-hp-symbol="square"><title>a · 2: 2</title></path>`,
