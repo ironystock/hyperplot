@@ -88,9 +88,16 @@ axis and a linear or log y axis:
   (drop_non_positive). A log y takes lines, dots, bubbles, boxes and
   candles; a log x takes lines, areas and dots over numbers
   (_check_log);
-- a pie or donut (Pie, Go's Pie) has no axes and is hovered in mode "el",
-  slice by slice: render() hands its chart to render_el.py, and nothing
-  below is about it.
+- Chart.horizontal (Go's Horizontal) exchanges the axes of a chart of
+  bars, boxes or dots over categories: the categories run down the left
+  and the values along the bottom. It is hovered in mode "el", row by row
+  (spec §3.5.1). Everything keeps its position by role, px on the
+  category's axis and y.py on the values', and Plan.at and Pen turn a
+  position into x and y; render_rows.py lays it out and writes it;
+- a pie or donut (Pie, Go's Pie), a funnel (Funnel) and a treemap
+  (Treemap, one per group) have no axes and are hovered in mode "el",
+  element by element: render() hands their charts to render_el.py,
+  render_rows.py and render_treemap.py, and nothing below is about them.
 
 A chart with no data marks is drawn as an empty mode "x" chart. render()
 returns the <svg> and the <table> that goes with it (spec §3.8). Nothing in
@@ -110,9 +117,9 @@ render() is a pipeline with the stages of the Node example
    candle, cells, bins, rule;
 4. the mode chooser (4a, choose_mode, spec §3.5, with what each mode
    hovers: rows_x, rows_band, points_xy) and one tips writer per mode (4b,
-   TIPS_WRITERS): x, band, xy; a value with parts goes through parts() and
+   TIPS_WRITERS): x, band, xy, el; a value with parts goes through parts() and
    hp_wire's join_parts;
-5. table writers (TABLE_WRITERS): flat (modes x and band, with part
+5. table writers (TABLE_WRITERS): flat (modes x, band and el, with part
    columns for a series whose values have parts, under a colgroup per
    series when several have them) and point (charts of only dots and
    cells), spec §3.8;
@@ -144,7 +151,8 @@ another x kind or whose labels or ends do not match its values in length,
 a shape on a time or band x, equal_scale without both domains or on a
 time or band x, a log axis under a mark that needs a linear one or with a
 domain not above zero, a cells grid of the wrong shape, two cells marks, cells
-beside a mark other than dots, or on a time or band x)
+beside a mark other than dots, or on a time or band x, a horizontal chart of
+marks that are not bars, boxes or dots over categories)
 or that names an author class Go would reject (Mark.css, or an
 annotation's css) raises ValueError. An annotation range that ends before
 it starts, or has a missing end, is data: it is not drawn.
@@ -165,6 +173,7 @@ import re
 import sys
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
+from functools import partial
 from datetime import datetime, timedelta, timezone, tzinfo
 from typing import Callable, Iterable, Optional, Sequence, Union
 
@@ -587,6 +596,68 @@ class Pie:
     kind = 'pie'
 
 
+@dataclass
+class Funnel:
+    """The stages of a process as centred horizontal bars from top to
+    bottom, each as wide as its value (Go's Funnel). render_rows.py draws
+    it, in hover mode el, one row per stage. They are bars and not
+    trapezoids, so that width alone carries the value.
+
+    xs holds the stages in order, each at most once, and ys their values. A
+    missing one (None, not finite, beyond ±1e300 or negative) draws no bar,
+    reads "no data" and is passed over. Beside each bar stand its value and
+    its conversion, the value divided by that of the last drawn stage
+    before it ("1,200 · 40%"); the tooltip, the titles and the table add
+    the overall one, from the first ("1,200; Conversion 40%; Overall
+    16%").
+
+    A funnel is drawn alone. It has no axis of values: of the chart's
+    options it uses id, title, width, height (0: 32 px a stage), animate,
+    unit, x_label (the heading of the stages, "Stage" by default) and
+    y_label (what the values are called when name is empty)."""
+    name: Optional[str]  # what the values count, such as "Signups"
+    xs: Sequence[str]
+    ys: Sequence[Optional[float]] = ()
+    slot: int = 0  # its colour slot (1 to 8); 0 is 1
+    css: str = ''  # as Mark's
+    format: Optional[Callable[[float], str]] = None  # a value's text, '' for none; None: value_form
+    kind = 'funnel'
+
+
+@dataclass
+class Treemap:
+    """The parts of a whole as rectangles, each of an area that is its share
+    (Go's Treemap). render_treemap.py draws it, in hover mode el, one row
+    per leaf. Use it for many parts, or parts in groups.
+
+    One Treemap is a flat treemap of one colour. Several make a grouped
+    one: each mark is a group, with a name, a colour and a heavier border,
+    whose area is its leaves' sum. A row then names both ("Cloud, Compute",
+    k the leaf, ky the group), and a select sends the group in hp-y. xs
+    holds the leaves, each at most once in a mark, and ys their sizes. A
+    missing size (None, not finite, beyond ±1e300 or negative) draws
+    nothing, reads "no data" and is counted in the description, as are the
+    leaves whose tile would be under 4 px wide or high, which only the
+    keyboard and the table reach.
+
+    Groups and leaves keep the order they are given in, so a live treemap
+    keeps its layout; sorted largest first they give the squarest tiles.
+    For a live grouped treemap keep every group's mark, an empty one too:
+    whether a chart has groups is whether it has several marks. A chart
+    holds nothing beside treemaps, at most 8 of them and 500 leaves. It has
+    no axes: of the chart's options it uses id, title, width, height,
+    animate, unit, x_label (the heading of the leaves, "Item" by default)
+    and y_label (what the sizes are called, by default a lone mark's
+    name)."""
+    name: Optional[str]  # the group's name, required when there are several
+    xs: Sequence[str]
+    ys: Sequence[Optional[float]] = ()
+    slot: int = 0  # its colour slot (1 to 8), 0 for the lowest free one
+    css: str = ''  # as Mark's
+    format: Optional[Callable[[float], str]] = None  # as Funnel's; the same on every mark of a chart
+    kind = 'treemap'
+
+
 ANNOTATIONS = (RuleX, SpanX, SpanY, Shape)
 LABEL_CHAR = 6.5  # the width estimate of one label character, as the legend's (no width table here)
 DOT_RADIUS = 4  # a plain dot's radius
@@ -618,9 +689,10 @@ class Chart:
     shows 1:1 as CSS px."""
     id: str  # unique on the page and stable across frames (spec §4.1)
     title: str
-    marks: list[Union[Mark, Cells, Bins, Pie, Rule, RuleX, SpanX, SpanY, Shape]] = field(default_factory=list)
+    marks: list[Union[Mark, Cells, Bins, Pie, Funnel, Treemap, Rule, RuleX, SpanX, SpanY, Shape]] = field(
+        default_factory=list)
     width: float = 640
-    height: float = 320
+    height: float = 320  # 0: as high as the rows of a horizontal chart or a funnel need
     animate: bool = False  # class hp-anim: slide and tween updates (spec §6.8)
     x_domain: Optional[tuple] = None  # (t0, t1) datetimes or (x0, x1) numbers, used exactly
     y_domain: Optional[tuple[float, float]] = None  # used exactly; else a nice extent
@@ -644,6 +716,15 @@ class Chart:
     # digits, so that a small one never reads 0 (shown).
     x_log: bool = False
     y_log: bool = False
+    # Exchange the axes (Go's Horizontal): the categories down the left,
+    # the values along the bottom, read row by row in mode el. For names
+    # that are long or many. Bars, boxes and dots over categories, and
+    # their annotations; x_ and y_ options keep their roles.
+    horizontal: bool = False
+    # What the values are called, in a treemap, a funnel without a name and
+    # the description of a horizontal chart. Not drawn, and no other chart
+    # reads it.
+    y_label: str = ''
 
 
 # ---- Stage 6: the key-set helper (spec §4.1, Appendix A) --------------------
@@ -753,10 +834,13 @@ def finite(v) -> Optional[float]:
     return f if math.isfinite(f) and abs(f) <= MAX_VALUE else None
 
 
+NAMED = (Mark, Cells, Bins, Pie, Funnel, Treemap)
+
+
 def _desc(i: int, m) -> str:
     """How an error names a mark: by index and name, or an annotation
     (which has no name) by index and kind."""
-    return f'mark {i} ({m.kind} {m.name!r})' if isinstance(m, (Mark, Cells, Bins, Pie)) else f'mark {i} ({m.kind})'
+    return f'mark {i} ({m.kind} {m.name!r})' if isinstance(m, NAMED) else f'mark {i} ({m.kind})'
 
 
 _CLASS_NAME = re.compile(r'[A-Za-z][A-Za-z0-9_-]*')  # an author class name, as Go's Class
@@ -1765,6 +1849,8 @@ class y_linear:
         self.labels = [number(round(v, 9)) for v in self.ticks]
 
     def bind(self, top: float, bottom: float) -> None:
+        """Bind to the plot's edges: the pixels of y1 and of y0, in a
+        horizontal chart the right edge and the left one."""
         self.top, self.bottom = top, bottom
 
     def py(self, v: float) -> float:
@@ -1801,7 +1887,7 @@ class y_log(y_linear):
 
     def py(self, v: float) -> float:
         if not v > 0:
-            return MAX_PX
+            return MAX_PX if self.bottom > self.top else -MAX_PX  # to the left in a horizontal chart
         return self.bottom - (log10(v) - self.l0) / (self.l1 - self.l0) * (self.bottom - self.top)
 
     def attr(self) -> str:
@@ -1959,11 +2045,14 @@ def _check_log(c: Chart, marks: list[Mark], annots: Sequence[tuple[int, object]]
 
 # ---- Stage 4a: the mode chooser and what each mode hovers --------------------
 
-def choose_mode(kinds: set[str], band: bool = False) -> str:
-    """The hover mode of spec §3.5: band if the chart has a bar, a
+def choose_mode(kinds: set[str], band: bool = False, horizontal: bool = False) -> str:
+    """The hover mode of spec §3.5: el in a horizontal chart, whose rows run
+    down it; otherwise band if the chart has a bar, a
     waterfall or a box, or a candle on a band axis (band: the x axis is a
     band axis); otherwise x if it has a line, an area, bins or a candle, or no
     data marks; otherwise (only dots and cells) xy."""
+    if horizontal:
+        return 'el'
     if 'bar' in kinds or 'waterfall' in kinds or 'box' in kinds or ('candle' in kinds and band):
         return 'band'
     if not kinds or kinds & {'line', 'area', 'candle', 'bins'}:
@@ -1973,8 +2062,8 @@ def choose_mode(kinds: set[str], band: bool = False) -> str:
 
 @dataclass
 class Row:
-    """One hover row of modes x and band (spec §3.5): its heading, key, x
-    position and, for each series, its plotted points there in data order
+    """One hover row of modes x and band, or a horizontal chart's of mode el
+    (spec §3.5): its heading, key, position on the x axis and, for each series, its plotted points there in data order
     (empty: no value)."""
     t: str
     k: str
@@ -2030,7 +2119,7 @@ class Plan:
     top: float
     right: float
     bottom: float
-    rows: list[Row]  # modes x and band
+    rows: list[Row]  # modes x and band, and mode el
     points: list[tuple[Series, Point]]  # mode xy
     fmt: Callable[[Optional[float]], str]
     annots: list[Annot] = field(default_factory=list)  # the drawn annotations, in mark order (annot_list)
@@ -2041,6 +2130,42 @@ class Plan:
     bubble_max: float = 0.0  # the size drawn at the bubble radius (bubble_max): 0 when every size is 0
     legend: bool = False  # the chart draws a legend: two or more series, or cells (show_legend)
     clip: float = CLIP_PAD  # how far the clip rect overhangs the plot (_clip)
+
+    @property
+    def turn(self) -> bool:
+        """Whether the axes are exchanged (Chart.horizontal)."""
+        return self.c.horizontal
+
+    def at(self, k: float, v: float) -> tuple[float, float]:
+        """The point at pixel k of the x axis and pixel v of the y axis, as
+        (x, y) on the screen."""
+        return (v, k) if self.turn else (k, v)
+
+
+class Pen:
+    """A path drawn by the chart's axes, not the screen's (Go's axisPath):
+    key moves along the x axis and value along the y axis, whichever way
+    each runs."""
+
+    def __init__(self, turn: bool):
+        self.d, self.turn = '', turn
+
+    def move(self, k: float, v: float) -> 'Pen':
+        x, y = (v, k) if self.turn else (k, v)
+        self.d += f'M{num(x)},{num(y)}'
+        return self
+
+    def key(self, k: float) -> 'Pen':
+        self.d += ('V' if self.turn else 'H') + num(k)
+        return self
+
+    def value(self, v: float) -> 'Pen':
+        self.d += ('H' if self.turn else 'V') + num(v)
+        return self
+
+    def close(self) -> 'Pen':
+        self.d += 'Z'
+        return self
 
 
 def _check_box(i: int, m: Mark) -> None:
@@ -2287,7 +2412,9 @@ def _check_id(c: Chart) -> None:
 
 def plan(c: Chart) -> Plan:
     """Validate c and lay it out: scales, series, plot rectangle and rows."""
+    import render_rows  # here, because it imports this module
     _check_id(c)
+    render_rows.check_horizontal(c)
     marks = [m for m in c.marks if isinstance(m, (Mark, Cells, Bins))]
     rules = [m for m in c.marks if isinstance(m, Rule)]
     annots = [(i, m) for i, m in enumerate(c.marks) if isinstance(m, ANNOTATIONS)]
@@ -2389,6 +2516,8 @@ def plan(c: Chart) -> Plan:
     kind = data_x_kind(marks)
     if kind is None and c.x_domain is not None and isinstance(c.x_domain[0], datetime):
         kind = 'time'
+    if c.horizontal:
+        kind = 'band'  # before its first category too
     if cl is not None and kind in ('time', 'band'):
         raise ValueError(f"{_desc(cl, marks[cl])}: cells need numbers for x, but the chart's x values are "
                          f'{_KIND_VALUES[kind]}')
@@ -2418,8 +2547,10 @@ def plan(c: Chart) -> Plan:
 
     xannots = [(i, a) for i, a in annots if isinstance(a, (RuleX, SpanX))]
     x = x_mapper(c, marks, xannots, shape_x=shape_x)
+    if c.horizontal and (x is None or x.kind != 'band'):
+        x = X_MAPPERS['band']([])  # no categories yet
     band = x is not None and x.kind == 'band'
-    mode = choose_mode({m.kind for m in marks}, band)
+    mode = choose_mode({m.kind for m in marks}, band, c.horizontal)
     for i, m in enumerate(marks):  # as in the Go renderer: one bar (or step, box, candle) per category and series
         if m.kind in ('bar', 'waterfall', 'box') or (m.kind == 'candle' and band):
             seen: set = set()
@@ -2451,11 +2582,16 @@ def plan(c: Chart) -> Plan:
     values += shape_y
     zero = any(s.kind in ('bar', 'area', 'waterfall', 'bins') for s in series)
     legend = len(series) > 1 or cl is not None  # the ramp's keys are the only key to the cells' colours
+    layout = _layout
+    if c.horizontal:
+        layout = partial(render_rows.layout, auto=c.height == 0)
+        if c.height == 0:
+            c = replace(c, height=render_rows.auto_height(c, series, x.cats))
 
     def log_y(domain: Optional[tuple[float, float]]) -> y_log:
         return Y_MAPPERS['log'](domain, values, _plot_height(c, legend))
     y = log_y(c.y_domain) if c.y_log else Y_MAPPERS['linear'](c.y_domain, values, zero=zero)
-    L, T, R, B = _layout(c, x, y, legend)
+    L, T, R, B = layout(c, x, y, legend)
 
     # Bubbles: lay out once without them and take each drawn bubble's
     # radius against that plot (clamped), R0 the largest. An automatic time
@@ -2480,7 +2616,7 @@ def plan(c: Chart) -> Plan:
     drawn = [(pt, r) for s in series if s.sized for pt in s.plotted()
              if (r := min(bubble_radius(c, mx, pt.size), most)) > 0]
     if drawn:
-        moved = False
+        moved, along = False, R - L if c.horizontal else B - T  # along: the y axis's length
         if x is not None and x.kind == 'time' and c.x_domain is None:
             x = x_mapper(c, marks, xannots, fit=(max(r for _, r in drawn), R - L), shape_x=shape_x)
             moved = True
@@ -2491,17 +2627,18 @@ def plan(c: Chart) -> Plan:
             x = first.held(fit)
             moved = fit is not None
         if c.y_domain is None and c.y_log:
-            if fit := bubble_fit_log(y.y0, y.y1, B - T, [(pt.v, r) for pt, r in drawn]):
+            if fit := bubble_fit_log(y.y0, y.y1, along, [(pt.v, r) for pt, r in drawn]):
                 y, moved = log_y(fit), True
-        elif c.y_domain is None and (fit := bubble_fit(y.y0, y.y1, B - T, [(pt.v, r) for pt, r in drawn])):
+        elif c.y_domain is None and (fit := bubble_fit(y.y0, y.y1, along, [(pt.v, r) for pt, r in drawn])):
             # The ticks are thinned on this layout's B − T, before the
             # second one, whose left margin they set; it is the final
             # plot's height too, as _layout's T and B depend only on the
-            # height and the legend, never on x or y.
-            y = Y_MAPPERS['linear'](fit, values, zero=zero, step=y.step, length=B - T)
+            # height and the legend, never on x or y. (A horizontal
+            # chart's layout thins them again, by their labels' widths.)
+            y = Y_MAPPERS['linear'](fit, values, zero=zero, step=y.step, length=along)
             moved = True
         if moved:
-            L, T, R, B = _layout(c, x, y, legend)
+            L, T, R, B = layout(c, x, y, legend)
     if c.equal_scale and x is not None:  # last, so the bubbles fit the final plot (both domains are fixed)
         L, T, R, B = equal_scale(x.domain, (y.y0, y.y1), (L, T, R, B))
     most = min(R - L, B - T) / 4
@@ -2510,15 +2647,15 @@ def plan(c: Chart) -> Plan:
             pt.r = bubble_radius(c, mx, pt.size)
             if pt.r > most:
                 pt.r, pt.capped = most, True
-    y.bind(T, B)
+    y.bind(*((R, L) if c.horizontal else (T, B)))
     rows, points = [], []
     if x:
-        x.bind(L, R)
+        x.bind(*((T, B) if c.horizontal else (L, R)))
         for s in series:
             for p in s.points:
                 if p.k is not None:
                     p.px = x.px(p.x)
-        if mode == 'band':
+        if mode in ('band', 'el'):
             rows = rows_band(series, x)
         elif mode == 'x':
             rows = rows_x(series, x)
@@ -2804,8 +2941,8 @@ def draw_bar(p: Plan, s: Series) -> list[str]:
         top = p.y.py(p.y.clamp(pt.hi))
         if p.c.stack and pt.lo != 0:
             base = max(base - gap, top) if top <= base else min(base + gap, top)
-        out.append(f'<path id="{p.c.id}-b-{s.key}-{p.x.cat_keys[cat]}" class="hp-bar" '
-                   f'd="M{num(bx)},{num(base)}V{num(top)}H{num(bx + w)}V{num(base)}Z" fill="currentColor">'
+        d = Pen(p.turn).move(bx, base).value(top).key(bx + w).value(base).close().d
+        out.append(f'<path id="{p.c.id}-b-{s.key}-{p.x.cat_keys[cat]}" class="hp-bar" d="{d}" fill="currentColor">'
                    f'<title>{xml_text(f"{s.name} · {cat}: {p.fmt(pt.v)}")}</title></path>')
     return out
 
@@ -2820,22 +2957,23 @@ def draw_dot(p: Plan, s: Series) -> list[str]:
     §3.3)."""
     out = []
     for pt in s.plotted():
+        cx, cy = p.at(pt.px, p.y.py(pt.hi))
         what = f'{pt.label} · {p.x.heading(pt.x)}' if pt.label else p.x.heading(pt.x)
         title = f'<title>{xml_text(f"{s.name} · {what}: {value(p, s, pt)}")}</title>'
         if pt.symbol:
             y = SYMBOLS[pt.symbol]
             ring = ' paint-order="stroke"' if y.ring_outside else ''
-            out.append(f'<path class="hp-dot" d="{y.path(pt.px, p.y.py(pt.hi), DOT_RADIUS)}" fill="currentColor" '
+            out.append(f'<path class="hp-dot" d="{y.path(cx, cy, DOT_RADIUS)}" fill="currentColor" '
                        f'stroke="#fff" stroke-width="2" stroke-linejoin="round"{ring} data-hp-symbol="{pt.symbol}">'
                        f'{title}</path>')
             continue
         title += '</circle>'
         if s.sized:
-            out.append(f'<circle class="hp-dot hp-bubble" cx="{num(pt.px)}" cy="{num(p.y.py(pt.hi))}" '
+            out.append(f'<circle class="hp-dot hp-bubble" cx="{num(cx)}" cy="{num(cy)}" '
                        f'r="{num(pt.r)}" fill="currentColor" fill-opacity="{BUBBLE_OPACITY}" stroke="#fff" '
                        f'stroke-width="1">{title}')
             continue
-        out.append(f'<circle class="hp-dot" cx="{num(pt.px)}" cy="{num(p.y.py(pt.hi))}" r="{DOT_RADIUS}" '
+        out.append(f'<circle class="hp-dot" cx="{num(cx)}" cy="{num(cy)}" r="{DOT_RADIUS}" '
                    f'fill="currentColor" stroke="#fff" stroke-width="2">{title}')
     return out
 
@@ -2902,17 +3040,19 @@ def draw_box(p: Plan, s: Series) -> list[str]:
         b = pt.box
         x0 = p.x.px(cat) - (k * w + (k - 1) * gap) / 2 + j * (w + gap)
         x1, cx = x0 + w, x0 + w / 2
-        lo, q1, med, q3, hi = (num(p.y.py(v)) for v in (b.low, b.q1, b.med, b.q3, b.high))
-        d = (f'M{num(x0 + dx)},{q3}V{q1}H{num(x1 - dx)}V{q3}Z'
-             f'M{num(cx)},{q1}V{lo}M{num(cx - cap)},{lo}H{num(cx + cap)}'
-             f'M{num(cx)},{q3}V{hi}M{num(cx - cap)},{hi}H{num(cx + cap)}')
+        lo, q1, med, q3, hi = (p.y.py(v) for v in (b.low, b.q1, b.med, b.q3, b.high))
+        d = (Pen(p.turn).move(x0 + dx, q3).value(q1).key(x1 - dx).value(q3).close()
+             .move(cx, q1).value(lo).move(cx - cap, lo).key(cx + cap)
+             .move(cx, q3).value(hi).move(cx - cap, hi).key(cx + cap).d)
+        median = Pen(p.turn).move(x0 + dx, med).key(x1 - dx).d
         key = f'{s.key}-{p.x.cat_keys[cat]}'
         out.append(f'<path id="{p.c.id}-b-{key}" class="hp-box" d="{d}" fill="currentColor" fill-opacity="0.12" '
                    f'{stroke}><title>{xml_text(f"{s.name} · {cat}: {value(p, s, pt)}")}</title></path>')
-        out.append(f'<path id="{p.c.id}-m-{key}" class="hp-median" d="M{num(x0 + dx)},{med}H{num(x1 - dx)}" '
+        out.append(f'<path id="{p.c.id}-m-{key}" class="hp-median" d="{median}" '
                    'fill="none" stroke="currentColor" stroke-width="2"/>')
         for n, v in enumerate(b.out):
-            circle = f'<circle class="hp-outlier" cx="{num(cx)}" cy="{num(p.y.py(v))}" r="3" fill="none" {stroke}'
+            ox, oy = p.at(cx, p.y.py(v))
+            circle = f'<circle class="hp-outlier" cx="{num(ox)}" cy="{num(oy)}" r="3" fill="none" {stroke}'
             if n >= MAX_OUTLIER_TITLES:
                 out.append(circle + '/>')
             else:
@@ -3225,9 +3365,18 @@ def annot_list(p: Plan, annots: list) -> list[Annot]:
     and not inside. A rule on the plot's right edge takes the half pixel
     inside it, as in Go. A shape (on a linear x only) is one item when it
     draws a figure (shape_path) and none otherwise; it takes no key, so
-    the rules' and ranges' keys are those they have without it."""
+    the rules' and ranges' keys are those they have without it. In a
+    horizontal chart all of them turn with the axes: a RuleX's line and a
+    SpanX's band run across the plot, a SpanY's band down it."""
     out: list[Annot] = []
     x, y, L, T, R, B = p.x, p.y, p.left, p.top, p.right, p.bottom
+
+    def ends_of(k0: float, k1: float, v0: float, v1: float) -> tuple[float, float, float, float]:
+        """(x0, x1, y0, y1) of what spans k0 to k1 on the x axis and v0 to
+        v1 on the y axis."""
+        return (v0, v1, k0, k1) if p.turn else (k0, k1, v0, v1)
+
+    along_x, along_y = ((T, B), (L, R)) if p.turn else ((L, R), (T, B))  # the plot's edges on each axis
     band = x is not None and x.kind == 'band'
 
     def ok(v) -> bool:
@@ -3244,11 +3393,11 @@ def annot_list(p: Plan, annots: list) -> list[Annot]:
             if (ends := _span_y(a)) is None:
                 continue
             f, t = ends
-            bot = _clamp_px(y.py(f))
-            top = min(_clamp_px(y.py(t)), bot - 1)  # at least 1 px high
+            bot, top = _clamp_px(y.py(f)), _clamp_px(y.py(t))
+            v0, v1 = (bot, max(top, bot + 1)) if p.turn else (min(top, bot - 1), bot)  # at least 1 px high (or wide)
             inside = f <= y.y1 and t >= y.y0
-            out.append(Annot('spany', f'spany:{number(f)}/{number(t)}:{a.label}', a.label, css, L, R, top, bot,
-                             inside, (p.fmt(f), p.fmt(t))))
+            out.append(Annot('spany', f'spany:{number(f)}/{number(t)}:{a.label}', a.label, css,
+                             *ends_of(*along_x, v0, v1), inside, (p.fmt(f), p.fmt(t))))
             continue
         if x is None:
             continue
@@ -3260,11 +3409,11 @@ def annot_list(p: Plan, annots: list) -> list[Annot]:
                 label = (labels[j] or '') if labels else ''
                 px = _clamp_px(x.px(v))
                 rx = math.floor(px + 0.5) + 0.5  # on a half pixel, as Go's crisp
-                if rx > R >= px:
+                if rx > along_x[1] >= px:
                     rx -= 1  # on the plot's right edge: the half pixel inside it
                 inside = x.inside(v)
-                out.append(Annot('rulex', f'rulex:{x.key(v)}:{label}', label, css, rx, rx, T, B, inside,
-                                 (x.heading(v),)))
+                out.append(Annot('rulex', f'rulex:{x.key(v)}:{label}', label, css,
+                                 *ends_of(rx, rx, *along_y), inside, (x.heading(v),)))
             continue
         lo, hi = x.domain if not band else (None, None)
         for j, (f, t) in enumerate(zip(a.from_, a.to)):
@@ -3273,14 +3422,14 @@ def annot_list(p: Plan, annots: list) -> list[Annot]:
                 continue
             label = (labels[j] or '') if labels else ''
             if band:
-                x0, x1 = L + x.bw * x.index[f], L + x.bw * (x.index[t] + 1)
+                x0, x1 = x.left + x.bw * x.index[f], x.left + x.bw * (x.index[t] + 1)
                 inside = True
             else:
                 x0 = x.px(f)
                 x0, x1 = _clamp_px(x0), _clamp_px(x0 + max(x.px(t) - x0, 1))
                 inside = x.order(f) <= x.order(hi) and x.order(t) >= x.order(lo)
-            out.append(Annot('spanx', f'spanx:{x.key(f)}/{x.key(t)}:{label}', label, css, x0, x1, T, B, inside,
-                             (x.heading(f), x.heading(t))))
+            out.append(Annot('spanx', f'spanx:{x.key(f)}/{x.key(t)}:{label}', label, css,
+                             *ends_of(x0, x1, *along_y), inside, (x.heading(f), x.heading(t))))
     keyed = [an for an in out if an.kind != 'shape']
     for an, k in zip(keyed, keys(an.text for an in keyed)):
         an.key = k
@@ -3314,17 +3463,18 @@ def draw_annots(p: Plan) -> list[str]:
     x-anchored), the mark's author classes last. Paths, so the slide's
     scaleX applies. Written whenever the chart has annotation marks other
     than shapes with over (p.has_annots), so the group does not come and
-    go between frames."""
-    i = p.c.id
+    go between frames. In a horizontal chart, which never slides, none is
+    x-anchored."""
+    i, xa = p.c.id, '' if p.turn else ' hp-xa'
     out = [f'<g class="hp-annot" clip-path="url(#{i}-clip)" aria-hidden="true">', *draw_shapes(p, False)]
     for a in p.annots:
         if a.kind == 'shape':
             continue
         if a.kind == 'rulex':
-            out.append(f'<line id="{i}-a-{a.key}" class="{a.classes("hp-rule hp-rule-x hp-xa")}" x1="{num(a.x0)}" '
+            out.append(f'<line id="{i}-a-{a.key}" class="{a.classes(f"hp-rule hp-rule-x{xa}")}" x1="{num(a.x0)}" '
                        f'x2="{num(a.x1)}" y1="{num(a.y0)}" y2="{num(a.y1)}" stroke="currentColor" stroke-opacity="0.5"/>')
             continue
-        cls = 'hp-span hp-xa' if a.kind == 'spanx' else 'hp-span'
+        cls = f'hp-span{xa}' if a.kind == 'spanx' else 'hp-span'
         out.append(f'<path id="{i}-a-{a.key}" class="{a.classes(cls)}" '
                    f'd="M{num(a.x0)},{num(a.y0)}H{num(a.x1)}V{num(a.y1)}H{num(a.x0)}Z" fill="currentColor" '
                    'fill-opacity="0.06"/>')
@@ -3393,7 +3543,7 @@ def _describe_annots(p: Plan) -> str:
         if a.kind == 'shape' and (s := a.label.strip()):
             out.append(f' {s}' if s.endswith(('.', '!', '?')) else f' {s}.')
     for word, kind, more in (('Marked', 'rulex', 'mark'), ('Shaded', 'spanx', 'range'),
-                             ('Shaded on the y axis', 'spany', 'range')):
+                             (f'Shaded on the {"value" if p.turn else "y"} axis', 'spany', 'range')):
         items = []
         for a in p.annots:
             if a.kind != kind or not a.inside:
@@ -4175,7 +4325,15 @@ def tips_xy(p: Plan) -> dict:
                       'v': [[0 if s.kind == 'cells' else s.slot, s.name, value(p, s, pt)]]} for s, pt in p.points]}
 
 
-TIPS_WRITERS = {'x': tips_x, 'band': tips_band, 'xy': tips_xy}
+def tips_el(p: Plan) -> dict:
+    """A horizontal chart's rows, read as mode band's, each with its anchor
+    (render_rows.anchors)."""
+    import render_rows  # here, because it imports this module
+    return {'mode': 'el', 'pts': [[coord(x), coord(y)] for x, y in render_rows.anchors(p)],
+            'rows': [{'t': r.t, 'k': r.k, 'v': _entries(p, r)} for r in p.rows]}
+
+
+TIPS_WRITERS = {'x': tips_x, 'band': tips_band, 'xy': tips_xy, 'el': tips_el}
 
 
 # ---- Stage 5: table writers (spec §3.8) --------------------------------------
@@ -4194,7 +4352,7 @@ def _labelled(p: Plan) -> bool:
 
 
 def table_flat(p: Plan) -> str:
-    """Modes x and band: one row per hover row, in the same order and with
+    """Modes x, band and el: one row per hover row, in the same order and with
     the same formatted values, one column per series, and the ids of §4.1.
     A band row shares its key with the category's bars. Dot labels, when
     there are any, fill a first column.
@@ -4291,13 +4449,19 @@ TABLE_WRITERS = {'flat': table_flat, 'point': table_point}
 # ---- The chart ----------------------------------------------------------------
 
 def render(c: Chart) -> tuple[str, str]:
-    """One frame of chart c: (svg, table). A chart with a Pie goes to
-    render_el.py, which shares no axes with what follows."""
-    if any(isinstance(m, Pie) for m in c.marks):
-        import render_el  # here, because it imports this module
-        return render_el.render(c)
+    """One frame of chart c: (svg, table). A chart with a Pie, a Funnel or a
+    Treemap goes to the module of the first of them, which shares no axes
+    with what follows."""
+    import render_el  # here, because they import this module
+    import render_rows
+    import render_treemap
+    el = next((m for m in c.marks if isinstance(m, (Pie, Funnel, Treemap))), None)
+    if el is not None:
+        render_rows.check_horizontal(c)
+        draw = {'pie': render_el.render, 'funnel': render_rows.render_funnel, 'treemap': render_treemap.render}
+        return draw[el.kind](c)
     p = plan(c)
-    return _svg(p), TABLE_WRITERS['point' if p.mode == 'xy' else 'flat'](p)
+    return (render_rows.svg if p.turn else _svg)(p), TABLE_WRITERS['point' if p.mode == 'xy' else 'flat'](p)
 
 
 def _legend(p: Plan) -> list[tuple[str, str, str, str]]:
@@ -4348,6 +4512,58 @@ def _svg_head(c: Chart, box: tuple[float, float, float, float], clip: float, sca
             f'width="{num(R - L + 2 * clip)}" height="{num(B - T + 2 * clip)}"/></clipPath></defs>']
 
 
+def _legend_svg(p: Plan) -> list[str]:
+    """g.hp-legend with the entries of _legend, or nothing."""
+    if not p.legend:
+        return []
+    out = ['<g class="hp-legend" aria-hidden="true">']
+    lx = 0.0
+    for cls, shape, label, opacity in _legend(p):
+        if shape in SYMBOLS:  # the outline alone, the middle of its height on the row's
+            d = SYMBOLS[shape].outline(lx + 5, 9 - DOT_RADIUS * SYMBOLS[shape].mid, DOT_RADIUS)
+            key = f'<path class="{cls}" d="{d}" fill="currentColor" data-hp-symbol="{shape}"/>'
+        elif shape == 'dot':
+            key = f'<circle class="{cls}" cx="{num(lx + 5)}" cy="9" r="4" fill="currentColor"/>'
+        elif shape == 'hollow':  # inset by half its stroke, so its outer size is the swatch's
+            key = (f'<rect class="{cls}" x="{num(lx + UP_STROKE / 2)}" y="{num(4 + UP_STROKE / 2)}" '
+                   f'width="{num(10 - UP_STROKE)}" height="{num(10 - UP_STROKE)}" rx="1.5" fill="none" '
+                   f'stroke="currentColor" stroke-width="{number(UP_STROKE)}"/>')
+        else:
+            fo = f' fill-opacity="{opacity}"' if opacity else ''
+            key = f'<rect class="{cls}" x="{num(lx)}" y="4" width="10" height="10" rx="2" fill="currentColor"{fo}/>'
+        out.append(f'<g class="hp-legend-item">{key}<text class="hp-legend-label" x="{num(lx + 16)}" '
+                   f'y="9" dy="0.32em" fill="currentColor" fill-opacity="0.7">{xml_text(label)}</text></g>')
+        lx += 16 + len(label) * 6.5 + 14
+    out.append('</g>')
+    return out
+
+
+def _groups_svg(p: Plan) -> list[str]:
+    """One group per series, its id from the series key (§4.1), with what
+    its drawer draws."""
+    out = []
+    for s in p.series:
+        sym = f' data-hp-symbol="{s.symbol}"' if s.symbol else ''  # for the tooltip's key in modes x and band
+        out.append(f'<g id="{p.c.id}-s-{s.key}" class="{s.classes(f"hp-series hp-s{s.slot}")}" '
+                   f'data-hp-series="{xml_attr(s.name)}"{sym}>')
+        out += DRAWERS[s.kind](p, s)
+        out.append('</g>')
+    return out
+
+
+def _dot_labels(p: Plan) -> list[str]:
+    """The labels of dots, 3 px right of the dot's or bubble's edge, or of a
+    symbol's farthest corner (this renderer does not avoid overlaps)."""
+    out = []
+    for pt in (pt for s in p.series if s.kind == 'dot' for pt in s.plotted()):
+        px, py = p.at(pt.px, p.y.py(pt.hi))
+        if pt.label and _in_plot(p, px, py):
+            reach = pt.r * SYMBOLS[pt.symbol].reach if pt.symbol else pt.r
+            out.append(f'<text class="hp-label hp-dot-label" x="{num(px + (reach + 3))}" y="{num(py)}" dy="0.32em" '
+                       f'text-anchor="start" fill="currentColor" fill-opacity="0.7">{xml_text(pt.label)}</text>')
+    return out
+
+
 def _svg(p: Plan) -> str:
     c, x, y = p.c, p.x, p.y
     L, T, R, B = p.left, p.top, p.right, p.bottom
@@ -4355,27 +4571,7 @@ def _svg(p: Plan) -> str:
     scales = (f' data-hp-x="{x.attr()}"' if x else '') + f' data-hp-y="{y.attr()}"'
     out = _svg_head(c, (L, T, R, B), p.clip, scales, _describe(p), c.animate)
 
-    if p.legend:
-        out.append('<g class="hp-legend" aria-hidden="true">')
-        lx = 0.0
-        for cls, shape, label, opacity in _legend(p):
-            if shape in SYMBOLS:  # the outline alone, the middle of its height on the row's
-                d = SYMBOLS[shape].outline(lx + 5, 9 - DOT_RADIUS * SYMBOLS[shape].mid, DOT_RADIUS)
-                key = f'<path class="{cls}" d="{d}" fill="currentColor" data-hp-symbol="{shape}"/>'
-            elif shape == 'dot':
-                key = f'<circle class="{cls}" cx="{num(lx + 5)}" cy="9" r="4" fill="currentColor"/>'
-            elif shape == 'hollow':  # inset by half its stroke, so its outer size is the swatch's
-                key = (f'<rect class="{cls}" x="{num(lx + UP_STROKE / 2)}" y="{num(4 + UP_STROKE / 2)}" '
-                       f'width="{num(10 - UP_STROKE)}" height="{num(10 - UP_STROKE)}" rx="1.5" fill="none" '
-                       f'stroke="currentColor" stroke-width="{number(UP_STROKE)}"/>')
-            else:
-                fo = f' fill-opacity="{opacity}"' if opacity else ''
-                key = f'<rect class="{cls}" x="{num(lx)}" y="4" width="10" height="10" rx="2" fill="currentColor"{fo}/>'
-            out.append(f'<g class="hp-legend-item">{key}<text class="hp-legend-label" x="{num(lx + 16)}" '
-                       f'y="9" dy="0.32em" fill="currentColor" fill-opacity="0.7">{xml_text(label)}</text></g>')
-            lx += 16 + len(label) * 6.5 + 14
-        out.append('</g>')
-
+    out += _legend_svg(p)
     out.append('<g class="hp-grid" aria-hidden="true" stroke="currentColor" stroke-opacity="0.12">')
     out += [f'<line x1="{num(L)}" x2="{num(R)}" y1="{num(y.py(v))}" y2="{num(y.py(v))}"/>' for v in y.ticks if v != y.y0]
     out.append('</g>')
@@ -4385,14 +4581,8 @@ def _svg(p: Plan) -> str:
         out.append(f'<rect class="hp-band-hl" visibility="hidden" x="{num(L)}" y="{num(T)}" width="{num(x.bw)}" '
                    f'height="{num(B - T)}" fill="currentColor" fill-opacity="0.06"/>')
 
-    # The marks: one group per series, its id from the series key (§4.1).
     out.append(f'<g class="hp-marks" clip-path="url(#{i}-clip)">')
-    for s in p.series:
-        sym = f' data-hp-symbol="{s.symbol}"' if s.symbol else ''  # for the tooltip's key in modes x and band
-        out.append(f'<g id="{i}-s-{s.key}" class="{s.classes(f"hp-series hp-s{s.slot}")}" '
-                   f'data-hp-series="{xml_attr(s.name)}"{sym}>')
-        out += DRAWERS[s.kind](p, s)
-        out.append('</g>')
+    out += _groups_svg(p)
     out.append('</g>')
     if p.has_overlay:  # spec §3.3: shapes with over, straight after the marks
         out += draw_overlay(p)
@@ -4422,18 +4612,13 @@ def _svg(p: Plan) -> str:
         out.append('</g>')
 
     # Direct labels: end dots on lines and areas, then dot labels beside
-    # their points, 3 px right of the dot's or bubble's edge, or of a
-    # symbol's farthest corner (this renderer does not avoid overlaps).
+    # their points.
     out.append('<g class="hp-labels" aria-hidden="true">')
     for s in p.series:
         if s.kind in ('line', 'area') and (end := end_dot(p, s)):
             out.append(f'<circle class="{s.classes(f"hp-end hp-s{s.slot}")}" cx="{num(end[0])}" cy="{num(end[1])}" r="4" '
                        'fill="currentColor" stroke="#fff" stroke-width="2"/>')
-    for pt in (pt for s in p.series if s.kind == 'dot' for pt in s.plotted()):
-        if pt.label and _in_plot(p, pt.px, py := p.y.py(pt.hi)):
-            reach = pt.r * SYMBOLS[pt.symbol].reach if pt.symbol else pt.r
-            out.append(f'<text class="hp-label hp-dot-label" x="{num(pt.px + (reach + 3))}" y="{num(py)}" dy="0.32em" '
-                       f'text-anchor="start" fill="currentColor" fill-opacity="0.7">{xml_text(pt.label)}</text>')
+    out += _dot_labels(p)
     out += annot_labels(p)
     if not p.series or _nothing_drawn(p):
         out.append(f'<text class="hp-label hp-empty" x="{num((L + R) / 2)}" y="{num((T + B) / 2)}" dy="0.32em" '
@@ -4498,21 +4683,31 @@ def _describe_candles(p: Plan) -> str:
     return out
 
 
+def _describe_y(p: Plan) -> str:
+    """The sentence on the y axis; a horizontal chart, which has none a
+    reader would call Y, says "Values (Revenue) 0 to 5 USD." as in Go."""
+    text = p.y.describe(p.c.unit)
+    if not p.turn:
+        return text
+    return 'Values' + (f' ({p.c.y_label})' if p.c.y_label else '') + text.removeprefix('Y axis')
+
+
 def _describe_boxes(p: Plan) -> str:
     """A box plot's <desc>, as the Go renderer writes it: the series and
     categories, then, with data, the y axis and how far the whiskers reach
     (_describe_whiskers), and how many summaries are out of order."""
     cats = p.x.cats if p.x else []
+    what = 'Horizontal box plot' if p.turn else 'Box plot'
     if len(p.series) == 1:
-        out = f'Box plot of {p.series[0].name}'
+        out = f'{what} of {p.series[0].name}'
     else:
-        out = f'Box plot with {len(p.series)} series: {", ".join(s.name for s in p.series)}{"," if cats else ""}'
+        out = f'{what} with {len(p.series)} series: {", ".join(s.name for s in p.series)}{"," if cats else ""}'
     if len(cats) == 1:
         out += f' over 1 category, {cats[0]}'
     elif cats:
         out += f' over {len(cats)} categories, from {cats[0]} to {cats[-1]}'
     out += '.'
-    out += ' No data.' if _nothing_drawn(p) else f' {p.y.describe(p.c.unit)}{_describe_whiskers(p)}'
+    out += ' No data.' if _nothing_drawn(p) else f' {_describe_y(p)}{_describe_whiskers(p)}'
     out += _describe_dropped(p)
     disorder = sum(s.disorder for s in p.series)
     if disorder == 1:

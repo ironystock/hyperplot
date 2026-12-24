@@ -1,4 +1,6 @@
-"""render_el.py: draw element charts, whose marks stand on no axes: pies.
+"""render_el.py: draw element charts, whose marks stand on no axes: pies,
+and what they share with the treemaps of render_treemap.py and the funnels
+of render_rows.py.
 
 render.render() hands a chart with a Pie to render() here. An element chart
 is read in hover mode el (spec §3.5.1): each slice is a target of its own,
@@ -8,7 +10,11 @@ table's frame with the charts of render.py, and nothing about axes: the
 root has no data-hp-x and no data-hp-y, and there is no crosshair or band
 highlight.
 
-The pipeline, as Go's plot/el.go and plot/pie.go:
+Shared: check_mark and check_share (a mark's checks), size_value,
+size_text and share_text (what a size says), legend_items (the legend's
+rows) and svg_el (the document around the marks).
+
+The pipeline of a pie, as Go's plot/el.go and plot/pie.go:
 
 1. build: a Pie's checks, its slices in drawing order (Other last), their
    slots and what they say (Slice);
@@ -26,11 +32,12 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from typing import Optional, Sequence
+from typing import Optional, Sequence, Union
 
-from hp_wire import join_parts, reading, tips_json, wire_text, xml_attr, xml_text
-from render import (CLIP_PAD, DASH, MAX_SERIES, MISSING_CELL, Chart, Pie, Rule, _check_css, _check_id, _desc, _plural,
-                    _round_half_up, _svg_head, _table, author_classes, coord, finite, keys, num, value_form)
+from hp_wire import join_parts, number, reading, tips_json, wire_text, xml_attr, xml_text
+from render import (CLIP_PAD, DASH, MAX_SERIES, MISSING_CELL, Chart, Funnel, Pie, Rule, Treemap, _check_css, _check_id,
+                    _desc, _plural, _round_half_up, _svg_head, _table, author_classes, coord, finite, keys, num,
+                    value_form)
 from textwidth import truncate, width
 
 # The most slices, Other included. They sit in a ring, so the last coloured
@@ -91,7 +98,7 @@ class PiePlan:
     name: str
     slices: list[Slice]
     total: float
-    legend: list[tuple[Slice, str, float, float]] = field(default_factory=list)  # the slice, its text, x and y
+    legend: list[LegendItem] = field(default_factory=list)
     top: float = 0.0  # below the legend
     cx: float = 0.0
     cy: float = 0.0
@@ -110,8 +117,161 @@ class PiePlan:
         return coord(self.cx + r * dx), coord(self.cy + r * dy)
 
 
+# ---- What element charts share --------------------------------------------------
+
+Box = tuple[float, float, float, float]  # left, top, right, bottom
+
+
+@dataclass
+class LegendItem:
+    """One legend entry of an element chart: a group's swatch and name."""
+    name: str
+    slot: int
+    css: str  # the classes after hp-s{slot}
+    text: str = ''  # the name as drawn, cut where it must be
+    x: float = 0.0
+    y: float = 0.0
+
+
+def r2(v: float) -> float:
+    """v to two decimals, halves away from zero, as Go's svg.Num rounds a
+    coordinate (render.num rounds them to even)."""
+    return math.copysign(_round_half_up(abs(v) * 100) / 100, v) if v else 0.0
+
+
+def px(v: float) -> str:
+    """A coordinate as Go writes it (r2)."""
+    return number(r2(v))
+
+
+def size_value(v) -> Optional[float]:
+    """A size, or None when it is missing: not finite, beyond ±1e300 or
+    negative."""
+    f = finite(v)
+    return f if f is not None and f >= 0 else None
+
+
+def size_text(c: Chart, m: Union[Pie, Funnel, Treemap], v: float) -> Optional[str]:
+    """A size, or a total, as values and the description show it: through
+    the mark's format or the value form, then the chart's unit. None when
+    the format gives no text, or the dash: a part without a value is left
+    out, never written as a dash (spec §3.5)."""
+    s = m.format(v) if m.format else value_form(v)
+    return None if s in ('', DASH) else s + c.unit
+
+
+def check_share(c: Chart, why: str) -> None:
+    """Refuse the chart's marks for the first element mark, which shares
+    its chart with none of them. The error names the later one first, as
+    Go's does."""
+    i = next(i for i, m in enumerate(c.marks) if isinstance(m, (Pie, Funnel, Treemap)))
+    if len(c.marks) > 1:
+        raise share_error(c, max(i, 1), 0, why)
+
+
+def share_error(c: Chart, late: int, early: int, why: str) -> ValueError:
+    """The error of two marks, by index, that cannot share a chart."""
+    a, b = (f'mark {j} (rule)' if isinstance(o, Rule) else _desc(j, o) if hasattr(o, 'kind') else f'mark {j} ({o!r})'
+            for j, o in ((late, c.marks[late]), (early, c.marks[early])))
+    return ValueError(f'{a} cannot share a chart with {b}: {why}')
+
+
+def check_mark(i: int, m: Union[Pie, Funnel, Treemap]) -> list[str]:
+    """What every element mark is checked for: its classes, one size per
+    category and no category twice. Returns the categories as the client
+    sees them, '' for a missing one."""
+    _check_css(i, m)
+    if len(m.xs) != len(m.ys):
+        raise ValueError(f'{_desc(i, m)}: {len(m.xs)} x values but {len(m.ys)} y values')
+    cats, seen = [wire_text(x or '') for x in m.xs], set()
+    for x in cats:
+        if x in seen:
+            raise ValueError(f'{_desc(i, m)}: category {x!r} appears more than once')
+        seen.add(x)
+    return cats
+
+
+def check_slot(i: int, m: Union[Funnel, Treemap]) -> int:
+    """A funnel's or a treemap group's slot, 0 when the renderer picks it."""
+    if isinstance(m.slot, bool) or not isinstance(m.slot, int) or not 0 <= m.slot <= MAX_SERIES:
+        raise ValueError(f'{_desc(i, m)}: slot {m.slot!r} is outside 1 to {MAX_SERIES} (0 picks one)')
+    return m.slot
+
+
+def check_size(c: Chart, what: str) -> tuple[float, float]:
+    """The chart's width and height, at least MIN_SIZE."""
+    W, H = finite(c.width), finite(c.height)
+    if W is None or H is None or min(W, H) < MIN_SIZE:
+        raise ValueError(f'{c.width} x {c.height} is too small to draw a {what}')
+    return W, H
+
+
+def legend_items(items: list[LegendItem], W: float, budget: float) -> tuple[list[LegendItem], float]:
+    """Place the legend's items on as many rows as they need: the placed
+    items and the height they take. As in Go, one that would take more than
+    budget px cuts its names to 60 px and failing that is left out: ([],
+    0)."""
+    widest = max(40, min(200, W - 24))
+    for room in (widest, min(widest, 60)):
+        x, row = 0.0, 0
+        for it in items:
+            it.text = truncate(it.name, FONT_SIZE, room)
+            w = LEGEND_KEY + width(it.text, FONT_SIZE)
+            if x > 0 and x + w > W:
+                x, row = 0.0, row + 1
+            it.x, it.y = x, (row + 0.5) * LEGEND_ROW
+            x += w + LEGEND_GAP
+        if (row + 1) * LEGEND_ROW <= budget:
+            return items, (row + 1) * LEGEND_ROW
+    return [], 0.0
+
+
+def svg_el(c: Chart, box: Box, desc: str, animate: bool, tips: dict, marks: list[str], *,
+           legend: Sequence[LegendItem] = (), grid: Sequence[str] = (), axes: Sequence[str] = (),
+           labels: Sequence[str] = (), empty: Optional[tuple[float, float]] = None) -> str:
+    """An element chart's markup, in the order of spec §3.3: the legend,
+    the guides, the marks, any axes, the labels and the metadata. box is
+    the plot (data-hp-plot, spec §4.2), and empty where the chart says "No
+    data", when it has none."""
+    out = _svg_head(c, box, CLIP_PAD, '', desc, animate)
+    if legend:
+        out.append('<g class="hp-legend" aria-hidden="true">')
+        for it in legend:
+            whole = f'<title>{xml_text(it.name)}</title>' if it.text != it.name else ''
+            cls = f'hp-key hp-s{it.slot} {it.css}'.rstrip()
+            out.append(f'<g class="hp-legend-item">{whole}<rect class="{cls}" x="{num(it.x)}" y="{num(it.y - 5)}" '
+                       f'width="10" height="10" rx="2" fill="currentColor"/><text class="hp-legend-label" '
+                       f'x="{num(it.x + LEGEND_KEY)}" y="{num(it.y)}" dy="0.32em" fill="currentColor" '
+                       f'fill-opacity="0.7">{xml_text(it.text)}</text></g>')
+        out.append('</g>')
+    out.append('<g class="hp-grid" aria-hidden="true" stroke="currentColor" stroke-opacity="0.12">')
+    out += [*grid, f'</g><g class="hp-marks" clip-path="url(#{c.id}-clip)">', *marks, '</g>', *axes]
+    # The labels let the pointer through to the targets under them (§3.3).
+    out += ['<g class="hp-labels" pointer-events="none" aria-hidden="true">', *labels]
+    if empty is not None:
+        out.append(f'<text class="hp-label hp-empty" x="{num(empty[0])}" y="{num(empty[1])}" dy="0.32em" '
+                   'text-anchor="middle" fill="currentColor" fill-opacity="0.7">No data</text>')
+    out.append(f'</g><g class="hp-hover" aria-hidden="true"><metadata class="hp-tips">{tips_json(tips)}'
+               '</metadata></g></svg>')
+    return ''.join(out)
+
+
+def group_tag(c: Chart, key: str, slot: int, css: str, name: str) -> str:
+    """The start tag of a series group (§4.1)."""
+    return (f'<g id="{c.id}-s-{key}" class="{f"hp-series hp-s{slot} {css}".rstrip()}" '
+            f'data-hp-series="{xml_attr(name)}">')
+
+
+def cell(v: Optional[str]) -> str:
+    """One part's table cell, or the missing form."""
+    return MISSING_CELL if v is None else f'<td>{xml_text(v)}</td>'
+
+
+# ---- A pie ----------------------------------------------------------------------
+
 def render(c: Chart) -> tuple[str, str]:
-    """One frame of chart c, which has a Pie: (svg, table)."""
+    """One frame of chart c, whose first element mark is a Pie: (svg,
+    table)."""
     p = plan(c)
     return _svg(p), table_el(p)
 
@@ -126,13 +286,6 @@ def plan(c: Chart) -> PiePlan:
 
 
 # ---- The parts ----------------------------------------------------------------
-
-def _size(v) -> Optional[float]:
-    """A slice's size, or None when it is missing: not finite, beyond
-    ±1e300 or negative."""
-    f = finite(v)
-    return f if f is not None and f >= 0 else None
-
 
 def fold(xs: Sequence[str], ys: Sequence[Optional[float]], keep: int,
          other: str) -> tuple[Sequence[str], Sequence[Optional[float]]]:
@@ -149,7 +302,7 @@ def fold(xs: Sequence[str], ys: Sequence[Optional[float]], keep: int,
     length (an error a Pie reports), come back as they are."""
     if not xs or len(xs) != len(ys):
         return xs, ys
-    size = [_size(v) for v in ys]
+    size = [size_value(v) for v in ys]
     order = sorted((i for i, x in enumerate(xs) if x != other), key=lambda i: -1.0 if size[i] is None else size[i],
                    reverse=True)  # reverse keeps the order of equal parts
     kept = {*order[:max(0, keep)]}
@@ -190,26 +343,15 @@ def fill_slots(slots: list[int]) -> Optional[tuple[int, int]]:
 def build(c: Chart) -> PiePlan:
     """Check the chart's marks, of which one is a Pie, and turn it into
     slices. Sizes never raise; what the caller wrote does, as in Go."""
-    i = next(i for i, m in enumerate(c.marks) if isinstance(m, Pie))
-    m = c.marks[i]
-    if len(c.marks) > 1:
-        a = max(i, 1)
-        late, early = (f'mark {j} (rule)' if isinstance(o, Rule) else _desc(j, o) if hasattr(o, 'kind')
-                       else f'mark {j} ({o!r})' for j, o in ((a, c.marks[a]), (0, c.marks[0])))
-        raise ValueError(f'{late} cannot share a chart with {early}: a pie is drawn alone')
-    _check_css(i, m)
-    pre, n = _desc(i, m), len(m.xs)
-    if n != len(m.ys):
-        raise ValueError(f'{pre}: {n} x values but {len(m.ys)} y values')
+    check_share(c, 'a pie is drawn alone')
+    i, m = 0, c.marks[0]
+    cats = check_mark(i, m)
+    pre, n = _desc(i, m), len(cats)
     if m.slots is not None and len(m.slots) != n:
         raise ValueError(f'{pre}: {len(m.slots)} slots but {n} x values')
     hole = finite(m.hole)
     if isinstance(m.hole, bool) or hole is None or not 0 <= hole <= MAX_HOLE:
         raise ValueError(f'{pre}: hole {m.hole!r} is outside 0 to {MAX_HOLE}')
-    cats = [wire_text(x or '') for x in m.xs]
-    for j, x in enumerate(cats):
-        if x in cats[:j]:
-            raise ValueError(f'{pre}: category {x!r} appears more than once')
     other = wire_text(m.other)
     if other and n and other not in cats:
         raise ValueError(f'{pre}: other {other!r} is not a category')
@@ -219,9 +361,7 @@ def build(c: Chart) -> PiePlan:
     if m.no_labels and n > MAX_UNLABELLED:
         raise ValueError(f'{pre}: no_labels needs at most {MAX_UNLABELLED} slices, other included; {n} would be told '
                          'apart by colour alone')
-    W, H = finite(c.width), finite(c.height)
-    if W is None or H is None or min(W, H) < MIN_SIZE:
-        raise ValueError(f'{c.width} x {c.height} is too small to draw a pie')
+    _, H = check_size(c, 'pie')
     if not m.no_labels and H < labels_height(n):
         raise ValueError(f'{pre}: height {c.height} is too small for {n} slice labels; at least {labels_height(n)}')
 
@@ -238,7 +378,7 @@ def build(c: Chart) -> PiePlan:
                          f'slot {slots[two[0]]}')
 
     css = author_classes(m.css)
-    sizes = [_size(m.ys[j]) for j in order]
+    sizes = [size_value(m.ys[j]) for j in order]
     total = 0.0
     for v in sizes:
         total += v or 0.0  # finite: at most six values up to 1e300
@@ -247,7 +387,7 @@ def build(c: Chart) -> PiePlan:
     for g, (j, slot, v) in enumerate(zip(order, slots, sizes)):
         neutral = 'hp-neutral' if other and cats[j] == other else ''
         s = Slice(cats[j] or f'Series {g + 1}', cats[j], slot, ' '.join(filter(None, (neutral, css))),
-                  None if v is None else size_text(p, v), missing=v is None)
+                  None if v is None else size_text(c, m, v), missing=v is None)
         s.start = s.end = upto / total if total > 0 else 0.0
         if v is not None and total > 0:
             upto += v
@@ -259,15 +399,6 @@ def build(c: Chart) -> PiePlan:
     for s, k in zip(p.slices, keys(s.k for s in p.slices)):
         s.row_key = k
     return p
-
-
-def size_text(p: PiePlan, v: float) -> Optional[str]:
-    """A size, or the total, as values and the description show it: through
-    Pie.format or the value form, then the chart's unit. None when the
-    format gives no text, or the dash: a part without a value is left out,
-    never written as a dash (spec §3.5)."""
-    s = p.mark.format(v) if p.mark.format else value_form(v)
-    return None if s in ('', DASH) else s + p.c.unit
 
 
 def value_parts(s: Slice) -> list[tuple[str, Optional[str]]]:
@@ -289,23 +420,10 @@ def legend_rows(p: PiePlan) -> None:
     and set p.top below it. As in Go, one that would take more than half the
     chart, or the room the labels need, cuts its names to 60 px and failing
     that is left out: the labels name the slices too."""
-    W, H = p.c.width, p.c.height
-    if len(p.slices) < 2:
-        return
-    budget = H - max(H / 2, 0 if p.mark.no_labels else labels_height(len(p.slices)))
-    widest = max(40, min(200, W - 24))
-    for room in (widest, min(widest, 60)):
-        items, x, row = [], 0.0, 0
-        for s in p.slices:
-            text = truncate(s.name, FONT_SIZE, room)
-            w = LEGEND_KEY + width(text, FONT_SIZE)
-            if x > 0 and x + w > W:
-                x, row = 0.0, row + 1
-            items.append((s, text, x, (row + 0.5) * LEGEND_ROW))
-            x += w + LEGEND_GAP
-        if (row + 1) * LEGEND_ROW <= budget:
-            p.legend, p.top = items, (row + 1) * LEGEND_ROW
-            return
+    H = p.c.height
+    if len(p.slices) >= 2:
+        budget = H - max(H / 2, 0 if p.mark.no_labels else labels_height(len(p.slices)))
+        p.legend, p.top = legend_items([LegendItem(s.name, s.slot, s.css) for s in p.slices], p.c.width, budget)
 
 
 def turn(t: float) -> tuple[float, float]:
@@ -442,10 +560,6 @@ def tips_el(p: PiePlan) -> dict:
             'rows': [{'t': s.name, 'k': s.k, 'v': [[s.slot, p.name, join_parts(value_parts(s))]]} for s in p.slices]}
 
 
-def _cell(v: Optional[str]) -> str:
-    return MISSING_CELL if v is None else f'<td>{xml_text(v)}</td>'
-
-
 def table_el(p: PiePlan) -> str:
     """One row per slice, in the metadata's order, with its value's parts in
     a column each (§3.8), and the total in a <tfoot>."""
@@ -454,9 +568,9 @@ def table_el(p: PiePlan) -> str:
             f'<th scope="col" data-hp-part="">{xml_text(p.name or "Value")}</th>'
             '<th scope="col" data-hp-part="Share">Share</th>')
     body = [f'<tr id="{c.id}-r-{s.row_key}"><th scope="row">{xml_text(s.name)}</th>'
-            + ''.join(_cell(v) for _, v in value_parts(s)) + '</tr>'
+            + ''.join(cell(v) for _, v in value_parts(s)) + '</tr>'
             for s in p.slices]
-    foot = f'<tr><th scope="row">Total</th>{_cell(size_text(p, p.total))}<td>100%</td></tr>' if p.total > 0 else ''
+    foot = f'<tr><th scope="row">Total</th>{cell(size_text(c, p.mark, p.total))}<td>100%</td></tr>' if p.total > 0 else ''
     return _table(c, [head], body, foot)
 
 
@@ -471,51 +585,30 @@ def describe(p: PiePlan) -> str:
             ' '.join(filter(None, (s.name, s.share, s.size and s.share and f'({s.size})'))) for s in p.slices)
     if not p.total > 0:
         return out + '. No data.'
-    out += '.' + (f' Total {total}.' if (total := size_text(p, p.total)) else '')
+    out += '.' + (f' Total {total}.' if (total := size_text(p.c, p.mark, p.total)) else '')
     bad = sum(s.missing for s in p.slices)
     return out + (f' {_plural(bad, "slice")} with no data.' if bad else '')
 
 
 def _svg(p: PiePlan) -> str:
-    """The markup, in the order of spec §3.3: the legend, the empty pie's
-    rims in g.hp-grid, the slices, their labels and the metadata. Never
-    hp-anim, whatever the chart asks: a transition would pull the arcs off
-    the circle (§6.8.4)."""
-    i = p.c.id
-    out = _svg_head(p.c, p.box, CLIP_PAD, '', describe(p), animate=False)
-    if p.legend:
-        out.append('<g class="hp-legend" aria-hidden="true">')
-        for s, text, x, y in p.legend:
-            whole = f'<title>{xml_text(s.name)}</title>' if text != s.name else ''
-            cls = f'hp-key hp-s{s.slot} {s.css}'.rstrip()
-            out.append(f'<g class="hp-legend-item">{whole}<rect class="{cls}" x="{num(x)}" y="{num(y - 5)}" width="10" '
-                       f'height="10" rx="2" fill="currentColor"/><text class="hp-legend-label" x="{num(x + LEGEND_KEY)}" '
-                       f'y="{num(y)}" dy="0.32em" fill="currentColor" fill-opacity="0.7">{xml_text(text)}</text></g>')
-        out.append('</g>')
-
-    out.append('<g class="hp-grid" aria-hidden="true" stroke="currentColor" stroke-opacity="0.12">')
-    if not p.total > 0:
-        out += [f'<circle cx="{num(p.cx)}" cy="{num(p.cy)}" r="{num(r)}" fill="none"/>' for r in (p.ro, p.ri) if r > 0]
-    out.append(f'</g><g class="hp-marks" clip-path="url(#{i}-clip)">')
-    for n, (s, row) in enumerate(zip(p.slices, tips_el(p)['rows'])):
-        out.append(f'<g id="{i}-s-{s.key}" class="{f"hp-series hp-s{s.slot} {s.css}".rstrip()}" '
-                   f'data-hp-series="{xml_attr(s.name)}">')
+    """The markup (svg_el): an empty pie's rims, the slices and their
+    labels. Never hp-anim, whatever the chart asks: a transition would pull
+    the arcs off the circle (§6.8.4)."""
+    i, empty = p.c.id, not p.total > 0
+    grid = [f'<circle cx="{num(p.cx)}" cy="{num(p.cy)}" r="{num(r)}" fill="none"/>'
+            for r in (p.ro, p.ri) if empty and r > 0]
+    tips, marks = tips_el(p), []
+    for n, (s, row) in enumerate(zip(p.slices, tips['rows'])):
+        marks.append(group_tag(p.c, s.key, s.slot, s.css, s.name))
         if s.d:  # its native title is what the client announces (§3.7)
-            out.append(f'<path id="{i}-e-{s.row_key}" class="hp-slice" data-hp-i="{n}" d="{s.d}" fill="currentColor" '
-                       f'stroke="#fff" stroke-width="2"><title>{xml_text(reading(row))}</title></path>')
-        out.append('</g>')
-
-    # The labels let the pointer through to the slices under them (§3.3).
-    out.append('</g><g class="hp-labels" pointer-events="none" aria-hidden="true">')
-    labels = place_labels(p)
-    out += [f'<path class="hp-leader" d="{l.leader}" fill="none" stroke="currentColor" stroke-opacity="0.4"/>'
-            for l in labels if l.leader]
-    out += [f'<text class="hp-label hp-slice-label" x="{num(l.x)}" y="{num(l.y)}" dy="0.32em" '
-            f'text-anchor="{"start" if l.side > 0 else "end"}" fill="currentColor" fill-opacity="0.7">'
-            f'{xml_text(l.text)}</text>' for l in labels]
-    if not p.total > 0:
-        out.append(f'<text class="hp-label hp-empty" x="{num(p.cx)}" y="{num(p.cy)}" dy="0.32em" text-anchor="middle" '
-                   'fill="currentColor" fill-opacity="0.7">No data</text>')
-    out.append(f'</g><g class="hp-hover" aria-hidden="true"><metadata class="hp-tips">{tips_json(tips_el(p))}'
-               '</metadata></g></svg>')
-    return ''.join(out)
+            marks.append(f'<path id="{i}-e-{s.row_key}" class="hp-slice" data-hp-i="{n}" d="{s.d}" fill="currentColor" '
+                         f'stroke="#fff" stroke-width="2"><title>{xml_text(reading(row))}</title></path>')
+        marks.append('</g>')
+    placed = place_labels(p)
+    labels = [f'<path class="hp-leader" d="{l.leader}" fill="none" stroke="currentColor" stroke-opacity="0.4"/>'
+              for l in placed if l.leader]
+    labels += [f'<text class="hp-label hp-slice-label" x="{num(l.x)}" y="{num(l.y)}" dy="0.32em" '
+               f'text-anchor="{"start" if l.side > 0 else "end"}" fill="currentColor" fill-opacity="0.7">'
+               f'{xml_text(l.text)}</text>' for l in placed]
+    return svg_el(p.c, p.box, describe(p), False, tips, marks, legend=p.legend, grid=grid, labels=labels,
+                  empty=(p.cx, p.cy) if empty else None)
