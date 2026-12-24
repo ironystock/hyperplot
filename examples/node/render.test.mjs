@@ -11,7 +11,8 @@ import { elements, fixture, fixtureProblems, parseXml, select, text } from './te
 const NUMBER = /^-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$/
 
 // Every fixture of spec 1 but markers-time, above-time, keyorder-xy,
-// bar-keys-band, hbar-el, funnel-el and treemap-el: those this example must
+// bar-keys-band, hbar-el, funnel-el, treemap-el, bullet-band, bullet-el and
+// gauge-el: those this example must
 // pass (the Makefile's HPREQUIRE_NODE), and slide.
 test('fixture markers-time is skipped: a dot\'s valueTexts and omitMissing are not read', () => {
   assert.equal(supported(JSON.parse(fixture('markers-time/input.json')).chart), false)
@@ -68,7 +69,7 @@ test('fixture bar-keys-band is skipped: a bar\'s keys are not read', () => {
   for (const p of problems) assert.match(p, /data-hp-key|tips entryKeys/)
 })
 
-for (const [name, what] of [['hbar-el', 'horizontal chart'], ['funnel-el', 'funnel']]) {
+for (const [name, what] of [['hbar-el', 'horizontal chart'], ['funnel-el', 'funnel'], ['bullet-band', 'bullet'], ['bullet-el', 'bullet'], ['gauge-el', 'gauge']]) {
   test(`fixture ${name} is skipped: this renderer draws no ${what} yet`, () => {
     assert.equal(supported(JSON.parse(fixture(`${name}/input.json`)).chart), false)
     // The checker still reads its assertions: the reference passes.

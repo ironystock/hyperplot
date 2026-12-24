@@ -179,7 +179,11 @@ request parameter `hp-y` (§5.1) and `y` in the select detail (§6.6) were
 added within version 1 too: a version-1 client that knows mode `el` but
 not `ky` shows, steps and reads such a chart the same and selects without
 `hp-y`, so a server that needs both keys treats that select as one that
-names no single row (§5.2). Any change that
+names no single row (§5.2). The ranges and targets of bullet charts and
+gauges (`g.hp-ranges`, `hp-target`; §3.3, §3.5.1, §4.1) were added within
+version 1 as well: a version-1 client never reads a range, clicks and
+hovers over one as over the empty plot, takes a target for one more mark of
+its series, and shows a gauge as any chart in mode `el`. Any change that
 would make a version-1 client misread a chart increments it. A client that meets a chart
 whose `data-hp` is a version it does not know MUST NOT use that chart's
 geometry (§4.2) and MAY still offer Level 1 behaviour if the metadata
@@ -246,6 +250,7 @@ stable (§4.4):
   <text class="hp-axis-label hp-ylabel">…</text>                   when labelled
   <g class="hp-grid" aria-hidden="true">…</g>
   <g class="hp-annot" clip-path="url(#{id}-clip)" aria-hidden="true">…</g>   annotations
+  <g class="hp-ranges" aria-hidden="true">…</g>                    ranges behind bars
   <rect class="hp-band-hl" visibility="hidden" …/>                 mode band
   <g class="hp-marks" clip-path="url(#{id}-clip)">
     <g id="{id}-s-{key}" class="hp-series hp-s{N}" data-hp-series="{name}">…marks…</g>
@@ -273,6 +278,7 @@ What the client relies on, and so what a server MUST emit:
 | `line.hp-crosshair` in `g.hp-hover` | in mode `x`: exactly one, `visibility="hidden"` |
 | `rect.hp-band-hl` | in mode `band`: exactly one, `visibility="hidden"`, before `g.hp-marks` so it paints under the bars |
 | `g.hp-annot` | when present: a child of the root, before `g.hp-marks`, carrying the plot's clip path, `clip-path="url(#{id}-clip)"` (annotations, below) |
+| `g.hp-ranges` | when present: at most one, a child of the root, after `g.hp-annot` and before `rect.hp-band-hl` and `g.hp-marks` (ranges and targets, below) |
 | `g.hp-overlay` | when present: a child of the root whose previous element sibling is the `g.hp-marks` without `hp-above`, carrying the plot's clip path, `clip-path="url(#{id}-clip)"`, and holding only `path.hp-shape` children (shapes over the data, below) |
 | `g.hp-marks.hp-above` | when present: at most one, a child of the root whose next element sibling is `g.hp-labels` (which a server that writes this group MUST write too, empty if need be), after the `g.hp-marks` without `hp-above`, carrying the plot's clip path, `clip-path="url(#{id}-clip)"`, and holding only `g.hp-series` children (series over the axes and rules, below) |
 | `[data-hp-i]` | in mode `el`: the targets, at most one element per metadata row, inside `g.hp-marks`, none containing another (§3.5.1) |
@@ -494,10 +500,46 @@ draw beside it only dots and annotations: a line or bar would put the
 chart in another mode, where cells cannot be read. Cells were added
 within spec version 1: a version-1 client reads them as scatter points.
 
+**Ranges and targets.** A chart that measures values against a scale of
+its own (a **bullet chart**, one bar per category; a **gauge**, §3.5.1)
+MAY shade the **ranges** of that scale (poor, satisfactory, good) and mark
+a **target** beside each value.
+
+- *Ranges.* Behind bars, in `g.hp-ranges`: one `path.hp-range.hp-range{N}`
+  per range, over every category at once, N from 1 upwards from the start
+  of the scale. The group is decoration: it stands outside `g.hp-marks`
+  and every series group, so it holds no series, no target of mode `el`
+  and no id, and a click on it names a category and no series (§6.6). A
+  range holds every value above the end of the range before it, up to and
+  including its own end; the first starts where the scale does. Ranges
+  SHOULD be drawn in tints of the text colour and never in a hue, so that
+  they carry no state by colour (red, amber, green), and tints that keep a
+  bar readable over them are too close to tell apart: a server SHOULD draw
+  a line at each range's end (`path.hp-range-edge`, in the axis ink), and
+  SHOULD write the range a value falls in as a part of the value (§3.5).
+- *Targets.* A target is a mark of its series: a `path.hp-target` in the
+  series group, straight after the bar it belongs to, across the bar and
+  longer than the bar is thick, so that it reads by its shape, in the text
+  colour and not in the slot's. It MUST have an id of its own (§4.1), and
+  SHOULD have the `<title>` its bar has (§3.7). A category with a target
+  and no value has its target alone.
+- *Text.* The value of such a row SHOULD be the value, the target and the
+  range, as parts (§3.5): `"270 K; Target 250 K; Range Good"`. A value past
+  the last range is in no range and says so (`"Range above Good"`); a
+  value, a target or a range that is missing is left out, as every part is,
+  so a row with a target alone reads `"Target 200 K"`.
+
+The legend, when it shows ranges, has a key per range
+(`rect.hp-key.hp-range`, outlined, as the tints are faint) and one for the
+target (`rect.hp-key.hp-target`). Ranges and targets were added within spec
+version 1; the [`bullet-band`](../spec/conformance/bullet-band/checks.json)
+and [`bullet-el`](../spec/conformance/bullet-el/checks.json) fixtures show
+them.
+
 **Positions are in root viewBox units.** The client moves elements with the
 CSS `transform` property during a slide (§6.8.3) and maps the pointer to
 viewBox units, and an inline CSS transform replaces an SVG `transform`
-attribute. So the root, `g.hp-annot`, `g.hp-marks`, `g.hp-overlay`, `g.hp-labels`,
+attribute. So the root, `g.hp-annot`, `g.hp-ranges`, `g.hp-marks`, `g.hp-overlay`, `g.hp-labels`,
 `g.hp-axis-x` and `g.hp-hover` and everything inside them,
 `rect.hp-band-hl`, and any element of class `hp-xa` (§6.8.3) MUST NOT carry
 a `transform` attribute, and those groups MUST NOT contain `svg`, `symbol`
@@ -535,7 +577,8 @@ both in `g.hp-labels`; a tile of a treemap as `path.hp-tile`, the border
 of a group of tiles as `path.hp-group` after them in their series group
 (no target, so with `pointer-events="none"`), and their names, in
 `g.hp-labels`, as `text.hp-tile-label` and `text.hp-group-label`; a cell as `path.hp-cell` with its ramp class
-`hp-q{N}`; annotations as above, in `g.hp-annot`
+`hp-q{N}`; a bullet's bar as `path.hp-bar.hp-bullet`, and its target and
+ranges as above; annotations as above, in `g.hp-annot`
 (`line.hp-rule.hp-rule-x`, `path.hp-span`, `path.hp-shape` with
 `hp-shape-fill` on a filled one, with `hp-xa` on those placed on x), and
 shapes over the data in `g.hp-overlay`;
@@ -627,7 +670,7 @@ ROW = {"t":"Q1", "k":"Q1", "v":[[1,"North","3","ord-1"],[2,"South","4"]]}     mo
 ```
 
 The mode follows from the chart's data marks: **`el`** if they are not
-drawn on an x and a y axis (a pie's slices, a funnel's stages, a treemap's tiles), each row's
+drawn on an x and a y axis (a pie's slices, a funnel's stages, a treemap's tiles, a gauge's arc), each row's
 value then being read from its own element, or if the chart is
 **horizontal**, its categories running down the vertical axis and its
 values along the bottom (§3.5.1); otherwise **`band`** if it has any
@@ -770,7 +813,9 @@ Rules:
   bubble (a dot drawn with a size) its y, then its size,
   `"41 ms; Requests 1.2K"`; a slice of a pie its size, then its share of
   the whole, `"$450K; Share 45%"`; a leaf of a grouped treemap its share
-  of its group too, `"$450K; Share 36%; Of group 65%"`. Appendix B's `join_parts` writes the form.
+  of its group too, `"$450K; Share 36%; Of group 65%"`; a bullet its value,
+  its target and its range, `"270 K; Target 250 K; Range Good"`, and a gauge
+  its scale after them, `"72%; Target 80%; Range Good; Scale 0% to 100%"`. Appendix B's `join_parts` writes the form.
 - The JSON MUST be written with `<`, `>` and `&` escaped as `\u003c`,
   `\u003e` and `\u0026`, and MUST escape the characters XML forbids
   (C0 controls other than tab, LF and CR, and U+FFFE, U+FFFF) as `\uXXXX`.
@@ -847,7 +892,7 @@ allows six, its Other included).
 A **horizontal chart** exchanges the places of a chart's axes and not
 their roles: x values are still the categories, now down the left in the
 order of their first appearance, and y values are still the numbers, along
-the bottom. Only marks over categories (bars, boxes, dots) can be drawn
+the bottom. Only marks over categories (bars, bullets, boxes, dots) can be drawn
 so. Each category has a row band and a row, read as a row of mode `band`
 is; bars, boxes, dots, rules and the table keep the markup, ids and native
 titles they have in an upright chart. `g.hp-axis-x` holds what stands
@@ -886,6 +931,24 @@ and leaves, and with it their places, and SHOULD keep writing `ky` when
 all but one of its groups are empty: a row's id and what a select sends
 are made of both keys.
 
+A **gauge** shows one value on a scale of its own, as an arc that grows
+along a ring from one end of the scale to the other. It is one series with
+one row, whose `k` is the gauge's name. Its one target is the whole ring,
+not drawn (`path.hp-hit`, `pointer-events="all"`), first in the series
+group, and its anchor is the value's end on the arc. What is drawn over it
+carries `pointer-events="none"`: the ring (`path.hp-gauge-track`), the
+ranges (`path.hp-range.hp-range{N}` and `path.hp-range-edge`, §3.3, here
+inside the series group), the value's arc (`path.hp-gauge-value`) and the
+target (`path.hp-target`), a line across the ring. A value past an end of
+the scale draws the arc to that end, and a target past one is not drawn: a
+server SHOULD then say so in words (`"Range above the scale"`). The value,
+the ends of the scale and the name of the range SHOULD be written in the
+chart (`text.hp-label` in `g.hp-labels`, the value and the range
+`hp-gauge-label`), as an arc alone cannot be read exactly and a shade does
+not say what it means. A gauge without a value keeps its row (`"–"`), its
+target and its scale. It holds arcs that change, so it has no `hp-anim`.
+See the [`gauge-el`](../spec/conformance/gauge-el/checks.json) fixture.
+
 ### 3.6 Text and safety
 
 Every string that comes from data (series names, categories, labels,
@@ -920,7 +983,7 @@ every channel. Appendix B has `xml_text` and `xml_attr` in Python.
 ### 3.7 Native fallback
 
 Each data element that reads one x (a bar, box, candle, waterfall step,
-funnel stage, dot, bubble, cell or outlier) SHOULD have a `<title>` child,
+funnel stage, bullet, target, dot, bubble, cell or outlier) SHOULD have a `<title>` child,
 `"{series} · {x label}: {value}"`, with the value's parts (§3.5), or
 `"{series} · {x label}"` when the value is empty, so
 browsers show a native tooltip with no script, in
@@ -1032,6 +1095,8 @@ Level 2:
   and stable for as long as the series exists;
 - MUST give every bar, box, candle, waterfall step and funnel stage's bar an id,
   `{id}-b-{seriesKey}-{xKey}`;
+- MUST give every target of a bullet or a gauge (`path.hp-target`, §3.3) an id,
+  `{id}-t-{seriesKey}-{xKey}`;
 - MUST give every box median an id, `{id}-m-{seriesKey}-{xKey}`;
 - MUST give every cell an id, `{id}-c-{seriesKey}-{cellKey}`;
 - MUST give every target of mode `el` (§3.5.1) that is not itself a
@@ -1045,7 +1110,7 @@ Level 2:
 - MUST give a table `id="{id}-table"` and every body row an id,
   `{id}-r-{rowKey}`, stable for as long as the row's x value is in the
   table (and a page MUST NOT show the same chart's table twice);
-- MUST NOT reuse an id for a different series, bar, cell, median, connector,
+- MUST NOT reuse an id for a different series, bar, target, cell, median, connector,
   annotation or row, and MUST keep every id unique, even when two series
   share a name (or two annotations are the same).
 
@@ -1069,6 +1134,7 @@ hash is free.
 | bar `{xKey}` on a time or linear axis | the intervals, in axis order | the **key** (§1.1) of the interval's centre, so a bar and its table row share `{xKey}` |
 | candle `{xKey}` on a time or linear axis | the candle's x values, in data order | the **key** (§1.1) of the x value, so a candle and its table row share `{xKey}` |
 | median `{xKey}` | as bars | as bars |
+| target mark `{xKey}` (`-t-`) | as bars, so a bullet and its target share `{xKey}`; in a gauge its one row | the category; a gauge's name |
 | cell `{cellKey}` | the series' drawn cells, in row-major order | `"{cx}/{cy}"`, the cell's centre x and y in the **number** form (§1.1), computed as in §3.3, so a cell keeps its id while other cells empty or fill |
 | connector `{xKey}` | as bars, so a connector shares the `{xKey}` of the step at its left end | the category of the connector's left end |
 | annotation `{annKey}` | the vertical rules and shaded ranges, in mark order and, within a mark, in value order | `"{type}:{from}[/{to}]:{label}"`: `type` is `rulex`, `spanx` or `spany`; `from` and `to` are the **keys** (§1.1) of the x values, or for `spany` the two y values in the **number** form, `/{to}` only for a range; `label` is the label, or empty |
@@ -1127,7 +1193,7 @@ keeps too few digits below that to describe the scale. A value at or below
 zero has no place on it: it is missing, in the metadata, the table and the
 marks alike (§3.5, §3.8), never drawn at an edge, and a server SHOULD say
 in the description how many it left out, and that the scale is
-logarithmic. Marks that are lengths from zero (bars, areas and waterfall
+logarithmic. Marks that are lengths from zero (bars, bullets, areas and waterfall
 steps over a log y axis) are not defined on a log scale, which has no
 zero, nor are candles or bars over intervals (below) over a log x axis,
 which would not draw them evenly wide; cells and shapes need linear axes
@@ -2255,6 +2321,11 @@ on the native fallback (§3.7).
   against the surface (WCAG 1.4.3), whatever the slot. The reference
   stylesheet washes tiles at 30% and draws their names in the text ink,
   as the muted ink falls below 4.5:1 there.
+- The tints of ranges (§3.3) are too close to each other to tell apart, and
+  no colour says which one a value is in: the words in the value and the
+  table do. The reference stylesheet keeps the line at a range's end at 3:1
+  and a target at 4.5:1 against every tint, in both schemes; under forced
+  colours both are `CanvasText`.
 - A small target of mode `el`, such as a thin slice or a small tile, is hard to hit, and
   one that touches its neighbours gains nothing from the nearest anchor.
   The keyboard and the table reach every row, and pages SHOULD offer the
@@ -2554,6 +2625,13 @@ pages may style them.
 | `hp-slice` | `path` | a slice of a pie, a target of mode `el` (§3.5.1), outlined in the surface colour |
 | `hp-hit` | `path` | a target of mode `el` that is not drawn: the row band of a category or a stage (§3.5.1) |
 | `hp-funnel` | `path` (with `hp-bar`) | the bar of a funnel's stage (§3.5.1) |
+| `hp-bullet` | `path` (with `hp-bar`) | the bar of a bullet chart, thinner than its ranges (§3.3) |
+| `hp-target` | `path`, and its legend key (`rect.hp-key`) | the target of a bullet or a gauge, in the text colour (§3.3) |
+| `hp-ranges` | `g` | the ranges behind a bullet chart's bars; decoration (§3.3) |
+| `hp-range`, `hp-range1` … `hp-range5` | `path`, and the legend keys (`rect.hp-key`) | a range of a bullet or a gauge, from the start of the scale: tints of the text colour, the first the darkest (§3.3) |
+| `hp-range-edge` | `path` | a line at the end of each range |
+| `hp-gauge-track`, `hp-gauge-value` | `path`, `path` | a gauge's ring, and the arc of its value (§3.5.1) |
+| `hp-gauge-label` | `text` (with `hp-label`) | a gauge's value, and the name of its range, inside the arc |
 | `hp-slice-label`, `hp-leader` | `text` (with `hp-label`), `path` | a slice's label beside the pie, and the line that leads to it from the slice where labels stand in columns |
 | `hp-tile` | `path` | a leaf of a treemap, a target of mode `el` (§3.5.1): a wash of the slot's colour, outlined in the surface colour |
 | `hp-group` | `path` | the border of a group of a treemap, in the surface colour, over its tiles |

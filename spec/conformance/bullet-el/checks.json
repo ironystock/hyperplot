@@ -1,0 +1,117 @@
+{
+  "fixture": "bullet-el",
+  "about": "The bullet chart of bullet-band in a horizontal chart, the usual way to draw one: hover mode el, one row band per category as in hbar-el, and the ranges in their group before the marks, so that a band lies over them. Bars and targets keep the ids and the titles they have upright, and every row, reading and table cell is the same.",
+  "level": 3,
+  "input": "input.json",
+  "reference": { "chart": "chart.svg", "table": "table.html" },
+  "forbid": {
+    "elements": ["script", "foreignObject"], "attrs": ["style", "data-hp-y"], "attrPrefixes": ["on"],
+    "where": [
+      { "sel": "svg", "attrs": ["transform"] },
+      { "sel": "g.hp-marks", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-ranges", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-labels", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-hover", "attrs": ["transform"], "deep": true }
+    ]
+  },
+  "raw": { "absent": ["\r"] },
+  "server": [
+    {
+      "sel": "svg", "count": 1, "classes": ["hp"],
+      "attrs": { "id": "bh", "role": "img", "tabindex": "0", "aria-labelledby": "bh-title", "aria-describedby": "bh-desc", "data-hp": "1" },
+      "match": {
+        "data-hp-plot": "^-?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$"
+      }
+    },
+    { "sel": "svg[data-hp-x]", "count": 0, "should": true, "note": "no x scale; the kind band is allowed (spec §4.2)" },
+    { "sel": "svg.hp-anim", "count": 1, "should": true },
+    { "sel": "svg > g.hp-ranges", "count": 1, "attrs": { "aria-hidden": "true" }, "should": true, "note": "the ranges lie outside g.hp-marks (the universal checks hold where the group may stand)" },
+    { "sel": "g.hp-ranges > path.hp-range", "count": 3, "should": true, "note": "one path per range, over every category" },
+    { "sel": "path.hp-range.hp-range1", "count": 1, "should": true },
+    { "sel": "path.hp-range.hp-range3", "count": 1, "should": true },
+    { "sel": "g.hp-ranges > path.hp-range-edge", "count": 1, "should": true, "note": "a line at each range's end: the shades alone are too close to tell apart" },
+    { "sel": "g.hp-marks .hp-range", "count": 0, "note": "no range is a mark" },
+    { "sel": "g.hp-marks > g.hp-series", "count": 1 },
+    { "sel": "g.hp-series[data-hp-series=\"Revenue\"] > path.hp-bar", "count": 2, "match": { "id": "^bh-b-.+$" }, "should": true, "note": "the missing value has no bar" },
+    { "sel": "path.hp-bar#bh-b-0004fb3b-675e4fa4", "count": 1 },
+    { "sel": "path.hp-bar#bh-b-0004fb3b-b3e29f1a", "count": 0 },
+    { "sel": "path.hp-bar#bh-b-0004fb3b-6b1595ce", "count": 1 },
+    { "sel": "g.hp-series > path.hp-target", "count": 2, "match": { "id": "^bh-t-.+-.+$" }, "should": true, "note": "the class is the reference's (Appendix C); the id form is MUST (spec §4.1)" },
+    { "sel": "path.hp-target#bh-t-0004fb3b-675e4fa4", "count": 1, "should": true },
+    { "sel": "path.hp-target#bh-t-0004fb3b-b3e29f1a", "count": 1, "should": true, "note": "a target without a value is drawn" },
+    { "sel": "path.hp-target#bh-t-0004fb3b-6b1595ce", "count": 0, "note": "West has no target" },
+    { "sel": "path.hp-bar#bh-b-0004fb3b-675e4fa4 > title", "count": 1, "text": "Revenue · North: 310 K; Target 250 K; Range above Good", "should": true },
+    { "sel": "path.hp-target#bh-t-0004fb3b-b3e29f1a > title", "count": 1, "text": "Revenue · South: Target 200 K", "should": true },
+    { "sel": "path.hp-bar#bh-b-0004fb3b-6b1595ce > title", "count": 1, "text": "Revenue · West: 140 K; Range Poor", "should": true },
+    { "sel": "g.hp-marks [data-hp-i]", "count": 3, "attrs": { "pointer-events": "all" }, "match": { "id": "^bh-e-.+$", "data-hp-i": "^[0-2]$" }, "note": "one target of the pointer per category" },
+    { "sel": "g.hp-marks > path.hp-hit[data-hp-i]", "count": 3, "should": true, "note": "row bands, outside the series groups" },
+    { "sel": "g.hp-series [data-hp-i]", "count": 0, "note": "neither a bar nor a target mark is a target of the pointer" },
+    { "sel": "[data-hp-i=\"0\"] > title", "count": 1, "text": "North: Revenue 310 K; Target 250 K; Range above Good", "should": true },
+    { "sel": "[data-hp-i=\"1\"] > title", "count": 1, "text": "South: Revenue Target 200 K", "should": true },
+    { "sel": "[data-hp-i] > title", "count": 3 },
+    { "sel": "rect.hp-band-hl", "count": 0, "should": true },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1,
+      "tips": { "mode": "el", "count": 3, "k": ["North", "South", "West"], "names": ["Revenue"] }
+    },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1, "should": true,
+      "tips": {
+        "slots": [[1, "Revenue"]],
+        "entries": [[["Revenue", "310 K; Target 250 K; Range above Good"]], [["Revenue", "Target 200 K"]], [["Revenue", "140 K; Range Poor"]]]
+      },
+      "note": "a value above the last range says so; a value, a target or a range that is missing is left out of the text"
+    },
+    { "in": "table", "sel": "table.hp-table", "count": 1, "attrs": { "id": "bh-table" } },
+    { "in": "table", "sel": "tbody > tr", "count": 3 },
+    { "in": "table", "sel": "thead th[data-hp-part]", "count": 3, "attrs": { "scope": "col" }, "should": true, "note": "part columns are a MAY (spec §3.8)" },
+    { "in": "table", "sel": "th[data-hp-part=\"\"]", "count": 1, "text": "Revenue", "should": true, "note": "the unnamed part: the value" },
+    { "in": "table", "sel": "th[data-hp-part=\"Target\"]", "count": 1, "text": "Target", "should": true },
+    { "in": "table", "sel": "th[data-hp-part=\"Range\"]", "count": 1, "text": "Range", "should": true },
+    { "in": "table", "sel": "tr#bh-r-675e4fa4 > td", "count": 3, "should": true },
+    { "in": "table", "sel": "td > span.hp-sr", "count": 3, "should": true, "note": "a value and its range, and a target, that are missing" }
+  ],
+  "client": {
+    "geometry": { "plot": [40.61, 44, 308, 178] },
+    "tips": { "mode": "el", "n": 3, "ord": [0, 1, 2], "k": ["North", "South", "West"] },
+    "hover": [
+      { "at": [60, 58], "over": ["#bh-e-675e4fa4", "#bh .hp-range1"], "index": 0, "note": "over a range, which lies under the row band" },
+      { "at": [174, 111], "over": ["#bh-t-0004fb3b-b3e29f1a", "#bh-e-b3e29f1a"], "index": 1, "note": "over a target without a value" },
+      { "at": [300, 170], "over": ["#bh-e-6b1595ce"], "index": 2, "note": "past the ranges" },
+      { "at": [10, 80], "over": [], "index": -1, "note": "over the category labels, with no anchor near" }
+    ],
+    "tooltip": [
+      { "at": [60, 66], "over": ["#bh-b-0004fb3b-675e4fa4", "#bh-e-675e4fa4"], "heading": "North", "rows": [[1, "Revenue", "310 K; Target 250 K; Range above Good"]] },
+      { "at": [60, 111], "over": ["#bh-e-b3e29f1a"], "heading": "South", "rows": [[1, "Revenue", "Target 200 K"]] }
+    ],
+    "keyboard": [
+      { "keys": ["Home"], "live": "North: Revenue 310 K; Target 250 K; Range above Good", "consumed": true },
+      { "keys": ["Home", "ArrowDown"], "live": "South: Revenue Target 200 K", "consumed": true, "note": "down the rows" },
+      { "keys": ["End"], "live": "West: Revenue 140 K; Range Poor", "consumed": true }
+    ],
+    "select": [
+      {
+        "click": [60, 66], "target": "#bh-b-0004fb3b-675e4fa4", "over": ["#bh-b-0004fb3b-675e4fa4", "#bh-e-675e4fa4"],
+        "detail": { "chart": "bh", "x": "North", "series": "Revenue", "index": 0 },
+        "params": { "hp-chart": "bh", "hp-x": "North", "hp-series": "Revenue" }
+      },
+      {
+        "click": [174, 111], "target": "#bh-t-0004fb3b-b3e29f1a", "over": ["#bh-t-0004fb3b-b3e29f1a", "#bh-e-b3e29f1a"],
+        "detail": { "chart": "bh", "x": "South", "series": "Revenue", "index": 1 },
+        "note": "a click on a target names its series"
+      },
+      {
+        "click": [60, 58], "target": "#bh-e-675e4fa4",
+        "detail": { "chart": "bh", "x": "North", "series": "", "index": 0 },
+        "params": { "hp-chart": "bh", "hp-x": "North" },
+        "note": "a click on a range meets the row band over it, which names its category alone"
+      }
+    ],
+    "brush": [
+      { "from": 60, "to": 200, "detail": null, "note": "a horizontal chart is not brushable" }
+    ],
+    "slide": [
+      { "from": "chart", "to": "chart", "result": "none", "reason": "unsupported" }
+    ]
+  }
+}

@@ -1,0 +1,88 @@
+{
+  "fixture": "gauge-el",
+  "about": "A gauge: 72% on a scale of 0% to 100% whose ranges end at 50, 80 and 100, with a target of 80, in hover mode el. One row, one target of the pointer (the whole half ring, drawn first and filling nothing), whose anchor is the value's end on the arc; everything drawn over the ring lets the pointer through. The row's text gives the value, the target, the range and the scale, and the table has a column for each. Though the input asks for animation, the chart carries no hp-anim: its paths hold arcs.",
+  "level": 3,
+  "input": "input.json",
+  "reference": { "chart": "chart.svg", "table": "table.html" },
+  "forbid": {
+    "elements": ["script", "foreignObject"], "attrs": ["style", "data-hp-y"], "attrPrefixes": ["on"],
+    "where": [
+      { "sel": "svg", "attrs": ["transform"] },
+      { "sel": "g.hp-marks", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-labels", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-hover", "attrs": ["transform"], "deep": true }
+    ]
+  },
+  "raw": { "absent": ["\r"] },
+  "server": [
+    {
+      "sel": "svg", "count": 1, "classes": ["hp"],
+      "attrs": { "id": "ga", "role": "img", "tabindex": "0", "aria-labelledby": "ga-title", "aria-describedby": "ga-desc", "data-hp": "1" },
+      "match": {
+        "data-hp-plot": "^-?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$"
+      }
+    },
+    { "sel": "svg.hp-anim", "count": 0, "should": true, "note": "spec §6.8.4: paths with arcs are not animated" },
+    { "sel": "svg[data-hp-x]", "count": 0, "should": true },
+    { "sel": "g.hp-marks > g.hp-series", "count": 1 },
+    { "sel": "g.hp-series[data-hp-series=\"CPU\"]", "count": 1 },
+    { "sel": "g.hp-marks [data-hp-i]", "count": 1, "attrs": { "data-hp-i": "0", "pointer-events": "all" }, "match": { "id": "^ga-e-.+$" } },
+    { "sel": "g.hp-series > path.hp-hit#ga-e-3c2510a9", "count": 1, "should": true },
+    { "sel": "[data-hp-i=\"0\"] > title", "count": 1, "text": "CPU: 72%; Target 80%; Range Good; Scale 0% to 100%", "should": true },
+    { "sel": "path.hp-gauge-track", "count": 1, "attrs": { "pointer-events": "none" }, "should": true },
+    { "sel": "path.hp-gauge-value", "count": 1, "attrs": { "pointer-events": "none" }, "should": true },
+    { "sel": "path.hp-range", "count": 3, "attrs": { "pointer-events": "none" }, "should": true },
+    { "sel": "path.hp-range-edge", "count": 1, "attrs": { "pointer-events": "none" }, "should": true, "note": "a line at each range's end: the shades alone are too close to tell apart" },
+    { "sel": "path.hp-target#ga-t-3c2510a9-3c2510a9", "count": 1, "attrs": { "pointer-events": "none" }, "should": true },
+    { "sel": "g.hp-ranges", "count": 0, "should": true, "note": "the ranges of a gauge are arcs of the mark" },
+    { "sel": "g.hp-labels", "count": 1, "attrs": { "pointer-events": "none" }, "should": true },
+    { "sel": "g.hp-labels > text.hp-label", "count": 4, "should": true, "note": "the ends of the scale, the value, and its range in words" },
+    { "sel": "text.hp-gauge-label", "count": 2, "should": true },
+    { "sel": "rect.hp-band-hl", "count": 0, "should": true },
+    { "sel": "line.hp-crosshair", "count": 0, "should": true },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1,
+      "tips": { "mode": "el", "count": 1, "k": ["CPU"], "names": [""] }
+    },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1, "should": true,
+      "tips": { "slots": [[1, ""]], "entries": [[["", "72%; Target 80%; Range Good; Scale 0% to 100%"]]] }
+    },
+    { "in": "table", "sel": "table.hp-table", "count": 1, "attrs": { "id": "ga-table" } },
+    { "in": "table", "sel": "tbody > tr", "count": 1 },
+    { "in": "table", "sel": "tr#ga-r-3c2510a9 > td", "count": 4, "should": true },
+    { "in": "table", "sel": "thead th[data-hp-part]", "count": 4, "attrs": { "scope": "col" }, "should": true, "note": "part columns are a MAY (spec §3.8)" },
+    { "in": "table", "sel": "th[data-hp-part=\"\"]", "count": 1, "text": "Value", "should": true },
+    { "in": "table", "sel": "th[data-hp-part=\"Target\"]", "count": 1, "text": "Target", "should": true },
+    { "in": "table", "sel": "th[data-hp-part=\"Range\"]", "count": 1, "text": "Range", "should": true },
+    { "in": "table", "sel": "th[data-hp-part=\"Scale\"]", "count": 1, "text": "Scale", "should": true }
+  ],
+  "client": {
+    "geometry": { "plot": [19, 39, 221, 140] },
+    "tips": { "mode": "el", "n": 1, "ord": [0], "k": ["CPU"] },
+    "hover": [
+      { "at": [58, 78], "over": ["#ga-e-3c2510a9"], "index": 0, "note": "on the ring, far from the anchor" },
+      { "at": [176, 74], "over": [], "index": 0, "note": "off the target, the anchor within 12 px" },
+      { "at": [120, 126], "over": [], "index": -1, "note": "inside the ring, over the value" }
+    ],
+    "tooltip": [
+      { "at": [58, 78], "over": ["#ga-e-3c2510a9"], "heading": "CPU", "rows": [[1, "", "72%; Target 80%; Range Good; Scale 0% to 100%"]] }
+    ],
+    "keyboard": [
+      { "keys": ["Home"], "live": "CPU: 72%; Target 80%; Range Good; Scale 0% to 100%", "consumed": true },
+      { "keys": ["End", "ArrowDown"], "live": "CPU: 72%; Target 80%; Range Good; Scale 0% to 100%", "consumed": false, "note": "one row: a step past it is the page's" }
+    ],
+    "select": [
+      {
+        "click": [58, 78], "target": "#ga-e-3c2510a9",
+        "detail": { "chart": "ga", "x": "CPU", "series": "CPU", "index": 0 },
+        "params": { "hp-chart": "ga", "hp-x": "CPU", "hp-series": "CPU" }
+      },
+      { "keys": ["Home", "Enter"], "detail": { "chart": "ga", "x": "CPU", "series": "CPU", "index": 0 } },
+      { "click": [120, 126], "target": "svg", "detail": null }
+    ],
+    "brush": [
+      { "from": 40, "to": 200, "detail": null, "note": "a chart in mode el is not brushable" }
+    ]
+  }
+}
