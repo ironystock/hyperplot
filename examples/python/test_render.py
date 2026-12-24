@@ -31,7 +31,7 @@ from hp_wire import epoch_ms, number, time_value
 from render import (DRAWERS, MINUS, RAMP_CLASSES, RAMP_OPACITY, SYMBOLS, TICK_GAP_X, TICK_GAP_Y, Bins, Bubble, Cells, Chart, Figure,
                     Mark, Rule, RuleX, Shape, SpanX, SpanY, annot_list, bin_counts, bin_edges, bin_xy, bubble_fit, candle_prices, choose_mode,
                     compact, cos_sin_deg, draw_cells, draw_overlay, equal_scale, figure_extent, fnv1a, keys,
-                    mark_list, nice_thresholds, num, plan, quantile7, ratio, render, shape_arc, shape_circle,
+                    log10, log_domain, log_label, log_ticks, mark_list, nice_thresholds, num, plan, quantile7, ratio, render, shape_arc, shape_circle,
                     shape_line, shape_path, shape_rect, stack, stats_summary, summarize, thin_steps, value_form,
                     x_band, x_linear, x_time)
 from render_fixtures import FIXTURES, HERE, chart_from_input, left_out
@@ -43,7 +43,7 @@ SVG = '{http://www.w3.org/2000/svg}'
 NUMBER = r'-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?'  # spec §1.1
 SUPPORTED = ['line-time', 'bars-band', 'empty', 'escaping', 'collisions', 'scatter-xy', 'waterfall-band', 'box-band',
              'candle-time', 'series-class', 'annotations-time', 'annotations-linear', 'bubble-xy', 'annotations-shape',
-             'cells-xy', 'dot-symbols-xy', 'bins-linear', 'bins-time']
+             'cells-xy', 'dot-symbols-xy', 'bins-linear', 'bins-time', 'log-y', 'log-x']
 T0 = parse_time_value('2026-03-03T14:00:00Z')
 
 
@@ -118,9 +118,9 @@ class Fixtures(unittest.TestCase):
         for name in SUPPORTED:
             for doc, (svg, table) in rendered(name).items():
                 with self.subTest(fixture=name, doc=doc):
-                    self.check_document(svg, table)
+                    self.check_document(svg, table, log_y=name == 'log-y')
 
-    def check_document(self, svg: str, table: str):
+    def check_document(self, svg: str, table: str, log_y: bool = False):
         """test_documents' checks on one chart and its table."""
         root = ET.fromstring(svg)
         self.assertNotIn('\r', svg + table)
@@ -134,7 +134,7 @@ class Fixtures(unittest.TestCase):
         self.assertEqual((local(first), first.get('id')), ('title', cid + '-title'))
         self.assertEqual((local(second), second.get('id')), ('desc', cid + '-desc'))
         self.assertRegex(root.get('data-hp-plot'), f'^{NUMBER}( {NUMBER}){{3}}$')
-        self.assertRegex(root.get('data-hp-y'), f'^linear {NUMBER} {NUMBER}$')
+        self.assertRegex(root.get('data-hp-y'), f'^{"log" if log_y else "linear"} {NUMBER} {NUMBER}$')
         for el in root.iter():
             self.assertNotIn(local(el), ('script', 'foreignObject', 'svg', 'symbol', 'use')
                              if el is not root else ())
@@ -196,7 +196,7 @@ class Fixtures(unittest.TestCase):
         """One row per payload row, in order, with the row's key as its id
         (spec §3.8, §4.1), and the en dash written for screen readers."""
         for name in ('line-time', 'bars-band', 'escaping', 'collisions', 'waterfall-band', 'box-band', 'candle-time',
-                     'series-class', 'annotations-time', 'annotations-linear', 'bins-linear', 'bins-time'):
+                     'series-class', 'annotations-time', 'annotations-linear', 'bins-linear', 'bins-time', 'log-y'):
             with self.subTest(fixture=name):
                 _, _, root, table = self.render(name)
                 rows = tips(root)['rows']
@@ -521,6 +521,29 @@ def corpus() -> dict[str, Chart]:
         'bins-negative': Chart('hv', 'Below', [Bins(None, [-20, -10], [-3])]),
         'bins-none': Chart('h0', 'Nothing', [Bins('b', [])]),
         'bins-none-yet': Chart('h1', 'Nothing yet', [Bins('b', [3]), Mark('line', 'l', [1, 2], [1, 2])]),
+        # Log axes: every mark that may stand on a log y, with values at or
+        # below zero among them; annotations reaching there on both axes;
+        # areas on a log x; symbols and bubbles on both; and nothing left.
+        'log-lines': Chart('gl', 'Latency', [Mark('line', 'p99', t, [0.004, 0, 30, None, 1700]), Rule(0, 'zero'),
+                                             Rule(100, 'slo')], y_log=True, animate=True),
+        'log-boxes': Chart('gb', 'Boxes', [Mark('box', 'b', cats, samples=[[0, 1, 2, 3, 400], [-1, 0], [5, 6, 7]]),
+                                           Mark('box', 's', cats, stats=[[0, 1, 2, 3, 4], [1, 2, 3, 40, 500], None])],
+                           y_log=True),
+        'log-candles': Chart('gc', 'Candles', [candle('c', t[:4], [5, 5, 5, 5], [9, 90, 9, 1], [2, 1, 0, 0],
+                                                      [6, 60, 6, 6]), Mark('line', 'ma', t, [5, 50, -1, 6, 7])], y_log=True),
+        'log-annots': Chart('ga', 'Annotations', [
+            Mark('line', 'a', [1, 100], [1, 100]), Rule(-3), RuleX([0, 10, -2], ['none', 'ten', 'minus']),
+            SpanX([0, -4, 5], [4, -1, 20]), SpanY(-1, 5, 'low'), SpanY(-1, 0, 'gone')], x_log=True, y_log=True),
+        'log-areas': Chart('gr', 'Areas', [Mark('area', 'a', [0, 1, 10, 100], [9, 1, 2, 3]),
+                                           Mark('area', 'b', [1, 10, 100], [4, 5, 6])], stack=True, x_log=True),
+        'log-symbols': Chart('gs', 'Symbols', [Mark('dot', 'd', [1, 10, 0, 100, 1000], [2, 0, 5, 30, 400],
+                                                    symbols=['x', 'square', 'triangle', 'diamond', 'triangle-down'])],
+                             x_log=True, y_log=True),
+        'log-bubbles': Chart('gu', 'Bubbles', [Mark('dot', 'd', [1, 30, 1000, 0], [1, 50, 100, 5],
+                                                    size=[100, 20, 100, 1])], x_log=True, y_log=True,
+                             bubble=Bubble(radius=30)),
+        'log-nothing': Chart('gn', 'Nothing', [Mark('dot', 'd', [0, -2], [1, 1]), Mark('line', 'l', [1, 2], [0, -1])],
+                             x_log=True, y_log=True),
         # Shapes: a rink under shots with equal scales and no axis line
         # (the plot shortened), its right half (narrowed), a rink before
         # the first shot, shapes alone on automatic domains, and shapes
@@ -601,8 +624,10 @@ def candle(name, xs, o, h, lo, c) -> Mark:
 def py(root: ET.Element, v: float) -> float:
     """Where y value v lands, through the root's geometry attributes."""
     _, top, _, bottom = map(float, root.get('data-hp-plot').split())
-    _, y0, y1 = root.get('data-hp-y').split()
+    kind, y0, y1 = root.get('data-hp-y').split()
     y0, y1 = float(y0), float(y1)
+    if kind == 'log':
+        v, y0, y1 = math.log10(v), math.log10(y0), math.log10(y1)
     return bottom - (v - y0) / (y1 - y0) * (bottom - top)
 
 
@@ -765,13 +790,12 @@ class Stages(unittest.TestCase):
         """The fixtures whose dot or chart sets what this renderer does
         not read are skipped: markers-time (valueTexts, omitMissing),
         above-time (above, every frame), dot-keys-xy (classes, keys),
-        bar-keys-band and dot-keys-x (keys), keyorder-xy (the chart's
-        keyOrder), and log-y and log-x (an axis's log). So is pie-el, whose mark it does not draw."""
+        bar-keys-band and dot-keys-x (keys), and keyorder-xy (the chart's
+        keyOrder). So is pie-el, whose mark it does not draw."""
         cases = [('markers-time', fixture('markers-time')[0]['chart'], 'valueTexts and omitMissing')]
         cases += [('above-time ' + n, c, 'above') for n, c in fixture('above-time')[0]['frames'].items()]
         cases += [(name, fixture(name)[0]['chart'], 'classes and keys') for name in ('dot-keys-xy', 'bar-keys-band', 'dot-keys-x')]
         cases += [('keyorder-xy', fixture('keyorder-xy')[0]['chart'], 'keyOrder')]
-        cases += [('log-y', fixture('log-y')[0]['chart'], r'y\.log'), ('log-x', fixture('log-x')[0]['chart'], r'x\.log')]
         cases += [('pie-el', fixture('pie-el')[0]['chart'], 'a pie mark')]
         for name, c, want in cases:
             with self.subTest(name):
@@ -3710,6 +3734,235 @@ class BinsTests(unittest.TestCase):
             with self.subTest(change):
                 with self.assertRaisesRegex(ValueError, want):
                     chart_from_input({'id': 'f', 'marks': [{**mark, **change}]})
+
+
+class Log(unittest.TestCase):
+    """Log axes (Chart.x_log, Chart.y_log; spec §4.2): the log-y and log-x
+    fixtures, the scale on Go's test tables, what each mark does on one,
+    and the values it leaves out."""
+
+    def root(self, c: Chart) -> ET.Element:
+        return ET.fromstring(render(c)[0])
+
+    def desc(self, c: Chart) -> str:
+        return self.root(c).find(SVG + 'desc').text
+
+    def test_fixture_assertions(self):
+        """Every assertion but the reference's own words for the description,
+        whose log scale and count of values left out this renderer writes
+        as Go does."""
+        self.assertEqual(failed_assertions('log-y'), [('svg > desc', True)])
+        self.assertEqual(failed_assertions('log-x'), [])
+        self.assertIn(' ms, log scale. 2 values at or below zero are not shown.', rendered('log-y')['chart'][0])
+
+    def test_reference_positions(self):
+        """The reference's circles and lines on its plot box."""
+        for name, tag, attrs in (('log-x', 'circle', ('cx', 'cy')), ('log-y', 'path', ('d',))):
+            with self.subTest(fixture=name):
+                got, want = [[el for g in root.iter(SVG + 'g') for el in g if local(el) == tag
+                              and el.get('class') in ('hp-dot', 'hp-line')] for root in on_reference_box(name)]
+                self.assertTrue(got)
+                num_re = re.compile(r'-?[0-9.]+')
+                for a, b in zip(got, want, strict=True):
+                    for attr in attrs:
+                        for u, v in zip(num_re.findall(a.get(attr)), num_re.findall(b.get(attr)), strict=True):
+                            self.assertAlmostEqual(float(u), float(v), delta=0.0101)
+
+    def test_log10(self):
+        for e in range(-307, 309):  # below, a float has fewer digits
+            self.assertEqual(log10(float(f'1e{e}')), e)
+        self.assertAlmostEqual(log10(5e-324), -323.30621534)
+
+    def test_domain(self):
+        for values, want in (([1, 30, 900], (1, 1000)), ([0.004, 1700], (0.002, 2000)), ([120, 480], (100, 500)),
+                             ([30, 30], (5, 100)), ([30, 30.00001], (5, 100)), ([], (1, 10)),
+                             ([1e300, 1e300], (2e299, 1e300)), ([5e-324, 5e-324], (5e-324, 2e-323)),
+                             ([0.00021, 6e7], (0.0002, 1e8)), ([999, 1001], (500, 2000)),
+                             ([999.9999, 1000.0001], (200, 5000))):  # closer than a part in a million
+            with self.subTest(values=values):
+                self.assertEqual(log_domain(values), want)
+
+    def test_ticks(self):
+        for lo, hi, count, labels in (
+            (100, 500, 5, '100 200 300 400 500'), (1200, 1800, 3, '1200 1400 1600 1800'), (1, 10, 5, '1 2 5 10'),
+            (1, 1000, 5, '1 2 5 10 20 50 100 200 500 1K'), (0.002, 2, 5, '0.002 0.005 0.01 0.02 0.05 0.1 0.2 0.5 1 2'),
+            (1, 1000, 4, '1 10 100 1K'), (20, 500, 2, '20 100 500'), (20, 500, 1, '20 200'),
+            (1, 1e4, 5, '1 10 100 1K 10K'), (1, 1e6, 5, '1 10 100 1K 10K 100K 1M'), (1, 1e6, 3, '1 100 10K 1M'),
+            (10, 1e6, 3, '100 10K 1M'), (1e-3, 1e3, 2, '0.01 1 100'),
+            (1e-6, 1e18, 3, '1×10⁻⁶ 1 1M 1T 1×10¹⁸'), (1e-300, 1e300, 1, '1×10⁻³⁰⁰ 1×10¹⁰⁰'),
+        ):
+            with self.subTest(domain=(lo, hi), count=count):
+                self.assertEqual(' '.join(log_label(lo, hi, v) for v in log_ticks(lo, hi, count)), labels)
+
+    def test_ticks_apart(self):
+        """The labels of a short or a narrow log chart keep the gaps of an
+        extended linear axis, but for the last two, which stay: they clear
+        each other at the 5.6 px a digit really takes, if not at 7."""
+        for size in range(90, 400, 10):
+            for d in ((100, 500), (1, 9), (1, 10), (2, 14), (9, 95), (3350, 17350), (0.0039, 0.05), (1, 700), (1, 1e5),
+                      (4.62, 5.21)):
+                with self.subTest(size=size, domain=d):
+                    p = plan(Chart('a', 'A', [Mark('dot', 'd', list(d), list(d))], width=max(size, 120), height=size,
+                                   x_domain=d, y_domain=d, x_log=True, y_log=True))
+                    ys = [p.y.py(v) for v in p.y.ticks]
+                    self.assertTrue(all(a - b >= TICK_GAP_Y for a, b in zip(ys, ys[1:])), ys)
+                    xs = p.x.ticks()
+                    wide, gap = (3.5, TICK_GAP_X) if len(xs) > 2 else (2.8, 0)
+                    self.assertTrue(all(b - a >= (len(s) + len(t)) * wide + gap - 1e-9
+                                        for (a, s), (b, t) in zip(xs, xs[1:])), xs)
+                    self.assertGreaterEqual(min(len(p.y.ticks), len(xs)), 1)
+
+    def test_positions(self):
+        xs, ys = [1, 10, 40, 1000], [0.01, 3, 100, 1]
+        p = plan(Chart('p', 'P', [Mark('dot', 'd', xs, ys)], x_log=True, y_log=True))
+        self.assertEqual((p.x.domain, p.y.y0, p.y.y1), ((1, 1000), 0.01, 100))
+        for pt, x, y in zip(p.series[0].points, xs, ys):
+            self.assertAlmostEqual(pt.px, p.left + (p.right - p.left) * math.log10(x) / 3)
+            self.assertAlmostEqual(p.y.py(pt.hi), p.bottom - (p.bottom - p.top) * (math.log10(y) + 2) / 4)
+
+    def test_marks(self):
+        """Every kind of mark on a log x, a log y and both: drawn, and the
+        spec checks pass, or refused with an error that says why. A new
+        kind fails here until it is listed."""
+        ys, cats, times = [2, 30, 400], ['a', 'b', 'c'], [T0 + timedelta(minutes=n) for n in range(3)]
+        line = Mark('line', 'l', [1, 10, 100], ys)
+        no_zero, nums = 'need a linear y axis; a log axis has no zero', 'x_log needs numbers for x'
+        cases = {
+            'line': ([line], '', ''),
+            'line-times': ([Mark('line', 'l', times, ys)], nums, ''),
+            'area': ([Mark('area', 'a', [1, 10, 100], ys)], '', 'areas ' + no_zero),
+            'bar': ([Mark('bar', 'b', cats, ys)], nums, 'bars ' + no_zero),
+            'dot': ([Mark('dot', 'd', [1, 10, 100], ys)], '', ''),
+            'waterfall': ([Mark('waterfall', 'w', cats, ys)], nums, 'waterfalls ' + no_zero),
+            'box': ([Mark('box', 'x', cats, samples=[ys, ys, ys])], nums, ''),
+            'candle': ([candle('c', [1, 10, 100], ys, [3, 40, 500], [1, 20, 300], ys)],
+                       'candles need a linear x axis', ''),
+            'cells': ([Cells('h', 1, 1, 1, 2, [1, 2, 3, 4], [2])], 'cells need a linear x axis',
+                      'cells need a linear y axis'),
+            'bins': ([Bins('n', [1, 2, 3, 4], ys)], 'bins need a linear x axis', 'bins ' + no_zero),
+            'rule': ([line, Rule(20, 'SLO')], '', ''),
+            'rulex': ([line, RuleX([20], ['knee'])], '', ''),
+            'spanx': ([line, SpanX([5], [50])], '', ''),
+            'spany': ([line, SpanY(5, 50, 'ok')], '', ''),
+            'shape': ([line, Shape([shape_rect(1, 2, 3, 4)])], 'a shape needs linear axes, but the chart has x_log',
+                      'a shape needs linear axes, but the chart has y_log'),
+        }
+        self.assertLessEqual({*DRAWERS}, {*cases})
+        for name, (marks, x_err, y_err) in cases.items():
+            for axes in ({'x_log': True}, {'y_log': True}, {'x_log': True, 'y_log': True}):
+                with self.subTest(mark=name, **axes):
+                    c = Chart('m', 'M', marks, **axes)
+                    want = [e for a, e in (('x_log', x_err), ('y_log', y_err)) if a in axes and e]
+                    if want:
+                        with self.assertRaises(ValueError) as e:
+                            render(c)
+                        self.assertTrue(any(w in str(e.exception) for w in want), e.exception)
+                        continue
+                    svg, table = render(c)
+                    self.assertEqual(hpcheck.check_spec(svg.encode(), table.encode()), [])
+                    root = ET.fromstring(svg)
+                    self.assertEqual([root.get(f'data-hp-{a}').split()[0] == 'log' for a in 'xy'],
+                                     ['x_log' in axes, 'y_log' in axes])
+
+    def test_dropped(self):
+        """Values at or below zero are missing and counted when a linear axis
+        would have drawn them; the caller's columns do not change."""
+        x4, nan = [1, 2, 3, 4], math.nan
+        for name, x, y, x_domain, marks, want in (
+            ('line', 0, 1, None, [Mark('line', 'a', x4, [1, 0, 30, 900])],
+             'Y axis 1 to 1000, log scale. 1 value at or below zero is not shown.'),
+            ('missing values do not count', 0, 1, None, [Mark('line', 'a', [1, 2, nan, 4, 5], [1, nan, 0, -2, 0])],
+             ' 2 values at or below zero are not shown.'),
+            ('x and y at once count once', 1, 1, None, [Mark('dot', 'a', [0, -1, 3, 4], [0, 5, -3, 7])],
+             ' 3 values at or below zero are not shown.'),
+            ('outside a fixed x domain', 0, 1, (2, 4), [Mark('line', 'a', [1, 2, 3, 9], [0, 5, 0, 0])],
+             ' 1 value at or below zero is not shown.'),
+            ('bubbles without a size', 0, 1, None, [Mark('dot', 'a', [1, 2, 3], [0, 0, 5], size=[1, -1, 2])],
+             ' 1 value at or below zero is not shown. Size, 2 (shown as area).'),
+            ('areas on x', 1, 0, None, [Mark('area', 'a', [0, 10, 100], [-1, 0, 5])],
+             'X axis 10 to 100, log scale. Y axis 0 to 6. 1 value at or below zero is not shown.'),
+            ('nothing left', 0, 1, None, [Mark('line', 'a', [1, 2], [0, -1])],
+             ' 2 values at or below zero are not shown.'),
+            ('candles', 0, 1, None, [candle('c', x4, [5] * 4, [9, 9, 9, 1], [2, 0, -3, 0], [6] * 4)],
+             ' 2 candles with a price at or below zero are not shown. 1 candle closed up (hollow) and 0 down (filled). '
+             '1 candle is out of order and not shown.'),
+            ('samples', 0, 1, None, [Mark('box', 'b', ['a', 'b'], samples=[[0, 1, 2, 3, nan], [-1, 0]])],
+             ' 3 samples at or below zero are left out.'),
+            ('summaries', 0, 1, None, [Mark('box', 'b', ['a', 'b', 'c'],
+                                            stats=[[0, 1, 2, 3, 4], [1, 2, 3, 4, 5], [0, 4, 2, 3, 9]])],
+             ' 1 summary with a value at or below zero is not shown. 1 summary is out of order and not shown.'),
+        ):
+            with self.subTest(name):
+                before = repr(marks)
+                c = Chart('d', 'D', marks, x_log=bool(x), y_log=bool(y), x_domain=x_domain)
+                svg, table = render(c)
+                self.assertIn(want, self.desc(c))
+                self.assertEqual(hpcheck.check_spec(svg.encode(), table.encode()), [])
+                self.assertEqual(repr(marks), before)
+        # Quartiles are those of the samples above zero.
+        b = plan(Chart('d', 'D', [Mark('box', 'b', ['a'], samples=[[-5, 0, 1, 2, 3]])], y_log=True)).series[0].points[0].box
+        self.assertEqual((b.med, b.n, b.low), (2, 3, 1))
+
+    def test_missing_row(self):
+        """Beside another series' value a dropped one reads the missing form,
+        never 0."""
+        c = Chart('r', 'R', [Mark('line', 'a', [1, 2], [10, 0]), Mark('line', 'b', [1, 2], [20, 25])], y_log=True)
+        self.assertEqual(tips(self.root(c))['rows'][1]['v'], [[1, 'a', '–'], [2, 'b', '25']])
+
+    def test_symbols_keep_their_points(self):
+        c = corpus()['log-symbols']
+        self.assertEqual([el.get('data-hp-symbol') for el in self.root(c).iter() if el.get('class') == 'hp-dot'],
+                         ['x', 'diamond', 'triangle-down'])
+
+    def test_annotations(self):
+        """A rule at or below zero is not drawn, and a range that starts there
+        runs from the plot's edge; neither moves the domain."""
+        root = self.root(corpus()['log-annots'])
+        self.assertEqual((root.get('data-hp-x'), root.get('data-hp-y')), ('log 1 100', 'log 1 100'))
+        els = [el for el in root.iter() if re.match('hp-(rule|span)( |$)', el.get('class') or '')]
+        self.assertEqual([local(el) for el in els], ['line', 'path', 'path', 'path'])
+        self.assertTrue(els[1].get('d').startswith('M-1000000,'))
+        desc = root.find(SVG + 'desc').text
+        for want in ('Marked: ten at 10.', 'from 0 to 4', 'low from -1 to 5'):
+            self.assertIn(want, desc)
+        for gone in ('zero', 'none', 'minus', 'gone'):
+            self.assertNotIn(gone, desc)
+        p = plan(Chart('a', 'A', [Mark('line', 'l', [1, 2], [20, 30]), SpanY(0, 3000)], y_log=True))
+        self.assertEqual((p.y.y0, p.y.y1), (20, 5000))
+
+    def test_bubbles_fit(self):
+        """Automatic log domains hold every bubble whole, an end they move is
+        three digits long at most, and a given domain stays."""
+        c = corpus()['log-bubbles']
+        p = plan(c)
+        for pt in p.series[0].plotted():
+            y = p.y.py(pt.hi)
+            self.assertTrue(p.left - 1 <= pt.px - pt.r and pt.px + pt.r <= p.right + 1, pt)
+            self.assertTrue(p.top - 1 <= y - pt.r and y + pt.r <= p.bottom + 1, pt)
+        for v in (*p.x.domain, p.y.y0, p.y.y1):
+            self.assertEqual(float(f'{v:.3g}'), v)
+        self.assertNotEqual((p.x.domain, p.y.y0, p.y.y1), ((1, 1000), 1, 100))
+        p = plan(dataclasses.replace(c, x_domain=(1, 1000), y_domain=(1, 100)))
+        self.assertEqual((p.x.domain, p.y.y0, p.y.y1), ((1, 1000), 1, 100))
+
+    def test_rejects(self):
+        for kw, want in (({'y_log': True, 'y_domain': (0, 100)}, 'a log scale needs a positive domain'),
+                         ({'x_log': True, 'x_domain': (-1, 100)}, 'a log scale needs a positive domain'),
+                         ({'y_log': True, 'y_domain': (1, math.inf)}, 'a log scale needs a positive domain'),
+                         ({'y_log': True, 'y_domain': (100, 1)}, 'y0 must be below y1'),
+                         ({'y_log': True, 'y_domain': (1, 1.0000001)}, 'too narrow for a log scale'),
+                         ({'x_log': True, 'x_domain': (T0, T0 + timedelta(1))}, 'x_log needs numbers'),
+                         ({'y_log': True, 'x_domain': (1, 2), 'y_domain': (1, 2), 'equal_scale': True},
+                          'equal_scale needs linear axes, but the chart has y_log')):
+            with self.subTest(kw):
+                with self.assertRaisesRegex(ValueError, want):
+                    marks = [] if isinstance(kw.get('x_domain', (0,))[0], datetime) else [Mark('line', 'l', [1, 2], [1, 2])]
+                    render(Chart('r', 'R', marks, **kw))
+
+    def test_fixture_reader(self):
+        c = chart_from_input({'id': 'f', 'x': {'log': True}, 'y': {'log': True}, 'marks': []})
+        self.assertEqual((c.x_log, c.y_log), (True, True))
+        self.assertEqual((chart_from_input({'id': 'f', 'marks': []}).x_log), False)
 
 
 if __name__ == '__main__':

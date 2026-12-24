@@ -132,10 +132,6 @@ def chart_from_input(c: dict) -> Chart:
     symbols (dot-symbols-xy), and for the chart's
     keyOrder (keyorder-xy) and an axis's log (log-y, log-x), which it does
     not read."""
-    for axis in ('x', 'y'):
-        if c.get(axis, {}).get('log'):
-            # log-y, log-x: this renderer has linear, time and band axes.
-            raise ValueError(f"a log scale ({axis}.log) is not supported")
     if 'keyOrder' in c:
         # keyorder-xy: this renderer writes no ko, so the client steps
         # left to right (ko is optional: spec §3.5).
@@ -211,6 +207,8 @@ def chart_from_input(c: dict) -> Chart:
         y_domain=tuple(yd) if yd else None,
         unit=c.get('y', {}).get('unit', ''),
         stack=bool(c.get('stack', False)),
+        x_log=bool(c.get('x', {}).get('log', False)),
+        y_log=bool(c.get('y', {}).get('log', False)),
         bubble=Bubble(max=b.get('max', 0), radius=b.get('radius', 0), label=b.get('label', ''), unit=b.get('unit', '')),
     )
 
