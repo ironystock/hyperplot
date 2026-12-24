@@ -282,8 +282,10 @@ class GaugePlan:
         return self.number(v) + wire_text(self.c.unit)
 
     def part(self, v: float) -> Optional[str]:
-        """v as a part, None when the mark's format gives it no text."""
-        return size_text(self.c, self.mark, v)
+        """v as a part, None when the mark's format gives it no text, or a
+        dash with spaces around it, which would read as missing too."""
+        s = size_text(self.c, self.mark, v)
+        return None if s is None or s.strip() == DASH else s
 
     @property
     def scale(self) -> str:

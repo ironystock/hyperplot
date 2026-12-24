@@ -71,6 +71,7 @@ def charts() -> dict[str, Chart]:
         'g tiny': gauge(123456789, 60, LOAD, width=50, height=50, unit=' requests per second'),
         'g low': gauge(12.5, 60, LOAD, width=640, height=60),
         'g no text': Chart('gc', 'No text', [Gauge('n', 1, 0, 2, [Range(1, DASH)], 1, format=lambda v: DASH)]),
+        'g a dash with spaces': Chart('gd', 'No text', [Gauge('n', 1, 0, 2, [Range(1, 'low')], 1, format=lambda v: f' {DASH} ')]),
     }
 
 
