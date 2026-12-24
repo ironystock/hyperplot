@@ -1052,11 +1052,12 @@ func checkTable(r *specReport, b []byte, id string, tips wireTipsPayload, order 
 			// if every row has.
 			switch heads := query(tr, `tr > th[scope="row"]`); {
 			case i < len(tips.Rows) && tips.Rows[i].KY != nil:
-				if len(heads) != 1 && len(heads) != 2 {
+				switch {
+				case len(heads) != 1 && len(heads) != 2:
 					r.addf("§3.8: row %s is not headed by one or two th[scope=row]", rid)
-				} else if headers == 0 {
+				case headers == 0:
 					headers = len(heads)
-				} else if len(heads) != headers {
+				case len(heads) != headers:
 					r.addf("§3.8: row %s has %d row headers, the rows before it %d", rid, len(heads), headers)
 				}
 			case len(heads) != 1:
