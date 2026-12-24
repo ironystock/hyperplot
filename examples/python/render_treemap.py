@@ -30,6 +30,7 @@ from hp_wire import join_parts, reading, wire_text, xml_text
 from render import MAX_SERIES, Chart, Treemap, _check_id, _desc, _plural, _table, author_classes, coord, keys
 from render_el import (FONT_SIZE, Box, LegendItem, _overlap, cell, check_mark, check_size, check_slot, fill_slots,
                        group_tag, legend_items, px, r2, share_error, share_text, size_text, size_value, svg_el)
+from render_frame import hold_box
 from textwidth import truncate, width
 
 MAX_LEAVES = 500  # in one chart: past it, tiles are slivers and the markup is large
@@ -162,7 +163,7 @@ def layout(p: TreePlan) -> None:
     top = 0.0
     if p.grouped:
         p.legend, top = legend_items([LegendItem(g.name, g.slot, g.css) for g in p.groups], W, H / 2)
-    p.box = 0.0, r2(top), r2(W), r2(H)
+    p.box = _round(hold_box(p.c, (0.0, top, W, H)))
     boxes = [p.box]
     if p.grouped:
         boxes = squarify([g.total / p.total if p.total > 0 else 0.0 for g in p.groups], p.box)

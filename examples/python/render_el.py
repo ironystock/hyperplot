@@ -40,6 +40,7 @@ from hp_wire import join_parts, number, reading, tips_json, wire_text, xml_attr,
 from render import (CLIP_PAD, DASH, ELEMENTS, LEGEND_ROW, MAX_SERIES, MISSING_CELL, Bullet, Chart, Funnel, Gauge, Pie, Rule,
                     Treemap, _check_css, _check_id, _desc, _plural, _round_half_up, _svg_head, _table, author_classes,
                     coord, dash_text, finite, key_svg, keys, num, value_form)
+from render_frame import cat_list, hold_round
 from textwidth import truncate, width
 
 # The most slices, Other included. They sit in a ring, so the last coloured
@@ -357,14 +358,15 @@ class CatSeries:
 
 
 def cat_series(c: Chart, least: float) -> tuple[list[str], list[CatSeries]]:
-    """The categories and the series of the chart's marks, all of one kind.
+    """The categories, which are the chart's list or else those of its
+    marks, and the series of the marks, all of one kind.
     A value below least is missing."""
-    seen, xs = {}, []
+    seen, xs, listed = {}, [], cat_list(c)
     for i, m in enumerate(c.marks):
         xs.append(check_mark(i, m))
         check_slot(i, m)
         seen.update(dict.fromkeys(xs[i]))  # a category keeps the place it has
-    cats, slots = list(seen), [m.slot for m in c.marks]
+    cats, slots = list(seen) if listed is None else listed, [m.slot for m in c.marks]
     if (two := fill_slots(slots)) is not None:
         raise ValueError(f'{_desc(two[0], c.marks[two[0]])} and {_desc(two[1], c.marks[two[1]])} are both pinned to slot '
                          f'{slots[two[0]]}')
@@ -606,6 +608,9 @@ def layout(p: PiePlan) -> None:
         widest = max(share + width(truncate(s.name, f, max(label - share, 0)), f) for s in p.slices)
         r = min(r, W / 2 - COLUMN_REACH - widest)
     p.ro = float(max(math.floor(r), 4))
+    reach = p.ro + SLICE_REACH
+    p.cx, top, reach = hold_round(p.c, p.cx, p.cy - reach, reach, 1, 4 + SLICE_REACH)
+    p.cy, p.ro = top + reach, reach - SLICE_REACH
     p.ri = coord(p.ro * finite(p.mark.hole))
     for s in p.slices:
         mid = (s.start + s.end) / 2

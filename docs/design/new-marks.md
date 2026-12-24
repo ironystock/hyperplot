@@ -3069,7 +3069,7 @@ both validators, the conformance README and the documents of §4.9 item 8.
 | **W12** log scale | **done** (2026-12-23, with the ports 2026-12-24; §5.7): `scale.Log`, `Axis.Log`, `log` kinds | §2.2 y kinds, §3.2, §4.2 grammar | `log-y`, `log-x` | 1.5 | | 0.4 | 1 | 1 | 3.9 |
 | **W13** annotations | **done** (2026-12-04, ahead of order, with `Class`; §5.8): `RuleX`, `SpanX`, `SpanY`, `g.hp-annot` | §3.3 order, transforms and author classes, §4.1 `-a-`, Appendix C | `annotations-time`, `annotations-linear` | 0.7 | | 0.8 | 0.4 | 0.4 | 2.3 |
 | **W14** bins | **done** (2026-12-23, with the ports 2026-12-24; §5.9): `Bins`, `BinEdges`, `BinCounts`; bar ids by row key; bins have their own geometry and writer, since the bar rounding skips non-Categories x without an error (`TestBarOnNonCategoryX`) | §4.1 bars, §4.2 bars on time and linear, §5.2, §5.3 | `bins-linear`, `bins-time` | 1 | | 0.4 | 0.7 | 0.7 | 2.8 |
-| **W15** small multiples | **PR A done** (2026-12-24; §22), PR B (the ports) open: `Align`, `Share`, `Axis.Categories`, `Chart.MinMargins`; the recipe | none | `multiples` (`panels` input, `same` assertion) | 1 | | 0.4 | 0.4 | 0.4 | 2.2 |
+| **W15** small multiples | **PR A done** (2026-12-24; §22), of PR B the Python port done, Node's open: `Align`, `Share`, `Axis.Categories`, `Chart.MinMargins`; the recipe | none | `multiples` (`panels` input, `same` assertion) | 1 | | 0.4 | 0.4 | 0.4 | 2.2 |
 | **total** | | | | **23.5** | **3.2** | **8.4** | **18.2** | **18.2** | **71.5** |
 
 About 72 engineer-weeks in all: 35 on the PR A side (Go, client,
@@ -4028,7 +4028,8 @@ plan left open, all for the maintainer to confirm:
   to lay charts out, not a chart type, and the gallery draws one chart per
   card.
 
-**Left open**: PR B, an `align()` in Python and Node (both skip the fixture);
+**Left open**: of PR B, an `align()` in Node, which skips the fixture (the
+Python example has one, 2026-12-24, and must pass it);
 Firefox and WebKit; Shift+Arrow between panels, later client work. Slope
 panels have one plot, but end labels of different widths put their categories
 at different places in it.

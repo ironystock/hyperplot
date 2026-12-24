@@ -26,6 +26,7 @@ from render import MAX_SERIES, Chart, _check_id, _desc, _plural, coord, finite, 
 from render_el import (FONT_SIZE, ICONS, MIN_SIZE, Box, CatSeries, LegendItem, cat_rows, cat_series, cat_table, cat_title,
                        check_size, describe_values, group_tag, icon_path, legend_items, r2, series_phrase, share_error, svg_el,
                        value_text)
+from render_frame import grown, hold_box
 from render_rows import MAX_HEIGHT, MIN_ROW, PLOT_PAD, ROW_PAD, bands, names_svg, row_band, row_names
 
 MAX_ICONS = 1000  # the most icons a chart draws
@@ -163,15 +164,16 @@ def layout(p: UnitsPlan) -> None:
     while True:
         p.legend, top = legend_items(items, W, math.inf if auto else H / 2) if (items := legend_entries(p)) else ([], 0.0)
         if auto:
-            need = top + PLOT_PAD + max(n, 1) * max(ROW_LINES * FULL_PITCH + ROW_PAD, MIN_ROW)
+            above, below = grown(c, top + PLOT_PAD)
+            need = above + max(n, 1) * max(ROW_LINES * FULL_PITCH + ROW_PAD, MIN_ROW) + below
             H = math.ceil(min(max(need, MIN_SIZE), MAX_HEIGHT))
             p.c = replace(c, height=H)
         top += PLOT_PAD
-        bottom = max(H, top + 1)
+        _, top, _, bottom = hold_box(p.c, (0, top, W, max(H, top + 1)), auto)
         start, p.step, band = bands(n, top, bottom)
         p.ys = [start + p.step * i + band / 2 for i in range(n)]
         p.names, left = row_names(p.cats, p.ys.__getitem__, W)
-        p.box = left, top, max(W, left + 1), bottom
+        left, *_ = p.box = hold_box(p.c, (left, top, max(W, left + 1), bottom), auto)
         if not n:
             return
         h, per = p.step - min(ROW_PAD, p.step / 4), p.per

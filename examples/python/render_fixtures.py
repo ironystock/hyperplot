@@ -8,17 +8,18 @@ cells and bins, on a time, linear, log or band axis, the annotations rulex,
 spanx, spany and shape, bars, bullets, boxes and dots of a horizontal chart,
 and a pie, a funnel, treemaps, a gauge, a heatmap, a radar and a unit chart,
 which have no axes), it reads
-input.json and writes OUT/<fixture>/chart.svg and table.html, or one
-OUT/slide/<frame>.svg per frame. A fixture whose input it cannot read is skipped, with a note:
+input.json and writes OUT/<fixture>/chart.svg and table.html, one
+OUT/slide/<frame>.svg per frame, or OUT/multiples/panel-1.svg,
+panel-1-table.html and so on for the panels of one figure, which
+render_align.align puts on shared axes first. A fixture whose input it cannot read is skipped, with a note:
 markers-time, whose dot sets valueTexts and omitMissing, above-time, whose dot sets above,
 dot-keys-xy, whose dots set classes and keys, bar-keys-band and dot-keys-x, whose bars
-and dots set keys, keyorder-xy, whose chart sets keyOrder, and multiples, whose panels share
-their axes, which render.py does not align. dot-symbols-xy is rendered without
+and dots set keys, and keyorder-xy, whose chart sets keyOrder. dot-symbols-xy is rendered without
 the classes and keys its points set too, which the note on it says.
 The language-neutral checker then runs each fixture's checks.json against
 them:
 
-    python3 spec/hpcheck/hpcheck.py fixtures --out OUT --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el,hbar-el,funnel-el,treemap-el,bullet-band,bullet-el,gauge-el,heatmap-el,radar-el,units-el,dumbbell-band,slope-band,diverging-band
+    python3 spec/hpcheck/hpcheck.py fixtures --out OUT --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el,hbar-el,funnel-el,treemap-el,bullet-band,bullet-el,gauge-el,heatmap-el,radar-el,units-el,dumbbell-band,slope-band,diverging-band,multiples
 """
 
 from __future__ import annotations
@@ -31,6 +32,7 @@ import sys
 from hp_wire import parse_time_value
 from render import (FIGURE_SIZES, KINDS, Bins, Bubble, Bullet, Cells, Chart, Figure, Funnel, Gauge, Heatmap, Mark, Pie, Radar, Range, Rule,
                     RuleX, Shape, SpanX, SpanY, Treemap, Units, render, shape_arc, shape_circle, shape_line, shape_rect)
+from render_align import align
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIXTURES = os.path.join(HERE, '..', '..', 'spec', 'conformance')
@@ -346,9 +348,13 @@ def main(argv: list[str] | None = None) -> int:
             doc = json.load(f)
         note = ''
         try:
-            if 'panels' in doc:
-                raise ValueError('panels on shared axes are not supported')
-            if 'frames' in doc:  # slide: several frames of one chart
+            if 'panels' in doc:  # multiples: the panels of one figure
+                for i, c in enumerate(align([chart_from_input(c) for c in doc['panels']], doc.get('share', 'xy')), 1):
+                    svg, table = render(c)
+                    write(os.path.join(args.out, name, f'panel-{i}.svg'), svg)
+                    if doc.get('table'):
+                        write(os.path.join(args.out, name, f'panel-{i}-table.html'), table)
+            elif 'frames' in doc:  # slide: several frames of one chart
                 for frame, c in doc['frames'].items():
                     svg, _ = render(chart_from_input(c))
                     write(os.path.join(args.out, name, frame + '.svg'), svg)

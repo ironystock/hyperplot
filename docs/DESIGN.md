@@ -5337,8 +5337,9 @@ Python.
   checker on what those tests never read: the files the Python and Node
   fixture renderers write (`hpcheck fixtures --out DIR --require
   line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el,hbar-el,funnel-el,treemap-el,bullet-band,bullet-el,gauge-el,heatmap-el,radar-el,units-el,dumbbell-band,slope-band,diverging-band`,
-  the Makefile's `HPREQUIRE`, and for Node's files also `dot-keys-xy` and
-  `dot-keys-x`: `HPREQUIRE_NODE`), the
+  the Makefile's `HPREQUIRE`, for Python's files also `multiples`
+  (`HPREQUIRE_PYTHON`), and for Node's also `dot-keys-xy` and `dot-keys-x`
+  (`HPREQUIRE_NODE`)), the
   gallery's and the variants' `-out` exports (`hpcheck file`, every chart
   kind against the universal rules), and the dashboard, variants, Python
   and Node servers through their configs (`spec/hpcheck/targets/` and
@@ -5814,7 +5815,8 @@ open" below.
    whose `data-hp-key` and entry keys are optional too. Python also skips
    `dot-keys-xy` (v0.16.0) and `dot-keys-x` (v0.18.0), whose point
    classes, keys and row `p` are optional; Node draws both
-   (`HPREQUIRE_NODE`). Both renderers pass their fixtures,
+   (`HPREQUIRE_NODE`). Python draws the panels of `multiples` (W15,
+   `HPREQUIRE_PYTHON`), which Node skips. Both renderers pass their fixtures,
    and both servers, like the dashboard, pass the server checks (`make
    conformance`, also a CI job that has not run on GitHub yet). ADR 0005's
    confirmation names this item.
@@ -6163,13 +6165,13 @@ open" below.
   spec stays version 1. What the build changed from the plan is in its
   §21. The Python and Node examples draw all three (2026-12-24; their
   fixtures are in `HPREQUIRE`). Open: Firefox and Safari.
-  **W15 (small multiples): done in Go** (2026-12-24):
+  **W15 (small multiples): done in Go and the Python example** (2026-12-24):
   `Align` and `Share`, `Axis.Categories` and `Chart.MinMargins` (see "Small
   multiples" under "Layout"); the `multiples` fixture, with `panels` in its
   input and the `same` assertion in both validators; and the
   small-multiples recipe. The spec, the client's scripts and the stylesheet
   are unchanged. What the build changed from the plan is in its §22. Open:
-  the Python and Node ports (both skip the fixture). **W2 (parts and the waterfall)**:
+  the Node port (Node skips the fixture). **W2 (parts and the waterfall)**:
   `Waterfall` (see "Public API", "Visual spec" and the Waterfall entry
   under "Output structure"); values with parts in the payload, the native
   titles and the table's part columns (spec.md §3.5, §3.7, §3.8, with
@@ -7078,9 +7080,10 @@ open" below.
   the Python and Node examples. Open: a brush on a log x axis in
   `hx-plot-brush.js`.
 - Small multiples (W15: `Align`, `Axis.Categories`, `Chart.MinMargins`) are
-  done in the Go server, with a recipe; the client needed nothing. Open: an
-  `align()` in the Python and Node examples (`multiples` joins `HPREQUIRE`
-  with them), and Shift+Arrow between panels, which is client work.
+  done in the Go server, with a recipe, and in the Python example
+  (`align()`); the client needed nothing. Open: an `align()` in the Node
+  example (`multiples` then moves from `HPREQUIRE_PYTHON` to `HPREQUIRE`),
+  and Shift+Arrow between panels, which is client work.
 - Labeled points: an annotation at one (x, y) with a note, beyond
   `RuleY`, `RuleX`, `SpanX` and `SpanY` (W13, done above). A labeled
   `Dot` covers part of it today.
@@ -7559,9 +7562,8 @@ open" below.
   legend is Go's, which wraps, has a short stroke per line and is left out
   of a low chart, but that a dot's key is 10 px wide, not 8. A
   dumbbell's values, which have parts, take Go's "−", as a bullet's do; a
-  slope chart's take a hyphen, as other lines'. Dumbbells and diverging
-  bars take no color slot of their own, as this renderer's bars, dots and
-  lines do not, and a line no radius for its points. A line is drawn in the
+  slope chart's take a hyphen, as other lines'. A line takes no radius for
+  its points. A line is drawn in the
   order of the axis, Go's in the order of its data; its end dot is drawn
   even outside a fixed domain, where Go leaves it out; and a value between
   two missing ones shows only with `points`, or as the end dot, where Go
@@ -7571,6 +7573,19 @@ open" below.
   row that reaches as far on one side of the center as on the other, such
   as one with nothing but the neutral level, the anchor may stand at the
   other end: the last bit of a float picks one, here and in Go.
+- Where the Python example's small multiples (`align` in `render_align.py`)
+  differ from Go's. What each chart asks of the axes, the merged categories,
+  the slots and shapes, thresholds, `Per`, the largest bubble and fixed
+  domains are Go's. An automatic domain is rounded as this renderer rounds
+  any chart's (the domains of `multiples` are Go's; another figure may have
+  another tick step), and charts on axes have this renderer's margins. A
+  line, an area or a dot without x values names no kind of them, where Go
+  has the type of the empty column, and takes that of the other panels. A
+  panel whose marks have no values yet draws the shared axes, but not
+  always the words "No data", as such a chart does not alone. A bubble that
+  the zero end of a domain cuts, which no domain makes whole, does not widen
+  it again, so one chart alone keeps the domains it had; Go's `Align`
+  widens them a little further. `share` is `'xy'`, `'x'`, `'y'` or `'none'`.
 - The Node example's zoom URL (`HX-Push-Url: /?from=…&to=…`) drops the
   `theme` parameter, so reloading a zoomed page returns to the system
   theme.

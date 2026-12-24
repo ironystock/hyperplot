@@ -30,6 +30,7 @@ from render import (DASH, Bullet, Chart, Gauge, Mark, Pen, Plan, Point, Range, S
                     wf_number)
 from render_el import (FONT_SIZE, Box, LegendItem, Ring, cell, check_share, check_size, check_slot, group_tag, legend_items,
                        r2, sector, size_text, svg_el)
+from render_frame import hold_round
 from textwidth import truncate, width
 
 MAX_RANGES = 5  # with more, neighbours' shades are too close to tell apart
@@ -119,7 +120,6 @@ class BulletMark(Mark):
     targets, one per category or None for no targets, and its ranges."""
     target: Optional[Sequence[Optional[float]]] = None
     ranges: Sequence[Range] = ()
-    slot: int = 0
 
 
 def check_bullet(i: int, m: Bullet) -> BulletMark:
@@ -346,8 +346,10 @@ def plan_gauge(c: Chart) -> GaugePlan:
     # a live gauge keeps its place.
     row, h, a = FONT_SIZE + 8, H - top, p.arc
     a.ro = float(max(math.floor(min(h - row, W / 2) - GAUGE_REACH), 4))
-    a.ri = a.ro - max(_round_half_up(a.ro / 4), 3)
     a.cx, a.cy = _round_half_up(W / 2), _round_half_up(top + (h - row - a.ro + GAUGE_REACH) / 2 + a.ro)
+    a.cx, top, a.ro = hold_round(c, a.cx, a.cy - a.ro, a.ro, 0.5, 4)
+    a.cy = top + a.ro
+    a.ri = a.ro - max(_round_half_up(a.ro / 4), 3)
     return p
 
 

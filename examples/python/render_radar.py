@@ -31,6 +31,7 @@ from render import (_SUPERSCRIPTS, COMPACT, DOT_RADIUS, MINUS, Chart, _check_id,
 from render_el import (FONT_SIZE, Box, CatSeries, LegendItem, Ring, cat_rows, cat_series, cat_table, cat_title, check_size,
                        describe_values, group_tag, legend_items, px, r2, sector, series_phrase, share_error, svg_el, turn,
                        value_text)
+from render_frame import hold_round
 from render_rows import thin
 from textwidth import truncate, width
 
@@ -242,6 +243,9 @@ def layout(p: RadarPlan) -> None:
     up, down, _ = reach(p.rim, named)
     p.cx, p.cy = _round_half_up(W / 2), _round_half_up(top + up + max(h - up - down, 0) / 2)
     p.ro = p.rim + REACH
+    p.cx, top, p.ro = hold_round(c, p.cx, p.cy - p.ro, p.ro, 1, 4 + REACH)
+    p.cy, p.rim = top + p.ro, p.ro - REACH
+    named = named and p.rim >= MIN_NAMED
     place_rings(p, named)
     if named:
         place_names(p, W)
