@@ -71,7 +71,7 @@ func (c annulus) sector(a, b float64) string {
 	x3, y3 := c.at(a, c.ri)
 	if large && x2 == x3 && y2 == y3 {
 		// All but a sliver, whose ends coincide on the hole's smaller circle
-		// though not on the ric.
+		// though not on the rim.
 		d.M(x0, y0).A(c.ro, c.ro, 0, large, true, x1, y1).Z()
 		return hole()
 	}

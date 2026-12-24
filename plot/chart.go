@@ -141,14 +141,15 @@ type Chart struct {
 	// Location is the time zone for a time x axis. nil means UTC.
 	Location *time.Location
 	// BarWidth is the maximum bar thickness in pixels, 24 by default. The
-	// bars of a [Bins] fill their intervals instead.
+	// bars of a [Bins] fill their intervals instead, and those of a [Bullet]
+	// are a third of the ranges behind them, which are as thick as a bar.
 	BarWidth float64
 	// BarRadius is the corner radius of a [Bar]'s data end in pixels: 0
 	// means the default, 4; a positive value, at most 96, sets it; and
 	// any finite negative value, such as [SquareCorners], draws square
 	// corners. NaN and ±Inf are errors. A bar's radius never exceeds half its thickness or its length.
 	// Inner segments of stacked bars are always square. Bins, waterfalls,
-	// boxes, candles and legend keys are not affected.
+	// boxes, candles, bullets and legend keys are not affected.
 	BarRadius float64
 	// DirectLabels controls the series names drawn at the last points of
 	// lines and areas; see [DirectLabelMode].
