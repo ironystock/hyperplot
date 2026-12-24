@@ -12,6 +12,7 @@ import unittest
 import xml.etree.ElementTree as ET
 from dataclasses import replace
 
+from hp_wire import reading
 from render import DASH, Bullet, Chart, Gauge, Mark, Pie, Range, Rule, RuleX, SpanX, SpanY, fnv1a, render, value_form
 from render_fixtures import FIXTURES, chart_from_input
 from render_ranges import RANGE_OPACITY, range_at, range_text
@@ -453,6 +454,22 @@ class Gauges(Checks):
                         for el in with_class(root, 'hp-labels')[0]:
                             self.assertTrue(0 <= float(el.get('x')) <= w and 0 <= float(el.get('y')) <= h)
                 self.assertEqual(len(places), 1)
+
+    def test_wire_text(self):
+        """A lone surrogate in the unit or the format's text is U+FFFD in the
+        range and the scale too, so that the title, the row and the table
+        agree (spec §3.5, §3.8)."""
+        plain = [Range(1), Range(2)]
+        for name, c, want in (
+            ('unit', Chart('g', 'G', [Gauge('n', 1.5, 0, 2, plain, 1.7)], unit='\ud800'),
+             'n: 1.5\ufffd; Target 1.7\ufffd; Range 1–2\ufffd; Scale 0\ufffd to 2\ufffd'),
+            ('format', Chart('g', 'G', [Gauge('n', 1.5, 0, 2, plain, format=lambda v: '\ud800x')]),
+             'n: \ufffdx; Range \ufffdx–\ufffdx; Scale \ufffdx to \ufffdx'),
+        ):
+            with self.subTest(name):
+                root = self.check(c)
+                self.assertEqual(reading(tips(root)['rows'][0]), want)
+                self.assertEqual(with_class(root, 'hp-hit')[0][0].text, want)
 
     def test_arcs(self):
         """The value's arc ends at the value's place on the half circle, and

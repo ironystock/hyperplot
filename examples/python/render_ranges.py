@@ -275,11 +275,11 @@ class GaugePlan:
         return self.target is not None and self.lo <= self.target <= self.hi
 
     def number(self, v: float) -> str:
-        return self.mark.format(v) if self.mark.format else value_form(v)
+        return wire_text(self.mark.format(v) if self.mark.format else value_form(v))
 
     def full(self, v: float) -> str:
         """v with the unit."""
-        return self.number(v) + self.c.unit
+        return self.number(v) + wire_text(self.c.unit)
 
     def part(self, v: float) -> Optional[str]:
         """v as a part, None when the mark's format gives it no text."""

@@ -7045,7 +7045,10 @@ open" below.
   `heatmap-el` and every random one compared), but for text of a width that
   `textwidth.py` measures differently, a table's quotes, line breaks and
   empty caption, both as above, and a long series name or unit, which Go
-  cuts. Their numbers take the mark's `format` rather than the axis's, a
+  cuts. Their numbers take the mark's `format` rather than the axis's, and
+  one that it writes as `""` or `"–"` is left out of the row and the table,
+  as a pie's is here, where Go can still write its unit alone (a heatmap's
+  cell then reads "no data"). A
   gauge without a target has `target=None` (Go: `math.NaN()`), a gauge
   needs a height, and a heatmap draws no name for its columns: `x_label`,
   the heading of the table's first column elsewhere, is not read by either.
