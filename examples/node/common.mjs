@@ -5,6 +5,10 @@ import { number, xmlChars, xmlText } from './wire.mjs'
 export const DASH = '–' // U+2013: a missing value (spec §3.5)
 export const FONT = "system-ui, -apple-system, 'Segoe UI', sans-serif"
 export const MAX_SERIES = 8 // the stylesheet has eight colour slots (spec §3.3)
+// The key under which align() (align.mjs) notes on a chart's axis what no
+// field says: the kind of the x values of the charts it is shared with, and
+// how its domain's ticks run (render.mjs, sharedTicks).
+export const SHARED = Symbol('shared')
 export const MINUS = '−' // U+2212: a waterfall writes negative values with the minus sign, as Go does
 
 // num writes a coordinate: rounded to 2 decimals, in the number form (spec §3.5).

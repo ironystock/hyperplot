@@ -5,8 +5,9 @@
 //   node examples/node/render-fixtures.mjs OUT
 //
 // writes OUT/<fixture>/chart.svg and table.html (or frame-*.svg for the
-// slide fixture). Every fixture of spec 1 but markers-time, above-time,
-// keyorder-xy, bar-keys-band and multiples is supported: line-time, empty, bars-band, escaping, collisions, scatter-xy, slide, waterfall-band (a
+// slide fixture, and panel-1.svg and panel-1-table.html on for multiples).
+// Every fixture of spec 1 but markers-time, above-time,
+// keyorder-xy and bar-keys-band is supported: line-time, empty, bars-band, escaping, collisions, scatter-xy, slide, waterfall-band (a
 // waterfall's type "waterfall" and its "totals"), box-band (a box's
 // type "box" with "samples" or "stats", and "minMax"), candle-time (a
 // candle's type "candle" with "open", "high", "low" and "close") and
@@ -30,8 +31,9 @@
 // with "rows", "thresholds" and "showValues"), radar-el (the mark "radar",
 // with "fill"), units-el (the mark "units", with "per" and "icon"),
 // dumbbell-band (the data mark "dumbbell", with "symbol"), slope-band (a
-// line's "points" and "endLabels") and diverging-band (the data mark
-// "diverging", with "neutral").
+// line's "points" and "endLabels"), diverging-band (the data mark
+// "diverging", with "neutral") and multiples (a figure's "panels", aligned
+// on the axes that "share" names: align.mjs).
 // A fixture that sets a field this renderer does
 // not read is skipped: markers-time, whose dot
 // sets "valueTexts" and "omitMissing": this renderer lists every series
@@ -42,10 +44,10 @@
 // optional.
 // So is keyorder-xy, whose chart sets "keyOrder": this renderer writes no
 // "ko", so the client steps left to right, which spec §3.5 allows.
-// And it does not align panels on shared axes, so multiples is skipped too.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { align } from './align.mjs'
 import { render } from './render.mjs'
 import { parseTimeValue } from './wire.mjs'
 
@@ -94,6 +96,16 @@ export function supported(c) {
     (['bar', 'waterfall', 'box', 'bullet', 'dumbbell', 'diverging', 'pie', 'funnel', 'treemap', 'heatmap', 'radar', 'units'].includes(m.type) && Boolean(m.x?.categories)))
 }
 
+/**
+ * chartsFromInput returns the charts of a fixture's input as [name, chart]:
+ * its frames, its panels, aligned and named panel-1 on, or its one chart,
+ * named chart.
+ */
+export function chartsFromInput({ chart, frames, panels, share }) {
+  if (panels) return align(panels.map(chartFromInput), share).map((c, i) => [`panel-${i + 1}`, c])
+  return Object.entries(frames ?? { chart }).map(([name, c]) => [name, chartFromInput(c)])
+}
+
 /** renderFixtures writes every supported fixture under out and returns their names. */
 export function renderFixtures(out) {
   const done = []
@@ -101,14 +113,12 @@ export function renderFixtures(out) {
     const file = join(fixtures, name, 'input.json')
     if (!existsSync(file)) continue
     const input = JSON.parse(readFileSync(file, 'utf8'))
-    if (input.panels) continue
-    const charts = input.frames ? Object.entries(input.frames) : [['chart', input.chart]]
-    if (!charts.every(([, c]) => supported(c))) continue
+    if (![input.chart, ...Object.values(input.frames ?? {}), ...(input.panels ?? [])].every((c) => !c || supported(c))) continue
     mkdirSync(join(out, name), { recursive: true })
-    for (const [frame, c] of charts) {
-      const { svg, table } = render(chartFromInput(c))
-      writeFileSync(join(out, name, `${frame}.svg`), svg)
-      if (input.table) writeFileSync(join(out, name, 'table.html'), table)
+    for (const [doc, c] of chartsFromInput(input)) {
+      const { svg, table } = render(c)
+      writeFileSync(join(out, name, `${doc}.svg`), svg)
+      if (input.table) writeFileSync(join(out, name, input.panels ? `${doc}-table.html` : 'table.html'), table)
     }
     done.push(name)
   }

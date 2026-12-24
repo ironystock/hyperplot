@@ -8,7 +8,8 @@
 //     thresholds: [10, 20, 40], showValues: true }
 //
 // Each value has its column in x and its row in rows, in any order; columns
-// and rows stand in the order in which they first appear, and a cell that is
+// and rows stand in the order in which they first appear, or columns in that of
+// x.categories, and a cell that is
 // not given, or whose value is null, has no data: an outline with a slash.
 // thresholds, the 1 to 6 edges between the steps of the ramp (ramp.mjs), are
 // by default those of five round steps over y.domain, or over the values: set
@@ -20,8 +21,10 @@
 // A cell's colour is a class of the ramp, never a slot of the palette, so
 // the legend is the ramp's keys. A heatmap is drawn alone, at most 2,000
 // cells.
+import { catList } from './categories.mjs'
 import { finite, markName, num, round2 } from './common.mjs'
 import { elementChart, noData, textPart, valueWriter, wrapLegend } from './elements.mjs'
+import { holdBox, minMargins } from './margins.mjs'
 import { niceThresholds, rampClass, rampKeys, RAMP_OPACITY } from './ramp.mjs'
 import { autoHeight, bands, MIN_ROW, rowAxis, rowLabels, thin } from './rows.mjs'
 import { textWidth, truncate } from './textwidth.mjs'
@@ -34,7 +37,7 @@ const TITLE = F + 8 // the height of x.label under them
 const TICK_GAP = 12 // the least room between two columns' labels
 const MAX_TICK = 160 // the widest a column's label is drawn
 const MIN_TICK = 40 // the narrowest it is cut to
-const MAX_CELLS = 2000
+export const MAX_CELLS = 2000
 const MAX_THRESHOLDS = 6
 const STEPS = 5 // of a heatmap without thresholds
 const MAX_NAMED = 3 // the highest cells the description names
@@ -42,8 +45,8 @@ const CELL_PAD = 1.5 // the least room on each side of a value in a cell
 const DARK_FROM = 4 // the first class of the ramp that takes white text
 const NO_DATA_PAINT = 'fill="none" stroke="currentColor" pointer-events="all"'
 
-/** renderHeatmap returns {svg, table} for a chart with a heatmap, as render() does. */
-export function renderHeatmap(chart) {
+/** planHeatmap lays a chart with a heatmap out: elementChart's plan, with its grid (check's). */
+export function planHeatmap(chart) {
   const { width = 640 } = chart
   const { m, cols, rows, values, edges } = check(chart)
   const [nc, nr] = [cols.length, rows.length]
@@ -63,11 +66,14 @@ export function renderHeatmap(chart) {
   const legend = wrapLegend(keys, width, chart.height === undefined ? Infinity : chart.height / 2, 1)
   const title = wireText(chart.x?.label || '')
   const under = TICKS + (title ? TITLE : 0)
-  const height = chart.height ?? autoHeight(legend.height + TOP + under + Math.max(nr, 1) * MIN_ROW)
-  const T = legend.height + TOP
-  const B = round2(Math.max(height - under, T + 1))
+  const margins = minMargins(chart, true)
+  const top = legend.height + TOP
+  const height = chart.height ?? autoHeight(Math.max(top, margins?.top ?? 0) + Math.max(under, margins?.bottom ?? 0) + Math.max(nr, 1) * MIN_ROW)
+  const hold = (...box) => holdBox(margins, width, height, box)
+  const [T, B] = [hold(0, top, width, height - under)[1], hold(0, top, width, Math.max(height - under, top + 1))[3]].map(round2)
   const names = rowLabels(rows, bands(nr, T, B), width)
-  const [L, R] = [round2(names.width), round2(width)]
+  const held = hold(names.width, T, width, B)
+  const [L, R] = [round2(held[0]), round2(held[2])]
 
   // Cells that touch share their edge as it is written.
   const edge = (from, to, i, n) => round2(from + ((to - from) * i) / n)
@@ -87,7 +93,8 @@ export function renderHeatmap(chart) {
     }
   })
 
-  return elementChart(chart, {
+  const plan = elementChart(chart, {
+    cats: cols,
     width,
     height,
     box: [L, T, R, B],
@@ -102,6 +109,7 @@ export function renderHeatmap(chart) {
     axes: columnAxis(cols, title, L, R, B, width) + rowAxis(names.labels, L),
     labels: (m.showValues ? valueLabels(cells, values, write, (R - L) / nc, (B - T) / nr) : '') + (values.length ? '' : noData([L, T, R, B])),
   })
+  return { ...plan, grid: { m, cols, rows, values } }
 }
 
 // check checks the chart's one mark, as Go's heatmap.build does, and returns
@@ -126,12 +134,16 @@ function check(chart) {
   if (xs.includes('')) throw fail(`x[${xs.indexOf('')}] is empty; each column needs a name`)
   if (ys.includes('')) throw fail(`rows[${ys.indexOf('')}] is empty; each row needs a name`)
 
-  const [cols, rows] = [xs, ys].map((names) => new Map([...new Set(names)].map((c, i) => [c, i])))
+  const listed = catList(chart)
+  const list = ys.length ? listed : null // without a row there is no cell
+  if (list?.includes('')) throw fail('x.categories holds an empty name; each column needs one')
+  const [cols, rows] = [list ?? xs, ys].map((names) => new Map([...new Set(names)].map((c, i) => [c, i])))
   const n = rows.size * cols.size
   if (n > MAX_CELLS) throw fail(`${rows.size} rows by ${cols.size} columns are ${n} cells, more than ${MAX_CELLS}`)
   const values = Array(n).fill(null)
   const given = new Set()
   m.y.forEach((v, i) => {
+    if (!cols.has(xs[i])) return // not in x.categories
     const at = rows.get(ys[i]) * cols.size + cols.get(xs[i])
     if (given.has(at)) throw fail(`the cell in row ${JSON.stringify(ys[i])} and column ${JSON.stringify(xs[i])} appears more than once`)
     given.add(at)
@@ -140,10 +152,12 @@ function check(chart) {
   return { m, cols: [...cols.keys()], rows: [...rows.keys()], values, edges: thresholds.length ? thresholds : steps(chart.y?.domain, values) }
 }
 
-// steps returns the thresholds of a heatmap that sets none: five round steps
-// over the domain or the values, or, where they cannot be split so (they are
-// too large for how close they are), one step for the largest.
-function steps(domain, values) {
+/**
+ * steps returns the thresholds of a heatmap that sets none: five round steps
+ * over the domain or the values, or, where they cannot be split so (they are
+ * too large for how close they are), one step for the largest.
+ */
+export function steps(domain, values) {
   const over = domain && domain[0] !== domain[1] ? domain : values
   const drawn = over.filter(finite)
   return niceThresholds(over, STEPS) ?? (drawn.length ? [Math.max(...drawn)] : null)

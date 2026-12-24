@@ -30,21 +30,26 @@ const SHAPES = ['circle', 'diamond', 'square', 'triangle', 'triangle-down', 'x']
 /**
  * checkDumbbells checks the dumbbells of a chart (checkGroup), ties the
  * second of two to the first (from), and gives each without a symbol of its
- * own (own is what the mark asks for) its shape: symbol, null for a circle.
- * A seventh and an eighth start over.
+ * own (own is what the mark asks for) its shape (fillShapes): symbol, null for
+ * a circle.
  */
 export function checkDumbbells(series) {
   const group = checkGroup(series, 'dumbbell')
   if (group.length === 2) group[1].from = group[0]
-  let taken = new Set(group.map((s) => s.own))
+  const shapes = fillShapes(group.map((s) => s.own))
+  group.forEach((s, i) => { if (!s.own) s.symbol = shapes[i] === 'circle' ? null : shapes[i] }) // else its symbol is set
+}
+
+/** fillShapes returns names, the shapes of dumbbells, with each '' the first that no other has. A seventh and an eighth start over. */
+export function fillShapes(names) {
+  let taken = new Set(names)
   let next = 0
-  for (const s of group) {
-    if (s.own) continue // its symbol is set
+  return names.map((name) => {
+    if (name) return name
     while (taken.has(SHAPES[next])) next++
     if (next === SHAPES.length) [next, taken] = [0, new Set()] // more marks than shapes
-    const shape = SHAPES[next++]
-    s.symbol = shape === 'circle' ? null : shape
-  }
+    return SHAPES[next++]
+  })
 }
 
 /** dumbbellLabels returns the labels of the parts of a dumbbell's values: the second of two has its change, any other a plain value. */

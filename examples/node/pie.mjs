@@ -21,7 +21,8 @@
 // category twice, an other that is not one, columns that disagree and a
 // hole out of range throw, as in Go.
 import { assignSlots, authorClass, cell, DASH, dashText, finite, FONT, markName, num, plainNumber, round2, th, validSize, valueNumber } from './common.mjs'
-import { reading, wrapLegend } from './elements.mjs'
+import { elementPlan, reading, wrapLegend } from './elements.mjs'
+import { holdRound, minMargins } from './margins.mjs'
 import { at, sector } from './ring.mjs'
 import { textWidth, truncate } from './textwidth.mjs'
 import { joinParts, keys, number, tipsJson, wireText, xmlAttr, xmlText } from './wire.mjs'
@@ -37,10 +38,10 @@ const MAX_LABEL = 160 // the widest a label is drawn
 const CLIP_PAD = 6
 const PART_LABELS = ['', 'Share'] // a value's parts: the size, then its share
 
-/** renderPie returns {svg, table} for a chart with a pie, as render() does. */
-export function renderPie(chart) {
+/** planPie lays a chart with a pie out: elementPlan's plan. */
+export function planPie(chart) {
   const { id, title = '', width = 640, height = 320 } = chart
-  const { slices, name, foot, bad, m } = plan(chart, height)
+  const { slices, name, foot, bad, m } = check(chart, height)
   const i0 = xmlAttr(id)
 
   // The legend, one key per slice, leaves the labels the room they need,
@@ -48,7 +49,7 @@ export function renderPie(chart) {
   const labelled = !m.noLabels
   const minHeight = labelled ? slices.length * (F + 2) : 0
   const legend = wrapLegend(slices.map((s) => ({ name: s.name, cls: `hp-s${s.slot}${s.cls}` })), width, height - Math.max(height / 2, minHeight))
-  const box = layout(slices, m, width, height, legend.height, labelled)
+  const box = layout(slices, m, width, height, legend.height, labelled, minMargins(chart))
   const { cx, cy, ro, ri } = box
   const reach = ro + REACH
   const [L, T, R, B] = [cx - reach, cy - reach, cx + reach, cy + reach]
@@ -90,16 +91,16 @@ export function renderPie(chart) {
     `<thead><tr>${th(chart.x?.label || 'Category')}${partHeads}</tr></thead><tbody>` +
     slices.map((s, i) => `<tr id="${i0}-r-${ids[i]}"><th scope="row">${xmlText(s.name)}</th>${s.parts.map((v) => cell(v ?? DASH)).join('')}</tr>`).join('') +
     '</tbody>' + (foot ? `<tfoot><tr><th scope="row">Total</th>${foot.map((v) => cell(v ?? DASH)).join('')}</tr></tfoot>` : '') + '</table>'
-  return { svg: out.join(''), table }
+  return elementPlan('pie', { width, height, box: [L, T, R, B] }, () => ({ svg: out.join(''), table }))
 }
 
-// plan checks the chart's one mark, as Go's pie.build does, and returns
+// check checks the chart's one mark, as Go's pie.build does, and returns
 // its slices in drawing order: { category, name, keyInput, slot, cls (its
 // classes after hp-sN, with a leading space), from, to (in turns, clockwise
 // from 12 o'clock), share (null when unknown), parts (the size and the
 // share, null where missing) }; the total's parts (foot, null without
 // data) and how many slices have no size (bad).
-function plan(chart, height) {
+function check(chart, height) {
   const marks = chart.marks
   const mi = marks.findIndex((mark) => mark.type === 'pie')
   const m = marks[mi]
@@ -198,7 +199,7 @@ const roomFor = (label, shareW) => Math.max(label - shareW, 0)
 // categories' names, never on the sizes, so a live pie keeps its place. An
 // anchor is the middle of its slice, or, for one that is not drawn, past
 // the rim, off every slice, so that the pointer can reach its row.
-function layout(slices, m, width, height, top, labelled) {
+function layout(slices, m, width, height, top, labelled, margins) {
   const h = height - top
   let r = h / 2 - REACH
   if (!labelled || !slices.length) {
@@ -211,8 +212,10 @@ function layout(slices, m, width, height, top, labelled) {
     const widest = Math.max(...slices.map((s) => shareW + textWidth(truncate(s.name, F, roomFor(labelW, shareW)), F)))
     r = Math.min(r, width / 2 - COLUMN - widest)
   }
-  const ro = Math.max(Math.floor(r), 4)
-  const box = { cx: Math.round(width / 2), cy: Math.round((top + height) / 2), ro, ri: round2(ro * m.hole), top, width }
+  const most = Math.max(Math.floor(r), 4) + REACH
+  const [cx, y0, reach] = holdRound(margins, width, height, [Math.round(width / 2), Math.round((top + height) / 2) - most, most], 1, 4 + REACH)
+  const ro = reach - REACH
+  const box = { cx, cy: y0 + reach, ro, ri: round2(ro * m.hole), top, width }
   for (const s of slices) {
     s.d = sector(box, s.from, s.to)
     s.anchor = at(box, (s.from + s.to) / 2, s.d ? (ro + box.ri) / 2 : ro + REACH)
@@ -248,7 +251,7 @@ function placeLabels(slices, box, height) {
   for (const side of [1, -1]) {
     const col = labels.filter((l) => l.side === side).sort((a, b) => a.y - b.y)
     // Down, each clear of the one above, then up from the bottom: the
-    // column fits, as plan checked.
+    // column fits, as check has seen.
     let lo = top + step / 2
     for (const l of col) {
       l.y = Math.max(l.y, lo)

@@ -115,6 +115,9 @@ from npm or loads it from a CDN.
 | [ranges.mjs](ranges.mjs) | the ranges of a bullet and a gauge: their checks, shades and legend keys, and what a value in one reads |
 | [ramp.mjs](ramp.mjs) | the steps of the ramp that colour cells and heatmaps, their legend keys, and round thresholds |
 | [ring.mjs](ring.mjs) | arcs of a ring, for a pie and a gauge, and the places around a radar |
+| [align.mjs](align.mjs) | small multiples, as `plot.Align` makes them: `align(charts, share)` returns copies of 1 to 64 charts on the same axes (`'xy'`, the default, `'x'`, `'y'` or `'none'`), with one colour (and one shape, for dumbbells) per series name and plots of one size at one place; `align([eu, us]).map(render)` draws them |
+| [categories.mjs](categories.mjs) | `x: { categories }` on a chart, the list of its categories and their order: one without data keeps its place, and a value in another is left out; and the one list `align()` makes of several |
+| [margins.mjs](margins.mjs) | `minMargins: { top, right, bottom, left }` on a chart: the least room around its plot |
 | [elements.mjs](elements.mjs) | what the charts in mode `el` share: the root, the targets, the legend, the hover data and the table |
 | [rows.mjs](rows.mjs) | the rows of a horizontal chart and a funnel: their bands, labels and automatic height |
 | [ticks.mjs](ticks.mjs) | round steps, ticks and domains of a linear axis |
@@ -170,7 +173,7 @@ cd examples/node && node --test
 
 `wire.test.mjs` checks the helpers against the spec's examples and every
 server case of [`params.json`](../../spec/conformance/params.json).
-`render.test.mjs` renders every fixture but `markers-time`, `above-time`, `keyorder-xy`, `bar-keys-band` and `multiples` (`line-time`, `empty`,
+`render.test.mjs` renders every fixture but `markers-time`, `above-time`, `keyorder-xy` and `bar-keys-band` (`line-time`, `empty`,
 `bars-band`, `escaping`, `collisions`, `scatter-xy`, `slide`,
 `waterfall-band`, `box-band`, `candle-time`, `series-class`,
 `annotations-time`, `annotations-linear`, `bubble-xy`,
@@ -178,17 +181,16 @@ server case of [`params.json`](../../spec/conformance/params.json).
 `dot-symbols-xy`, `log-y`, `log-x`, `bins-linear`, `bins-time`,
 `pie-el`, `hbar-el`, `funnel-el`, `treemap-el`, `bullet-band`,
 `bullet-el`, `gauge-el`, `heatmap-el`, `radar-el`, `units-el`,
-`dumbbell-band`, `slope-band` and `diverging-band`; `markers-time`'s dot sets
+`dumbbell-band`, `slope-band`, `diverging-band` and `multiples`; `markers-time`'s dot sets
 `valueTexts` and `omitMissing`, which this renderer does not read: it
 lists every series in every row and formats every value, as spec §3.5
 allows; `above-time`'s dot sets `above`, which it does not read either:
 it draws every series in `g.hp-marks`, as spec §3.3 allows;
 `keyorder-xy`'s chart sets `keyOrder`, which it
 does not read: it writes no `ko`, so the client steps left to right, as
-spec §3.5 allows; `bar-keys-band`'s bars set `keys`, which it reads on
+spec §3.5 allows; and `bar-keys-band`'s bars set `keys`, which it reads on
 dots only: it writes no `data-hp-key` on a bar and no entry keys for it,
-as spec §3.3 and §3.5 allow; and `multiples` has panels, which it does
-not align on shared axes) and runs
+as spec §3.3 and §3.5 allow) and runs
 their `checks.json` assertions, `should` ones included (all hold but one:
 `log-y`'s description is this example's own words), with a small XML
 parser and selector matcher in `testing.mjs` (Node has no XML parser built
@@ -272,6 +274,10 @@ for `bullet-el`; `bullet-band` has the example's own left margin, and so
 do the charts of `dumbbell.test.mjs`, `diverging.test.mjs` and
 `endlabels.test.mjs`, which test dots at one value, shapes, stacking from
 the centre line, and labels moved apart.
+`align.test.mjs` holds panels of every kind of mark, frozen, to what they
+share: domains, categories, colours, shapes, thresholds, icons and plots,
+empty panels and pins that conflict included; `categories.test.mjs` covers
+`x.categories` and `minMargins`.
 `server.test.mjs` starts the server on a free port with a clock the tests
 control, and checks the page's CSP, that every chart in every response
 parses, the `304`s, zoom, drill-down, the stream, `hp-w`, and that no
@@ -285,7 +291,7 @@ the server (`--spawn` starts it on a free port and stops it afterwards):
 ```sh
 out=$(mktemp -d)
 node examples/node/render-fixtures.mjs "$out"
-python3 spec/hpcheck/hpcheck.py fixtures --out "$out" --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-keys-xy,dot-keys-x,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el,hbar-el,funnel-el,treemap-el,bullet-band,bullet-el,gauge-el,heatmap-el,radar-el,units-el,dumbbell-band,slope-band,diverging-band
+python3 spec/hpcheck/hpcheck.py fixtures --out "$out" --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-keys-xy,dot-keys-x,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el,hbar-el,funnel-el,treemap-el,bullet-band,bullet-el,gauge-el,heatmap-el,radar-el,units-el,dumbbell-band,slope-band,diverging-band,multiples
 python3 spec/hpcheck/hpcheck.py server http://127.0.0.1:8080 --config examples/node/hpcheck.json \
     --spawn "node examples/node/server.mjs --addr 127.0.0.1:{port}"
 ```

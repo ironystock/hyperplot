@@ -31,8 +31,12 @@ under **Changed** and marked **Breaking**.
   charts of one size line up.
 - Conformance: the `multiples` fixture, whose `input.json` has `panels`, and
   the `same` assertion, an attribute with one value in every panel, in both
-  validators. The spec and the client are unchanged. The Python and Node
-  examples do not align panels yet and skip it.
+  validators. The spec and the client are unchanged. The Python example
+  does not align panels yet and skips it.
+- Small multiples in the Node example: `align()` returns the panels of a
+  figure on shared axes, with one color and one shape per name and plots at
+  one place, and its charts take `x.categories` and `minMargins`. It draws the
+  `multiples` fixture, and `make conformance` requires it of Node.
 - Radars (Go): `plot.Radar` draws a series as a closed outline over 3 to 12
   spokes, up to five on the same spokes and one scale. The pointer reads
   every series on the nearest spoke (`"Speed: 2025 80, 2026 65"`), and a
@@ -298,6 +302,11 @@ under **Changed** and marked **Breaking**.
 - hpcheck asks a server for everything over one connection for as long as
   the server keeps it open. A long run opened thousands, which on Windows
   could use up the ports and fail with WinError 10048.
+- The Node example draws an upright chart whose `y.domain` has its ends
+  reversed (as if in order) or equal (an automatic domain), as Go does. The
+  first threw a `TypeError`, and the second could loop forever, as could
+  values that differ by float noise. A `y.domain` with an end that is no
+  number is an error that says so.
 - `hx-plot-brush.js` puts no inline style on a chart during a drag. Chrome
   could leave an empty `style` attribute after a quick press, and when a swap
   replaced the chart then or during a drag, htmx copied the attribute to the

@@ -5,22 +5,22 @@
 // and the chart has no x or y scale that the client could read, so it is
 // neither brushed nor slid.
 //
-// render.mjs runs its own stages for such a chart (renderTurned): the mark
-// list, the edges, the rows and the table are those of an upright one. This
-// file holds what the exchange changes: which marks may be drawn, the
+// render.mjs runs its own stages for such a chart (layOutTurned and
+// drawTurned): the mark list, the edges, the rows and the table are those of
+// an upright one. This file holds what the exchange changes: which marks may be drawn, the
 // layout, the value scale, the shapes of bars and boxes, and the places of
 // rules, ranges and their labels. A series' px is its place down the plot,
 // and its pyLo and pyHi are places across it.
 import { hasTarget } from './bullet.mjs'
 import { barPath, divergingDomain } from './diverging.mjs'
 import { DUMBBELL_R } from './dumbbell.mjs'
-import { compact, finite, markName, num } from './common.mjs'
+import { compact, finite, markName, num, SHARED } from './common.mjs'
 import { wrapLegend } from './elements.mjs'
 import { fixedLogDomain, logDomain, logMap, logTicks, niceLog, withinDecade } from './log.mjs'
 import { autoHeight, bands, BAR_GAP, BAR_WIDTH, MIN_ROW, rowLabels, ROW_PAD, ROW_TEXT, sideBySide, thin } from './rows.mjs'
 import { symbolReach } from './symbols.mjs'
 import { textWidth, truncate } from './textwidth.mjs'
-import { roundDomain, roundTicks, thinSteps } from './ticks.mjs'
+import { fixedDomain, roundDomain, roundTicks, thinSteps } from './ticks.mjs'
 import { keys, number, xmlAttr, xmlText } from './wire.mjs'
 
 const F = 12 // the font size
@@ -80,11 +80,10 @@ function rowHeight(series, stacked, bubble) {
  * (its svg), topRow (whether labels stand above the plot), names (the
  * rows' labels), band (bands), y (the value scale) }.
  *
- * legend is one item per series, with (wrapLegend's); values are the least
- * and the greatest value (Infinity and -Infinity for none), and fit is the
- * domain the bubbles need, [lo, hi, step], or null.
+ * p is a chart render() has prepared, items its legend's (wrapLegend's), and
+ * fit the domain the bubbles need, [lo, hi, step], or null.
  */
-export function layoutTurned(chart, { cats, series, rules, annots, bubble, legend: items, values, fit }) {
+export function layoutTurned({ chart, margins, series, rules, annots, bubble, x: { cats }, y: ask }, items, fit) {
   const { width = 640 } = chart
   // The labels of vertical lines and ranges are too close to the first bar
   // to stand inside the plot: they have a row above it, which stays while
@@ -97,24 +96,26 @@ export function layoutTurned(chart, { cats, series, rules, annots, bubble, legen
     budget -= row
   }
   const legend = wrapLegend(items, width, budget)
-  const T = legend.height + row + TOP
-  const height = chart.height ?? autoHeight(T + Math.max(cats.length, 1) * rowHeight(series, chart.stack, bubble) + VALUE_AXIS)
-  const B = Math.max(height - VALUE_AXIS, T + 1)
+  const T = Math.max(legend.height + row + TOP, margins?.top ?? 0)
+  const below = Math.max(VALUE_AXIS, margins?.bottom ?? 0)
+  const height = chart.height ?? autoHeight(T + Math.max(cats.length, 1) * rowHeight(series, chart.stack, bubble) + below)
+  const B = Math.max(height - below, T + 1)
   const band = bands(cats.length, T, B)
   const names = rowLabels(cats, band, width)
-  const L = names.width
+  const L = Math.max(names.width, margins?.left ?? 0)
 
   // The width of the plot sets the value ticks, and a last tick whose label
   // would pass its right end widens the margin there, once.
-  const zero = Boolean(chart.y?.zero) || series.some((s) => s.type === 'bar' || s.type === 'bullet')
+  const values = ask.centred ? divergingDomain([ask.lo, ask.hi]) : [ask.lo, ask.hi]
   const scale = (right) => {
     const R = Math.max(width - right, L + 1)
-    return { R, y: valueScale(chart.y ?? {}, levels(series) ? divergingDomain(values) : values, zero, L, R, width, fit, levels(series)) }
+    return { R, y: valueScale(chart.y ?? {}, values, ask.zero, L, R, width, fit, levels(series)) }
   }
-  let { R, y } = scale(MIN_RIGHT)
+  const right = Math.max(MIN_RIGHT, margins?.right ?? 0)
+  let { R, y } = scale(right)
   const last = y.ticks.at(-1)
   const need = last ? Math.min(last.px + last.w / 2 - R, width / 4) : 0
-  if (need > MIN_RIGHT) ({ R, y } = scale(need))
+  if (need > right) ({ R, y } = scale(need))
   return { height, T, B, L, R, legend: legend.svg, topRow: row > 0, names, band, y }
 }
 
@@ -124,10 +125,10 @@ export function layoutTurned(chart, { cats, series, rules, annots, bubble, legen
 // or for y.zero; one the bubbles set (fit) is used as it is. Where values are
 // magnitudes on both sides of zero, so are the labels.
 function valueScale(axis, [lo, hi], zero, L, R, width, fit, magnitudes) {
+  const shared = axis[SHARED]?.of?.every((v, i) => v === axis.domain?.[i]) ? axis[SHARED].step : null // of a domain that align() widened for bubbles
   const log = Boolean(axis.log)
   const count = Math.max(2, Math.round((R - L) / VALUE_SPACING))
-  const d = axis.domain
-  const given = log ? fixedLogDomain(axis) : d && d[0] !== d[1] ? [Math.min(...d), Math.max(...d)] : null
+  const given = log ? fixedLogDomain(axis) : fixedDomain(axis, 'y')
   const [y0, y1] = given ?? fit ?? (log ? niceLog(...logDomain(lo, hi)) : roundDomain(lo, hi, zero, count))
   const map = log ? logMap(y0, y1, L, R) : (v) => L + ((v - y0) / (y1 - y0)) * (R - L)
   // Over a decade or more a log axis's ticks each have their own form.
@@ -143,18 +144,19 @@ function valueScale(axis, [lo, hi], zero, L, R, width, fit, magnitudes) {
   })
   let { values, step } = decades ? { values: logTicks(y0, y1, count), step: 0 } : roundTicks(y0, y1, count)
   let ticks = place(values)
-  if (fit?.[2] && !given && !log) {
+  const kept = given ? shared : fit?.[2]
+  if (kept && !log) {
     // A linear domain widened for the bubbles keeps the step it had, so that
     // every tick stays one unless the labels are too close (thinSteps, which
     // counts on even spacing). A log axis takes the ticks of its new domain.
-    step = fit[2]
+    step = kept
     const widest = Math.max(0, ...place(thinSteps(y0, y1, step, R - L, 0)).map((t) => t.w))
     for (const room of [widest, 1.5 * widest]) {
       ticks = place(thinSteps(y0, y1, step, R - L, room + TICK_GAP))
       if (thin(ticks, TICK_GAP).length === ticks.length) break
     }
   }
-  return { y0, y1, map: (v) => clampPx(map(v)), fixed: Boolean(given), log, step, ticks: thin(ticks, TICK_GAP) }
+  return { y0, y1, map: (v) => clampPx(map(v)), fixed: Boolean(given), extended: Boolean(kept), log, step, ticks: thin(ticks, TICK_GAP) }
 }
 
 // valueLine is a line down the plot at v.
