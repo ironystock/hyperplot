@@ -1602,10 +1602,10 @@ For each pair the client chooses one outcome:
 
 A frame whose time or linear x window changed never gets **none**:
 interpolating a path's `d` across a moved window moves every vertex
-toward its neighbour's value, so the line wobbles in place. On a log x axis it does get **none**, as in
-any chart rule 1 below calls unsupported, so a server that moves the
-window of one live SHOULD leave out `hp-anim`, which makes its frames
-appear at once.
+toward its neighbour's value, so the line wobbles in place. On a log x
+axis it does get **none**, as in any chart rule 1 below calls unsupported,
+so a server that moves the window of one live SHOULD leave out `hp-anim`,
+which makes its frames appear at once.
 
 #### 6.8.3 Sliding windows
 

@@ -1615,8 +1615,10 @@ stays at f; neither has a role.
     them, so they are missing everywhere, never an error and never drawn
     at the plot's edge. The description says how many: points, candles
     with such a price, box samples and box summaries each in their own
-    words. It counts only points a linear axis would have drawn, inside
-    a fixed x domain, and a caller's own `Description` replaces it.
+    words. It counts only points a linear axis would have drawn: a point
+    left out for its y counts when its x lies inside the x domain, one
+    left out for its x always does. A caller's own `Description` replaces
+    it.
   - *Marks on log Y:* `Line`, `Dot` (bubbles too), `Box` and `Candle`,
     whose marks are positions. A `Box` takes its quartiles, whiskers and
     count from its samples above zero, as values (not of their

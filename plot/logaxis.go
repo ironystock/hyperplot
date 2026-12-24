@@ -377,8 +377,9 @@ func roundOut(v float64, up bool) float64 {
 }
 
 // describeDropped returns the description's sentences on the values a log
-// axis left out, each starting with a space, or "" for none. Points whose
-// x lies outside the x domain are not counted, as they have no row either.
+// axis left out, each starting with a space, or "" for none. A point left
+// out for its y is not counted when its x lies outside the x domain, as it
+// would have had no row either; one left out for its x always is.
 func (p *plan) describeDropped() string {
 	points, candles, samples, stats := 0, 0, 0, 0
 	for _, s := range p.series {
