@@ -257,7 +257,8 @@
    * and b (spec/spec.md §6.8.3). Paths, rects, polylines, polygons and
    * whole series groups take the affine map; anything else (text, circles,
    * lines) only moves, by (a - 1)·x + b with x its own x position, so
-   * glyphs and dots are never squeezed.
+   * glyphs and dots are never squeezed. (A dot drawn as a symbol's path
+   * moves like a circle: see move.)
    */
   function startTransform(tag, x, a, b) {
     const n = (v) => +v.toFixed(6)
@@ -305,8 +306,10 @@
    * so it walks each slot's series group (slot 0: the cells) in order to
    * the next element at the point's position: a circle's centre (within
    * 0.03 units), or inside a cell's rectangle (M{left},{bottom}H{right}
-   * V{top}H{left}Z, §3.3). It passes over an element drawn but not listed,
-   * such as a dot outside the x domain.
+   * V{top}H{left}Z, §3.3). A symbol's path opens with M{cx},{cy}H{cx}V{cy},
+   * so it reads as an empty rectangle at its centre, matched as a circle
+   * is. It passes over an element drawn but not listed, such as a dot
+   * outside the x domain.
    */
   function pointEls(svg, t) {
     const at = {}
@@ -562,13 +565,20 @@
   // fill writes row into the tooltip el of chart svg. A key carries its
   // slot and then the author classes of the series group with that slot
   // (spec/spec.md §6.5), never hp or hp-*, which other servers might send.
-  function fill(el, row, svg) {
+  // It also carries the symbol its dots are drawn as (data-hp-symbol): in
+  // mode xy that of the point, whose element is e; in modes x and band
+  // (e undefined) that of the series group.
+  function fill(el, row, svg, e) {
     const kids = row.t ? [make('div', 'hp-tip-t', row.t)] : []
     for (const [slot, name, value] of row.v) {
-      const extra = (group(svg, slot)?.getAttribute('class') || '').split(/\s+/).filter((c) => c && !/^hp(-|$)/i.test(c))
+      const g = group(svg, slot)
+      const extra = (g?.getAttribute('class') || '').split(/\s+/).filter((c) => c && !/^hp(-|$)/i.test(c))
       // The key is an empty span, so it adds nothing to what is announced.
       const r = make('div', 'hp-tip-row')
-      r.append(make('span', [slot ? 'hp-key hp-s' + slot : 'hp-key', ...extra].join(' ')), make('b', 'hp-tip-v', value), make('span', 'hp-tip-n', name))
+      const key = make('span', [slot ? 'hp-key hp-s' + slot : 'hp-key', ...extra].join(' '))
+      const sym = (e === undefined ? g : e)?.getAttribute('data-hp-symbol')
+      if (sym) key.setAttribute('data-hp-symbol', sym)
+      r.append(key, make('b', 'hp-tip-v', value), make('span', 'hp-tip-n', name))
       kids.push(r)
     }
     el.replaceChildren(...kids)
@@ -736,7 +746,7 @@
     }
     // (The entries take part: CSS may hide a series while the row stays.)
     if (tipFor?.[0] !== t || tipFor[1] !== i || tipFor[2] !== row.v + '') {
-      fill(el, row, svg)
+      fill(el, row, svg, t.els?.[i])
       tipFor = [t, i, row.v + '']
     }
     el.style.display = ''
@@ -1052,8 +1062,11 @@
   // move animates els from where their data was drawn in the old frame.
   function move(els, r, conf, anims) {
     for (const el of els) {
-      const x = parseFloat(el.getAttribute('x') ?? el.getAttribute('cx') ?? el.getAttribute('x1'))
-      const start = startTransform(el.localName, x, r.a, r.b)
+      // A dot drawn as a symbol is a path whose d opens with its centre's
+      // x. It only moves, as a circle does, so the symbol keeps its form.
+      const dot = el.matches('path.hp-dot')
+      const x = parseFloat(el.getAttribute('x') ?? el.getAttribute('cx') ?? el.getAttribute('x1') ?? el.getAttribute('d')?.slice(1))
+      const start = startTransform(dot ? 'circle' : el.localName, x, r.a, r.b)
       anims.push(el.animate?.([{ transform: start }, { transform: 'none' }], { duration: r.duration, easing: conf.easing }))
     }
   }

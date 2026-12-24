@@ -35,11 +35,16 @@
   const shows = (el) => !el?.checkVisibility || el.checkVisibility({ visibilityProperty: true })
   // group returns chart svg's series group with slot s, or null.
   const group = (svg, s) => svg.querySelector('g.hp-series.hp-s' + s)
-  // rowOf returns the row whose x is the dot el's (cx, within 0.03 units:
-  // both are written to 2 decimals), or -1.
-  const rowOf = (t, el) => t.xs.findIndex((x) => Math.abs(x - el.getAttribute('cx')) < 0.03)
+  // nums returns the numbers that place the dot el: its centre (cx, cy),
+  // and for a dot drawn as a symbol (path.hp-dot) the numbers of its d,
+  // M{cx},{cy}H{cx}V{cy}M{x},{y}L{x},{y}…Z (spec/spec.md §3.3): the centre
+  // twice, then the outline's corners.
+  const nums = (el) => (el.getAttribute('d')?.match(/-?[\d.]+/g) || [el.getAttribute('cx'), el.getAttribute('cy')]).map(Number)
+  // rowOf returns the row whose x is the dot el's (within 0.03 units: both
+  // are written to 2 decimals), or -1.
+  const rowOf = (t, el, [cx] = nums(el)) => t.xs.findIndex((x) => Math.abs(x - cx) < 0.03)
   // dotsOf returns the dots of series group g at row j.
-  const dotsOf = (t, g, j) => [...(g?.querySelectorAll('circle.hp-dot') || [])].filter((el) => rowOf(t, el) === j)
+  const dotsOf = (t, g, j) => [...(g?.querySelectorAll('.hp-dot') || [])].filter((el) => rowOf(t, el) === j)
 
   // mark moves data-hp-active to el (null: nowhere). It sets the attribute
   // every time, since a morph removes it from an element it keeps, and
@@ -57,12 +62,13 @@
   // The hooks hx-plot.js calls (with its internal API I first).
   H.marks = {
     // hit finds the active dot for a pointer at client (x, y) on chart svg
-    // with payload t and screen matrix m: in mode x, the nearest circle.hp-dot
-    // of a g.hp-series within its reach that renders, lies at a row's x and
-    // whose series' entry in that row (the entry whose slot's group is the
-    // dot's parent) has a point key; on an exact tie the later dot wins. A
-    // dot's reach is 6 CSS px (24 for touch), or its drawn radius plus half
-    // its stroke width (its r and stroke-width, scaled) when that is more,
+    // with payload t and screen matrix m: in mode x, the nearest .hp-dot
+    // (a circle, or a symbol's path) of a g.hp-series within its reach that
+    // renders, lies at a row's x and whose series' entry in that row (the
+    // entry whose slot's group is the dot's parent) has a point key; on an
+    // exact tie the later dot wins. A dot's reach is 6 CSS px (24 for
+    // touch), or its drawn radius (its r, or how far a symbol's farthest
+    // corner lies) plus half its stroke-width, scaled, when that is more,
     // so a click anywhere on a large dot takes it. It returns the dot's
     // row, or nothing.
     hit(I, svg, t, m, x, y, touch) {
@@ -72,10 +78,12 @@
       // Distances in CSS px, squared; s is the scale (CSS px per unit), squared.
       const s = m.a * m.a + m.b * m.b
       let best = Infinity
-      for (const el of svg.querySelectorAll('g.hp-series>circle.hp-dot')) {
-        const d = ((el.getAttribute('cx') - p.x) ** 2 + (el.getAttribute('cy') - p.y) ** 2) * s
+      for (const el of svg.querySelectorAll('g.hp-series>.hp-dot')) {
+        const n = nums(el)
+        const d = ((n[0] - p.x) ** 2 + (n[1] - p.y) ** 2) * s
         // (A missing attribute reads 0; one that is not a number, no reach of its own.)
-        const r = +el.getAttribute('r') + el.getAttribute('stroke-width') / 2 || 0
+        const corners = n.map((v, i) => (i % 2 ? 0 : Math.hypot(v - n[0], n[i + 1] - n[1])))
+        const r = Math.max(el.getAttribute('r'), ...corners) + el.getAttribute('stroke-width') / 2 || 0
         if (!(d <= best && d <= Math.max((touch ? 24 : 6) ** 2, r * r * s))) continue
         const j = rowOf(t, el)
         const g = el.parentNode
@@ -99,7 +107,9 @@
     // the pointer's active dot, or the keyboard's dot of the row's one
     // keyed entry among those the reader sees (the key Enter sends); in
     // mode xy the point's element when the row has a key p and it renders.
-    // A row with two or more keyed entries, and band mode, mark nothing.
+    // For the keyboard a row with two or more keyed entries marks nothing;
+    // the pointer's dot is marked whatever the count. Band mode marks
+    // nothing.
     active(I, c) {
       const t = c && I.tips(c.svg)
       let el = null

@@ -100,8 +100,8 @@ type plan struct {
 	// its top and at its bottom, and eqMinLeft is the narrowest left
 	// margin the layout may pick. Both 0 otherwise.
 	eqInset, eqMinLeft float64
-	// dotMax is the largest radius of the plain dots (a Dot's, a Line's
-	// Points), at least dotRadius, and clip the overhang of the plot's
+	// dotMax is the farthest the plain dots (a Dot's, a Line's Points)
+	// reach from their centers, at least dotRadius, and clip the overhang of the plot's
 	// clip rect (see setClip).
 	dotMax, clip float64
 
@@ -425,7 +425,7 @@ var markTypes = []func(Mark) (markView, bool){
 		return markView{s: &series{kind: kindBar, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, css: m.Class, keys: m.Keys}}
 	}),
 	viewAs(func(m Dot) markView {
-		return markView{s: &series{kind: kindDot, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, labels: m.Labels, labelFmt: m.LabelFormat, valueFmt: m.ValueFormat, xFmt: m.XFormat, omitMissing: m.OmitMissing, above: m.Above, size: m.Size, css: m.Class, dotRad: m.Radius, avoidLines: m.LabelsAvoidLines, classes: m.Classes, keys: m.Keys}}
+		return markView{s: &series{kind: kindDot, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, labels: m.Labels, labelFmt: m.LabelFormat, valueFmt: m.ValueFormat, xFmt: m.XFormat, omitMissing: m.OmitMissing, above: m.Above, size: m.Size, css: m.Class, dotRad: m.Radius, avoidLines: m.LabelsAvoidLines, classes: m.Classes, keys: m.Keys, symName: m.Symbol, symNames: m.Symbols}}
 	}),
 	viewAs(func(m Waterfall) markView {
 		return markView{s: &series{kind: kindWaterfall, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, totals: m.Totals, css: m.Class, keys: m.Keys, headings: m.Headings}}
@@ -765,6 +765,9 @@ func (p *plan) checkSeries(s *series) error {
 	}
 	if s.keys != nil && len(s.keys) != len(s.y) {
 		return fmt.Errorf("hyperplot: %s: Keys has %d values but Y has %d", desc(), len(s.keys), len(s.y))
+	}
+	if err := s.checkSymbols(desc); err != nil {
+		return err
 	}
 	if s.headings != nil && len(s.headings) != len(s.y) {
 		return fmt.Errorf("hyperplot: %s: Headings has %d values but Y has %d", desc(), len(s.headings), len(s.y))
