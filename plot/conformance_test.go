@@ -100,6 +100,14 @@ func decodeRaw(raw json.RawMessage, v any) error {
 }
 
 type confMark struct {
+	// A pie's hole (a fraction of its radius), the category that stands
+	// for the rest, its slices' pinned slots, and whether it leaves out
+	// its labels.
+	Hole     float64 `json:"hole"`
+	Other    string  `json:"other"`
+	Slots    []int   `json:"slots"`
+	NoLabels bool    `json:"noLabels"`
+
 	Type  string  `json:"type"`
 	Name  *string `json:"name"`
 	Class string  `json:"class"` // the mark's Class
@@ -420,6 +428,9 @@ func (in *confChart) chart() (*Chart, error) {
 		if (m.Size != nil || m.ValueTexts != nil || m.OmitMissing) && m.Type != "dot" {
 			return nil, fmt.Errorf("mark %d: size, valueTexts and omitMissing belong to a dot, not a %s", mi, m.Type)
 		}
+		if (m.Hole != 0 || m.Other != "" || m.Slots != nil || m.NoLabels) && m.Type != "pie" {
+			return nil, fmt.Errorf("mark %d: hole, other, slots and noLabels belong to a pie, not a %s", mi, m.Type)
+		}
 		if m.ValueTexts != nil && len(m.ValueTexts) != len(m.Y) {
 			return nil, fmt.Errorf("mark %d: %d valueTexts for %d points", mi, len(m.ValueTexts), len(m.Y))
 		}
@@ -452,6 +463,14 @@ func (in *confChart) chart() (*Chart, error) {
 				return nil, fmt.Errorf("mark %d: a waterfall needs categories", mi)
 			}
 			c.Marks = append(c.Marks, Waterfall{Name: name, X: cats, Y: y, Totals: m.Totals, Class: m.Class, Keys: m.Keys})
+		case "pie":
+			cats, ok := x.(Categories)
+			if !ok {
+				return nil, fmt.Errorf("mark %d: a pie needs categories", mi)
+			}
+			c.Marks = append(c.Marks, Pie{
+				Name: name, X: cats, Y: y, Slots: m.Slots, Other: m.Other, Hole: m.Hole, NoLabels: m.NoLabels, Class: m.Class,
+			})
 		case "box":
 			cats, ok := x.(Categories)
 			if !ok {

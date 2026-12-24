@@ -846,6 +846,9 @@ func TestMarkInfo(t *testing.T) {
 		{Cells{Name: "h"}, true, "Cells", "h"},
 		{&Cells{Name: "h"}, true, "Cells", "h"},
 		{(*Cells)(nil), false, "", ""},
+		{Pie{Name: "p"}, true, "Pie", "p"},
+		{&Pie{Name: "p"}, true, "Pie", "p"},
+		{(*Pie)(nil), false, "", ""},
 		{RuleY{Y: 2, Label: "r"}, true, "RuleY", ""},
 		{&RuleY{Y: 2, Label: "r"}, true, "RuleY", ""},
 		{(*RuleY)(nil), false, "", ""},
@@ -875,6 +878,12 @@ func TestMarkInfo(t *testing.T) {
 		ann := tt.kind == "RuleX" || tt.kind == "SpanX" || tt.kind == "SpanY" || tt.kind == "Shape"
 		if ann && (v.s != nil || v.ann == nil) {
 			t.Errorf("%d: annotation view %+v", i, v)
+		}
+		if tt.kind == "Pie" {
+			if v.el == nil || v.s != nil || v.ann != nil {
+				t.Errorf("%d: element view %+v", i, v)
+			}
+			continue
 		}
 		if tt.ok && tt.kind != "RuleY" && !ann && v.s.kind.String() != tt.kind {
 			t.Errorf("%d: series kind %v, want %s", i, v.s.kind, tt.kind)

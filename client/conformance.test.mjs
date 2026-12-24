@@ -12,7 +12,7 @@ import { load, Matrix } from './fakedom.mjs'
 
 globalThis.__HYPERPLOT_TEST__ = true
 await import('./hx-plot.js')
-const { parseTips, frameOf, slideOf } = globalThis.__hyperplotTest
+const { parseTips, frameOf, slideOf, announcement } = globalThis.__hyperplotTest
 
 const FIXTURES = new URL('../spec/conformance/', import.meta.url)
 const read = (path) => readFileSync(new URL(path, FIXTURES), 'utf8')
@@ -39,6 +39,7 @@ const CHARTS = [
   'keyorder-xy',
   'bar-keys-band',
   'dot-keys-x',
+  'pie-el',
 ]
 
 // SLIDES are the fixtures drawn as frames of a sliding window: their client
@@ -57,6 +58,17 @@ function page(file, xml = read(file), { companions = ['brush'], scale = 1 } = {}
 }
 
 const MARKS = ['brush', 'marks']
+
+// cover puts the elements that the selectors over name under the pointer,
+// topmost first: what hit testing finds there (mode el, spec §6.5), which
+// the fake browser cannot tell without a layout.
+function cover(env, svg, over = []) {
+  env.doc.under = over.map((sel) => {
+    const el = svg.querySelector(sel)
+    assert.ok(el, sel)
+    return el
+  })
+}
 
 // tap sends two touch taps at client (x, y) on target, as a browser fires
 // them (pointerdown, a frame, click): the first shows the tooltip, the
@@ -86,6 +98,7 @@ function runSelect(file, s, companions) {
   if (at) {
     const target = s.target === 'svg' ? svg : svg.querySelector(s.target)
     assert.ok(target, s.target)
+    if (target !== svg) env.doc.under = [target]
     if (s.tap) tap(env, target, at[0], at[1])
     else env.click(target, at[0], at[1], s.clickDetail ?? 1, s.modifiers)
   }
@@ -159,22 +172,29 @@ for (const name of CHARTS) {
       assert.deepEqual(f.plot, c.geometry.plot)
       if (c.geometry.x) assert.deepEqual([f.kind, ...(f.ok ? [f.d0, f.d1] : [])], c.geometry.x)
       else assert.equal(svg.getAttribute('data-hp-x'), null)
-      const [kind, y0, y1] = svg.getAttribute('data-hp-y').split(' ')
-      assert.deepEqual([kind, +y0, +y1], c.geometry.y)
+      const [kind, y0, y1] = svg.getAttribute('data-hp-y')?.split(' ') ?? []
+      assert.deepEqual(kind && [kind, +y0, +y1], c.geometry.y)
     }
     const t = parseTips(svg.querySelector('metadata.hp-tips').textContent)
     assert.equal(t.mode, c.tips.mode)
-    assert.equal(t.mode === 'xy' ? t.pts.length : t.xs.length, c.tips.n)
+    assert.equal(/xy|el/.test(t.mode) ? t.pts.length : t.xs.length, c.tips.n)
     assert.deepEqual(t.ord, c.tips.ord)
     assert.deepEqual(
       t.rows.map((r) => r.k),
       c.tips.k,
     )
+    // Every target's native title is what the client would announce for its
+    // row (spec §3.7).
+    for (const el of svg.querySelectorAll('[data-hp-i]')) {
+      assert.equal(el.children[0].localName, 'title')
+      assert.equal(el.children[0].textContent, announcement(t.rows[el.getAttribute('data-hp-i')]))
+    }
   })
 
   for (const h of c.hover || []) {
     test(`${name}: hover at ${h.at}`, () => {
       const { env, svg } = page(file)
+      cover(env, svg, h.over)
       env.fire('pointermove', { target: svg, clientX: h.at[0], clientY: h.at[1], pointerType: 'mouse' })
       env.frame()
       assert.equal(env.internal.cur()?.i ?? -1, h.index, h.note)
@@ -184,6 +204,7 @@ for (const name of CHARTS) {
   for (const h of c.tooltip || []) {
     test(`${name}: tooltip at ${h.at}`, () => {
       const { env, svg } = page(file)
+      cover(env, svg, h.over)
       env.fire('pointermove', { target: svg, clientX: h.at[0], clientY: h.at[1], pointerType: 'mouse' })
       env.frame()
       const [head, ...rows] = env.tip.children
@@ -211,8 +232,10 @@ for (const name of CHARTS) {
     test(`${name}: keyboard ${k.keys.join(', ')}`, () => {
       const { env, svg } = page(file)
       svg.focus()
-      for (const key of k.keys) env.key(key)
+      let e
+      for (const key of k.keys) e = env.key(key)
       assert.equal(env.live.textContent, k.live, k.note)
+      if (k.consumed !== undefined) assert.equal(e.defaultPrevented, k.consumed, k.note)
     })
   }
 

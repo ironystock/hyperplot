@@ -6,7 +6,8 @@
 // document order (compareDocumentPosition), pointer capture,
 // ResizeObserver, timers, animation frames, a clock,
 // inline styles, Element.animate (recorded, finished by the test),
-// Element.checkVisibility (over display and visibility flags), scroll
+// Element.checkVisibility (over display and visibility flags),
+// document.elementsFromPoint (what the test says lies there), scroll
 // boxes, an htmx stub that honours htmx.config.extensions and dispatches
 // events like htmx 4's api.triggerHtmxEvent, and an XML parser for the
 // conformance fixtures.
@@ -176,6 +177,7 @@ class El {
     this.scrollTop = 0
     this.scrollHeight = 0
     this.ctm = null
+    this.bbox = { x: 0, y: 0, width: 0, height: 0 } // what getBBox returns
     // What a stylesheet would set: display "none" hides the element and
     // its subtree; visibility "hidden" or "collapse" is inherited, and a
     // descendant's own "visible" shows it again. See checkVisibility.
@@ -362,7 +364,7 @@ class El {
 
   getBBox() {
     // No layout here: CSS never sets a path's d, as in Safari.
-    return { x: 0, y: 0, width: 0, height: 0 }
+    return this.bbox
   }
 
   focus() {
@@ -412,6 +414,13 @@ class Doc {
     this.baseURI = 'https://example.test/dashboard'
     this.noCheckVisibility = false // set by load({checkVisibility: false})
     this.visibilityChecks = 0 // calls of Element.checkVisibility so far
+    this.under = [] // what elementsFromPoint finds, or a function (x, y) of it
+  }
+
+  // elementsFromPoint has no layout to test, so it returns what the test
+  // put in under, topmost first.
+  elementsFromPoint(x, y) {
+    return typeof this.under === 'function' ? this.under(x, y) : [...this.under]
   }
 
   createElement(tag) {

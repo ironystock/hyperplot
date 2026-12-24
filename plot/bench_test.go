@@ -103,6 +103,15 @@ func BenchmarkRenderBox1e6(b *testing.B) {
 	benchRender(b, &Chart{Title: "A million samples", Marks: []Mark{Box{Name: "a", X: x, Samples: s}}})
 }
 
+// BenchmarkRenderPie6 draws a donut of six slices, the most a Pie has,
+// with its labels in columns.
+func BenchmarkRenderPie6(b *testing.B) {
+	benchRender(b, &Chart{Title: "Slices", Marks: []Mark{Pie{
+		Name: "Spend", X: Categories{"Compute", "Storage", "Network", "Support", "Tax", "Other"},
+		Y: []float64{900, 40, 20, 12, 8, 20}, Other: "Other", Hole: 0.6,
+	}}})
+}
+
 // BenchmarkRenderCandle250 draws a year of daily candles (250 trading
 // days on a time axis, prices in cents) with a 20-day moving average.
 func BenchmarkRenderCandle250(b *testing.B) {
