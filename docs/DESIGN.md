@@ -6997,9 +6997,10 @@ open" below.
 - Where the Node example's bullets, gauges and heatmaps (`bullet.mjs`,
   `gauge.mjs`, `heatmap.mjs`) differ from Go's. `bullet-el`, `gauge-el`
   and `heatmap-el` are Go's byte for byte, chart and table. Their values
-  keep Go's digits, minus sign and scientific form, with or without
-  `y.format`, but from 1,000 they have no thousands separators, K or M, as
-  the example's other charts; a legend and a gauge's text are laid out from
+  keep Go's digits and minus sign, and its scientific form under 1e-4, but
+  without `y.format` they have no thousands separators, K or M from 1,000,
+  nor the scientific form from 1e15 (`1000000000000000` for `1×10¹⁵`,
+  `1e+300` for `1×10³⁰⁰`), as the example's other charts; a legend and a gauge's text are laid out from
   the text that is written, so they can differ in place there too. A
   horizontal bullet has the axes and annotations of the example's other
   horizontal charts (above). An upright one (`bullet-band`) stands on the
@@ -7007,7 +7008,8 @@ open" below.
   parts and ids, and the category column of its table is headed "Category"
   where Go says "X". `y.unit` is not written after `y.format`, and a
   heatmap's cell whose text a formatter makes a dash with spaces around it
-  has no data, as Go has it for a dash alone. `Hide`, `CategoryFormat`,
+  has no data, as Go has it for a dash alone; a range whose label is only
+  spaces is left out of the value, where Go writes the spaces. `Hide`, `CategoryFormat`,
   `KeepTick` and `WrapLabels` are not read; `x.label` is drawn under a
   heatmap's columns, since its table has no place for it.
 - The Python example's symbols, bins, log axes and pies follow Go but for
