@@ -2814,7 +2814,9 @@ function describeBins(ctx) {
   if (!inside.length) return ''
   const [a, b] = [s.edges[inside[0]], s.edges[inside.at(-1) + 1]]
   const time = x.kind === 'time'
-  const range = (from, to) => (time ? `${x.text(from)} to ${x.text(to)}`
+  // Edges between seconds keep their fraction, as the headings do.
+  const at = (t) => (chart.heading ? x.text(t) : heading(t) + timeValue(t).slice(19, -1))
+  const range = (from, to) => (time ? `${at(from)} to ${at(to)}`
     : `${number(clean(from))} to ${number(clean(to))}${chart.x?.unit ?? ''}`)
   const out = `${intervals(inside.length)}${time ? ` of ${spanWords(s.edges[1] - s.edges[0])}` : ''} from ${range(a, b)}.`
   if (x.d0 === a && x.d1 === b) return out

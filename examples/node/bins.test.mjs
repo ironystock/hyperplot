@@ -77,6 +77,11 @@ test('the description: intervals in the domain, and the axis when they do not sp
     'Histogram of n, m. 2 intervals from 0 to 20 s. X axis -10 to 30 s. Y axis 0 to 4.')
 })
 
+test('the description keeps the fraction of edges between seconds', () => {
+  const f = draw([{ type: 'bins', name: 'n', edges: { times: [T0, T0 + 500, T0 + 1000, T0 + 1500] }, y: [1, 2, 3] }])
+  assert.match(f.desc, /^Histogram of n: 3 intervals of 500 milliseconds from Mar 3, 14:00:00 to Mar 3, 14:00:01\.5\./)
+})
+
 test('no data yet: a bins without edges is an empty chart, on the other marks\' x', () => {
   const f = draw([{ type: 'bins', name: 'n', y: [] }])
   assert.equal(f.tips.mode, 'x')
