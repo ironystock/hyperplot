@@ -468,7 +468,7 @@ func TestAlignShapes(t *testing.T) {
 			// A chart's own shapes differ, unless it asks for one twice.
 			own := map[string]bool{}
 			for _, s := range mustPlan(t, &out[i]).series {
-				if own[s.symName] && !(i == 0 && tt.name == "color alone") {
+				if own[s.symName] && (i > 0 || tt.name != "color alone") {
 					t.Errorf("%s: chart %d draws two series as a %s", tt.name, i, s.symName)
 				}
 				own[s.symName] = true
