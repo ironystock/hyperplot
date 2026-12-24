@@ -113,7 +113,7 @@ func FormatExponent(v float64, decimals int) string {
 		return "0"
 	}
 	decimals = max(0, min(decimals, 12))
-	exp := int(math.Floor(math.Log10(math.Abs(v))))
+	exp := int(math.Floor(log10(math.Abs(v))))
 	m := v / math.Pow10(exp)
 	// Rounding the mantissa can carry it to 10 (9.99 → "10.0").
 	if strings.HasPrefix(fixed(math.Abs(m), decimals), "10") {

@@ -134,3 +134,16 @@ func ExampleBand() {
 	// 100 100
 	// 200
 }
+
+func ExampleLog() {
+	s := scale.NewLog(1.7, 840, 0, 300).Nice()
+	format := s.TickFormat(4)
+	for _, t := range s.Ticks(4) {
+		fmt.Printf("%s at %.0f px\n", format(t), s.Map(t))
+	}
+	// Output:
+	// 1 at 0 px
+	// 10 at 100 px
+	// 100 at 200 px
+	// 1K at 300 px
+}
