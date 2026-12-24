@@ -1171,7 +1171,7 @@ func checkMatrix(r *specReport, root *xnode, id string, tips wireTipsPayload) {
 			r.addf("§3.8: the head of a grid's table has %d cells for %d columns and a corner", len(cells), w)
 		}
 		for i, c := range cells {
-			if !(c.name == "th" && c.get("scope") == "col") && (i > 0 || c.name != "td") {
+			if (c.name != "th" || c.get("scope") != "col") && (i > 0 || c.name != "td") {
 				r.addf("§3.8: head cell %d of a grid's table is no th[scope=col]", i)
 			}
 		}

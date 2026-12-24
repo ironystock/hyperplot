@@ -246,6 +246,7 @@ func TestHeatmapWire(t *testing.T) {
 
 // cellBox returns the rectangle a cell's path draws.
 func cellBox(t *testing.T, d string) (b box) {
+	t.Helper()
 	b.x0, b.y0, b.x1, b.y1 = boxOf(t, d)
 	return b
 }
@@ -253,7 +254,7 @@ func cellBox(t *testing.T, d string) (b box) {
 // TestHeatmapLayout checks that the cells tile the plot exactly, edge to
 // edge, that each anchor is inside its cell, that a cell without data takes
 // the pointer over its whole box, and that the outline of one lies over its
-// neighbours.
+// neighbors.
 func TestHeatmapLayout(t *testing.T) {
 	for _, n := range [][2]int{{1, 1}, {1, 24}, {7, 24}, {31, 7}, {40, 50}} {
 		for _, w := range []float64{60, 320, 777.7} {
