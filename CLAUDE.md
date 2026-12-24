@@ -21,7 +21,9 @@ server language can implement the wire spec ([ADR 0005](docs/adr/0005-htmx-commu
   the Go API, layout, visual spec and palette, CSS, htmx facts, the
   reference client's behaviour, test standards and the roadmap.
 
-Read both before changing code. **spec.md and DESIGN.md change together**:
+Before changing code, read the parts of both that cover it (spec.md opens
+with a contents list; `grep -n '^##' docs/DESIGN.md` lists DESIGN.md's
+sections). **spec.md and DESIGN.md change together**:
 if your change makes code and either document disagree, update the
 document(s) in the same change and say why. A change to the wire (markup,
 attributes, parameters, events, swap behaviour) also updates the fixtures
@@ -74,7 +76,7 @@ make conformance  # hpcheck on the Python and Node fixture output, the gallery a
 make race     # go test -race ./...
 make lint     # hygiene, then gofumpt -l, go vet, staticcheck, golangci-lint run (CI's pinned versions, via go run)
 make hygiene  # LF line endings, zero dependencies, go mod tidy -diff
-make check    # what CI runs, on one machine: lint, race tests, goldens unchanged, benchmarks once, client, size, py, py-oldest, nodeex, conformance, browser (needs Chrome and npm ci in client/)
+make check    # what CI runs, on one machine, except the fuzz smoke test and the OS/Go matrix: lint, race tests, goldens unchanged, benchmarks once, client, size, py, py-oldest, nodeex, conformance, browser (needs Chrome and npm ci in client/)
 make fmt      # gofumpt -w .
 make golden   # go test ./plot -run Golden -update, then -run Preview -update on the examples with preview/  (then review the diff)
 make fuzz     # every Fuzz* target, FUZZTIME=30s each
@@ -108,8 +110,9 @@ Lint config check: `golangci-lint config verify`.
 
 - **Standard library only.** Never add a `require` to `go.mod`; CI fails on
   any dependency. The client has no runtime dependencies; dev-only
-  dependencies in `client/package.json` (`playwright-core`, `htmx.org`)
-  serve the browser tests, and `node --test` needs none of them.
+  dependencies in `client/package.json` (`playwright-core`, `htmx.org`,
+  `terser`) serve the browser tests and the size check, and `node --test`
+  needs none of them.
 - **Go 1.24.** `go.mod` says `go 1.24`; don't use newer language or library
   features even if a newer toolchain is installed.
 - **Format with `gofumpt -w`**, keep `go vet`, staticcheck and golangci-lint
@@ -126,8 +129,11 @@ Lint config check: `golangci-lint config verify`.
   client inserts text with `textContent` only.
 - **Concurrency.** `Render` must be safe to call concurrently and must not
   mutate the `Chart` or its slices. Tests run with `-race`.
-- **Commits** follow Conventional Commits (`feat(hx): ...`). Agents don't
-  commit, push or create branches; the maintainer does.
+- **Commits** follow Conventional Commits (`feat(hx): ...`). Agents working
+  for the maintainer branch, commit and push as the work needs, without
+  asking each time. Every change goes through a pull request, never directly
+  to `main` unless the maintainer asks for that one time; merge it once its
+  CI is green.
 
 ## Line endings: LF only
 

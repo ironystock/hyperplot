@@ -4281,7 +4281,9 @@ Python.
 - Every exported identifier has godoc that starts with its name.
 - Use LF line endings, enforced by `.gitattributes`.
 - Errors are prefixed `hyperplot: `.
-- No commits are made by automation; the maintainer commits.
+- Agents working for the maintainer branch, commit and push as the work
+  needs; every change goes through a pull request, merged once its CI is
+  green.
 
 ## Roadmap
 
