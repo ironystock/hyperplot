@@ -159,6 +159,9 @@ under **Changed** and marked **Breaking**.
 
 ### Fixed
 
+- The tooltip of a cell (`Cells`, and now `Heatmap`) shows no colour key,
+  as spec.md §3.5 has it for slot 0. `hx-plot.css` drew a dash in the
+  text's colour.
 - `scale.FormatExponent` writes the right number for subnormal values: 1e-310
   was `0.0×10⁻³⁰⁸`.
 

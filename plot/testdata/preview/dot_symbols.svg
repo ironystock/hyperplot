@@ -73,6 +73,7 @@
 .hp-tip-n{flex:none;max-width:60%;color:var(--hp-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hp-tip-v:empty+.hp-tip-n{max-width:none;flex:0 1 auto;min-width:0}
 .hp-tip .hp-key{flex:none;width:12px;height:2px;border-radius:1px;background:currentColor}
+.hp-tip [class=hp-key]{display:none}
 .hp-tip .hp-key[data-hp-symbol=square]{height:12px;clip-path:polygon(2.46px 2.46px,9.54px 2.46px,9.54px 9.54px,2.46px 9.54px)}
 .hp-tip .hp-key[data-hp-symbol=x]{height:12px;clip-path:polygon(3.76px 1.52px,6px 3.76px,8.24px 1.52px,10.48px 3.76px,8.24px 6px,10.48px 8.24px,8.24px 10.48px,6px 8.24px,3.76px 10.48px,1.52px 8.24px,3.76px 6px,1.52px 3.76px)}
 .hp-tip .hp-key[data-hp-symbol=triangle]{height:12px;clip-path:polygon(6px 1.33px,11.39px 10.67px,0.61px 10.67px)}

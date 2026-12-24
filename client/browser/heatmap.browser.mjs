@@ -57,7 +57,7 @@ function grid(id, rows, cols, value) {
   )
 }
 
-const CSS = '.row{display:flex;flex-wrap:wrap;gap:24px;padding:60px 24px 24px;align-items:flex-start}.tall{height:3000px}[data-theme=dark]{background:#1a1a19}body.phone{margin:0}'
+const CSS = '.row{display:flex;flex-wrap:wrap;gap:24px;padding:60px 24px 24px;align-items:flex-start}.tall{height:3000px}[data-theme=dark]{background:#1a1a19}body.phone{margin:0}#h-e-1-b{display:none}#h-e-2-c,#h-e-3-a{visibility:hidden}'
 const REC = `window.sel = []
 window.said = []
 document.addEventListener('htmx:plot:select', (e) => window.sel.push([e.detail.x, e.detail.y, e.detail.series]))
@@ -100,6 +100,15 @@ before(async () => {
   const swap = `<div id="w" hx-get="/next" hx-trigger="go" hx-swap="innerMorph" hx-plot:brush="">${first}</div><div class="tall"></div>`
   server.page('/swap', html(swap))
   server.frames('/next', [next])
+  const nums = (n) => Array.from({ length: n }, (_, i) => String(i + 1))
+  const abc = ['a', 'b', 'c']
+  const name = (_, c) => c
+  server.page(
+    '/hidden',
+    html(
+      `<div class="row">${grid('h', nums(3), abc, name)}${grid('row', ['1'], abc, name)}${grid('col', nums(3), ['a'], name)}</div>${grid('tall', nums(40), ['a', 'b'], name)}`,
+    ),
+  )
   if (old) {
     file('/old/hx-plot.js', 'text/javascript', old)
     file('/old/hx-plot-brush.js', 'text/javascript', released('hx-plot-brush.js'))
@@ -216,6 +225,9 @@ test('every cell is read by the pointer, by its native title and in the table, o
     assert.equal(under, `${r.t}: ${name} ${v === '–' ? 'no data' : v}`, 'the value printed over a cell lets the pointer through')
     assert.equal(table[i], v === '–' ? '– no data' : v)
   }
+  // Its key is slot 0's: no slot colors the cell, and beside "–" a dash
+  // would read as another missing value (spec §3.5).
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.hp-tip .hp-key')).display), 'none')
   // Off its slash, a cell without data is still that cell.
   await page.mouse.move(...(await client('hm', [240, 80])))
   await settle()
@@ -258,6 +270,39 @@ test('the arrows step in four directions, stop at the edges and never scroll the
   assert.deepEqual(ring, [['visible', d], ['visible', d]])
   await page.keyboard.press('Enter')
   assert.deepEqual(await page.evaluate(() => window.sel), [['Evening', 'Wed & Thu', 'Latency']])
+  noErrors()
+})
+
+test('the keys pass over cells the page hides, step one row or one column, and scroll the cell into view', async () => {
+  await open('/hidden')
+  // walk focuses chart id, presses the keys and returns the headings read.
+  const walk = async (id, keys) => {
+    await page.evaluate((id) => document.getElementById(id).focus({ preventScroll: true }), id)
+    const at = []
+    for (const k of keys) {
+      await page.keyboard.press(k)
+      await settle()
+      at.push((await live()).split(':')[0])
+    }
+    return at
+  }
+  assert.deepEqual(
+    await walk('h', ['Home', 'ArrowRight', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'End']),
+    // b1 is hidden with display: none, and c2 and a3 with visibility.
+    ['1, a', '1, c', '3, c', '3, c', '3, b', '2, b', '2, b'],
+  )
+  assert.deepEqual(await walk('row', ['ArrowRight', 'ArrowRight', 'ArrowDown', 'ArrowUp', 'End']), ['1, a', '1, b', '1, b', '1, b', '1, c'])
+  assert.deepEqual(await walk('col', ['ArrowDown', 'ArrowDown', 'ArrowRight', 'End', 'Control+End']), ['1, a', '2, a', '2, a', '2, a', '3, a'])
+  assert.equal(await page.evaluate(() => scrollY), 0)
+  // A chart taller than the window: the cell of each step is on screen.
+  await walk('tall', ['Home'])
+  for (let i = 1; i < 40; i++) {
+    await page.keyboard.press('ArrowDown')
+    await settle()
+    const box = await page.evaluate((i) => document.querySelector(`#tall [data-hp-i="${2 * i}"]`).getBoundingClientRect().toJSON(), i)
+    assert.ok(box.top >= -1 && box.bottom <= 901, `row ${i + 1} is at ${box.top} to ${box.bottom}`)
+  }
+  assert.equal(await live(), '40, a: Load a')
   noErrors()
 })
 

@@ -3085,6 +3085,11 @@ Rules:
   keeps the bar. The legend's key is the symbol's own path and needs none.
   `Theme.CSS()` is embedded in Standalone files, so adding the five rules
   changed every standalone golden and preview, in their `<style>` alone.
+- **No tooltip key for slot 0.** The ramp, not a slot, colours a cell, so
+  its entry has slot 0 and the client gives its key the class `hp-key`
+  alone. `.hp-tip [class=hp-key]{display:none}` takes it out: until W10 it
+  showed as a dash in the text's colour, which beside the `"–"` of a
+  heatmap's cell without data read as two.
 - **Dot rings** (with `Dot.Radius` and `EndRadius`). A dot's 2 px ring is
   its own `stroke-width="2"` attribute, coloured `var(--hp-surface)` by the
   theme. A page widens it through `Class`, and the rule must select the

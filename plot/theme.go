@@ -496,6 +496,8 @@ func (t Theme) CSS() string {
 	// ellipsized there instead of running past it.
 	w(".hp-tip-v:empty+.hp-tip-n{max-width:none;flex:0 1 auto;min-width:0}")
 	w(".hp-tip .hp-key{flex:none;width:12px;height:2px;border-radius:1px;background:currentColor}")
+	// Slot 0 (a cell's row) has no color key (spec §3.5), and no other class.
+	w(".hp-tip [class=hp-key]{display:none}")
 	// A dot drawn as a symbol (spec §3.3, §6.5): the client copies its
 	// data-hp-symbol to the key, which is then cut to the symbol, at the
 	// legend key's size. An unknown name keeps the bar. The legend's own

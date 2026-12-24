@@ -701,7 +701,7 @@ func TestThemeCSS(t *testing.T) {
 		".hp-s1{color:var(--hp-series-1)}", ".hp-s8{color:var(--hp-series-8)}",
 		"prefers-reduced-motion:no-preference", ".hp-anim path",
 		".htmx-request .hp,.hp.htmx-request{opacity:.6",
-		".hp-tip{", ".hp-tip-v{", ".hp-tip-n{", ".hp-tip .hp-key{",
+		".hp-tip{", ".hp-tip-v{", ".hp-tip-n{", ".hp-tip .hp-key{", ".hp-tip [class=hp-key]{display:none}",
 		"@media (forced-colors:active)", "CanvasText",
 		".hp-table{", "tabular-nums", ".hp-sr{position:absolute;",
 		".hp .hp-label,.hp .hp-rule-label{paint-order:stroke;stroke:var(--hp-surface)",
