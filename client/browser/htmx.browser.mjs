@@ -501,7 +501,7 @@ test('a drag over the text of a brushable chart selects none of it', async () =>
 test('elements named or with the id "hyperplot" do not stop the extension', async () => {
   await page.goto(server.url + '/clobber')
   await ready()
-  assert.equal(await page.evaluate(() => window.hyperplot.version), '0.20.0')
+  assert.equal(await page.evaluate(() => window.hyperplot.version), '0.21.0')
   assert.ok(await page.evaluate(() => !!window.hyperplot.brush), 'the brush companion started')
   await page.focus('#lt')
   await page.keyboard.press('ArrowRight')
