@@ -1889,6 +1889,8 @@ the Go renderer's exact output, which meets Level 3.
   as neither end is an outer one, in a group with `hp-neutral`. It keeps its
   slot in the group and in its entries, since the client finds a group's
   classes by the slot and so gives the tooltip's key the neutral ink. The
+  1 px center line is the baseline, drawn over the bars, so a click exactly
+  on it names the category and no level. The
   domain is as far below zero as above (`divergingDomain`), and
   `data-hp-y` holds it with its sign; ticks go through `|v|`
   (`yTickFormat`), and values, titles and the table are magnitudes.

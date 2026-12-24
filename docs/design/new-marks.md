@@ -3857,6 +3857,10 @@ to confirm:
   where §7.3 has 0. W5 superseded the reason: the client finds a slot's
   group and copies `hp-neutral` to the tooltip's key, so the key is in the
   neutral ink and not misleading. Slot 0 would take the key away.
+* **The fixture does not check that the domain is symmetric**, as §7.3 has
+  it: the assertions read `data-hp-y` by the number pattern of §1.1 only, and
+  the Node example's selectors take no value with a space. spec.md has it as
+  a SHOULD, and `TestDivergingDomain` checks it in Go.
 * **The neutral bar has square ends**, as neither is an outer one.
 * **`Chart.Horizontal`** draws dumbbells and diverging bars, whose usual
   form it is. A slope chart, or any `Line`, on its side is an error, as W6

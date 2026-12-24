@@ -128,7 +128,9 @@ for (const [name, sel, cls, cat, series, has, down] of [
   ['a dot in a row', '#dumbbell-h-d-a7dd3a69-6b63eded', 'hp-dot', 'Utah', 'After', '8 ms; Change −37 ms'],
   ['the line in a row', '#dumbbell-h-l-38cd596e', 'hp-hit', 'Commonwealth of Massachusetts', '', '140 ms; Change −1,060 ms'],
   ['a segment', '#dv-b-c6362be3-b643c704', 'hp-bar', 'Service', 'Agree', '40%'],
-  ['the neutral segment', '#dv-b-e9330778-b643c704', 'hp-bar', 'Service', 'Neutral', '15%', 0.25], // its middle lies under the 1 px center line
+  ['the neutral segment', '#dv-b-e9330778-b643c704', 'hp-bar', 'Service', 'Neutral', '15%', 0.25],
+  // The 1 px center line is drawn over the bar and has the pointer there.
+  ['the center line on the neutral segment', '#dv-b-e9330778-b643c704', 'hp-baseline', 'Service', '', '15%'],
   ['a segment in a row', '#diverging-h-s-f5af6643 .hp-bar', 'hp-bar', 'Quick service', 'Strongly disagree', '40%'],
   ['a dot of a slope', '#sl-s-6b63eded .hp-dot:last-child', 'hp-dot', '2025', 'Utah', '47%'],
 ]) {
@@ -278,7 +280,7 @@ for (const [name, id, to, sels] of [
 
 // ---- Color. ----
 
-test('in forced colors links, leaders and names are text, and the neutral level and the shapes are still there', async () => {
+test('in forced colors leaders and names are text, and links and the neutral level show on the canvas', async () => {
   await page.emulateMedia({ forcedColors: 'active' })
   try {
     await open('/')
