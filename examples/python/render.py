@@ -1,13 +1,16 @@
 """render.py: draw hx-plot charts as SVG, and their data tables, in Python.
 
 This is the part of a server that the wire spec (spec/spec.md) is about. It
-draws lines, areas, bars, bullets, dots, waterfalls, box plots, candles and
-binned cells, horizontal rules, and vertical rules, shaded ranges and shapes
+draws lines, areas, bars, bullets, dots, waterfalls, box plots, candles,
+dumbbells, diverging bars and binned cells, horizontal rules, and vertical rules, shaded ranges and shapes
 (RuleX, SpanX, SpanY, Shape), on a time, linear, log or band (category) x
 axis and a linear or log y axis:
 
 - lines and areas are hovered by x (mode "x", spec §3.5), and on a time
-  axis they can slide as their window moves (spec §4.4);
+  axis they can slide as their window moves (spec §4.4); a line may have a
+  dot on every point (Mark.points) and, over categories, its name and value
+  at both ends (Mark.end_labels): over two categories the two make a slope
+  chart, whose lines rise and fall between named ends;
 - bars take a band axis, grouped or stacked (mode "band");
 - bullets (Bullet, Go's Bullet) take a band axis too: a thin bar per
   category on its qualitative ranges, g.hp-ranges under the marks, with a
@@ -24,6 +27,16 @@ axis and a linear or log y axis:
   (summarize), or precomputed summaries, their values in parts
   ("Low 1; Q1 3.25; Median 5.5; Q3 7.75; High 9; Outliers 1 (40); n 10"),
   with a colgroup of part columns per series in the table;
+- dumbbells (kind 'dumbbell', Go's Dumbbell) take a band axis (mode
+  "band"), two or more over the same categories: a dot per series, in a
+  shape of its own, with the id {chart}-d-{seriesKey}-{catKey}, and a line
+  from the lowest to the highest ({chart}-l-{catKey}). The second of two
+  has its change from the first in parts ("58%; Change +12%");
+- diverging bars (kind 'diverging', Go's Diverging) take one too: the
+  levels of an answer, stacked outward on either side of a center line,
+  with the neutral level across it, on a value axis labelled with
+  magnitudes. render_comparisons.py places them, the dots of dumbbells
+  and the labels at the ends of lines, and describes their charts;
 - a candlestick series takes a time, linear or band axis, one per chart,
   alone but for lines (a moving average) and rules: a wick from low to
   high and a body from open to close, hollow when it closes at or above
@@ -92,21 +105,22 @@ axis and a linear or log y axis:
   x_log, y_log, data-hp-x and data-hp-y "log d0 d1", spec §4.2): equal
   ratios span equal distances. A value at or below zero has no place on
   it: it is missing, never an error, and the description counts it
-  (drop_non_positive). A log y takes lines, dots, bubbles, boxes and
-  candles; a log x takes lines, areas and dots over numbers
+  (drop_non_positive). A log y takes lines, dots, bubbles, boxes, candles
+  and dumbbells; a log x takes lines, areas and dots over numbers
   (_check_log);
 - Chart.horizontal (Go's Horizontal) exchanges the axes of a chart of
-  bars, bullets, boxes or dots over categories: the categories run down the left
+  bars, bullets, boxes, dots, dumbbells or diverging bars over
+  categories: the categories run down the left
   and the values along the bottom. It is hovered in mode "el", row by row
   (spec §3.5.1). Everything keeps its position by role, px on the
   category's axis and y.py on the values', and Plan.at and Pen turn a
   position into x and y; render_rows.py lays it out and writes it;
 - a pie or donut (Pie, Go's Pie), a funnel (Funnel), a treemap (Treemap,
-  one per group), a gauge (Gauge) and a heatmap over two sets of
-  categories (Heatmap) have no axes and are hovered in mode "el", element
-  by element: render() hands their charts to render_el.py,
-  render_rows.py, render_treemap.py, render_ranges.py and
-  render_heatmap.py, and nothing below is about them.
+  one per group), a gauge (Gauge), a heatmap over two sets of categories
+  (Heatmap), a radar (Radar) and a unit chart (Units) have no axes and are
+  hovered in mode "el", element by element: render() hands their charts to
+  render_el.py, render_rows.py, render_treemap.py, render_ranges.py,
+  render_heatmap.py, render_radar.py and render_units.py, and nothing below is about them.
 
 A chart with no data marks is drawn as an empty mode "x" chart. render()
 returns the <svg> and the <table> that goes with it (spec §3.8). Nothing in
@@ -123,7 +137,7 @@ render() is a pipeline with the stages of the Node example
 3. the mark list (3a, mark_list: one series per data mark, with keys and
    slots; rules are kept apart, since they are not series) with one
    drawer per kind (3b, DRAWERS): line, area, bar, dot, waterfall, box,
-   candle, cells, bins, bullet, rule;
+   candle, cells, bins, bullet, dumbbell, diverging, rule;
 4. the mode chooser (4a, choose_mode, spec §3.5, with what each mode
    hovers: rows_x, rows_band, points_xy) and one tips writer per mode (4b,
    TIPS_WRITERS): x, band, xy, el; a value with parts goes through parts() and
@@ -136,7 +150,8 @@ render() is a pipeline with the stages of the Node example
    through;
 7. stacking (stack): each point's lower and upper edge in data units, a
    waterfall's running total, a box's summary (box_edges), a candle's
-   prices (candle_edges) and a cell's centre (cell_edges).
+   prices (candle_edges), a cell's centre (cell_edges) and the levels of
+   diverging bars (render_comparisons.diverging_edges).
 
 plan() chooses the mode, then runs the x mapper, the mark list, stacking
 and the y mapper, in that order; _svg() runs the drawers and the tips
@@ -152,16 +167,20 @@ a missing or non-finite value, or one beyond ±1e300 (as in the Go and Node
 renderers), is a gap (in a waterfall, a skipped step; in a box's samples,
 ignored), and a box summary or a candle out of order is not drawn. Only a
 chart that cannot be drawn (a bad id, mismatched lengths, mixed x kinds, a
-category twice in one bar, bullet, waterfall, box or candle series, an x value
-twice in a candle series, a bullet, a waterfall, a box, a candle or bins beside a
-data mark they cannot share with, two candles, bins whose edges are not
+category twice in one bar, bullet, waterfall, box, candle, dumbbell or
+diverging series, an x value twice in a candle series, a bullet, a
+waterfall, a box, a candle, bins, a dumbbell or a diverging bar beside a
+data mark they cannot share with, dumbbells or diverging bars alone or over
+different categories, an odd count of diverging bars without a neutral
+middle, end_labels on a line that is not over categories, two candles, bins whose edges are not
 even or differ from another's, too small, an annotation of
 another x kind or whose labels or ends do not match its values in length,
 a shape on a time or band x, equal_scale without both domains or on a
 time or band x, a log axis under a mark that needs a linear one or with a
 domain not above zero, a cells grid of the wrong shape, two cells marks, cells
 beside a mark other than dots, or on a time or band x, a horizontal chart of
-marks that are not bars, bullets, boxes or dots over categories)
+marks that are not bars, bullets, boxes, dots, dumbbells or diverging bars
+over categories)
 or that names an author class Go would reject (Mark.css, or an
 annotation's css) raises ValueError. An annotation range that ends before
 it starts, or has a missing end, is data: it is not drawn.
@@ -194,7 +213,7 @@ DASH = chr(0x2013)  # the en dash that stands for a missing value (spec §3.5)
 MINUS = chr(0x2212)  # the minus sign of a waterfall's values, as in the Go renderer
 MISSING_CELL = f'<td><span aria-hidden="true">{DASH}</span><span class="hp-sr"> no data</span></td>'  # spec §3.8
 MAX_SERIES = 8  # the stylesheet has eight colour slots (spec §3.3)
-KINDS = ('line', 'area', 'bar', 'dot', 'waterfall', 'box', 'candle')
+KINDS = ('line', 'area', 'bar', 'dot', 'waterfall', 'box', 'candle', 'dumbbell', 'diverging')
 MAX_VALUE = 1e300  # as in the Go renderer: beyond it a value is missing, so spans and piles stay finite
 WATERFALL_PARTS = ('Change', 'Total')  # the part labels of a waterfall step (presentation, as in Go)
 UP_STROKE = 1.5  # a hollow (increase) step's stroke; it is inset by half of it
@@ -208,6 +227,7 @@ BOX_STROKE = 1.5  # a box's outline and whiskers; the box is inset by half of it
 TUKEY_K = 1.5  # the reach of Tukey's fences, in interquartile ranges
 MAX_OUTLIER_TITLES = 50  # outliers per box with a native <title>; the rest have none
 MAX_OUTLIER_VALUES = 10  # outlier values a box's reading lists before "…"
+DUMBBELL_PARTS = ('', 'Change')  # the second of two dumbbells': its value, then the change from the first's
 CANDLE_PARTS = ('Open', 'High', 'Low', 'Close', 'Change')  # a candle's part labels (presentation, as in Go)
 BAR_MAX = 28.0  # the widest bar this renderer draws (draw_bar's cap), and so the widest candle body
 CANDLE_SHARE = 0.6  # on a time or linear axis, a body's share of the smallest gap between candles
@@ -220,12 +240,13 @@ EQUAL_TOL = 1e-9  # equal_scale leaves px per unit this close (relatively) alone
 @dataclass
 class Mark:
     """One data series. kind is 'line', 'area', 'bar', 'dot', 'waterfall',
-    'box' or 'candle'. xs are aware datetimes (a time axis), numbers (a linear axis) or
-    category strings (a band axis); every mark in a chart uses one kind, and
-    bars, waterfalls and boxes take categories, each once per series. ys
-    holds one value per x. A missing or non-finite value or one beyond
-    ±1e300, or a None x, is a point that is not plotted: lines and areas
-    break there.
+    'box', 'candle', 'dumbbell' or 'diverging'. xs are aware datetimes
+    (a time axis), numbers (a linear axis) or category strings (a band
+    axis); every mark in a chart uses one kind, and bars, waterfalls,
+    boxes, dumbbells and diverging bars take categories, each once per
+    series. ys holds one value per x. A missing or non-finite value or one
+    beyond ±1e300, or a None x, is a point that is not plotted: lines and
+    areas break there.
 
     A waterfall's ys are the change at each step (a missing one skips the
     step: the running total carries over), and it is the chart's only data
@@ -253,6 +274,24 @@ class Mark:
     with lines (a moving average) and rules; the chart's stack does not
     apply.
 
+    Two to eight dumbbells over the same categories make a dumbbell chart
+    (Go's Dumbbell): a dot per series in each category, and a line from
+    the lowest to the highest. With exactly two, the second's values carry
+    the change from the first's ("58; Change +12"). Values are positions,
+    so the y axis need not include zero. Dots at one value, or too close to
+    tell apart, stand side by side.
+
+    Two to eight diverging marks over the same categories, from the most
+    negative level to the most positive, make a diverging bar chart (Go's
+    Diverging), such as the answers of a survey: the first half stacks
+    below the center line and the second half above it, and the middle one
+    of an odd count, which must be neutral, stands on it. ys are
+    magnitudes, drawn as given; one below 0 is missing. The value axis is
+    labelled with magnitudes on both sides and, unless y_domain is set,
+    reaches as far on one as on the other; in y_domain, and for rules, the
+    lower side is negative. Both kinds share a chart only with their own
+    and with annotations; the chart's stack does not apply.
+
     css holds the series' author classes (spec §3.3), Go's Class: names
     separated by spaces, which a page's own stylesheet uses to style the
     series. They are written, after the hp-* classes and normalised to
@@ -276,7 +315,10 @@ class Mark:
     # dots: the symbol every point is drawn as (Go's Dot.Symbol), one of
     # SYMBOL_NAMES; '' and 'circle' keep circles. symbols (Go's
     # Dot.Symbols) gives one per point, '' for the series' symbol and
-    # 'circle' for a circle. Not with size: a bubble is a circle.
+    # 'circle' for a circle. Not with size: a bubble is a circle. A
+    # dumbbell takes symbol too, where '' is the first of circle, diamond,
+    # square, triangle, triangle-down and x that no other mark has: name
+    # 'circle' for every mark to tell them apart by colour alone.
     symbol: str = ''
     symbols: Optional[Sequence[str]] = None
     base: Optional[Sequence[Optional[float]]] = None  # areas: the lower edge per point; None fills to zero; ignored when stacked
@@ -289,6 +331,12 @@ class Mark:
     low: Optional[Sequence[Optional[float]]] = None  # candles: the lowest price
     close: Optional[Sequence[Optional[float]]] = None  # candles: the closing price
     css: str = ''  # author classes, space-separated: written after the hp-* ones (spec §3.3); see author_classes
+    points: bool = False  # lines: a dot on every point, and so no end dot (Go's Line.Points)
+    # lines over categories: the series' name and value beside its first
+    # point and its last (Go's Line.EndLabels). Lines over two categories
+    # with points and end_labels make a slope chart.
+    end_labels: bool = False
+    neutral: bool = False  # diverging bars: the middle level, centred on the line, in neutral ink
 
 
 @dataclass
@@ -842,10 +890,13 @@ class Units:
     kind = 'units'
 
 
+# The kinds of mark that take categories, each at most once per series, and make their chart's mode band.
+ONCE_PER_CATEGORY = {'bar', 'bullet', 'waterfall', 'box', 'dumbbell', 'diverging'}
 ELEMENTS = (Pie, Funnel, Treemap, Gauge, Heatmap, Radar, Units)  # the marks that stand on no axes, each drawn by a module of its own
 ANNOTATIONS = (RuleX, SpanX, SpanY, Shape)
 LABEL_CHAR = 6.5  # the width estimate of one label character, as the legend's (no width table here)
 DOT_RADIUS = 4  # a plain dot's radius
+DUMBBELL_RADIUS = 5  # and a dumbbell's, larger, as its dots' shapes are to be told apart
 BIN_CLIP = 1  # beside bins it overhangs by this, or the bucket leaving a sliding window shows past the axis
 CLIP_PAD = 6  # the clip overhangs the plot by at least this, so strokes and edge dots show
 MAX_CLIP = 12  # and by at most this, however far a dot reaches (Go's maxClip)
@@ -1537,17 +1588,17 @@ def _annot_extent(a, kind: str) -> list:
 def data_x_kind(marks: list[Mark]) -> Optional[str]:
     """The kind of x the data marks need ('time', 'linear' or 'band'), or
     None when none has an x value: band for categories, and always when
-    the chart has a bar, a bullet, a waterfall or a box. Raises ValueError for marks
-    of two kinds."""
+    the chart has a bar, a bullet, a waterfall, a box, a dumbbell or a
+    diverging bar. Raises ValueError for marks of two kinds."""
     found = {}
     for i, m in enumerate(marks):
         if (k := _x_kind(i, m)) is not None:
             found.setdefault(k, i)
-    if any(m.kind in ('bar', 'bullet', 'waterfall', 'box') for m in marks):
+    if any(m.kind in ONCE_PER_CATEGORY for m in marks):
         found.setdefault('band', None)
     if len(found) > 1:
         raise ValueError(f'x kinds {sorted(found)}: all marks in a chart use one kind of x '
-                         '(bars, bullets, waterfalls and boxes take categories)')
+                         '(bars, bullets, waterfalls, boxes, dumbbells and diverging bars take categories)')
     return next(iter(found), None)
 
 
@@ -1708,6 +1759,7 @@ class Series:
     points: list[Point]
     bar: int = 0  # position among the series of its kind: bars, or boxes, stand side by side by it
     at: dict = field(default_factory=dict)  # row key -> the plotted Points there, in data order
+    prior: Optional['Series'] = None  # the second of two dumbbells: the first, which its change is from
     disorder: int = 0  # boxes: the summaries not drawn for being out of order
     css: str = ''  # the mark's author classes, normalised (author_classes)
     size_label: str = 'Size'  # bubbles: the size's part label, size_label(bubble.label)
@@ -1716,8 +1768,11 @@ class Series:
     dropped: Dropped = field(default_factory=lambda: Dropped())  # what a log axis leaves out (drop_non_positive)
 
     def classes(self, hp: str) -> str:
-        """A class attribute's value: the hp-* classes hp, then the series'
-        author classes, if any (spec §3.3)."""
+        """A class attribute's value: the hp-* classes hp, with hp-neutral
+        for the neutral level of diverging bars, then the series' author
+        classes, if any (spec §3.3)."""
+        if self.neutral:
+            hp += ' hp-neutral'
         return f'{hp} {self.css}' if self.css else hp
 
     @property
@@ -1726,8 +1781,13 @@ class Series:
         return self.kind == 'dot' and self.mark.size is not None
 
     @property
+    def neutral(self) -> bool:
+        """Whether s is the neutral level of a diverging bar chart."""
+        return self.kind == 'diverging' and self.mark.neutral
+
+    @property
     def symbol(self) -> str:
-        """The symbol a dot series is drawn as, for its group and its
+        """The symbol a dot series or a dumbbell is drawn as, for its group and its
         legend key, or '' for circles (single points' symbols leave both
         alone)."""
         return self.mark.symbol if self.mark.symbol != 'circle' else ''
@@ -1747,7 +1807,8 @@ class Series:
 
 def mark_list(marks: list[Mark], x) -> list[Series]:
     """The chart's series in mark order: display names, keys from the series
-    key set, and slots 1, 2, ... An unnamed series (no name, or ''), as in
+    key set, and slots 1, 2, ..., the neutral level of diverging bars last,
+    so that the levels it stands between have neighbouring ones. An unnamed series (no name, or ''), as in
     the Go renderer, is shown as 'Series N' (N from 1) and keyed '#index'
     (from 0) among data marks. A bullet, the only one of its chart, may name
     its slot. Every point stays in the list, so lines can
@@ -1760,6 +1821,8 @@ def mark_list(marks: list[Mark], x) -> list[Series]:
     names = [m.name or f'Series {i + 1}' for i, m in enumerate(marks)]
     skeys = keys(m.name or f'#{i}' for i, m in enumerate(marks))
     out, before = [], {}  # before: the series of each kind so far
+    order = sorted(range(len(marks)), key=lambda i: marks[i].kind == 'diverging' and marks[i].neutral)
+    slots = {i: slot for slot, i in enumerate(order, 1)}
     for i, (m, n, sk) in enumerate(zip(marks, names, skeys)):
         pts = []
         ys = [None] * len(m.xs) if m.kind == 'box' else (m.close or ()) if m.kind == 'candle' else m.ys
@@ -1784,9 +1847,11 @@ def mark_list(marks: list[Mark], x) -> list[Series]:
             if m.kind == 'bullet' and m.target is not None and ok:
                 pt.target = finite(m.target[j])
             pts.append(pt)
-        out.append(Series(m, m.kind, n, sk, getattr(m, 'slot', 0) or i + 1, pts, before.get(m.kind, 0), css=author_classes(m.css),
-                          grid=getattr(m, 'grid', None), edges=getattr(m, 'edges', ())))
+        out.append(Series(m, m.kind, n, sk, getattr(m, 'slot', 0) or slots[i], pts, before.get(m.kind, 0),
+                          css=author_classes(m.css), grid=getattr(m, 'grid', None), edges=getattr(m, 'edges', ())))
         before[m.kind] = before.get(m.kind, 0) + 1
+    if before.get('dumbbell') == 2:
+        out[1].prior = out[0]
     return out
 
 
@@ -1809,14 +1874,20 @@ def stack(series: list[Series], on: bool) -> None:
     not plotted. A waterfall is its running total
     (running_total), stacked or not, a box its summary (box_edges), a
     candle its low and high (candle_edges) and a cell its centre
-    (cell_edges), never stacked.
+    (cell_edges), never stacked; diverging bars stack outward from the
+    center line (render_comparisons.diverging_edges), whatever on says.
 
     Then each series' at lists its plotted points by row key, and a
     bullet's points that have a target alone."""
     pile: dict = {}  # area totals by x key
     pos: dict = {}  # bar totals by category, upward
     neg: dict = {}  # and downward
+    if series and series[0].kind == 'diverging':  # with its own kind only (plan)
+        import render_comparisons  # here, because it imports this module
+        render_comparisons.diverging_edges(series)
     for s in series:
+        if s.kind == 'diverging':
+            continue
         if s.kind == 'waterfall':
             running_total(s)
             continue
@@ -1834,7 +1905,7 @@ def stack(series: list[Series], on: bool) -> None:
             pt.lo = pt.hi = None
             if pt.v is None or pt.k is None:
                 continue
-            if s.kind in ('line', 'dot'):
+            if s.kind in ('line', 'dot', 'dumbbell'):
                 if s.sized and pt.size is None:
                     continue  # a bubble with no size is not plotted, as a missing y
                 pt.hi = pt.v
@@ -2025,10 +2096,13 @@ class y_linear:
     it is not rounded again, with the first layout's step (step), so its
     ticks are the multiples of that step inside it, every first-layout
     tick among them, thinned (thin_steps) when they would sit closer than
-    TICK_GAP_Y on a plot length px high."""
+    TICK_GAP_Y on a plot length px high. The axis of diverging bars is
+    signless: its labels are magnitudes on both sides of zero."""
+    signless = False
 
     def __init__(self, fixed: Optional[tuple[float, float]], values: list[float], zero: bool,
-                 step: Optional[float] = None, length: float = 0.0):
+                 step: Optional[float] = None, length: float = 0.0, signless: bool = False):
+        self.signless = signless
         if fixed:
             y0, y1 = fixed
             if not (y0 < y1 and finite(y0) is not None and finite(y1) is not None and math.isfinite(y1 - y0)):
@@ -2047,7 +2121,11 @@ class y_linear:
                 y0, y1, step = lo, hi, hi - lo  # float precision ran out: the extent itself
         self.y0, self.y1, self.step = y0, y1, step
         self.ticks = thin_steps(y0, y1, step, length, TICK_GAP_Y) if fixed and length > 0 else steps(y0, y1, step)
-        self.labels = [number(round(v, 9)) for v in self.ticks]
+        self.labels = [self.text(v) for v in self.ticks]
+
+    def text(self, v: float) -> str:
+        """The label of a tick at v."""
+        return number(round(abs(v) if self.signless else v, 9))
 
     def bind(self, top: float, bottom: float) -> None:
         """Bind to the plot's edges: the pixels of y1 and of y0, in a
@@ -2212,13 +2290,14 @@ def _describe_dropped(p: Plan) -> str:
     return out
 
 
-LOG_Y_REFUSES = {'bar': 'bars', 'bullet': 'bullets', 'area': 'areas', 'waterfall': 'waterfalls', 'bins': 'bins'}
+LOG_Y_REFUSES = {'bar': 'bars', 'bullet': 'bullets', 'area': 'areas', 'waterfall': 'waterfalls', 'bins': 'bins',
+                 'diverging': 'diverging bars'}
 
 
 def _check_log(c: Chart, marks: list[Mark], annots: Sequence[tuple[int, object]], kind: Optional[str]) -> None:
     """That every mark can be drawn on the axes that are log ones, as Go's
     checkLog: a log y takes marks that are positions (lines, dots, boxes,
-    candles), not lengths from a zero it does not have; a log x takes
+    candles, dumbbells), not lengths from a zero it does not have; a log x takes
     lines, areas (which fill along y) and dots over numbers, not candles or
     bins, whose even widths it would not draw evenly; cells, shapes and
     equal_scale need linear axes. kind is the data's kind of x, before
@@ -2249,12 +2328,12 @@ def _check_log(c: Chart, marks: list[Mark], annots: Sequence[tuple[int, object]]
 def choose_mode(kinds: set[str], band: bool = False, horizontal: bool = False) -> str:
     """The hover mode of spec §3.5: el in a horizontal chart, whose rows run
     down it; otherwise band if the chart has a bar, a bullet, a
-    waterfall or a box, or a candle on a band axis (band: the x axis is a
+    waterfall, a box, a dumbbell or a diverging bar, or a candle on a band axis (band: the x axis is a
     band axis); otherwise x if it has a line, an area, bins or a candle, or no
     data marks; otherwise (only dots and cells) xy."""
     if horizontal:
         return 'el'
-    if kinds & {'bar', 'bullet', 'waterfall', 'box'} or ('candle' in kinds and band):
+    if kinds & ONCE_PER_CATEGORY or ('candle' in kinds and band):
         return 'band'
     if not kinds or kinds & {'line', 'area', 'candle', 'bins'}:
         return 'x'
@@ -2334,6 +2413,7 @@ class Plan:
     legend: int = 0
     keys: list = field(default_factory=list)  # a bullet's legend, placed (render_ranges.legend)
     clip: float = CLIP_PAD  # how far the clip rect overhangs the plot (_clip)
+    ends: list = field(default_factory=list)  # the labels of lines with end_labels (render_comparisons.end_labels)
 
     @property
     def turn(self) -> bool:
@@ -2394,11 +2474,11 @@ def _check_box(i: int, m: Mark) -> None:
 def _check_symbols(i: int, m: Mark) -> None:
     """A mark's symbol and symbols, as Go checks them: only on dots without
     sizes, one per point, each a name of SYMBOL_NAMES or '', also for a
-    point that is not drawn."""
+    point that is not drawn. A dumbbell takes one symbol for all."""
     if not m.symbol and m.symbols is None:
         return
-    if m.kind != 'dot':
-        raise ValueError(f'{_desc(i, m)}: symbol and symbols are for dots only')
+    if m.kind != 'dot' and (m.kind != 'dumbbell' or m.symbols is not None):
+        raise ValueError(f'{_desc(i, m)}: symbol and symbols are for dots only, and symbol for dumbbells')
     if m.size is not None:
         raise ValueError(f'{_desc(i, m)}: symbol and symbols cannot be combined with size (a bubble is a circle)')
     if m.symbols is not None and len(m.symbols) != len(m.ys):
@@ -2413,15 +2493,23 @@ def _clip(series: list[Series]) -> float:
     """How far the clip rect overhangs the plot on every side, as Go's
     setClip: CLIP_PAD, or as much as shows a dot on the plot's edge whole
     when a dot mark names a symbol that reaches farther than its circle
-    (its farthest corner and 2 px of ring), at most MAX_CLIP. A symbol
+    (its farthest corner and 2 px of ring), or for a dumbbell's larger
+    dots, at most MAX_CLIP. A symbol
     counts even on a point that is not drawn, so that the clip stays put
     as a live chart's points come and go. Beside bins, with no plain dots,
     it is BIN_CLIP."""
-    if any(s.kind == 'bins' for s in series) and not any(s.kind == 'dot' and not s.sized for s in series):
+    if any(s.kind == 'bins' for s in series) and not any(s.kind == 'dot' and not s.sized or s.mark.points for s in series):
         return BIN_CLIP
-    reach = max([1.0, *(SYMBOLS[n].reach for s in series if s.kind == 'dot'
-                        for n in (s.mark.symbol, *(pt.symbol for pt in s.points)) if n in SYMBOLS)])
-    return max(CLIP_PAD, min(DOT_RADIUS * reach + 2, MAX_CLIP))
+    return max(CLIP_PAD, min(max([DOT_RADIUS, *(dot_reach(s) for s in series)]) + 2, MAX_CLIP))
+
+
+def dot_reach(s: Series) -> float:
+    """How far a dot of s reaches from its centre: its radius, or the
+    farthest corner of its symbols; 0 for a mark without dots."""
+    if s.kind not in ('dot', 'dumbbell'):
+        return 0
+    r = DUMBBELL_RADIUS if s.kind == 'dumbbell' else DOT_RADIUS
+    return max([r, *(r * SYMBOLS[n].reach for n in (s.mark.symbol, *(pt.symbol for pt in s.points)) if n in SYMBOLS)])
 
 
 def _check_annot(i: int, a) -> None:
@@ -2616,7 +2704,8 @@ def _check_id(c: Chart) -> None:
 
 def plan(c: Chart) -> Plan:
     """Validate c and lay it out: scales, series, plot rectangle and rows."""
-    import render_ranges  # here, because they import this module
+    import render_comparisons  # here, because they import this module
+    import render_ranges
     import render_rows
     _check_id(c)
     render_rows.check_horizontal(c)
@@ -2646,6 +2735,12 @@ def plan(c: Chart) -> Plan:
         _check_css(i, m)
         if m.size is not None and m.kind != 'dot':
             raise ValueError(f'{_desc(i, m)}: size is for dots only')
+        if (m.points or m.end_labels) and m.kind != 'line':
+            raise ValueError(f'{_desc(i, m)}: points and end_labels are for lines only')
+        if m.end_labels and _x_kind(i, m) in ('time', 'linear'):
+            raise ValueError(f'{_desc(i, m)}: end_labels needs categories for x')
+        if m.neutral and m.kind != 'diverging':
+            raise ValueError(f'{_desc(i, m)}: neutral is for diverging bars only')
         _check_symbols(i, m)
         if m.kind == 'box':
             _check_box(i, m)
@@ -2687,6 +2782,8 @@ def plan(c: Chart) -> Plan:
                 a, b = max(i, bx), min(i, bx)
                 raise ValueError(f'{_desc(a, marks[a])} cannot share a chart with {_desc(b, marks[b])}: '
                                  'a box shares a chart only with other boxes and rules')
+    # And so do dumbbells and diverging bars, over the same categories.
+    marks = render_comparisons.check(marks)
     # And a chart holds one candle, which shares it only with lines and rules.
     if (cd := next((i for i, m in enumerate(marks) if m.kind == 'candle'), None)) is not None:
         for i, m in enumerate(marks):
@@ -2768,7 +2865,7 @@ def plan(c: Chart) -> Plan:
     band = x is not None and x.kind == 'band'
     mode = choose_mode({m.kind for m in marks}, band, c.horizontal)
     for i, m in enumerate(marks):  # as in the Go renderer: one bar (or step, box, candle) per category and series
-        if m.kind in ('bar', 'bullet', 'waterfall', 'box') or (m.kind == 'candle' and band):
+        if m.kind in ONCE_PER_CATEGORY or (m.kind == 'candle' and band):
             seen: set = set()
             for cat in m.xs:
                 if cat in seen:
@@ -2800,6 +2897,10 @@ def plan(c: Chart) -> Plan:
     if bl is not None:
         values += [pt.target for pt in series[0].points if pt.target is not None] + [r.to for r in marks[bl].ranges]
     zero = any(s.kind in ('bar', 'bullet', 'area', 'waterfall', 'bins') for s in series)
+    signless = any(s.kind == 'diverging' for s in series)
+    if signless:  # as far on one side of the center line as on the other
+        most = max(map(abs, values), default=0) or 1
+        values = [-most, most]
     # The ramp's keys are the only key to the cells' colours, as a bullet's are to its targets and ranges.
     legend, legend_keys = LEGEND_ROW * (len(series) > 1 or cl is not None), []
     if bl is not None:
@@ -2812,7 +2913,7 @@ def plan(c: Chart) -> Plan:
 
     def log_y(domain: Optional[tuple[float, float]]) -> y_log:
         return Y_MAPPERS['log'](domain, values, _plot_height(c, legend))
-    y = log_y(c.y_domain) if c.y_log else Y_MAPPERS['linear'](c.y_domain, values, zero=zero)
+    y = log_y(c.y_domain) if c.y_log else Y_MAPPERS['linear'](c.y_domain, values, zero=zero, signless=signless)
     L, T, R, B = layout(c, x, y, legend)
 
     # Bubbles: lay out once without them and take each drawn bubble's
@@ -2871,8 +2972,11 @@ def plan(c: Chart) -> Plan:
                 pt.r, pt.capped = most, True
     y.bind(*((R, L) if c.horizontal else (T, B)))
     rows, points = [], []
+    ends, l, r = [], L, R  # l to r: what the labels at the ends of lines leave of the plot
+    if x is not None and any(s.mark.end_labels for s in series):
+        ends, l, r = render_comparisons.end_labels(series, x, y, fmt, (L, T, R, B))
     if x:
-        x.bind(*((T, B) if c.horizontal else (L, R)))
+        x.bind(*((T, B) if c.horizontal else (l, r)))
         for s in series:
             for p in s.points:
                 if p.k is not None:
@@ -2887,7 +2991,7 @@ def plan(c: Chart) -> Plan:
     p.has_annots = any(not (isinstance(a, Shape) and a.over) for _, a in annots)
     p.has_overlay = any(isinstance(a, Shape) and a.over for _, a in annots)
     p.bubble_max = mx
-    p.legend, p.keys = legend, legend_keys
+    p.legend, p.keys, p.ends = legend, legend_keys, ends
     p.clip = _clip(series)
     # As in Go, x annotations need data marks with x values; shapes and
     # y ranges do not.
@@ -2943,6 +3047,8 @@ def part_labels(s: Series) -> Optional[tuple[str, ...]]:
         return CANDLE_PARTS
     if s.sized:
         return ('', s.size_label)
+    if s.prior is not None:
+        return DUMBBELL_PARTS
     if s.kind == 'bullet' and (s.mark.target is not None or s.mark.ranges):  # a part, and a column, only for what it has
         return ('', *('Target',) * (s.mark.target is not None), *('Range',) * bool(s.mark.ranges))
     return None
@@ -2979,12 +3085,20 @@ def parts(p: Plan, s: Series, pt: Optional[Point]) -> list[tuple[str, Optional[s
     limit) is missing, and so left out, as in Go. A bubble's are its y
     value, unlabelled, and its size labelled with the bubble scale's label
     ("40 ms; Requests 5000"), and a bullet's its value, its target and the
-    range the value is in (render_ranges.bullet_parts)."""
+    range the value is in (render_ranges.bullet_parts). The second of two
+    dumbbells has its value, unlabelled, and its change from the first's,
+    none where that is missing."""
     if s.kind == 'box':
         return list(zip(part_labels(s), box_parts(p, s, pt)))
     if s.kind == 'bullet':
         import render_ranges  # here, because it imports this module
         return render_ranges.bullet_parts(p, s, pt)
+    if s.kind == 'dumbbell':
+        if pt is None or pt.hi is None:
+            return [(label, None) for label in DUMBBELL_PARTS]
+        # Dumbbells share their categories (plan), so one row has one point of each.
+        change = finite(pt.v - before[0].v) if (before := s.prior.at.get(pt.k)) else None
+        return [('', wf_number(p, pt.v)), ('Change', None if change is None else signed(p, change))]
     if s.kind == 'dot':  # a bubble: its y, unlabelled, then its size
         if pt is None or pt.hi is None:
             return [('', None), (s.size_label, None)]
@@ -3107,7 +3221,8 @@ def value(p: Plan, s: Series, pt: Point) -> str:
         return cell_value(s, pt)
     if part_labels(s):
         return join_parts(parts(p, s, pt))
-    return wf_number(p, pt.v) if s.kind == 'bullet' else p.fmt(pt.v)  # a bullet writes a value one way, in parts or not
+    # A bullet, and the dumbbells of a chart, write a value one way, in parts or not.
+    return wf_number(p, pt.v) if s.kind in ('bullet', 'dumbbell') else p.fmt(pt.v)
 
 
 # ---- Stage 3b: drawers, one per kind -----------------------------------------
@@ -3124,7 +3239,8 @@ def _in_axis_order(p: Plan, s: Series) -> list[Point]:
 
 def draw_line(p: Plan, s: Series) -> list[str]:
     """The path of one line through each point's upper edge, in axis
-    order, broken at missing values."""
+    order, broken at missing values, and with points a dot on each, in data
+    order."""
     d, pen = [], 'M'
     for pt in _in_axis_order(p, s):
         if pt.hi is None:
@@ -3133,7 +3249,7 @@ def draw_line(p: Plan, s: Series) -> list[str]:
         d.append(f'{pen}{num(pt.px)},{num(p.y.py(pt.hi))}')
         pen = 'L'
     return [f'<path class="hp-line" d="{"".join(d)}" fill="none" stroke="currentColor" stroke-width="2" '
-            'stroke-linejoin="round" stroke-linecap="round"/>']
+            'stroke-linejoin="round" stroke-linecap="round"/>', *(draw_dot(p, s) if s.mark.points else ())]
 
 
 def draw_area(p: Plan, s: Series) -> list[str]:
@@ -3157,9 +3273,12 @@ def draw_bar(p: Plan, s: Series) -> list[str]:
     """Series s in a grouped or stacked bar chart: one path per present
     value, with the id {chart}-b-{seriesKey}-{catKey} (§4.1) and a native
     <title> tooltip that works without script (§3.7). Only bar series share
-    a band; a stacked segment leaves a 2 px gap above the one below."""
+    a band; a stacked segment leaves a 2 px gap above the one below. The
+    levels of diverging bars stand on one another too, from the center line
+    outward, the neutral one across it."""
     gap = 2
-    k, j = (1, 0) if p.c.stack else (sum(t.kind == 'bar' for t in p.series), s.bar)
+    stacked = p.c.stack or s.kind == 'diverging'
+    k, j = (1, 0) if stacked else (sum(t.kind == 'bar' for t in p.series), s.bar)
     w = max(1.0, min(28.0, (p.x.bw * 0.8 - gap * (k - 1)) / k))
     out = []
     for cat in p.x.cats:
@@ -3169,7 +3288,7 @@ def draw_bar(p: Plan, s: Series) -> list[str]:
         bx = p.x.px(cat) - (k * w + (k - 1) * gap) / 2 + j * (w + gap)
         base = p.y.py(p.y.clamp(pt.lo))  # from zero (or the pile below), or the domain's edge
         top = p.y.py(p.y.clamp(pt.hi))
-        if p.c.stack and pt.lo != 0:
+        if stacked and pt.lo != 0 and not s.neutral:
             base = max(base - gap, top) if top <= base else min(base + gap, top)
         d = Pen(p.turn).move(bx, base).value(top).key(bx + w).value(base).close().d
         out.append(f'<path id="{p.c.id}-b-{s.key}-{p.x.cat_keys[cat]}" class="hp-bar" d="{d}" fill="currentColor">'
@@ -3196,21 +3315,38 @@ def draw_dot(p: Plan, s: Series) -> list[str]:
         cx, cy = p.at(pt.px, p.y.py(pt.hi))
         what = f'{pt.label} · {p.x.heading(pt.x)}' if pt.label else p.x.heading(pt.x)
         title = f'<title>{xml_text(f"{s.name} · {what}: {value(p, s, pt)}")}</title>'
-        if pt.symbol:
-            y = SYMBOLS[pt.symbol]
-            ring = ' paint-order="stroke"' if y.ring_outside else ''
-            out.append(f'<path class="hp-dot" d="{y.path(cx, cy, DOT_RADIUS)}" fill="currentColor" '
-                       f'stroke="#fff" stroke-width="2" stroke-linejoin="round"{ring} data-hp-symbol="{pt.symbol}">'
-                       f'{title}</path>')
+        if not s.sized:
+            out.append(dot_svg(cx, cy, DOT_RADIUS, pt.symbol, title))
             continue
-        title += '</circle>'
-        if s.sized:
-            out.append(f'<circle class="hp-dot hp-bubble" cx="{num(cx)}" cy="{num(cy)}" '
-                       f'r="{num(pt.r)}" fill="currentColor" fill-opacity="{BUBBLE_OPACITY}" stroke="#fff" '
-                       f'stroke-width="1">{title}')
-            continue
-        out.append(f'<circle class="hp-dot" cx="{num(cx)}" cy="{num(cy)}" r="{DOT_RADIUS}" '
-                   f'fill="currentColor" stroke="#fff" stroke-width="2">{title}')
+        out.append(f'<circle class="hp-dot hp-bubble" cx="{num(cx)}" cy="{num(cy)}" '
+                   f'r="{num(pt.r)}" fill="currentColor" fill-opacity="{BUBBLE_OPACITY}" stroke="#fff" '
+                   f'stroke-width="1">{title}</circle>')
+    return out
+
+
+def dot_svg(cx: float, cy: float, r: float, symbol: str, title: str, ident: str = '') -> str:
+    """One dot of radius r with its native title: a circle, or a symbol's
+    path. ident is its id, or ''."""
+    ident = f' id="{ident}"' if ident else ''
+    if not symbol:
+        return (f'<circle{ident} class="hp-dot" cx="{num(cx)}" cy="{num(cy)}" r="{r}" '
+                f'fill="currentColor" stroke="#fff" stroke-width="2">{title}</circle>')
+    y = SYMBOLS[symbol]
+    ring = ' paint-order="stroke"' if y.ring_outside else ''
+    return (f'<path{ident} class="hp-dot" d="{y.path(cx, cy, r)}" fill="currentColor" '
+            f'stroke="#fff" stroke-width="2" stroke-linejoin="round"{ring} data-hp-symbol="{symbol}">{title}</path>')
+
+
+def draw_dumbbell(p: Plan, s: Series) -> list[str]:
+    """A dumbbell's dots, each with the id {chart}-d-{seriesKey}-{catKey}, so
+    that a swap moves it to its new value. Those of a category that would
+    lie on one another stand side by side (render_comparisons.spread)."""
+    import render_comparisons  # here, because it imports this module
+    aside, out = render_comparisons.spread(p), []
+    for pt in s.plotted():
+        cx, cy = p.at(pt.px + aside.get((s.key, pt.k), 0), p.y.py(pt.hi))
+        title = f'<title>{xml_text(f"{s.name} · {pt.k}: {value(p, s, pt)}")}</title>'
+        out.append(dot_svg(cx, cy, DUMBBELL_RADIUS, s.symbol, title, f'{p.c.id}-d-{s.key}-{p.x.cat_keys[pt.k]}'))
     return out
 
 
@@ -3604,6 +3740,7 @@ def annot_list(p: Plan, annots: list) -> list[Annot]:
     the rules' and ranges' keys are those they have without it. In a
     horizontal chart all of them turn with the axes: a RuleX's line and a
     SpanX's band run across the plot, a SpanY's band down it."""
+    from render_comparisons import value_at  # here, because it imports this module
     out: list[Annot] = []
     x, y, L, T, R, B = p.x, p.y, p.left, p.top, p.right, p.bottom
 
@@ -3633,7 +3770,7 @@ def annot_list(p: Plan, annots: list) -> list[Annot]:
             v0, v1 = (bot, max(top, bot + 1)) if p.turn else (min(top, bot - 1), bot)  # at least 1 px high (or wide)
             inside = f <= y.y1 and t >= y.y0
             out.append(Annot('spany', f'spany:{number(f)}/{number(t)}:{a.label}', a.label, css,
-                             *ends_of(*along_x, v0, v1), inside, (p.fmt(f), p.fmt(t))))
+                             *ends_of(*along_x, v0, v1), inside, (value_at(p, f), value_at(p, t))))
             continue
         if x is None:
             continue
@@ -4488,13 +4625,16 @@ def bin_counts(values: Iterable, edges: Optional[Sequence[float]]) -> Optional[l
 
 
 DRAWERS = {'line': draw_line, 'area': draw_area, 'bar': draw_bar, 'bullet': draw_bullet, 'dot': draw_dot, 'waterfall': draw_waterfall,
-           'box': draw_box, 'candle': draw_candle, 'cells': draw_cells, 'bins': draw_bins, 'rule': draw_rule}
+           'box': draw_box, 'candle': draw_candle, 'cells': draw_cells, 'bins': draw_bins, 'dumbbell': draw_dumbbell,
+           'diverging': draw_bar, 'rule': draw_rule}
 
 
 def end_dot(p: Plan, s: Series) -> Optional[tuple[float, float]]:
     """The newest plotted point of a line or area inside the domain, for its
-    end dot."""
+    end dot; none on a line with points, which has a dot there."""
     end = None
+    if s.mark.points:
+        return None
     for pt in _in_axis_order(p, s):
         if pt.hi is not None and p.x.inside(pt.x):
             end = (pt.px, p.y.py(pt.hi))
@@ -4703,7 +4843,7 @@ def render(c: Chart) -> tuple[str, str]:
 
 def _legend(p: Plan) -> list[tuple[str, str, str, str]]:
     """The legend's entries, in series order, as (key class, key shape,
-    label, fill-opacity or ''): a dot series a dot, or its symbol's name
+    label, fill-opacity or ''): a dot series or a dumbbell a dot, or its symbol's name
     (SYMBOLS) when it is drawn as one, any other a swatch, and a candle
     series, as in Go, its encoding rather than its name (which the title
     and tooltips carry): a hollow "Up" key and a filled "Down" key in its
@@ -4722,7 +4862,7 @@ def _legend(p: Plan) -> list[tuple[str, str, str, str]]:
         elif s.kind == 'cells':
             out += cell_legend(s)
         else:
-            out.append((s.classes(cls), s.symbol or ('dot' if s.kind == 'dot' else 'swatch'), s.name, ''))
+            out.append((s.classes(cls), s.symbol or ('dot' if s.kind in ('dot', 'dumbbell') else 'swatch'), s.name, ''))
     return out
 
 
@@ -4781,8 +4921,12 @@ def _legend_svg(p: Plan) -> list[str]:
 
 def _groups_svg(p: Plan) -> list[str]:
     """One group per series, its id from the series key (§4.1), with what
-    its drawer draws."""
+    its drawer draws, after the lines of a dumbbell chart, which are of no
+    one series."""
     out = []
+    if any(s.kind == 'dumbbell' for s in p.series):
+        import render_comparisons  # here, because it imports this module
+        out += render_comparisons.links(p)
     for s in p.series:
         sym = f' data-hp-symbol="{s.symbol}"' if s.symbol else ''  # for the tooltip's key in modes x and band
         out.append(f'<g id="{p.c.id}-s-{s.key}" class="{s.classes(f"hp-series hp-s{s.slot}")}" '
@@ -4828,8 +4972,11 @@ def _svg(p: Plan) -> str:
     out = _svg_head(c, (L, T, R, B), p.clip, scales, _describe(p), c.animate)
 
     out += _legend_svg(p)
+    # The axis line, which no gridline doubles, stands at the bottom, or for
+    # diverging bars at the line they part from.
+    base = 0 if y.signless and y.inside(0) else y.y0
     out.append('<g class="hp-grid" aria-hidden="true" stroke="currentColor" stroke-opacity="0.12">')
-    out += [f'<line x1="{num(L)}" x2="{num(R)}" y1="{num(y.py(v))}" y2="{num(y.py(v))}"/>' for v in y.ticks if v != y.y0]
+    out += [f'<line x1="{num(L)}" x2="{num(R)}" y1="{num(y.py(v))}" y2="{num(y.py(v))}"/>' for v in y.ticks if v != base]
     out.append('</g>')
     if p.has_annots:  # under the band highlight and the marks
         out += draw_annots(p)
@@ -4850,7 +4997,8 @@ def _svg(p: Plan) -> str:
     # can lift the plot's bottom), and x_no_line drops the axis line.
     out.append('<g class="hp-axis hp-axis-x" aria-hidden="true">')
     if not c.x_no_line:
-        out.append(f'<line class="hp-baseline" x1="{num(L)}" x2="{num(R)}" y1="{num(B + 0.5)}" y2="{num(B + 0.5)}" '
+        at = num((B if base else math.floor(y.py(0) + 0.5)) + 0.5) if y.signless else num(B + 0.5)
+        out.append(f'<line class="hp-baseline" x1="{num(L)}" x2="{num(R)}" y1="{at}" y2="{at}" '
                    'stroke="currentColor" stroke-opacity="0.3"/>')
     tick = ('<text class="hp-tick" x="{}" y="' + num(B + 16) + '" text-anchor="middle" fill="currentColor" '
             'fill-opacity="0.7">{}</text>')
@@ -4868,13 +5016,16 @@ def _svg(p: Plan) -> str:
             out += DRAWERS['rule'](p, r)
         out.append('</g>')
 
-    # Direct labels: end dots on lines and areas, then dot labels beside
-    # their points.
+    # Direct labels: end dots on lines and areas, then the labels at the
+    # ends of lines, and dot labels beside their points.
     out.append('<g class="hp-labels" aria-hidden="true">')
     for s in p.series:
         if s.kind in ('line', 'area') and (end := end_dot(p, s)):
             out.append(f'<circle class="{s.classes(f"hp-end hp-s{s.slot}")}" cx="{num(end[0])}" cy="{num(end[1])}" r="4" '
                        'fill="currentColor" stroke="#fff" stroke-width="2"/>')
+    if p.ends:
+        import render_comparisons  # here, because it imports this module
+        out += render_comparisons.end_labels_svg(p)
     out += _dot_labels(p)
     out += annot_labels(p)
     if not p.series or _nothing_drawn(p):
@@ -4900,8 +5051,10 @@ def _nothing_drawn(p: Plan) -> bool:
     no dot drawn, or one with bins and nothing drawn, which says "No data"
     as an empty chart does. (A waterfall or a box shares its chart only with its own kind, a candle
     only with lines and cells only with dots, so one such series
-    decides.) A bullet's targets and ranges are drawn without a value too."""
-    return (any(s.kind in ('waterfall', 'bullet', 'box', 'candle', 'cells', 'bins') for s in p.series)
+    decides.) A bullet's targets and ranges are drawn without a value too.
+    So does a chart of dumbbells, diverging bars or lines with end_labels."""
+    return (any(s.kind in ('waterfall', 'bullet', 'box', 'candle', 'cells', 'bins', 'dumbbell', 'diverging')
+                or s.mark.end_labels for s in p.series)
             and not any(s.has_data() for s in p.series))
 
 
@@ -5036,6 +5189,13 @@ def _describe_data(p: Plan) -> str:
         return render_ranges.describe_bullet(p, p.series[0], f' {p.x.describe()}' if p.x and p.x.cats else '')
     if p.series[0].kind == 'box':  # with other boxes only (plan)
         return _describe_boxes(p)
+    import render_comparisons  # here, because it imports this module
+    if p.series[0].kind == 'dumbbell':  # with other dumbbells only (plan)
+        return 'Dumbbell chart' + render_comparisons.describe_dumbbell(p)
+    if p.series[0].kind == 'diverging':  # with other levels only
+        return 'Diverging bar chart' + render_comparisons.describe_diverging(p)
+    if render_comparisons.is_slope(p):
+        return render_comparisons.describe_slope(p)
     if any(s.kind == 'candle' for s in p.series):  # with lines only (plan)
         return _describe_candles(p)
     if any(s.kind == 'cells' for s in p.series):  # with dots only (plan)
