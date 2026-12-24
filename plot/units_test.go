@@ -444,6 +444,34 @@ func TestUnitsLiveData(t *testing.T) {
 	}
 }
 
+// TestUnitsAutoHeight pins what the automatic height depends on: the number
+// of rows, and the legend row that the key of a raised Per adds.
+func TestUnitsAutoHeight(t *testing.T) {
+	height := func(c *Chart) float64 {
+		p, err := newPlan(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p.h
+	}
+	const legendRow = 18 // at the default font size
+	low, high := []float64{9, 3, 1}, []float64{9000, 300, 1}
+	base := height(unitsChart(0, low))
+	if got := height(unitsChart(0, []float64{100, 100, 0})); got != base {
+		t.Errorf("height %g with more icons, was %g", got, base)
+	}
+	if got := height(unitsChart(0, high)); got != base+legendRow {
+		t.Errorf("height %g with the key of a raised Per, want %g", got, base+legendRow)
+	}
+	// With a legend in every frame, and room beside its keys, it stays.
+	if a, b := height(unitsChart(2, low)), height(unitsChart(2, high)); a != b {
+		t.Errorf("heights %g and %g where the legend is there throughout", a, b)
+	}
+	if a, b := height(unitsChart(0, low, low)), height(unitsChart(0, high, low)); a != b {
+		t.Errorf("heights %g and %g with two series", a, b)
+	}
+}
+
 // TestUnitsSize records what 1,000 icons weigh (docs/DESIGN.md quotes it).
 func TestUnitsSize(t *testing.T) {
 	for icon, limit := range []int{65_000, 150_000, 150_000} {

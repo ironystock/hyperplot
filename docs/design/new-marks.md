@@ -3868,7 +3868,8 @@ are unchanged. The differences, all for the maintainer to confirm:
   1,000 rows draws more than 1,000 icons rather than none.
 * **Automatic height** has room for two lines of icons in every row. It
   depends on the number of rows and not on the values, so that a live chart
-  does not jump.
+  does not jump, but for the legend row that a raised `Per` can add; a
+  `Height` or a larger `Per` avoids that.
 * **`path.hp-units` has no id**, as planned: a morph matches the paths by
   their place, one per category.
 * **No icon comes from the caller.** `Icon` is one of three constants and

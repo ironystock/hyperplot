@@ -163,8 +163,9 @@ func (m *units) build(p *plan, marks []markView) (*elChart, error) {
 		w.Close("g")
 		p.writeRowAxis(w)
 	}
-	// The height follows from the number of rows alone, so that a live
-	// chart keeps it while its values change.
+	// The rows' height follows from their number alone, so that a live chart
+	// keeps it while its values change. (Its header grows when layout raises
+	// Per and the key of an icon needs a legend row.)
 	row := math.Max(float64(unitLines*fullPitch(p.f))+rowPad, math.Max(minRow, p.rowTextHeight()))
 	e.autoHeight = plotPadTop + float64(float64(max(len(p.cats), 1))*row)
 	return e, nil

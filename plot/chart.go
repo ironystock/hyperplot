@@ -75,8 +75,10 @@ type Chart struct {
 	// with Horizontal, and of a [Funnel], follows from its number of
 	// categories instead: a row for each, as high as its bars at BarWidth
 	// (or its dots) plus 8 px, and at least 24 px and what its label needs.
-	// So does that of [Units], with room for two lines of icons in a row.
-	// Set Height to keep a live chart's size as categories come and go.
+	// So does that of [Units], with room for two lines of icons in a row, and
+	// for a legend once an icon stands for more than 1. Set Height to keep a
+	// live chart's size as categories come and go, or its icons' meaning
+	// changes.
 	Width, Height float64
 	// FontSize is the base font size in pixels, 12 by default, between 4
 	// and 96. It sizes every kind of chart text that TypeSizes leaves at

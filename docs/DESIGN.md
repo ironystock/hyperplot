@@ -1933,10 +1933,14 @@ the Go renderer's exact output, which meets Level 3.
   rows need more than 1,000 icons, or no pitch fits the longest, `Per` goes
   up to the next 1, 2 or 5 times a power of ten until they do; it never
   goes up for a row's only icon. Without a `Height` a row has room for two
-  lines of icons at the full pitch and its name. The legend has a key in
+  lines of icons at the full pitch and its name, whatever its value; but a
+  raised `Per` brings a legend, or a key more in it, and the chart grows by
+  that row, so a live chart whose counts can outgrow their icons sets
+  `Height`, or a `Per` they do not outgrow. The legend has a key in
   the icon's shape per series (`legendEntry.icon`) and, when an icon is not
-  1, one in the neutral ink reading `"= 10 people"` (`elChart.keys`), also
-  in a chart of one series; since its text can change with `Per`, the
+  1, one in the neutral ink reading `"= 10 people"` (`elChart.keys`; in
+  `Y.Format`, or as a plain number where that gives the text of the next
+  number with a digit less, `aroundStep`), also in a chart of one series; since its text can change with `Per`, the
   layout measures the header again (`layoutElHeader`). Tooltips, titles and
   the table give the value. Table: a row per category, a column per series.
   Description: `"Unit chart with 2 series: Women, Men, over 3 categories
