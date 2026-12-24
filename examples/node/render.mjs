@@ -1875,7 +1875,7 @@ const xMappers = {
       text: (c) => c,
       order: (a, b) => index.get(a) - index.get(b),
       ticks: cats.map((c, ci) => [centre(ci), c]),
-      describe: (rows) => `${cats.length} categories${span((rows.length && listed) || rows)}.`,
+      describe: (rows) => `${cats.length} categories${span(rows && (listed ?? rows))}.`,
     }
   },
 }
@@ -1902,7 +1902,8 @@ function extent(values) {
   return lo <= hi ? [lo, hi] : [null, null]
 }
 
-const span = (rows) => (rows.length ? ` from ${rows[0].t} to ${rows.at(-1).t}` : '')
+// span names the ends of the rows a description covers; null, in mode xy, for none.
+const span = (rows) => (rows?.length ? ` from ${rows[0].t} to ${rows.at(-1).t}` : '')
 
 // timeTicks returns tick times on a whole step, about one per 70 px.
 function timeTicks(d0, d1, plotWidth) {
@@ -3099,7 +3100,7 @@ function describeData(ctx, rows, unit) {
     const lead = series.length > 1 ? opening : `${opening.slice(0, -1)}:` // a histogram alone: its intervals follow at once
     return `${lead} ${bins} ${describeY(ctx, unit)}${describeBubbles(ctx)}`
   }
-  const axis = x.describe(mode === 'xy' ? [] : rows)
+  const axis = x.describe(mode === 'xy' ? null : rows)
   const cells = series.filter((s) => s.type === 'cells').map((s) => describeCells(ctx, s)).join('')
   return `${opening} ${axis} ${describeY(ctx, unit)}${describeBubbles(ctx)}${cells}`
 }

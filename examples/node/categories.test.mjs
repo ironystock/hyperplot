@@ -69,6 +69,7 @@ test('every mark is drawn over the listed categories and no others, in their ord
 test('the description names the ends of the list, with data there or without', () => {
   assert.match(parse(listed(CHARTS.bars, 'Q4', 'Q2', 'Q1')).desc, /3 categories from Q4 to Q1/)
   assert.match(parse(listed(CHARTS.line, 'Q0', 'Q1', 'Q2', 'Q3', 'Q4')).desc, /5 categories from Q0 to Q4/)
+  assert.match(parse(listed(of({ type: 'line', name: 'a', x: cats(), y: [] }), 'Q1', 'Q2', 'Q3')).desc, /3 categories from Q1 to Q3/)
 })
 
 test('a value whose category is not listed does not count, and annotations follow the list', () => {
