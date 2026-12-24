@@ -328,7 +328,7 @@ func preparePlan(c *Chart) (*plan, error) {
 	}
 	p.extents()
 	p.bubMax = p.bubbleMax()
-	p.stepX, p.stepY = c.X.shared.step, c.Y.shared.step
+	p.stepX, p.stepY = c.X.sharedStep(), c.Y.sharedStep()
 	return p, nil
 }
 

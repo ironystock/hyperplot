@@ -174,8 +174,19 @@ type sharedAxis struct {
 	// which would draw none, draws that one.
 	kind xKind
 	// step is the tick step of a linear domain that bubbles extended, which
-	// ends on no round number (see linearTicks); 0 for none.
+	// ends on no round number (see linearTicks); 0 for none. It is the step
+	// of the domain of, and no other's: a caller may set the axis another.
 	step float64
+	of   [2]float64
+}
+
+// sharedStep returns the tick step Align gave the axis with its Domain, or
+// 0 for a domain that is not Align's.
+func (a *Axis) sharedStep() float64 {
+	if a.Domain != a.shared.of {
+		return 0
+	}
+	return a.shared.step
 }
 
 // colorName is what a color stands for: a series' name and how many series
@@ -560,9 +571,19 @@ func (a *aligner) domains() error {
 	for pass := 0; ; pass++ {
 		a.unite(is)
 		if pass == maxAlignPasses || !a.refit(is, joint, fixedY, fixedX) {
-			return nil
+			break
 		}
 	}
+	for _, i := range is {
+		c := &a.out[i]
+		if a.x {
+			c.X.shared.of = c.X.Domain
+		}
+		if a.y {
+			c.Y.shared.of = c.Y.Domain
+		}
+	}
+	return nil
 }
 
 // keep writes the domains q draws into chart i, for unite.

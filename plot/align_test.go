@@ -227,6 +227,29 @@ func TestAlignDomains(t *testing.T) {
 	}
 }
 
+// TestAlignThenAnotherDomain checks that a chart Align has returned takes
+// another domain as any chart does: the tick step that came with bubbles'
+// shared domain goes with that domain only.
+func TestAlignThenAnotherDomain(t *testing.T) {
+	bubbles := func(ys ...float64) Chart {
+		return Chart{Marks: []Mark{Dot{Name: "l", X: Floats{0, 1, 2}, Y: ys, Size: []float64{1, 4, 9}}}}
+	}
+	out, _ := aligned(t, ShareXY, bubbles(100, 140, 199), bubbles(300, 140, 990))
+	if out[0].Y.shared.step == 0 || out[0].X.shared.step == 0 {
+		t.Fatal("the bubbles extended no domain")
+	}
+	for _, d := range [][2]float64{{0, 1e6}, {150, 260}, {0.5, 0.9}, {}} {
+		c := out[0]
+		c.X.Domain, c.Y.Domain = d, d
+		own := c
+		own.X.shared, own.Y.shared = sharedAxis{}, sharedAxis{}
+		if got, want := mustRender(t, &c), mustRender(t, &own); !bytes.Equal(got, want) {
+			doc, plain := checkedDoc(t, &c), checkedDoc(t, &own)
+			t.Errorf("domain %v: ticks %q and %q, want %q and %q", d, tickTexts(doc, "x"), tickTexts(doc, "y"), tickTexts(plain, "x"), tickTexts(plain, "y"))
+		}
+	}
+}
+
 // TestAlignCategories checks the one list of categories, and that a chart
 // keeps the places of those it lacks.
 func TestAlignCategories(t *testing.T) {
