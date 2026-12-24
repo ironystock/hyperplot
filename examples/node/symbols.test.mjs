@@ -74,6 +74,16 @@ test('classes and keys: on points and labels, in p and as entry keys', () => {
   assert.deepEqual(draw(chart).tips.rows.map((r) => r.v.map((e) => e[3])), [['k', undefined, undefined], [undefined, undefined, undefined]])
 })
 
+test('keys that are numbers are written as strings, 0 included; null is no key', () => {
+  const m = { keys: [0, 7, null] }
+  const xy = draw(dots(m))
+  assert.deepEqual(xy.tips.rows.map((r) => r.p), ['0', '7', undefined])
+  assert.deepEqual(select(xy.root, '.hp-dot').map((d) => d.attrs['data-hp-key']), ['0', '7', undefined])
+  const chart = dots(m)
+  chart.marks.push({ type: 'line', name: 'l', x: { floats: [1, 5, 9] }, y: [1, 2, 3] })
+  assert.deepEqual(draw(chart).tips.rows.map((r) => r.v[0][3]), ['0', '7', undefined])
+})
+
 test('structure errors, as in Go', () => {
   const bad = (m) => () => render(dots(m))
   assert.throws(bad({ symbol: 'star' }), /symbol "star" is not a symbol \(circle, square, x, triangle, triangle-down, diamond\)/)

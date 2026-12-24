@@ -715,15 +715,16 @@ function markList(chart) {
 
 // pointFields checks a dot's fields that hold one entry per point, as Go
 // checks Dot.Classes, Dot.Keys and Dot.Symbols, and returns those set:
-// classes (each point's author classes, normalised as class is), keys and
-// symbols, with symbol, the series' own.
+// classes (each point's author classes, normalised as class is), keys (as
+// strings, which the hover data must hold: a record's id may be a number)
+// and symbols, with symbol, the series' own.
 function pointFields(m, mi, n) {
   const fail = (msg) => new RangeError(`render: mark ${mi} (dot): ${msg}`)
   const out = checkSymbols(m, n, fail)
   for (const f of ['classes', 'keys']) {
     if (m[f] == null) continue
     if (!Array.isArray(m[f]) || m[f].length !== n) throw fail(`${f} has ${Array.isArray(m[f]) ? m[f].length : 0} values but y has ${n}`)
-    out[f] = f === 'keys' ? m.keys : m.classes.map((c, i) => classNames(c, markName(m, mi), `classes[${i}]`))
+    out[f] = f === 'keys' ? m.keys.map((k) => String(k ?? '')) : m.classes.map((c, i) => classNames(c, markName(m, mi), `classes[${i}]`))
   }
   return out
 }
@@ -2747,7 +2748,7 @@ const tipsWriters = {
         const label = s.labels?.[i]
         const xText = pointHeading(ctx, s, i)
         pts.push([round2(s.px[i]), round2(s.pyHi[i])])
-        rows.push({ t: label ? `${label} · ${xText}` : xText, k: ctx.x.key(s.xs[i]), ...(s.keys?.[i] ? { p: String(s.keys[i]) } : {}), v: [[s.type === 'cells' ? 0 : s.slot, s.name, pointValue(ctx, s, i)]] })
+        rows.push({ t: label ? `${label} · ${xText}` : xText, k: ctx.x.key(s.xs[i]), ...(s.keys?.[i] ? { p: s.keys[i] } : {}), v: [[s.type === 'cells' ? 0 : s.slot, s.name, pointValue(ctx, s, i)]] })
       }
     }
     return { mode: 'xy', pts, rows }
