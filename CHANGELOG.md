@@ -68,6 +68,27 @@ under **Changed** and marked **Breaking**.
   accept it. The client is unchanged: hover, the keyboard and select work
   on log axes, a log-y chart slides and brushes, and a log-x chart does
   neither. The Python and Node examples skip both fixtures for now.
+
+### Changed
+
+- The core script is 21,933 bytes minified and 9,262 gzipped with hover mode
+  `el`, within its budget of 22,528 and 9,728
+  ([DESIGN.md, "Size budget"](docs/DESIGN.md#size-budget)).
+
+### Fixed
+
+- `scale.FormatExponent` writes the right number for subnormal values: 1e-310
+  was `0.0×10⁻³⁰⁸`.
+
+## [0.20.0] - 2026-12-23
+
+A minor release, additive within spec version 1. Dots can be drawn as
+symbols, point by point or for a whole series (`Dot.Symbols`,
+`Dot.Symbol`), and a series the page hides with `display: none` is no
+longer hovered, read or selected in Chrome.
+
+### Added
+
 - `Dot.Symbol` and `Dot.Symbols`: draw dots as a `"square"`, `"x"`,
   `"triangle"`, `"triangle-down"` or `"diamond"` in place of circles, the
   whole series or point by point, so that kinds of point differ by form as
@@ -99,14 +120,11 @@ under **Changed** and marked **Breaking**.
   tooltip's key, so files rendered with `Standalone`, which embed the
   stylesheet, are a little larger.
 - The core script's size budget is 22,528 bytes minified and 9,728 gzipped
-  (from 20,480 and 8,704), raised once for dot symbols, hover mode `el` and
-  the modes planned after them. The core is 21,933 and 9,262
-  ([DESIGN.md, "Size budget"](docs/DESIGN.md#size-budget)).
+  (from 20,480 and 8,704), raised once for dot symbols and the marks planned
+  next. The core is 20,769 and 8,793.
 
 ### Fixed
 
-- `scale.FormatExponent` writes the right number for subnormal values: 1e-310
-  was `0.0×10⁻³⁰⁸`.
 - A series the page hides with `display: none` on its group (`.hp-s2 {
   display: none }`) is passed over in Chrome too, by the pointer, the
   keys, the tooltip, select and the tab stop, as spec.md §6.5 has it.
@@ -1835,7 +1853,8 @@ published.
 - The client README's jsDelivr URLs for `htmx-ext-plot` are marked as not
   working until the package is published.
 
-[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/ironystock/hyperplot/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/ironystock/hyperplot/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/ironystock/hyperplot/compare/v0.17.1...v0.18.0
 [0.17.1]: https://github.com/ironystock/hyperplot/compare/v0.17.0...v0.17.1
