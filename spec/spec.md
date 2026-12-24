@@ -878,8 +878,9 @@ zero, nor are candles over a log x axis; cells and shapes need linear axes
 compared. See the [`log-y`](../spec/conformance/log-y/checks.json) and
 [`log-x`](../spec/conformance/log-x/checks.json) fixtures.
 
-A client MUST treat a `log` x axis like `band`: no slide (§6.8.3) and no
-brush (§6.6). Later kinds will be new keywords; a client MUST treat an x
+A client treats a `log` x axis like `band`, with no slide (§6.8.3) and
+no brush (§6.6), and MUST NOT map positions on a log axis as if it were
+linear. Later kinds will be new keywords; a client MUST treat an x
 kind it does not know the same way, and a y kind it does not know as no y
 geometry. Spec 1 defines mode `band`
 only with `data-hp-x="band"`. Bars on a time or linear axis (a histogram,
