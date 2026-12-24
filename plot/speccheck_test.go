@@ -682,9 +682,10 @@ const geometryTolerance = 0.05
 // keyX maps a row key through data-hp-x and data-hp-plot (§4.2) as a
 // client would, but in extended precision, so the check measures the
 // renderer and not its own rounding (on a log axis in float64, whose
-// rounding is far below geometryTolerance: §4.2 keeps a log domain wider
-// than a millionth). ok is false for band axes and keys
-// that do not parse.
+// rounding is far below geometryTolerance over a domain wider than a
+// millionth). ok is false for band axes, keys that do not parse, and a log
+// domain narrower than that, which §4.2 only advises against and whose
+// logarithms are too close to tell where a key lies.
 func keyX(k string, geo wireGeometry) (x float64, ok bool) {
 	if !geo.ok || !(geo.x0 < geo.x1) {
 		return 0, false
@@ -694,11 +695,18 @@ func keyX(k string, geo wireGeometry) (x float64, ok bool) {
 	switch geo.xKind {
 	case "log":
 		f, err := strconv.ParseFloat(k, 64)
-		if err != nil || math.IsInf(f, 0) || !(f > 0 && geo.x0 > 0) {
+		if err != nil || math.IsInf(f, 0) || !(f > 0 && geo.x0 > 0) || geo.x1-geo.x0 <= 1e-6*geo.x0 {
 			return 0, false
 		}
-		l0 := math.Log10(geo.x0)
-		return geo.l + (math.Log10(f)-l0)/(math.Log10(geo.x1)-l0)*(geo.r-geo.l), true
+		// math.Log misreads subnormal numbers on some platforms.
+		log := func(v float64) float64 {
+			if v < 1e-290 {
+				return math.Log10(v*1e100) - 100
+			}
+			return math.Log10(v)
+		}
+		l0 := log(geo.x0)
+		return geo.l + (log(f)-l0)/(log(geo.x1)-l0)*(geo.r-geo.l), true
 	case "time":
 		t, err := time.Parse(time.RFC3339Nano, k)
 		if err != nil {

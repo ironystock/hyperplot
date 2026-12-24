@@ -487,6 +487,8 @@ var logMutations = map[string][]struct{ name, from, to string }{
 		{"number form", `"log 1 1000"`, `"log 1.0 1000"`},
 		{"other domain", `"log 1 1000"`, `"log 1 2000"`},
 		{"linear", `"log 1 1000"`, `"linear 1 1000"`},
+		// hpcheck divided by zero here.
+		{"equal logarithms", `"log 1 1000"`, `"log 1000 1000.0000000000001"`},
 		{"a key past the domain", `"k":"1000"`, `"k":"1001"`},
 		{"a key of zero", `"k":"1"`, `"k":"0"`},
 		{"a negative key", `"k":"1"`, `"k":"-1"`},
@@ -577,6 +579,16 @@ func FuzzRenderLog(f *testing.F) {
 		}
 		assertSpec(t, "fuzz", out, []byte(table))
 	})
+}
+
+// TestSpecCheckLogSubnormal: the check maps a key through a domain that
+// starts at a subnormal number as the renderer does, although math.Log10
+// misreads such numbers on some platforms (amd64).
+func TestSpecCheckLogSubnormal(t *testing.T) {
+	c := &Chart{ID: "s", X: Axis{Log: true, Domain: [2]float64{4.392108776e-315, 500}}, Marks: []Mark{
+		Dot{Name: "d", X: Floats{4.6e-284, 1}, Y: []float64{1, 2}},
+	}}
+	assertSpec(t, "subnormal", mustRender(t, c), nil)
 }
 
 // strconvE writes v in the shortest scientific form that reads back as v.

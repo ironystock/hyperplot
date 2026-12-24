@@ -798,8 +798,10 @@ GEOMETRY_TOLERANCE = 0.05  # viewBox units: coordinates and plot are rounded to 
 def _key_x(k: str, geo: Geometry):
     """A row key mapped through data-hp-x and data-hp-plot (§4.2), exactly,
     so the check measures the renderer and not its own rounding; on a log
-    axis in floats, whose rounding is far below GEOMETRY_TOLERANCE (§4.2
-    keeps a log domain wider than a millionth)."""
+    axis in floats, whose rounding is far below GEOMETRY_TOLERANCE over a
+    domain wider than a millionth. None for a narrower one, which §4.2 only
+    advises against: its logarithms are too close to tell where a key lies,
+    or equal."""
     if not geo.ok or not geo.x0 < geo.x1:
         return None
     if geo.x_kind == 'time':
@@ -815,7 +817,7 @@ def _key_x(k: str, geo: Geometry):
             f = float(k)
         except ValueError:
             return None
-        if not (math.isfinite(f) and f > 0 and geo.x0 > 0):
+        if not (math.isfinite(f) and f > 0 and geo.x0 > 0) or geo.x1 - geo.x0 <= 1e-6 * geo.x0:
             return None
         l0 = math.log10(geo.x0)
         return geo.l + (math.log10(f) - l0) / (math.log10(geo.x1) - l0) * (geo.r - geo.l)

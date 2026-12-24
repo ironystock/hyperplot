@@ -764,7 +764,8 @@ class SeriesOrderTest(unittest.TestCase):
                       ('no domain', b'"log 1 1000"', b'"log"')],
             'log-x': [('from zero', b'"log 1 1000"', b'"log 0 1000"'), ('reversed', b'"log 1 1000"', b'"log 1000 1"'),
                       ('number form', b'"log 1 1000"', b'"log 1.0 1000"'), ('other domain', b'"log 1 1000"', b'"log 1 2000"'),
-                      ('linear', b'"log 1 1000"', b'"linear 1 1000"'), ('a key past the domain', b'"k":"1000"', b'"k":"1001"'),
+                      ('linear', b'"log 1 1000"', b'"linear 1 1000"'),
+                      ('equal logarithms', b'"log 1 1000"', b'"log 1000 1000.0000000000001"'), ('a key past the domain', b'"k":"1000"', b'"k":"1001"'),
                       ('a key of zero', b'"k":"1"', b'"k":"0"'), ('a negative key', b'"k":"1"', b'"k":"-1"'),
                       ('a key elsewhere', b'"k":"10"', b'"k":"11"'), ('a key form', b'"k":"10"', b'"k":"10.0"')],
         }.items():
