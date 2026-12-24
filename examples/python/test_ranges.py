@@ -333,8 +333,9 @@ class Bullets(Checks):
 
     def test_legend(self):
         """Go's TestBulletLegend: targets, and up to three ranges that have a
-        label, and no legend for the measure alone. It wraps, and takes at
-        most half of the chart."""
+        label, and no legend for the measure alone. It wraps, and leaves
+        half of the height above the ticks to the plot: it cuts its names
+        for that, then goes."""
         some = [Range(1, 'x'), Range(2), Range(3, 'z')]
         for kw, want in (({}, []), ({'target': [1] * 3, 'css': 'team'}, ['b', 'Target']),
                          ({'target': [1] * 3, 'ranges': some}, ['b', 'Target', 'x', 'z']),
@@ -348,8 +349,12 @@ class Bullets(Checks):
         for turned in (False, True):
             tops = [plot(self.check(revenue(turned, width=w, height=200)))[1] for w in (640, 240, 120)]
             self.assertEqual(sorted(set(tops)), tops)
-            low = self.check(revenue(turned, width=120, height=60))
-            self.assertLessEqual(plot(low)[1], 60 / 2 + 8)
+            for w, h, rows, cut in ((640, 73, 0, False), (640, 74, 1, False), (300, 109, 1, True), (300, 110, 2, False)):
+                with self.subTest(turned=turned, w=w, h=h):
+                    long = [Range(1, 'Poor'), Range(2, 'Satisfactory, mostly'), Range(3, 'Good')]
+                    root = self.check(Chart('l', 'L', [bullet(target=[1] * 3, ranges=long)], horizontal=turned, width=w, height=h))
+                    self.assertEqual(plot(root)[1], 8 + 18 * rows)
+                    self.assertEqual('…' in ' '.join(texts(root, 'hp-legend-label')), cut)
 
     def test_height(self):
         """An automatic height gives every row a target's 24 px, below the

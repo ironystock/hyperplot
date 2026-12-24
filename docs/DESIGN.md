@@ -7049,6 +7049,10 @@ open" below.
   gauge without a target has `target=None` (Go: `math.NaN()`), a gauge
   needs a height, and a heatmap draws no name for its columns: `x_label`,
   the heading of the table's first column elsewhere, is not read by either.
+  A gauge reads neither `y_log` nor `y_domain`, and a heatmap no `y_log`,
+  where Go checks them as an axis's (a log scale over [0, 100] is its
+  error); a heatmap's `y_domain` whose ends are equal or exchanged is an
+  error here.
   A bullet has Go's
   ids, rows, ranges, titles, legend, 24 px and shares of it, on the plot,
   ticks and domain of this renderer's other bars, horizontal ones as above
@@ -7056,9 +7060,9 @@ open" below.
   Go's as fractions of a fixed domain. Its values are in the example's
   form (two decimals, no thousands separators, K or M) with Go's "−", so
   its axis writes "-10" where its tooltip has "−10", as beside a box. Its
-  legend wraps as Go's, the only one here that does on a chart with axes,
-  and is left out where it would take more than half of the height, so a
-  low upright chart can keep one that Go drops.
+  legend is Go's, the only one here that wraps and that a low chart leaves
+  out. A bar that passes a fixed domain ends at the plot's edge, where Go's
+  runs on and is clipped.
 - The Node example's zoom URL (`HX-Push-Url: /?from=…&to=…`) drops the
   `theme` parameter, so reloading a zoomed page returns to the system
   theme.

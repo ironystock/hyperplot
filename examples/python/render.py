@@ -2739,7 +2739,7 @@ def plan(c: Chart) -> Plan:
     # The ramp's keys are the only key to the cells' colours, as a bullet's are to its targets and ranges.
     legend, legend_keys = LEGEND_ROW * (len(series) > 1 or cl is not None), []
     if bl is not None:
-        legend_keys, legend = render_ranges.legend(c, series[0])
+        legend_keys, legend = render_ranges.legend(c, series[0], render_rows.legend_room(c))
     layout = _layout
     if c.horizontal:
         layout = partial(render_rows.layout, auto=c.height == 0)

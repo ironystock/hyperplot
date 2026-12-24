@@ -162,6 +162,17 @@ def _top(legend: int) -> int:
     return PLOT_PAD + legend
 
 
+def legend_room(c: Chart) -> float:
+    """The most px a legend that wraps may take of a chart with axes, turned
+    or not, as in Go: with the row of labels, half of the height above the
+    values' ticks, so that a low chart still has a plot. An automatic
+    height has room for any."""
+    if c.height == 0:
+        return math.inf
+    room = (c.height - AXIS_ROW) / 2 - PLOT_PAD
+    return room - TOP_ROW if c.horizontal and _has_top_row(c) and TOP_ROW <= room else room
+
+
 def layout(c: Chart, x, y: y_linear, legend: int, auto: bool = False) -> Box:
     """The plot rectangle, as render._layout's, and y's ticks for its width:
     the names on the left, the values below, and above it the legend and a

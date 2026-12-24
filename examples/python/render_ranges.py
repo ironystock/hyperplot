@@ -134,14 +134,14 @@ def check_bullet(i: int, m: Bullet) -> BulletMark:
                       slot=check_slot(i, m))
 
 
-def legend(c: Chart, s: Series) -> tuple[list[LegendItem], int]:
+def legend(c: Chart, s: Series, room: float) -> tuple[list[LegendItem], int]:
     """A bullet's legend as placed and its height: the measure, the targets
     and the ranges. None when there is nothing but the measure to explain,
-    or when it would take half the chart."""
+    or when it would take more than room px (render_rows.legend_room)."""
     keyed = ([target_key()] if s.mark.target is not None else []) + range_keys(s.mark.ranges)
     if not keyed:
         return [], 0
-    return legend_items([LegendItem(s.name, s.slot, s.css), *keyed], c.width, c.height / 2 if c.height else math.inf)
+    return legend_items([LegendItem(s.name, s.slot, s.css), *keyed], c.width, room)
 
 
 def _texts(p: Plan) -> tuple[Text, Text]:
