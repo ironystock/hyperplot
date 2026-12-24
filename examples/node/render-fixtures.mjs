@@ -35,7 +35,8 @@
 // "ko", so the client steps left to right, which spec §3.5 allows. So are
 // log-y and log-x, whose axes set "log": this renderer draws linear, time
 // and band axes only.
-// And so is pie-el: this renderer draws no pie yet.
+// And so are pie-el and treemap-el: this renderer draws no pie and no
+// treemap yet.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'

@@ -125,6 +125,14 @@ heat-map cells and shapes.
 <tr>
 <td align="center">
 <picture>
+  <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/treemap-dark.svg">
+  <img src="examples/charttypes/preview/treemap.svg" alt="Disk use, GB" width="260">
+</picture><br>
+<a href="https://hyperplot.vibehyper.media/charts/treemap/">Treemap</a><br>
+<code>plot.Treemap</code>
+</td>
+<td align="center">
+<picture>
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/scatter-dark.svg">
   <img src="examples/charttypes/preview/scatter.svg" alt="Latency vs payload size" width="260">
 </picture><br>
@@ -139,6 +147,8 @@ heat-map cells and shapes.
 <a href="https://hyperplot.vibehyper.media/charts/bubble/">Bubble</a><br>
 <code>plot.Dot</code> + <code>Size</code>
 </td>
+</tr>
+<tr>
 <td align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/annotations-dark.svg">
@@ -148,9 +158,7 @@ heat-map cells and shapes.
 <code>plot.RuleY</code> <code>plot.RuleX</code><br>
 <code>plot.SpanX</code> <code>plot.SpanY</code>
 </td>
-</tr>
-<tr>
-<td colspan="3" align="center">
+<td align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/sparklines-dark.svg">
   <img src="examples/charttypes/preview/sparklines.svg" alt="Sparklines of requests, latency and errors" width="260">
@@ -558,6 +566,7 @@ keeps its slot colour ([DESIGN.md](docs/DESIGN.md#css-themecss)).
 | `Candle` | A candlestick per x value: wick from low to high, body from open to close | Up hollow, down filled, in one colour (never red and green); OHLC bars when bodies are under 5 px wide; time, linear or category x; tooltips read "Open 10.2; High 12; Low 9.8; Close 11.5; Change +1.3" |
 | `Cells` | A heat map: square cells in data units, coloured by value in 2 to 7 steps of a sequential ramp | Counts binned with `BinXY`, rates from them with `Ratio`, steps from `NiceThresholds`; an empty cell is not drawn; the legend keys each step |
 | `Pie` | The parts of a whole as slices, clockwise from 12 o'clock; with `Hole`, a donut | At most six slices, each labelled with its category and share; `Fold` sums the smallest parts into one and `Other` draws it last, in neutral ink; tooltips read "Spend $450K; Share 45%"; a select sends the slice's category. For totals, or many parts, use bars |
+| `Treemap` | The parts of a whole as tiles, each as large as its share; several marks are groups, with a name, a colour and a heavier border each | For many parts, up to 500 in 8 groups, two levels deep; tiles keep the order given, so a live one keeps its layout; names where they fit; tooltips read "Spend $450K; Share 36%; Of group 65%"; a select sends the leaf as `hp-x` and its group as `hp-y`. To compare sizes exactly, use bars |
 | `RuleY` | A horizontal reference line | Targets, thresholds, averages; not a series |
 | `RuleX` | Vertical reference lines at x values | Deploys, incidents, period ends; optional labels at the top; not a series |
 | `SpanX` | Shaded x ranges | Maintenance windows, power plays; whole bands over categories; at least 1 px wide |
@@ -570,7 +579,7 @@ a `RuleY` target; a `Waterfall` is drawn alone, with annotations only,
 `Box` marks only with each other and annotations, a `Candle` (one per
 chart) with lines, such as a moving average, and annotations, `Bins` with
 lines, areas, dots, annotations and `Bins` on the same edges, a `Cells`
-(one per chart) with dots and annotations on `Floats` x, and a `Pie` alone. The x
+(one per chart) with dots and annotations on `Floats` x, a `Pie` alone, and `Treemap`s only with each other. The x
 values pick the scale: `Floats` (linear), `Times`
 (time) or `Categories` (band). `Log: true` on an `Axis` makes a numeric
 axis logarithmic, for heavy-tailed data in lines and dots: values at or
@@ -692,7 +701,7 @@ before the first event; the description still says "No data."), and
 scatter plot's points: `"y"` bottom to top, `"y-desc"` top to bottom,
 and `""` (the default) left to right.
 
-Deliberately not included: pie charts, dual y-axes, 3D, geographic maps
+Deliberately not included: dual y-axes, 3D, geographic maps
 and canvas output. See the goals and non-goals in the
 [design document](docs/DESIGN.md).
 
@@ -757,7 +766,7 @@ Known gaps, all on the [roadmap](docs/DESIGN.md#roadmap):
 - The extension is tested in Node against a fake DOM and in Chrome. Firefox
   and Safari are untested, and the Safari tween companion has never run in
   Safari.
-- The core script is about 21.4 KiB minified and 9.0 KiB gzipped (the
+- The core script is about 21.5 KiB minified and 9.1 KiB gzipped (the
   extension's [size table](client/README.md#size)), larger than first
   planned; its budget has been raised twice, to 22 KiB and 9.5 KiB now.
 - Touch readers can't brush, and mobile screen-reader users can't select or

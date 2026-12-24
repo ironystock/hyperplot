@@ -13,7 +13,7 @@ import (
 // chart's data, the equivalent of the chart for screen readers, keyboard
 // users and anyone who wants exact numbers. Its caption is the chart's
 // title, and the x column is headed by X.Label ("Time", "Step" for a
-// [Waterfall], "Category" for a [Pie], or "X" when it is empty). There is one row per x value and
+// [Waterfall], "Category" for a [Pie], "Item" for a [Treemap], or "X" when it is empty). There is one row per x value and
 // one column per series, with values formatted like the tooltips
 // (Y.Format plus Y.Unit, or a Dot's ValueFormat, whose "" leaves the cell
 // empty) and "–" for missing values; Dot labels, when
@@ -24,7 +24,8 @@ import (
 // [Cells]) lists one row per point instead, and one per drawn cell; when a
 // [Dot] has Size, its Y column is two part columns, the y value and the
 // size. A Pie lists one row per slice, its size and share, and the total
-// in a <tfoot>. Points outside the x domain (the
+// in a <tfoot>, and a Treemap one per leaf, headed by its group too when
+// there are several, with its share of the group. Points outside the x domain (the
 // overscan point of a sliding window) have no row.
 //
 // The table's id is the chart's id plus "-table", and each body row has a

@@ -202,6 +202,7 @@ func treemapMutationChart() *Chart {
 // oneRowHeader returns treemapMutationChart's table with one row header a
 // row, its heading t, which the spec allows as well (§3.8).
 func oneRowHeader(t *testing.T) []byte {
+	t.Helper()
 	h, err := treemapMutationChart().Table()
 	if err != nil {
 		t.Fatal(err)

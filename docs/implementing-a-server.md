@@ -846,6 +846,10 @@ The page gets drill-down on click or Enter, and brush-to-zoom with history.
 - [ ] Select: `hp-x` is parsed by the chart's x kind and matched against
       your own keys; a missing or unknown value is no selection
       ([§5.2](../spec/spec.md#52-select)).
+- [ ] Rows with a second key, `ky` (a treemap's leaves in groups): `k` and
+      `ky` together are unique, ids hash both, and a select matches `hp-x`
+      and `hp-y` together ([§4.1](../spec/spec.md#41-identity),
+      [§5.2](../spec/spec.md#52-select)).
 - [ ] Brush: `hp-x0` and `hp-x1` are ordered by the server; any RFC 3339
       time is accepted on a time axis (and SHOULD the `datetime-local` form,
       read in the chart's zone); any finite JSON number on a linear axis,

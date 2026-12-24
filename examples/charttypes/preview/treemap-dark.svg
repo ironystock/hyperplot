@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="ct-treemap-dark" class="hp" viewBox="0 0 320 160" width="320" height="160" role="img" aria-labelledby="ct-treemap-dark-title" aria-describedby="ct-treemap-dark-desc" tabindex="0" data-hp="1" data-hp-plot="16 41 304 144" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12"><title id="ct-treemap-dark-title">Disk use, GB</title><desc id="ct-treemap-dark-desc">Treemap of Size: 6 items in 2 groups: Media 65.8%, Work 34.2%. Total 120 GB.</desc><style>.hp,.hp-spark,.hp-tip,.hp-table{--hp-surface:#191919;--hp-text:#efefef;--hp-text-muted:#9c9c9c;--hp-grid:#303030;--hp-axis:#474747;--hp-series-1:#338ced;--hp-series-2:#e76624;--hp-series-3:#00a888;--hp-series-4:#d28e05;--hp-series-5:#e24d8b;--hp-series-6:#0aac23;--hp-series-7:#9887ef;--hp-series-8:#eb6263;--hp-seq-1:#08306b;--hp-seq-2:#08519c;--hp-seq-3:#2171b5;--hp-seq-4:#4292c6;--hp-seq-5:#6baed6;--hp-seq-6:#9ecae1;--hp-seq-7:#deebf7;}
+@media (prefers-color-scheme:dark){:root:where(:not([data-theme="light"])) .hp,:root:where(:not([data-theme="light"])) .hp-spark,:root:where(:not([data-theme="light"])) .hp-tip,:root:where(:not([data-theme="light"])) .hp-table,svg.hp:root:not([data-theme="light"]){--hp-surface:#191919;--hp-text:#efefef;--hp-text-muted:#9c9c9c;--hp-grid:#303030;--hp-axis:#474747;--hp-series-1:#338ced;--hp-series-2:#e76624;--hp-series-3:#00a888;--hp-series-4:#d28e05;--hp-series-5:#e24d8b;--hp-series-6:#0aac23;--hp-series-7:#9887ef;--hp-series-8:#eb6263;--hp-seq-1:#08306b;--hp-seq-2:#08519c;--hp-seq-3:#2171b5;--hp-seq-4:#4292c6;--hp-seq-5:#6baed6;--hp-seq-6:#9ecae1;--hp-seq-7:#deebf7;}}
+:root[data-theme="dark"] .hp,:root[data-theme="dark"] .hp-spark,:root[data-theme="dark"] .hp-tip,:root[data-theme="dark"] .hp-table,svg.hp:root[data-theme="dark"]{--hp-surface:#191919;--hp-text:#efefef;--hp-text-muted:#9c9c9c;--hp-grid:#303030;--hp-axis:#474747;--hp-series-1:#338ced;--hp-series-2:#e76624;--hp-series-3:#00a888;--hp-series-4:#d28e05;--hp-series-5:#e24d8b;--hp-series-6:#0aac23;--hp-series-7:#9887ef;--hp-series-8:#eb6263;--hp-seq-1:#08306b;--hp-seq-2:#08519c;--hp-seq-3:#2171b5;--hp-seq-4:#4292c6;--hp-seq-5:#6baed6;--hp-seq-6:#9ecae1;--hp-seq-7:#deebf7;}
+.hp{color:var(--hp-text);max-width:100%;height:auto;overflow:visible;touch-action:pan-y pinch-zoom}
+.hp-spark{color:var(--hp-text);max-width:100%;height:auto;overflow:visible}
+.hp:focus{outline:none}
+.hp:focus-visible{outline:2px solid var(--hp-series-1);outline-offset:2px;border-radius:2px}
+.hp text{fill:var(--hp-text);fill-opacity:1}
+.hp .hp-tick,.hp .hp-axis-label,.hp .hp-legend-label,.hp .hp-label,.hp .hp-rule-label{fill:var(--hp-text-muted)}
+.hp .hp-tick{font-variant-numeric:tabular-nums}
+.hp .hp-label,.hp .hp-rule-label{paint-order:stroke;stroke:var(--hp-surface);stroke-width:3px;stroke-linejoin:round}
+.hp .hp-bg{fill:var(--hp-surface)}
+.hp .hp-grid{stroke:var(--hp-grid);stroke-opacity:1}
+.hp .hp-baseline{stroke:var(--hp-axis);stroke-opacity:1}
+.hp .hp-rule{stroke:var(--hp-text);stroke-opacity:.5}
+.hp .hp-span{fill:var(--hp-text);fill-opacity:.06;pointer-events:none}
+.hp .hp-shape{fill:none;stroke:var(--hp-axis);stroke-opacity:1;pointer-events:none}
+.hp .hp-shape-fill{fill:var(--hp-text);fill-opacity:.04;stroke:none}
+.hp .hp-dot,.hp .hp-end,.hp-spark .hp-end{stroke:var(--hp-surface)}
+.hp .hp-crosshair{stroke:var(--hp-text-muted);stroke-opacity:1;stroke-width:1.5px;vector-effect:non-scaling-stroke;pointer-events:none}
+.hp .hp-band-hl{fill:var(--hp-text);fill-opacity:.06;stroke:var(--hp-text-muted);stroke-opacity:1;stroke-width:1.5px;vector-effect:non-scaling-stroke;pointer-events:none}
+.hp .hp-brush{fill:currentColor;fill-opacity:.1;stroke:var(--hp-text-muted);stroke-opacity:1;stroke-width:1.5px;vector-effect:non-scaling-stroke;pointer-events:none}
+.hp circle.hp-focus{filter:drop-shadow(1px 0 var(--hp-surface)) drop-shadow(-1px 0 var(--hp-surface)) drop-shadow(0 1px var(--hp-surface)) drop-shadow(0 -1px var(--hp-surface))}
+.hp .hp-halo{stroke:var(--hp-surface)}
+:is([hx-plot\:brush],[data-hx-plot\:brush]) .hp{cursor:crosshair}
+.hp-s1{color:var(--hp-series-1)}
+.hp-s2{color:var(--hp-series-2)}
+.hp-s3{color:var(--hp-series-3)}
+.hp-s4{color:var(--hp-series-4)}
+.hp-s5{color:var(--hp-series-5)}
+.hp-s6{color:var(--hp-series-6)}
+.hp-s7{color:var(--hp-series-7)}
+.hp-s8{color:var(--hp-series-8)}
+.hp-up{fill:var(--hp-surface);stroke:currentColor;stroke-width:1.5px}
+.hp-down{fill:currentColor}
+.hp-total{color:var(--hp-text-muted)}
+.hp-link{stroke:var(--hp-text-muted);stroke-width:1px}
+.hp-box{fill:currentColor;fill-opacity:.12;stroke:currentColor;stroke-width:1.5px}
+.hp-median{stroke:currentColor;stroke-width:2px}
+.hp-outlier{fill:var(--hp-surface);stroke:currentColor;stroke-width:1.5px}
+.hp-candle{stroke:currentColor;stroke-width:1px}
+.hp-ohlc{fill:none;stroke-width:1.5px}
+.hp .hp-bubble{fill-opacity:.55;stroke-width:1px}
+.hp-q1{fill:var(--hp-seq-1);fill-opacity:1}
+.hp-q2{fill:var(--hp-seq-2);fill-opacity:1}
+.hp-q3{fill:var(--hp-seq-3);fill-opacity:1}
+.hp-q4{fill:var(--hp-seq-4);fill-opacity:1}
+.hp-q5{fill:var(--hp-seq-5);fill-opacity:1}
+.hp-q6{fill:var(--hp-seq-6);fill-opacity:1}
+.hp-q7{fill:var(--hp-seq-7);fill-opacity:1}
+.hp .hp-cell{stroke:var(--hp-surface)}
+.hp .hp-slice{stroke:var(--hp-surface)}
+.hp-series.hp-neutral,.hp-key.hp-neutral{color:var(--hp-text-muted)}
+.hp .hp-leader{stroke:var(--hp-text-muted);stroke-opacity:1}
+.hp .hp-tile,.hp .hp-group{stroke:var(--hp-surface)}
+.hp .hp-tile-label,.hp .hp-group-label{fill:var(--hp-text);stroke:none}
+@media (prefers-reduced-motion:no-preference){.hp-anim path,.hp-anim circle,.hp-anim rect,.hp-anim text{transition:d .35s ease-out,x .35s ease-out,y .35s ease-out,cx .35s ease-out,cy .35s ease-out,r .35s ease-out,opacity .35s ease-out}.hp-anim .hp-cell{transition:d .35s ease-out,fill .35s ease-out,opacity .35s ease-out}.hp-anim .hp-slice{transition:none}}
+.htmx-request .hp,.hp.htmx-request{opacity:.6;transition:opacity .2s .5s}
+.hp-tip{z-index:1000;box-sizing:border-box;max-width:min(320px,calc(100vw - 16px));padding:8px 10px;border-radius:6px;background:var(--hp-surface);color:var(--hp-text);box-shadow:0 0 0 1px color-mix(in srgb,var(--hp-text) 14%,transparent),0 4px 16px rgb(0 0 0/.14);font:12px/1.4 system-ui,-apple-system,'Segoe UI',sans-serif;font-variant-numeric:tabular-nums;pointer-events:none}
+.hp-tip-t{color:var(--hp-text-muted);margin-bottom:4px;overflow-wrap:anywhere}
+.hp-tip-row{display:flex;align-items:center;gap:6px}
+.hp-tip-v{font-weight:600;color:var(--hp-text);min-width:0;overflow-wrap:anywhere}
+.hp-tip-v:empty{display:none}
+.hp-tip-n{flex:none;max-width:60%;color:var(--hp-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hp-tip-v:empty+.hp-tip-n{max-width:none;flex:0 1 auto;min-width:0}
+.hp-tip .hp-key{flex:none;width:12px;height:2px;border-radius:1px;background:currentColor}
+.hp-tip .hp-key[data-hp-symbol=square]{height:12px;clip-path:polygon(2.46px 2.46px,9.54px 2.46px,9.54px 9.54px,2.46px 9.54px)}
+.hp-tip .hp-key[data-hp-symbol=x]{height:12px;clip-path:polygon(3.76px 1.52px,6px 3.76px,8.24px 1.52px,10.48px 3.76px,8.24px 6px,10.48px 8.24px,8.24px 10.48px,6px 8.24px,3.76px 10.48px,1.52px 8.24px,3.76px 6px,1.52px 3.76px)}
+.hp-tip .hp-key[data-hp-symbol=triangle]{height:12px;clip-path:polygon(6px 1.33px,11.39px 10.67px,0.61px 10.67px)}
+.hp-tip .hp-key[data-hp-symbol=triangle-down]{height:12px;clip-path:polygon(6px 10.67px,3.31px 6px,0.61px 1.33px,6px 1.33px,11.39px 1.33px,8.69px 6px)}
+.hp-tip .hp-key[data-hp-symbol=diamond]{height:12px;clip-path:polygon(6px 0.99px,11.01px 6px,6px 11.01px,0.99px 6px,3.49px 3.49px)}
+.hp-table{border-collapse:collapse;font-variant-numeric:tabular-nums;color:var(--hp-text);background:var(--hp-surface);font-size:.875em}
+.hp-table caption{text-align:left;font-weight:600;padding:0 0 6px}
+.hp-table th,.hp-table td{padding:4px 12px;text-align:right;border-bottom:1px solid var(--hp-grid)}
+.hp-table thead th{color:var(--hp-text-muted);font-weight:600;border-bottom-color:var(--hp-axis)}
+.hp-table th:first-child,.hp-table td:first-child{text-align:left;padding-left:0}
+.hp-table tbody th{font-weight:400}
+.hp-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media (forced-colors:active){.hp,.hp-spark{color:CanvasText}.hp .hp-marks,.hp .hp-key,.hp .hp-end,.hp-spark .hp-end{forced-color-adjust:none}.hp text,.hp .hp-tick,.hp .hp-axis-label,.hp .hp-legend-label,.hp .hp-label,.hp .hp-rule-label{fill:CanvasText}.hp .hp-grid{stroke:GrayText}.hp .hp-baseline,.hp .hp-rule,.hp .hp-crosshair{stroke:CanvasText}.hp .hp-dot,.hp .hp-end,.hp-spark .hp-end,.hp .hp-label,.hp .hp-rule-label{stroke:Canvas}.hp .hp-bg{fill:Canvas}.hp .hp-band-hl{fill:Highlight;fill-opacity:.25;stroke:Highlight;stroke-width:2px}.hp .hp-up{fill:Canvas}.hp .hp-outlier{fill:Canvas}.hp .hp-brush{fill:Highlight;fill-opacity:.25;stroke:Highlight}.hp .hp-span{fill:Highlight;fill-opacity:.25}.hp .hp-shape{stroke:CanvasText}.hp .hp-shape-fill{fill:CanvasText;stroke:none}.hp .hp-cell{stroke:Canvas}.hp circle.hp-focus{filter:drop-shadow(1px 0 Canvas) drop-shadow(-1px 0 Canvas) drop-shadow(0 1px Canvas) drop-shadow(0 -1px Canvas)}.hp .hp-slice,.hp .hp-halo{stroke:Canvas}.hp path.hp-focus{stroke:Highlight}.hp .hp-leader{stroke:CanvasText}.hp .hp-tile,.hp .hp-group{stroke:Canvas}.hp-tip{border:1px solid CanvasText;forced-color-adjust:none;background:Canvas;color:CanvasText}.hp-tip-t,.hp-tip-v,.hp-tip-n{color:CanvasText}}
+</style><rect class="hp-bg" width="320" height="160" fill="#fff"/><text class="hp-title" x="16" y="31" font-size="15" font-weight="600" fill="currentColor">Disk use, GB</text><defs><clipPath id="ct-treemap-dark-clip"><rect x="10" y="35" width="300" height="115"/></clipPath></defs><g class="hp-grid" aria-hidden="true" stroke="currentColor" stroke-opacity="0.12"></g><g class="hp-marks" clip-path="url(#ct-treemap-dark-clip)"><g id="ct-treemap-dark-s-d10fcaa3" class="hp-series hp-s1" data-hp-series="Media"><path id="ct-treemap-dark-e-e7278047" class="hp-tile" data-hp-i="0" d="M16,41H126.4V144H16Z" fill="currentColor" fill-opacity="0.3" stroke="#fff" stroke-width="1"><title>Media, Video: Size 46 GB; Share 38.3%; Of group 58.2%</title></path><path id="ct-treemap-dark-e-1ea2c64b" class="hp-tile" data-hp-i="1" d="M126.4,41H205.6V115.91H126.4Z" fill="currentColor" fill-opacity="0.3" stroke="#fff" stroke-width="1"><title>Media, Photos: Size 24 GB; Share 20%; Of group 30.4%</title></path><path id="ct-treemap-dark-e-e9646bd2" class="hp-tile" data-hp-i="2" d="M126.4,115.91H205.6V144H126.4Z" fill="currentColor" fill-opacity="0.3" stroke="#fff" stroke-width="1"><title>Media, Audio: Size 9 GB; Share 7.5%; Of group 11.4%</title></path><path class="hp-group" d="M16,41H205.6V144H16Z" fill="none" stroke="#fff" stroke-width="3" pointer-events="none"/></g><g id="ct-treemap-dark-s-dbc51e80" class="hp-series hp-s2" data-hp-series="Work"><path id="ct-treemap-dark-e-64e88db3" class="hp-tile" data-hp-i="3" d="M205.6,41H304V96.27H205.6Z" fill="currentColor" fill-opacity="0.3" stroke="#fff" stroke-width="1"><title>Work, Data: Size 22 GB; Share 18.3%; Of group 53.7%</title></path><path id="ct-treemap-dark-e-72c4b9ac" class="hp-tile" data-hp-i="4" d="M205.6,96.27H267.75V144H205.6Z" fill="currentColor" fill-opacity="0.3" stroke="#fff" stroke-width="1"><title>Work, Code: Size 12 GB; Share 10%; Of group 29.3%</title></path><path id="ct-treemap-dark-e-49573542" class="hp-tile" data-hp-i="5" d="M267.75,96.27H304V144H267.75Z" fill="currentColor" fill-opacity="0.3" stroke="#fff" stroke-width="1"><title>Work, Docs: Size 7 GB; Share 5.8%; Of group 17.1%</title></path><path class="hp-group" d="M205.6,41H304V144H205.6Z" fill="none" stroke="#fff" stroke-width="3" pointer-events="none"/></g></g><g class="hp-labels" pointer-events="none" aria-hidden="true"><text class="hp-label hp-group-label" x="22" y="52" dy="0.32em" font-weight="600" fill="currentColor">Media</text><text class="hp-label hp-tile-label" x="22" y="66" dy="0.32em" fill="currentColor">Video</text><text class="hp-label hp-tile-label" x="132.4" y="52" dy="0.32em" fill="currentColor">Photos</text><text class="hp-label hp-tile-label" x="132.4" y="126.91" dy="0.32em" fill="currentColor">Audio</text><text class="hp-label hp-group-label" x="211.6" y="52" dy="0.32em" font-weight="600" fill="currentColor">Work</text><text class="hp-label hp-tile-label" x="211.6" y="66" dy="0.32em" fill="currentColor">Data</text><text class="hp-label hp-tile-label" x="211.6" y="107.27" dy="0.32em" fill="currentColor">Code</text></g><g class="hp-hover" aria-hidden="true"><metadata class="hp-tips">{"mode":"el","pts":[[71.2,92.5],[166,78.46],[166,129.95],[254.8,68.63],[236.68,120.14],[285.88,120.14]],"rows":[{"t":"Media, Video","k":"Video","ky":"Media","v":[[1,"Size","46 GB; Share 38.3%; Of group 58.2%"]]},{"t":"Media, Photos","k":"Photos","ky":"Media","v":[[1,"Size","24 GB; Share 20%; Of group 30.4%"]]},{"t":"Media, Audio","k":"Audio","ky":"Media","v":[[1,"Size","9 GB; Share 7.5%; Of group 11.4%"]]},{"t":"Work, Data","k":"Data","ky":"Work","v":[[2,"Size","22 GB; Share 18.3%; Of group 53.7%"]]},{"t":"Work, Code","k":"Code","ky":"Work","v":[[2,"Size","12 GB; Share 10%; Of group 29.3%"]]},{"t":"Work, Docs","k":"Docs","ky":"Work","v":[[2,"Size","7 GB; Share 5.8%; Of group 17.1%"]]}]}</metadata></g></svg>

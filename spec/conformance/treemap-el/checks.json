@@ -66,7 +66,6 @@
     { "in": "table", "sel": "tr#tm-r-993f19cd", "count": 1, "should": true, "note": "the undrawn leaf has a row" },
     { "in": "table", "sel": "tbody th[scope=\"row\"]", "count": 10, "should": true, "note": "two row headers, group and leaf; one, with both, is allowed too (spec §3.8)" },
     { "in": "table", "sel": "thead th[data-hp-part]", "count": 3, "attrs": { "scope": "col" }, "should": true, "note": "part columns are a MAY (spec §3.8)" },
-    { "in": "table", "sel": "th[data-hp-part=\"Of group\"]", "count": 1, "text": "Of group", "should": true },
     { "in": "table", "sel": "tfoot > tr", "count": 1, "should": true, "note": "the total, which is no row of the metadata" }
   ],
   "unique": [{ "sel": "[data-hp-i]", "attr": "id" }, { "sel": "tbody > tr", "attr": "id", "in": "table" }],

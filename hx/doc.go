@@ -172,8 +172,8 @@
 // on either makes an ordinary htmx request, to which the extension adds
 // the gesture as parameters: hp-chart, hp-x and hp-series for a select
 // (hp-y when the selected row has a second key, and hp-key when the point
-// has a key of the server's), hp-chart, hp-x0 and hp-x1 for a brush ([ParamChart] and the other Param
-// constants). A drill-down:
+// has a key of the server's), hp-chart, hp-x0 and hp-x1 for a brush
+// ([ParamChart] and the other Param constants). A drill-down:
 //
 //	<div hx-get="/detail" hx-trigger="htmx:plot:select" hx-target="#detail">
 //	  {{.Chart}}

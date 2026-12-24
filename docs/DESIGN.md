@@ -240,7 +240,8 @@ budget").
   is in `cells.go` and its helpers `BinXY`, `Ratio` and `NiceThresholds`
   in `bin.go`; the ramp it is coloured by is `Palette.Sequential`
   (`theme.go`, checked by `TestRampTokens` in `ramp_test.go`). `Pie` and
-  `Fold` (W5) are in `pie.go`, on the element pipeline of `el.go` (see
+  `Fold` (W5) are in `pie.go` and `Treemap` (W9) in `treemap.go`, on the
+  element pipeline of `el.go` (see
   "Element charts" under "Output structure").
 - `hx/`: done and tested (see "htmx 4 integration"). The SSE framing tests
   parse `Stream` output with `sseparse_test.go`, a Go port of `parseSSE` from
@@ -278,7 +279,7 @@ budget").
   looked up by the function actually called, so code and chart cannot
   drift; `-out DIR` writes it as static files with a `<meta>` CSP.
   `examples/variants/` is the live counterpart: one page per chart type
-  (line, area, bar, histogram, waterfall, box, candle, pie, scatter, annotations, compact), each a file declaring
+  (line, area, bar, histogram, waterfall, box, candle, pie, treemap, scatter, annotations, compact), each a file declaring
   its cards in a `Page` value listed in `variants.go`, with the gallery's
   source technique. A card names its chart func and its modes; the
   framework wires each mode (SSE slide, polling with tags, select, brush,
@@ -583,6 +584,13 @@ type Pie struct {            // the parts of a whole, clockwise from 12 o'clock 
     Class    string
 }
 func Fold(x Categories, y []float64, keep int, other string) (Categories, []float64) // the keep largest in x's order, then other with the sum of the rest, always
+type Treemap struct {        // the parts of a whole as tiles; several marks are groups (W9); alone, or beside other Treemaps
+    Name  string               // the group; required, and distinct, when the chart has several; alone, stands in for Y.Label
+    X     Categories           // leaf names, each at most once in the mark; at most 500 in the chart
+    Y     []float64            // sizes; NaN, ±Inf, beyond ±1e300 and below 0 = missing
+    Slot  int                  // the group's color slot; 0 = the lowest free one
+    Class string
+}                            // Y.Label names the sizes, X.Label ("Item") heads the leaves' names
 type DirectLabelMode int // DirectLabelsAuto (default: the rules under "Visual spec"), DirectLabelsHide
 type Values interface{ Len() int /* sealed */ } // Floats, Times, Categories
 type Floats []float64; type Times []time.Time; type Categories []string
@@ -643,6 +651,12 @@ outside [0, 0.9], an `Other` that is not a category, more than 6 slices
 (also wrapping `ErrTooManySeries`; `Fold` makes them fit), `NoLabels`
 with more than 3, or a `Height` too small for one column of all its
 labels (a rule on the count and the font size, never on the sizes),
+a `Treemap` (W9) beside any mark that is not one (`hyperplot: mark 1
+(RuleY) cannot share a chart with mark 0 (Treemap "Cloud"): a Treemap
+shares one only with other Treemaps`), whose `Y` does not match `X` in
+length, with a repeated leaf, a `Slot` outside 0–8 or pinned twice, or,
+among several, without a `Name` or with another's, and more than 500
+leaves in all,
 more than 8 series (wrapping `ErrTooManySeries`), a non-finite fixed `Domain`, a
 time in `Times` or a used `TimeDomain` outside years 1 to 9999 in UTC (its row key
 or `data-hp-x` end could not be an RFC 3339 time value, spec.md §1.1, nor parsed
@@ -690,7 +704,8 @@ drawn and not counted (W13). A bubble's size that is missing or negative
 makes its point missing, exactly as a missing y does: no circle, no `pts`
 entry, no payload row and no table row (W4). A pie's size that is
 missing or negative keeps its row, which reads `"–"`, and its legend
-entry, draws no slice, and is counted (W5). A `Chart` field that
+entry, draws no slice, and is counted (W5); a treemap leaf's keeps its row
+and is counted too (W9). A `Chart` field that
 does not apply to a mark is ignored, not an error: `Stack` and the grouping of `BarWidth` on a
 `Waterfall`, whose steps take a single bar's width (at most `BarWidth`),
 and `Stack` on `Box` and `Candle`. `BarWidth` still caps a box, as it caps
@@ -1524,7 +1539,8 @@ the Go renderer's exact output, which meets Level 3.
   and margins, the header (`layoutHeader`), the legend, the tooltip rows,
   the table head (`headCol`) and the writer. The mark implements `elMark`:
   `build` validates the marks and returns an `elChart` (series groups;
-  rows in reading order, each with its heading, key, entries and, unless
+  rows in reading order, each with its heading, key or keys (`k`, `ky`),
+  row headers (one, or two where `rowHead` has two), entries and, unless
   it is drawn as nothing, the group its target lies in; the table's
   columns and footer; the description), `layout` gives each row its
   anchor and its target's path and sets the box of `data-hp-plot`, and
@@ -1545,7 +1561,8 @@ the Go renderer's exact output, which meets Level 3.
   <g class="hp-hover" aria-hidden="true"><metadata class="hp-tips">{"mode":"el","pts":[[x,y],…],"rows":[…]}</metadata></g>
   ```
 
-  A row is keyed by its `k` (`uniqueKey` over the rows), so its target and
+  A row is keyed by its `k`, or by `k`, U+001F and `ky` when it has a
+  second key (`elRow.id`, then `uniqueKey` over the rows), so its target and
   its table row share `{rowKey}`. `tipRow.reading` is the one place that
   words a title; it mirrors the client's `announcement`, and
   `conformance.test.mjs` checks the two against each other. A mark whose
@@ -1560,8 +1577,9 @@ the Go renderer's exact output, which meets Level 3.
   test mark, `elBands`: a row whose target lies outside every group and
   reads every series (a band or a wedge over several marks), a target
   that is not drawn (`fill="none"`), and marks in a group that are no
-  target (`elGroup.draw`). Not built until a chart needs them: a grid of
-  rows (`cols`) and a second key (`ky`), both in new-marks.md §4.1.
+  target (`elGroup.draw`, before the group's targets, and `elGroup.over`,
+  after them, which a treemap's borders use). Not built until a chart
+  needs it: a grid of rows (`cols`), in new-marks.md §4.1.
 - **Pie (`Pie`, W5).** One series group per slice in drawing order (`X`'s,
   `Other` last), each holding at most one `path.hp-slice`; the group of a
   slice of 0%, of a missing size or too thin to draw (its rim's ends
@@ -1586,6 +1604,36 @@ the Go renderer's exact output, which meets Level 3.
   slices: Compute 45% ($450K), …. Total $1M."`, `"Donut chart"` with a
   hole, `"No data."` when nothing has a size, when the rims are drawn in
   the grid's ink.
+- **Treemap (`Treemap`, W9).** Two levels at most: each mark is a group,
+  `g.hp-series` with its name, and its leaves are the targets,
+  `<path id="{ID}-e-{rowKey}" class="hp-tile" data-hp-i="{row}" d="Mx,yHx1Vy1HxZ" fill="currentColor" fill-opacity="0.3" stroke="#fff" stroke-width="1">`.
+  With several marks each group ends with its border over its tiles,
+  `<path class="hp-group" … fill="none" stroke="#fff" stroke-width="3" pointer-events="none"/>`.
+  All tiles have the same commands, in absolute coordinates, so they
+  glide under `hp-anim`. `squarify` lays the groups out in the content
+  box by their sums, then each group's leaves in its box, in the caller's
+  order: sorting would move a live chart's tiles about whenever two sizes
+  cross. Each row runs along the shorter side of what is left, down its
+  left side when it is square, and takes the next size as long as the
+  worst aspect ratio in it does not get worse; ratios within a relative
+  1e-9 are ties, which keep it open, so rounding never decides a layout.
+  Neighbours share an edge's exact coordinate, and the last box of a row
+  and the last row end at the box's own edges, so nothing is left over at
+  two decimals. Sizes are shares before they are laid out, so 1e300 does
+  not overflow. A tile under 4 px wide or high is not drawn (`minTile`);
+  its row's anchor is the centre of where it would be, and a leaf of size
+  0, or a missing one, stands at an edge with no space. Rows: mark by
+  mark, `t` `"Cloud, Compute"`, `k` the leaf, `ky` the group, one entry
+  `[slot, Y.Label, "$450K; Share 36%; Of group 65%"]`; a single Treemap
+  has no `ky` and no `Of group`, its `t` is the leaf and its `Name` stands
+  in for `Y.Label`. An unnamed leaf reads `"Item 3"`. The table is Group |
+  Item | {Y.Label} | Share | Of group with two row headers a row, and a
+  total in a `<tfoot>` whose `Of group` cell is empty. A group whose
+  leaves are all missing or gone keeps its series group, slot, legend key
+  and rows. Description: `"Treemap of Spend: 12 items in 3 groups: Cloud
+  55%, People 30%, Other 15%. Total $1.2M. 2 items are too small to draw;
+  the table lists every item."`; a single Treemap names its largest leaf
+  in place of the groups.
 - **Text in `hp-labels`.** Direct labels are `<text class="hp-label hp-direct">`,
   Dot labels `<text class="hp-label hp-dot-label">` (holding
   `Dot.LabelFormat`'s text where it is set; a point whose text is `""`
@@ -2624,6 +2672,24 @@ Details settled during implementation:
   the pointer never falls between two. The rest (`Other`) is neutral ink
   and last. The cap of six slices comes from the ring rule under
   "Measured floors".
+- **Treemaps: area, then names.** A tile is a 30% wash of its group's
+  colour, parted from its neighbours by a 1 px stroke in the surface
+  colour and from other groups' by a 3 px one, drawn on the tiles, so the
+  pointer never falls between two. The wash alone is faint (1.24:1 to
+  2.34:1 against the surface over the default and Trace palettes, light
+  and dark), so
+  tiles are told apart by the strokes and their names, never by the wash.
+  A group's name is semibold at its top left; a leaf's is at its tile's
+  top left, 6 units in and 5 down, moved under the group's name when the
+  two would overlap. The group's name takes no strip of its own, so every
+  area stays its exact share. A name that does not fit is cut to at least
+  three letters and an ellipsis, or left out: the tooltip, the native
+  title, the legend (groups) and the table still give it. Names are in the
+  text ink without a halo, not in the muted ink of other labels, which
+  falls under 4.5:1 on the wash (from 3.44:1): `TestTreemapLabelContrast`
+  measures every slot of both themes in both schemes, at 11.27:1 or more
+  in the default light, 9.12:1 in the default dark, 9.53:1 in Trace light
+  and 6.35:1 in Trace dark.
 - **Typography:** system-ui stack, with no display or serif faces. Axis ticks use
   `font-variant-numeric: tabular-nums` (via CSS). One size (`FontSize`, 12) by
   default; `TypeSizes` sets each role's size apart (a design that reads at 16
@@ -3019,6 +3085,11 @@ Rules:
   both default schemes. Under forced colours slices and halo are stroked
   in `Canvas`, `path.hp-focus` in `Highlight` and leaders in
   `CanvasText`.
+- Treemaps (`Treemap`): `.hp .hp-tile,.hp .hp-group{stroke:var(--hp-surface)}`
+  (`Canvas` under forced colours) and
+  `.hp .hp-tile-label,.hp .hp-group-label{fill:var(--hp-text);stroke:none}`,
+  which outranks the muted ink and the halo of `.hp-label`. The wash is
+  the tile's `fill-opacity` attribute, as an area's is.
 - `.hp-table`: a visually tidy table that is also screen-reader friendly, with
   tabular numerals. `.hp-sr` is visually hidden text for screen readers (1 px,
   `clip-path: inset(50%)`).
@@ -3093,7 +3164,9 @@ Rules:
   a native `<title>` that says what the client announces, and the table
   has one row per element. A pie's parts are spoken with their share
   (`"Compute: Spend $450K; Share 45%"`), and its total is in the table's
-  footer and the description.
+  footer and the description. A treemap's leaves are read group by group,
+  each with its group's name first, and its table heads each row by the
+  group and the leaf.
 - `Chart.Table()` returns a `<table class="hp-table">` whose `<caption>` is the
   title (or "Chart data"), with one row per x value and one column per series. The x
   column is headed by `X.Label`, or "Time" (time axes), "Step" (a waterfall) or "X"
@@ -3299,8 +3372,8 @@ const HeaderRequest, HeaderRequestType, HeaderPTag, HeaderLastEventID // header 
 const MinSize = 50; const MaxSize = 4096                               // Size bounds
 
 // rev 2: the Level 3 gesture parameters (spec.md §5)
-type Selection struct{ Chart, X, Series, Key string } // hp-chart, hp-x, hp-series, hp-key, raw
-func Selected(r *http.Request) (Selection, bool)  // ok when hp-x is non-empty (hp-key alone is no selection)
+type Selection struct{ Chart, X, Y, Series, Key string } // hp-chart, hp-x, hp-y, hp-series, hp-key, raw
+func Selected(r *http.Request) (Selection, bool)  // ok when hp-x is non-empty (hp-y or hp-key alone is no selection)
 func (s Selection) Time() (time.Time, error)      // X as RFC 3339 (any offset), in UTC
 func (s Selection) Float() (float64, error)       // X as a finite number
 type Brush struct{ Chart, X0, X1 string }         // hp-chart, hp-x0, hp-x1, raw and unordered
@@ -3309,7 +3382,7 @@ func (b Brush) Times() (t0, t1 time.Time, err error)  // = TimesIn(time.UTC)
 func (b Brush) TimesIn(loc *time.Location) (t0, t1 time.Time, err error)
      // RFC 3339 (any offset), or HTML datetime-local (no offset) read in loc; UTC, ordered t0 <= t1
 func (b Brush) Floats() (x0, x1 float64, err error)   // parsed, finite, ordered x0 <= x1
-const ParamWidth, ParamHeight, ParamChart, ParamX, ParamSeries, ParamKey, ParamX0, ParamX1 // "hp-w" … "hp-x1"
+const ParamWidth, ParamHeight, ParamChart, ParamX, ParamY, ParamSeries, ParamKey, ParamX0, ParamX1 // "hp-w" … "hp-x1"
 ```
 
 The gesture readers read the parameters the way `Size` does (`r.Form` when
@@ -3667,6 +3740,10 @@ from its `d`, +126 / +87, and now calls the core's visibility check
 instead of its own: 1,733 and 972, leaving 315 and 52. The tween
 companion leaves symbols out, +13 / +8: 1,856 and 1,023, 1 byte gzipped
 under its budget, so its next change needs a trim or a decision.
+W9's second key takes +93 / +44 (estimated +90 / +45): `ky` in
+`parseTips`, in the row key the keyboard carry-over compares and in the
+select detail, and `hp-y`. The core measures 22,026 and 9,305, leaving
+502 and 423 for W10.
 
 **Enforcement.** `client/build.mjs` (Node built-ins only) backs two
 scripts: `npm run size` minifies and gzips the four files, counts each
@@ -4257,7 +4334,7 @@ while building:
   `htmx:plot:select` or `htmx:plot:brush` with `metaCharacter` applied
   (`api` exposes no helper, so the client applies `replace(/:/g, mc)`
   itself), sharing the "never override body or URL" check: a select's
-  `hp-chart`, `hp-x`, `hp-series` and `hp-key` (the detail's `key`), each
+  `hp-chart`, `hp-x`, `hp-y` (the detail's `y`, the row's `ky`), `hp-series` and `hp-key` (the detail's `key`), each
   only when not empty; never the modifier flags.
 - **Test exports** add `slideOf`, `brushValues` (the inversion and rounding
   of spec.md §6.6), `timeValue` (ms → canonical time value), `startTransform`
@@ -4393,6 +4470,20 @@ Python.
   `elementsFromPoint` from `fakedom.mjs`'s `doc.under`, and
   `browser/el.browser.mjs` hits, outlines, scans, taps, selects and
   morphs pies in Chrome.
+- **Treemaps** (W9): `treemap_test.go` checks `squarify` against the worked
+  example of Bruls et al., equal sizes on boxes of equal and nearly equal
+  sides, and that boxes fill theirs without gaps or overlaps for zeros,
+  very uneven sizes and many of them; validation, the entries, the
+  table and the description; keys, with hostile names that join alike;
+  a live chart's groups emptying and filling; the labels (none leaves its
+  tile or crosses another) and their contrast; and the size at the cap.
+  `FuzzTreemap` renders any names and sizes through `checkSpec`. The
+  `ky` rules have mutations for both checkers (`elMutations`). A chart at
+  the cap, 500 leaves in 8 groups, takes about 1.6 ms, over the 1 ms the
+  typical charts keep under, and is 183 KB, its table 72 KB
+  (`BenchmarkRenderTreemap500`, `TestTreemapSize`); 30 leaves take about
+  0.13 ms. `browser/el.browser.mjs` hits and selects its tiles and measures
+  the names on them in Chrome, in both schemes and under forced colours.
 - Benchmarks: render 1 line × 1,000 points, 8 series × 200 points, 50 bars,
   a 50-step waterfall, and (W3) box plots (2 series × 8 categories × 200
   samples; 10⁶ samples in 4 categories, whose cost is one sort per
@@ -4699,7 +4790,7 @@ Python.
   W4, of a bubble chart's point table with part columns) and
   requires the same verdict, and the expected one, on each (and, W5, of
   a pie's chart and table and of `elBands`: every rule of spec.md §3.5.1,
-  `elMutations` in `el_test.go`); with
+  `elMutations` in `el_test.go`, with W9's second key); with
   `HP_CROSSCHECK_DIR` it adds charts taken from pages (the gallery and
   variants exports). It needs Python and is skipped under `-short`. The
   part-column rules both apply: part columns are read only when a head
@@ -4886,7 +4977,7 @@ open" below.
    script in the example's directory: it runs every fixture's
    `checks.json` and the universal checks of `checkSpec` on any renderer's
    output, and checks a running server over HTTP. Both examples' fixture
-   output passes every fixture but `markers-time`, `above-time`, `dot-keys-xy`, `dot-symbols-xy`, `keyorder-xy`, `bar-keys-band`, `dot-keys-x`, `log-y`, `log-x`, `bins-linear`, `bins-time` and `pie-el`: `line-time`, `empty`, `bars-band`,
+   output passes every fixture but `markers-time`, `above-time`, `dot-keys-xy`, `dot-symbols-xy`, `keyorder-xy`, `bar-keys-band`, `dot-keys-x`, `log-y`, `log-x`, `bins-linear`, `bins-time`, `pie-el` and `treemap-el`: `line-time`, `empty`, `bars-band`,
    `escaping`, `collisions`, `scatter-xy` (required since the
    pipelines, wave W1 of ADR 0007's plan, drew dots on a linear axis),
    `waterfall-band` (W2), `box-band` and `candle-time` (W3),
@@ -4903,7 +4994,8 @@ open" below.
    `data-hp-key` and entry keys are optional too (their readers reject
    `keys`), and `log-y` and `log-x` (W12), until the ports have a log
    mapper (their readers reject `log`), and `bins-linear` and `bins-time`
-   (W14), whose port is open, and `pie-el`, until W5c ports the pie;
+   (W14), whose port is open, and `pie-el`, until W5c ports the pie, and
+   `treemap-el`, until W9's second PR ports the treemap;
    and both servers, like the dashboard, pass the server checks (`make
    conformance`, also a CI job that has not run on GitHub yet). ADR 0005's
    confirmation names this item.
@@ -5189,7 +5281,17 @@ open" below.
   ports (both skip `pie-el`); the slice cap (the plan's question 6), where
   slots 1, 2, 7, 5 for four slices would pass every simulation, at the
   price of a slot rule of its own; and a check in Firefox and Safari, as
-  the browser tests run Chrome only. **W2 (parts and the waterfall)**:
+  the browser tests run Chrome only. **W9 (the treemap, and the second row
+  key): done in Go and the client** (2026-12-24). `Treemap` in two levels
+  (see "Treemap" under "Output structure", "Visual spec", "CSS" and
+  "Size budget"); the row field `ky`, the select detail's `y` and the
+  parameter `hp-y`, read by `hx.Selection.Y` (spec.md §3.5, §3.5.1, §3.8,
+  §4.1, §4.3, §5.1, §5.2, §6.6, §6.7); the classes `hp-tile`, `hp-group`,
+  `hp-tile-label` and `hp-group-label`; and the `treemap-el` fixture. All
+  additive, so the spec stays version 1. What the build changed from the
+  plan is in its §16. Open: the Python and Node ports (both skip
+  `treemap-el`), deeper trees (the plan's question 13), and Firefox and
+  Safari. **W2 (parts and the waterfall)**:
   `Waterfall` (see "Public API", "Visual spec" and the Waterfall entry
   under "Output structure"); values with parts in the payload, the native
   titles and the table's part columns (spec.md §3.5, §3.7, §3.8, with

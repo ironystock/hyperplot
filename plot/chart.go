@@ -6,7 +6,7 @@
 //
 // A [Chart] is plain data: a size, two axes and a list of marks ([Line],
 // [Area], [Bar], [Bins] (a histogram), [Dot] (with Size, a bubble chart),
-// [Waterfall], [Box] and [Candle], or a [Pie] alone, and the annotations
+// [Waterfall], [Box] and [Candle], or a [Pie] or [Treemap]s alone, and the annotations
 // [RuleY], [RuleX], [SpanX], [SpanY] and [Shape]).
 // [Chart.Render] turns it into a self-describing, accessible SVG element
 // whose output is deterministic, so the same data always yields the same
@@ -411,7 +411,10 @@ var errNilChart = errors.New("hyperplot: nil *Chart")
 // Pie with a repeated category, Y or Slots of the wrong length, a Hole
 // outside [0, 0.9], an Other that is not a category, more than six
 // slices, NoLabels with more than three, too little Height for its labels
-// or any other mark beside it.
+// or any other mark beside it, or a Treemap with a repeated category, a Y
+// of the wrong length or a mark other than a Treemap beside it, or
+// Treemaps of more than 500 leaves in all or, when there are several, with
+// a Name that is empty or repeated.
 //
 // The output meets Level 3 of the hx-plot wire spec (spec/spec.md), which
 // the hx-plot htmx extension reads. The root carries data-hp="1" (the
@@ -420,10 +423,11 @@ var errNilChart = errors.New("hyperplot: nil *Chart")
 // rectangle in viewBox units), data-hp-x ("time ms0 ms1" in Unix
 // milliseconds, "linear d0 d1", "log d0 d1" or "band"; omitted when the
 // chart has no x values) and data-hp-y ("linear y0 y1" or "log y0 y1"), with domain numbers written in
-// full in the spec's number form; a Pie, which has no axes, has only
+// full in the spec's number form; a Pie and a Treemap, which have no axes, have only
 // data-hp-plot. Every row of the hover metadata carries
 // its x value's key "k" (an RFC 3339 time in UTC, a number, or the
-// category), which the extension sends back as hp-x on a select; points
+// category), which the extension sends back as hp-x on a select (a grouped
+// Treemap's leaf also its group's, "ky", sent as hp-y); points
 // outside the x domain are drawn, clipped, but have no row. Series, bars
 // and the [Chart.Table] rows have stable ids derived from FNV-1a keys, so
 // htmx's morph updates them in place. The same Chart always renders the

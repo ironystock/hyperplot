@@ -90,6 +90,11 @@ var tiles = []tile{
 		"Visits by source", donutChart,
 	},
 	{
+		"treemap", "Treemap",
+		[]string{"plot.Treemap"},
+		"Disk use, GB", treemapChart,
+	},
+	{
 		"scatter", "Scatter",
 		[]string{"plot.Dot"},
 		"Latency vs payload size", scatterChart,
@@ -283,6 +288,27 @@ func donutChart() *plot.Chart {
 			Other: "Other",
 			Hole:  0.6,
 		}},
+	}
+}
+
+// treemapChart is a disk's use in two groups, each file kind sized by its
+// share.
+func treemapChart() *plot.Chart {
+	return &plot.Chart{
+		Legend: plot.LegendHide, // the groups are named on their tiles
+		Y:      plot.Axis{Label: "Size", Unit: " GB"},
+		Marks: []plot.Mark{
+			plot.Treemap{
+				Name: "Media",
+				X:    plot.Categories{"Video", "Photos", "Audio"},
+				Y:    []float64{46, 24, 9},
+			},
+			plot.Treemap{
+				Name: "Work",
+				X:    plot.Categories{"Data", "Code", "Docs"},
+				Y:    []float64{22, 12, 7},
+			},
+		},
 	}
 }
 

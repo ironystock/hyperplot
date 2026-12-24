@@ -221,6 +221,7 @@ place of `:`.
 | `hp-h` | the same, only for `hx-plot:autosize="both"` | its content height | `hx.Size(r, defW, defH)` |
 | `hp-chart` | with a select or brush | the chart's id | `hx.Selected`, `hx.Brushed` |
 | `hp-x` | with a select | the selected row's key: a time (`2026-03-03T14:10:00Z`), a number or a category | `hx.Selected` |
+| `hp-y` | with a select, when the row has a second key (a grouped `Treemap`'s leaf) | that key: the leaf's group | `hx.Selected` (`Selection.Y`) |
 | `hp-series` | with a select, when the pointer was on a series | the series name | `hx.Selected` |
 | `hp-key` | with a select, when the point has a key of the server's (`Keys` on a `Dot`, `Bar` or `Waterfall`) | the point's own key | `hx.Selected` (`Selection.Key`) |
 | `hp-x0`, `hp-x1` | with a brush | the range's ends, times or numbers, in either order | `hx.Brushed` |
@@ -802,6 +803,32 @@ func bucketOf(edges plot.Times, x time.Time) (from, to time.Time, ok bool) {
 When the intervals are a fixed step in UTC, `at.Truncate(step)` is the
 start of the one that holds `at`. The [variants](../examples/variants/)'
 histogram page opens an interval's requests this way.
+
+### A leaf in a group: two keys
+
+In a treemap of several groups two leaves may share a name: every region
+runs a "search", every budget has an "Other". The chart keys each leaf by
+its name and its group, and a select sends both, `hp-x` the leaf and
+`hp-y` the group (the event's detail carries it as `y`):
+
+```go
+// spend is the chart's data, by group and leaf.
+var spend = map[string]map[string]string{
+	"Cloud":  {"Compute": "$450K", "Other": "$40K"},
+	"People": {"Salaries": "$820K", "Other": "$70K"},
+}
+
+func leafDetail(w http.ResponseWriter, r *http.Request) {
+	sel, ok := hx.Selected(r)
+	size, known := spend[sel.Y][sel.X]
+	if !ok || !known {
+		w.WriteHeader(http.StatusNoContent) // no selection, or not one of our leaves
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(w, "<p>%s</p>", html.EscapeString(sel.Y+", "+sel.X+": "+size))
+}
+```
 
 ### Many points at one x: point keys
 

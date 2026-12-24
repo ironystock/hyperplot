@@ -254,6 +254,7 @@ for name in (LONE, ESC):
     except Exception as e:
         check(False, 'fnv1a(%s) raised %r' % (ascii(name), e))
 check(server.fnv1a('p50') == '2e119f3a', 'fnv1a(p50)')
+check(server.fnv1a('Compute\x1fCloud') == '93dd26dc', 'fnv1a of a row key with a second key')
 check(server.keys(['p50', 'p50']) == ['2e119f3a', '4e3e42de'], 'keys(p50, p50)')
 
 # Spec 3.5, 3.8: values with parts. The unlabelled main value comes first and
