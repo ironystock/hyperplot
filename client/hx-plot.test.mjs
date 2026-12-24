@@ -269,6 +269,11 @@ test('parseTips reads every mode', () => {
     { t: 'd', k: 'd', v: [] },
   ])
 
+  // The columns of a grid are kept in mode el, for whole grid rows.
+  const grid = (mode, cols, rows = [{}, {}]) => parseTips(JSON.stringify({ mode, cols, pts: [[1, 2], [3, 4]], rows })).cols
+  assert.deepEqual([grid('el', 1), grid('el', 2)], [1, 2])
+  assert.deepEqual([grid('el', 3), grid('el', 0), grid('el', '2'), grid('xy', 2), grid('el', 1, [{}]), grid('el', 1, null)], Array(6).fill(undefined))
+
   // An entry's point key, its 4th element (modes x and band), is kept as
   // text when it is not empty; an entry without one keeps three elements,
   // and elements past the key are ignored.
