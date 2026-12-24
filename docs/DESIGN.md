@@ -6375,7 +6375,9 @@ open" below.
   `scale.Log`; the description uses the example's own words ("X axis time
   (UTC) from …", "Line chart of p95, p50."), so `log-y`'s `svg > desc`
   `should` fails (hpcheck warns; `render.test.mjs` pins it as the only
-  one). Bins: a time interval is headed in UTC and the example's 24-hour
+  one); values, titles and the description have no thousands separators
+  ("GET · 1000: 30" for "GET · 1,000: 30"); and a log x on which no value
+  can be drawn has no `data-hp-x`, where Go writes `log 1 10`. Bins: a time interval is headed in UTC and the example's 24-hour
   style ("Mar 3, 14:05–14:10"), edges have no thousands separators, and
   "-" stands for Go's "−"; the left margin comes from the ported
   `textwidth` table, so that the bars stand where the reference's do,
