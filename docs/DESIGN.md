@@ -471,7 +471,7 @@ type Dot struct {            // one point per value: a scatter plot, or with Siz
     XFormat func(i int, x string) string // the x text of plotted point i (given hyperplot's x text) in its mode xy
                              // row heading and its <title>; "" = no x (a labelled point reads its label alone); mode x and
                              // band headings, the table, row keys and ids keep the x (see "Output structure", hover metadata)
-    OmitMissing bool         // leave the series out of tooltip rows (modes x and band) where it has no plotted point,
+    OmitMissing bool         // leave the series out of tooltip rows (modes x and band, and Horizontal) where it has no plotted point,
                              // rather than list "–"; the table, legend, description and titles are unchanged
     Above  bool              // draw the series over the axes and rules, in g.hp-marks.hp-above (a zero line's
                              // goal markers); its group, tooltips, keyboard reading and table are unchanged
@@ -485,7 +485,7 @@ type Dot struct {            // one point per value: a scatter plot, or with Siz
     Classes []string         // one entry per point: author classes for that point's circle and drawn label
                              // ("" none), validated as Class; nil = none (see "Output structure", point classes)
     Keys   []string          // one entry per point: the author's key for it ("" none), written as data-hp-key on
-                             // its circle and, in hover mode xy, as its row's "p", or in modes x and band as its
+                             // its circle and, in hover mode xy, as its row's "p", or in modes x and band, and with Horizontal, as its
                              // series' entry key in the row of its x (shared by repeats at that x, or none when two
                              // differ), which a select sends as hp-key
     Symbol string            // every dot as "square", "x", "triangle", "triangle-down" or "diamond", with the legend

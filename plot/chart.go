@@ -430,11 +430,14 @@ var errNilChart = errors.New("hyperplot: nil *Chart")
 // Edges are not one more than Y, increasing and evenly spaced, or differ
 // from another Bins', or a Bins beside a bar, waterfall, box, candle or
 // cells, EqualScale without both X.Domain and Y.Domain or on such a chart, a
-// mark, Domain or option that an axis with Log cannot take (see [Axis]), or a
+// mark, Domain or option that an axis with Log cannot take (see [Axis]), a
 // Pie with a repeated category, Y or Slots of the wrong length, a Hole
 // outside [0, 0.9], an Other that is not a category, more than six
 // slices, NoLabels with more than three, too little Height for its labels
-// or any other mark beside it.
+// or any other mark beside it, a Funnel with a repeated stage, Y of the
+// wrong length, a log Y axis or any other mark beside it, or with
+// Horizontal a mark other than a Bar, Box, Dot, Funnel, RuleY, RuleX, SpanX
+// or SpanY, or x values other than Categories.
 //
 // The output meets Level 3 of the hx-plot wire spec (spec/spec.md), which
 // the hx-plot htmx extension reads. The root carries data-hp="1" (the
@@ -443,8 +446,8 @@ var errNilChart = errors.New("hyperplot: nil *Chart")
 // rectangle in viewBox units), data-hp-x ("time ms0 ms1" in Unix
 // milliseconds, "linear d0 d1", "log d0 d1" or "band"; omitted when the
 // chart has no x values) and data-hp-y ("linear y0 y1" or "log y0 y1"), with domain numbers written in
-// full in the spec's number form; a Pie, which has no axes, has only
-// data-hp-plot. Every row of the hover metadata carries
+// full in the spec's number form; a Pie, a Funnel and a chart with
+// Horizontal have only data-hp-plot. Every row of the hover metadata carries
 // its x value's key "k" (an RFC 3339 time in UTC, a number, or the
 // category), which the extension sends back as hp-x on a select; points
 // outside the x domain are drawn, clipped, but have no row. Series, bars

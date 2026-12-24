@@ -240,7 +240,7 @@ func (p *plan) rowHeight() float64 {
 	bars, boxes, reach := 0, 0, 0.0
 	for _, s := range p.series {
 		switch {
-		case s.kind == kindBar && !(p.c.Stack && bars > 0):
+		case s.kind == kindBar && (!p.c.Stack || bars == 0):
 			bars++
 		case s.kind == kindBox:
 			boxes++

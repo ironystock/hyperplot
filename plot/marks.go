@@ -244,7 +244,7 @@ type Dot struct {
 	// the keyboard reading, wherever it has no plotted point at the row's
 	// x value (no point there, or only points with a missing x, y or size,
 	// which are not plotted), in hover modes "x" and "band" (a chart with
-	// a line, area or bar beside the dots): a row then lists the
+	// a line, area or bar beside the dots) and with Chart.Horizontal: a row then lists the
 	// series that have a point there, in series order, rather than every
 	// series with "–" for the others. It is for sparse markers, such as
 	// goals drawn on a game's shot flow, whose "–" would fill most rows.
