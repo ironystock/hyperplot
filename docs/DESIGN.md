@@ -250,7 +250,7 @@ budget").
   `Radar` is in `radar.go` and `Units` in `units.go` (W8), over the same
   pipeline; what marks that share their categories have in common (series,
   colors, rows, readings) is in `catseries.go`, a radar's wedges are the
-  arcs of `gauge.go`'s `annulus`, and a unit chart's rows those of
+  sectors of `annulus.go`, as a pie's slices are, and a unit chart's rows those of
   `horizontal.go`.
   `Bullet` (W7) is a series
   kind, in `bullet.go`, and `Gauge` an element mark, in `gauge.go`; what
@@ -382,7 +382,7 @@ type Chart struct {
     Stack       bool    // stack Bars (and Areas) instead of grouping/overlapping
     Horizontal  bool    // exchange the axes' places, not their roles (W6): categories down the left, values along the
                         // bottom; Bar, Box and Dot over Categories, with any annotation but Shape (see "Output structure")
-    Legend      LegendMode // LegendAuto (default: shown for ≥2 series), LegendShow, LegendHide
+    Legend      LegendMode // LegendAuto (default: shown for ≥2 series, and for what else needs a key: Cells, ranges and targets, Units whose icon is not 1), LegendShow, LegendHide
     Animate     bool    // add the "hp-anim" class so CSS transitions animate morph updates
     Class       string  // author classes on the root <svg>, after hp and hp-anim; hp and hp-* are errors (see "Output structure")
     ShowTitle   bool    // draw Title as visible text at the top-left
@@ -436,7 +436,7 @@ type Axis struct {
     Log    bool                   // base-10 log scale (W12, see "Log axes"): Y with Line, Dot, Box and Candle, X with Floats and Line, Area
                                   // and Dot; values at or below zero are missing and counted in the description; not with Zero
     Hide   bool                   // hide labels (gridlines stay)
-    NoGrid bool                   // Y only: hide the horizontal gridlines
+    NoGrid bool                   // Y only: hide the horizontal gridlines; in a Radar, Y's are the rings and X's the spokes
     NoLine bool                   // X only: hide the axis line (line.hp-baseline)
 }
 
@@ -5017,7 +5017,7 @@ Python.
   `fill="none"` and the wedges' `pointer-events` have mutations for both checkers.
   A radar of 3 series over 6 spokes takes 0.14 ms (`BenchmarkRenderRadar6x3`)
   and one of 2 is 7.7 KB; the cap of 1,000 icons 1.5 ms, 63 KB of dots or
-  149 KB of people (`BenchmarkRenderUnits1000`, `TestUnitsSize`).
+  148 KB of squares or people (`BenchmarkRenderUnits1000`, `TestUnitsSize`).
   `browser/radar.browser.mjs` checks both in Chrome: the pointer from the
   center to past the rim, the series a click names where outlines cross, on
   a wash and between icons, the keys, a morph, forced colours, names at a

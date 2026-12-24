@@ -307,13 +307,11 @@ test('on a phone no name is cut off or touches another, and the whole tooltip is
   await page.setViewportSize({ width: 340, height: 640 })
   try {
     await open('/phone')
-    // A text's box is its line, which is about 2 px taller than its letters
-    // on each side.
     const got = await page.evaluate(() =>
       [...document.querySelectorAll('svg.hp')].map((svg) => {
         const box = svg.getBoundingClientRect()
         const texts = [...svg.querySelectorAll('.hp-tick, .hp-legend-label')].map((e) => [e.textContent, e.getBoundingClientRect()])
-        const bad = texts.filter(([, a]) => a.left < box.left - 0.5 || a.right > box.right + 0.5 || a.top < box.top - 2 || a.bottom > box.bottom + 2).map(([t]) => t)
+        const bad = texts.filter(([, a]) => a.left < box.left - 0.5 || a.right > box.right + 0.5 || a.top < box.top - 0.5 || a.bottom > box.bottom + 0.5).map(([t]) => t)
         texts.forEach(([t, a], i) =>
           texts.slice(i + 1).forEach(([u, b]) => {
             if (a.left < b.right && b.left < a.right && a.top < b.bottom - 1 && b.top < a.bottom - 1) bad.push(`${t} × ${u}`)
