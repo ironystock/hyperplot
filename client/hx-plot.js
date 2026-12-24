@@ -1065,7 +1065,7 @@
       // A dot drawn as a symbol is a path whose d opens with its centre's
       // x. It only moves, as a circle does, so the symbol keeps its form.
       const dot = el.matches('path.hp-dot')
-      const x = parseFloat(el.getAttribute('x') ?? el.getAttribute('cx') ?? el.getAttribute('x1') ?? el.getAttribute('d')?.slice(1))
+      const x = parseFloat(el.getAttribute('x') ?? el.getAttribute('cx') ?? el.getAttribute('x1') ?? el.getAttribute('d')?.match(/-?[\d.]+/))
       const start = startTransform(dot ? 'circle' : el.localName, x, r.a, r.b)
       anims.push(el.animate?.([{ transform: start }, { transform: 'none' }], { duration: r.duration, easing: conf.easing }))
     }

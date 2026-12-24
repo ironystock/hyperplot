@@ -305,7 +305,8 @@ M{cx},{cy}H{cx}V{cy}M{x},{y}L{x},{y}L{x},{y}…Z
 that is, the point's centre three times over, which draws nothing, then
 one or more closed outlines, each an absolute `M`, two or more absolute
 `L` and a `Z`. Every pair is written out, as plain decimals without
-an exponent, with a comma or a space between x and y. A client finds the
+an exponent, with a comma or a space between x and y; more white space
+around a command or a number changes nothing. A client finds the
 point by the opening (the numbers a circle has in `cx` and `cy`; to a
 client that knows only cells, below, they are an empty rectangle there),
 and how far the symbol reaches by the outline's corners. The element
