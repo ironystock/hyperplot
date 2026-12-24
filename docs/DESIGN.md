@@ -2639,7 +2639,9 @@ gap to the point (8 px, or 22 when a label on that side has moved, for its
 leader), at most a third of the plot; half a band beyond the outer
 categories is room already, and only what is missing is taken off the
 range of the band scale (`scale.Band` over an inset range). A name that
-does not fit is cut, then left out, before the value is touched. The
+does not fit is cut, or left out where three letters and an ellipsis do
+not fit either, before the value is touched: the legend, the tooltip and
+the table still give it. The
 labels of a side are sorted by their points, and by mark where two are
 level, moved to `size + 2` apart by one pass down and one up between the
 top and the bottom of the plot, and never dropped: in a plot too low for
@@ -5248,10 +5250,10 @@ Python.
   frame. It fails on a page error or a CSP violation, but not on console
   errors, since Chrome logs every 5xx.
   `examples.browser.mjs` opens every example but the variants, and
-  `variants.browser.mjs`, `variants-shapes.browser.mjs` and
-  `variants-parts.browser.mjs` the pages of
+  `variants.browser.mjs`, `variants-shapes.browser.mjs`,
+  `variants-parts.browser.mjs` and `variants-comparisons.browser.mjs` the pages of
   those, each file in one Chrome, one page at a time, through
-  `openExamples` in `examples.mjs` (four files since 2026-12-24: one had
+  `openExamples` in `examples.mjs` (five files since 2026-12-24: one had
   grown to within 20 s of the 180 s limit per file, and a page takes
   about 10 s, so split a file before it takes 120 s):
   `harness.buildGo` builds all the Go examples with one `go build`, and

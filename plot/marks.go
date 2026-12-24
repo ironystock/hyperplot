@@ -86,11 +86,12 @@ type Line struct {
 	// with a thin line back to each point they leave, and never dropped;
 	// in a plot too low for all of them they are drawn closer than their
 	// height. The lines give up room for them, up to a third of the plot
-	// on each side, and a longer name is cut before its value is. A line
-	// with one valid point has one label. X must be Categories. The labels
-	// have the size TypeSizes.DirectLabel, and stand in place of the
-	// chart's direct labels. Pin the order of the categories with the first
-	// Line: the axis follows it.
+	// on each side; a longer name is cut, or left out where three of its
+	// letters do not fit, before its value is. A line with one valid point
+	// has one label. X must be Categories. The labels have the size
+	// TypeSizes.DirectLabel, and stand in place of the chart's direct
+	// labels. Pin the order of the categories with the first Line: the axis
+	// follows it.
 	EndLabels bool
 }
 

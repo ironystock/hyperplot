@@ -159,8 +159,9 @@ The browser test, [`examples.browser.mjs`](../client/browser/examples.browser.mj
 starts every example but `basic` on a free port in turn (the variants
 once per page, in
 [`variants.browser.mjs`](../client/browser/variants.browser.mjs),
-[`variants-shapes.browser.mjs`](../client/browser/variants-shapes.browser.mjs) and
-[`variants-parts.browser.mjs`](../client/browser/variants-parts.browser.mjs)) and
+[`variants-shapes.browser.mjs`](../client/browser/variants-shapes.browser.mjs),
+[`variants-parts.browser.mjs`](../client/browser/variants-parts.browser.mjs) and
+[`variants-comparisons.browser.mjs`](../client/browser/variants-comparisons.browser.mjs)) and
 opens it in one Chrome: the page must draw all its
 charts with no console error,
 failed request or Content Security Policy violation; it must load

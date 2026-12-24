@@ -1,6 +1,6 @@
 // What the files that open the examples share (examples.browser.mjs,
-// variants.browser.mjs, variants-shapes.browser.mjs and
-// variants-parts.browser.mjs; four, so that
+// variants.browser.mjs, variants-shapes.browser.mjs,
+// variants-parts.browser.mjs and variants-comparisons.browser.mjs; five, so that
 // each stays well inside the per-file time limit and they can run side by
 // side): openExamples, which
 // starts each example of a list on a free port in turn, opens it in one

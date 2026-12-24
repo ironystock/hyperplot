@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/ironystock/hyperplot/internal/svg"
 	"github.com/ironystock/hyperplot/internal/textwidth"
@@ -133,9 +134,13 @@ func (p *plan) planEndLabels() (l, r float64) {
 }
 
 // endText returns a label: the value next to the point, and the name, cut
-// first, on its far side.
+// first, on its far side. A cut name keeps three letters or is left out.
 func endText(name, value string, left bool, f, maxW float64) string {
-	name = textwidth.Truncate(name, f, math.Max(maxW-textwidth.Width(" "+value, f), 0))
+	if s := textwidth.Truncate(name, f, math.Max(maxW-textwidth.Width(" "+value, f), 0)); s != name && utf8.RuneCountInString(s) < 4 {
+		name = ""
+	} else {
+		name = s
+	}
 	switch {
 	case name == "" || textwidth.Width(name+" "+value, f) > maxW:
 		return textwidth.Truncate(value, f, maxW)

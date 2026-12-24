@@ -1,6 +1,7 @@
 // The variants' pages (examples/variants) of lines, areas, dots,
 // annotations and compact charts in a real browser; the other pages are in
-// variants-shapes.browser.mjs and variants-parts.browser.mjs. Each is opened and
+// variants-shapes.browser.mjs, variants-parts.browser.mjs and
+// variants-comparisons.browser.mjs. Each is opened and
 // checked as examples.browser.mjs does the other examples, and the server
 // is started once per page.
 //

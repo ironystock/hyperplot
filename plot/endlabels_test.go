@@ -400,6 +400,7 @@ func TestEndText(t *testing.T) {
 		{"Ohio", "58%", 200, "Ohio 58%", "58% Ohio"},
 		{"Massachusetts", "58%", 70, "Mass… 58%", "58% Mass…"},
 		{"Massachusetts", "58%", 24, "58%", "58%"},
+		{"Massachusetts", "58%", 40, "58%", "58%"}, // no room for three of its letters
 		{"", "58%", 200, "58%", "58%"},
 	} {
 		left, right := endText(tc.name, tc.value, true, f, tc.w), endText(tc.name, tc.value, false, f, tc.w)
