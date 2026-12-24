@@ -4703,8 +4703,8 @@ Python.
   checker on what those tests never read: the files the Python and Node
   fixture renderers write (`hpcheck fixtures --out DIR --require
   line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el`,
-  the Makefile's `HPREQUIRE`, and for Node's files also `dot-keys-xy` and
-  `dot-keys-x`: `HPREQUIRE_NODE`), the
+  the Makefile's `HPREQUIRE`, and for Node's files also `dot-keys-xy`,
+  `dot-keys-x`, `hbar-el`, `funnel-el` and `treemap-el`: `HPREQUIRE_NODE`), the
   gallery's and the variants' `-out` exports (`hpcheck file`, every chart
   kind against the universal rules), and the dashboard, variants, Python
   and Node servers through their configs (`spec/hpcheck/targets/` and
@@ -5164,12 +5164,12 @@ open" below.
    `pie-el` (W5). Both skip `markers-time` (v0.14.0), whose short rows and
    empty value are MAYs they do not use, `above-time` (v0.15.0), whose
    second `g.hp-marks` is a MAY they do not use, `keyorder-xy` (v0.17.0),
-   whose payload field `ko` is optional, `bar-keys-band` (v0.18.0),
-   whose `data-hp-key` and entry keys are optional too, and `hbar-el`,
-   `funnel-el` (W6) and `treemap-el` (W9), until those waves' ports. Python also skips
+   whose payload field `ko` is optional, and `bar-keys-band` (v0.18.0),
+   whose `data-hp-key` and entry keys are optional too. Python also skips
    `dot-keys-xy` (v0.16.0) and `dot-keys-x` (v0.18.0), whose point
-   classes, keys and row `p` are optional; Node draws both
-   (`HPREQUIRE_NODE`). Both renderers pass their fixtures,
+   classes, keys and row `p` are optional, and `hbar-el`, `funnel-el` (W6)
+   and `treemap-el` (W9), until its port of those waves; Node draws all
+   five (`HPREQUIRE_NODE`). Both renderers pass their fixtures,
    and both servers, like the dashboard, pass the server checks (`make
    conformance`, also a CI job that has not run on GitHub yet). ADR 0005's
    confirmation names this item.
@@ -5465,7 +5465,8 @@ open" below.
   step in mode `el` that scrolls its row into view: rows that
   read several series, and their point keys, already worked in mode `el`.
   All additive, so the spec stays version 1. What the build changed from
-  the plan is in its §16. Open: the Python and Node ports (both skip the
+  the plan is in its §16. The Node example draws all of it but `Bar.Keys`
+  (2026-12-24). Open: the Python port (it skips the
   two fixtures), and the automatic height (the plan's question 19), which
   is built as proposed. **W9 (the treemap, and the second row
   key): done in Go and the client** (2026-12-24). `Treemap` in two levels
@@ -5475,7 +5476,8 @@ open" below.
   §4.1, §4.3, §5.1, §5.2, §6.6, §6.7); the classes `hp-tile`, `hp-group`,
   `hp-tile-label` and `hp-group-label`; and the `treemap-el` fixture. All
   additive, so the spec stays version 1. What the build changed from the
-  plan is in its §17. Open: the Python and Node ports (both skip
+  plan is in its §17. The Node example draws it and reads `hp-y`
+  (2026-12-24). Open: the Python port (it skips
   `treemap-el`), deeper trees (the plan's question 13), and Firefox and
   Safari. **W2 (parts and the waterfall)**:
   `Waterfall` (see "Public API", "Visual spec" and the Waterfall entry
@@ -6361,11 +6363,11 @@ open" below.
   says focus on light grounds uses ink, not gold. Found by the trace-theme
   recipe; to decide between a per-theme focus color and a clarification
   in the brand doc.
-- Horizontal charts and funnels (W6) are done in the Go server. Open: the
-  Python and Node ports (`hbar-el` and `funnel-el` join `HPREQUIRE` with
-  them), and turning a waterfall or candles, which are errors today.
-- Treemaps (W9) are done in the Go server and the client. Open: the Python
-  and Node ports (`treemap-el` joins `HPREQUIRE` with them).
+- Horizontal charts and funnels (W6) are done in the Go server and the
+  Node example. Open: the Python port (`hbar-el` and `funnel-el` join
+  `HPREQUIRE` with it), and turning a waterfall or candles, which are errors today.
+- Treemaps (W9) are done in the Go server, the client and the Node
+  example. Open: the Python port (`treemap-el` joins `HPREQUIRE` with it).
 - Log axes (W12: `Axis.Log`, `scale.Log`) are done in the Go server and
   the Python and Node examples. Open: a brush on a log x axis in
   `hx-plot-brush.js`.
@@ -6671,6 +6673,28 @@ open" below.
   data and the table differ there, and nothing drawn does; and there is
   no `Fold`. A value under 1e-4 on a log y axis, or in a pie, is written
   as Go writes it ("1.5×10⁻⁹"), so that it does not read as 0.
+- Where the Node example's horizontal charts, funnels and treemaps
+  (`horizontal.mjs`, `rows.mjs`, `funnel.mjs`, `treemap.mjs`) differ from
+  Go's. `hbar-el` and `funnel-el` are Go's byte for byte, chart and table,
+  and `treemap-el` but for the total's separator ("1000K" for "1,000K").
+  Rows, bars, boxes, tiles, targets, rules and ranges stand where Go's do,
+  with Go's automatic height, label widths and value ticks (one per 90 px;
+  the example's upright charts have their own domains). As in its other
+  charts, values have no thousands separators, K or M, "-" stands for "−",
+  and bars and dots without `y.format` have one decimal; tick labels have
+  no trailing zeros ("1" for "1.0"), so that where the last one widens the
+  right margin the plot ends elsewhere. No axis titles are drawn (`x.label`
+  and `y.label` name the columns and the description's axes), dots do not
+  snap onto a rule or the zero line, dot labels are placed by the example's
+  own rule, and a legend's dots are swatches unless a series has a symbol.
+  A rulex lies on its row's half pixel; Go draws it 1 px higher in the
+  rare chart where the row's place down equals the plot's right edge
+  (`annot.go` holds it to `p.r`, meant for upright rules). Under about 100 px of width, value ticks that a
+  bubble's domain leaves too close are thinned where Go lets them touch.
+  `Hide`, `CategoryFormat`, `KeepTick`, `WrapLabels` and a bar's `keys`
+  are not read. A mark that
+  cannot be turned is the same error as Go's, with the marks named as the
+  example names them ("bar, box, dot and funnel").
 - The Python example's symbols, bins, log axes and pies follow Go but for
   this. Symbols: `classes` and `keys` are read past beside them, not
   drawn. Bins: values, ticks and domains are the example's own (so

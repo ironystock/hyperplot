@@ -81,7 +81,7 @@ nodeex: ## Run the Node example tests (node --test in examples/node).
 HPCHECK   = $(PYTHON) spec/hpcheck/hpcheck.py
 HPREQUIRE = line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el
 # What the Node renderer draws beyond the shared list.
-HPREQUIRE_NODE = $(HPREQUIRE),dot-keys-xy,dot-keys-x
+HPREQUIRE_NODE = $(HPREQUIRE),dot-keys-xy,dot-keys-x,hbar-el,funnel-el,treemap-el
 
 .PHONY: conformance
 conformance: ## Check the Python and Node fixture output, the gallery and variants exports and the dashboard, variants, Python and Node servers with hpcheck.
