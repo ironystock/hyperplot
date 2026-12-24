@@ -29,7 +29,9 @@ under **Changed** and marked **Breaking**.
   slide without squeezing it, and `hx-plot-marks.js` hovers, selects and
   marks symbols over their whole drawn reach. v0.19.0's core already hovers
   and selects them. Load the core and its companions from one release:
-  v0.19.0's `hx-plot-marks.js` counts only circles as keyed dots.
+  v0.19.0's `hx-plot-marks.js` counts only circles as keyed dots, and its
+  `hx-plot-tween.js` would tween a symbol in Safari, where the client then
+  loses track of it; from now on a symbol snaps there (§6.8.4).
 - Conformance fixture `dot-symbols-xy`, and a universal check on the `d` of
   every `path.hp-dot` in the Go and Python checkers. The Python and Node
   example servers skip the fixture.
@@ -41,7 +43,7 @@ under **Changed** and marked **Breaking**.
   stylesheet, are a little larger.
 - The core script's size budget is 22,528 bytes minified and 9,728 gzipped
   (from 20,480 and 8,704), raised once for dot symbols and the marks planned
-  next. The core is 20,635 and 8,759.
+  next. The core is 20,644 and 8,755.
 
 ### Fixed
 

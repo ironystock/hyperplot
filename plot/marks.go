@@ -355,7 +355,8 @@ type Dot struct {
 	// path.hp-dot rather than a circle.hp-dot, so page CSS should select
 	// .hp-dot; hover, keyboard, select, Classes, Keys and slides work as on
 	// a circle. An update that changes a point's symbol shows the new one
-	// at once instead of animating to it. Any other name is an error, and
+	// at once instead of animating to it; in Safari a symbol whose value
+	// changes moves at once too. Any other name is an error, and
 	// so is a Symbol on a Dot with Size: a bubble is a circle.
 	Symbol string
 	// Symbols optionally sets the symbol of single points: entry i is

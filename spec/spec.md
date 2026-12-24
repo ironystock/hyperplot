@@ -1760,7 +1760,9 @@ engine. An OPTIONAL companion script, `hx-plot-tween.js`, loaded after
 `hx-plot.js`, tweens `d` in JavaScript for outcome **none** (on a chart with
 `hp-anim`, with motion allowed) in browsers where CSS cannot set a path's
 `d`, for the series paths whose old and new `d` have the same command
-sequence; others snap. It suppresses the CSS `d` transition on the paths it
+sequence; others snap, and so does a dot drawn as a symbol
+(`path.hp-dot`), because its `d` is where a client finds the point (§3.3)
+and must say so at every moment. It suppresses the CSS `d` transition on the paths it
 handles while it runs, with the duration and easing of §6.3. It tests this
 once by drawing, not with a feature query (Safari parses `d`, so
 `CSS.supports` may accept it): a path whose `d` attribute is a point gets a

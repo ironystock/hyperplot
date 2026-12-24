@@ -482,9 +482,9 @@ against the budgets in `build.mjs`:
 
 | File | Minified (budget) | Minified + gzip (budget) |
 |---|---|---|
-| `hx-plot.js` | 20,635 (22,528) | 8,759 (9,728) |
+| `hx-plot.js` | 20,644 (22,528) | 8,755 (9,728) |
 | `hx-plot-brush.js` | 3,361 (4,096) | 1,736 (2,048) |
-| `hx-plot-tween.js` | 1,843 (2,048) | 1,015 (1,024) |
+| `hx-plot-tween.js` | 1,856 (2,048) | 1,023 (1,024) |
 | `hx-plot-marks.js` | 1,784 (2,048) | 990 (1,024) |
 
 Every script is within its budget, and CI runs the check. The core's
@@ -546,7 +546,8 @@ the tooltip does not catch a click;
 `symbols.browser.mjs` checks dots drawn as symbols: the pointer, the
 keyboard, select and a CSS filter treat them as circles, the tooltip key is
 painted as the symbol (in forced colours too), a morph that changes symbols
-draws nothing half way, a slide never scales one, and `hx-plot-marks.js`
+draws nothing half way, a slide never scales one, the client still finds
+each where `hx-plot-tween.js` runs, and `hx-plot-marks.js`
 marks and selects one in mode `x`;
 `tables.browser.mjs`, `slide.browser.mjs`, `dashboard.browser.mjs` and
 `dashboard-a11y.browser.mjs` build and run the Go dashboard.

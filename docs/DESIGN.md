@@ -2067,7 +2067,9 @@ Details settled during implementation:
   morph that gives an element another symbol shows it at once: CSS
   interpolates `d` only between equal commands, and would otherwise turn a
   square into a diamond, or fold one triangle through itself into the other.
-  A point that keeps its symbol tweens to its new place as a circle does.
+  A point that keeps its symbol tweens to its new place as a circle does
+  (in Safari, whose CSS cannot set `d`, it snaps, with `hx-plot-tween.js`
+  too; see "Rev 2 implementation", Tween).
 - **End dot:** every line and area gets an r=4 dot on its last valid point
   (surface ring; `EndRadius` sets r per mark, 0.5 to 100), drawn in `hp-labels`
   so the clip never cuts it. With
@@ -3211,11 +3213,12 @@ below the table):
 | `hx-plot.js` with entry keys and modifier flags (2026-12-19) | 62,677 | 20,450 | 8,679 |
 | `hx-plot.js` with the v0.19.0 trims (2026-12-20) | | 20,210 | 8,592 |
 | `hx-plot.js` with Ctrl/Meta+Enter, the geometric tooltip hold and the marks hooks (2026-12-20) | 63,815 | 20,456 | 8,688 |
-| `hx-plot.js` with dot symbols (2026-12-23) | 64,639 | 20,635 | 8,759 |
+| `hx-plot.js` with dot symbols (2026-12-23) | 64,648 | 20,644 | 8,755 |
 | `hx-plot-brush.js` 0.2.0 | 9,663 | 3,161 | 1,631 |
 | `hx-plot-brush.js` 0.2.0 after the second review's fixes | 10,684 | 3,360 | 1,735 |
 | `hx-plot-tween.js` 0.2.0 | 4,717 | 1,674 | 923 |
 | `hx-plot-tween.js` 0.2.0 after the second review's fixes | 5,514 | 1,842 | 1,014 |
+| `hx-plot-tween.js` leaving dot symbols out (2026-12-23) | 5,743 | 1,856 | 1,023 |
 | `hx-plot-marks.js` (v0.19.0, 2026-12-20) | 5,570 | 1,575 | 860 |
 | `hx-plot-marks.js` with a large dot's reach (its r plus half its stroke) | 6,064 | 1,658 | 903 |
 | `hx-plot-marks.js` with dot symbols (2026-12-23) | 6,696 | 1,784 | 990 |
@@ -3363,11 +3366,13 @@ raised once for four features together: dot symbols, and the waves W5
 (pie charts), W9 and W10 of ADR 0007's plan, whose client parts were
 estimated at about 22,040 and 9,340 with everything in. v0.19.0 had left 24
 and 16 bytes. The companions' budgets are unchanged. Dot symbols take
-+179 / +71 of it: the tooltip key's `data-hp-symbol` and the slide that
++188 / +67 of it: the tooltip key's `data-hp-symbol` and the slide that
 moves a symbol without scaling it, both in the core because every chart
-page needs them. The core measures 20,635 and 8,759, leaving 1,893 and
-969 for the rest. The marks companion reads a symbol's centre and corners
-from its `d`, +126 / +87: 1,784 and 990, leaving 264 and 34.
+page needs them. The core measures 20,644 and 8,755, leaving 1,884 and
+973 for the rest. The marks companion reads a symbol's centre and corners
+from its `d`, +126 / +87: 1,784 and 990, leaving 264 and 34. The tween
+companion leaves symbols out, +13 / +8: 1,856 and 1,023, 1 byte gzipped
+under its budget, so its next change needs a trim or a decision.
 
 **Enforcement.** `client/build.mjs` (Node built-ins only) backs two
 scripts: `npm run size` minifies and gzips the four files, counts each
@@ -3729,7 +3734,13 @@ while building:
   a running tween must then finish on its frame. `play` (from
   `htmx_before_settle`) ends the running tween and starts each path it held
   from where it last drew it; without a capture (a slide, a snap, a static
-  frame) it only ends it.
+  frame) it only ends it. It leaves `path.hp-dot` out, so where CSS cannot
+  set `d` a symbol snaps to its new place (a circle's `cx` and `cy` still
+  transition there): a tween writes the `d` attribute, and the core
+  (`pointEls`) and the marks companion find a symbol by its `d`. Tweened, no
+  symbol was found on the swap's first frame, nor again for as long as that
+  payload stood, so a symbol the page's CSS hid was hovered, read and
+  selected.
 - **Older htmx 4.** Without `api.triggerHtmxEvent` (htmx 4.0.0-alpha7, as
   vendored by the htmx-4-community-extensions test harness) events fall
   back to plain `CustomEvent`s, and without `api.htmxProp` autosize
@@ -4221,7 +4232,9 @@ Python.
   two symbols while a point that only moves glides (dots that change
   nothing are matched to themselves, so without the new scale no element
   would change symbol); a slide from the window [0, 60] to [3, 66] scales
-  the line and only translates the symbols; and with `hx-plot-marks.js`,
+  the line and only translates the symbols; with `hx-plot-tween.js`
+  forced, a symbol the page hides stays hidden after a value change, and
+  the tooltip key stays the active one's symbol; and with `hx-plot-marks.js`,
   `data-hp-active` and select land on a `path` in mode `x`, also 15 px
   off the centre of a triangle of r 12.
   `tutorial-stream.browser.mjs` builds the server guide's Python from its
@@ -5598,9 +5611,9 @@ open" below.
   `build.mjs` agree is open; the tooling is unchanged.
 - **Core budget headroom.** Raised to 22,528 and 9,728 on 2026-12-23
   for dot symbols, W5, W9 and W10 together (see "Size budget"). With dot
-  symbols the core measures 20,635 bytes minified and 8,759 gzipped, 1,893
-  and 969 under it, which the other three are to use; the marks companion
-  has 264 and 34 left.
+  symbols the core measures 20,644 bytes minified and 8,755 gzipped, 1,884
+  and 973 under it, which the other three are to use; the marks companion
+  has 264 and 34 left, the tween companion 192 and 1.
 - **Keyed dot ids.** Dots have no ids, so a morph matches them by
   position within their series group: when a filter on the server drops
   one event from a live chart, every later dot of the series morphs into

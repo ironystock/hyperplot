@@ -1039,7 +1039,8 @@ suits charts that update every second).
 
 Safari doesn't transition a path's `d`, so value changes snap there; slides
 use transforms and work everywhere. Load the optional `hx-plot-tween.js` to
-animate value changes in Safari too.
+animate value changes in Safari too (all but dots drawn as symbols, which
+move to their new place at once there).
 
 ## Responsive charts with autosize
 

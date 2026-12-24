@@ -9,6 +9,8 @@
 // symbols (while a point that only moves still tweens); a slide whose
 // window changes length moves each symbol without scaling it; and with
 // hx-plot-marks.js in mode x, data-hp-active and select land on a path.
+// With hx-plot-tween.js forced, as in a browser whose CSS cannot set d,
+// the client still finds every symbol after a value change.
 //
 // Run with `npm run test:browser` (see harness.mjs).
 import { after, before, test } from 'node:test'
@@ -115,6 +117,13 @@ before(async () => {
     server.frames(path + '-next', [next])
   }
   swaps('/filter', FULL, FILTERED)
+  server.handle('/hide-x.css', (req, res) => {
+    res.writeHead(200, { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'no-store' })
+    res.end('#c [data-hp-symbol=x]{display:none}\n')
+  })
+  const lower = scatter(POINTS.map((p) => ({ ...p, y: p.y + 20 })))
+  server.page('/tween', page$(`<div id="w" hx-get="/tween-next" hx-trigger="go" hx-swap="innerMorph">${FULL}</div>`, { css: '/hide-x.css', scripts: ['htmx', 'hx-plot', 'hx-plot-tween'] }))
+  server.frames('/tween-next', [lower])
   swaps('/slide', timeline(0, 60), timeline(3, 66))
   const marks = ['htmx', 'hx-plot', 'hx-plot-marks']
   swaps('/marks', timeline(0, 60), timeline(0, 60), marks)
@@ -412,6 +421,26 @@ test('a slide whose window changes length moves the symbols and scales only the 
     }
   }
   assert.deepEqual(end.map((e) => e.m), end.map(() => [1, 0, 0, 1, 0, 0]), 'the slide ended')
+  noErrors()
+})
+
+test('where hx-plot-tween.js runs, a value change leaves every symbol findable', async () => {
+  await open('/tween')
+  await page.evaluate(() => (window.hyperplot.tween.force = true))
+  await page.focus('#c')
+  await page.keyboard.press('Home')
+  assert.deepEqual(await tip(), { t: 'a', v: ['square'], keys: ['square'] })
+  // The keyboard's point is redrawn right after the morph, on the first
+  // frame of a tween, which is when the client looks its elements up.
+  const frames = await page.evaluate(sampleSwap, 600)
+  for (const f of frames) assert.equal(numbers(f[0].attr)[1], POINTS[0].y + 20, 'the d says where the point is')
+  assert.deepEqual(await tip(), { t: 'a', v: ['square'], keys: ['square'] })
+  await page.keyboard.press('ArrowRight')
+  assert.equal((await tip()).t, 'c', 'the keyboard passes over the hidden x')
+  const x = (await dots())[1]
+  assert.equal(x.symbol, 'x')
+  await page.keyboard.press('Escape')
+  assert.equal(await hover(x.x, x.y), null, 'nothing under the hidden x')
   noErrors()
 })
 
