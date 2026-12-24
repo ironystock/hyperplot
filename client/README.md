@@ -99,7 +99,11 @@ draws data itself.
   `Class`. The tooltip sits outside the chart, so a page rule that should
   colour the key as well must also match under `.hp-tip`, for example
   `:is(.hp, .hp-spark, .hp-tip) .team-tor`. `hp` and `hp-*` classes are
-  never copied.
+  never copied. When a point is drawn as a symbol (a square, an x, a
+  triangle: `path.hp-dot` with `data-hp-symbol`), the key carries the same
+  `data-hp-symbol` and the stylesheet draws it as that symbol: the point's
+  own in a scatter plot, the series' in other charts. Select dots in your CSS
+  as `.hp-dot`, not `circle.hp-dot`, to match both.
 - **Hidden points.** What the page's CSS hides is never shown, read or
   selected. A dot that is `display: none` or `visibility: hidden` (itself
   or through an ancestor, such as its series group) is left out of the
@@ -478,14 +482,15 @@ against the budgets in `build.mjs`:
 
 | File | Minified (budget) | Minified + gzip (budget) |
 |---|---|---|
-| `hx-plot.js` | 20,456 (20,480) | 8,688 (8,704) |
+| `hx-plot.js` | 20,635 (22,528) | 8,759 (9,728) |
 | `hx-plot-brush.js` | 3,361 (4,096) | 1,736 (2,048) |
 | `hx-plot-tween.js` | 1,843 (2,048) | 1,015 (1,024) |
-| `hx-plot-marks.js` | 1,658 (2,048) | 903 (1,024) |
+| `hx-plot-marks.js` | 1,784 (2,048) | 990 (1,024) |
 
 Every script is within its budget, and CI runs the check. The core's
 budget was raised from 13,312 and 5,632 on 2026-11-29 rather than cut by
-about a quarter; trimming it is still on the roadmap
+about a quarter, and from 20,480 and 8,704 on 2026-12-23 for dot symbols
+and the marks planned next; trimming it is still on the roadmap
 ([DESIGN.md, "Size budget"](../docs/DESIGN.md#size-budget)).
 
 ## Development

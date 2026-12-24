@@ -815,6 +815,21 @@ func eventDetail(w http.ResponseWriter, r *http.Request) {
 body:has(#hide-blocked:checked) .hp .blocked { display: none }
 ```
 
+Colour alone should not tell the kinds apart. `Symbols` draws single points as
+an `x`, `square`, `triangle`, `triangle-down` or `diamond` (`""` keeps the
+circle), and `Symbol` a whole series, with its legend key:
+
+```go
+var kinds = plot.Dot{
+	Name: "Shots", X: plot.Floats{64, 64, 80}, Y: []float64{10, -5, 3},
+	Symbols: []string{"", "x", "diamond"}, // saved, blocked, goal: say so on the page
+}
+```
+
+A symbol is a `path.hp-dot`, so select dots in your CSS as `.hp-dot`. The
+pointer, the keyboard, select and the filter below treat it as they do a
+circle, and the tooltip's key is drawn as the symbol.
+
 A point the page's CSS hides (`display: none`, `visibility: hidden`) is
 gone for the extension too: the pointer and the keyboard pass over it, it
 is never announced and never selected, and a toggle needs no event, since
