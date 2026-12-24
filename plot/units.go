@@ -425,7 +425,7 @@ func (m *units) describe(p *plan, e *elChart) string {
 	}
 	b.WriteString(" Each icon is " + m.perText(p))
 	if m.per != m.asked {
-		b.WriteString(", raised from " + (&units{per: m.asked}).perText(p) + " so that the icons fit")
+		b.WriteString(", raised from " + strings.TrimSuffix((&units{per: m.asked}).perText(p), p.yUnit) + " so that the icons fit")
 	}
 	if rounded {
 		b.WriteString("; counts are rounded to the nearest icon")

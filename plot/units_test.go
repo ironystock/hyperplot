@@ -192,7 +192,7 @@ func TestUnitsReadings(t *testing.T) {
 			[]string{"A · Engineering: 3.7M people", "A · Design: 1.4M people", "A · Operations: 1,000 people"},
 			[]string{"Engineering: A 3.7M people", "Design: A 1.4M people", "Operations: A 1,000 people"},
 			"A|= 20,000 people",
-			"Unit chart of A, over 3 categories from Engineering to Operations. Each icon is 20,000 people, raised from 1 people so that the icons fit; counts are rounded to the nearest icon. Values 1,000 to 3.7M people. 1 value too small for an icon.",
+			"Unit chart of A, over 3 categories from Engineering to Operations. Each icon is 20,000 people, raised from 1 so that the icons fit; counts are rounded to the nearest icon. Values 1,000 to 3.7M people. 1 value too small for an icon.",
 		},
 		{"no rows", unitsChart(0, nil), nil, nil, nil, "", "Unit chart of A. No data."},
 	} {
