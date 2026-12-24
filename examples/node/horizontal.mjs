@@ -11,6 +11,7 @@
 // layout, the value scale, the shapes of bars and boxes, and the places of
 // rules, ranges and their labels. A series' px is its place down the plot,
 // and its pyLo and pyHi are places across it.
+import { hasTarget } from './bullet.mjs'
 import { compact, finite, markName, num } from './common.mjs'
 import { wrapLegend } from './elements.mjs'
 import { fixedLogDomain, logDomain, logMap, logTicks, niceLog, withinDecade } from './log.mjs'
@@ -38,7 +39,7 @@ const MAX_PX = 1e6
 const clampPx = (v) => Math.min(Math.max(v, -MAX_PX), MAX_PX)
 const crisp = (v) => Math.round(v) + 0.5 // a 1 px line on a half pixel covers one row of them
 
-const DRAWN = ['bar', 'box', 'dot', 'funnel', 'rule', 'rulex', 'spanx', 'spany']
+const DRAWN = ['bar', 'box', 'bullet', 'dot', 'funnel', 'rule', 'rulex', 'spanx', 'spany']
 
 /**
  * checkHorizontal checks that every mark of a chart with horizontal can be
@@ -52,7 +53,7 @@ export function checkHorizontal(chart) {
     const fail = (msg) => new RangeError(`render: ${markName(m, mi)}: a horizontal chart ${msg}`)
     if (!DRAWN.includes(m.type)) {
       const what = ['bins', 'cells'].includes(m.type) ? m.type : `${m.type === 'area' ? 'an' : 'a'} ${m.type}`
-      throw fail(`cannot draw ${what}; it draws bar, box, dot and funnel`)
+      throw fail(`cannot draw ${what}; it draws bar, box, bullet, dot and funnel`)
     }
     // A spany's from and to are numbers.
     for (const v of [m.x, m.type === 'spanx' && m.from, m.type === 'spanx' && m.to]) if (v?.times || v?.floats) throw fail('needs categories x values')
@@ -64,7 +65,7 @@ export function checkHorizontal(chart) {
 // label or a pointer's target. A symbol or a bubble counts whether its
 // point is drawn or not.
 function rowHeight(series, stacked, bubble) {
-  const bars = series.filter((s) => s.type === 'bar').length
+  const bars = series.filter((s) => s.type === 'bar' || s.type === 'bullet').length
   const boxes = series.filter((s) => s.type === 'box').length
   const reach = Math.max(0, ...series.filter((s) => s.type === 'dot').map((s) => (s.size ? bubble.radius
     : Math.max(DOT_R, symbolReach(s.symbol, DOT_R), ...(s.symbols ?? []).map((y) => symbolReach(y, DOT_R))))))
@@ -102,7 +103,7 @@ export function layoutTurned(chart, { cats, series, rules, annots, bubble, legen
 
   // The width of the plot sets the value ticks, and a last tick whose label
   // would pass its right end widens the margin there, once.
-  const zero = Boolean(chart.y?.zero) || series.some((s) => s.type === 'bar')
+  const zero = Boolean(chart.y?.zero) || series.some((s) => s.type === 'bar' || s.type === 'bullet')
   const scale = (right) => {
     const R = Math.max(width - right, L + 1)
     return { R, y: valueScale(chart.y ?? {}, values, zero, L, R, width, fit) }
@@ -154,8 +155,8 @@ function valueScale(axis, [lo, hi], zero, L, R, width, fit) {
 
 // valueLine is a line down the plot at v.
 const valueLine = (v, { T, B }) => `x1="${num(v)}" x2="${num(v)}" y1="${num(T)}" y2="${num(B)}"`
-// zeroLine reports whether the baseline is the zero line: with bars, when zero is in the domain.
-const zeroLine = ({ series, y }) => series.some((s) => s.type === 'bar') && y.y0 <= 0 && y.y1 >= 0
+// zeroLine reports whether the baseline is the zero line: with bars or bullets, when zero is in the domain.
+const zeroLine = ({ series, y }) => series.some((s) => s.type === 'bar' || s.type === 'bullet') && y.y0 <= 0 && y.y1 >= 0
 const baseline = (ctx) => crisp(zeroLine(ctx) ? ctx.y.map(0) : ctx.L)
 
 /** valueGrid is the content of g.hp-grid: a line per value tick but at the baseline, which is drawn on top. */
@@ -171,7 +172,8 @@ export const valueAxis = (ctx) => '<g class="hp-axis hp-axis-x" aria-hidden="tru
 
 /**
  * rowAnchors returns the anchor of each category's row: the middle of its
- * band, at the end of the mark that reaches farthest from the baseline.
+ * band, at the end of the mark, or the target, that reaches farthest from
+ * the baseline.
  */
 export function rowAnchors(ctx) {
   const { x, y, band, L, R } = ctx
@@ -180,7 +182,7 @@ export function rowAnchors(ctx) {
   for (const s of ctx.series) {
     s.xs.forEach((c, i) => {
       const at = x.index.get(c)
-      for (const v of [s.pyLo[i], s.pyHi[i]]) if (Math.abs(v - base) > Math.abs(ends[at] - base)) ends[at] = v // never for NaN
+      for (const v of [s.pyLo[i], s.pyHi[i], hasTarget(s, i) ? y.map(s.target[i]) : NaN]) if (Math.abs(v - base) > Math.abs(ends[at] - base)) ends[at] = v // never for NaN
     })
   }
   return ends.map((v, i) => [Math.max(L, Math.min(R, v)), band.centre(i)])

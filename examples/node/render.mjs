@@ -20,15 +20,18 @@
 //             { type: 'box', name: 'B', x: { categories: ['eu', 'us'] }, samples: [...], minMax: true },
 //             { type: 'candle', name: 'ACME', x: { times: [...] },   // or floats, or categories
 //               open: [...], high: [...], low: [...], close: [...] },
+//             { type: 'bullet', name: 'Revenue', x: { categories: ['North', 'South'] },
+//               y: [310, null], target: [250, 200], ranges: [{ to: 150, label: 'Poor' }, ...] },
 //             { type: 'bins', name: 'Requests', edges: { floats: [0, 10, 20] },   // or times
 //               y: [3, 8] }] }
 //
 // A pie (type 'pie') is drawn alone, by pie.mjs, which describes it, as is a
-// funnel (type 'funnel') by funnel.mjs, and one or more treemaps (type
+// funnel (type 'funnel') by funnel.mjs, a gauge (type 'gauge') by gauge.mjs,
+// a heatmap (type 'heatmap') by heatmap.mjs, and one or more treemaps (type
 // 'treemap', a group each) by treemap.mjs.
 //
-// horizontal: true exchanges the axes of a chart of bars, boxes or dots on
-// categories: the categories run down the left, the values along the
+// horizontal: true exchanges the axes of a chart of bars, boxes, bullets or dots
+// on categories: the categories run down the left, the values along the
 // bottom, a rule or a spany stands upright, a rulex or a spanx lies across,
 // and without a height the chart is as high as its rows need. x still means
 // the categories and y the values. Any other mark, and any other kind of x,
@@ -43,13 +46,17 @@
 // category, positive and negative values apart) and areas (in mark order,
 // matched by x) instead of grouping or overlapping them. A rule is a
 // horizontal reference line, not a series. All marks of a chart share one
-// kind of x (times, floats or categories); bars and waterfalls need
-// categories. A waterfall draws a running total as floating bars, one
+// kind of x (times, floats or categories); bars, waterfalls and bullets
+// need categories. A waterfall draws a running total as floating bars, one
 // step per category: y is each step's change, and totals optionally marks
 // total steps, drawn from zero to the running total after adding a valid
 // y there (an opening balance; a missing y is a pure subtotal). A missing
 // change skips its step, and the total carries over. A waterfall is the
 // chart's only data mark (rules may join it), and stack does not apply.
+// A bullet sets one bar per category, y, against a target and a row of up to
+// 5 ranges (bullet.mjs). Its category reads even without a value, and it is
+// its chart's only data mark too. The y domain holds zero, every target and
+// the end of every range.
 // A box summarizes each category: from samples (one array per category)
 // by R-7 quartiles and Tukey's 1.5 IQR fences, with the samples beyond
 // them drawn as outliers (minMax: whiskers to the extremes instead, no
@@ -211,7 +218,8 @@
 // Values never cause an error: null, NaN, the infinities and magnitudes
 // beyond 1e300 are missing.
 // Structure does (mixed x kinds, lengths that disagree, a category twice
-// in one bar or waterfall series, a waterfall beside another data mark,
+// in one bar, bullet or waterfall series, a bullet or a waterfall beside
+// another data mark, a target or ranges that break their rules,
 // more than 8 series, a dot's size whose length is not its x's, a
 // bubble.max that is not 0 or positive and finite, a bubble.radius that is
 // not 0 or from 1 to 1000, a class name that is not a letter followed by
@@ -235,11 +243,11 @@
 //   2. y mappers (yMappers): linear, log;
 //   3. the mark list (3a, markList, with annotMarks) with one drawer per
 //      kind (3b, drawers): line, area, bar, dot, waterfall, box, candle,
-//      cells, bins, rule, and the annotation layer (3c, annotations), which
+//      cells, bins, bullet, rule, and the annotation layer (3c, annotations), which
 //      also draws the shapes over the data;
 //   4. the mode chooser (chooseMode, spec §3.5) and one tips writer per
 //      mode (tipsWriters): x, band, xy; a waterfall step's, a box's, a
-//      candle's and a bubble's value has parts (pointValue, joined by
+//      candle's, a bullet's and a bubble's value has parts (pointValue, joined by
 //      joinParts in wire.mjs);
 //   5. table writers (tableWriters): flat (modes x and band, with a
 //      column per part for a series with parts, under a colgroup per
@@ -252,8 +260,8 @@
 //      (waterfallEdges), a box's summaries (boxEdges), a candle's
 //      extents (candleEdges) and the edges of drawn cells (cellEdges).
 //
-// render() hands a pie, a funnel and a treemap to their own modules.
-// Otherwise it runs markList, on a log
+// render() hands a pie, a funnel, a treemap, a gauge and a heatmap to their
+// own modules. Otherwise it runs markList, on a log
 // axis dropNonPositive (log.mjs), stack, chooseMode, the y mapper, the x mapper
 // (whose plot width depends on the y tick labels), the bubbles' radii
 // (bubbleRadii; with bubbles, the two mappers again on the domains
@@ -268,8 +276,9 @@
 // equivalent (§3.8). The visual layout is this file's own choice; the spec
 // only fixes what the client reads.
 import { binAt, checkBins, intervals, numberRange, sameEdges, spanWords, timeRange } from './bins.mjs'
+import { bulletExtent, bulletLabels, bulletLegend, bulletMarks, bulletParts, bulletRanges, bulletShown, checkBullet, describeBullet, hasTarget } from './bullet.mjs'
 import { authorClass, assignSlots, cell, classNames, clean, compact, DASH, finite, FONT, markName, MAX_SERIES, MINUS, num, plainNumber, round2, th, validSize, valueNumber } from './common.mjs'
-import { svgHead, target } from './elements.mjs'
+import { svgHead, target, valueWriter, wrapLegend } from './elements.mjs'
 import { renderFunnel } from './funnel.mjs'
 import { renderGauge } from './gauge.mjs'
 import { renderHeatmap } from './heatmap.mjs'
@@ -277,7 +286,7 @@ import * as turned from './horizontal.mjs'
 import { checkLog, describeDropped, dropNonPositive, fixedLogDomain, logDomain, logFit, logMap, logTicks, niceLog, spacedTicks, withinDecade } from './log.mjs'
 import { renderPie } from './pie.mjs'
 import { rampClass, rampKeys, RAMP_OPACITY } from './ramp.mjs'
-import { BAND_PAINT, rowAxis, rowBand } from './rows.mjs'
+import { BAND_PAINT, bands, rowAxis, rowBand } from './rows.mjs'
 import { checkSymbols, ringOutside, symbolKeyPath, symbolPath, symbolReach } from './symbols.mjs'
 import { textWidth as fontWidth } from './textwidth.mjs'
 import { nice, steps, thinSteps } from './ticks.mjs'
@@ -360,7 +369,8 @@ const TIME_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 720
  */
 export function render(chart) {
   if (chart.horizontal) turned.checkHorizontal(chart)
-  // A pie, a funnel and a treemap have no axes: their parts are elements
+  // A pie, a funnel, a treemap, a gauge and a heatmap have no axis that the
+  // client could read as a scale: their parts are elements
   // (mode el), drawn by modules of their own, and none of the pipeline
   // below applies.
   const elements = chart.marks?.find((m) => Object.hasOwn(ELEMENT_CHARTS, m.type))
@@ -368,8 +378,10 @@ export function render(chart) {
   const { id, title = '', width = 640, height = 320, animate = false } = chart
   const unit = chart.y?.unit ?? ''
   // On a log axis values lie decades apart, so they keep about four
-  // significant digits, however small, as Go's do, and not one decimal.
-  const fmt = chart.y?.format ?? (chart.y?.log ? (v) => valueNumber(v) + unit : (v) => number(Math.round(v * 10) / 10) + unit)
+  // significant digits, however small, as Go's do, and not one decimal; so
+  // do a bullet's, whose ranges may end between them.
+  const fine = chart.y?.log || chart.marks?.some((m) => m.type === 'bullet')
+  const fmt = chart.y?.format ?? (fine ? (v) => valueNumber(v) + unit : (v) => number(Math.round(v * 10) / 10) + unit)
 
   const bubble = bubbleScale(chart)
   const { series, rules, annots, hasUnder, hasOver, xKind, valueKind } = markList(chart)
@@ -395,7 +407,10 @@ export function render(chart) {
   // ramp keys are the legend), one row of x ticks under the plot, and a
   // left margin as wide as the y tick labels.
   const legend = series.length > 1 || series.some((s) => s.type === 'cells')
-  let T = legend ? 26 : 8
+  // A bullet's wraps, since it has a key per target and range too.
+  const bullet = series.find((s) => s.type === 'bullet') // alone in its chart
+  const keyed = bullet && wrapLegend(bulletLegend(bullet, slotClass(bullet)), width, (height - 22) / 2 - 8)
+  let T = keyed ? keyed.height + 8 : legend ? 26 : 8
   let B = height - 22
   let R = width - 12
   // A bins' bars meet the plot's edges, so its left margin is as tight as
@@ -472,7 +487,8 @@ export function render(chart) {
   for (const s of series) project(s, x, y)
 
   const clip = clipPad(series)
-  const ctx = { id, chart, series, rules, annots, mode, x, y, T, B, L, R, fmt, bubble, stacked: Boolean(chart.stack) }
+  const ctx = { id, chart, series, rules, annots, mode, x, y, T, B, L, R, fmt, bubble, stacked: Boolean(chart.stack), write: valueWriter(chart) }
+  if (bullet) ctx.bullet = bulletCtx(ctx, bands(x.cats.length, L, R), B)
   ctx.bars = series.filter((s) => s.type === 'bar')
   ctx.boxes = series.filter((s) => s.type === 'box')
   ctx.bins = series.filter((s) => s.type === 'bins')
@@ -494,6 +510,7 @@ export function render(chart) {
     `<defs><clipPath id="${i}-clip"><rect x="${num(L - clip)}" y="${num(T - clip)}" width="${num(R - L + 2 * clip)}" height="${num(B - T + 2 * clip)}"/></clipPath></defs>`,
   ]
   if (legend) out.push(legendSvg(series))
+  if (keyed) out.push(keyed.svg)
   out.push('<g class="hp-grid" aria-hidden="true" stroke="currentColor" stroke-opacity="0.12">' +
     y.ticks.map((v) => `<line x1="${num(L)}" x2="${num(R)}" y1="${num(y.map(v) + 0.5)}" y2="${num(y.map(v) + 0.5)}"/>`).join('') + '</g>')
   // Annotations lie under the data, clipped to the plot as the marks are.
@@ -502,6 +519,7 @@ export function render(chart) {
   // written whenever the chart has annotation marks other than shapes
   // over the data, so it does not come and go between frames.
   if (hasUnder) out.push(`<g class="hp-annot" clip-path="url(#${i}-clip)" aria-hidden="true">${ctx.annot.svg}</g>`)
+  if (bullet) out.push(bulletRanges(ctx.bullet, bullet))
   // Mode band paints its highlight under the bars, so it comes first.
   if (mode === 'band') out.push(`<rect class="hp-band-hl" visibility="hidden" x="${num(L)}" y="${num(T)}" width="${num(tips.bw)}" height="${num(B - T)}" fill="currentColor" fill-opacity="0.06"/>`)
   out.push(`<g class="hp-marks" clip-path="url(#${i}-clip)">${series.map((s) => seriesGroup(id, s, drawers[s.type](ctx, s))).join('')}</g>`)
@@ -544,7 +562,7 @@ function renderTurned(chart, { series, rules, annots, hasUnder, bubble, fmt, uni
   const { id, width = 640 } = chart
   const x = xMappers.band(series, chart, 0, 1) // the categories; their places are the rows' (band)
   const shaped = series.some((s) => s.symbol)
-  const legend = series.map((s) => ({ name: s.name, cls: slotClass(s), shape: shaped && s.type === 'dot' ? s.symbol ?? 'circle' : null }))
+  const legend = series[0]?.type === 'bullet' ? bulletLegend(series[0], slotClass(series[0])) : series.map((s) => ({ name: s.name, cls: slotClass(s), shape: shaped && s.type === 'dot' ? s.symbol ?? 'circle' : null }))
   const values = yExtent(series, rules, annotExtent(annots, 'y', Boolean(chart.y?.log)))
   const layout = (fit) => turned.layoutTurned(chart, { cats: x.cats, series, rules, annots, bubble, legend, values, fit })
   const radii = ({ L, R, T, B }) => bubbleRadii(series, bubble, L, R, T, B).rMax
@@ -558,7 +576,9 @@ function renderTurned(chart, { series, rules, annots, hasUnder, bubble, fmt, uni
   x.map = (c) => band.centre(x.index.get(c))
   for (const s of series) project(s, x, y)
 
-  const ctx = { ...box, id, chart, width, series, rules, annots, mode: 'el', turned: true, x, fmt, bubble, stacked: Boolean(chart.stack), columns: x.cats, binHeads: new Map() }
+  const ctx = { ...box, id, chart, width, series, rules, annots, mode: 'el', turned: true, x, fmt, bubble, stacked: Boolean(chart.stack), columns: x.cats, binHeads: new Map(), write: valueWriter(chart) }
+  const bullet = series.find((s) => s.type === 'bullet')
+  if (bullet) ctx.bullet = bulletCtx(ctx, band, R)
   ctx.annot = turned.annotations(ctx)
   const rows = x.cats.map((c) => ({ t: c, k: c, v: entries(ctx, c) }))
   const tips = { mode: 'el', pts: turned.rowAnchors(ctx).map((p) => p.map(round2)), rows }
@@ -569,12 +589,14 @@ function renderTurned(chart, { series, rules, annots, hasUnder, bubble, fmt, uni
     bar: (s) => turned.bars(ctx, s, title),
     box: (s) => turned.boxes(ctx, s, title, (v) => fineValue(ctx, v)),
     dot: (s) => drawers.dot(ctx, screen(s)),
+    bullet: (s) => drawers.bullet(ctx, s),
   }
   const clip = `clip-path="url(#${xmlAttr(id)}-clip)"`
   const targets = rows.map((r, i) => target(id, x.catKeys[i], i, 'hp-hit', rowBand(band, i, L, R), BAND_PAINT, r)).join('')
   const svg = svgHead(chart, width, height, [L, T, R, B], describe(ctx, rows, unit), clipPad(series)) + box.legend +
     `<g class="hp-grid" aria-hidden="true" stroke="currentColor" stroke-opacity="0.12">${turned.valueGrid(ctx)}</g>` +
     (hasUnder ? `<g class="hp-annot" ${clip} aria-hidden="true">${ctx.annot.svg}</g>` : '') +
+    (bullet ? bulletRanges(ctx.bullet, bullet) : '') +
     // The row bands come first, under the marks, which so keep their own
     // titles and name their series in a click.
     `<g class="hp-marks" ${clip}>${targets}${series.map((s) => seriesGroup(id, s, draw[s.type](s))).join('')}</g>` +
@@ -585,6 +607,12 @@ function renderTurned(chart, { series, rules, annots, hasUnder, bubble, fmt, uni
     `<g class="hp-hover" aria-hidden="true"><metadata class="hp-tips">${tipsJson(tips)}</metadata></g></svg>`
   return { svg, table: tableWriters.flat(ctx, rows) }
 }
+
+// bulletCtx is what bullet.mjs draws a chart's bullet on: its bands, their
+// number, and the value axis, whose far end is at end px.
+const bulletCtx = ({ id, turned: on, x, y }, band, end) => ({
+  id, turned: on, band, n: x.cats.length, end, place: (v) => clampPx(y.map(v)), y0: Math.min(y.y0, y.y1), y1: Math.max(y.y0, y.y1),
+})
 
 // clipPad returns how far the clip reaches past the plot: CLIP_PAD, or as
 // far as the widest symbol and its 1 px of ring and air need, at most
@@ -599,10 +627,10 @@ function clipPad(series) {
 
 // ---- Stage 3a: the mark list ---------------------------------------------------
 
-const DATA_KINDS = new Set(['line', 'area', 'bar', 'dot', 'waterfall', 'box', 'candle', 'cells', 'bins'])
+const DATA_KINDS = new Set(['line', 'area', 'bar', 'dot', 'waterfall', 'box', 'candle', 'cells', 'bins', 'bullet'])
 // BAND_KINDS are the marks keyed by category bands (spec §3.5 mode band).
 // A candle is too on categories, but it may use times or floats instead.
-const BAND_KINDS = new Set(['bar', 'waterfall', 'box'])
+const BAND_KINDS = new Set(['bar', 'waterfall', 'box', 'bullet'])
 
 // markList splits the chart's marks into data series and rules, and
 // returns the x kind they share. A series is the renderer's view of a
@@ -655,7 +683,7 @@ function markList(chart) {
     const totals = m.type === 'waterfall' ? m.totals : undefined
     if (totals && totals.length !== ys.length) throw new RangeError(`render: mark ${mi} (waterfall) has ${totals.length} totals but ${ys.length} y values`)
     if (!bins || bins.kind) firstKind ??= kind
-    // A bar, a waterfall, a box or a candle on categories sets the kind
+    // A bar, a waterfall, a box, a bullet or a candle on categories sets the kind
     // even with no categories: mode band needs a band axis.
     const banded = BAND_KINDS.has(m.type) || (m.type === 'candle' && kind === 'band')
     if (raw.length || banded) {
@@ -672,6 +700,7 @@ function markList(chart) {
       }
       s.size = m.size
     }
+    if (m.type === 'bullet') Object.assign(s, checkBullet(m, raw.length, (msg) => new RangeError(`render: mark ${mi} (bullet): ${msg}`)))
     if (m.type === 'dot') Object.assign(s, pointFields(m, mi, ys.length))
     // A bin's id is keyed by its centre, over every interval, so that it
     // does not depend on which others are drawn (spec §4.1).
@@ -690,6 +719,14 @@ function markList(chart) {
   if (other) {
     const [a, b] = other.mark > wf.mark ? [other, wf] : [wf, other]
     throw new RangeError(`render: mark ${a.mark} (${a.type}) cannot share a chart with mark ${b.mark} (${b.type}): a waterfall shares a chart only with rules`)
+  }
+  // So is a bullet.
+  const bl = series.find((s) => s.type === 'bullet')
+  const beside = bl && series.find((s) => s !== bl)
+  if (beside?.type === 'bullet') throw new RangeError(`render: mark ${beside.mark} (bullet): a chart holds at most one bullet; use small multiples`)
+  if (beside) {
+    const [a, b] = beside.mark > bl.mark ? [beside, bl] : [bl, beside]
+    throw new RangeError(`render: mark ${a.mark} (${a.type}) cannot share a chart with mark ${b.mark} (${b.type}): a bullet shares a chart only with rules and annotations`)
   }
   // Boxes share a chart only with other boxes and rules, as in Go; the
   // later of the two marks is named first.
@@ -1683,7 +1720,7 @@ function tickLabel(t, ticks) {
 const yMappers = {
   // linear is the y scale: the given domain, or the extent of every
   // drawn edge and rule on nice ticks, with zero in it for bars, bins,
-  // areas, waterfalls and y.zero. A waterfall's edges are its running totals, so
+  // areas, waterfalls, bullets and y.zero. A waterfall's edges are its running totals, so
   // every one is in the domain.
   // extra holds the ends of the y spans (annotExtent), which join as rules do.
   // over ([y0, y1, step, extended], or none) is an automatic domain the
@@ -1693,7 +1730,7 @@ const yMappers = {
   linear(series, rules, axis, T, B, extra = [], over = null) {
     let [lo, hi] = yExtent(series, rules, extra)
     if (lo > hi) [lo, hi] = [0, 1]
-    if (axis.zero || series.some((s) => ['bar', 'bins', 'area', 'waterfall'].includes(s.type))) [lo, hi] = [Math.min(lo, 0), Math.max(hi, 0)]
+    if (axis.zero || series.some((s) => ['bar', 'bins', 'area', 'waterfall', 'bullet'].includes(s.type))) [lo, hi] = [Math.min(lo, 0), Math.max(hi, 0)]
     if (lo === hi) [lo, hi] = [lo - 1, hi + 1] // a degenerate domain is widened (spec §4.2)
     const count = Math.max(2, Math.floor((B - T) / 32))
     let y0, y1, step
@@ -1738,6 +1775,7 @@ function yExtent(series, rules, extra) {
   for (const s of series) {
     s.lo.forEach(take)
     s.hi.forEach(take)
+    if (s.type === 'bullet') bulletExtent(s).forEach(take)
   }
   rules.forEach((r) => take(r.y))
   extra.forEach(take)
@@ -1746,14 +1784,14 @@ function yExtent(series, rules, extra) {
 
 // project maps a series' edges to viewBox units (NaN where missing) and
 // indexes its plotted points by x value: at.get(x) lists them in data
-// order.
+// order. A bullet's target counts without a value: it has a reading.
 function project(s, x, y) {
   s.px = s.xs.map((v) => (v === null ? NaN : x.map(v)))
   s.pyLo = s.lo.map((v) => (finite(v) ? y.map(v) : NaN))
   s.pyHi = s.hi.map((v) => (finite(v) ? y.map(v) : NaN))
   s.at = new Map()
   s.px.forEach((px, i) => {
-    if (!finite(px) || !finite(s.pyHi[i])) return
+    if (!finite(px) || !(finite(s.pyHi[i]) || hasTarget(s, i))) return
     const list = s.at.get(s.xs[i])
     if (list) list.push(i)
     else s.at.set(s.xs[i], [i])
@@ -1971,6 +2009,7 @@ const PART_LABELS = {
 // the size under bubble.label (s.parts, set by render).
 function partLabels(s) {
   if (s.type === 'dot') return s.parts // undefined for a dot without size
+  if (s.type === 'bullet') return bulletLabels(s) // undefined without targets and ranges
   if (s.type !== 'box') return PART_LABELS[s.type] // undefined for a line, area or bar
   return PART_LABELS[s.stats ? 'boxStats' : s.minMax ? 'boxMinMax' : 'boxTukey']
 }
@@ -2008,6 +2047,7 @@ function parts(ctx, s, i) {
   if (s.type === 'dot') return bubbleParts(ctx, s, i)
   if (s.type === 'box') return boxParts(ctx, s, i)
   if (s.type === 'candle') return candleParts(ctx, s, i)
+  if (s.type === 'bullet') return i === undefined ? bulletLabels(s).map(() => null) : bulletParts(s, i, ctx.write)
   if (i === undefined || !finite(s.total?.[i])) return [null, null]
   const out = [s.totals?.[i] ? null : signed(ctx, s.ys[i]), waterfallValue(ctx, s.total[i])]
   return out.map((t) => (t === DASH ? null : t)) // a formatter's dash is no value
@@ -2279,6 +2319,16 @@ const drawers = {
     }).join('')
   },
 
+  // bullet draws a bar per category and its target (bullet.mjs), whose
+  // ranges render() draws under the marks. A bar runs from pyLo to pyHi
+  // whichever way the chart does.
+  bullet(ctx, s) {
+    const { x } = ctx
+    const at = s.xs.map((c) => x.index.get(c))
+    const title = (_, i) => `${s.name} · ${s.xs[i]}: ${pointValue(ctx, s, i)}`
+    return bulletMarks(ctx.bullet, s, { from: s.pyLo.map(clampPx), to: s.pyHi.map(clampPx), at, catKeys: at.map((ci) => x.catKeys[ci]), title })
+  },
+
   // candle draws one path per drawn candle, {id}-b-{seriesKey}-{xKey}
   // (the category's key on categories, else the id key of the x value's
   // row key, candleRowKeys), with a native title. A candlestick is the
@@ -2529,6 +2579,10 @@ function describeAnnotations(ctx) {
   return out
 }
 
+// hasData reports whether the chart shows anything: a plotted point, or a
+// bullet's targets or ranges.
+const hasData = (ctx) => ctx.series.some((s) => s.at.size || bulletShown(s))
+
 // labelsSvg is the content of g.hp-labels, which the slide does not move
 // (spec §6.8.3): an end dot on each line's and area's newest visible
 // point, dot labels, the annotations' labels (hp-xa: those the slide
@@ -2544,7 +2598,7 @@ function labelsSvg(ctx) {
     out.push(`<text class="hp-label hp-dot-label${l.cls}" x="${num(l.x)}" y="${num(l.y)}" dy="0.32em" text-anchor="${l.anchor}" fill="currentColor" fill-opacity="0.7">${xmlText(l.text)}</text>`)
   }
   out.push(ctx.annot.labels)
-  if (!ctx.series.some((s) => s.at.size)) {
+  if (!hasData(ctx)) {
     out.push(`<text class="hp-label hp-empty" x="${num((ctx.L + ctx.R) / 2)}" y="${num((ctx.T + ctx.B) / 2)}" dy="0.32em" text-anchor="middle" fill="currentColor" fill-opacity="0.7">No data</text>`)
   }
   return out.join('')
@@ -2637,7 +2691,7 @@ function legendSvg(series) {
 
 /**
  * chooseMode returns the hover mode of spec §3.5: "band" if any series is
- * a bar, a waterfall, a box or a candle on categories; otherwise "x" if any
+ * a bar, a waterfall, a box, a bullet or a candle on categories; otherwise "x" if any
  * is a line, an area, bins or a candle (on times or floats), or there are none;
  * otherwise (only dots and cells) "xy". Rules are not series and do not
  * count.
@@ -2767,6 +2821,11 @@ const describeRules = (ctx) => (ctx.turned ? ctx.annot.visible : [])
 // not call x or y, and its label: "Values (Revenue)".
 const role = (name, axis) => (axis?.label ? `${name} (${axis.label})` : name)
 
+// describeRows names the categories of a horizontal chart.
+function describeRows({ chart, x: { cats } }) {
+  return `${role('Categories', chart.x)}: ${cats.length}, ${cats.length === 1 ? cats[0] : `from ${cats[0]} to ${cats.at(-1)}`}.`
+}
+
 // describeTurned describes a horizontal chart of bars and dots.
 function describeTurned(ctx, unit) {
   const { series, x } = ctx
@@ -2775,8 +2834,7 @@ function describeTurned(ctx, unit) {
     : [has('bar') && (ctx.stacked ? 'stacked bar' : 'bar'), has('dot') && 'dot'].filter(Boolean).join(' and ')
   const names = series.map((s) => s.name).join(', ')
   const out = `Horizontal ${kind} chart ${series.length === 1 ? 'of' : `with ${series.length} series:`} ${names}.`
-  const n = x.cats.length
-  const cats = n && ` ${role('Categories', ctx.chart.x)}: ${n}, ${n === 1 ? x.cats[0] : `from ${x.cats[0]} to ${x.cats[n - 1]}`}.`
+  const cats = x.cats.length && ` ${describeRows(ctx)}`
   if (!series.some((s) => s.at.size)) return `${out} No data.${cats || ''}${describeDropped(series, () => true)}`
   return `${out}${cats} ${describeY(ctx, unit)}${describeBubbles(ctx)}`
 }
@@ -2795,6 +2853,10 @@ function describeData(ctx, rows, unit) {
   const { series, mode, x } = ctx
   if (series[0].type === 'waterfall') return describeWaterfall(ctx, series[0], unit) // drawn alone
   if (series[0].type === 'box') return describeBoxes(ctx, unit) // drawn only with boxes
+  if (series[0].type === 'bullet') { // drawn alone
+    const cats = x.cats.length ? ` ${ctx.turned ? describeRows(ctx) : x.describe(rows)}` : ''
+    return `${ctx.turned ? 'Horizontal bullet' : 'Bullet'} chart${describeBullet(series[0], ctx.write)}${cats}${hasData(ctx) ? ` ${describeY(ctx, unit)}` : ''}`
+  }
   if (ctx.turned) return describeTurned(ctx, unit)
   const list = series.map((s) => s.name).join(', ')
   const candle = series.find((s) => s.type === 'candle') // drawn only with lines, which may come first

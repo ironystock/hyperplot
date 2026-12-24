@@ -1,8 +1,8 @@
 // elements.mjs: what the charts in hover mode "el" (spec §3.5.1) share.
 // Their targets are elements, path[data-hp-i], rather than places on an
 // axis: a row's reading as its target's title, a legend that wraps, and
-// the whole document of a funnel or a treemap (elementChart). A pie writes
-// its own, and a horizontal chart (horizontal.mjs) keeps its axes.
+// the whole document of a funnel, a treemap, a gauge or a heatmap
+// (elementChart). A pie writes its own, and a horizontal chart (horizontal.mjs) keeps its axes.
 import { cell, DASH, FONT, num, round2, th, valueNumber } from './common.mjs'
 import { symbolKeyPath } from './symbols.mjs'
 import { textWidth, truncate } from './textwidth.mjs'
