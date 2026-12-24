@@ -583,7 +583,7 @@ class Pie:
     hole: float = 0.0  # the hole's radius as a fraction of the pie's, 0 to 0.9
     no_labels: bool = False  # leave the labels out, for at most 3 slices
     css: str = ''  # as Mark's, on every slice's group and legend key
-    format: Optional[Callable[[float], str]] = None  # a size's text; None: value_form
+    format: Optional[Callable[[float], str]] = None  # a size's text, '' for none; None: value_form
     kind = 'pie'
 
 

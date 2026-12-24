@@ -27,9 +27,9 @@ from datetime import datetime, timedelta, timezone, tzinfo
 from typing import Optional
 
 import textwidth
-from hp_wire import parse_time_value
+from hp_wire import parse_time_value, reading
 from hp_wire import epoch_ms, number, time_value
-from render import (DRAWERS, MINUS, RAMP_CLASSES, RAMP_OPACITY, SYMBOLS, TICK_GAP_X, TICK_GAP_Y, Bins, Bubble, Cells, Chart, Figure,
+from render import (DRAWERS, MINUS, MISSING_CELL, RAMP_CLASSES, RAMP_OPACITY, SYMBOLS, TICK_GAP_X, TICK_GAP_Y, Bins, Bubble, Cells, Chart, Figure,
                     Mark, Pie, Rule, RuleX, Shape, SpanX, SpanY, annot_list, bin_counts, bin_edges, bin_xy, bubble_fit, candle_prices, choose_mode,
                     compact, cos_sin_deg, draw_cells, draw_overlay, equal_scale, figure_extent, fnv1a, keys,
                     log10, log_domain, log_label, log_ticks, mark_list, nice_thresholds, num, plan, quantile7, ratio, render, shape_arc, shape_circle,
@@ -4169,6 +4169,28 @@ class Pies(unittest.TestCase):
         none = ET.fromstring(render(corpus()['pie-zeros'])[1])
         self.assertIsNone(none.find('tfoot'))
         self.assertEqual([''.join(td.itertext()) for td in none.iter('td')], ['0 k', '– no data'] * 3)
+
+    def test_format_without_text(self):
+        """A format that gives no text, or (as in Go) the dash, leaves the size out of
+        the value: a part is never written as a dash (§3.5). The
+        slice still has a size, so nothing counts as missing."""
+        for text in ('', '–'):
+            with self.subTest(text):
+                c = Chart('p', 'P', [Pie('Votes', ['A', 'B'], [1, 3], format=lambda v: text)], unit=' k')
+                svg, table = render(c)
+                root = ET.fromstring(svg)
+                self.assertEqual([r['v'][0][2] for r in tips(root)['rows']], ['Share 25%', 'Share 75%'])
+                self.assertEqual(root.find(SVG + 'desc').text, 'Pie chart of Votes with 2 slices: A 25%, B 75%.')
+                self.assertEqual(table.count(MISSING_CELL), 3)
+                self.assertEqual(hpcheck.check_spec(svg.encode(), table.encode()), [])
+
+    def test_lone_surrogate_in_name(self):
+        """A target's title is its row's reading (§3.7), also where the name
+        holds a lone surrogate, which the metadata writes as U+FFFD."""
+        root = ET.fromstring(render(Chart('p', 'P', [Pie('a\ud800', ['A'], [1])]))[0])
+        title = next(el for el in root.iter(SVG + 'path') if el.get('class') == 'hp-slice')[0].text
+        self.assertEqual(title, reading(tips(root)['rows'][0]))
+        self.assertIn('\ufffd', title)
 
     def test_nothing_to_draw(self):
         """With no size above 0 the rims stand in the grid, inside the chart

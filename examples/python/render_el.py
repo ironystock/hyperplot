@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from typing import Optional, Sequence
 
 from hp_wire import join_parts, reading, tips_json, wire_text, xml_attr, xml_text
-from render import (CLIP_PAD, MAX_SERIES, MISSING_CELL, Chart, Pie, Rule, _check_css, _check_id, _desc, _plural,
+from render import (CLIP_PAD, DASH, MAX_SERIES, MISSING_CELL, Chart, Pie, Rule, _check_css, _check_id, _desc, _plural,
                     _round_half_up, _svg_head, _table, author_classes, coord, finite, keys, num, value_form)
 from textwidth import truncate, width
 
@@ -58,7 +58,8 @@ class Slice:
     k: str  # the category
     slot: int
     css: str  # the classes after hp-s{slot}: hp-neutral for Other, then the author's
-    size: Optional[str]  # the formatted size, None for a missing one
+    size: Optional[str]  # the formatted size, None for a missing one or without text (size_text)
+    missing: bool = False  # it has no size, which the description counts
     share: Optional[str] = None  # "45%", None while the total is 0
     start: float = 0.0  # in turns, clockwise from 12 o'clock
     end: float = 0.0
@@ -241,12 +242,12 @@ def build(c: Chart) -> PiePlan:
     total = 0.0
     for v in sizes:
         total += v or 0.0  # finite: at most six values up to 1e300
-    p = PiePlan(c, m, m.name or '', [], total)
+    p = PiePlan(c, m, wire_text(m.name or ''), [], total)
     upto = 0.0
     for g, (j, slot, v) in enumerate(zip(order, slots, sizes)):
         neutral = 'hp-neutral' if other and cats[j] == other else ''
         s = Slice(cats[j] or f'Series {g + 1}', cats[j], slot, ' '.join(filter(None, (neutral, css))),
-                  None if v is None else size_text(p, v))
+                  None if v is None else size_text(p, v), missing=v is None)
         s.start = s.end = upto / total if total > 0 else 0.0
         if v is not None and total > 0:
             upto += v
@@ -260,10 +261,13 @@ def build(c: Chart) -> PiePlan:
     return p
 
 
-def size_text(p: PiePlan, v: float) -> str:
+def size_text(p: PiePlan, v: float) -> Optional[str]:
     """A size, or the total, as values and the description show it: through
-    Pie.format or the value form, then the chart's unit."""
-    return (p.mark.format(v) if p.mark.format else value_form(v)) + p.c.unit
+    Pie.format or the value form, then the chart's unit. None when the
+    format gives no text, or the dash: a part without a value is left out,
+    never written as a dash (spec §3.5)."""
+    s = p.mark.format(v) if p.mark.format else value_form(v)
+    return None if s in ('', DASH) else s + p.c.unit
 
 
 def value_parts(s: Slice) -> list[tuple[str, Optional[str]]]:
@@ -438,6 +442,10 @@ def tips_el(p: PiePlan) -> dict:
             'rows': [{'t': s.name, 'k': s.k, 'v': [[s.slot, p.name, join_parts(value_parts(s))]]} for s in p.slices]}
 
 
+def _cell(v: Optional[str]) -> str:
+    return MISSING_CELL if v is None else f'<td>{xml_text(v)}</td>'
+
+
 def table_el(p: PiePlan) -> str:
     """One row per slice, in the metadata's order, with its value's parts in
     a column each (§3.8), and the total in a <tfoot>."""
@@ -446,10 +454,9 @@ def table_el(p: PiePlan) -> str:
             f'<th scope="col" data-hp-part="">{xml_text(p.name or "Value")}</th>'
             '<th scope="col" data-hp-part="Share">Share</th>')
     body = [f'<tr id="{c.id}-r-{s.row_key}"><th scope="row">{xml_text(s.name)}</th>'
-            + ''.join(MISSING_CELL if v is None else f'<td>{xml_text(v)}</td>' for _, v in value_parts(s)) + '</tr>'
+            + ''.join(_cell(v) for _, v in value_parts(s)) + '</tr>'
             for s in p.slices]
-    foot = (f'<tr><th scope="row">Total</th><td>{xml_text(size_text(p, p.total))}</td><td>100%</td></tr>'
-            if p.total > 0 else '')
+    foot = f'<tr><th scope="row">Total</th>{_cell(size_text(p, p.total))}<td>100%</td></tr>' if p.total > 0 else ''
     return _table(c, [head], body, foot)
 
 
@@ -461,11 +468,11 @@ def describe(p: PiePlan) -> str:
         out += f' of {p.name}'
     if p.slices:
         out += f' with {_plural(len(p.slices), "slice")}: ' + ', '.join(
-            s.name if s.share is None else f'{s.name} {s.share} ({s.size})' for s in p.slices)
+            ' '.join(filter(None, (s.name, s.share, s.size and s.share and f'({s.size})'))) for s in p.slices)
     if not p.total > 0:
         return out + '. No data.'
-    out += f'. Total {size_text(p, p.total)}.'
-    bad = sum(s.size is None for s in p.slices)
+    out += '.' + (f' Total {total}.' if (total := size_text(p, p.total)) else '')
+    bad = sum(s.missing for s in p.slices)
     return out + (f' {_plural(bad, "slice")} with no data.' if bad else '')
 
 
