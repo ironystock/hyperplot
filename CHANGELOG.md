@@ -292,6 +292,9 @@ under **Changed** and marked **Breaking**.
   was `0.0×10⁻³⁰⁸`.
 - `checkSpec` and hpcheck no longer take a table's first heading, which
   names the x values, for a series spelled the same.
+- The Python example draws a value far outside a tiny fixed domain (1e300
+  over 0 to 1e-10): it raised `ValueError: inf`. Every pixel coordinate is
+  held to ±1,000,000, as in Go, which moves only what lay further out.
 - The Python example writes a lone surrogate as U+FFFD in the table of a
   chart with rows, and in a pie's sizes and titles, as in the metadata. It
   dropped it there, so the two differed (spec §3.7, §3.8).

@@ -233,7 +233,7 @@ BAR_MAX = 28.0  # the widest bar this renderer draws (draw_bar's cap), and so th
 CANDLE_SHARE = 0.6  # on a time or linear axis, a body's share of the smallest gap between candles
 MIN_CANDLE_BODY = 5  # narrower bodies have no readable hollow: the chart's candles become OHLC bars
 OHLC_TICK = 3  # an OHLC bar's open and close ticks
-MAX_PX = 1e6  # a candle's pixel coordinates are clamped to ±MAX_PX, as in Go
+MAX_PX = 1e6  # pixel coordinates are clamped to ±MAX_PX, as in Go: beyond it a browser draws no better
 EQUAL_TOL = 1e-9  # equal_scale leaves px per unit this close (relatively) alone: float noise, as Go's equalTol
 
 
@@ -1202,8 +1202,11 @@ class x_time:
         self.left, self.right = left, right
         self.s0, self.s1 = self.domain[0].timestamp(), self.domain[1].timestamp()
 
-    def px(self, t: datetime) -> float:
+    def raw_px(self, t: datetime) -> float:
         return self.left + (t.timestamp() - self.s0) / (self.s1 - self.s0) * (self.right - self.left)
+
+    def px(self, t: datetime) -> float:
+        return _clamp_px(self.raw_px(t))
 
     def key(self, t: datetime) -> str:
         return time_value(t)  # a time value (§1.1)
@@ -1302,9 +1305,14 @@ class x_linear:
             if self.pad > 0:
                 self.domain = (min(self.domain[0], d0 - self.pad), max(self.domain[1], d1 + self.pad))
 
-    def px(self, v: float) -> float:
+    def raw_px(self, v: float) -> float:
+        """Where v lies, not clamped: infinite for one far outside a tiny
+        domain."""
         d0, d1 = self.domain
         return self.left + (v - d0) / (d1 - d0) * (self.right - self.left)
+
+    def px(self, v: float) -> float:
+        return _clamp_px(self.raw_px(v))
 
     def key(self, v: float) -> str:
         return number(float(v))  # a number (§1.1): 2, not 2.0
@@ -1530,7 +1538,7 @@ class x_log(x_linear):
     def px(self, v: float) -> float:
         if not v > 0:
             return -MAX_PX
-        return self.left + (log10(v) - self.l0) / (self.l1 - self.l0) * (self.right - self.left)
+        return _clamp_px(self.left + (log10(v) - self.l0) / (self.l1 - self.l0) * (self.right - self.left))
 
     def attr(self) -> str:
         return f'log {number(self.domain[0])} {number(self.domain[1])}'
@@ -2225,7 +2233,7 @@ class y_linear:
         self.top, self.bottom = top, bottom
 
     def py(self, v: float) -> float:
-        return self.bottom - (v - self.y0) / (self.y1 - self.y0) * (self.bottom - self.top)
+        return _clamp_px(self.bottom - (v - self.y0) / (self.y1 - self.y0) * (self.bottom - self.top))
 
     def clamp(self, v: float) -> float:
         return min(max(v, self.y0), self.y1)
@@ -2259,7 +2267,7 @@ class y_log(y_linear):
     def py(self, v: float) -> float:
         if not v > 0:
             return MAX_PX if self.bottom > self.top else -MAX_PX  # to the left in a horizontal chart
-        return self.bottom - (log10(v) - self.l0) / (self.l1 - self.l0) * (self.bottom - self.top)
+        return _clamp_px(self.bottom - (log10(v) - self.l0) / (self.l1 - self.l0) * (self.bottom - self.top))
 
     def attr(self) -> str:
         return f'log {number(self.y0)} {number(self.y1)}'
@@ -3673,7 +3681,7 @@ def draw_candle(p: Plan, s: Series) -> list[str]:
         xk = p.x.cat_keys[pt.k] if xkeys is None else next(xkeys)
         if pt.ohlc is None:
             continue
-        o, h, lo, c = (min(max(p.y.py(v), -MAX_PX), MAX_PX) for v in pt.ohlc)
+        o, h, lo, c = map(p.y.py, pt.ohlc)
         cx, cls = pt.px, candle_class(pt)
         if ohlc:
             d = (f'M{num(cx)},{num(h)}V{num(lo)}M{num(cx - OHLC_TICK)},{num(o)}H{num(cx)}'
@@ -3846,12 +3854,7 @@ def shape_path(p: Plan, figures: Sequence[Figure]) -> str:
     if not (math.isfinite(kx) and math.isfinite(ky)):
         return ''
 
-    def px(v: float) -> float:
-        return _clamp_px(x.px(v))
-
-    def py(v: float) -> float:
-        return _clamp_px(y.py(v))
-
+    px, py = x.px, y.py
     out = []
     for f in figures:
         if (v := figure_values(f)) is None:
@@ -3950,7 +3953,7 @@ def annot_list(p: Plan, annots: list) -> list[Annot]:
             if (ends := _span_y(a)) is None:
                 continue
             f, t = ends
-            bot, top = _clamp_px(y.py(f)), _clamp_px(y.py(t))
+            bot, top = y.py(f), y.py(t)
             v0, v1 = (bot, max(top, bot + 1)) if p.turn else (min(top, bot - 1), bot)  # at least 1 px high (or wide)
             inside = f <= y.y1 and t >= y.y0
             out.append(Annot('spany', f'spany:{number(f)}/{number(t)}:{a.label}', a.label, css,
@@ -3964,7 +3967,7 @@ def annot_list(p: Plan, annots: list) -> list[Annot]:
                 if not ok(v):
                     continue
                 label = (labels[j] or '') if labels else ''
-                px = _clamp_px(x.px(v))
+                px = x.px(v)
                 rx = math.floor(px + 0.5) + 0.5  # on a half pixel, as Go's crisp
                 if rx > along_x[1] >= px:
                     rx -= 1  # on the plot's right edge: the half pixel inside it
@@ -3983,7 +3986,7 @@ def annot_list(p: Plan, annots: list) -> list[Annot]:
                 inside = True
             else:
                 x0 = x.px(f)
-                x0, x1 = _clamp_px(x0), _clamp_px(x0 + max(x.px(t) - x0, 1))
+                x1 = _clamp_px(x0 + max(x.px(t) - x0, 1))
                 inside = x.order(f) <= x.order(hi) and x.order(t) >= x.order(lo)
             out.append(Annot('spanx', f'spanx:{x.key(f)}/{x.key(t)}:{label}', label, css,
                              *ends_of(x0, x1, *along_y), inside, (x.heading(f), x.heading(t))))
@@ -4319,8 +4322,8 @@ def draw_cells(p: Plan, s: Series) -> list[str]:
         if not (q := g.q[pt.cell]):
             continue
         c, r = pt.cell % g.cols, pt.cell // g.cols
-        lx, rx = _clamp_px(p.x.px(g.edge_x(c))), _clamp_px(p.x.px(g.edge_x(c + 1)))
-        b, t = _clamp_px(p.y.py(g.edge_y(r))), _clamp_px(p.y.py(g.edge_y(r + 1)))
+        lx, rx = p.x.px(g.edge_x(c)), p.x.px(g.edge_x(c + 1))
+        b, t = p.y.py(g.edge_y(r)), p.y.py(g.edge_y(r + 1))
         title = f'{s.name} · {cell_heading(p, s, pt.cell)}: {cell_value(s, pt)}'
         out.append(f'<path id="{p.c.id}-c-{s.key}-{g.key[pt.cell]}" class="hp-cell hp-q{q}" '
                    f'd="M{num(lx)},{num(b)}H{num(rx)}V{num(t)}H{num(lx)}Z" fill="currentColor" '
@@ -4633,13 +4636,12 @@ def draw_bins(p: Plan, s: Series) -> list[str]:
     sets = [t for t in p.series if t.kind == 'bins']
     j, n = (0, 1) if p.c.stack else (s.bar, len(sets))
     at = [p.x.px(e) for e in s.edges]
-    wide, gap, inner = at[1] - at[0], 0.0, 0.0
+    wide, gap, inner = p.x.raw_px(s.edges[1]) - p.x.raw_px(s.edges[0]), 0.0, 0.0
     if wide >= MIN_GAP_BIN:
         gap = BIN_GAP
         if n > 1:
             gap = max(BIN_GAP, min(wide * BIN_GROUP_GAP, MAX_BIN_GROUP_GAP))
             inner = BIN_GAP if (wide - gap) / n >= MIN_GAP_BIN else 0.0
-    at = [_clamp_px(v) for v in at]
     heads = bin_headings(s, p.x)
     out = []
     for i, (pt, k) in enumerate(zip(s.points, keys(pt.k for pt in s.points))):

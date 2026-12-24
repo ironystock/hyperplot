@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Optional, Sequence, Union
 
 from hp_wire import join_parts, reading, wire_text, xml_text
-from render import (DASH, Bullet, Chart, Gauge, Mark, Pen, Plan, Point, Range, Series, _check_css, _check_id, _clamp_px, _desc,
+from render import (DASH, Bullet, Chart, Gauge, Mark, Pen, Plan, Point, Range, Series, _check_css, _check_id, _desc,
                     _describe_y, _plural, _round_half_up, _show, _table, author_classes, dash_text, finite, keys, num, value, value_form,
                     wf_number)
 from render_el import (FONT_SIZE, Box, LegendItem, Ring, cell, check_share, check_size, check_slot, group_tag, legend_items,
@@ -212,7 +212,7 @@ def draw_bullet(p: Plan, s: Series) -> list[str]:
         if pt.hi is not None:
             path('b', 'hp-bar hp-bullet', pt, bar, p.y.py(p.y.clamp(pt.lo)), p.y.py(p.y.clamp(pt.hi)))
         if pt.target is not None:
-            v = _clamp_px(p.y.py(pt.target))
+            v = p.y.py(pt.target)
             path('t', 'hp-target', pt, target, v - TARGET_THICK / 2, v + TARGET_THICK / 2)
     return out
 

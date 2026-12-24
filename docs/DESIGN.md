@@ -7332,8 +7332,7 @@ open" below.
   `candle-time`'s plot is 26 8 216 98 with 28 px bodies in Python and
   starts at x 27.2 in Node (its own left margin), against Go's 24 8 228
   98 with 24 px bodies; of that geometry the fixture asserts only the
-  `data-hp-x` ends (13:55 to 14:35 in all three), as a `should`. Python clamps only a candle's pixel coordinates to
-  ±1e6 (Go clamps all) and describes a candle chart as "Candlestick
+  `data-hp-x` ends (13:55 to 14:35 in all three), as a `should`. Python describes a candle chart as "Candlestick
   chart of ACME, MA. Time from … to …." where Go writes "with 2 series:
   ACME, MA." and "X axis time from …". Node formats prices and the
   change with about four significant digits (no thousands separators,
