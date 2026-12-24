@@ -73,6 +73,14 @@ heat-map cells and shapes.
 <tr>
 <td align="center">
 <picture>
+  <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/histogram-dark.svg">
+  <img src="examples/charttypes/preview/histogram.svg" alt="Requests by latency, ms" width="260">
+</picture><br>
+<a href="https://hyperplot.vibehyper.media/charts/histogram/">Histogram</a><br>
+<code>plot.Bins</code>
+</td>
+<td align="center">
+<picture>
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/waterfall-dark.svg">
   <img src="examples/charttypes/preview/waterfall.svg" alt="Revenue bridge, $k" width="260">
 </picture><br>
@@ -87,6 +95,8 @@ heat-map cells and shapes.
 <a href="https://hyperplot.vibehyper.media/charts/box/">Box plot</a><br>
 <code>plot.Box</code>
 </td>
+</tr>
+<tr>
 <td align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/candle-dark.svg">
@@ -94,6 +104,22 @@ heat-map cells and shapes.
 </picture><br>
 <a href="https://hyperplot.vibehyper.media/charts/candle/">Candlestick</a><br>
 <code>plot.Candle</code>
+</td>
+<td align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/pie-dark.svg">
+  <img src="examples/charttypes/preview/pie.svg" alt="Budget by team" width="260">
+</picture><br>
+<a href="https://hyperplot.vibehyper.media/charts/pie/">Pie</a><br>
+<code>plot.Pie</code>
+</td>
+<td align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/donut-dark.svg">
+  <img src="examples/charttypes/preview/donut.svg" alt="Visits by source" width="260">
+</picture><br>
+<a href="https://hyperplot.vibehyper.media/charts/donut/">Donut</a><br>
+<code>plot.Pie</code> + <code>Hole</code>
 </td>
 </tr>
 <tr>
@@ -115,16 +141,6 @@ heat-map cells and shapes.
 </td>
 <td align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/histogram-dark.svg">
-  <img src="examples/charttypes/preview/histogram.svg" alt="Requests by latency, ms" width="260">
-</picture><br>
-<a href="https://hyperplot.vibehyper.media/charts/histogram/">Histogram</a><br>
-<code>plot.Bins</code>
-</td>
-</tr>
-<tr>
-<td align="center">
-<picture>
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/annotations-dark.svg">
   <img src="examples/charttypes/preview/annotations.svg" alt="p95 latency around a deploy" width="260">
 </picture><br>
@@ -132,7 +148,9 @@ heat-map cells and shapes.
 <code>plot.RuleY</code> <code>plot.RuleX</code><br>
 <code>plot.SpanX</code> <code>plot.SpanY</code>
 </td>
-<td align="center">
+</tr>
+<tr>
+<td colspan="3" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/sparklines-dark.svg">
   <img src="examples/charttypes/preview/sparklines.svg" alt="Sparklines of requests, latency and errors" width="260">
@@ -539,6 +557,7 @@ keeps its slot colour ([DESIGN.md](docs/DESIGN.md#css-themecss)).
 | `Box` | A box plot: quartiles, median and whiskers per category | From raw `Samples` (R-7 quartiles, Tukey 1.5 IQR whiskers, outliers as hollow dots; `MinMax` for whiskers to the extremes) or precomputed `Stats`; several `Box` marks sit side by side; tooltips read "Low 2; Q1 4; Median 5; Q3 7; High 9; Outliers 2 (21, 40); n 40" |
 | `Candle` | A candlestick per x value: wick from low to high, body from open to close | Up hollow, down filled, in one colour (never red and green); OHLC bars when bodies are under 5 px wide; time, linear or category x; tooltips read "Open 10.2; High 12; Low 9.8; Close 11.5; Change +1.3" |
 | `Cells` | A heat map: square cells in data units, coloured by value in 2 to 7 steps of a sequential ramp | Counts binned with `BinXY`, rates from them with `Ratio`, steps from `NiceThresholds`; an empty cell is not drawn; the legend keys each step |
+| `Pie` | The parts of a whole as slices, clockwise from 12 o'clock; with `Hole`, a donut | At most six slices, each labelled with its category and share; `Fold` sums the smallest parts into one and `Other` draws it last, in neutral ink; tooltips read "Spend $450K; Share 45%"; a select sends the slice's category. For totals, or many parts, use bars |
 | `RuleY` | A horizontal reference line | Targets, thresholds, averages; not a series |
 | `RuleX` | Vertical reference lines at x values | Deploys, incidents, period ends; optional labels at the top; not a series |
 | `SpanX` | Shaded x ranges | Maintenance windows, power plays; whole bands over categories; at least 1 px wide |
@@ -550,8 +569,8 @@ Marks share the chart's scales, so you can combine them, for example bars with
 a `RuleY` target; a `Waterfall` is drawn alone, with annotations only,
 `Box` marks only with each other and annotations, a `Candle` (one per
 chart) with lines, such as a moving average, and annotations, `Bins` with
-lines, areas, dots, annotations and `Bins` on the same edges, and a `Cells`
-(one per chart) with dots and annotations on `Floats` x. The x
+lines, areas, dots, annotations and `Bins` on the same edges, a `Cells`
+(one per chart) with dots and annotations on `Floats` x, and a `Pie` alone. The x
 values pick the scale: `Floats` (linear), `Times`
 (time) or `Categories` (band). `Log: true` on an `Axis` makes a numeric
 axis logarithmic, for heavy-tailed data in lines and dots: values at or
@@ -738,7 +757,7 @@ Known gaps, all on the [roadmap](docs/DESIGN.md#roadmap):
 - The extension is tested in Node against a fake DOM and in Chrome. Firefox
   and Safari are untested, and the Safari tween companion has never run in
   Safari.
-- The core script is about 20 KiB minified and 8.6 KiB gzipped (the
+- The core script is about 21.4 KiB minified and 9.0 KiB gzipped (the
   extension's [size table](client/README.md#size)), larger than first
   planned; its budget has been raised twice, to 22 KiB and 9.5 KiB now.
 - Touch readers can't brush, and mobile screen-reader users can't select or

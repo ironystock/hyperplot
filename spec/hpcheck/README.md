@@ -118,7 +118,12 @@ the chart has one series (§4.2); and,
 with the table, its caption, headers (part columns under one header row
 or two, with colgroups), row ids, and rows that match the metadata row for
 row, a series' part cells joined into its value (§3.5, §3.8; in a chart
-of only dots, a point's part cells, such as a bubble's y and size). `go test
+of only dots, a point's part cells, such as a bubble's y and size); in
+mode `el`, no y scale, an anchor per row inside the plot, and the targets:
+one per index at most, in `g.hp-marks` and not nested, their ids, their
+`<title>` equal to their row's reading, `pointer-events="all"` where they
+are not filled, and each row's entries by where its target lies (§3.2,
+§3.5, §3.5.1, §3.7, §4.1). `go test
 ./plot -run CheckersAgree` runs these checks and Go's own on one corpus and
 requires the same verdicts.
 
@@ -172,7 +177,9 @@ reference, a `d` without its opening centre, with the centre elsewhere,
 open, curved, relative or of two corners; for point keys, on the `dot-keys-xy` reference, a `p`
 that is not a string and a `p` in mode `x`; for entry point keys, on
 the `bar-keys-band` reference, a key that is not a non-empty string, an
-element after it, and a key in mode `xy`; for the keyboard order, on
+element after it, and a key in mode `xy`; for mode `el`, on the
+`pie-el` reference, a scale, an index, a target, a title, an entry or an
+anchor that breaks §3.5.1; for the keyboard order, on
 the `keyorder-xy` reference, a `ko` other than `"y"` or `"y-desc"` and a
 `ko` in mode `x`; for log axes, on the `log-y` and `log-x` references, a
 domain that is not positive and ascending, and a key that is outside it or

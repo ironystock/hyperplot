@@ -68,9 +68,9 @@ func (s *series) missingSize(i int) bool {
 	return i < len(s.size) && !validSize(s.size[i]) // nil: no point is in range
 }
 
-// validSize reports whether a bubble of size v can be drawn: v is a valid
-// number (see valid) and not negative. A point with any other size is
-// missing, as a point with a missing y is.
+// validSize reports whether a bubble or a slice of size v can be drawn:
+// v is a valid number (see valid) and not negative. A point with any
+// other size is missing, as a point with a missing y is.
 func validSize(v float64) bool { return valid(v) && v >= 0 }
 
 // bubbleMax returns the size drawn at the full radius: Bubble.Max, or when

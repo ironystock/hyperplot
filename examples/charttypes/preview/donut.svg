@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="ct-donut" class="hp" viewBox="0 0 320 160" width="320" height="160" role="img" aria-labelledby="ct-donut-title" aria-describedby="ct-donut-desc" tabindex="0" data-hp="1" data-hp-plot="121 54 199 132" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12"><title id="ct-donut-title">Visits by source</title><desc id="ct-donut-desc">Donut chart of Visits with 5 slices: Search 44% (44), Direct 25% (25), Email 13% (13), Social 10% (10), Other 8% (8). Total 100.</desc><style>.hp,.hp-spark,.hp-tip,.hp-table{--hp-surface:#ffffff;--hp-text:#191919;--hp-text-muted:#666666;--hp-grid:#e7e7e7;--hp-axis:#c2c2c2;--hp-series-1:#257de0;--hp-series-2:#f47230;--hp-series-3:#00b894;--hp-series-4:#f2a600;--hp-series-5:#ee7fac;--hp-series-6:#008a17;--hp-series-7:#6a4ce2;--hp-series-8:#ec4647;--hp-seq-1:#deebf7;--hp-seq-2:#9ecae1;--hp-seq-3:#6baed6;--hp-seq-4:#4292c6;--hp-seq-5:#2171b5;--hp-seq-6:#08519c;--hp-seq-7:#08306b;}
+@media (prefers-color-scheme:dark){:root:where(:not([data-theme="light"])) .hp,:root:where(:not([data-theme="light"])) .hp-spark,:root:where(:not([data-theme="light"])) .hp-tip,:root:where(:not([data-theme="light"])) .hp-table,svg.hp:root:not([data-theme="light"]){--hp-surface:#ffffff;--hp-text:#191919;--hp-text-muted:#666666;--hp-grid:#e7e7e7;--hp-axis:#c2c2c2;--hp-series-1:#257de0;--hp-series-2:#f47230;--hp-series-3:#00b894;--hp-series-4:#f2a600;--hp-series-5:#ee7fac;--hp-series-6:#008a17;--hp-series-7:#6a4ce2;--hp-series-8:#ec4647;--hp-seq-1:#deebf7;--hp-seq-2:#9ecae1;--hp-seq-3:#6baed6;--hp-seq-4:#4292c6;--hp-seq-5:#2171b5;--hp-seq-6:#08519c;--hp-seq-7:#08306b;}}
+:root[data-theme="dark"] .hp,:root[data-theme="dark"] .hp-spark,:root[data-theme="dark"] .hp-tip,:root[data-theme="dark"] .hp-table,svg.hp:root[data-theme="dark"]{--hp-surface:#ffffff;--hp-text:#191919;--hp-text-muted:#666666;--hp-grid:#e7e7e7;--hp-axis:#c2c2c2;--hp-series-1:#257de0;--hp-series-2:#f47230;--hp-series-3:#00b894;--hp-series-4:#f2a600;--hp-series-5:#ee7fac;--hp-series-6:#008a17;--hp-series-7:#6a4ce2;--hp-series-8:#ec4647;--hp-seq-1:#deebf7;--hp-seq-2:#9ecae1;--hp-seq-3:#6baed6;--hp-seq-4:#4292c6;--hp-seq-5:#2171b5;--hp-seq-6:#08519c;--hp-seq-7:#08306b;}
+.hp{color:var(--hp-text);max-width:100%;height:auto;overflow:visible;touch-action:pan-y pinch-zoom}
+.hp-spark{color:var(--hp-text);max-width:100%;height:auto;overflow:visible}
+.hp:focus{outline:none}
+.hp:focus-visible{outline:2px solid var(--hp-series-1);outline-offset:2px;border-radius:2px}
+.hp text{fill:var(--hp-text);fill-opacity:1}
+.hp .hp-tick,.hp .hp-axis-label,.hp .hp-legend-label,.hp .hp-label,.hp .hp-rule-label{fill:var(--hp-text-muted)}
+.hp .hp-tick{font-variant-numeric:tabular-nums}
+.hp .hp-label,.hp .hp-rule-label{paint-order:stroke;stroke:var(--hp-surface);stroke-width:3px;stroke-linejoin:round}
+.hp .hp-bg{fill:var(--hp-surface)}
+.hp .hp-grid{stroke:var(--hp-grid);stroke-opacity:1}
+.hp .hp-baseline{stroke:var(--hp-axis);stroke-opacity:1}
+.hp .hp-rule{stroke:var(--hp-text);stroke-opacity:.5}
+.hp .hp-span{fill:var(--hp-text);fill-opacity:.06;pointer-events:none}
+.hp .hp-shape{fill:none;stroke:var(--hp-axis);stroke-opacity:1;pointer-events:none}
+.hp .hp-shape-fill{fill:var(--hp-text);fill-opacity:.04;stroke:none}
+.hp .hp-dot,.hp .hp-end,.hp-spark .hp-end{stroke:var(--hp-surface)}
+.hp .hp-crosshair{stroke:var(--hp-text-muted);stroke-opacity:1;stroke-width:1.5px;vector-effect:non-scaling-stroke;pointer-events:none}
+.hp .hp-band-hl{fill:var(--hp-text);fill-opacity:.06;stroke:var(--hp-text-muted);stroke-opacity:1;stroke-width:1.5px;vector-effect:non-scaling-stroke;pointer-events:none}
+.hp .hp-brush{fill:currentColor;fill-opacity:.1;stroke:var(--hp-text-muted);stroke-opacity:1;stroke-width:1.5px;vector-effect:non-scaling-stroke;pointer-events:none}
+.hp circle.hp-focus{filter:drop-shadow(1px 0 var(--hp-surface)) drop-shadow(-1px 0 var(--hp-surface)) drop-shadow(0 1px var(--hp-surface)) drop-shadow(0 -1px var(--hp-surface))}
+.hp .hp-halo{stroke:var(--hp-surface)}
+:is([hx-plot\:brush],[data-hx-plot\:brush]) .hp{cursor:crosshair}
+.hp-s1{color:var(--hp-series-1)}
+.hp-s2{color:var(--hp-series-2)}
+.hp-s3{color:var(--hp-series-3)}
+.hp-s4{color:var(--hp-series-4)}
+.hp-s5{color:var(--hp-series-5)}
+.hp-s6{color:var(--hp-series-6)}
+.hp-s7{color:var(--hp-series-7)}
+.hp-s8{color:var(--hp-series-8)}
+.hp-up{fill:var(--hp-surface);stroke:currentColor;stroke-width:1.5px}
+.hp-down{fill:currentColor}
+.hp-total{color:var(--hp-text-muted)}
+.hp-link{stroke:var(--hp-text-muted);stroke-width:1px}
+.hp-box{fill:currentColor;fill-opacity:.12;stroke:currentColor;stroke-width:1.5px}
+.hp-median{stroke:currentColor;stroke-width:2px}
+.hp-outlier{fill:var(--hp-surface);stroke:currentColor;stroke-width:1.5px}
+.hp-candle{stroke:currentColor;stroke-width:1px}
+.hp-ohlc{fill:none;stroke-width:1.5px}
+.hp .hp-bubble{fill-opacity:.55;stroke-width:1px}
+.hp-q1{fill:var(--hp-seq-1);fill-opacity:1}
+.hp-q2{fill:var(--hp-seq-2);fill-opacity:1}
+.hp-q3{fill:var(--hp-seq-3);fill-opacity:1}
+.hp-q4{fill:var(--hp-seq-4);fill-opacity:1}
+.hp-q5{fill:var(--hp-seq-5);fill-opacity:1}
+.hp-q6{fill:var(--hp-seq-6);fill-opacity:1}
+.hp-q7{fill:var(--hp-seq-7);fill-opacity:1}
+.hp .hp-cell{stroke:var(--hp-surface)}
+.hp .hp-slice{stroke:var(--hp-surface)}
+.hp-series.hp-neutral,.hp-key.hp-neutral{color:var(--hp-text-muted)}
+.hp .hp-leader{stroke:var(--hp-text-muted);stroke-opacity:1}
+@media (prefers-reduced-motion:no-preference){.hp-anim path,.hp-anim circle,.hp-anim rect,.hp-anim text{transition:d .35s ease-out,x .35s ease-out,y .35s ease-out,cx .35s ease-out,cy .35s ease-out,r .35s ease-out,opacity .35s ease-out}.hp-anim .hp-cell{transition:d .35s ease-out,fill .35s ease-out,opacity .35s ease-out}.hp-anim .hp-slice{transition:none}}
+.htmx-request .hp,.hp.htmx-request{opacity:.6;transition:opacity .2s .5s}
+.hp-tip{z-index:1000;box-sizing:border-box;max-width:min(320px,calc(100vw - 16px));padding:8px 10px;border-radius:6px;background:var(--hp-surface);color:var(--hp-text);box-shadow:0 0 0 1px color-mix(in srgb,var(--hp-text) 14%,transparent),0 4px 16px rgb(0 0 0/.14);font:12px/1.4 system-ui,-apple-system,'Segoe UI',sans-serif;font-variant-numeric:tabular-nums;pointer-events:none}
+.hp-tip-t{color:var(--hp-text-muted);margin-bottom:4px;overflow-wrap:anywhere}
+.hp-tip-row{display:flex;align-items:center;gap:6px}
+.hp-tip-v{font-weight:600;color:var(--hp-text);min-width:0;overflow-wrap:anywhere}
+.hp-tip-v:empty{display:none}
+.hp-tip-n{flex:none;max-width:60%;color:var(--hp-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hp-tip-v:empty+.hp-tip-n{max-width:none;flex:0 1 auto;min-width:0}
+.hp-tip .hp-key{flex:none;width:12px;height:2px;border-radius:1px;background:currentColor}
+.hp-tip .hp-key[data-hp-symbol=square]{height:12px;clip-path:polygon(2.46px 2.46px,9.54px 2.46px,9.54px 9.54px,2.46px 9.54px)}
+.hp-tip .hp-key[data-hp-symbol=x]{height:12px;clip-path:polygon(3.76px 1.52px,6px 3.76px,8.24px 1.52px,10.48px 3.76px,8.24px 6px,10.48px 8.24px,8.24px 10.48px,6px 8.24px,3.76px 10.48px,1.52px 8.24px,3.76px 6px,1.52px 3.76px)}
+.hp-tip .hp-key[data-hp-symbol=triangle]{height:12px;clip-path:polygon(6px 1.33px,11.39px 10.67px,0.61px 10.67px)}
+.hp-tip .hp-key[data-hp-symbol=triangle-down]{height:12px;clip-path:polygon(6px 10.67px,3.31px 6px,0.61px 1.33px,6px 1.33px,11.39px 1.33px,8.69px 6px)}
+.hp-tip .hp-key[data-hp-symbol=diamond]{height:12px;clip-path:polygon(6px 0.99px,11.01px 6px,6px 11.01px,0.99px 6px,3.49px 3.49px)}
+.hp-table{border-collapse:collapse;font-variant-numeric:tabular-nums;color:var(--hp-text);background:var(--hp-surface);font-size:.875em}
+.hp-table caption{text-align:left;font-weight:600;padding:0 0 6px}
+.hp-table th,.hp-table td{padding:4px 12px;text-align:right;border-bottom:1px solid var(--hp-grid)}
+.hp-table thead th{color:var(--hp-text-muted);font-weight:600;border-bottom-color:var(--hp-axis)}
+.hp-table th:first-child,.hp-table td:first-child{text-align:left;padding-left:0}
+.hp-table tbody th{font-weight:400}
+.hp-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media (forced-colors:active){.hp,.hp-spark{color:CanvasText}.hp .hp-marks,.hp .hp-key,.hp .hp-end,.hp-spark .hp-end{forced-color-adjust:none}.hp text,.hp .hp-tick,.hp .hp-axis-label,.hp .hp-legend-label,.hp .hp-label,.hp .hp-rule-label{fill:CanvasText}.hp .hp-grid{stroke:GrayText}.hp .hp-baseline,.hp .hp-rule,.hp .hp-crosshair{stroke:CanvasText}.hp .hp-dot,.hp .hp-end,.hp-spark .hp-end,.hp .hp-label,.hp .hp-rule-label{stroke:Canvas}.hp .hp-bg{fill:Canvas}.hp .hp-band-hl{fill:Highlight;fill-opacity:.25;stroke:Highlight;stroke-width:2px}.hp .hp-up{fill:Canvas}.hp .hp-outlier{fill:Canvas}.hp .hp-brush{fill:Highlight;fill-opacity:.25;stroke:Highlight}.hp .hp-span{fill:Highlight;fill-opacity:.25}.hp .hp-shape{stroke:CanvasText}.hp .hp-shape-fill{fill:CanvasText;stroke:none}.hp .hp-cell{stroke:Canvas}.hp circle.hp-focus{filter:drop-shadow(1px 0 Canvas) drop-shadow(-1px 0 Canvas) drop-shadow(0 1px Canvas) drop-shadow(0 -1px Canvas)}.hp .hp-slice,.hp .hp-halo{stroke:Canvas}.hp path.hp-focus{stroke:Highlight}.hp .hp-leader{stroke:CanvasText}.hp-tip{border:1px solid CanvasText;forced-color-adjust:none;background:Canvas;color:CanvasText}.hp-tip-t,.hp-tip-v,.hp-tip-n{color:CanvasText}}
+</style><rect class="hp-bg" width="320" height="160" fill="#fff"/><text class="hp-title" x="16" y="31" font-size="15" font-weight="600" fill="currentColor">Visits by source</text><defs><clipPath id="ct-donut-clip"><rect x="115" y="48" width="90" height="90"/></clipPath></defs><g class="hp-grid" aria-hidden="true" stroke="currentColor" stroke-opacity="0.12"></g><g class="hp-marks" clip-path="url(#ct-donut-clip)"><g id="ct-donut-s-c646a2c9" class="hp-series hp-s1" data-hp-series="Search"><path id="ct-donut-e-c646a2c9" class="hp-slice" data-hp-i="0" d="M160,62A31,31,0,0,1,171.41,121.82L166.85,110.29A18.6,18.6,0,0,0,160,74.4Z" fill="currentColor" stroke="#fff" stroke-width="2"><title>Search: Visits 44; Share 44%</title></path></g><g id="ct-donut-s-7bfbbbbc" class="hp-series hp-s2" data-hp-series="Direct"><path id="ct-donut-e-7bfbbbbc" class="hp-slice" data-hp-i="1" d="M171.41,121.82A31,31,0,0,1,131.18,104.41L142.71,99.85A18.6,18.6,0,0,0,166.85,110.29Z" fill="currentColor" stroke="#fff" stroke-width="2"><title>Direct: Visits 25; Share 25%</title></path></g><g id="ct-donut-s-43352167" class="hp-series hp-s3" data-hp-series="Email"><path id="ct-donut-e-43352167" class="hp-slice" data-hp-i="2" d="M131.18,104.41A31,31,0,0,1,131.95,79.8L143.17,85.08A18.6,18.6,0,0,0,142.71,99.85Z" fill="currentColor" stroke="#fff" stroke-width="2"><title>Email: Visits 13; Share 13%</title></path></g><g id="ct-donut-s-f90050f2" class="hp-series hp-s4" data-hp-series="Social"><path id="ct-donut-e-f90050f2" class="hp-slice" data-hp-i="3" d="M131.95,79.8A31,31,0,0,1,145.07,65.83L151.04,76.7A18.6,18.6,0,0,0,143.17,85.08Z" fill="currentColor" stroke="#fff" stroke-width="2"><title>Social: Visits 10; Share 10%</title></path></g><g id="ct-donut-s-6e38ff95" class="hp-series hp-s5 hp-neutral" data-hp-series="Other"><path id="ct-donut-e-6e38ff95" class="hp-slice" data-hp-i="4" d="M145.07,65.83A31,31,0,0,1,160,62L160,74.4A18.6,18.6,0,0,0,151.04,76.7Z" fill="currentColor" stroke="#fff" stroke-width="2"><title>Other: Visits 8; Share 8%</title></path></g></g><g class="hp-labels" pointer-events="none" aria-hidden="true"><path class="hp-leader" d="M192.42,86.82L204,85.69" fill="none" stroke="currentColor" stroke-opacity="0.4"/><path class="hp-leader" d="M146.89,123.29L116,128.79" fill="none" stroke="currentColor" stroke-opacity="0.4"/><path class="hp-leader" d="M127.02,91.96L116,91.77" fill="none" stroke="currentColor" stroke-opacity="0.4"/><path class="hp-leader" d="M135.94,70.41L116,69.23" fill="none" stroke="currentColor" stroke-opacity="0.4"/><path class="hp-leader" d="M151.79,61.04L116,55.23" fill="none" stroke="currentColor" stroke-opacity="0.4"/><text class="hp-label hp-slice-label" x="207" y="85.69" dy="0.32em" text-anchor="start" fill="currentColor" fill-opacity="0.7">Search 44%</text><text class="hp-label hp-slice-label" x="113" y="128.79" dy="0.32em" text-anchor="end" fill="currentColor" fill-opacity="0.7">Direct 25%</text><text class="hp-label hp-slice-label" x="113" y="91.77" dy="0.32em" text-anchor="end" fill="currentColor" fill-opacity="0.7">Email 13%</text><text class="hp-label hp-slice-label" x="113" y="69.23" dy="0.32em" text-anchor="end" fill="currentColor" fill-opacity="0.7">Social 10%</text><text class="hp-label hp-slice-label" x="113" y="55.23" dy="0.32em" text-anchor="end" fill="currentColor" fill-opacity="0.7">Other 8%</text></g><g class="hp-hover" aria-hidden="true"><metadata class="hp-tips">{"mode":"el","pts":[[184.36,88.35],[150.15,115.76],[135.21,92.22],[141.92,76.02],[153.83,68.98]],"rows":[{"t":"Search","k":"Search","v":[[1,"Visits","44; Share 44%"]]},{"t":"Direct","k":"Direct","v":[[2,"Visits","25; Share 25%"]]},{"t":"Email","k":"Email","v":[[3,"Visits","13; Share 13%"]]},{"t":"Social","k":"Social","v":[[4,"Visits","10; Share 10%"]]},{"t":"Other","k":"Other","v":[[5,"Visits","8; Share 8%"]]}]}</metadata></g></svg>

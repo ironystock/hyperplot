@@ -1,0 +1,108 @@
+{
+  "fixture": "pie-el",
+  "about": "A donut with an Other slice, which is drawn last whatever its place in the input, a slice of 0% and a category of markup characters, in hover mode el: one target per drawn slice (data-hp-i) with its row's reading as its native title, a row and an anchor but no target for the slice of 0%, no x or y scale, labels that let the pointer through, a table whose part columns join back to each value, and select on a slice. Though the input asks for animation, the chart carries no hp-anim: its targets hold arcs.",
+  "level": 3,
+  "input": "input.json",
+  "reference": { "chart": "chart.svg", "table": "table.html" },
+  "forbid": {
+    "elements": ["script", "foreignObject", "b"], "attrs": ["style", "data-hp-y"], "attrPrefixes": ["on"],
+    "where": [
+      { "sel": "svg", "attrs": ["transform"] },
+      { "sel": "g.hp-marks", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-labels", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-hover", "attrs": ["transform"], "deep": true }
+    ]
+  },
+  "raw": { "absent": ["\r"] },
+  "tipsRaw": { "absent": ["<", ">", "&", "\r"] },
+  "server": [
+    {
+      "sel": "svg", "count": 1, "classes": ["hp"],
+      "attrs": { "id": "pi", "role": "img", "tabindex": "0", "aria-labelledby": "pi-title", "aria-describedby": "pi-desc", "data-hp": "1" },
+      "match": {
+        "data-hp-plot": "^-?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$"
+      }
+    },
+    { "sel": "svg.hp-anim", "count": 0, "should": true, "note": "spec §6.8.4: targets with arcs are not animated" },
+    { "sel": "g.hp-marks > g.hp-series", "count": 5, "note": "a slice of 0% keeps its group" },
+    { "sel": "g.hp-series[data-hp-series=\"Search\"]", "count": 1 },
+    { "sel": "g.hp-series[data-hp-series=\"Direct\"]", "count": 1 },
+    { "sel": "g.hp-series[data-hp-series=\"Gone\"]", "count": 1 },
+    { "sel": "g.hp-series[data-hp-series=\"Other\"]", "count": 1 },
+    { "sel": "g.hp-series[data-hp-series=\"Other\"]", "count": 1, "classes": ["hp-neutral"], "should": true },
+    { "sel": "g.hp-marks [data-hp-i]", "count": 4, "match": { "id": "^pi-e-.+$", "data-hp-i": "^[0-4]$" }, "note": "the slice of 0% has no target" },
+    { "sel": "[data-hp-i=\"3\"]", "count": 0 },
+    { "sel": "g.hp-series[data-hp-series=\"Search\"] > path.hp-slice#pi-e-c646a2c9", "count": 1, "attrs": { "data-hp-i": "0" }, "should": true },
+    { "sel": "g.hp-series[data-hp-series=\"Direct\"] > path.hp-slice#pi-e-7bfbbbbc", "count": 1, "attrs": { "data-hp-i": "1" }, "should": true },
+    { "sel": "path.hp-slice#pi-e-a9c043bb", "count": 1, "attrs": { "data-hp-i": "2" }, "should": true },
+    { "sel": "g.hp-series[data-hp-series=\"Other\"] > path.hp-slice#pi-e-6e38ff95", "count": 1, "attrs": { "data-hp-i": "4" }, "should": true },
+    { "sel": "[data-hp-i] > title", "count": 4 },
+    { "sel": "[data-hp-i=\"0\"] > title", "count": 1, "text": "Search: Visits 50; Share 50%", "should": true },
+    { "sel": "[data-hp-i=\"2\"] > title", "count": 1, "text": "<b>&\": Visits 12.5; Share 12.5%", "should": true },
+    { "sel": "g.hp-labels", "count": 1, "attrs": { "pointer-events": "none" }, "should": true },
+    { "sel": "text.hp-slice-label", "count": 5, "should": true, "note": "every slice with a share is labelled" },
+    { "sel": "rect.hp-band-hl", "count": 0, "should": true },
+    { "sel": "line.hp-crosshair", "count": 0, "should": true },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1,
+      "tips": { "mode": "el", "count": 5, "k": ["Search", "Direct", "<b>&\"", "Gone", "Other"], "names": ["Visits"] }
+    },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1, "should": true,
+      "tips": {
+        "slots": [[1, "Visits"], [2, "Visits"], [3, "Visits"], [4, "Visits"], [5, "Visits"]],
+        "entries": [[["Visits", "50; Share 50%"]], [["Visits", "25; Share 25%"]], [["Visits", "12.5; Share 12.5%"]], [["Visits", "0; Share 0%"]], [["Visits", "12.5; Share 12.5%"]]]
+      }
+    },
+    { "in": "table", "sel": "table.hp-table", "count": 1, "attrs": { "id": "pi-table" } },
+    { "in": "table", "sel": "tbody > tr", "count": 5 },
+    { "in": "table", "sel": "thead th[data-hp-part]", "count": 2, "attrs": { "scope": "col" }, "should": true, "note": "part columns are a MAY (spec §3.8)" },
+    { "in": "table", "sel": "th[data-hp-part=\"Share\"]", "count": 1, "text": "Share", "should": true },
+    { "in": "table", "sel": "tfoot > tr", "count": 1, "should": true, "note": "the total, which is no row of the metadata" }
+  ],
+  "client": {
+    "geometry": { "plot": [90, 48, 150, 108] },
+    "tips": { "mode": "el", "n": 5, "ord": [0, 1, 2, 3, 4], "k": ["Search", "Direct", "<b>&\"", "Gone", "Other"] },
+    "hover": [
+      { "at": [137, 78], "over": ["#pi-e-c646a2c9"], "index": 0 },
+      { "at": [120.5, 57], "over": ["#pi-e-c646a2c9"], "index": 0, "note": "the target under the pointer, though another row's anchor is nearer" },
+      { "at": [113, 62], "over": ["g.hp-labels", "#pi-e-6e38ff95"], "index": 4, "note": "past whatever lies over the target" },
+      { "at": [98, 56], "over": [], "index": 3, "note": "off every target, the nearest anchor within 12 px: the slice of 0%" },
+      { "at": [120, 78], "over": [], "index": -1, "note": "in the hole, with no anchor near" }
+    ],
+    "tooltip": [
+      { "at": [137, 78], "over": ["#pi-e-c646a2c9"], "heading": "Search", "rows": [[1, "Visits", "50; Share 50%"]], "keys": ["hp-key hp-s1"] },
+      { "at": [103, 71], "over": ["#pi-e-a9c043bb"], "heading": "<b>&\"", "rows": [[3, "Visits", "12.5; Share 12.5%"]] },
+      { "at": [113, 62], "over": ["#pi-e-6e38ff95"], "heading": "Other", "rows": [[5, "Visits", "12.5; Share 12.5%"]], "keys": ["hp-key hp-s5 hp-neutral"] }
+    ],
+    "keyboard": [
+      { "keys": ["Home"], "live": "Search: Visits 50; Share 50%", "consumed": true },
+      { "keys": ["ArrowDown", "ArrowDown", "ArrowDown", "ArrowRight"], "live": "Gone: Visits 0; Share 0%", "consumed": true, "note": "a row without a target is reached by keys" },
+      { "keys": ["End"], "live": "Other: Visits 12.5; Share 12.5%", "consumed": true },
+      { "keys": ["End", "ArrowDown"], "live": "Other: Visits 12.5; Share 12.5%", "consumed": false, "note": "a step past an end is the page's" },
+      { "keys": ["Home", "ArrowUp"], "live": "Search: Visits 50; Share 50%", "consumed": false },
+      { "keys": ["ArrowUp"], "live": "Other: Visits 12.5; Share 12.5%", "consumed": true, "note": "with no active row, from the nearer end" }
+    ],
+    "select": [
+      {
+        "click": [103, 71], "target": "#pi-e-a9c043bb",
+        "detail": { "chart": "pi", "x": "<b>&\"", "series": "<b>&\"", "index": 2 },
+        "params": { "hp-chart": "pi", "hp-x": "<b>&\"", "hp-series": "<b>&\"" },
+        "query": "hp-chart=pi&hp-x=%3Cb%3E%26%22&hp-series=%3Cb%3E%26%22"
+      },
+      {
+        "click": [98, 56], "target": "svg",
+        "detail": { "chart": "pi", "x": "Gone", "series": "Gone", "index": 3 },
+        "params": { "hp-chart": "pi", "hp-x": "Gone", "hp-series": "Gone" },
+        "note": "a row without a target: the group of its entry's slot"
+      },
+      { "click": [120, 78], "target": "svg", "detail": null },
+      { "keys": ["End", "Enter"], "detail": { "chart": "pi", "x": "Other", "series": "Other", "index": 4 }, "note": "by key, the group of the row's target" },
+      { "tap": [137, 78], "target": "#pi-e-c646a2c9", "detail": { "chart": "pi", "x": "Search", "series": "Search", "index": 0 } },
+      { "hide": ["g.hp-s2"], "keys": ["Home", "ArrowRight", "Enter"], "detail": { "chart": "pi", "x": "<b>&\"", "series": "<b>&\"", "index": 2 }, "note": "a slice the page's CSS hides is passed over" }
+    ],
+    "brush": [
+      { "from": 100, "to": 140, "detail": null, "note": "a chart in mode el is not brushable" }
+    ]
+  }
+}

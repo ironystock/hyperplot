@@ -56,6 +56,9 @@ func wideLog(lo, hi float64) bool { return hi-lo > minLogRatio*lo }
 //   - cells and shapes are drawn to scale, and a log axis would bend them;
 //   - Chart.EqualScale compares units per pixel, which vary along a log
 //     axis.
+//
+// A chart with an element mark never gets here (see planEl): a pie has no
+// axes, so it ignores Log.
 func (p *plan) checkLog() error {
 	xLog, yLog := p.c.X.Log, p.c.Y.Log
 	if !xLog && !yLog {

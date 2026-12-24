@@ -74,6 +74,9 @@ func (p *plan) description() string {
 	if p.c.Description != "" {
 		return p.c.Description
 	}
+	if p.el != nil {
+		return p.el.desc
+	}
 	var b strings.Builder
 	b.WriteString(p.chartType())
 	if len(p.series) == 1 && p.series[0].kind == kindWaterfall {

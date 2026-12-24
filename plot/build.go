@@ -3,7 +3,6 @@ package plot
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"maps"
 	"math"
@@ -59,6 +58,11 @@ type plan struct {
 	// annItems the elements they draw (see annotLayout).
 	annots   []*annot
 	annItems []annotItem
+
+	// el is the chart's elements when its marks are drawn without x and y
+	// axes (a Pie), read in hover mode el (see el.go), and nil for a chart
+	// on axes. A plan has series or el, never both.
+	el *elChart
 
 	// Categories of a band x axis, in order of first appearance.
 	cats   []string
@@ -231,7 +235,17 @@ func newPlan(c *Chart) (*plan, error) {
 		return nil, fmt.Errorf("hyperplot: X.TimeDomain [%s, %s] is outside years 1 to 9999 (UTC)",
 			d[0].UTC().Format(time.RFC3339Nano), d[1].UTC().Format(time.RFC3339Nano))
 	}
-	if err := p.buildSeries(); err != nil {
+	views, err := viewMarks(c.Marks)
+	if err != nil {
+		return nil, err
+	}
+	if slices.ContainsFunc(views, func(v markView) bool { return v.el != nil }) {
+		if err := p.planEl(views); err != nil {
+			return nil, err
+		}
+		return p, nil
+	}
+	if err := p.buildSeries(views); err != nil {
 		return nil, err
 	}
 	if err := p.checkEqualScale(); err != nil {
@@ -343,6 +357,14 @@ func (p *plan) defaultIDKey() string {
 		b.WriteString(s.name)
 		b.WriteByte(0)
 	}
+	if p.el != nil {
+		for _, v := range p.el.marks {
+			b.WriteString(v.kind)
+			b.WriteByte(':')
+			b.WriteString(validText(v.name()))
+			b.WriteByte(0)
+		}
+	}
 	return b.String()
 }
 
@@ -405,21 +427,31 @@ func markDesc(i int, kind string, name string) string {
 }
 
 // markView is a mark as the renderer sees it: a data mark's series, an
-// x annotation, y span or shape (ann), or (when both are nil) a RuleY.
+// x annotation, y span or shape (ann), an element mark (el), or (when all
+// three are nil) a RuleY.
 type markView struct {
+	mark int     // index in Chart.Marks (set by viewMarks)
 	kind string  // the mark's type name, as errors and defaultIDKey write it
 	s    *series // a data mark's series, with its name and x as the mark has them
 	ann  *annot  // a RuleX, SpanX, SpanY or Shape, not yet validated
+	el   elMark  // a mark drawn without axes, not yet validated
 	rule RuleY
 }
 
-// name returns the mark's Name as the caller set it, or "" for a rule.
+// name returns the mark's Name as the caller set it, or "" for an
+// annotation.
 func (v markView) name() string {
-	if v.s == nil {
-		return ""
+	switch {
+	case v.s != nil:
+		return v.s.name
+	case v.el != nil:
+		return v.el.markName()
 	}
-	return v.s.name
+	return ""
 }
+
+// desc names the mark in errors: "mark 0 (Pie "Spend")".
+func (v markView) desc() string { return markDesc(v.mark, v.kind, v.name()) }
 
 // markTypes lists every kind of mark once, with how to view it. A pointer
 // to a mark is viewed as the mark it points to (see viewAs), so the
@@ -456,6 +488,7 @@ var markTypes = []func(Mark) (markView, bool){
 	viewAs(func(m Bins) markView {
 		return markView{s: &series{kind: kindBins, name: m.Name, y: m.Y, slot: m.Slot, css: m.Class, edges: m.Edges}}
 	}),
+	viewAs(func(m Pie) markView { return markView{kind: "Pie", el: &pie{Pie: m}} }),
 	viewAs(func(m RuleY) markView { return markView{kind: "RuleY", rule: m} }),
 	viewAs(func(m RuleX) markView {
 		return markView{kind: "RuleX", ann: &annot{kind: annRuleX, x: m.X, labels: m.Labels, css: m.Class}}
@@ -522,16 +555,26 @@ func isNilMark(m Mark) bool {
 	return v.Kind() == reflect.Pointer && v.IsNil()
 }
 
-func (p *plan) buildSeries() error {
-	var firstX int // mark index that set p.xk
-	for i, m := range p.c.Marks {
+// viewMarks returns the view of every mark of a chart, in order.
+func viewMarks(marks []Mark) ([]markView, error) {
+	out := make([]markView, len(marks))
+	for i, m := range marks {
 		v, ok := markInfo(m)
 		if !ok {
 			if isNilMark(m) {
-				return fmt.Errorf("hyperplot: mark %d is nil", i)
+				return nil, fmt.Errorf("hyperplot: mark %d is nil", i)
 			}
-			return fmt.Errorf("hyperplot: mark %d has unknown mark type %T", i, m)
+			return nil, fmt.Errorf("hyperplot: mark %d has unknown mark type %T", i, m)
 		}
+		v.mark = i
+		out[i] = v
+	}
+	return out, nil
+}
+
+func (p *plan) buildSeries(views []markView) error {
+	var firstX int // mark index that set p.xk
+	for i, v := range views {
 		if a := v.ann; a != nil {
 			a.mark = i
 			if err := checkAnnot(a); err != nil {
@@ -560,9 +603,8 @@ func (p *plan) buildSeries() error {
 			if p.xk == xNone {
 				p.xk, firstX = s.x.kind(), i
 			} else if k := s.x.kind(); k != p.xk {
-				first, _ := markInfo(p.c.Marks[firstX])
 				return fmt.Errorf("hyperplot: %s has %s x values but %s has %s; all marks in a chart must use one kind",
-					markDesc(i, s.kind.String(), s.name), k, markDesc(firstX, first.kind, first.name()), p.xk)
+					markDesc(i, s.kind.String(), s.name), k, views[firstX].desc(), p.xk)
 			}
 		}
 		if s.size != nil {
@@ -1027,33 +1069,48 @@ func validText(s string) string {
 // assignSlots validates pinned slots and gives every unpinned series the
 // lowest free slot, in mark order.
 func (p *plan) assignSlots() error {
-	var owner [maxSeries + 1]*series
-	for _, s := range p.series {
-		if s.slot == 0 {
-			continue
-		}
-		if o := owner[s.slot]; o != nil {
-			return fmt.Errorf("hyperplot: %s and %s are both pinned to Slot %d",
-				markDesc(o.mark, o.kind.String(), o.name), markDesc(s.mark, s.kind.String(), s.name), s.slot)
-		}
-		owner[s.slot] = s
-		s.pinned = true
+	slots := make([]int, len(p.series))
+	for i, s := range p.series {
+		slots[i] = s.slot
+		s.pinned = s.slot != 0
 	}
-	next := 1
-	for _, s := range p.series {
-		if s.slot != 0 {
-			continue
-		}
-		for owner[next] != nil {
-			next++
-		}
-		if next > maxSeries {
-			return errors.New("hyperplot: no free color slot") // unreachable: len(series) <= 8
-		}
-		s.slot = next
-		owner[next] = s
+	if a, b, ok := fillSlots(slots); !ok {
+		o, s := p.series[a], p.series[b]
+		return fmt.Errorf("hyperplot: %s and %s are both pinned to Slot %d",
+			markDesc(o.mark, o.kind.String(), o.name), markDesc(s.mark, s.kind.String(), s.name), s.slot)
+	}
+	for i, s := range p.series {
+		s.slot = slots[i]
 	}
 	return nil
+}
+
+// fillSlots gives every 0 in slots, whose other values are pins from 1 to
+// maxSeries, the lowest free slot, in order. It reports ok false, and
+// changes nothing, when the entries a < b are pinned to one slot. slots
+// holds at most maxSeries entries.
+func fillSlots(slots []int) (a, b int, ok bool) {
+	var owner [maxSeries + 1]int // 1 + the index that has the slot
+	for i, s := range slots {
+		if s == 0 {
+			continue
+		}
+		if owner[s] != 0 {
+			return owner[s] - 1, i, false
+		}
+		owner[s] = i + 1
+	}
+	next := 1
+	for i, s := range slots {
+		if s != 0 {
+			continue
+		}
+		for owner[next] != 0 {
+			next++
+		}
+		slots[i], owner[next] = next, i+1
+	}
+	return 0, 0, true
 }
 
 // xkey identifies an x value, for matching points across series.

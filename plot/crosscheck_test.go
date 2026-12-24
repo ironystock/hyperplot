@@ -75,7 +75,8 @@ func crossPython(ctx context.Context) string {
 // crossCorpus returns the charts and tables both checkers judge, keyed by
 // name: each golden (and its standalone form), each conformance reference,
 // mutations of a waterfall and of a two-series parts table, the sparse
-// series charts and tables of sparseCorpus, and, when
+// series charts and tables of sparseCorpus, the element charts and
+// mutations of el_test.go, and, when
 // HP_CROSSCHECK_DIR names a directory, every NAME.svg in it with
 // NAME.table.html beside it when there is one (charts taken from a page,
 // such as the gallery or variants exports).
@@ -519,6 +520,20 @@ func crossCorpus(t *testing.T) map[string]crossInput {
 	// with sparse series' cells swapped.
 	for _, c := range sparseCorpus(t) {
 		add("sparse/"+c.name, c.chart, c.table, c.want != "")
+	}
+
+	// Hover mode el: charts whose targets lie inside and outside the series
+	// groups, then each mutation of el_test.go.
+	for name, c := range map[string]*Chart{"pie": pieMutationChart(), "bands": bandsChart()} {
+		table, err := c.Table()
+		if err != nil {
+			t.Fatal(err)
+		}
+		add("el/"+name, mustRender(t, c), []byte(table), false)
+	}
+	for _, m := range elMutations {
+		chart, table := mutateEl(t, m)
+		add("el/"+m.name, chart, table, m.want != "")
 	}
 
 	if dir := os.Getenv("HP_CROSSCHECK_DIR"); dir != "" {

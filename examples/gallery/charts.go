@@ -422,6 +422,42 @@ func candlestick() *plot.Chart {
 
 // ---- Scatter ----------------------------------------------------------------
 
+// pie draws a budget by the team that spends it, clockwise from the top in
+// the order given. The chart works out the shares and labels every slice.
+func pie() *plot.Chart {
+	return &plot.Chart{
+		ID:    "pie",
+		Title: "Budget by team",
+		Y:     plot.Axis{Unit: "k"},
+		Marks: []plot.Mark{
+			plot.Pie{
+				Name: "Budget",
+				X:    plot.Categories{"Platform", "Product", "Data", "Security"},
+				Y:    []float64{520, 410, 240, 130},
+			},
+		},
+	}
+}
+
+// donut folds nine traffic sources into six slices: Fold keeps the five
+// largest and sums the rest into "Other", which Pie.Other draws last and
+// in neutral ink. Hole makes the pie a donut.
+func donut() *plot.Chart {
+	sources := plot.Categories{
+		"Search", "Direct", "Newsletter", "GitHub", "Forums",
+		"Podcast", "Video", "Ads", "Events",
+	}
+	visits := []float64{4210, 2680, 1390, 1120, 640, 210, 180, 150, 90}
+	x, y := plot.Fold(sources, visits, 5, "Other")
+	return &plot.Chart{
+		ID:    "donut",
+		Title: "Visits by source, last week",
+		Marks: []plot.Mark{
+			plot.Pie{Name: "Visits", X: x, Y: y, Other: "Other", Hole: 0.6},
+		},
+	}
+}
+
 // scatter draws Dot marks over Floats. Color alone separates about three
 // series for readers with color-vision deficiencies; past that, label the
 // points or use small multiples.

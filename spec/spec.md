@@ -47,6 +47,9 @@ all capitals.
 - **Data mark**: a mark that draws data and has hover rows: a line,
   area, bar or dot series, and the marks §3.5's mode rule names.
   Reference lines (rules) and other annotations are not data marks.
+- **Series**: one named, coloured set of values. A data mark is one
+  series, except a mark that draws the parts of one whole, each in its own
+  colour (a pie's slices), which draws one series per part.
 - **viewBox units**: the chart's own coordinate system (`viewBox="0 0 W H"`).
   **CSS px**: page pixels.
 
@@ -62,7 +65,7 @@ them exactly; consumers MUST accept the wider input stated.
 | **time value** | an RFC 3339 `date-time` in UTC with `Z`, in years 0001 to 9999; fractional seconds only when non-zero, without trailing zeros, at most 9 digits: `2026-03-03T14:05:00Z`, `2026-03-03T14:05:00.25Z` | any RFC 3339 `date-time` (any offset, any number of fraction digits) |
 | **linear value** (an x value on a linear or a log axis) | a number | a number |
 | **category** | the category string itself | the same |
-| **key** (of an x value) | the time value, linear value or category of that x, by axis kind | the same; clients treat keys as opaque strings |
+| **key** (of an x value, or of a row in mode `el`) | the time value, linear value or category of that x, by axis kind; in mode `el` the row's category (§3.5.1) | the same; clients treat keys as opaque strings |
 
 The **number** form is required where a value is compared as text or read
 back by a server: row keys `k`, the `data-hp-*` geometry attributes, and
@@ -111,7 +114,10 @@ MUST implement §6 for each level it claims and MUST ignore attributes,
 classes, JSON fields, entry elements (§3.5) and parameters it does not
 know (apart from copying a series' author classes onto its tooltip keys,
 §6.5). It MUST treat an x kind it does not know like `band`, and a y kind
-it does not know as no y geometry (§4.2).
+it does not know as no y geometry (§4.2). It MUST also ignore a
+hover-metadata `mode` it does not know: it
+offers no hover, keyboard reading or select for that chart, whose native
+titles (§3.7) and table (§3.8) remain.
 
 ### 2.3 Versions
 
@@ -161,7 +167,12 @@ the y kind, no behaviour in §6 reading `data-hp-y`. So were bars over the
 intervals of
 a time or linear axis (`hp-bin`, a histogram; §3.3, §3.5, §4.1, §4.2),
 which a version-1 client reads as any chart in mode `x`: the tooltip, the
-keyboard, the slide and the brush need nothing new. Any change that
+keyboard, the slide and the brush need nothing new. The hover mode `el` and its
+targets (§3.5, §3.5.1, §6.5) were added within version 1 as well: a
+client that does not know the mode ignores the metadata (§2.2), and the
+chart carries no numeric x scale that would invite a slide or a brush
+(§4.2), so it reads by its native titles and its table. A new mode keeps
+version 1 only on those terms. Any change that
 would make a version-1 client misread a chart increments it. A client that meets a chart
 whose `data-hp` is a version it does not know MUST NOT use that chart's
 geometry (§4.2) and MAY still offer Level 1 behaviour if the metadata
@@ -197,8 +208,8 @@ gets only the native fallback (§3.7).
 | `tabindex` | `0` (a client MAY set `-1` while CSS hides every point, §6.5) | MUST |
 | `data-hp` | `1` | MUST |
 | `data-hp-plot` | the plot rectangle (§4.2) | MUST at Level 2 |
-| `data-hp-x` | the x scale (§4.2) | MUST at Level 2 when the chart has x values; MAY be omitted otherwise |
-| `data-hp-y` | the y scale (§4.2) | MUST at Level 2 |
+| `data-hp-x` | the x scale (§4.2) | MUST at Level 2 when the chart has x values in modes `x`, `band` and `xy`; MAY be omitted otherwise; in mode `el` absent or `band`, never `time` or `linear` |
+| `data-hp-y` | the y scale (§4.2) | MUST at Level 2 in modes `x`, `band` and `xy`; MUST be absent in mode `el` |
 | `font-family`, `font-size` | presentation defaults | SHOULD |
 
 The root MUST NOT carry `style`, `transform` or any `on*` attribute.
@@ -257,12 +268,21 @@ What the client relies on, and so what a server MUST emit:
 | `g.hp-annot` | when present: a child of the root, before `g.hp-marks`, carrying the plot's clip path, `clip-path="url(#{id}-clip)"` (annotations, below) |
 | `g.hp-overlay` | when present: a child of the root whose previous element sibling is the `g.hp-marks` without `hp-above`, carrying the plot's clip path, `clip-path="url(#{id}-clip)"`, and holding only `path.hp-shape` children (shapes over the data, below) |
 | `g.hp-marks.hp-above` | when present: at most one, a child of the root whose next element sibling is `g.hp-labels` (which a server that writes this group MUST write too, empty if need be), after the `g.hp-marks` without `hp-above`, carrying the plot's clip path, `clip-path="url(#{id}-clip)"`, and holding only `g.hp-series` children (series over the axes and rules, below) |
-| `g.hp-series` | one per data mark, at most 8 per chart, inside `g.hp-marks` (either one, below), with class `hp-s{N}` and `data-hp-series` holding the series' full display name |
+| `[data-hp-i]` | in mode `el`: the targets, at most one element per metadata row, inside `g.hp-marks`, none containing another (§3.5.1) |
+| `g.hp-series` | one per series (§1), at most 8 per chart, inside `g.hp-marks` (either one, below), with class `hp-s{N}` and `data-hp-series` holding the series' full display name |
 
 N, the series' **slot**, is an integer from 1 to 8, unique in the chart; the
 stylesheet colours series by slot. Slots SHOULD be assigned in series order
 starting at 1, skipping any slot an author pinned to a series (pinning keeps
 a series' colour when other series come and go).
+
+One series of a mark that draws the parts of a whole MAY be the **rest**:
+the parts too small to show, summed (a pie's Other). It takes a slot like
+any series, and its group and its legend key MAY carry `hp-neutral` after
+`hp-s{N}`, which draws it in neutral ink in place of the slot's colour, so
+that it never reads as one more category. In mode `el`, `g.hp-labels`
+SHOULD carry `pointer-events="none"`, so that a label over a target does
+not hide the target's native title.
 
 A series group MAY carry further classes after `hp-series` and `hp-s{N}`:
 **author classes**, which a page's own stylesheet uses to style that series
@@ -500,7 +520,9 @@ linear axis (§4.2) as `path.hp-bar.hp-bin`; a waterfall's steps as
 connectors as `path.hp-link`; a box as `path.hp-box`, its median as
 `path.hp-median` and its outliers as `circle.hp-outlier`; a candle as
 `path.hp-candle` with `hp-up` or `hp-down`, and with `hp-ohlc` when it is
-drawn as an OHLC bar; a cell as `path.hp-cell` with its ramp class
+drawn as an OHLC bar; a slice of a pie as `path.hp-slice`, with its label
+as `text.hp-slice-label` and that label's leader line as `path.hp-leader`,
+both in `g.hp-labels`; a cell as `path.hp-cell` with its ramp class
 `hp-q{N}`; annotations as above, in `g.hp-annot`
 (`line.hp-rule.hp-rule-x`, `path.hp-span`, `path.hp-shape` with
 `hp-shape-fill` on a filled one, with `hp-xa` on those placed on x), and
@@ -518,8 +540,10 @@ and the group classes above. Decorative groups SHOULD carry
 `aria-hidden="true"`. [Appendix C](#appendix-c-class-names-informative)
 lists every class the reference stylesheet styles.
 
-The client adds two elements of its own to `g.hp-hover`:
-`circle.hp-focus` (the active scatter point) and `rect.hp-brush` (§6.6). A
+The client adds elements of its own to `g.hp-hover`: `circle.hp-focus`
+(the active scatter point), `path.hp-focus` over `path.hp-halo` (the
+outline of the active target in mode `el`, §6.5) and `rect.hp-brush`
+(§6.6). A
 server MUST NOT emit them; a morph removes them and the client re-creates
 them. In the same way the attribute `data-hp-active` belongs to the
 client, which may set it (empty) on the one mark that is the active
@@ -583,13 +607,16 @@ hovered and what each position reads. Its shape depends on `mode`:
 {"mode":"x",   "xs":[24,126,228], "bw":0,     "top":8,  "bottom":98, "rows":[ROW, …]}
 {"mode":"band","xs":[78.61,178.2],"bw":99.59, "top":26, "bottom":98, "rows":[ROW, …]}
 {"mode":"xy",  "pts":[[24,98],[126,26]],                             "rows":[ROW, …]}
+{"mode":"el",  "pts":[[137.6,78],[107.55,90.45]],                    "rows":[ROW, …]}
 ROW = {"t":"Mar 3, 2026 2:10 PM", "k":"2026-03-03T14:10:00Z", "v":[[1,"p50","45 ms"], …]}
 ROW = {"t":"Keller · 64 ft", "k":"64", "p":"ev-117", "v":[[1,"Home","3 ft"]]}     mode xy, with a point key
 ROW = {"t":"Q1", "k":"Q1", "v":[[1,"North","3","ord-1"],[2,"South","4"]]}     modes x and band, an entry with a point key
 {"mode":"xy",  "ko":"y-desc", "pts":[[24,26],[126,98]],                    "rows":[ROW, …]}   with a keyboard order
 ```
 
-The mode follows from the chart's data marks: **`band`** if it has any
+The mode follows from the chart's data marks: **`el`** if they are not
+drawn on an x and a y axis (a pie's slices), each row's value then being
+read from its own element (§3.5.1); otherwise **`band`** if it has any
 mark drawn per category band (boxes, waterfall steps, bars and candles over
 categories); otherwise **`x`** if it has any line or area, any bar
 or candle over a time or linear axis, or no data marks at all; otherwise (only dots,
@@ -600,17 +627,17 @@ its entry's slot 0.
 
 | Field | Mode | Type | Meaning |
 |---|---|---|---|
-| `mode` | all | `"x"`, `"band"`, `"xy"` | `x`: the pointer snaps to the nearest x; `band`: the band under the pointer; `xy`: the nearest point in 2-D |
+| `mode` | all | `"x"`, `"band"`, `"xy"`, `"el"` | `x`: the pointer snaps to the nearest x; `band`: the band under the pointer; `xy`: the nearest point in 2-D; `el`: the element under the pointer (§3.5.1) |
 | `xs` | x, band | array of numbers | x positions in viewBox units, **non-decreasing**: data x values in mode x (only those where some series has a value, and the centres of intervals, below), band centres in mode band, in axis order |
 | `bw` | x, band | number ≥ 0 | 0 in mode x; the band step in mode band |
 | `top`, `bottom` | x, band | numbers | the plot's vertical span in viewBox units; the pointer is active only between them |
 | `ko` | xy | `"y"` or `"y-desc"` | the keyboard order (§6.5): optional, absent for left to right (below) |
-| `pts` | xy | array of `[x, y]` | point positions in viewBox units |
+| `pts` | xy, el | array of `[x, y]` | point positions in viewBox units; in mode `el` each row's **anchor** (§3.5.1) |
 | `rows` | all | array of ROW | exactly one per entry of `xs` (or `pts`), in the same order |
 | `t` | ROW | string | the heading, preformatted; may be empty |
-| `k` | ROW | string, a **key** (§1.1) | the row's x value (Level 2: MUST; Level 1: MAY be omitted) |
+| `k` | ROW | string, a **key** (§1.1) | the row's x value, in mode `el` its category (Level 2: MUST; Level 1: MAY be omitted) |
 | `p` | ROW, mode xy | string | the point's own key, the server's (§3.3): optional, written only for a point that has one; a select sends it as `hp-key` (§5.1) |
-| `v` | ROW | array of `[slot, name, value]`, or in modes x and band `[slot, name, value, key]` | slot: the series' slot (1–8), or 0 for a cell row (§3.3); clients MUST tolerate 0 and show no colour key; name: the series name (MAY be shortened); value: preformatted, `"–"` (U+2013) when missing, MAY be `""` (below); key: the entry's **point key**, optional, a non-empty string (below) |
+| `v` | ROW | array of `[slot, name, value]`, or in modes x and band `[slot, name, value, key]` | slot: the series' slot (1–8), or 0 for a cell row (§3.3); clients MUST tolerate 0 and show no colour key; name: the series name (MAY be shortened), in mode `el` what the value measures, which MAY be empty when `t` names the reading; value: preformatted, `"–"` (U+2013) when missing, MAY be `""` (below); key: the entry's **point key**, optional, a non-empty string (below) |
 
 Rules:
 
@@ -629,6 +656,16 @@ Rules:
   the plotted points series by series in mark order, and in data order
   within a series; a row lists only the point's own series, and `k` is
   the point's x value.
+- In mode `el`, `pts` and `rows` have one entry per row, in reading
+  order, which is also the keyboard's order and the table's; `xs`, `bw`,
+  `top`, `bottom` and `ko` MUST be absent. A row whose target lies inside
+  a series group lists exactly one entry, whose slot is that group's or
+  0. A row without a target lists exactly one entry too, whose slot is
+  that of the series group it belongs to, or 0 when it belongs to none. A
+  row whose target lies outside every series group (an area that stands
+  for one category of several series) lists every series, in series order.
+  A server MUST NOT write a point key (`p`, or an entry's 4th element) in
+  mode `el`: a row's `k` already names its one element.
 - Where bars span the intervals of a time or linear axis (§4.2), a row's
   x is an interval's centre. Every interval whose centre is in the x
   domain SHOULD have a row, one whose values are all missing (`"–"`)
@@ -710,7 +747,8 @@ Rules:
   `"Low 2; Q1 4; Median 5; Q3 7; High 9; Outliers 2 (21, 40); n 40"`; a
   candle `"Open 10.2; High 12; Low 9.8; Close 11.5; Change +1.3"`; a
   bubble (a dot drawn with a size) its y, then its size,
-  `"41 ms; Requests 1.2K"`. Appendix B's `join_parts` writes the form.
+  `"41 ms; Requests 1.2K"`; a slice of a pie its size, then its share of
+  the whole, `"$450K; Share 45%"`. Appendix B's `join_parts` writes the form.
 - The JSON MUST be written with `<`, `>` and `&` escaped as `\u003c`,
   `\u003e` and `\u0026`, and MUST escape the characters XML forbids
   (C0 controls other than tab, LF and CR, and U+FFFE, U+FFFF) as `\uXXXX`.
@@ -727,7 +765,50 @@ Rules:
   optional ones (`bw`, `top`, `bottom` default to none). Likewise they
   MUST ignore the elements of an entry past those they know, so that a
   later addition after the point key, or a client that knows only
-  `[slot, name, value]`, reads every entry.
+  `[slot, name, value]`, reads every entry. They MUST ignore a payload
+  whose `mode` they do not know (§2.2).
+
+#### 3.5.1 Targets (mode `el`)
+
+In mode `el` the elements a reader can point at are **targets**, and each
+stands for one row:
+
+- A target carries `data-hp-i`, the index of its row in `rows`, written as
+  a decimal integer without sign or leading zeros. It MUST lie inside
+  `g.hp-marks`; an index appears on at most one element, and a target MUST
+  NOT contain another. A row MAY have no target (a part of 0%, an item too
+  small to draw): the keyboard and the table always reach it, and the
+  pointer does by its anchor.
+- A row's **anchor**, its entry in `pts`, is where the tooltip of the
+  keyboard and of touch points, and where a pointer that just misses every
+  target lands (§6.5). It MUST lie inside `data-hp-plot`, edges included.
+  It SHOULD be the target's visual centre; a row without a target SHOULD
+  have it off every target, where the pointer can reach it.
+- A target MUST be hit-testable over its whole area: one with
+  `fill="none"`, or one a stylesheet may draw unfilled (a `hp-hit` area
+  or a `hp-nodata` one), MUST carry `pointer-events="all"`. A target that
+  is not visibly drawn (a band or a wedge over several marks) SHOULD come
+  before the visible marks, so that they keep their native titles.
+- Neighbouring targets that touch SHOULD be parted by a stroke in the
+  surface colour on the targets, not by a gap, so that the pointer never
+  falls between them.
+- A target MUST have an id (§4.1) and, as its first child, a `<title>`
+  that holds its row's **reading** (§3.7).
+- A target's `d` SHOULD keep its command sequence from frame to frame, so
+  that it can be animated. A server SHOULD NOT put `hp-anim` on a chart
+  whose marks' `d` holds arcs (`A`, `a`) that change between frames
+  (§6.8.4); such a chart changes at once.
+
+A **pie**, for example, draws each part of a whole as one series: a group
+`g.hp-series.hp-s{N}` whose `data-hp-series` is the part's category, with
+one target, `path.hp-slice`. A part of 0% keeps its group, empty, so that
+its slot, its legend key and a select of it stay the same from frame to
+frame; its row has no target. Colour alone SHOULD NOT tell more than three
+parts apart: a server labels every slice with its category. Slices run
+clockwise from 12 o'clock in the data's order, so neighbouring slots meet,
+and the last slice meets the first: a server SHOULD keep the count to one
+whose neighbours all stay apart in the palette it serves (the reference
+allows six, its Other included).
 
 ### 3.6 Text and safety
 
@@ -772,7 +853,14 @@ the x label (`"{series} · {label} · {x label}: {value}"`). As in a mode
 `xy` heading (§3.5), a server MAY write words of its own in place of a
 dot's x label, or leave the x label out: `"{series} · {label}: {value}"`,
 or `"{series}: {value}"` without a label, and `"{series} · {label}"` or
-`"{series}"` when the value is empty as well. A browser may show a title's own
+`"{series}"` when the value is empty as well. In mode `el` every target
+MUST have a `<title>` as its first child, whose text is its row's
+**reading**, what the client announces for the row (§6.5): the row's `t`;
+then, when any entry has text, `": "` and the entries joined by `", "`,
+each `{name} {value}`, or the one of the two that is not empty, with a
+value of `"–"` written `no data`: `"Compute: Spend $450K; Share 45%"`.
+For a client that does not know the mode it is the only reading by
+pointer. A browser may show a title's own
 tooltip beside the client's; that is expected. Lines and areas have no
 native tooltip, so for a line chart without the client the table (§3.8) is
 the only way to read values.
@@ -819,6 +907,13 @@ table:
   every series shares; joining a row's part cells then MUST give that
   point's value (a plain dot's size cell holds the missing form, so its
   row joins to its y alone);
+- in a chart in mode `el`, MUST have one row per entry of the metadata's
+  `rows`, in the same order, each headed by `<th scope="row">` with the
+  row's `t`; the values of its cells MUST give the row's values, and a
+  value with parts MAY have part columns (below) under a head of one row,
+  which every row shares, as in a pie's table (Category, Spend, Share);
+- MAY put totals in a `<tfoot>`, whose rows are no body rows and stand for
+  no row of the metadata;
 - MUST NOT have rows for points outside the x domain (§3.5);
 - MUST write a missing value as
   `<td><span aria-hidden="true">–</span><span class="hp-sr"> no data</span></td>`,
@@ -858,6 +953,8 @@ Level 2:
   `{id}-b-{seriesKey}-{xKey}`;
 - MUST give every box median an id, `{id}-m-{seriesKey}-{xKey}`;
 - MUST give every cell an id, `{id}-c-{seriesKey}-{cellKey}`;
+- MUST give every target of mode `el` (§3.5.1) that is not itself a
+  series group an id, `{id}-e-{rowKey}`;
 - MUST give every connector (a waterfall's link from one step to the
   next) an id, `{id}-l-{xKey}`;
 - MUST give every vertical rule and shaded range (§3.3) an id,
@@ -886,7 +983,7 @@ hash is free.
 
 | Id | Key set, in assignment order | Key input |
 |---|---|---|
-| series `{key}` | the chart's series, in mark order | the series name; for an unnamed series `#` followed by its index among data marks, from 0 |
+| series `{key}` | the chart's series, in mark order and, within a mark that draws several (§1), in that mark's order | the series name; for an unnamed series `#` followed by its index among the chart's series, from 0 |
 | bar `{xKey}` over categories | the chart's categories, in order of first appearance across series in mark order | the category |
 | bar `{xKey}` on a time or linear axis | the intervals, in axis order | the **key** (§1.1) of the interval's centre, so a bar and its table row share `{xKey}` |
 | candle `{xKey}` on a time or linear axis | the candle's x values, in data order | the **key** (§1.1) of the x value, so a candle and its table row share `{xKey}` |
@@ -895,6 +992,7 @@ hash is free.
 | connector `{xKey}` | as bars, so a connector shares the `{xKey}` of the step at its left end | the category of the connector's left end |
 | annotation `{annKey}` | the vertical rules and shaded ranges, in mark order and, within a mark, in value order | `"{type}:{from}[/{to}]:{label}"`: `type` is `rulex`, `spanx` or `spany`; `from` and `to` are the **keys** (§1.1) of the x values, or for `spany` the two y values in the **number** form, `/{to}` only for a range; `label` is the label, or empty |
 | table row `{rowKey}`, modes x and band | the table's rows, in row order | the row's **key** (§1.1); in mode band this gives the same keys as the categories, so a band row and its bars share `{xKey}` |
+| target and table row `{rowKey}`, mode `el` | the rows, in row order | the row's `k`, so a target and its table row share `{rowKey}` |
 | table row `{rowKey}`, charts of only dots | per series, that series' rows in row order; the id is `{seriesKey}-{key}` | the row's key |
 | table row `{rowKey}`, a cell's | as cells; the id is `{seriesKey}-{cellKey}`, so a cell and its row share `{cellKey}` | as cells |
 
@@ -935,6 +1033,11 @@ writes (the reference server rounds the ends outward to representable
 numbers). For example, the reference `line-time` fixture has
 `data-hp-plot="24 8 228 98" data-hp-x="time 1772546400000 1772547600000" data-hp-y="linear 40 46"`.
 
+A chart in mode `el` has no numeric scales: it writes no `data-hp-y`, and
+no `data-hp-x` or `data-hp-x="band"`, so no client slides or brushes it.
+Its `data-hp-plot` is a box that contains every target and every anchor,
+edges included.
+
 On a `log` scale both ends are above zero and values map linearly in
 their base-10 logarithm: `x = left + (log10 v − log10 d0) / (log10 d1 −
 log10 d0) × (right − left)`, and the same for y. The ends SHOULD differ
@@ -970,7 +1073,8 @@ server SHOULD draw uneven ones (calendar months) over categories.
 At Level 2 every metadata row MUST carry `k` (§3.5). The client keeps a
 keyboard reader on the same x by key across frames, and select and brush
 send keys back to the server (§5). Keys MUST be unique among the rows of a
-chart in modes `x` and `band` (one row per x value). In mode `xy` two points
+chart in modes `x` and `band` (one row per x value) and in mode `el` (one
+row per category). In mode `xy` two points
 of a series may share a key. An empty category is a valid key, but the
 client sends no empty parameter (§6.7), so such a row cannot be selected.
 
@@ -1106,7 +1210,7 @@ A select means "the reader chose this x (and maybe this series)". A Level 3
 server:
 
 - MUST parse `hp-x` by the chart's x kind (a time value, a linear value, on a
-  log axis too, or a category) and MAY match it against its data exactly,
+  log axis too, or a category; in mode `el` a category) and MAY match it against its data exactly,
   because the value is a key the server itself wrote;
 - SHOULD treat a missing or unknown value as no selection, not an error.
 - MAY use `hp-key`, when its charts write point keys (§3.3), to find the
@@ -1344,6 +1448,22 @@ malformed JSON (the chart is then inert) and MUST NOT throw.
   exact ties are decided this way; a nearer point always wins, and select
   (§6.6) takes the same point. (Before v0.17.0 the reference client took
   the earlier point; this is client behaviour within spec version 1.)
+- **Hover in mode `el`** (§3.5.1). The pointer activates the row of the
+  topmost element at its position that is a target of the chart or lies
+  inside one, looking past elements that are neither
+  (`document.elementsFromPoint`); where there is none, the row whose
+  anchor is nearest within 12 CSS px (24 for touch), as in mode `xy`,
+  exact ties included. (The event's own target does not do: a touch pointer
+  stays with the element it pressed, and a swap moves elements under a
+  pointer that sends no event.) The client outlines the active target with
+  `path.hp-focus` over `path.hp-halo`: the `d` of a target that is a
+  `path`, or the bounding box of any other; a row without a target gets a
+  ring at its anchor. There is no crosshair. During a CSS transition the
+  outline shows the target's final shape. After a swap the client hits
+  again at the pointer's last position, and after a swap that animates a
+  chart with `hp-anim` once more when the transitions have ended
+  (`duration` and one frame), since what is drawn then moves under a
+  resting pointer.
 - **Hover by keyed dots in mode `x`** (the reference client with its
   optional companion `hx-plot-marks.js`, §6.1; client behaviour within
   spec version 1, §2.3). A **keyed dot** is a `circle.hp-dot`, or a
@@ -1395,11 +1515,12 @@ malformed JSON (the chart is then inert) and MUST NOT throw.
   `span.hp-key.hp-s{slot}`, `b.hp-tip-v` (value) and `span.hp-tip-n` (name).
   The key's `hp-s{slot}` is followed by the author classes (§3.3) of the
   series group whose classes include `hp-s{slot}`: a client SHOULD copy them and
-  MUST NOT copy `hp` or `hp-*`. The key SHOULD also carry the symbol its
+  MUST NOT copy `hp` or `hp-*`, `hp-neutral` (§3.3) excepted, which it
+  SHOULD copy too. The key SHOULD also carry the symbol its
   point is drawn as (§3.3), as `data-hp-symbol`: in mode `xy` that of the
   point's element (found as under Hidden points, below), and none when the
-  element has none, whatever its series group has; in modes `x` and
-  `band`, whose entries are per series, that of the series group. The
+  element has none, whatever its series group has; in modes `x`,
+  `band` and `el`, whose entries are per series, that of the series group. The
   reference stylesheet draws a key with a name it knows (the table of §3.3)
   as that symbol, at the legend key's size, in forced colours too, and
   any other as the plain bar.
@@ -1444,7 +1565,9 @@ malformed JSON (the chart is then inert) and MUST NOT throw.
   client's tooltip took pointer events and the hold followed the event
   target; this is client behaviour within spec version 1.)
   `rect.hp-band-hl` and the ring, like the crosshair, move to the active
-  point at once, with no CSS transition.
+  point at once, with no CSS transition. In mode `el`, whose targets can be
+  large, a mouse or pen tooltip sits by the pointer on both axes; one for
+  touch, for the keyboard or under reduced motion sits by the row's anchor.
 - **Keyboard.** A focused chart steps through its points with ArrowLeft and
   ArrowRight, Home and End; Escape hides. A key pressed with Alt held, or
   with Ctrl or Meta held, is the browser's, and the reference client
@@ -1457,7 +1580,12 @@ malformed JSON (the chart is then inert) and MUST NOT throw.
   equal x; with `"y"` bottom to top and with `"y-desc"` top to bottom,
   then left to right at equal y; and points at the same position in
   `pts` order. A client that meets a `ko` value it does not know steps
-  left to right, and ignores `ko` in modes `x` and `band`. Each
+  left to right, and ignores `ko` in modes `x` and `band`. Mode `el` steps
+  in index order, and there ArrowDown and ArrowUp step as ArrowRight and
+  ArrowLeft do, since its rows may run down the chart or around it; an
+  Arrow key that would step past the first or the last row, or past the
+  last one that shows (Hidden points, below), does nothing and is not
+  consumed, so the page scrolls. Each
   step is announced through a `role="status"` region as
   `"{t}: {name} {value}, …"` (an empty `t` is left out with its `": "`), with `"–"` spoken as `strings.noData` and
   an entry whose value is empty (§3.5) read as `"{name}"` alone, so a
@@ -1483,7 +1611,8 @@ malformed JSON (the chart is then inert) and MUST NOT throw.
   (§3.5); a point with no such element is shown. In modes `x` and `band`
   an entry is hidden when the series group whose class is `hp-s{slot}` is;
   a row that has entries, all of them hidden, is hidden, and a row with no
-  entries is not. A hidden point or row is left out of the pointer's
+  entries is not. In mode `el` a row is hidden when its target is, or, as in
+  modes `x` and `band`, when every series group its entries name is. A hidden point or row is left out of the pointer's
   search (in mode `xy` the nearest shown point within reach is taken; in
   modes `x` and `band` the pointer there activates nothing), of keyboard
   steps (Arrow, Home and End pass over it in their direction, and when no
@@ -1495,7 +1624,7 @@ malformed JSON (the chart is then inert) and MUST NOT throw.
   is read again on every pointer move and key press, so a CSS toggle needs
   no event there; the tab stop alone (next) is updated on the events
   named below. A rendered chart whose points CSS all hides (in mode `xy`
-  every point that has a position; in modes `x` and `band` every row,
+  or `el` every point that has a position; in modes `x` and `band` every row,
   each having entries, all of them hidden) is taken out of the tab order:
   the client sets the root `svg`'s `tabindex` from `"0"` to `"-1"`, and
   back to `"0"` once a point shows again. It changes only a `tabindex` of
@@ -1549,9 +1678,13 @@ click target in modes `x` and `band` (when pointer capture, such as a
 brush's, made the svg the click target, the target of the `pointerdown`
 counts instead; empty when the target is in no series,
 and always empty for Enter in those modes; a 2 px line is hard to hit, so
-treat `series` in mode `x` as a hint), and in mode `xy` the
+treat `series` in mode `x` as a hint), in mode `xy` the
 `data-hp-series` of the group whose class is `hp-s{slot}` for the point's
-first entry; `key` the selected point's own key (§3.3), present only when
+first entry; and in mode `el` the `data-hp-series` of the series group that
+contains the click target, else (and for Enter and a `detail` 0 click) of
+the one that contains the row's target, and for a row without a target of
+the group whose class is `hp-s{slot}` for its entry, empty when there is
+none; `key` the selected point's own key (§3.3), present only when
 there is one:
 
 - in mode `xy`, the row's `p` (§3.5), when it is not empty;
@@ -1831,6 +1964,12 @@ CSS `d` with width, and its bounding box tells which one the browser drew. Where
 stylesheet's transition already animates these changes and the companion
 does nothing. It is not needed for conformance at any level.
 
+**Arcs.** Neither the stylesheet's `d` transition nor this companion turns
+one arc into another correctly: the arc's ends move along chords, off
+their circle, and engines disagree on what lies between two flags. So a
+server SHOULD NOT put `hp-anim` on a chart whose marks' arcs change
+between frames (§3.5.1). Such a chart changes at once.
+
 #### 6.8.5 Reduced motion and view transitions
 
 With `prefers-reduced-motion: reduce` the client never slides or tweens, and
@@ -1883,8 +2022,8 @@ For each `table.hp-table` inside the swap target:
 
 #### 6.8.8 Elements the client owns
 
-`circle.hp-focus`, `rect.hp-brush`, inline styles and running animations on
-chart elements, and the display attributes the client writes on
+`circle.hp-focus`, `path.hp-focus`, `path.hp-halo`, `rect.hp-brush`, inline
+styles and running animations on chart elements, and the display attributes the client writes on
 `line.hp-crosshair` and `rect.hp-band-hl` (`visibility`, `x1`, `x2`, `x`,
 `y`, `width`, `height`) are the client's. A morph removes or resets them
 (the server's frame has only its own values), and the client re-applies
@@ -1903,8 +2042,8 @@ server's frame not having it).
 A swap can also bring back a copy of the page taken earlier (htmx's
 `hx-history-cache` extension restores one on Back). The client keeps what
 it owns out of such copies where it can: `div.hp-tip`, the status region,
-`circle.hp-focus`, `rect.hp-brush`, `data-hp-active` and inline styles on
-chart elements are left out, and a `tabindex` it set to `-1` reads `0`
+`circle.hp-focus`, `path.hp-focus`, `path.hp-halo`, `rect.hp-brush`,
+`data-hp-active` and inline styles on chart elements are left out, and a `tabindex` it set to `-1` reads `0`
 again, while
 `hx-history-cache` saves the page (its
 `htmx:history:cache:before:save` and `…:after:save` events; what the live
@@ -1995,7 +2134,7 @@ on the native fallback (§3.7).
   | Input | Read values | Select | Brush |
   |---|---|---|---|
   | mouse, pen | hover | click | drag |
-  | keyboard | Arrow, Home, End | Enter | Shift+Arrow, Shift+Home/End, then Enter |
+  | keyboard | Arrow, Home, End | Enter | Shift+Arrow, Shift+Home/End, then Enter; no in mode `el` |
   | touch | tap, sideways scrub | second tap on the active point | no |
   | screen reader in browse mode (NVDA, JAWS) | the table; the chart's keys only after switching to focus mode | its click (`detail` 0) selects the active keyboard point, if any | no |
   | mobile screen reader (VoiceOver, TalkBack) | the table | no | no |
@@ -2014,7 +2153,14 @@ on the native fallback (§3.7).
   3:1. In mode `xy` the focus state is `circle.hp-focus`, in the text
   ink; over cells (§3.3), whose darkest steps it barely contrasts with,
   the reference stylesheet edges it with a 1 px halo in the surface
-  colour (`Canvas` under forced colours).
+  colour (`Canvas` under forced colours). In mode `el` it is the outline
+  of the active target (§6.5): a 2 px line in the text ink over a 4 px
+  halo in the surface colour, which keeps 3:1 against the surface and
+  against every slot's colour.
+- A small target of mode `el`, such as a thin slice, is hard to hit, and
+  one that touches its neighbours gains nothing from the nearest anchor.
+  The keyboard and the table reach every row, and pages SHOULD offer the
+  plain HTML equivalents of §5.5 for a select (WCAG 2.5.8).
 - The client's own words are configurable (`strings`, §6.3) for pages that
   are not in English.
 
@@ -2248,6 +2394,16 @@ def join_parts(parts) -> str:
     out; when every part is, the value is the missing form, an en dash."""
     out = [v if not label else label + ' ' + v for label, v in parts if v is not None]
     return '; '.join(out) if out else chr(0x2013)
+
+
+def reading(row: dict) -> str:
+    """What a client announces for a metadata row, and the <title> of its
+    target in mode el (§3.7): 't: name value, name value'."""
+    out = []
+    for _, name, value, *_ in row['v']:
+        value = 'no data' if value == chr(0x2013) else value
+        out.append(' '.join(s for s in (name, value) if s))
+    return ': '.join(s for s in (row['t'], ', '.join(s for s in out if s)) if s)
 ```
 
 Python's `str(2.0)` is `"2.0"` and `datetime.isoformat()` writes
@@ -2261,7 +2417,9 @@ and a key's input needs `wire_text` before it is encoded and hashed.
 same value from a table's part cells (§3.8), reading a cell in the missing
 form as `None`: `join_parts([('Change', '+12'), ('Total', '140')])` is
 `"Change +12; Total 140"`, `join_parts([('', '58'), ('Change', None)])` is
-`"58"`, and with every value `None` it is `"–"`.
+`"58"`, and with every value `None` it is `"–"`. `reading` of a pie's row
+`{"t": "Search", "k": "Search", "v": [[1, "Visits", "50; Share 50%"]]}` is
+`"Search: Visits 50; Share 50%"`.
 
 ## Appendix C: class names (informative)
 
@@ -2294,6 +2452,9 @@ pages may style them.
 | `hp-box`, `hp-median`, `hp-outlier` | `path`, `path`, `circle` | a box plot: the box with its whiskers and caps, the median line, an outlier |
 | `hp-candle` | `path` (with `hp-up` or `hp-down`) | a candlestick: its wick and body in one path |
 | `hp-cell` | `path` | a cell of a grid of binned positions (§3.3), outlined in the surface colour |
+| `hp-slice` | `path` | a slice of a pie, a target of mode `el` (§3.5.1), outlined in the surface colour |
+| `hp-slice-label`, `hp-leader` | `text` (with `hp-label`), `path` | a slice's label beside the pie, and the line that leads to it from the slice where labels stand in columns |
+| `hp-neutral` † | `g.hp-series`, `rect.hp-key` (with `hp-s{N}`), tooltip keys | the rest, a pie's Other: neutral ink in place of the slot's colour (§3.3) |
 | `hp-q1` … `hp-q7` | `path.hp-cell`, `rect.hp-key` | the ramp's seven steps, from near the surface to far from it: a cell's step and its legend key (§3.4) |
 | `hp-ohlc` | `path` (with `hp-candle`) | a candle too narrow to read hollow from filled, drawn as an OHLC bar: the wick, an open tick left and a close tick right |
 | `hp-rules`, `hp-rule`, `hp-rule-label` | `g`, `line`, `text` | reference lines; `hp-rule` and `hp-rule-label` also on vertical rules and the labels of annotations |
@@ -2310,7 +2471,7 @@ pages may style them.
 | `hp-empty` † | `text` | the "No data" message of a chart with no data, which a server MAY leave out (§3.3) |
 | `hp-band-hl` † | `rect` | the band highlight |
 | `hp-hover`, `hp-crosshair` †, `hp-tips` † | `g`, `line`, `metadata` | hover machinery |
-| `hp-focus`, `hp-brush` | `circle`, `rect` | written by the client only |
+| `hp-focus`, `hp-halo`, `hp-brush` | `circle` or `path`, `path`, `rect` | written by the client only: the ring or outline of the active point, the halo under an outline, the brush |
 | `hp-xa` † | any | an extra x-anchored element (§6.8.3): a vertical rule, an x range, their labels, a shape |
 | `hp-title`, `hp-bg` | `text`, `rect` | a visible title; a standalone file's background |
 | `hp-tip`, `hp-tip-t`, `hp-tip-row`, `hp-tip-v`, `hp-tip-n` | `div`, `div`, `div`, `b`, `span` | the tooltip (written by the client) |

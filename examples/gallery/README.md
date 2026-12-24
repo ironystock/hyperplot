@@ -36,7 +36,8 @@ exported pages carry their Content Security Policy in a `<meta>` tag
    (`Bins`); a cash-flow waterfall (hollow rises, filled falls, totals and a skipped
    step); a box plot of latency by region, from raw samples, with
    outliers; daily candlesticks (hollow rises, filled falls) with a
-   moving average; scatter plots with and without point labels, and on
+   moving average; a pie, and a donut whose smallest parts are folded
+   into one (`Pie`, `Fold`); scatter plots with and without point labels, and on
    log axes; bubbles
    (`Dot.Size`, `Chart.Bubble`), alone and beside plain dots; a heat map
    of minutes per 2 m square of a room (`Cells`), its walls drawn over

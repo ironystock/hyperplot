@@ -47,8 +47,8 @@ type tile struct {
 	Slug string
 	// Title is the caption under the thumbnail.
 	Title string
-	// Constructors are the Go values (or, for bubbles, the field) that
-	// draw the type.
+	// Constructors are the Go values (and, for bubbles and donuts, the
+	// field) that draw the type.
 	Constructors []string
 	// Alt is the files' <title> and the README's alt text. On a chart it
 	// is also the visible title, so it stays short.
@@ -64,6 +64,11 @@ var tiles = []tile{
 	{"area", "Area", []string{"plot.Area"}, "Storage used, TB", areaChart},
 	{"bar", "Bar", []string{"plot.Bar"}, "Deploys per quarter", barChart},
 	{
+		"histogram", "Histogram",
+		[]string{"plot.Bins"},
+		"Requests by latency, ms", histogramChart,
+	},
+	{
 		"waterfall", "Waterfall",
 		[]string{"plot.Waterfall"},
 		"Revenue bridge, $k", waterfallChart,
@@ -75,6 +80,16 @@ var tiles = []tile{
 		"Share price, 20 days", candleChart,
 	},
 	{
+		"pie", "Pie",
+		[]string{"plot.Pie"},
+		"Budget by team", pieChart,
+	},
+	{
+		"donut", "Donut",
+		[]string{"plot.Pie", "Hole"},
+		"Visits by source", donutChart,
+	},
+	{
 		"scatter", "Scatter",
 		[]string{"plot.Dot"},
 		"Latency vs payload size", scatterChart,
@@ -83,11 +98,6 @@ var tiles = []tile{
 		"bubble", "Bubble",
 		[]string{"plot.Dot", "Size"},
 		"Services by CPU and latency", bubbleChart,
-	},
-	{
-		"histogram", "Histogram",
-		[]string{"plot.Bins"},
-		"Requests by latency, ms", histogramChart,
 	},
 	{
 		"annotations", "Annotations",
@@ -245,6 +255,33 @@ func waterfallChart() *plot.Chart {
 			X:      plot.Categories{"Q1", "New", "Upsell", "Churn", "Q2"},
 			Y:      []float64{120, 34, 15, -27, math.NaN()},
 			Totals: []bool{true, false, false, false, true},
+		}},
+	}
+}
+
+// pieChart is a budget by team, each slice labeled with its share.
+func pieChart() *plot.Chart {
+	return &plot.Chart{
+		Legend: plot.LegendHide, // the slices are named beside the pie
+		Marks: []plot.Mark{plot.Pie{
+			Name: "Budget",
+			X:    plot.Categories{"Platform", "Product", "Data", "Security"},
+			Y:    []float64{40, 30, 18, 12},
+		}},
+	}
+}
+
+// donutChart is a site's visits by where they came from, with the smallest
+// sources folded into Other.
+func donutChart() *plot.Chart {
+	return &plot.Chart{
+		Legend: plot.LegendHide, // the slices are named beside the donut
+		Marks: []plot.Mark{plot.Pie{
+			Name:  "Visits",
+			X:     plot.Categories{"Search", "Direct", "Email", "Social", "Other"},
+			Y:     []float64{44, 25, 13, 10, 8},
+			Other: "Other",
+			Hole:  0.6,
 		}},
 	}
 }

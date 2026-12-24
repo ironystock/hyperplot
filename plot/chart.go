@@ -6,8 +6,8 @@
 //
 // A [Chart] is plain data: a size, two axes and a list of marks ([Line],
 // [Area], [Bar], [Bins] (a histogram), [Dot] (with Size, a bubble chart),
-// [Waterfall], [Box] and [Candle], and the annotations [RuleY], [RuleX],
-// [SpanX], [SpanY] and [Shape]).
+// [Waterfall], [Box] and [Candle], or a [Pie] alone, and the annotations
+// [RuleY], [RuleX], [SpanX], [SpanY] and [Shape]).
 // [Chart.Render] turns it into a self-describing, accessible SVG element
 // whose output is deterministic, so the same data always yields the same
 // bytes. That makes charts cheap to cache, hash (for htmx's hx-ptag) and
@@ -382,8 +382,9 @@ const (
 )
 
 // ErrTooManySeries is returned (wrapped) when a chart has more than eight
-// series. Beyond eight, colors can no longer be told apart reliably: fold
-// the smallest series into an "Other" series or use small multiples.
+// series, or a [Pie] more than six slices. Beyond that, colors can no
+// longer be told apart reliably: fold the smallest series into an "Other"
+// series (for a Pie, with [Fold]) or use small multiples.
 var ErrTooManySeries = errors.New("hyperplot: too many series; at most 8 can be told apart by color, so fold the rest into an \"Other\" series or use small multiples")
 
 var errNilChart = errors.New("hyperplot: nil *Chart")
@@ -405,8 +406,12 @@ var errNilChart = errors.New("hyperplot: nil *Chart")
 // Shape on a chart whose x values are Times or Categories, a Bins whose
 // Edges are not one more than Y, increasing and evenly spaced, or differ
 // from another Bins', or a Bins beside a bar, waterfall, box, candle or
-// cells, or EqualScale without both X.Domain and Y.Domain or on such a chart, or a
-// mark, Domain or option that an axis with Log cannot take (see [Axis]).
+// cells, EqualScale without both X.Domain and Y.Domain or on such a chart, a
+// mark, Domain or option that an axis with Log cannot take (see [Axis]), or a
+// Pie with a repeated category, Y or Slots of the wrong length, a Hole
+// outside [0, 0.9], an Other that is not a category, more than six
+// slices, NoLabels with more than three, too little Height for its labels
+// or any other mark beside it.
 //
 // The output meets Level 3 of the hx-plot wire spec (spec/spec.md), which
 // the hx-plot htmx extension reads. The root carries data-hp="1" (the
@@ -415,7 +420,8 @@ var errNilChart = errors.New("hyperplot: nil *Chart")
 // rectangle in viewBox units), data-hp-x ("time ms0 ms1" in Unix
 // milliseconds, "linear d0 d1", "log d0 d1" or "band"; omitted when the
 // chart has no x values) and data-hp-y ("linear y0 y1" or "log y0 y1"), with domain numbers written in
-// full in the spec's number form. Every row of the hover metadata carries
+// full in the spec's number form; a Pie, which has no axes, has only
+// data-hp-plot. Every row of the hover metadata carries
 // its x value's key "k" (an RFC 3339 time in UTC, a number, or the
 // category), which the extension sends back as hp-x on a select; points
 // outside the x domain are drawn, clipped, but have no row. Series, bars

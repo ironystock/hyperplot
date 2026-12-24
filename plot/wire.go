@@ -108,9 +108,13 @@ func (k xkey) rowKey(kind xKind) string {
 // scale's kind and domain, omitted when the chart has no x values) and
 // data-hp-y (the y scale's domain). The client compares them across frames
 // to tell a sliding window from a change of values.
+// An element chart (mode el) has data-hp-plot only.
 func (p *plan) geometryAttrs() []svg.Attr {
 	plot := svg.Num(p.l) + " " + svg.Num(p.t) + " " + svg.Num(p.r) + " " + svg.Num(p.b)
 	attrs := []svg.Attr{svg.A("data-hp-plot", plot)}
+	if p.el != nil {
+		return attrs // no scales: mode el has neither an x nor a y (§4.2)
+	}
 	switch p.xk {
 	case xTime:
 		// A single instant is widened by a second each way: its epoch ms

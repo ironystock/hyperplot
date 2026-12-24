@@ -778,6 +778,11 @@ keyboard reading on any page.
 - [ ] Exactly one `g.hp-hover` holding one `metadata.hp-tips`; a hidden
       `line.hp-crosshair` in mode `x`, a hidden `rect.hp-band-hl` before the
       marks in mode `band`.
+- [ ] A chart without an x and a y axis, such as a pie, uses mode `el`:
+      each row's element carries `data-hp-i`, the row's index, and a first
+      child `<title>` that reads the row, and the root has no `data-hp-y`
+      ([§3.5.1](../spec/spec.md#351-targets-mode-el); Appendix B's
+      `reading` writes the title, and the `pie-el` fixture shows a chart).
 - [ ] One `g.hp-series` per data series (at most 8) inside `g.hp-marks`,
       with a unique slot class `hp-s1` to `hp-s8` and `data-hp-series`.
 - [ ] No `transform` on the root, the marks, labels, x axis and hover
@@ -809,7 +814,8 @@ unchanged polls.
 - [ ] Ids per [§4.1](../spec/spec.md#41-identity): the chart (stable across
       frames), `{id}-s-{key}` per series, `{id}-b-{seriesKey}-{xKey}` per
       bar, box, candle or waterfall step, `{id}-m-{seriesKey}-{xKey}` per
-      box median, `{id}-l-{xKey}` per waterfall link,
+      box median, `{id}-l-{xKey}` per waterfall link, `{id}-e-{rowKey}`
+      per target of mode `el`,
       `{id}-table` and `{id}-r-{rowKey}` per table row, all unique, with
       the collision rule.
 - [ ] `data-hp-plot`, `data-hp-x` and `data-hp-y` describe the scales used to

@@ -44,9 +44,10 @@ one of them in the same change.
    charts. The Go library is the reference implementation, not a
    requirement.
 
-Non-goals for v0: canvas/raster output, geographic maps, 3D, pie charts (pies are
-almost always the wrong form), dual y-axes (never), and charts that need client-side
-data processing. `Chart.EqualScale` and `Shape` do not change the maps
+Non-goals for v0: canvas/raster output, geographic maps, 3D, dual y-axes (never), and charts that need client-side
+data processing. (Pie charts were a non-goal too, until ADR 0007 took them in
+with limits, which `Pie` holds to: at most six slices, every slice
+labelled, and a godoc that sends totals and many parts to bars.) `Chart.EqualScale` and `Shape` do not change the maps
 non-goal: they give an equal-unit plot box and markings for data already in
 physical units (a rink, a court, a floor plan), not projections, tiles or
 map layers.
@@ -238,7 +239,9 @@ budget").
   `equalscale.go`. `Cells` (binned positions, ADR 0008; shares W10's cell names)
   is in `cells.go` and its helpers `BinXY`, `Ratio` and `NiceThresholds`
   in `bin.go`; the ramp it is coloured by is `Palette.Sequential`
-  (`theme.go`, checked by `TestRampTokens` in `ramp_test.go`).
+  (`theme.go`, checked by `TestRampTokens` in `ramp_test.go`). `Pie` and
+  `Fold` (W5) are in `pie.go`, on the element pipeline of `el.go` (see
+  "Element charts" under "Output structure").
 - `hx/`: done and tested (see "htmx 4 integration"). The SSE framing tests
   parse `Stream` output with `sseparse_test.go`, a Go port of `parseSSE` from
   hx-sse 4.0.2 made by hand; it has not been checked mechanically against the
@@ -275,7 +278,7 @@ budget").
   looked up by the function actually called, so code and chart cannot
   drift; `-out DIR` writes it as static files with a `<meta>` CSP.
   `examples/variants/` is the live counterpart: one page per chart type
-  (line, area, bar, histogram, waterfall, box, candle, scatter, annotations, compact), each a file declaring
+  (line, area, bar, histogram, waterfall, box, candle, pie, scatter, annotations, compact), each a file declaring
   its cards in a `Page` value listed in `variants.go`, with the gallery's
   source technique. A card names its chart func and its modes; the
   framework wires each mode (SSE slide, polling with tags, select, brush,
@@ -569,6 +572,17 @@ func ShapeArc(cx, cy, r, from, to float64) Figure     // counter-clockwise (y up
 func ShapeRect(x0, y0, x1, y1, r float64) Figure      // corners in either order, corner radius r ≥ 0 held to half a side
 type Curve int        // CurveLinear (default), CurveMonotone, CurveStep
 type LegendMode int   // LegendAuto (default), LegendShow, LegendHide
+type Pie struct {            // the parts of a whole, clockwise from 12 o'clock (W5); drawn alone
+    Name     string            // what the sizes measure, "Spend"; names every value
+    X        Categories        // one per slice, each at most once; at most 6, Other included
+    Y        []float64         // sizes; NaN, ±Inf, beyond ±1e300 and below 0 = missing
+    Slots    []int             // pins, parallel to X; 0 = the lowest free slot; nil = none
+    Other    string            // the category that is the rest: drawn last, in neutral ink; "" = none
+    Hole     float64           // inner radius as a fraction of the outer, 0 (a pie) to 0.9
+    NoLabels bool              // no labels beside the slices; at most 3 slices, Other included
+    Class    string
+}
+func Fold(x Categories, y []float64, keep int, other string) (Categories, []float64) // the keep largest in x's order, then other with the sum of the rest, always
 type DirectLabelMode int // DirectLabelsAuto (default: the rules under "Visual spec"), DirectLabelsHide
 type Values interface{ Len() int /* sealed */ } // Floats, Times, Categories
 type Floats []float64; type Times []time.Time; type Categories []string
@@ -621,6 +635,14 @@ annotations`), or on `Times` or `Categories` x, `EqualScale` without both `X.Dom
 such a chart (`hyperplot: EqualScale needs Floats x values, but the
 chart's x values are Categories`), what an axis with `Log` cannot take
 (marks, options and domains, listed under "Log axes"),
+a `Pie` (W5) beside any other mark or annotation (`hyperplot: mark 1
+(RuleY) cannot share a chart with mark 0 (Pie "Spend"): a Pie is drawn
+alone`), whose `Y` or `Slots` does not match `X` in length, with a
+repeated category, a `Slots` entry outside 0–8 or pinned twice, a `Hole`
+outside [0, 0.9], an `Other` that is not a category, more than 6 slices
+(also wrapping `ErrTooManySeries`; `Fold` makes them fit), `NoLabels`
+with more than 3, or a `Height` too small for one column of all its
+labels (a rule on the count and the font size, never on the sizes),
 more than 8 series (wrapping `ErrTooManySeries`), a non-finite fixed `Domain`, a
 time in `Times` or a used `TimeDomain` outside years 1 to 9999 in UTC (its row key
 or `data-hp-x` end could not be an RFC 3339 time value, spec.md §1.1, nor parsed
@@ -666,7 +688,9 @@ with a missing price is simply missing). An annotation range whose end
 is missing or non-finite, or whose `To` comes before its `From`, is not
 drawn and not counted (W13). A bubble's size that is missing or negative
 makes its point missing, exactly as a missing y does: no circle, no `pts`
-entry, no payload row and no table row (W4). A `Chart` field that
+entry, no payload row and no table row (W4). A pie's size that is
+missing or negative keeps its row, which reads `"–"`, and its legend
+entry, draws no slice, and is counted (W5). A `Chart` field that
 does not apply to a mark is ignored, not an error: `Stack` and the grouping of `BarWidth` on a
 `Waterfall`, whose steps take a single bar's width (at most `BarWidth`),
 and `Stack` on `Box` and `Candle`. `BarWidth` still caps a box, as it caps
@@ -1493,6 +1517,75 @@ the Go renderer's exact output, which meets Level 3.
   `NiceThresholds` picks n−1 edges on a step of 1, 2, 2.5 or 5 × 10^k
   from the valid values' range (a single value v spreads over v to 2v);
   each returns nil rather than an error for bad arguments.
+- **Element charts (mode `el`, W5; `el.go`).** A chart whose mark is not
+  drawn on an x and a y axis takes a pipeline of its own: `newPlan`
+  finds a mark whose `markView.el` is set and hands over to `planEl`, so
+  a chart on axes runs none of it. What it shares with them is the size
+  and margins, the header (`layoutHeader`), the legend, the tooltip rows,
+  the table head (`headCol`) and the writer. The mark implements `elMark`:
+  `build` validates the marks and returns an `elChart` (series groups;
+  rows in reading order, each with its heading, key, entries and, unless
+  it is drawn as nothing, the group its target lies in; the table's
+  columns and footer; the description), `layout` gives each row its
+  anchor and its target's path and sets the box of `data-hp-plot`, and
+  `decorate` draws guides and labels. The pipeline writes everything the
+  spec has a rule for, so a mark cannot break one: ids, `data-hp-i`, the
+  titles, the metadata, the table, the labels' `pointer-events`, and no
+  `data-hp-x` or `data-hp-y`.
+
+  ```xml
+  <g class="hp-grid" …>…guides…</g>
+  <g class="hp-marks" clip-path="url(#{ID}-clip)">
+    <path id="{ID}-e-{rowKey}" class="…" data-hp-i="{row}" d="…" …><title>{reading}</title></path>   (targets outside every group, first)
+    <g id="{ID}-s-{key}" class="hp-series hp-s{slot} [hp-neutral] [{Class}]" data-hp-series="{name}">
+      <path id="{ID}-e-{rowKey}" class="hp-slice" data-hp-i="{row}" d="…" …><title>{reading}</title></path>
+    </g>
+  </g>
+  <g class="hp-labels" aria-hidden="true" pointer-events="none">…</g>
+  <g class="hp-hover" aria-hidden="true"><metadata class="hp-tips">{"mode":"el","pts":[[x,y],…],"rows":[…]}</metadata></g>
+  ```
+
+  A row is keyed by its `k` (`uniqueKey` over the rows), so its target and
+  its table row share `{rowKey}`. `tipRow.reading` is the one place that
+  words a title; it mirrors the client's `announcement`, and
+  `conformance.test.mjs` checks the two against each other. A mark whose
+  targets hold arcs sets `snaps`, which leaves `hp-anim` off whatever
+  `Animate` says (spec.md §6.8.4).
+
+  *A new element mark* needs: an entry in `markTypes` (`build.go`) with
+  `el` set; a type that implements `elMark`; its classes in `theme.go`
+  and spec.md's Appendix C; and a fixture. The checkers, the client, the
+  table and the legend need nothing. Three things a pie does not use are
+  ready for the next ones, and `TestElPipeline` draws them with a small
+  test mark, `elBands`: a row whose target lies outside every group and
+  reads every series (a band or a wedge over several marks), a target
+  that is not drawn (`fill="none"`), and marks in a group that are no
+  target (`elGroup.draw`). Not built until a chart needs them: a grid of
+  rows (`cols`) and a second key (`ky`), both in new-marks.md §4.1.
+- **Pie (`Pie`, W5).** One series group per slice in drawing order (`X`'s,
+  `Other` last), each holding at most one `path.hp-slice`; the group of a
+  slice of 0%, of a missing size or too thin to draw (its rim's ends
+  coincide at two decimals) is empty and keeps its slot, legend key and
+  select. Slots are the lowest free ones in drawing order after the pins.
+  `Other`'s group and legend key carry `hp-neutral`; its entry keeps its
+  group's slot. The slice runs `M` rim, `A` outer arc, `L`, `A` inner arc
+  back, `Z` for a donut, and `M` centre, `L`, `A`, `Z` for a pie, with the
+  large-arc flag past half a turn; a whole pie is two half arcs (and a
+  donut's hole two more, the other way round). Points come from
+  `math.Sincos` rounded to two decimals, with quarter turns exact and no
+  fused multiply-add. This is the renderer's first trigonometry: the
+  goldens pin it on the platforms CI runs. Rows: `t` and `k` the category
+  (`t` the series name, "Series 2", for a slice whose category is empty),
+  one entry `[slot, Name, "{size}; Share {share}"]`; the anchor lies at
+  the slice's middle, halfway between the radii, and for a row without a
+  slice 8 units outside the rim, where the pointer reaches it. A share has
+  at most one decimal and never rounds to a lie (`<0.1%`, `>99.9%`). Name
+  falls back to `Y.Label`. The table is Category | {Name} | Share with the
+  total in a `<tfoot>`. The legend is shown from two slices on
+  (`LegendAuto`), labels or not. Description: `"Pie chart of Spend with 4
+  slices: Compute 45% ($450K), …. Total $1M."`, `"Donut chart"` with a
+  hole, `"No data."` when nothing has a size, when the rims are drawn in
+  the grid's ink.
 - **Text in `hp-labels`.** Direct labels are `<text class="hp-label hp-direct">`,
   Dot labels `<text class="hp-label hp-dot-label">` (holding
   `Dot.LabelFormat`'s text where it is set; a point whose text is `""`
@@ -1711,7 +1804,9 @@ stays at f; neither has a role.
     axis; a log axis would not draw them evenly wide`). Buckets that grow
     by a factor go in a `Bar` over `Categories`.
   - `Cells`, `Shape` and `EqualScale` need linear axes, and `Log` with
-    `Zero` is an error. `checkLog` lists the marks that may, so a new mark
+    `Zero` is an error. A `Pie` has no axes, so it ignores `Log` as it
+    ignores the rest of `Axis`, but not an `Axis` that is wrong in itself
+    (`Log` with `Zero`, a `Domain` from 0). `checkLog` lists the marks that may, so a new mark
     is refused until someone has worked it out (`TestLogMarks` counts its
     table against `markTypes`).
   - *Annotations:* a `RuleY` or `RuleX` at or below zero is not drawn; a
@@ -2515,6 +2610,20 @@ Details settled during implementation:
   at least 8 L* (normal vision), the ramp spans at least 55 L*, step 7 is
   farther from the surface than step 1, and step 1 has at least 1.2:1
   contrast against the surface, so it is not lost on it.
+- **Pies: few slices, every one labelled.** Colour never tells slices
+  apart on its own: each is labelled beside the pie with its category and
+  its share (`text.hp-slice-label`, muted ink), at its middle, 8 units off
+  the rim. When any two labels would touch, all of them move into a
+  column on each side, 16 units off the rim, spread to one line each and
+  joined to their slices by `path.hp-leader` lines; none is ever dropped.
+  A name is cut only where its label would leave the chart (or pass 160
+  units); the radius makes room for names down to two fifths of the width.
+  The pie's place and radius depend on the chart's size and the category
+  names, never on the sizes, so a live pie stays put. Slices are parted
+  by a 2 px stroke in the surface colour drawn on them, not by a gap, so
+  the pointer never falls between two. The rest (`Other`) is neutral ink
+  and last. The cap of six slices comes from the ring rule under
+  "Measured floors".
 - **Typography:** system-ui stack, with no display or serif faces. Axis ticks use
   `font-variant-numeric: tabular-nums` (via CSS). One size (`FontSize`, 12) by
   default; `TypeSizes` sets each role's size apart (a design that reads at 16
@@ -2596,6 +2705,31 @@ holds for the dark default and both Trace palettes only; and pairs the
 palette does not validate can be far closer (default dark slots 2 and 4
 under deuteranopia: 3.6), which is why marks that put more than three
 colors side by side label them.
+
+*Rings of slices* (W5, `TestPieRing` in `pie_test.go`). A pie adds one
+pair the palettes do not validate: its last coloured slice touches its
+first, unless `Other`, in the muted text ink, lies between them. The test
+measures the closest touching pair of every ring from 2 to 8 slices, with
+and without `Other`, in all four palettes, under normal vision and the
+three simulations:
+
+| coloured slices | without `Other` | with `Other` |
+|---|---|---|
+| 1 | | 22.40 |
+| 2 | 40.55 | 17.77 |
+| 3 | 9.58 | **4.98** |
+| 4 | **2.54** | 22.40 |
+| 5 | 16.45 | **5.83** |
+| 6 | 12.84 | 22.40 |
+| 7 | **1.36** | 11.27 |
+| 8 | **6.19** | 15.48 |
+
+Bold is under `cvdFloorDeltaE`. Hence the cap of six slices, `Other`
+included, and `NoLabels` for three at most, where every ring passes. Three
+rings under the cap fail (four slices; `Other` with three or five): their
+labels tell the slices apart, as they do where a slice of 0% brings two
+others together or an author pins slots, and `failingRings` lists them,
+so a palette change that adds one fails the test.
 
 ### Trace theme (TraceTheme)
 
@@ -2873,6 +3007,18 @@ Rules:
   pixels over `hp-q7` and `hp-q6` in both schemes, with and without
   forced colours, at 3:1 or more, and checks that the cells keep their
   ramp and `Canvas` separators under forced colours.
+- Pies (`Pie`): `.hp .hp-slice{stroke:var(--hp-surface)}` parts the
+  slices; `.hp-series.hp-neutral,.hp-key.hp-neutral{color:var(--hp-text-muted)}`
+  comes after the slot rules and outranks them, so the rest is neutral in
+  the chart, the legend and the tooltip; `.hp .hp-leader{stroke:var(--hp-text-muted);stroke-opacity:1}`.
+  `.hp-anim .hp-slice{transition:none}`, inside the reduced-motion block,
+  is for other servers: the Go renderer never writes `hp-anim` on a pie.
+  The client's outline in mode `el` is `path.hp-focus` over
+  `.hp .hp-halo{stroke:var(--hp-surface)}`; with 2 px of ink over 4 px of
+  surface it measured 4.26:1 or more against every slot and `Other` in
+  both default schemes. Under forced colours slices and halo are stroked
+  in `Canvas`, `path.hp-focus` in `Highlight` and leaders in
+  `CanvasText`.
 - `.hp-table`: a visually tidy table that is also screen-reader friendly, with
   tabular numerals. `.hp-sr` is visually hidden text for screen readers (1 px,
   `clip-path: inset(50%)`).
@@ -2940,6 +3086,14 @@ Rules:
   annotations that are drawn and meet the domain count: one outside an
   explicit domain, or a range that is not drawn, is left out
   (`describeAnnots` in annot.go).
+- **Mode `el` (W5)** is read like any other: the arrows (all four, since
+  its rows have no left or right), Home and End step through the rows
+  with an announcement each, a step past an end is left to the page, and
+  the outline of the active element is the focus state. Every target has
+  a native `<title>` that says what the client announces, and the table
+  has one row per element. A pie's parts are spoken with their share
+  (`"Compute: Spend $450K; Share 45%"`), and its total is in the table's
+  footer and the description.
 - `Chart.Table()` returns a `<table class="hp-table">` whose `<caption>` is the
   title (or "Chart data"), with one row per x value and one column per series. The x
   column is headed by `X.Label`, or "Time" (time axes), "Step" (a waterfall) or "X"
@@ -3343,6 +3497,7 @@ below the table):
 | `hx-plot.js` with Ctrl/Meta+Enter, the geometric tooltip hold and the marks hooks (2026-12-20) | 63,815 | 20,456 | 8,688 |
 | `hx-plot.js` with dot symbols (2026-12-23) | 64,648 | 20,644 | 8,755 |
 | `hx-plot.js` with groups under `display: none` hidden in Chrome (2026-12-23) | 64,962 | 20,769 | 8,793 |
+| `hx-plot.js` with hover mode `el` (W5, 2026-12-23) | 68,460 | 21,933 | 9,262 |
 | `hx-plot-brush.js` 0.2.0 | 9,663 | 3,161 | 1,631 |
 | `hx-plot-brush.js` 0.2.0 after the second review's fixes | 10,684 | 3,360 | 1,735 |
 | `hx-plot-tween.js` 0.2.0 | 4,717 | 1,674 | 923 |
@@ -3493,13 +3648,21 @@ lockfile's, gives the core 20,358 and 8,659.
 **Revised** (approved by the maintainer, 2026-12-23). The core budget is
 now **22,528 bytes minified and 9,728 gzipped** (22 KiB and 9.5 KiB),
 raised once for four features together: dot symbols, and the waves W5
-(pie charts), W9 and W10 of ADR 0007's plan, whose client parts were
-estimated at about 22,040 and 9,340 with everything in. v0.19.0 had left 24
+(pie charts, in hover mode `el`), W9 and W10 of ADR 0007's plan (its later
+keys and grids), whose client parts were
+estimated at about 22,040 and 9,340 with everything in. They belong in
+the core: they are how a chart is read, not a gesture a page opts in to.
+v0.19.0 had left 24
 and 16 bytes. The companions' budgets are unchanged. Dot symbols take
 +188 / +67 of it: the tooltip key's `data-hp-symbol` and the slide that
 moves a symbol without scaling it, both in the core because every chart
-page needs them. With hidden groups read right in Chrome (+125 / +38)
-the core measures 20,769 and 8,793, leaving 1,759 and 935 for the rest. The marks companion reads a symbol's centre and corners
+page needs them. Reading hidden groups right in Chrome takes +125 / +38,
+and mode `el` +1,164 / +469, more than gate G1's prototype
+because v0.16.0 to v0.19.0 gave hovering more to do (hidden points, exact
+ties, the tooltip's hold, history copies). With all three
+the core measures 21,933 and 9,262, leaving 595 and 466, of which the
+plan's estimates for W9 and W10 (260 / 125) would leave about 335 and
+341. The marks companion reads a symbol's centre and corners
 from its `d`, +126 / +87, and now calls the core's visibility check
 instead of its own: 1,733 and 972, leaving 315 and 52. The tween
 companion leaves symbols out, +13 / +8: 1,856 and 1,023, 1 byte gzipped
@@ -3646,6 +3809,27 @@ readable, vendorable files.
   closed dialog, a hidden panel) keeps its tab stop, since
   `checkVisibility` counts every ancestor and would otherwise take it at
   load on a page with no filter.
+- **Mode `el` (W5).** `hit` asks `document.elementsFromPoint` and takes
+  the first element that is, or lies inside, a `g.hp-marks [data-hp-i]`
+  of this chart whose row has a position and is not hidden, so labels and
+  visible marks over a target are looked past; with none it falls back to
+  `nearestPoint` over the anchors, at mode `xy`'s 12 and 24 px. Not the
+  event's target: implicit capture keeps a touch pointer on the element it
+  pressed, and `render` hits again after a swap with no event at all.
+  `pointEls` returns the targets by index in this mode, and `elOf` caches
+  them per payload for hiding, outlining and selecting. `outline` writes
+  the target's own `d` (or its `getBBox`, grown by 2 units, or a 7 unit
+  ring at the anchor) to `path.hp-halo` (4 px, `#fff` until a stylesheet
+  says otherwise) and `path.hp-focus` over it (2 px), both client-owned:
+  a morph removes them, the next render adds them, and the history cache
+  saves neither. A mouse or pen tooltip follows the pointer on both axes;
+  touch, keys and reduced motion put it at the anchor. After a swap of an
+  `hp-anim` chart under a resting pointer `render` runs once more at
+  `duration + 17` ms, when what is drawn has stopped moving, except in a
+  view transition, whose end refreshes the chart anyway. A step past
+  either end is not consumed, so the page scrolls. `hp-neutral` is the
+  one `hp-*` class `fill` copies to a tooltip key. A pinned slide never
+  concerns this mode: its charts have no numeric x.
 - **Tooltip DOM** (the stylesheet styles these classes):
   ```html
   <div class="hp-tip" aria-hidden="true">
@@ -4198,6 +4382,17 @@ Python.
   (`go test ./plot -run PaletteFloors -v`); see "Measured floors" under
   the default theme tokens. Tests of new colors compare with
   `cvdFloorDeltaE` and `seriesContrastFloor`.
+- **Mode `el` and pies** (W5): `el_test.go` draws the pipeline's cases a
+  pie does not use with a test-only mark, `elBands`, checks every rule of
+  spec.md §3.5.1 by breaking it (`elMutations`) and the wording of titles
+  (`TestReading`); `pie_test.go` checks validation, the arcs, the entries,
+  `Fold`, the labels (no two overlap, none leaves the chart) and the rings,
+  and `FuzzPie` renders pies of any sizes, names and options through
+  `checkSpec`. `BenchmarkRenderPie6` takes about 45 µs. In `client/`,
+  `el.test.mjs` runs what the fixture does not reach, with
+  `elementsFromPoint` from `fakedom.mjs`'s `doc.under`, and
+  `browser/el.browser.mjs` hits, outlines, scans, taps, selects and
+  morphs pies in Chrome.
 - Benchmarks: render 1 line × 1,000 points, 8 series × 200 points, 50 bars,
   a 50-step waterfall, and (W3) box plots (2 series × 8 categories × 200
   samples; 10⁶ samples in 4 categories, whose cost is one sort per
@@ -4502,7 +4697,9 @@ Python.
   (every golden, every conformance reference, and mutations of a
   waterfall's chart and table, of a two-series part-column table and,
   W4, of a bubble chart's point table with part columns) and
-  requires the same verdict, and the expected one, on each; with
+  requires the same verdict, and the expected one, on each (and, W5, of
+  a pie's chart and table and of `elBands`: every rule of spec.md §3.5.1,
+  `elMutations` in `el_test.go`); with
   `HP_CROSSCHECK_DIR` it adds charts taken from pages (the gallery and
   variants exports). It needs Python and is skipped under `-short`. The
   part-column rules both apply: part columns are read only when a head
@@ -4689,7 +4886,7 @@ open" below.
    script in the example's directory: it runs every fixture's
    `checks.json` and the universal checks of `checkSpec` on any renderer's
    output, and checks a running server over HTTP. Both examples' fixture
-   output passes every fixture but `markers-time`, `above-time`, `dot-keys-xy`, `dot-symbols-xy`, `keyorder-xy`, `bar-keys-band`, `dot-keys-x`, `log-y`, `log-x`, `bins-linear` and `bins-time`: `line-time`, `empty`, `bars-band`,
+   output passes every fixture but `markers-time`, `above-time`, `dot-keys-xy`, `dot-symbols-xy`, `keyorder-xy`, `bar-keys-band`, `dot-keys-x`, `log-y`, `log-x`, `bins-linear`, `bins-time` and `pie-el`: `line-time`, `empty`, `bars-band`,
    `escaping`, `collisions`, `scatter-xy` (required since the
    pipelines, wave W1 of ADR 0007's plan, drew dots on a linear axis),
    `waterfall-band` (W2), `box-band` and `candle-time` (W3),
@@ -4706,7 +4903,7 @@ open" below.
    `data-hp-key` and entry keys are optional too (their readers reject
    `keys`), and `log-y` and `log-x` (W12), until the ports have a log
    mapper (their readers reject `log`), and `bins-linear` and `bins-time`
-   (W14), whose port is open;
+   (W14), whose port is open, and `pie-el`, until W5c ports the pie;
    and both servers, like the dashboard, pass the server checks (`make
    conformance`, also a CI job that has not run on GitHub yet). ADR 0005's
    confirmation names this item.
@@ -4978,7 +5175,21 @@ open" below.
   floors"). Left to the waves that read them: the series' channel
   fields, and `scale.Log` behind `axisScale` (W12, done). Measured for W5: the
   pair a pie adds, slots 8 and 1, falls to ΔE00 6.2 in Trace light under
-  protanopia, below `cvdFloorDeltaE`. **W2 (parts and the waterfall)**:
+  protanopia, below `cvdFloorDeltaE`. **W5a and W5b (mode `el` and the
+  pie): done** (2026-12-23). Hover mode `el` (spec.md §3.5, §3.5.1, §6.5,
+  §6.6): the element pipeline in Go, both checkers, and the core client;
+  `Pie`, donuts by `Hole`, and `Fold` (see "Element charts" and "Pie"
+  under "Output structure", "Visual spec", "CSS", "Rings of slices" and
+  "Size budget"); the classes `hp-slice`, `hp-slice-label`, `hp-leader`,
+  `hp-neutral` and `hp-halo`; and the `pie-el` fixture. All additive, so
+  the spec stays version 1: the released 0.19.0 client, run once against
+  a pie in Chrome, shows no tooltip and selects nothing there, without an
+  error, and the native titles and the table read it. What the build
+  changed from the plan is in its §15. Open: W5c, the Python and Node
+  ports (both skip `pie-el`); the slice cap (the plan's question 6), where
+  slots 1, 2, 7, 5 for four slices would pass every simulation, at the
+  price of a slot rule of its own; and a check in Firefox and Safari, as
+  the browser tests run Chrome only. **W2 (parts and the waterfall)**:
   `Waterfall` (see "Public API", "Visual spec" and the Waterfall entry
   under "Output structure"); values with parts in the payload, the native
   titles and the table's part columns (spec.md §3.5, §3.7, §3.8, with
@@ -5772,8 +5983,8 @@ open" below.
   `build.mjs` agree is open; the tooling is unchanged.
 - **Core budget headroom.** Raised to 22,528 and 9,728 on 2026-12-23
   for dot symbols, W5, W9 and W10 together (see "Size budget"). With dot
-  symbols the core measures 20,769 bytes minified and 8,793 gzipped, 1,759
-  and 935 under it, which the other three are to use; the marks companion
+  symbols and W5 the core measures 21,933 bytes minified and 9,262 gzipped,
+  595 and 466 under it, which W9 and W10 are to use; the marks companion
   has 315 and 52 left, the tween companion 192 and 1.
 - **Keyed dot ids.** Dots have no ids, so a morph matches them by
   position within their series group: when a filter on the server drops

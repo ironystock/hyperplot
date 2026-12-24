@@ -1179,6 +1179,46 @@ func ExampleAxis_log() {
 	// hyperplot: mark 0 (Bar "Errors"): bars need a linear Y axis; a log axis has no zero
 }
 
+func ExamplePie() {
+	c := plot.Chart{
+		Title: "Cloud spend by service",
+		Marks: []plot.Mark{plot.Pie{
+			Name: "Spend",
+			X:    plot.Categories{"Compute", "Storage", "Network"},
+			Y:    []float64{450, 350, 200},
+			Hole: 0.6, // a donut
+		}},
+		Y: plot.Axis{Unit: " k"},
+	}
+	svg, err := c.Render()
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	_, title, _ := strings.Cut(string(svg), `data-hp-i="0"`)
+	_, title, _ = strings.Cut(title, "<title>")
+	title, _, _ = strings.Cut(title, "</title>")
+	fmt.Println(title)
+	// Output: Compute: Spend 450 k; Share 45%
+}
+
+func ExampleFold() {
+	teams := plot.Categories{"Web", "API", "Data", "Mail", "Docs", "Ops", "QA"}
+	hours := []float64{120, 310, 95, 12, 8, 240, 20}
+	x, y := plot.Fold(teams, hours, 4, "Other")
+	fmt.Println(x, y)
+
+	c := plot.Chart{
+		Title: "Hours by team",
+		Marks: []plot.Mark{plot.Pie{Name: "Hours", X: x, Y: y, Other: "Other"}},
+	}
+	_, err := c.Render()
+	fmt.Println(err)
+	// Output:
+	// [Web API Data Ops Other] [120 310 95 240 40]
+	// <nil>
+}
+
 func ExampleMap() {
 	type row struct {
 		Day   string

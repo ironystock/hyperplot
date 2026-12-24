@@ -706,8 +706,8 @@ class Stages(unittest.TestCase):
         above-time (above, every frame), dot-keys-xy (classes, keys),
         dot-symbols-xy (symbol, symbols; each of its marks),
         bar-keys-band and dot-keys-x (keys), keyorder-xy (the chart's
-        keyOrder), and log-y and log-x (an axis's log). So are bins-linear
-        and bins-time (every frame), whose mark it does not draw."""
+        keyOrder), and log-y and log-x (an axis's log). So are bins-linear,
+        bins-time (every frame) and pie-el, whose marks it does not draw."""
         cases = [('markers-time', fixture('markers-time')[0]['chart'], 'valueTexts and omitMissing')]
         cases += [('above-time ' + n, c, 'above') for n, c in fixture('above-time')[0]['frames'].items()]
         cases += [(name, fixture(name)[0]['chart'], 'classes and keys') for name in ('dot-keys-xy', 'bar-keys-band', 'dot-keys-x')]
@@ -719,6 +719,7 @@ class Stages(unittest.TestCase):
         cases += [('log-y', fixture('log-y')[0]['chart'], r'y\.log'), ('log-x', fixture('log-x')[0]['chart'], r'x\.log')]
         cases += [('bins-linear', fixture('bins-linear')[0]['chart'], 'a bins mark')]
         cases += [('bins-time ' + n, c, 'a bins mark') for n, c in fixture('bins-time')[0]['frames'].items()]
+        cases += [('pie-el', fixture('pie-el')[0]['chart'], 'a pie mark')]
         for name, c, want in cases:
             with self.subTest(name):
                 with self.assertRaisesRegex(ValueError, want):

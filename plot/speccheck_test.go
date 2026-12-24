@@ -172,7 +172,7 @@ func checkSpec(chart, table []byte) specReport {
 	}
 	checkSymbolDots(&r, root)
 	checkAnnotations(&r, root, id)
-	for _, s := range []string{"circle.hp-focus", "rect.hp-brush", "[data-hp-active]"} {
+	for _, s := range []string{"circle.hp-focus", "path.hp-focus", "path.hp-halo", "rect.hp-brush", "[data-hp-active]"} {
 		if len(query(root, s)) > 0 {
 			r.addf("§3.3: the server emitted %s, which only the client writes", s)
 		}
@@ -181,6 +181,11 @@ func checkSpec(chart, table []byte) specReport {
 	geo := checkGeometry(&r, root)
 	tips := checkTips(&r, root, chart, geo, len(series), slots)
 	checkBins(&r, root, series, geo, tips)
+	if tips.Mode == "el" {
+		checkEl(&r, root, id, tips, geo, len(series))
+	} else {
+		checkY(&r, root)
+	}
 
 	if table != nil {
 		checkTable(&r, table, id, tips, order, names)
@@ -482,26 +487,12 @@ func checkGeometry(r *specReport, root *xnode) wireGeometry {
 	if !(g.l < g.r && g.t < g.b) {
 		r.addf("§4.2: data-hp-plot %q is empty", root.get("data-hp-plot"))
 	}
-	domain := func(attr string, f []string) (float64, float64) {
-		if len(f) != 3 {
-			r.addf("§4.2: %s %q is not \"kind d0 d1\"", attr, root.get(attr))
-			return 0, 0
-		}
-		d0, d1 := canonicalNumber(r, attr, f[1]), canonicalNumber(r, attr, f[2])
-		if !(d0 < d1) {
-			r.addf("§4.2: %s %q has d0 >= d1", attr, root.get(attr))
-		}
-		if f[0] == "log" && !(d0 > 0) {
-			r.addf("§4.2: %s %q starts at or below zero", attr, root.get(attr))
-		}
-		return d0, d1
-	}
 	if x, ok := root.attr("data-hp-x"); ok {
 		f := strings.Split(x, " ")
 		g.xKind = f[0]
 		switch g.xKind {
 		case "time", "linear", "log":
-			g.x0, g.x1 = domain("data-hp-x", f)
+			g.x0, g.x1 = checkDomainAttr(r, root, "data-hp-x", f)
 		case "band":
 			if len(f) != 1 {
 				r.addf("§4.2: data-hp-x %q: band has no domain", x)
@@ -510,13 +501,143 @@ func checkGeometry(r *specReport, root *xnode) wireGeometry {
 			r.addf("§4.2: data-hp-x %q has an unknown kind", x)
 		}
 	}
+	g.ok = true
+	return g
+}
+
+// checkDomainAttr checks the "kind d0 d1" of a geometry attribute, split
+// into f, and returns its domain.
+func checkDomainAttr(r *specReport, root *xnode, attr string, f []string) (d0, d1 float64) {
+	if len(f) != 3 {
+		r.addf("§4.2: %s %q is not \"kind d0 d1\"", attr, root.get(attr))
+		return 0, 0
+	}
+	d0, d1 = canonicalNumber(r, attr, f[1]), canonicalNumber(r, attr, f[2])
+	if !(d0 < d1) {
+		r.addf("§4.2: %s %q has d0 >= d1", attr, root.get(attr))
+	}
+	if f[0] == "log" && !(d0 > 0) {
+		r.addf("§4.2: %s %q starts at or below zero", attr, root.get(attr))
+	}
+	return d0, d1
+}
+
+// checkY checks data-hp-y (§4.2), which every mode but el has.
+func checkY(r *specReport, root *xnode) {
 	y := strings.Split(root.get("data-hp-y"), " ")
 	if y[0] != "linear" && y[0] != "log" {
 		r.addf("§4.2: data-hp-y %q is not linear or log", root.get("data-hp-y"))
 	}
-	domain("data-hp-y", y)
-	g.ok = true
-	return g
+	checkDomainAttr(r, root, "data-hp-y", y)
+}
+
+// canonicalIndex matches a data-hp-i value: a decimal integer without a
+// sign or leading zeros.
+var canonicalIndex = regexp.MustCompile(`^(0|[1-9][0-9]{0,8})$`)
+
+// checkEl checks what mode el adds to §3.5 (checkTips has checked the
+// payload's shape): no x or y scale (§4.2), and the targets of §3.5.1 with
+// their rows' entries, ids (§4.1) and titles (§3.7).
+func checkEl(r *specReport, root *xnode, id string, tips wireTipsPayload, geo wireGeometry, nSeries int) {
+	if geo.xKind != "" && geo.xKind != "band" {
+		r.addf("§3.2: mode el with data-hp-x kind %q, want none or band", geo.xKind)
+	}
+	if v, ok := root.attr("data-hp-y"); ok {
+		r.addf("§3.2: mode el with data-hp-y %q", v)
+	}
+	// holder returns the nearest element at or above n, below top, that ok
+	// accepts, or nil.
+	holder := func(n *xnode, ok func(*xnode) bool) *xnode {
+		for ; n != nil; n = n.parent {
+			if ok(n) {
+				return n
+			}
+		}
+		return nil
+	}
+	isTarget := func(n *xnode) bool { _, ok := n.attr("data-hp-i"); return ok }
+	targets := map[int]*xnode{}
+	for _, n := range query(root, "[data-hp-i]") {
+		v := n.get("data-hp-i")
+		if holder(n, func(a *xnode) bool { return a.name == "g" && a.hasClass("hp-marks") }) == nil {
+			r.addf("§3.5.1: %s has data-hp-i outside g.hp-marks", n.path())
+		}
+		if holder(n.parent, isTarget) != nil {
+			r.addf("§3.5.1: %s lies inside another target", n.path())
+		}
+		if !canonicalIndex.MatchString(v) {
+			r.addf("§3.5.1: %s data-hp-i %q is not a decimal integer", n.path(), v)
+			continue
+		}
+		i, _ := strconv.Atoi(v)
+		if i >= len(tips.Rows) {
+			r.addf("§3.5.1: %s is the target of row %d, but there are %d rows", n.path(), i, len(tips.Rows))
+			continue
+		}
+		if targets[i] != nil {
+			r.addf("§3.5.1: row %d has two targets", i)
+		}
+		targets[i] = n
+		if (n.get("fill") == "none" || n.hasClass("hp-hit") || n.hasClass("hp-nodata")) && n.get("pointer-events") != "all" {
+			r.addf(`§3.5.1: %s is not filled and has no pointer-events="all"`, n.path())
+		}
+		if key, ok := strings.CutPrefix(n.get("id"), id+"-e-"); (!ok || key == "") && !n.hasClass("hp-series") {
+			r.addf("§4.1: target id %q is not %s-e-{rowKey}", n.get("id"), id)
+		}
+		want := xmlChars(rowReading(tips.Rows[i]))
+		if k := n.elements(); len(k) == 0 || k[0].name != "title" {
+			r.addf("§3.7: %s has no <title> as its first child", n.path())
+		} else if got := k[0].text(); got != want {
+			r.addf("§3.7: %s is titled %q, but its row reads %q", n.path(), got, want)
+		}
+	}
+	for i, row := range tips.Rows {
+		n := targets[i]
+		g := holder(n, func(a *xnode) bool { return a.name == "g" && a.hasClass("hp-series") })
+		if n != nil && g == nil {
+			if len(row.V) != nSeries {
+				r.addf("§3.5: row %d, whose target lies outside every series group, lists %d series, want all %d", i, len(row.V), nSeries)
+			}
+			continue
+		}
+		if len(row.V) != 1 {
+			r.addf("§3.5: row %d lists %d series, want 1", i, len(row.V))
+			continue
+		}
+		slot := 0
+		if g != nil && entryLen(row.V[0]) && json.Unmarshal(row.V[0][0], &slot) == nil && slot != 0 && !g.hasClass("hp-s"+strconv.Itoa(slot)) {
+			r.addf("§3.5: row %d has slot %d, but its target lies in %s", i, slot, g.path())
+		}
+	}
+}
+
+// rowReading is a metadata row as a client announces it, which a target's
+// title must hold (§3.7).
+func rowReading(row wireTipsRow) string {
+	var vals []string
+	for _, e := range row.V {
+		var name, val string
+		if !entryLen(e) || json.Unmarshal(e[1], &name) != nil || json.Unmarshal(e[2], &val) != nil {
+			continue // reported by checkTips
+		}
+		if val == "–" {
+			val = "no data"
+		}
+		if name != "" && val != "" {
+			val = " " + val
+		}
+		if val = name + val; val != "" {
+			vals = append(vals, val)
+		}
+	}
+	t := ""
+	if row.T != nil {
+		t = *row.T
+	}
+	if t != "" && len(vals) > 0 {
+		t += ": "
+	}
+	return t + strings.Join(vals, ", ")
 }
 
 // checkTips checks §3.5 and §4.3 and returns the payload.
@@ -608,11 +729,25 @@ func checkTips(r *specReport, root *xnode, raw []byte, geo wireGeometry, nSeries
 				r.addf("§3.5: point x %v is outside the plot [%v, %v]", p[0], geo.l, geo.r)
 			}
 		}
+	case "el":
+		if len(tips.Pts) != n {
+			r.addf("§3.5: %d pts for %d rows", len(tips.Pts), n)
+		}
+		for i, p := range tips.Pts {
+			if len(p) != 2 {
+				r.addf("§3.5: anchor %v is not [x, y]", p)
+			} else if geo.ok && (p[0] < geo.l-0.01 || p[0] > geo.r+0.01 || p[1] < geo.t-0.01 || p[1] > geo.b+0.01) {
+				r.addf("§3.5: the anchor %v of row %d is outside data-hp-plot", p, i)
+			}
+		}
+		if len(tips.Xs) > 0 || tips.Bw != nil || tips.Top != nil || tips.Bottom != nil {
+			r.addf("§3.5: xs, bw, top or bottom in mode el")
+		}
 	default:
 		r.addf("§3.5: unknown mode %q", tips.Mode)
 		return tips
 	}
-	if n > 0 && geo.xKind == "" {
+	if n > 0 && geo.xKind == "" && tips.Mode != "el" {
 		r.addf("§4.2: %d rows but no data-hp-x", n)
 	}
 	keys := map[string]bool{}
@@ -668,8 +803,8 @@ func checkTips(r *specReport, root *xnode, raw []byte, geo wireGeometry, nSeries
 			// string, and only in modes x and band (§3.5).
 			if len(e) == 4 {
 				var key string
-				if tips.Mode == "xy" {
-					r.addf("§3.5: row %d entry has a point key in mode xy", i)
+				if tips.Mode == "xy" || tips.Mode == "el" {
+					r.addf("§3.5: row %d entry has a point key in mode %s", i, tips.Mode)
 				} else if len(e[3]) == 0 || e[3][0] != '"' || json.Unmarshal(e[3], &key) != nil || key == "" {
 					r.addf("§3.5: row %d entry point key %s is not a non-empty string", i, e[3])
 				}
@@ -879,7 +1014,11 @@ func checkTable(r *specReport, b []byte, id string, tips wireTipsPayload, order 
 	if len(rows) != len(tips.Rows) {
 		r.addf("§3.8: %d table rows for %d metadata rows", len(rows), len(tips.Rows))
 	}
-	order = seriesOrder(r, tips, order, names, root, rows, cols)
+	if tips.Mode == "el" {
+		order = nil // a row's values are its columns', in order
+	} else {
+		order = seriesOrder(r, tips, order, names, root, rows, cols)
+	}
 	ids := map[string]bool{}
 	for i, tr := range rows {
 		rid := tr.get("id")
@@ -927,7 +1066,8 @@ func checkTable(r *specReport, b []byte, id string, tips wireTipsPayload, order 
 // x column keeps (Dot.XFormat). Since
 // rows are compared in order, this also checks the order §3.8 requires.
 // Text is compared as XML carries it: the controls §3.6 drops are dropped
-// from the metadata's strings too.
+// from the metadata's strings too. In mode el (order nil) the cells after
+// the header hold the row's values by position: one, or one per series.
 func checkTableRow(r *specReport, tr *xnode, rid, mode string, row wireTipsRow, cols []tableColumn, order []int) {
 	heading := ""
 	if row.T != nil {

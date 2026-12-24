@@ -504,13 +504,17 @@ def check_spec(chart: bytes, table: bytes | None = None) -> list[str]:
             r.append(f'§4.1: link id {lid!r} is not {cid}-l-{{xKey}}')
     _check_symbol_dots(r, root)
     _check_annotations(r, root, cid)
-    for s in ('circle.hp-focus', 'rect.hp-brush', '[data-hp-active]'):
+    for s in ('circle.hp-focus', 'path.hp-focus', 'path.hp-halo', 'rect.hp-brush', '[data-hp-active]'):
         if query(root, s):
             r.append(f'§3.3: the server emitted {s}, which only the client writes')
 
     geo = _check_geometry(r, root)
     tips = _check_tips(r, root, chart, geo, len(series), slots)
     _check_bins(r, root, series, geo, tips)
+    if tips['mode'] == 'el':
+        _check_el(r, root, cid, tips, geo, len(series))
+    else:
+        _check_y(r, root)
     if table is not None:
         _check_table(r, table, cid, tips, order, names)
     return r
@@ -831,34 +835,120 @@ def _check_geometry(r: list[str], root: Node) -> Geometry:
     if not (g.l < g.r and g.t < g.b):
         r.append(f'§4.2: data-hp-plot {root.get("data-hp-plot")!r} is empty')
 
-    def domain(attr, f):
-        if len(f) != 3:
-            r.append(f'§4.2: {attr} {root.get(attr)!r} is not "kind d0 d1"')
-            return 0.0, 0.0
-        d0, d1 = _canonical(r, attr, f[1]), _canonical(r, attr, f[2])
-        if not d0 < d1:
-            r.append(f'§4.2: {attr} {root.get(attr)!r} has d0 >= d1')
-        if f[0] == 'log' and not d0 > 0:
-            r.append(f'§4.2: {attr} {root.get(attr)!r} starts at or below zero')
-        return d0, d1
-
     x = root.attr('data-hp-x')
     if x is not None:
         f = x.split(' ')
         g.x_kind = f[0]
         if g.x_kind in ('time', 'linear', 'log'):
-            g.x0, g.x1 = domain('data-hp-x', f)
+            g.x0, g.x1 = _check_domain(r, root, 'data-hp-x', f)
         elif g.x_kind == 'band':
             if len(f) != 1:
                 r.append(f'§4.2: data-hp-x {x!r}: band has no domain')
         else:
             r.append(f'§4.2: data-hp-x {x!r} has an unknown kind')
+    g.ok = True
+    return g
+
+
+def _check_domain(r: list[str], root: Node, attr: str, f: list[str]) -> tuple[float, float]:
+    """The domain of a geometry attribute's "kind d0 d1", split into f."""
+    if len(f) != 3:
+        r.append(f'§4.2: {attr} {root.get(attr)!r} is not "kind d0 d1"')
+        return 0.0, 0.0
+    d0, d1 = _canonical(r, attr, f[1]), _canonical(r, attr, f[2])
+    if not d0 < d1:
+        r.append(f'§4.2: {attr} {root.get(attr)!r} has d0 >= d1')
+    if f[0] == 'log' and not d0 > 0:
+        r.append(f'§4.2: {attr} {root.get(attr)!r} starts at or below zero')
+    return d0, d1
+
+
+def _check_y(r: list[str], root: Node):
+    """data-hp-y (§4.2), which every mode but el has."""
     y = root.get('data-hp-y').split(' ')
     if y[0] not in ('linear', 'log'):
         r.append(f'§4.2: data-hp-y {root.get("data-hp-y")!r} is not linear or log')
-    domain('data-hp-y', y)
-    g.ok = True
-    return g
+    _check_domain(r, root, 'data-hp-y', y)
+
+
+# A data-hp-i value: a decimal integer without a sign or leading zeros.
+_INDEX = re.compile(r'0|[1-9][0-9]{0,8}')
+
+
+def _check_el(r: list[str], root: Node, cid: str, tips: dict, geo: Geometry, n_series: int):
+    """What mode el adds to §3.5 (_check_tips has checked the payload's
+    shape): no x or y scale (§4.2), and the targets of §3.5.1 with their
+    rows' entries, ids (§4.1) and titles (§3.7)."""
+    if geo.x_kind not in ('', 'band'):
+        r.append(f'§3.2: mode el with data-hp-x kind {geo.x_kind!r}, want none or band')
+    if root.attr('data-hp-y') is not None:
+        r.append(f'§3.2: mode el with data-hp-y {root.get("data-hp-y")!r}')
+
+    def holder(n, ok):
+        """The nearest node at or above n that ok accepts, or None."""
+        while n is not None and not ok(n):
+            n = n.parent
+        return n
+
+    rows = tips['rows']
+    targets: dict[int, Node] = {}
+    for n in query(root, '[data-hp-i]'):
+        v = n.get('data-hp-i')
+        if holder(n, lambda a: a.name == 'g' and a.has_class('hp-marks')) is None:
+            r.append(f'§3.5.1: {n.path()} has data-hp-i outside g.hp-marks')
+        if holder(n.parent, lambda a: a.attr('data-hp-i') is not None) is not None:
+            r.append(f'§3.5.1: {n.path()} lies inside another target')
+        if not _INDEX.fullmatch(v):
+            r.append(f'§3.5.1: {n.path()} data-hp-i {v!r} is not a decimal integer')
+            continue
+        i = int(v)
+        if i >= len(rows):
+            r.append(f'§3.5.1: {n.path()} is the target of row {i}, but there are {len(rows)} rows')
+            continue
+        if i in targets:
+            r.append(f'§3.5.1: row {i} has two targets')
+        targets[i] = n
+        if ((n.get('fill') == 'none' or n.has_class('hp-hit') or n.has_class('hp-nodata'))
+                and n.get('pointer-events') != 'all'):
+            r.append(f'§3.5.1: {n.path()} is not filled and has no pointer-events="all"')
+        tid = n.get('id')
+        if not (tid.startswith(cid + '-e-') and len(tid) > len(cid) + 3) and not n.has_class('hp-series'):
+            r.append(f'§4.1: target id {tid!r} is not {cid}-e-{{rowKey}}')
+        want = xml_chars(row_reading(rows[i]))
+        kids = n.elements()
+        if not kids or kids[0].name != 'title':
+            r.append(f'§3.7: {n.path()} has no <title> as its first child')
+        elif kids[0].text() != want:
+            r.append(f'§3.7: {n.path()} is titled {kids[0].text()!r}, but its row reads {want!r}')
+    for i, row in enumerate(rows):
+        v = row.get('v') or []
+        n = targets.get(i)
+        g = holder(n, lambda a: a.name == 'g' and a.has_class('hp-series'))
+        if n is not None and g is None:
+            if len(v) != n_series:
+                r.append(f'§3.5: row {i}, whose target lies outside every series group, lists {len(v)} series, '
+                         f'want all {n_series}')
+            continue
+        if len(v) != 1:
+            r.append(f'§3.5: row {i} lists {len(v)} series, want 1')
+            continue
+        ent = _entry(v[0])
+        if g is not None and ent and ent[0] != 0 and not g.has_class(f'hp-s{ent[0]}'):
+            r.append(f'§3.5: row {i} has slot {ent[0]}, but its target lies in {g.path()}')
+
+
+def row_reading(row: dict) -> str:
+    """A metadata row as a client announces it, which a target's title
+    must hold (§3.7)."""
+    vals = []
+    for e in map(_entry, row.get('v') or []):
+        if e is None:
+            continue  # reported by _check_tips
+        val = 'no data' if e[2] == MISSING else e[2]
+        vals.append(f'{e[1]} {val}' if e[1] and val else e[1] + val)
+    text = ', '.join(s for s in vals if s)
+    t = row.get('t') or ''
+    return f'{t}: {text}' if t and text else t + text
 
 
 GEOMETRY_TOLERANCE = 0.05  # viewBox units: coordinates and plot are rounded to 2 decimals
@@ -1039,10 +1129,21 @@ def _check_tips(r: list[str], root: Node, raw: bytes, geo: Geometry, n_series: i
                 r.append(f'§3.5: point {p} is not [x, y]')
             elif geo.ok and (p[0] < geo.l - 0.01 or p[0] > geo.r + 0.01):
                 r.append(f'§3.5: point x {p[0]} is outside the plot [{geo.l}, {geo.r}]')
+    elif mode == 'el':
+        if len(pts) != n:
+            r.append(f'§3.5: {len(pts)} pts for {n} rows')
+        for i, p in enumerate(pts):
+            if len(p) != 2:
+                r.append(f'§3.5: anchor {p} is not [x, y]')
+            elif geo.ok and (p[0] < geo.l - 0.01 or p[0] > geo.r + 0.01
+                             or p[1] < geo.t - 0.01 or p[1] > geo.b + 0.01):
+                r.append(f'§3.5: the anchor {p} of row {i} is outside data-hp-plot')
+        if xs or any(tips[k] is not None for k in ('bw', 'top', 'bottom')):
+            r.append('§3.5: xs, bw, top or bottom in mode el')
     else:
         r.append(f'§3.5: unknown mode {mode!r}')
         return tips
-    if n > 0 and geo.x_kind == '':
+    if n > 0 and geo.x_kind == '' and mode != 'el':
         r.append(f'§4.2: {n} rows but no data-hp-x')
     keys = set()
     # Each pair of slots seen in one row, the first before the second:
@@ -1085,8 +1186,8 @@ def _check_tips(r: list[str], root: Node, raw: bytes, geo: Geometry, n_series: i
             # The 4th element, the entry's point key, is a non-empty
             # string, and only in modes x and band.
             if len(e) == 4:
-                if mode == 'xy':
-                    r.append(f'§3.5: row {i} entry has a point key in mode xy')
+                if mode in ('xy', 'el'):
+                    r.append(f'§3.5: row {i} entry has a point key in mode {mode}')
                 elif not isinstance(e[3], str) or not e[3]:
                     r.append(f'§3.5: row {i} entry point key {e[3]!r} is not a non-empty string')
             slot = ent[0]
@@ -1144,7 +1245,10 @@ def _check_table(r: list[str], b: bytes, cid: str, tips: dict, order: list[int] 
     meta = tips.get('rows', [])
     if len(rows) != len(meta):
         r.append(f'§3.8: {len(rows)} table rows for {len(meta)} metadata rows')
-    order = _series_order(r, tips, order or [], names or [], root, rows, cols)
+    if tips.get('mode') == 'el':
+        order = None  # a row's values are its columns', in order
+    else:
+        order = _series_order(r, tips, order or [], names or [], root, rows, cols)
     ids = set()
     for i, tr in enumerate(rows):
         rid = tr.get('id')

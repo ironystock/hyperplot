@@ -1,0 +1,21 @@
+{
+  "spec": 1,
+  "chart": {
+    "id": "pi",
+    "title": "Visits by source",
+    "width": 240,
+    "height": 120,
+    "animate": true,
+    "marks": [
+      {
+        "type": "pie",
+        "name": "Visits",
+        "x": { "categories": ["Search", "Direct", "Other", "<b>&\"", "Gone"] },
+        "y": [50, 25, 12.5, 12.5, 0],
+        "other": "Other",
+        "hole": 0.6
+      }
+    ]
+  },
+  "table": true
+}

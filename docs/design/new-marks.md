@@ -8,7 +8,9 @@ decisions (§11), the measurements of gate G1 and what W0 and W1 left for
 later waves; §14 records what that changed. Revised on 2026-12-10 for
 [ADR 0008](../adr/0008-binned-cells-in-mode-xy.md), a second heatmap
 route (`Cells`, in mode `xy`) that lands W10's ramp and cell names early:
-§3.2, §3.3, §3.5 and §4.3.
+§3.2, §3.3, §3.5 and §4.3. W5a and W5b (hover mode `el` and the pie) were
+built on 2026-12-23, against v0.19.0; §15 records where they differ from
+the text below.
 
 This is the detailed design behind ADR 0007: one hover mode for every chart
 that x, band and xy cannot hit, one convention for readings with several
@@ -47,6 +49,7 @@ field, starting with its name).
 12. [Risks](#12-risks)
 13. [Review notes](#13-review-notes)
 14. [After W0, W1 and G1](#14-after-w0-w1-and-g1)
+15. [What W5 changed](#15-what-w5-changed)
 
 ## 1. Scope and coverage
 
@@ -3021,7 +3024,7 @@ both validators, the conformance README and the documents of §4.9 item 8.
 | **W2** parts + waterfall | §4.2 parts; part columns; `hp-up`/`hp-down`/`hp-total`; `-l-` ids | §1, §2.1, §3.5 parts, §3.7, §3.8 parts, §4.1 links, Appendix B join | `waterfall-band` | 1 | | 1 | 0.4 | 0.4 | 2.8 |
 | **W3** box + candle | `Box`, `BoxStats`, `Candle` (with OHLC below 5 px); the bar rounding skips non-Categories x without an error (`TestBarOnNonCategoryX`), so this wave gives the candle its own rounding and writer, or a validation error | §3.5 mode rule (boxes, candles), §4.1 `-m-` | `box-band`, `candle-time` | 2 | | 0.4 | 2 | 2 | 6.4 |
 | **W4** bubble | **done** (2026-12-07, with the ports; §5.4, §11 item 18): `Dot.Size`, `BubbleScale`, `Chart.Bubble`, `circle.hp-bubble`, the point table's part columns; no client change | §3.7 bubbles | `bubble-xy` | 1 | | 0.4 | 1 | 1 | 3.4 |
-| **W5** mode `el` + pie and donut | the element pipeline, `Pie`, `Fold`; mode `el` in the core (without `cols` and `ky`); text-width ports; the slice-ring colour check | §1, §1.1, §2.2 mode, §2.3, §3.2, §3.3, §3.5 `el`, §3.5.1, §3.7, §3.8 flat and `tfoot`, §4.1 `-e-` and series, §4.2, §4.3, §6.5, §6.6, §6.8.4, §6.8.8, §8, Appendix B row keys | `pie-el` | 2 | 1.4 | 1.4 | 1.4 | 1.4 | 7.6 |
+| **W5** mode `el` + pie and donut | **W5a and W5b done** (2026-12-23; §15), W5c (the ports) open: the element pipeline, `Pie`, `Fold`; mode `el` in the core (without `cols` and `ky`); text-width ports; the slice-ring colour check | §1, §1.1, §2.2 mode, §2.3, §3.2, §3.3, §3.5 `el`, §3.5.1, §3.7, §3.8 flat and `tfoot`, §4.1 `-e-` and series, §4.2, §4.3, §6.5, §6.6, §6.8.4, §6.8.8, §8, Appendix B row keys | `pie-el` | 2 | 1.4 | 1.4 | 1.4 | 1.4 | 7.6 |
 | **W6** horizontal + funnel | `Chart.Horizontal` (Bar, Box, Dot), row bands, `Funnel` | §3.5.1 row bands | `hbar-el`, `funnel-el` | 2.7 | | 0.4 | 1.4 | 1.4 | 5.9 |
 | **W7** bullet + gauge | `Bullet`, `Range`, `Gauge`; `g.hp-ranges` | §3.3 order, §4.1 `-t-` | `bullet-band`, `bullet-el`, `gauge-el` | 1.4 | | 0.4 | 1.4 | 1.4 | 4.6 |
 | **W8** radar + units | `Radar`, `Units`, `Icon` | none beyond W5 and W6 | `radar-el`, `units-el` | 2 | | 0.4 | 1.7 | 1.7 | 5.8 |
@@ -3453,3 +3456,85 @@ were inferred), the plan uses the corrected figures. What changed:
 * **§4.13**: hover cost at the caps, as whole frames (about 1.4 to
   2.0 ms at the heatmap cap): the caps hold for hover.
 * **§12**: risks 1 and 2 restated from measurements.
+
+## 15. What W5 changed
+
+W5a and W5b were built on 2026-12-23 on v0.19.0, long after the
+plan's base (v0.2.0). [spec.md](../../spec/spec.md) and
+[DESIGN.md](../DESIGN.md) hold what was built; where §4, §6.1 and §8
+above differ, they are superseded. The differences:
+
+**Because the contract had moved on**
+
+* **Author classes** (v0.4.0): `Pie.Class` goes on every slice's group,
+  legend key and tooltip key, as on every series.
+* **Point keys** (v0.16.0, v0.18.0): none in mode `el`. A row's `k` is its
+  category and already names the one element it stands for, so the spec
+  forbids `p` and an entry's 4th element there, and both checkers say so.
+* **Hidden points** (v0.16.0): a row is hidden when its target is, or when
+  every series group its entries name is. The pointer, the keys, select
+  and the tab stop pass over it as in the other modes.
+* **Exact ties** (v0.17.0): between anchors as in mode `xy`; the hit by
+  element has none.
+* **Key order** (`ko`, v0.17.0) belongs to mode `xy` only; mode `el` steps
+  in row order.
+* **The tooltip trap** (§4.1.3's 400 ms rule) was solved in v0.19.0 for
+  every mode: the tooltip takes no pointer events. W5 adds nothing, and
+  G1's scans pass, with a click after each step.
+* **`Cells`** (ADR 0008) took the ramp and the word "cell" for mode `xy`.
+  Mode `el`'s grid (`cols`) stays W10's, as `Heatmap`.
+* **The marks companion** (v0.19.0) is for keyed dots in mode `x`. Mode
+  `el` never calls for it and marks nothing with `data-hp-active`.
+* **The budget**: the maintainer raised the core to 22,528 / 9,728 bytes
+  on 2026-12-23, so §4.12's gate of 8,429 is void. Mode `el` cost
+  +1,155 / +468 (G1's prototype: +1,174 / +463), and the core measured
+  21,611 / 9,156 with it (21,727 / 9,190 after its review, which made a
+  group hidden by `display: none` count as hidden in Chrome).
+
+**Decided while building** (the first four are for the maintainer to
+confirm)
+
+* **The slice cap is six**, `Other` included (question 6). It is the
+  largest count whose ring passes the floor without `Other`; rings of
+  four, and of three and five coloured slices with `Other`, fail and rely
+  on their labels. `NoLabels` allows three slices, `Other` included, where
+  the plan said three coloured ones: `Other` with three fails.
+* **Other's entry carries its group's slot**, not 0, and `hp-neutral`
+  colours it. With slot 0 the client could not find the group, so the
+  tooltip had no key, and hiding the group by CSS or selecting an `Other`
+  of 0% would not have worked. The client copies `hp-neutral` to the
+  tooltip's key.
+* **A pie is drawn alone**: annotations, which need an axis, are an error
+  beside it rather than ignored.
+* **`Fold` always ends with `other`**, at size 0 when nothing was left to
+  fold, so that a live pie keeps its slices.
+* **A missing size** keeps its row (`"–"`), group and legend key and has no
+  label; a slice of 0% has one. A pie without categories draws "No data".
+* **No crosshair line** is written in mode `el`, and no `rect.hp-band-hl`.
+* **The view-transition key keep** stays out: G1's combined test passes
+  without it.
+* **The hit element is not handed to the outline**: `elOf`, which hidden
+  points needed anyway, finds the target by index from a cache.
+* **The halo's fallback** is `stroke="#fff"` with the stylesheet's
+  `var(--hp-surface)` over it, not `var()` in the attribute, which was not
+  checked in Firefox and WebKit. On a dark page with a stylesheet older
+  than the client the halo is white.
+* **The fixture's fields**: `over` (what hit testing finds at a position)
+  and `consumed` (whether a key was) extend the `hover`, `tooltip` and
+  `keyboard` expectations, in place of the kinds `hoverTarget` and `keys`.
+* **Tests**: pies have their own `FuzzPie` instead of a branch in
+  `FuzzRender`, whose inputs are all about axes, and the benchmark is
+  `BenchmarkRenderPie6`, at the cap. A test-only mark, `elBands`, covers
+  what the spec allows and a pie does not use.
+
+**Left open**: W5c; Firefox and WebKit (hit testing, the outline and the
+arcs were tested in Chrome only); a manual look at the native tooltip
+beside the client's (§4.5) and the `graphics-symbol` question; and
+`-e-` ids of charts whose rows have `ky` (W9).
+
+**For the waves that follow**: "Element charts" in DESIGN.md says what a
+new element mark needs. The funnel (W6), units and radar (W8), gauge (W7)
+and treemap (W9) are `elMark`s. Horizontal bars, boxes and dots (W6) have
+axes, so they go through the cartesian pipeline with the axes exchanged
+and use this one's payload (`tipsEl`), titles (`reading`) and target
+attributes.

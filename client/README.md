@@ -94,6 +94,10 @@ draws data itself.
   `"y-desc"` top to bottom). Of dots at exactly the same distance from the
   pointer, the one painted on top wins, so a series drawn above (a Go
   `Dot`'s `Above`) wins over the dot it covers.
+  A chart without axes, such as a pie, uses hover mode `el`: the tooltip
+  shows for the element under the pointer (`data-hp-i`), or beside them
+  all for the nearest anchor within reach, the element is outlined, and the arrow keys step through the
+  elements in the payload's order.
   Each tooltip key is coloured by its series slot (`hp-key hp-s{N}`) and
   also gets that series group's author classes, such as a Go mark's
   `Class`. The tooltip sits outside the chart, so a page rule that should
@@ -269,8 +273,8 @@ mux.HandleFunc("GET /charts/latency", func(w http.ResponseWriter, r *http.Reques
 |---|---|---|
 | [hyperplot](https://github.com/ironystock/hyperplot) (the reference) | Go | 3 |
 | [the server guide's example](../docs/implementing-a-server.md) (line charts on a time axis) | Python, standard library | 3 |
-| [`examples/python`](../examples/python/) (every fixture but `markers-time`, whose forms are optional, `above-time`, whose `g.hp-marks.hp-above` is optional, `dot-keys-xy`, whose point classes, `data-hp-key` and row `p` are optional, `dot-symbols-xy`, whose symbols are optional, `keyorder-xy`, whose payload field `ko` is optional, `bar-keys-band` and `dot-keys-x`, whose `data-hp-key` and entry keys are optional, `log-y` and `log-x`, whose log axes it does not draw, and `bins-linear` and `bins-time`, as it draws no histograms yet; pages with lines, grouped bars, SSE) | Python, standard library | 3 |
-| [`examples/node`](../examples/node/) (every fixture but `markers-time`, whose forms are optional, `above-time`, whose `g.hp-marks.hp-above` is optional, `dot-keys-xy`, whose point classes, `data-hp-key` and row `p` are optional, `dot-symbols-xy`, whose symbols are optional, `keyorder-xy`, whose payload field `ko` is optional, `bar-keys-band` and `dot-keys-x`, whose `data-hp-key` and entry keys are optional, `log-y` and `log-x`, whose log axes it does not draw, and `bins-linear` and `bins-time`, as it draws no histograms yet; pages with lines, grouped bars, SSE) | Node, `node:` built-ins | 3 |
+| [`examples/python`](../examples/python/) (every fixture but `markers-time`, whose forms are optional, `above-time`, whose `g.hp-marks.hp-above` is optional, `dot-keys-xy`, whose point classes, `data-hp-key` and row `p` are optional, `dot-symbols-xy`, whose symbols are optional, `keyorder-xy`, whose payload field `ko` is optional, `bar-keys-band` and `dot-keys-x`, whose `data-hp-key` and entry keys are optional, `log-y` and `log-x`, whose log axes it does not draw, `bins-linear` and `bins-time`, as it draws no histograms yet, and `pie-el`, as it draws no pies yet; pages with lines, grouped bars, SSE) | Python, standard library | 3 |
+| [`examples/node`](../examples/node/) (every fixture but `markers-time`, whose forms are optional, `above-time`, whose `g.hp-marks.hp-above` is optional, `dot-keys-xy`, whose point classes, `data-hp-key` and row `p` are optional, `dot-symbols-xy`, whose symbols are optional, `keyorder-xy`, whose payload field `ko` is optional, `bar-keys-band` and `dot-keys-x`, whose `data-hp-key` and entry keys are optional, `log-y` and `log-x`, whose log axes it does not draw, `bins-linear` and `bins-time`, as it draws no histograms yet, and `pie-el`, as it draws no pies yet; pages with lines, grouped bars, SSE) | Node, `node:` built-ins | 3 |
 
 To add yours, check it against the
 [conformance fixtures](../spec/conformance/README.md) with
@@ -483,15 +487,16 @@ against the budgets in `build.mjs`:
 
 | File | Minified (budget) | Minified + gzip (budget) |
 |---|---|---|
-| `hx-plot.js` | 20,769 (22,528) | 8,793 (9,728) |
+| `hx-plot.js` | 21,933 (22,528) | 9,262 (9,728) |
 | `hx-plot-brush.js` | 3,361 (4,096) | 1,736 (2,048) |
 | `hx-plot-tween.js` | 1,856 (2,048) | 1,023 (1,024) |
 | `hx-plot-marks.js` | 1,733 (2,048) | 972 (1,024) |
 
 Every script is within its budget, and CI runs the check. The core's
 budget was raised from 13,312 and 5,632 on 2026-11-29 rather than cut by
-about a quarter, and from 20,480 and 8,704 on 2026-12-23 for dot symbols
-and the marks planned next; trimming it is still on the roadmap
+about a quarter, and to 22,528 and 9,728 on 2026-12-23 for charts
+without axes (hover mode `el`), dot symbols and the marks planned next;
+trimming it is still on the roadmap
 ([DESIGN.md, "Size budget"](../docs/DESIGN.md#size-budget)).
 
 ## Development

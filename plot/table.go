@@ -13,7 +13,7 @@ import (
 // chart's data, the equivalent of the chart for screen readers, keyboard
 // users and anyone who wants exact numbers. Its caption is the chart's
 // title, and the x column is headed by X.Label ("Time", "Step" for a
-// [Waterfall], or "X" when it is empty). There is one row per x value and
+// [Waterfall], "Category" for a [Pie], or "X" when it is empty). There is one row per x value and
 // one column per series, with values formatted like the tooltips
 // (Y.Format plus Y.Unit, or a Dot's ValueFormat, whose "" leaves the cell
 // empty) and "–" for missing values; Dot labels, when
@@ -23,7 +23,8 @@ import (
 // whose cells join back to the tooltip's value. A chart of only dots (and
 // [Cells]) lists one row per point instead, and one per drawn cell; when a
 // [Dot] has Size, its Y column is two part columns, the y value and the
-// size. Points outside the x domain (the
+// size. A Pie lists one row per slice, its size and share, and the total
+// in a <tfoot>. Points outside the x domain (the
 // overscan point of a sliding window) have no row.
 //
 // The table's id is the chart's id plus "-table", and each body row has a
@@ -83,6 +84,11 @@ func (p *plan) table() string {
 		caption = "Chart data"
 	}
 	t.raw("<caption>" + svg.Escape(caption) + "</caption>")
+	if p.el != nil {
+		p.el.table(&t, p)
+		t.raw("</table>")
+		return t.b.String()
+	}
 	xHead := p.c.X.Label
 	switch {
 	case xHead != "":
@@ -128,7 +134,15 @@ func (p *plan) seriesTable(t *tableWriter, xHead string) {
 	for _, s := range p.series {
 		hasLabels = hasLabels || s.labels != nil
 	}
-	p.seriesHead(t, xHead, hasLabels)
+	lead := []string{xHead}
+	if hasLabels {
+		lead = []string{"Label", xHead}
+	}
+	cols := make([]headCol, len(p.series))
+	for i, s := range p.series {
+		cols[i] = headCol{s.label, s.partLabels()}
+	}
+	t.head(lead, cols)
 	t.raw("<tbody>")
 	for _, r := range rows {
 		t.row(p.id + "-r-" + r.id)
@@ -166,17 +180,23 @@ func (p *plan) seriesTable(t *tableWriter, xHead string) {
 	t.raw("</tbody>")
 }
 
-// seriesHead writes the head of a series table: the label and x columns,
-// then one column per series, or per part for a series whose values have
-// parts (spec/spec.md §3.8). A part column is headed
-// <th scope="col" data-hp-part="{label}">. When more than one series has
-// parts, the head is two rows: the label, x and plain series columns span
-// both, and each series with parts heads its part columns with a
-// colgroup cell.
-func (p *plan) seriesHead(t *tableWriter, xHead string, hasLabels bool) {
+// headCol is a value column of a table: its label and, when its values
+// have parts (see parts.go), the parts' labels, one column each.
+type headCol struct {
+	label string
+	parts []string
+}
+
+// head writes the head of a table: the lead columns (a series table's
+// label and x columns), then one column per value column, or per part for
+// one whose values have parts (spec/spec.md §3.8). A part column is headed
+// <th scope="col" data-hp-part="{label}">. When more than one column has
+// parts, the head is two rows: the lead and plain columns span both, and
+// each column with parts heads its part columns with a colgroup cell.
+func (t *tableWriter) head(lead []string, cols []headCol) {
 	withParts := 0
-	for _, s := range p.series {
-		if s.partLabels() != nil {
+	for _, c := range cols {
+		if c.parts != nil {
 			withParts++
 		}
 	}
@@ -187,35 +207,34 @@ func (p *plan) seriesHead(t *tableWriter, xHead string, hasLabels bool) {
 	head := func(text string) {
 		t.raw(`<th scope="col"` + span + ">" + svg.Escape(text) + "</th>")
 	}
-	partCells := func(s *series) {
-		for _, l := range s.partLabels() {
+	partCells := func(c headCol) {
+		for _, l := range c.parts {
 			name := l
 			if name == "" {
-				name = s.label // the unlabelled part is the value itself
+				name = c.label // the unlabelled part is the value itself
 			}
 			t.raw(`<th scope="col" data-hp-part="` + svg.Escape(l) + `">` + svg.Escape(name) + "</th>")
 		}
 	}
 	t.raw("<thead><tr>")
-	if hasLabels {
-		head("Label")
+	for _, l := range lead {
+		head(l)
 	}
-	head(xHead)
-	for _, s := range p.series {
-		switch labels := s.partLabels(); {
-		case labels == nil:
-			head(s.label)
+	for _, c := range cols {
+		switch {
+		case c.parts == nil:
+			head(c.label)
 		case withParts > 1:
-			t.raw(`<th scope="colgroup" colspan="` + strconv.Itoa(len(labels)) + `">` + svg.Escape(s.label) + "</th>")
+			t.raw(`<th scope="colgroup" colspan="` + strconv.Itoa(len(c.parts)) + `">` + svg.Escape(c.label) + "</th>")
 		default:
-			partCells(s)
+			partCells(c)
 		}
 	}
 	t.raw("</tr>")
 	if withParts > 1 {
 		t.raw("<tr>")
-		for _, s := range p.series {
-			partCells(s)
+		for _, c := range cols {
+			partCells(c)
 		}
 		t.raw("</tr>")
 	}

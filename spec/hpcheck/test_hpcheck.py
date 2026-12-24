@@ -1502,6 +1502,79 @@ class AboveTest(unittest.TestCase):
                            'carries a transform attribute')
 
 
+class ElementTest(unittest.TestCase):
+    """Mode el (§3.5, §3.5.1): no y scale, one target per index with its
+    id, title and entry. The cases of Go's elMutations, on the pie-el
+    reference; "row 0" is Search, whose target is a slice in the series
+    group of slot 1."""
+
+    CHART = read('pie-el', 'chart.svg')
+    TABLE = read('pie-el', 'table.html')
+    TITLE = '<title>Search: Visits 50; Share 50%</title>'
+
+    def mutated(self, old: str, new: str, doc: bytes | None = None) -> bytes:
+        doc = self.CHART if doc is None else doc
+        self.assertIn(old.encode(), doc)
+        return doc.replace(old.encode(), new.encode(), 1)
+
+    def test_valid(self):
+        self.assertEqual(hpcheck.check_spec(self.CHART, self.TABLE), [])
+        self.assertEqual(hpcheck.check_spec(self.mutated(' data-hp-plot=', ' data-hp-x="band" data-hp-plot=')), [])
+
+    def test_mutations(self):
+        for name, old, new, want in [
+            ('y scale', ' data-hp-plot=', ' data-hp-y="linear 0 1" data-hp-plot=', '§3.2: mode el with data-hp-y'),
+            ('linear x scale', ' data-hp-plot=', ' data-hp-x="linear 0 1" data-hp-plot=',
+             '§3.2: mode el with data-hp-x kind'),
+            ('signed index', 'data-hp-i="0"', 'data-hp-i="+0"', "data-hp-i '+0' is not a decimal integer"),
+            ('padded index', 'data-hp-i="1"', 'data-hp-i="01"', "data-hp-i '01' is not a decimal integer"),
+            ('Arabic digit', 'data-hp-i="1"', 'data-hp-i="\u0661"', 'is not a decimal integer'),
+            ('index past the rows', 'data-hp-i="1"', 'data-hp-i="5"', 'but there are 5 rows'),
+            ('two targets', 'data-hp-i="1"', 'data-hp-i="0"', '§3.5.1: row 0 has two targets'),
+            ('target of another row', 'data-hp-i="1"', 'data-hp-i="3"', "but its row reads 'Gone: Visits 0; Share 0%'"),
+            ('target outside g.hp-marks', '<g class="hp-legend"', '<g data-hp-i="3" class="hp-legend"',
+             'has data-hp-i outside g.hp-marks'),
+            ('nested target', 'class="hp-series hp-s1"', 'data-hp-i="3" class="hp-series hp-s1"',
+             'lies inside another target'),
+            ('target id', 'id="pi-e-', 'id="pi-x-', 'is not pi-e-{rowKey}'),
+            ('another title', self.TITLE, '<title>Search: Visits 50</title>',
+             "but its row reads 'Search: Visits 50; Share 50%'"),
+            ('no title', self.TITLE, '', 'has no <title> as its first child'),
+            ('title not first', self.TITLE, '<desc>x</desc>' + self.TITLE, 'has no <title> as its first child'),
+            ('unfilled target', 'fill="currentColor" stroke="#fff"', 'fill="none" stroke="#fff"',
+             'has no pointer-events="all"'),
+            ('another slot', '[[2,"Visits"', '[[3,"Visits"', '§3.5: row 1 has slot 3'),
+            ('two entries', '"25; Share 25%"]]', '"25; Share 25%"],[3,"m","1"]]', '§3.5: row 1 lists 2 series, want 1'),
+            ('point key', '"25; Share 25%"]', '"25; Share 25%","k"]', 'point key in mode el'),
+            ('row without a key', '"k":"Direct",', '', 'row 1 has no k'),
+            ('anchor count', '"pts":[', '"pts":[[100,60],', '6 pts for 5 rows'),
+            ('anchor outside', '"pts":[[137.6', '"pts":[[237.6', 'is outside data-hp-plot'),
+            ('xs', '{"mode":"el",', '{"mode":"el","xs":[1,2,3,4,5],', 'xs, bw, top or bottom in mode el'),
+        ]:
+            with self.subTest(name=name):
+                v = hpcheck.check_spec(self.mutated(old, new), self.TABLE)
+                self.assertTrue(any(want in m for m in v), f'want {want!r} in {v}')
+
+    def test_table(self):
+        for old, new, want in [('<td>50%</td>', '<td>49%</td>', 'but its metadata row'),
+                               ('<th scope="row">Search</th>', '<th scope="row">Serch</th>', 'is headed')]:
+            with self.subTest(want=want):
+                v = hpcheck.check_spec(self.CHART, self.mutated(old, new, self.TABLE))
+                self.assertTrue(any(want in m for m in v), f'want {want!r} in {v}')
+
+    def test_reading(self):
+        for row, want in [
+            ({'t': 'a', 'v': [[1, 'n', '3']]}, 'a: n 3'),
+            ({'t': 'a', 'v': [[1, '', '3']]}, 'a: 3'),
+            ({'t': 'a', 'v': [[1, 'n', '']]}, 'a: n'),
+            ({'t': 'a', 'v': [[1, 'n', '\u2013'], [2, 'm', '4']]}, 'a: n no data, m 4'),
+            ({'t': 'a', 'v': [[1, '', '']]}, 'a'),
+            ({'t': '', 'v': [[1, 'n', '3']]}, 'n 3'),
+        ]:
+            with self.subTest(want=want):
+                self.assertEqual(hpcheck.row_reading(row), want)
+
+
 class FixturesTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix='hpcheck-')

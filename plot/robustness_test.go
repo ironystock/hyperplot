@@ -588,6 +588,10 @@ func TestForcedColorsKeepSeriesAndTooltipText(t *testing.T) {
 		// A shaded range (SpanX, SpanY) is a visible wash, as the band
 		// highlight is: at 6% it is about 1:1 against Canvas.
 		".hp .hp-span{fill:Highlight;fill-opacity:.25}",
+		// Slices stay apart, and the outline of the active one shows.
+		".hp .hp-slice,.hp .hp-halo{stroke:Canvas}",
+		".hp path.hp-focus{stroke:Highlight}",
+		".hp .hp-leader{stroke:CanvasText}",
 	} {
 		if !strings.Contains(forced, want) {
 			t.Errorf("forced-colors block lacks %s", want)

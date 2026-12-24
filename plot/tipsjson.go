@@ -34,8 +34,23 @@ func (t tipsXY) appendJSON(dst []byte) []byte {
 		dst = append(dst, `,"ko":`...)
 		dst = appendJSONString(dst, t.ko)
 	}
-	dst = append(dst, `,"pts":[`...)
-	for i, pt := range t.pts {
+	dst = append(dst, `,"pts":`...)
+	dst = appendPoints(dst, t.pts)
+	dst = append(dst, `,"rows":`...)
+	return append(appendRows(dst, t.rows), '}')
+}
+
+// appendJSON appends the payload as {"mode":"el","pts","rows"}.
+func (t tipsEl) appendJSON(dst []byte) []byte {
+	dst = append(dst, `{"mode":"el","pts":`...)
+	dst = appendPoints(dst, t.pts)
+	dst = append(dst, `,"rows":`...)
+	return append(appendRows(dst, t.rows), '}')
+}
+
+func appendPoints(dst []byte, pts [][2]float64) []byte {
+	dst = append(dst, '[')
+	for i, pt := range pts {
 		if i > 0 {
 			dst = append(dst, ',')
 		}
@@ -45,8 +60,7 @@ func (t tipsXY) appendJSON(dst []byte) []byte {
 		dst = appendJSONNumber(dst, pt[1])
 		dst = append(dst, ']')
 	}
-	dst = append(dst, `],"rows":`...)
-	return append(appendRows(dst, t.rows), '}')
+	return append(dst, ']')
 }
 
 func appendRows(dst []byte, rows []tipRow) []byte {

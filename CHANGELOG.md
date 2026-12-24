@@ -11,6 +11,29 @@ under **Changed** and marked **Breaking**.
 
 ### Added
 
+- Pie and donut charts (Go): `plot.Pie` draws the parts of a whole as
+  slices clockwise from 12 o'clock, with `Hole` a donut. Every slice is
+  labelled with its category and share, beside the pie or in columns with
+  leader lines; tooltips, native titles and the table give its size and
+  share (`"Compute: Spend $450K; Share 45%"`), and the table the total. At
+  most six slices, `Other` included, since more colours around a ring
+  cannot be told apart (`ErrTooManySeries`); `plot.Fold` sums the smallest
+  parts into one, and `Pie.Other` draws it last, in neutral ink. A pie is
+  drawn alone, and does not animate between frames. With no `Pie` in it a
+  chart's markup is byte-identical; the stylesheet gains the rules for
+  slices, leaders, `hp-neutral` and the outline (`hx-plot.css`, and the
+  copy inside every standalone SVG).
+- Hover mode `el` (spec.md §3.5, §3.5.1, §6.5, §6.6), for charts without
+  an x and a y axis: each row of the hover metadata names the element that
+  draws it (`data-hp-i`), and the client reads the element under the
+  pointer. The tooltip sits by the mouse, the active element is outlined,
+  all four arrow keys step and a step past an end scrolls the page, and a
+  click, a second tap or Enter selects. Additive: spec version 1 stands,
+  and a client that does not know the mode leaves such a chart to its
+  native titles and its table. `checkSpec` and hpcheck check it.
+- Conformance: the `pie-el` fixture; client expectations gain `over`
+  (what lies under the pointer) and `consumed` (whether a key was). The
+  Python and Node examples do not draw pies yet and skip it.
 - `plot.Bins`, one bar per interval of a linear or time x axis: histograms
   and counts per time bucket, side by side or stacked, beside lines, areas,
   dots and annotations. `Edges` (`Floats` or `Times`) are evenly spaced
@@ -45,6 +68,12 @@ under **Changed** and marked **Breaking**.
   accept it. The client is unchanged: hover, the keyboard and select work
   on log axes, a log-y chart slides and brushes, and a log-x chart does
   neither. The Python and Node examples skip both fixtures for now.
+
+### Changed
+
+- The core script is 21,933 bytes minified and 9,262 gzipped with hover mode
+  `el`, within its budget of 22,528 and 9,728
+  ([DESIGN.md, "Size budget"](docs/DESIGN.md#size-budget)).
 
 ### Fixed
 

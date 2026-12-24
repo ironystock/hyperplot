@@ -19,7 +19,8 @@ var logAxes = []struct {
 
 // TestLogMarks draws every mark on a log x axis, a log y axis and both:
 // each is either drawn, and meets the spec, or refused with an error that
-// says why. No combination may be left out, new marks included: the kinds
+// says why. A mark without axes, such as a Pie, is drawn as if Log were
+// not set. No combination may be left out, new marks included: the kinds
 // are counted against markTypes.
 func TestLogMarks(t *testing.T) {
 	fx, ys := Floats{1, 10, 100}, []float64{2, 30, 400}
@@ -63,6 +64,8 @@ func TestLogMarks(t *testing.T) {
 		{"Bins, times", []Mark{Bins{Name: "n", Edges: minutes(4, 10), Y: ys}}, false, noCats + `(Bins "n") has Times`, `hyperplot: mark 0 (Bins "n"): bins ` + noZero},
 		{"Bins, none yet", []Mark{Bins{Name: "n"}}, false, `hyperplot: mark 0 (Bins "n"): ` + evenBins, `hyperplot: mark 0 (Bins "n"): bins ` + noZero},
 		{"Bins after a line", []Mark{line, Bins{Name: "n", Edges: Floats{1, 2, 3, 4}, Y: ys}}, false, `hyperplot: mark 1 (Bins "n"): ` + evenBins, `hyperplot: mark 1 (Bins "n"): bins ` + noZero},
+		{"Pie", []Mark{Pie{Name: "p", X: cats, Y: ys}}, false, "", ""},
+		{"elBands", []Mark{elBands{names: []string{"2025"}, cats: cats, vals: [][]float64{ys}}}, false, "", ""},
 		{"RuleY", []Mark{line, RuleY{Y: 20, Label: "SLO"}}, false, "", ""},
 		{"RuleX", []Mark{line, RuleX{X: Floats{20}, Labels: []string{"knee"}}}, false, "", ""},
 		{"SpanX", []Mark{line, SpanX{From: Floats{5}, To: Floats{50}}}, false, "", ""},
@@ -71,9 +74,11 @@ func TestLogMarks(t *testing.T) {
 	}
 	covered := map[string]bool{}
 	for _, tc := range cases {
+		noAxes := false // an element mark, which ignores Log
 		for _, m := range tc.marks {
 			v, _ := markInfo(m)
 			covered[v.kind] = true
+			noAxes = noAxes || v.el != nil
 		}
 		for _, ax := range logAxes {
 			t.Run(tc.name+"/"+ax.name, func(t *testing.T) {
@@ -104,7 +109,7 @@ func TestLogMarks(t *testing.T) {
 				for _, a := range []struct {
 					attr string
 					on   bool
-				}{{"data-hp-x", ax.x}, {"data-hp-y", ax.y}} {
+				}{{"data-hp-x", ax.x && !noAxes}, {"data-hp-y", ax.y && !noAxes}} {
 					if got := strings.Contains(string(b), a.attr+`="log `); got != a.on {
 						t.Errorf("%s is log: %v, want %v", a.attr, got, a.on)
 					}

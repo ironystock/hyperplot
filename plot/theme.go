@@ -347,9 +347,11 @@ func (t Theme) CSS() string {
 	// text's contrast with the surface. Over the surface the halo is
 	// invisible. Four crisp drop shadows, not a blur, so the halo is a
 	// whole pixel; a browser without filters on SVG shows the bare ring.
-	// Circles only: mode el's planned path.hp-focus draws its own halo
-	// path (docs/design/new-marks.md, W5).
+	// Circles only: in mode el the client draws the outline of the active
+	// target, path.hp-focus, over a halo path of its own, path.hp-halo, 4 px
+	// under 2 px, so the same 1 px shows on both sides.
 	w(".hp circle.hp-focus{filter:", focusHalo("var(--hp-surface)"), "}")
+	w(".hp .hp-halo{stroke:var(--hp-surface)}")
 	w(`:is([hx-plot\:brush],[data-hx-plot\:brush]) .hp{cursor:crosshair}`)
 
 	// Series colors. Marks paint with currentColor.
@@ -389,6 +391,13 @@ func (t Theme) CSS() string {
 		w(".hp-q", n, "{fill:var(--hp-seq-", n, ");fill-opacity:1}")
 	}
 	w(".hp .hp-cell{stroke:var(--hp-surface)}")
+	// Pies: slices are parted by a stroke in the surface color, drawn on
+	// the slices so that the pointer never falls between two. The slice
+	// for the rest (Pie.Other) and its keys are in neutral ink, whatever
+	// slot it holds.
+	w(".hp .hp-slice{stroke:var(--hp-surface)}")
+	w(".hp-series.hp-neutral,.hp-key.hp-neutral{color:var(--hp-text-muted)}")
+	w(".hp .hp-leader{stroke:var(--hp-text-muted);stroke-opacity:1}")
 
 	// Motion: animate morph updates only for readers who allow motion.
 	w("@media (prefers-reduced-motion:no-preference){",
@@ -397,7 +406,10 @@ func (t Theme) CSS() string {
 		// A cell that changes step fades to its new fill rather than snap.
 		// transition is a shorthand, so the rule lists everything a cell
 		// animates.
-		".hp-anim .hp-cell{transition:d .35s ease-out,fill .35s ease-out,opacity .35s ease-out}}")
+		".hp-anim .hp-cell{transition:d .35s ease-out,fill .35s ease-out,opacity .35s ease-out}",
+		// A slice never animates, should a server write hp-anim on a pie:
+		// interpolating d would pull its arcs off the circle.
+		".hp-anim .hp-slice{transition:none}}")
 	// Keep the frame while a refetch is in flight, dimmed only once the
 	// request has taken half a second: htmx marks a polling wrapper (an
 	// element without hx-indicator) with htmx-request on every poll, and
@@ -464,6 +476,8 @@ func (t Theme) CSS() string {
 	// fills varies by engine. Cells keep their ramp (g.hp-marks opts out),
 	// parted by Canvas hairlines, so the focus ring, in CanvasText, keeps
 	// its halo in Canvas: the theme's surface may not be the system's.
+	// Slices keep their slots in the same way, and the outline of the
+	// active one, its only mark, is in Highlight as the active band's is.
 	w("@media (forced-colors:active){",
 		".hp,.hp-spark{color:CanvasText}",
 		".hp .hp-marks,.hp .hp-key,.hp .hp-end,.hp-spark .hp-end{forced-color-adjust:none}",
@@ -476,6 +490,7 @@ func (t Theme) CSS() string {
 		".hp .hp-span{fill:Highlight;fill-opacity:.25}",
 		".hp .hp-shape{stroke:CanvasText}.hp .hp-shape-fill{fill:CanvasText;stroke:none}",
 		".hp .hp-cell{stroke:Canvas}.hp circle.hp-focus{filter:", focusHalo("Canvas"), "}",
+		".hp .hp-slice,.hp .hp-halo{stroke:Canvas}.hp path.hp-focus{stroke:Highlight}.hp .hp-leader{stroke:CanvasText}",
 		".hp-tip{border:1px solid CanvasText;forced-color-adjust:none;background:Canvas;color:CanvasText}",
 		".hp-tip-t,.hp-tip-v,.hp-tip-n{color:CanvasText}}")
 	return b.String()

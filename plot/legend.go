@@ -78,6 +78,9 @@ func (k seriesKind) keyShape() keyShape {
 // keys of its encoding too, beside the entries of the lines that join it,
 // and a Cells' entry its ramp keys, one per step, beside the dots'.
 func (p *plan) seriesLegend() []legendEntry {
+	if p.el != nil {
+		return p.el.legend()
+	}
 	for _, s := range p.series {
 		if s.kind == kindWaterfall {
 			return s.waterfallLegend()
