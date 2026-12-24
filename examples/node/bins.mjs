@@ -70,13 +70,14 @@ export function numberRange(a, b, unit, format) {
  * timeRange heads the interval from a to b (epoch ms, UTC) of edges as
  * heading writes a time ("Mar 3, 14:05:00"), without the seconds when
  * every edge is on a minute and with the date once when both ends share it:
- * "Mar 3, 14:05–14:10". Intervals of whole days read as days, "Mar 3" or
- * "Mar 1 – Mar 7". A format of the page's own writes both ends whole.
+ * "Mar 3, 14:05–14:10". Edges between seconds keep their fraction, so that
+ * neighbours never read alike. Intervals of whole days read as days, "Mar 3"
+ * or "Mar 1 – Mar 7". A format of the page's own writes both ends whole.
  */
 export function timeRange(a, b, edges, heading, format) {
   if (format) return dashed(format(a), format(b))
   if ((edges[1] - edges[0]) % DAY === 0 && edges[0] % DAY === 0) return dashed(heading(a).split(', ')[0], heading(b - DAY).split(', ')[0])
-  const f = (t) => (edges[0] % 60_000 === 0 && edges[1] % 60_000 === 0 ? heading(t).slice(0, -3) : heading(t))
+  const f = (t) => (edges[0] % 60_000 === 0 && edges[1] % 60_000 === 0 ? heading(t).slice(0, -3) : heading(t) + timeValue(t).slice(19, -1))
   const [from, to] = [f(a), f(b)]
   const [day, clock] = to.split(', ')
   return from.startsWith(`${day}, `) ? `${from}–${clock}` : dashed(from, to)
