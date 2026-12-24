@@ -4772,8 +4772,9 @@ Python.
   are broken one at a time for both checkers (`rangeCases`).
   `browser/bullet.browser.mjs` hovers, taps, steps and selects both,
   checks that bars and targets keep their nodes through a morph while the
-  values, the targets and the number of ranges change, and measures long
-  names at phone width.
+  values, the targets and the number of ranges change or a value comes or
+  goes, that the tween companion moves them where CSS cannot and leaves
+  ranges and a gauge alone, and measures long names at phone width.
 - Benchmarks: render 1 line × 1,000 points, 8 series × 200 points, 50 bars,
   a 50-step waterfall, and (W3) box plots (2 series × 8 categories × 200
   samples; 10⁶ samples in 4 categories, whose cost is one sort per

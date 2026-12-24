@@ -31,6 +31,10 @@ const moved = edit(el, ['H247.84V70.33', 'H120V70.33'], ['M206.23,58.33H209.23V7
 // One with two ranges in place of three: a path less, and a line less in
 // every category.
 const fewer = edit(moved, [/<path class="hp-range hp-range3".*?\/>/, ''], ['M241.5,54.33V78.33M241.5,99V123M241.5,143.67V167.67', ''])
+// The next frame of bullet-el with another range too: the first ends higher.
+const scaled = edit(moved, [/(class="hp-range hp-range1" d="[^"]*?H)140\.88/, '$1180'])
+// bullet-band once South has a value: a bar, before the target it had.
+const arrived = edit(band, ['<path id="bu-t-0004fb3b-b3e29f1a"', '<path id="bu-b-0004fb3b-b3e29f1a" class="hp-bar hp-bullet" d="M164.41,178V100H172.41V178Z" fill="currentColor"></path>$&'])
 // The next frame of gauge-el: a smaller arc, up to the target's place.
 const lower = edit(gauge, [/(class="hp-gauge-value" d=")[^"]*/, '$1M25.25,140A94.75,94.75,0,0,1,53,73L61.84,81.84A82.25,82.25,0,0,0,37.75,140Z'])
 
@@ -54,8 +58,13 @@ document.addEventListener('htmx:plot:select', (e) => window.sel.push([e.detail.c
     '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>hx-plot test</title><link rel="stylesheet" href="/plot.css">' +
     `<link rel="stylesheet" href="/b.css"><script src="/htmx.js"></script><script src="/hx-plot.js"></script><script src="/b.js"></script></head><body>${body}</body></html>`
   server.page('/', html(`<div class="row">${band}${el}${gauge}</div>`))
-  for (const [name, from, to] of [['glide', el, moved], ['fewer', el, fewer], ['more', fewer, el], ['gauge', gauge, lower]]) {
-    server.page('/' + name, html(`<div class="row"><div id="w" hx-get="/${name}-next" hx-trigger="go" hx-swap="innerMorph">${from}</div></div>`))
+  // A page of its own loads the tween companion, forced as in an engine
+  // whose CSS cannot set d.
+  file('/force.js', 'text/javascript; charset=utf-8', 'hyperplot.tween.force = true')
+  const forced = (page) => page.replace('<script src="/b.js">', '<script src="/hx-plot-tween.js"></script><script src="/force.js"></script>$&')
+  for (const [name, from, to] of [['glide', el, moved], ['fewer', el, fewer], ['more', fewer, el], ['gauge', gauge, lower], ['arrive', band, arrived], ['leave', arrived, band], ['tween', el, scaled], ['tween-gauge', gauge, lower]]) {
+    const doc = html(`<div class="row"><div id="w" hx-get="/${name}-next" hx-trigger="go" hx-swap="innerMorph">${from}</div></div>`)
+    server.page('/' + name, name.startsWith('tween') ? forced(doc) : doc)
     server.frames(`/${name}-next`, [to])
   }
   browser = await launch(server.url)
@@ -186,24 +195,24 @@ test('the keyboard reads the target and the range, and a tap reads a gauge', asy
 
 // ---- Live updates. ----
 
-/** swapped triggers the swap, samples the d of each selector's first element every frame, and returns them with which of the elements the page still holds. */
-const swapped = (sels) =>
+/** swapped triggers the swap, samples the d of each selector's first element every frame (the drawn one, or with attr the attribute), and returns them with which of the elements the page still holds. */
+const swapped = (sels, attr = false) =>
   page.evaluate(
-    (sels) =>
+    ([sels, attr]) =>
       new Promise((done) => {
         const els = sels.map((s) => document.querySelector(s))
         const seen = []
         let end = 0
         document.addEventListener('htmx:after:swap', () => (end ||= performance.now() + 700))
         const tick = (now) => {
-          seen.push(els.map((e) => getComputedStyle(e).d.match(/-?[\d.]+/g).map(Number)))
+          seen.push(els.map((e) => (attr ? e.getAttribute('d') : getComputedStyle(e).d).match(/-?[\d.]+/g).map(Number)))
           if (end && now > end) done({ seen, same: sels.map((s, i) => els[i].isConnected && document.querySelector(s) === els[i]) })
           else requestAnimationFrame(tick)
         }
         tick(0) // before the trigger: the swap can be done by the next frame
         htmx.trigger('#w', 'go')
       }),
-    sels,
+    [sels, attr],
   )
 /** nodes lists the class and d of a chart's paths. */
 const nodes = (sel) => page.evaluate((sel) => [...document.querySelectorAll(sel)].map((e) => [e.id, e.getAttribute('class'), e.getAttribute('d'), e.getAttribute('fill')]), sel)
@@ -249,6 +258,30 @@ for (const [name, to, n] of [['fewer', fewer, 3], ['more', el, 4]]) {
     noErrors()
   })
 }
+
+for (const [name, to] of [['arrive', arrived], ['leave', band]]) {
+  test(`a value that comes or goes keeps the target it stands under (${name})`, async () => {
+    await open('/' + name)
+    const r = await swapped(['#bu-t-0004fb3b-b3e29f1a', '#bu-b-0004fb3b-675e4fa4', '#bu-b-0004fb3b-6b1595ce'])
+    assert.deepEqual(r.same, [true, true, true])
+    assert.deepEqual(await nodes('#bu .hp-series > *'), await parsed(to, '.hp-series > *'))
+    noErrors()
+  })
+}
+
+test('where CSS cannot animate d, the tween companion moves bars and targets, ranges snap, and a gauge is left alone', async () => {
+  await open('/tween')
+  const r = await swapped(['#bh-b-0004fb3b-675e4fa4', '#bh-t-0004fb3b-675e4fa4', '#bh .hp-ranges .hp-range1'], true)
+  const between = (i, at, lo, hi) => r.seen.filter((f) => f[i][at] > lo && f[i][at] < hi).length
+  assert.ok(between(0, 2, 121, 246) > 0, 'the bar moves')
+  assert.ok(between(1, 0, 107, 205) > 0, 'the target moves')
+  assert.equal(new Set(r.seen.map((f) => String(f[2]))).size, 2, 'the range is at its old end or at its new one')
+  assert.deepEqual(await nodes('#bh .hp-ranges > *, #bh .hp-series > *'), await parsed(scaled, '.hp-ranges > *, .hp-series > *'))
+  await open('/tween-gauge')
+  const g = await swapped(['#ga .hp-gauge-value'], true)
+  assert.equal(new Set(g.seen.map((f) => String(f[0]))).size, 2, 'the arc is at the old value or at the new one')
+  noErrors()
+})
 
 test('a gauge keeps its elements and jumps to the new value', async () => {
   await open('/gauge')
