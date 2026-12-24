@@ -489,8 +489,8 @@ func fitText(s string, f, room float64) string {
 
 func (m *treemap) decorate(p *plan, e *elChart, grid, labels *svg.Writer) {
 	if e.empty {
-		// The outline the tiles would fill.
-		grid.Void("path", svg.A("d", m.at.path()), svg.A("fill", "none"))
+		// The outline the tiles would fill (m.at is only the first group's).
+		grid.Void("path", svg.A("d", box{p.l, p.t, p.r, p.b}.path()), svg.A("fill", "none"))
 		return
 	}
 	f := p.fDirect

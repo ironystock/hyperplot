@@ -383,6 +383,30 @@ func TestTreemapLiveData(t *testing.T) {
 	}
 }
 
+// TestTreemapEmptyOutline checks that a treemap with nothing to draw
+// outlines the whole box its tiles would fill, however many groups it has.
+func TestTreemapEmptyOutline(t *testing.T) {
+	x := Categories{"a"}
+	for name, marks := range map[string][]Mark{
+		"flat":     {Treemap{X: x, Y: []float64{0}}},
+		"grouped":  {Treemap{Name: "g", X: x, Y: []float64{0}}, Treemap{Name: "h", X: x, Y: []float64{nan}}},
+		"no leaves": {Treemap{Name: "g"}, Treemap{Name: "h"}, Treemap{Name: "i"}},
+	} {
+		root, _, _ := bubbleDOM(t, &Chart{ID: "p", Width: 300, Height: 200, Marks: marks})
+		var x0, y0, x1, y1 float64
+		if _, err := fmt.Sscan(root.get("data-hp-plot"), &x0, &y0, &x1, &y1); err != nil {
+			t.Fatal(err)
+		}
+		lines := query(root, "g.hp-grid > path")
+		if len(lines) != 1 {
+			t.Fatalf("%s: %d outlines, want 1", name, len(lines))
+		}
+		if got, want := tileBox(t, lines[0]), (box{x0, y0, x1, y1}); got != want {
+			t.Errorf("%s: outline %v, want the plot %v", name, got, want)
+		}
+	}
+}
+
 // tileBox reads a tile's box back from its path.
 func tileBox(t *testing.T, n *xnode) box {
 	t.Helper()
