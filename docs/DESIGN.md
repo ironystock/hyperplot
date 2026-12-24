@@ -7234,10 +7234,9 @@ open" below.
   and 12:00. Nothing but a `Shape` draws over opaque areas, and a `Shape`
   needs a linear x, so the year chart counts in months instead of using
   `Times`. A `Heatmap` takes no annotation, so the chosen day is outlined
-  by a generated stylesheet that matches `data-hp-i`. The left margin
-  follows the widest tick label, so charts stacked on one time axis pad
-  their labels to line up; `Chart.MinMargins` (W15) now does this, and the
-  showcase has yet to use it. For a new width the live part is swapped
+  by a generated stylesheet that matches `data-hp-i`. (The plots stacked on
+  one time axis line up by `Chart.MinMargins`, W15, fixed so that a live
+  chart does not move; `TestPlotsLineUp` checks them.) For a new width the live part is swapped
   with `settle:0`: htmx gives a new element the `width` and `height` of the
   old one with its id until an `innerHTML` swap settles, so a chart drawn
   for the new width would be stretched to the old one for a frame.

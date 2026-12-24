@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"fmt"
 	"html/template"
 	"math"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"github.com/ironystock/hyperplot/hx"
+	"github.com/ironystock/hyperplot/plot"
 )
 
 // TestFlightAgrees checks that the numbers on the page belong to one
@@ -300,6 +302,50 @@ func TestLaunchWidths(t *testing.T) {
 	phone := get(t, h, "/launch", http.Header{"User-Agent": {"Mozilla/5.0 (Linux; Android 16) Mobile"}}).Body
 	if !strings.Contains(phone, ` width="340"`) {
 		t.Error("a phone's first page is not drawn for a phone")
+	}
+}
+
+// TestPlotsLineUp checks that the plots of the charts on the flight's time
+// axis stand exactly under each other, at a phone's width, a tablet's and a
+// desktop's, live and zoomed, down to seconds in which the rocket has not
+// climbed a kilometer, and to seconds still to come; and that they have the
+// same margins in every view, so that no message moves them.
+func TestPlotsLineUp(t *testing.T) {
+	box := regexp.MustCompile(` data-hp-plot="(\S+) \S+ (\S+) `)
+	margins := map[string]bool{}
+	for _, width := range []float64{328, 720, 1232} {
+		main, _ := columns(width)
+		for _, v := range []view{{}, {From: -30, To: 0}, {From: -60, To: -20}, {From: 0, To: 10}, {From: 3, To: 18}, {From: 60, To: 200}, {From: 400, To: 420}} {
+			for _, at := range []int{countFrom, 5, 100, 185, 600} {
+				m := v.moment(time.Unix(cycle*1e6+int64(at-countFrom), 0))
+				if m.T != at {
+					t.Fatalf("the moment is %d, want %d", m.T, at)
+				}
+				var want string
+				for _, c := range append([]*plot.Chart{altitudeChart(m, main, 440)}, stripCharts(m, main)...) {
+					b, err := c.Render()
+					if err != nil {
+						t.Fatal(err)
+					}
+					p := box.FindSubmatch(b)
+					got := string(p[1]) + " to " + string(p[2])
+					if want == "" {
+						want = got
+					}
+					if got != want {
+						t.Errorf("%v px, %s to %s at %s: the plot of %s goes from %s, that of altitude from %s", width, count(m.From), count(m.To), count(at), c.ID, got, want)
+					}
+					r, err := strconv.ParseFloat(string(p[2]), 64)
+					if err != nil {
+						t.Fatal(err)
+					}
+					margins[fmt.Sprintf("%s and %.2f", p[1], main-r)] = true
+				}
+			}
+		}
+	}
+	if len(margins) != 1 {
+		t.Errorf("the plots have the margins %v, want one pair", margins)
 	}
 }
 
