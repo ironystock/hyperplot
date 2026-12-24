@@ -26,10 +26,12 @@ var makeEntryPoints = []string{"test", "check"}
 const fixtureRequire = "line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el,hbar-el,funnel-el,treemap-el"
 
 // fixtureRequireMore is what one renderer must pass beyond fixtureRequire,
-// because the others do not draw it (the Makefile's HPREQUIRE_NODE).
+// because the others do not draw it (the Makefile's HPREQUIRE_NODE and
+// HPREQUIRE_PYTHON).
 // A fixture that every renderer draws belongs in fixtureRequire.
 var fixtureRequireMore = map[string]string{
-	"examples/node/render-fixtures.mjs": "dot-keys-xy,dot-keys-x",
+	"examples/node/render-fixtures.mjs":  "dot-keys-xy,dot-keys-x",
+	"examples/python/render_fixtures.py": "bullet-band,bullet-el,gauge-el,heatmap-el",
 }
 
 // requiredOf returns the whole list the renderer at path must pass.

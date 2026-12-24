@@ -4955,7 +4955,8 @@ Python.
   fixture renderers write (`hpcheck fixtures --out DIR --require
   line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el,hbar-el,funnel-el,treemap-el`,
   the Makefile's `HPREQUIRE`, and for Node's files also `dot-keys-xy` and
-  `dot-keys-x`: `HPREQUIRE_NODE`), the
+  `dot-keys-x`: `HPREQUIRE_NODE`, for Python's also `bullet-band`,
+  `bullet-el`, `gauge-el` and `heatmap-el`: `HPREQUIRE_PYTHON`), the
   gallery's and the variants' `-out` exports (`hpcheck file`, every chart
   kind against the universal rules), and the dashboard, variants, Python
   and Node servers through their configs (`spec/hpcheck/targets/` and
@@ -5423,10 +5424,10 @@ open" below.
    Both skip `markers-time` (v0.14.0), whose short rows and
    empty value are MAYs they do not use, `above-time` (v0.15.0), whose
    second `g.hp-marks` is a MAY they do not use, `keyorder-xy` (v0.17.0),
-   whose payload field `ko` is optional, `bar-keys-band` (v0.18.0),
-   whose `data-hp-key` and entry keys are optional too, and `bullet-band`,
-   `bullet-el` and `gauge-el` (W7) and `heatmap-el` (W10), until those
-   waves' ports. Python also skips
+   whose payload field `ko` is optional, and `bar-keys-band` (v0.18.0),
+   whose `data-hp-key` and entry keys are optional too. Python draws
+   `bullet-band`, `bullet-el` and `gauge-el` (W7) and `heatmap-el` (W10)
+   (`HPREQUIRE_PYTHON`), which Node skips until its port. Python also skips
    `dot-keys-xy` (v0.16.0) and `dot-keys-x` (v0.18.0), whose point
    classes, keys and row `p` are optional; Node draws both
    (`HPREQUIRE_NODE`). Both renderers pass their fixtures,
@@ -5748,8 +5749,8 @@ open" below.
   `hp-gauge-value` and `hp-gauge-label`; and the `bullet-band`, `bullet-el`
   and `gauge-el` fixtures. The client's scripts are unchanged. All
   additive, so the spec stays version 1. What the build changed from the
-  plan is in its §18. Open: the Python and Node ports (both skip the three
-  fixtures), and Firefox and
+  plan is in its §18. The Python example draws all of it (2026-12-24).
+  Open: the Node port (it skips the three fixtures), and Firefox and
   Safari. **W10 (the heatmap, and grid keys): done in Go and the client**
   (2026-12-24). `Heatmap` over two sets of categories (see "Heatmap" under
   "Output structure", "Visual spec", "CSS" and "Size budget"), on the ramp
@@ -5758,7 +5759,8 @@ open" below.
   §8); the classes `hp-nodata` and `hp-cell-label`, the tokens
   `--hp-on-seq-1..7`; and the `heatmap-el` fixture. All additive, so the
   spec stays version 1. What the build changed from the plan is in its
-  §19. Open: the Python and Node ports (both skip `heatmap-el`), columns
+  §19. The Python example draws it (2026-12-24). Open: the Node port (it
+  skips `heatmap-el`), columns
   over `Times`, and Firefox and Safari. **W2 (parts and the waterfall)**:
   `Waterfall` (see "Public API", "Visual spec" and the Waterfall entry
   under "Output structure"); values with parts in the payload, the native
@@ -6650,11 +6652,11 @@ open" below.
 - Treemaps (W9) are done in the Go server, the client and the Python and
   Node examples. Open: deeper trees and a check in Firefox and Safari (see
   "Status").
-- Bullets and gauges (W7) are done in the Go server; the client needed
-  nothing. Open: the Python and Node ports (`bullet-band`, `bullet-el` and
-  `gauge-el` join `HPREQUIRE` with them).
-- Heatmaps (W10) are done in the Go server and the client. Open: the
-  Python and Node ports (`heatmap-el` joins `HPREQUIRE` with them);
+- Bullets and gauges (W7) are done in the Go server and the Python
+  example; the client needed nothing. Open: the Node port (`bullet-band`,
+  `bullet-el` and `gauge-el` join `HPREQUIRE` with it).
+- Heatmaps (W10) are done in the Go server, the client and the Python
+  example. Open: the Node port (`heatmap-el` joins `HPREQUIRE` with it);
   columns over `Times` in buckets, which would need the payload to say how
   wide one is, and later a slide; and a diverging ramp.
 - Log axes (W12: `Axis.Log`, `scale.Log`) are done in the Go server and
@@ -7037,6 +7039,26 @@ open" below.
   320, as before), and 0 is an error on any other chart, a treemap too.
   `Hide`, `CategoryFormat`, `KeepTick`, `WrapLabels` and a bar's `keys`
   are not read.
+- Where the Python example's bullets, gauges and heatmaps
+  (`render_ranges.py`, `render_heatmap.py`) differ from Go's. Gauges and
+  heatmaps are Go's byte for byte, chart and table (`gauge-el`,
+  `heatmap-el` and every random one compared), but for text of a width that
+  `textwidth.py` measures differently, a table's quotes, line breaks and
+  empty caption, both as above, and a long series name or unit, which Go
+  cuts. Their numbers take the mark's `format` rather than the axis's, a
+  gauge without a target has `target=None` (Go: `math.NaN()`), a gauge
+  needs a height, and a heatmap draws no name for its columns: `x_label`,
+  the heading of the table's first column elsewhere, is not read by either.
+  A bullet has Go's
+  ids, rows, ranges, titles, legend, 24 px and shares of it, on the plot,
+  ticks and domain of this renderer's other bars, horizontal ones as above
+  and upright ones as in the fixtures' notes; its bar and target ends are
+  Go's as fractions of a fixed domain. Its values are in the example's
+  form (two decimals, no thousands separators, K or M) with Go's "−", so
+  its axis writes "-10" where its tooltip has "−10", as beside a box. Its
+  legend wraps as Go's, the only one here that does on a chart with axes,
+  and is left out where it would take more than half of the height, so a
+  low upright chart can keep one that Go drops.
 - The Node example's zoom URL (`HX-Push-Url: /?from=…&to=…`) drops the
   `theme` parameter, so reloading a zoomed page returns to the system
   theme.
