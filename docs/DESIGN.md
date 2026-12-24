@@ -2054,11 +2054,13 @@ Details settled during implementation:
 - **Dot symbols** (`Dot.Symbol`, `Dot.Symbols`; decided by the maintainer,
   2026-12-23). Five symbols beside the circle: square, x, triangle,
   triangle-down and diamond. Each is a filled outline with the circle's area,
-  πr², and its centroid on the point, so symbols of one `Radius` weigh the
-  same and sit where the value is. Its stroke is the circle's (2 px in the
+  πr², and its centroid on the point, so symbols of one `Radius` weigh
+  about the same and sit where the value is. Its stroke is the circle's (2 px in the
   surface colour, round joins); on the x alone it is painted under the fill
   (`paint-order="stroke"`), because a ring centred on the edge leaves little
-  of a small x's arms (at r 2.5, nothing). Painting it under on every symbol was
+  of a small x's arms (at r 2.5, nothing). The x so shows its whole outline
+  where the ring covers 1 px of the others' edge: at r 4 about 50 px² of
+  ink against a circle's 28, at r 10 314 against 254. Painting it under on every symbol was
   rejected: it makes them heavier than circles and halves an edge a page
   sets itself. The corners reach past r: 1.253 r for the square, x and
   diamond, 1.555 r for the triangles, and labels and the clip use that reach.

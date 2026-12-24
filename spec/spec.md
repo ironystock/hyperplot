@@ -322,10 +322,11 @@ reference's where its outline is:
 | `diamond` | a square on its corner | 1.253 r |
 
 A symbol SHOULD have the area of the circle it stands for, πr², and its
-centroid at the point, so that symbols of one radius weigh the same;
+centroid at the point, so that symbols of one radius weigh about the same;
 `stroke-linejoin="round"` keeps its ring even. A ring centred on the
 edge eats into thin arms, so the reference draws an `x`, and no other
-symbol, with `paint-order="stroke"`. Labels and the clip path SHOULD
+symbol, with `paint-order="stroke"` (a small `x` then shows more ink than
+the others, whose edge the ring covers). Labels and the clip path SHOULD
 allow for the farthest corner as they do for a circle's radius. When a
 whole series is drawn as one symbol, its series group SHOULD carry the
 name in `data-hp-symbol` too, and so SHOULD its legend key, a

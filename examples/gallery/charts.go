@@ -409,8 +409,9 @@ func scatterLabels() *plot.Chart {
 
 // scatterSymbols draws single points as symbols (Dot.Symbols), here by how
 // each build ended: a failed one is an x, a canceled one a square, and ""
-// keeps the circle. The legend knows only series, so the title says what
-// the symbols mean, and ValueFormat says it in the tooltip and the table.
+// keeps the circle. The legend knows only series, so the card's note says
+// what the symbols mean, the title says it to a screen reader, and
+// ValueFormat says it in the tooltip and the table.
 func scatterSymbols() *plot.Chart {
 	symbols := map[string]string{"failed": "x", "canceled": "square"}
 	const n = 36
@@ -431,7 +432,7 @@ func scatterSymbols() *plot.Chart {
 	}
 	return &plot.Chart{
 		ID:    "scatter-symbols",
-		Title: "Builds: passed (●), failed (✕) and canceled (■)",
+		Title: "Builds: a circle passed, an x failed, a square was canceled",
 		X:     plot.Axis{Label: "minutes in the queue", Unit: " min", Zero: true},
 		Y:     plot.Axis{Label: "minutes to run", Unit: " min", Zero: true},
 		Marks: []plot.Mark{

@@ -164,7 +164,7 @@ var sections = []section{
 			{
 				Title: "Symbols",
 				Chart: scatterSymbols,
-				Note:  "One series whose points differ by form: a failed build is an x, a canceled one a square. Every symbol has the area of the circle, so none looks heavier, and the tooltip's key is drawn as the point's symbol. Say what the symbols mean on the page, as the title does here.",
+				Note:  "One series whose points differ by form: a failed build is an x, a canceled one a square. Every symbol has the area of the circle, though the ring around it cuts into every one but the x, which looks a little heavier. The tooltip's key is drawn as the point's symbol. The legend does not explain single points' symbols, so say on the page what they mean, as this note does.",
 			},
 			{
 				Title: "Bubbles",
