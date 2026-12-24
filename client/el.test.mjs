@@ -195,6 +195,41 @@ test('select names the clicked series, else that of the row’s target, else tha
   assert.deepEqual(selected(p.env), [['a', '2025', 0], ['b', '2026', 1], ['c', '', 2]])
 })
 
+// groups is a treemap's payload: rows named by a leaf k and its group ky.
+const groups = (...pairs) => ({
+  mode: 'el',
+  pts: pairs.map((_, i) => [50, 10 + 20 * i]),
+  rows: pairs.map(([ky, k]) => ({ t: `${ky}, ${k}`, k, ky, v: [[1, 'Spend', '1']] })),
+})
+
+test('a select sends the row’s second key as y, and leaves it out of a row without one', () => {
+  const details = ({ env, svg }, ...keys) => {
+    svg.focus()
+    for (const k of keys) env.key(k)
+    return env.events.filter((e) => e.type === 'htmx:plot:select').map((e) => plain(e.detail))
+  }
+  const [a, b] = details(page({ xml: bands(groups(['g', 'x'], ['h', 'x'])) }), 'Home', 'Enter', 'ArrowDown', 'Enter')
+  assert.deepEqual([a.x, a.y, a.index], ['x', 'g', 0])
+  assert.deepEqual([b.x, b.y, b.index], ['x', 'h', 1])
+  const [c] = details(page(), 'Home', 'Enter')
+  assert.equal('y' in c, false)
+})
+
+test('a keyboard reader stays on the row with both keys when a swap reorders them', () => {
+  const { env, svg, box, q } = page({ xml: bands(groups(['g', 'x'], ['g', 'y'], ['h', 'x'], ['h', 'y'])) })
+  const next = (tips) => swap(env, box, () => (q('metadata').textContent = JSON.stringify(tips)))
+  svg.focus()
+  for (const k of ['Home', 'ArrowDown', 'ArrowDown']) env.key(k)
+  assert.equal(env.internal.cur().i, 2)
+  // The leaf x of g is nearer to where the reader was than h's.
+  next(groups(['h', 'x'], ['h', 'y'], ['g', 'x'], ['g', 'y']))
+  assert.equal(env.internal.cur().i, 0)
+  // h's x is gone: the reader stays at that place, not on another x.
+  next(groups(['h', 'y'], ['g', 'x'], ['g', 'y']))
+  assert.equal(env.internal.cur().i, 0)
+  assert.equal(env.internal.tips(svg).rows[0].k, 'y')
+})
+
 test('a swap under a resting pointer hits again at once, and once more when an animated chart has settled', () => {
   for (const anim of [false, true]) {
     const { env, box, q, move } = page({ xml: bands(TIPS, anim ? 'hp hp-anim' : 'hp') })

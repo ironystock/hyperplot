@@ -44,6 +44,7 @@ const CHARTS = [
   'log-x',
   'bins-linear',
   'pie-el',
+  'treemap-el',
 ]
 
 // SLIDES are the fixtures drawn as frames of a sliding window: their client
@@ -189,6 +190,7 @@ for (const name of CHARTS) {
       t.rows.map((r) => r.k),
       c.tips.k,
     )
+    if (c.tips.ky) assert.deepEqual(t.rows.map((r) => r.ky), c.tips.ky)
     // Every target's native title is what the client would announce for its
     // row (spec §3.7).
     for (const el of svg.querySelectorAll('[data-hp-i]')) {

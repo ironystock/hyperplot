@@ -1,6 +1,6 @@
 // Hover mode el (spec/spec.md §3.5.1, §6.5) in a real browser, whose hit
 // testing it rests on: the reference server's pies (goldens and the pie-el
-// fixture), and small hand-written charts for what a pie does not do (a
+// fixture) and treemap (the treemap-el fixture), and small hand-written charts for what a pie does not do (a
 // grid of cells, row bands under bars, tiles that a swap moves). It checks
 // what lies under the pointer beside labels, holes and clip edges, the
 // outline and its halo in both themes and in forced colors, the tooltip
@@ -107,6 +107,9 @@ before(async () => {
     server.page(`/${name}`, html(`<div class="row"><div id="w" hx-get="/${name}-next" hx-trigger="go" hx-swap="${swap}">${tiles(100, anim)}</div></div>`))
     server.frames(`/${name}-next`, [tiles(200, anim)])
   }
+  for (const [path, attrs] of [['/treemap', ''], ['/treemap-dark', 'data-theme="dark"']]) {
+    server.page(path, html(`<div class="row">${fixture('treemap-el/chart.svg')}${golden('treemap')}</div>`, attrs))
+  }
   server.page('/poll', html(`<div class="row"><div hx-get="/poll-next" hx-trigger="every 200ms" hx-swap="innerMorph">${golden('pie')}</div></div>`))
   server.frames('/poll-next', [golden('pie')])
   browser = await launch(server.url)
@@ -197,6 +200,72 @@ test('a click selects the slice, the bar’s series over a band, and none beside
   noErrors()
 })
 
+test('a tile is hit under its labels, beside its borders and in its corners, and selects by leaf and group', async () => {
+  await open('/treemap')
+  for (const id of ['tm', 'spend-treemap']) {
+    const { pts, rows } = await tipsOf(id)
+    const drawn = await page.evaluate((id) => [...document.querySelectorAll(`#${id} [data-hp-i]`)].map((e) => {
+      const b = e.getBBox()
+      return [+e.getAttribute('data-hp-i'), b.x, b.y, b.width, b.height]
+    }), id)
+    for (const [i, x, y, w, h] of drawn) {
+      // Its middle, where its name is, and inside each corner, on the
+      // border of its group for some.
+      for (const p of [pts[i], [x + 10, y + 11], [x + 1, y + 1], [x + w - 1, y + 1], [x + 1, y + h - 1], [x + w - 1, y + h - 1]]) {
+        const [cx, cy] = await client(id, p)
+        assert.equal(await page.evaluate(([x, y]) => document.elementFromPoint(x, y).getAttribute('data-hp-i'), [cx, cy]), String(i), `${id} row ${i} at ${p}: its native title`)
+        assert.equal(await hover(id, p), rows[i].t, `${id} row ${i} at ${p}`)
+      }
+    }
+  }
+  await page.evaluate(() => document.addEventListener('htmx:plot:select', (e) => (window.last = [e.detail.x, e.detail.y, e.detail.series])))
+  await page.mouse.click(...(await client('tm', [240, 170])))
+  assert.deepEqual(await page.evaluate(() => window.last), ['Other', 'Cloud', 'Cloud'])
+  await page.focus('#tm')
+  for (const k of ['End', 'Enter']) await page.keyboard.press(k)
+  assert.equal(await heading(), 'People, Other', 'the leaf without a tile')
+  assert.deepEqual(await page.evaluate(() => window.last), ['Other', 'People', 'People'])
+  noErrors()
+})
+
+for (const path of ['/treemap', '/treemap-dark']) {
+  test(`the names on the tiles have 4.5:1 on their wash (${path})`, async (t) => {
+    await open(path)
+    const got = await page.evaluate(() => {
+      const rgb = (c) => {
+        const cv = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d')
+        cv.fillStyle = c
+        cv.fillRect(0, 0, 1, 1)
+        return [...cv.getImageData(0, 0, 1, 1).data].slice(0, 3)
+      }
+      const svg = document.getElementById('spend-treemap')
+      const vars = getComputedStyle(svg)
+      const surface = rgb(vars.getPropertyValue('--hp-surface'))
+      const wash = +getComputedStyle(svg.querySelector('.hp-tile')).fillOpacity
+      return {
+        wash,
+        surface,
+        border: rgb(getComputedStyle(svg.querySelector('.hp-group')).stroke),
+        gap: rgb(getComputedStyle(svg.querySelector('.hp-tile')).stroke),
+        ink: ['.hp-tile-label', '.hp-group-label'].map((s) => getComputedStyle(svg.querySelector(s))).map((s) => [rgb(s.fill), s.stroke]),
+        // Every slot's wash, blended over the surface.
+        tiles: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => rgb(vars.getPropertyValue('--hp-series-' + n)).map((v, i) => v * wash + surface[i] * (1 - wash))),
+      }
+    })
+    assert.equal(got.wash, 0.3)
+    assert.deepEqual([got.border, got.gap], [got.surface, got.surface], 'tiles and groups are parted in the surface color')
+    for (const [ink, stroke] of got.ink) {
+      assert.equal(stroke, 'none')
+      const c = got.tiles.map((w) => contrast(ink, w))
+      t.diagnostic(`names against slots 1 to 8: ${c.map((v) => v.toFixed(2)).join(' ')}`)
+      assert.ok(c.every((v) => v >= 4.5), c.join())
+    }
+    await hover('spend-treemap', (await tipsOf('spend-treemap')).pts[0])
+    await shot(page.locator('.row'), 'el' + path.replace('/', '-'))
+    noErrors()
+  })
+}
+
 // ---- The outline. ----
 
 // strokes reads the outline over the active row of chart id: its strokes,
@@ -264,6 +333,11 @@ test('in forced colors slices stay parted and the outline is the system’s high
     })
     assert.deepEqual([s.slice, s.halo, s.focus], [sys.Canvas, sys.Canvas, sys.Highlight])
     await shot(page.locator('#spend-pie'), 'el-forced')
+    await open('/treemap')
+    const seps = await page.evaluate(() => ['.hp-tile', '.hp-group'].map((s) => getComputedStyle(document.querySelector(s)).stroke))
+    const canvas = `rgb(${sys.Canvas.join(', ')})`
+    assert.deepEqual(seps, [canvas, canvas], 'tiles and groups stay parted')
+    await shot(page.locator('.row'), 'el-treemap-forced')
     noErrors()
   } finally {
     await page.emulateMedia({ forcedColors: 'none' })

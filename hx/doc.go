@@ -171,8 +171,8 @@
 // hx-plot:brush container into an htmx:plot:brush event. An hx-trigger
 // on either makes an ordinary htmx request, to which the extension adds
 // the gesture as parameters: hp-chart, hp-x and hp-series for a select
-// (and hp-key when the selected point has a key of the server's), hp-chart,
-// hp-x0 and hp-x1 for a brush ([ParamChart] and the other Param
+// (hp-y when the selected row has a second key, and hp-key when the point
+// has a key of the server's), hp-chart, hp-x0 and hp-x1 for a brush ([ParamChart] and the other Param
 // constants). A drill-down:
 //
 //	<div hx-get="/detail" hx-trigger="htmx:plot:select" hx-target="#detail">
@@ -207,6 +207,10 @@
 // value, a select that names no series (Enter, a click off the series)
 // sends the key of the one keyed point in the row, and none when there
 // are several.
+//
+// A leaf of a grouped treemap (several plot.Treemap marks) is named by two
+// keys, itself and its group: a select sends the group as hp-y, and
+// [Selection.Y] holds it.
 //
 // [Brushed] reads a brush. A brush and a poll often share a URL, and the
 // handler tells them apart by whether Brushed reports one. [Brush.Times]

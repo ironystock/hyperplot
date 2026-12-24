@@ -1,0 +1,26 @@
+{
+  "spec": 1,
+  "chart": {
+    "id": "tm",
+    "title": "Spend by team",
+    "width": 400,
+    "height": 200,
+    "animate": true,
+    "y": { "label": "Spend", "unit": "K" },
+    "marks": [
+      {
+        "type": "treemap",
+        "name": "Cloud",
+        "x": { "categories": ["Compute", "Storage", "Other"] },
+        "y": [450, 200, 100]
+      },
+      {
+        "type": "treemap",
+        "name": "People",
+        "x": { "categories": ["Salaries", "Other"] },
+        "y": [249.9, 0.1]
+      }
+    ]
+  },
+  "table": true
+}
