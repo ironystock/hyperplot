@@ -1,0 +1,99 @@
+{
+  "fixture": "diverging-band",
+  "about": "A diverging stacked bar chart: five levels of an answer, from the most negative to the most positive, for two categories, one with a neutral level of 0 and a missing level. The negative levels stack down from the centre line, the positive ones up, and the neutral one stands half on either side, in neutral ink and with a slot of its own. Values are magnitudes, so no number on the chart has a sign, but the domain in data-hp-y is the signed one that is drawn. The table has a column per level, in the levels' order.",
+  "level": 3,
+  "input": "input.json",
+  "reference": { "chart": "chart.svg", "table": "table.html" },
+  "forbid": {
+    "elements": ["script", "foreignObject"], "attrs": ["style"], "attrPrefixes": ["on"],
+    "where": [
+      { "sel": "svg", "attrs": ["transform"] },
+      { "sel": "g.hp-marks", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-labels", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-hover", "attrs": ["transform"], "deep": true }
+    ]
+  },
+  "raw": { "absent": ["\r", ">-", ">−"] },
+  "server": [
+    {
+      "sel": "svg", "count": 1, "classes": ["hp"],
+      "attrs": { "id": "dv", "role": "img", "tabindex": "0", "aria-labelledby": "dv-title", "aria-describedby": "dv-desc", "data-hp": "1", "data-hp-x": "band" },
+      "match": {
+        "data-hp-plot": "^-?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$",
+        "data-hp-y": "^linear -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$"
+      }
+    },
+    { "sel": "svg.hp-anim", "count": 1, "should": true },
+    { "sel": "g.hp-marks > g.hp-series", "count": 5 },
+    { "sel": "g.hp-series.hp-neutral", "count": 1, "attrs": { "data-hp-series": "Neutral" }, "should": true, "note": "neutral ink, in place of the slot's colour" },
+    { "sel": "g.hp-series.hp-s5.hp-neutral", "count": 1, "should": true, "note": "the levels that can touch take slots 1 to 4 in order, the neutral one the next" },
+    { "sel": ".hp-key.hp-neutral", "count": 1, "should": true },
+    { "sel": "g.hp-series > path.hp-bar", "match": { "id": "^dv-b-.+-.+$" }, "should": true },
+    { "sel": "path.hp-bar#dv-b-f5af6643-b643c704", "count": 1 },
+    { "sel": "path.hp-bar#dv-b-8e6c94b9-02d4683b", "count": 1 },
+    { "sel": "path.hp-bar#dv-b-e9330778-b643c704", "count": 1, "note": "one bar over the centre line, not two" },
+    { "sel": "path.hp-bar#dv-b-c6362be3-02d4683b", "count": 0, "note": "the missing level has no bar" },
+    { "sel": "path.hp-bar#dv-b-46e68935-02d4683b", "count": 1 },
+    { "sel": "path.hp-bar#dv-b-f5af6643-b643c704 > title", "count": 1, "text": "Strongly disagree · Service: 5%", "should": true },
+    { "sel": "path.hp-bar#dv-b-e9330778-b643c704 > title", "count": 1, "text": "Neutral · Service: 15%", "should": true },
+    { "sel": "rect.hp-band-hl", "count": 1, "attrs": { "visibility": "hidden" } },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1,
+      "tips": { "mode": "band", "count": 2, "k": ["Service", "Prices"], "names": ["Strongly disagree", "Disagree", "Neutral", "Agree", "Strongly agree"] }
+    },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1, "should": true,
+      "tips": {
+        "slots": [[1, "Strongly disagree"], [2, "Disagree"], [5, "Neutral"], [3, "Agree"], [4, "Strongly agree"]],
+        "entries": [
+          [["Strongly disagree", "5%"], ["Disagree", "12%"], ["Neutral", "15%"], ["Agree", "40%"], ["Strongly agree", "28%"]],
+          [["Strongly disagree", "20%"], ["Disagree", "28%"], ["Neutral", "0%"], ["Agree", "–"], ["Strongly agree", "22%"]]
+        ]
+      },
+      "note": "every level in level order; slot order is the server's choice"
+    },
+    { "in": "table", "sel": "table.hp-table", "count": 1, "attrs": { "id": "dv-table" } },
+    { "in": "table", "sel": "thead th", "count": 6, "attrs": { "scope": "col" } },
+    { "in": "table", "sel": "tbody > tr", "count": 2 },
+    { "in": "table", "sel": "tr#dv-r-02d4683b > td", "count": 5, "should": true },
+    { "in": "table", "sel": "td > span.hp-sr", "count": 1 }
+  ],
+  "client": {
+    "geometry": { "plot": [28.82, 44, 388, 178], "x": ["band"], "y": ["linear", -100, 100] },
+    "tips": { "mode": "band", "n": 2, "ord": [0, 1], "k": ["Service", "Prices"] },
+    "hover": [
+      { "at": [118, 90], "index": 0 },
+      { "at": [40, 170], "index": 0, "note": "anywhere in the band" },
+      { "at": [298, 80], "index": 1 },
+      { "at": [15, 90], "index": -1, "note": "left of the plot" }
+    ],
+    "tooltip": [
+      { "at": [118, 90], "heading": "Service", "rows": [[1, "Strongly disagree", "5%"], [2, "Disagree", "12%"], [5, "Neutral", "15%"], [3, "Agree", "40%"], [4, "Strongly agree", "28%"]], "keys": ["hp-key hp-s1", "hp-key hp-s2", "hp-key hp-s5 hp-neutral", "hp-key hp-s3", "hp-key hp-s4"] },
+      { "at": [298, 120], "heading": "Prices", "rows": [[1, "Strongly disagree", "20%"], [2, "Disagree", "28%"], [5, "Neutral", "0%"], [3, "Agree", "–"], [4, "Strongly agree", "22%"]], "keys": ["hp-key hp-s1", "hp-key hp-s2", "hp-key hp-s5 hp-neutral", "hp-key hp-s3", "hp-key hp-s4"] }
+    ],
+    "keyboard": [
+      { "keys": ["Home"], "live": "Service: Strongly disagree 5%, Disagree 12%, Neutral 15%, Agree 40%, Strongly agree 28%", "consumed": true },
+      { "keys": ["End"], "live": "Prices: Strongly disagree 20%, Disagree 28%, Neutral 0%, Agree no data, Strongly agree 22%", "consumed": true }
+    ],
+    "select": [
+      {
+        "click": [118, 90], "target": "#dv-b-c6362be3-b643c704",
+        "detail": { "chart": "dv", "x": "Service", "series": "Agree", "index": 0 },
+        "params": { "hp-chart": "dv", "hp-x": "Service", "hp-series": "Agree" },
+        "note": "a click on a segment names its level"
+      },
+      {
+        "click": [118, 111], "target": "#dv-b-e9330778-b643c704",
+        "detail": { "chart": "dv", "x": "Service", "series": "Neutral", "index": 0 }
+      },
+      {
+        "click": [40, 60], "target": "svg",
+        "detail": { "chart": "dv", "x": "Service", "series": "", "index": 0 },
+        "params": { "hp-chart": "dv", "hp-x": "Service" }
+      }
+    ],
+    "brush": [
+      { "from": 60, "to": 200, "detail": null, "note": "band x axes are not brushable in spec 1" }
+    ]
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "spec": 1,
+  "chart": {
+    "id": "db",
+    "title": "Share with a degree",
+    "width": 320,
+    "height": 200,
+    "animate": true,
+    "y": { "domain": [40, 60], "unit": "%" },
+    "marks": [
+      { "type": "dumbbell", "name": "2020", "x": { "categories": ["Ohio", "Iowa", "Utah", "Texas"] }, "y": [46, 58, 50, null] },
+      { "type": "dumbbell", "name": "2025", "x": { "categories": ["Ohio", "Iowa", "Utah", "Texas"] }, "y": [58, 47, 50, 55], "symbol": "diamond" }
+    ]
+  },
+  "table": true
+}

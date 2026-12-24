@@ -1769,6 +1769,51 @@ class RangesTest(unittest.TestCase):
                 self.assertEqual([m for m in v if want not in m], [], v)
 
 
+class DumbbellTest(unittest.TestCase):
+    """W11: a link outside every series group joins the dots of a dumbbell
+    chart, whose ids are {id}-d-{seriesKey}-{xKey} (spec §3.3, §4.1). The
+    cases of Go's dumbbellCases, on the fixtures' references."""
+
+    BAND = read('dumbbell-band', 'chart.svg')
+    BAND_TABLE = read('dumbbell-band', 'table.html')
+    DOT = b'id="db-d-41293f26-b92c839a"'
+
+    def swap(self, old: bytes, new: bytes) -> bytes:
+        self.assertIn(old, self.BAND)
+        return self.BAND.replace(old, new, 1)
+
+    def test_valid(self):
+        self.assertEqual(hpcheck.check_spec(self.BAND, self.BAND_TABLE), [])
+        for name in ('slope-band', 'diverging-band'):
+            with self.subTest(name=name):
+                self.assertEqual(hpcheck.check_spec(read(name, 'chart.svg'), read(name, 'table.html')), [])
+
+    def test_the_corner_is_no_series(self):
+        # The head's first cell names the category column, even when it is
+        # spelled as a series that has a column of parts.
+        corner = self.BAND_TABLE.replace(b'<th scope="col">X</th>', b'<th scope="col">2025</th>', 1)
+        self.assertNotEqual(corner, self.BAND_TABLE)
+        self.assertEqual(hpcheck.check_spec(self.BAND, corner), [])
+
+    def test_dots_without_links(self):
+        # Without a link the dots are plain ones, whose ids are the server's.
+        none = re.sub(rb'<path id="db-l-.*?/>', b'', self.swap(self.DOT, b'id="db-p-1"'))
+        self.assertEqual(hpcheck.check_spec(none), [])
+
+    def test_mutations(self):
+        for name, chart, want in [
+            ('no dot id', self.swap(self.DOT, b'data-x="1"'), 'dumbbell dot id'),
+            ("a dot id as a bar's", self.swap(self.DOT, self.DOT.replace(b'-d-', b'-b-')), 'dumbbell dot id'),
+            ('a dot id of the other series', self.swap(self.DOT, b'id="db-d-46294705-x"'), 'dumbbell dot id'),
+            ('a dot id without a category', self.swap(self.DOT, b'id="db-d-41293f26-"'), 'dumbbell dot id'),
+            ('a link id', self.swap(b'id="db-l-', b'id="db-k-'), 'link id'),
+        ]:
+            with self.subTest(name=name):
+                v = hpcheck.check_spec(chart)
+                self.assertTrue(any(want in m for m in v), f'want {want!r} in {v}')
+                self.assertEqual([m for m in v if want not in m], [], v)
+
+
 class FixturesTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix='hpcheck-')

@@ -1,0 +1,108 @@
+{
+  "fixture": "dumbbell-band",
+  "about": "A dumbbell chart of two measurements of four categories: a rise, a fall, two equal values, and a category without the first value. A dot per series and category, each with an id of its own, so that it moves to its new value, and in each category whose two values differ a line from one to the other, which is of no series. The second series carries the change from the first as a part of its value, left out where there is none. Each series has a shape of its own, so which dot is which does not rest on colour.",
+  "level": 3,
+  "input": "input.json",
+  "reference": { "chart": "chart.svg", "table": "table.html" },
+  "forbid": {
+    "elements": ["script", "foreignObject"], "attrs": ["style"], "attrPrefixes": ["on"],
+    "where": [
+      { "sel": "svg", "attrs": ["transform"] },
+      { "sel": "g.hp-marks", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-labels", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-hover", "attrs": ["transform"], "deep": true }
+    ]
+  },
+  "raw": { "absent": ["\r"] },
+  "server": [
+    {
+      "sel": "svg", "count": 1, "classes": ["hp"],
+      "attrs": { "id": "db", "role": "img", "tabindex": "0", "aria-labelledby": "db-title", "aria-describedby": "db-desc", "data-hp": "1", "data-hp-x": "band" },
+      "match": {
+        "data-hp-plot": "^-?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$",
+        "data-hp-y": "^linear -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$"
+      }
+    },
+    { "sel": "svg.hp-anim", "count": 1, "should": true },
+    { "sel": "g.hp-marks > g.hp-series", "count": 2 },
+    { "sel": "g.hp-series .hp-dot", "count": 7, "match": { "id": "^db-d-.+-.+$" }, "note": "the missing value has no dot; the id form is MUST (spec §4.1)" },
+    { "sel": "g.hp-series[data-hp-series=\"2020\"] .hp-dot", "count": 3 },
+    { "sel": "g.hp-series[data-hp-series=\"2025\"] .hp-dot", "count": 4 },
+    { "sel": "#db-d-46294705-b92c839a", "count": 1, "should": true, "note": "ids from the RECOMMENDED keys" },
+    { "sel": "#db-d-41293f26-e6f6f93a", "count": 1, "should": true },
+    { "sel": "#db-d-46294705-e6f6f93a", "count": 0, "should": true },
+    { "sel": "path.hp-dot[data-hp-symbol=\"diamond\"]", "count": 4, "should": true, "note": "a shape per series: the input gives the second one's" },
+    { "sel": "g.hp-series[data-hp-symbol=\"diamond\"]", "count": 1, "attrs": { "data-hp-series": "2025" }, "should": true, "note": "for the tooltip's key" },
+    { "sel": "path.hp-key[data-hp-symbol=\"diamond\"]", "count": 1, "should": true },
+    { "sel": "g.hp-marks path.hp-link", "count": 2, "match": { "id": "^db-l-.+$" }, "note": "none where the values are equal or one is missing" },
+    { "sel": "g.hp-series path.hp-link", "count": 0, "note": "a link is of no series" },
+    { "sel": "g.hp-marks > g[aria-hidden=\"true\"] > path.hp-link", "count": 2, "should": true },
+    { "sel": "path.hp-link#db-l-b92c839a", "count": 1, "should": true },
+    { "sel": "path.hp-link#db-l-121cd4c9", "count": 1, "should": true },
+    { "sel": "#db-d-46294705-b92c839a > title", "count": 1, "text": "2020 · Ohio: 46%", "should": true },
+    { "sel": "#db-d-41293f26-b92c839a > title", "count": 1, "text": "2025 · Ohio: 58%; Change +12%", "should": true },
+    { "sel": "#db-d-41293f26-121cd4c9 > title", "count": 1, "text": "2025 · Iowa: 47%; Change −11%", "should": true },
+    { "sel": "#db-d-41293f26-e6f6f93a > title", "count": 1, "text": "2025 · Texas: 55%", "should": true, "note": "no first value, so no change" },
+    { "sel": "rect.hp-band-hl", "count": 1, "attrs": { "visibility": "hidden" } },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1,
+      "tips": { "mode": "band", "count": 4, "k": ["Ohio", "Iowa", "Utah", "Texas"], "names": ["2020", "2025"] }
+    },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1, "should": true,
+      "tips": {
+        "slots": [[1, "2020"], [2, "2025"]],
+        "entries": [
+          [["2020", "46%"], ["2025", "58%; Change +12%"]],
+          [["2020", "58%"], ["2025", "47%; Change −11%"]],
+          [["2020", "50%"], ["2025", "50%; Change 0%"]],
+          [["2020", "–"], ["2025", "55%"]]
+        ]
+      },
+      "note": "the Change part is the reference's"
+    },
+    { "in": "table", "sel": "table.hp-table", "count": 1, "attrs": { "id": "db-table" } },
+    { "in": "table", "sel": "tbody > tr", "count": 4 },
+    { "in": "table", "sel": "thead th[data-hp-part]", "count": 2, "attrs": { "scope": "col" }, "should": true, "note": "part columns are a MAY (spec §3.8)" },
+    { "in": "table", "sel": "th[data-hp-part=\"\"]", "count": 1, "text": "2025", "should": true },
+    { "in": "table", "sel": "th[data-hp-part=\"Change\"]", "count": 1, "text": "Change", "should": true },
+    { "in": "table", "sel": "tr#db-r-b92c839a > td", "count": 3, "should": true },
+    { "in": "table", "sel": "td > span.hp-sr", "count": 2, "should": true, "note": "a missing value, and the change it leaves unknown" }
+  ],
+  "client": {
+    "geometry": { "plot": [24, 26, 308, 178], "x": ["band"], "y": ["linear", 40, 60] },
+    "tips": { "mode": "band", "n": 4, "ord": [0, 1, 2, 3], "k": ["Ohio", "Iowa", "Utah", "Texas"] },
+    "hover": [
+      { "at": [59, 90], "index": 0, "note": "between the dots, on their line" },
+      { "at": [30, 30], "index": 0, "note": "anywhere in the band" },
+      { "at": [272, 170], "index": 3 },
+      { "at": [15, 90], "index": -1, "note": "left of the plot" }
+    ],
+    "tooltip": [
+      { "at": [59, 90], "heading": "Ohio", "rows": [[1, "2020", "46%"], [2, "2025", "58%; Change +12%"]], "symbols": [null, "diamond"] },
+      { "at": [272, 64], "heading": "Texas", "rows": [[1, "2020", "–"], [2, "2025", "55%"]] }
+    ],
+    "keyboard": [
+      { "keys": ["Home"], "live": "Ohio: 2020 46%, 2025 58%; Change +12%", "consumed": true },
+      { "keys": ["Home", "ArrowRight"], "live": "Iowa: 2020 58%, 2025 47%; Change −11%", "consumed": true },
+      { "keys": ["End"], "live": "Texas: 2020 no data, 2025 55%", "consumed": true }
+    ],
+    "select": [
+      {
+        "click": [59, 41], "target": "#db-d-41293f26-b92c839a",
+        "detail": { "chart": "db", "x": "Ohio", "series": "2025", "index": 0 },
+        "params": { "hp-chart": "db", "hp-x": "Ohio", "hp-series": "2025" },
+        "note": "a click on a dot names its series"
+      },
+      {
+        "click": [59, 90], "target": "svg",
+        "detail": { "chart": "db", "x": "Ohio", "series": "", "index": 0 },
+        "params": { "hp-chart": "db", "hp-x": "Ohio" },
+        "note": "between the dots the category alone: a line lets the pointer through"
+      }
+    ],
+    "brush": [
+      { "from": 60, "to": 200, "detail": null, "note": "band x axes are not brushable in spec 1" }
+    ]
+  }
+}

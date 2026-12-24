@@ -813,8 +813,9 @@ class Stages(unittest.TestCase):
         not read are skipped: markers-time (valueTexts, omitMissing),
         above-time (above, every frame), dot-keys-xy (classes, keys),
         bar-keys-band and dot-keys-x (keys) and keyorder-xy (the chart's
-        keyOrder). So are bullet-band, bullet-el, gauge-el and heatmap-el,
-        whose marks it does not draw."""
+        keyOrder) and slope-band (a line's points and endLabels). So are
+        bullet-band, bullet-el, gauge-el, heatmap-el, dumbbell-band and
+        diverging-band, whose marks it does not draw."""
         cases = [('markers-time', fixture('markers-time')[0]['chart'], 'valueTexts and omitMissing')]
         cases += [('above-time ' + n, c, 'above') for n, c in fixture('above-time')[0]['frames'].items()]
         cases += [(name, fixture(name)[0]['chart'], 'classes and keys') for name in ('dot-keys-xy', 'bar-keys-band', 'dot-keys-x')]
@@ -822,6 +823,8 @@ class Stages(unittest.TestCase):
         cases += [(name, fixture(name)[0]['chart'], 'a bullet mark') for name in ('bullet-band', 'bullet-el')]
         cases += [('gauge-el', fixture('gauge-el')[0]['chart'], 'a gauge mark')]
         cases += [('heatmap-el', fixture('heatmap-el')[0]['chart'], 'a heatmap mark')]
+        cases += [('slope-band', fixture('slope-band')[0]['chart'], 'points and endLabels')]
+        cases += [(f'{name}-band', fixture(f'{name}-band')[0]['chart'], f'a {name} mark') for name in ('dumbbell', 'diverging')]
         cases += [('a mark nobody draws', {'id': 'f', 'marks': [{'type': 'radar'}]}, 'a radar mark is not supported')]
         for name, c, want in cases:
             with self.subTest(name):

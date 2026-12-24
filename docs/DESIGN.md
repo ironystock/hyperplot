@@ -5425,7 +5425,8 @@ open" below.
    second `g.hp-marks` is a MAY they do not use, `keyorder-xy` (v0.17.0),
    whose payload field `ko` is optional, `bar-keys-band` (v0.18.0),
    whose `data-hp-key` and entry keys are optional too, and `bullet-band`,
-   `bullet-el` and `gauge-el` (W7) and `heatmap-el` (W10), until those
+   `bullet-el` and `gauge-el` (W7), `heatmap-el` (W10) and
+   `dumbbell-band`, `slope-band` and `diverging-band` (W11), until those
    waves' ports. Python also skips
    `dot-keys-xy` (v0.16.0) and `dot-keys-x` (v0.18.0), whose point
    classes, keys and row `p` are optional; Node draws both
