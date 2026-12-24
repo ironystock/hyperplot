@@ -25,8 +25,8 @@ const (
 	tilePadX  = 6 // between a tile's side and its label
 	tilePadY  = 5 // between a tile's top and its label
 	minLetter = 3 // the fewest letters a cut label keeps before its ellipsis
-	// boldWidth is how much wider a group's name, which is semibold, is
-	// than the regular text textwidth measures.
+	// boldWidth is how much wider a group's name, or a gauge's value, which
+	// are semibold, is than the regular text textwidth measures.
 	boldWidth = 1.1
 )
 

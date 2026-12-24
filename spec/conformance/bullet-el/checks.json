@@ -75,7 +75,7 @@
     "geometry": { "plot": [40.61, 44, 308, 178] },
     "tips": { "mode": "el", "n": 3, "ord": [0, 1, 2], "k": ["North", "South", "West"] },
     "hover": [
-      { "at": [60, 58], "over": ["#bh-e-675e4fa4", "#bh .hp-range1"], "index": 0, "note": "over a range, which lies under the row band" },
+      { "at": [60, 58], "over": ["#bh-e-675e4fa4", "#bh .hp-ranges .hp-range1"], "index": 0, "note": "over a range, which lies under the row band" },
       { "at": [174, 111], "over": ["#bh-t-0004fb3b-b3e29f1a", "#bh-e-b3e29f1a"], "index": 1, "note": "over a target without a value" },
       { "at": [300, 170], "over": ["#bh-e-6b1595ce"], "index": 2, "note": "past the ranges" },
       { "at": [10, 80], "over": [], "index": -1, "note": "over the category labels, with no anchor near" }

@@ -320,10 +320,10 @@ func (m *gauge) decorate(p *plan, _ *elChart, _, labels *svg.Writer) {
 	// the text size, and cut only where the chart ends.
 	size := 2 * p.f
 	hole := 2*math.Sqrt(math.Max(m.ri*m.ri-size*size, 0)) - 8
-	if w := textwidth.Width(m.text, size); w > hole {
+	if w := textwidth.Width(m.text, size*boldWidth); w > hole {
 		size = math.Max(math.Floor(size*hole/w), p.f)
 	}
-	text := textwidth.Truncate(m.text, size, m.right-m.left)
+	text := textwidth.Truncate(m.text, size*boldWidth, m.right-m.left)
 	labels.Elem("text", text, gaugeText(m.cx, m.cy-math.Round(size*0.6), append([]svg.Attr{dy, middle, svg.A("font-weight", "600")}, fontSize(size, p.f)...)...)...)
 }
 

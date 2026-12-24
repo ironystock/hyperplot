@@ -313,7 +313,7 @@ func bulletAutosize(f Frame) *plot.Chart {
 	w := cmp.Or(f.Width, 640) // the default until the first request
 	return &plot.Chart{
 		ID:         "bullet-autosize", // stable, so a resize morphs it in place
-		Title:      "Latency against its limit, " + px(w) + " px wide",
+		Title:      "Latency, drawn " + px(w) + " px wide",
 		ShowTitle:  true,
 		Horizontal: true,
 		Width:      w,
@@ -327,7 +327,7 @@ func bulletAutosizeBoth(f Frame) *plot.Chart {
 	w, h := cmp.Or(f.Width, 640), cmp.Or(f.Height, 300)
 	return &plot.Chart{
 		ID:        "bullet-autosize-both",
-		Title:     "Latency against its limit, " + px(w) + " × " + px(h) + " px",
+		Title:     "Latency, drawn at " + px(w) + " × " + px(h) + " px",
 		ShowTitle: true,
 		Width:     w,
 		Height:    h,

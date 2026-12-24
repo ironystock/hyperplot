@@ -70,7 +70,7 @@
     "tips": { "mode": "band", "n": 3, "ord": [0, 1, 2], "k": ["North", "South", "West"] },
     "hover": [
       { "at": [75, 100], "index": 0, "note": "over the bar" },
-      { "at": [66, 85], "over": ["#bu .hp-range3"], "index": 0, "note": "over a range: the category it lies in" },
+      { "at": [66, 85], "over": ["#bu .hp-ranges .hp-range3"], "index": 0, "note": "over a range: the category it lies in" },
       { "at": [168, 60], "index": 1, "note": "any y inside the band, of a category without a value" },
       { "at": [20, 60], "index": -1, "note": "left of the outer band edge" }
     ],
@@ -97,7 +97,7 @@
         "note": "a target is part of its series: a click on it names the series"
       },
       {
-        "click": [66, 140], "target": "#bu .hp-range1",
+        "click": [66, 140], "target": "#bu .hp-ranges .hp-range1",
         "detail": { "chart": "bu", "x": "North", "series": "", "index": 0 },
         "params": { "hp-chart": "bu", "hp-x": "North" },
         "note": "a range is of no series: a click on it names the category alone"
