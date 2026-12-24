@@ -2702,7 +2702,7 @@ Details settled during implementation:
   start at zero for boxes: it covers the whiskers and outliers. Every
   outlier is drawn, with no cap (the maintainer's decision of
   2026-12-03): 10⁶ normal samples give about 7,000 outliers and 782 KB
-  of SVG (see "Testing standards"), so a page with that much data
+  of SVG, so a page with that much data
   should pass `Stats`, which has no outliers.
 - **Candle (W3): hollow up, filled down.** A candle that closed at or
   above its open is **hollow** and one that closed below is **filled**,
@@ -4653,17 +4653,20 @@ Python.
   and checks that they glide after a morph and don't under reduced motion.
 - Benchmarks: render 1 line × 1,000 points, 8 series × 200 points, 50 bars,
   a 50-step waterfall, and (W3) box plots (2 series × 8 categories × 200
-  samples; 10⁶ samples in 4 categories, whose cost is one sort per
+  samples; 4 categories × 1,000 samples, whose cost is one sort per
   category), 250 daily candles with a 20-day moving average, and (W14) two
-  stacked `Bins` of 60 intervals.
+  stacked `Bins` of 60 intervals; and the labels of 500 dots.
+  Benchmarks and work tests draw charts of the sizes that pages show: up to
+  about 1,000 points, or a mark's own cap (the maintainer's decision of
+  2026-12-24). Larger ones ran on every build and measured charts that
+  would stall the browser first.
   Target well under 1 ms for typical charts (up to a few hundred points),
   which they meet. Measured on a Ryzen 5 5600X, across runs and machine load:
   50 bars ≈ 0.10–0.14 ms, 2 × 60 stacked bins ≈ 0.38 ms, a 50-step waterfall ≈ 0.18 ms, 1 × 1,000 points ≈ 0.85–1.1 ms, 8 × 200 points
   ≈ 1.1–1.5 ms, box plots of 2 × 8 × 200 samples ≈ 0.14 ms (120 KB
-  allocated, 967 allocations) and of 10⁶ samples ≈ 77 ms (782 KB of
-  output with 6,949 outliers, every one drawn; the sorts dominate), 250
-  candles ≈ 1.08 ms (1.03 MB allocated, 8,943 allocations), and 50,000
-  labeled dots on a 4096 × 4096 chart ≈ 0.16 s. Since W3's follow-ups
+  allocated, 967 allocations) and of 4 × 1,000 samples ≈ 0.22 ms, 250
+  candles ≈ 1.08 ms (1.03 MB allocated, 8,943 allocations), and 500
+  labeled dots on a 960 × 540 chart ≈ 1.6 ms. Since W3's follow-ups
   (2026-12-03), each value with parts (a candle's, a box's, a waterfall
   step's) is formatted once per render and kept in the plan
   (`series.vals`, never the `Chart`); the native title, the tooltip row
@@ -5915,8 +5918,9 @@ open" below.
   `TestDotLabelPlacementWork` with four 1,000-point lines,
   `ExampleDot_labelsAvoidLines`, and `FuzzRender`, which renders every
   input with labeled dots again with `LabelsAvoidLines` set (well-formed,
-  spec checks, as many dot labels). `BenchmarkDotLabels50kAt4096` (none
-  of its 16,000 dropped labels fits a far ring) went from about 131 to
+  spec checks, as many dot labels). A benchmark of 50,000 labeled
+  dots, since replaced by `BenchmarkDotLabels500` (none
+  of its 16,000 dropped labels fits a far ring), went from about 131 to
   162 ms per render, 182 to 195 MB, and 1.77 to 1.89 million
   allocations (the dots-only grid). Known gaps: Puckdelta's real flow
   data was not tried, only its minimal repros; and a far label is
@@ -5992,7 +5996,7 @@ open" below.
   the minimal repro at 640 × 168 with r 4 dots no longer moves
   "Trocheck P1 1:05" (19.8 against 21.4 px) and drops "Barron P2 15:44"
   (its spot above at three times is across the P2 rule).
-  `BenchmarkDotLabels50kAt4096` is unchanged (same bytes and
+  The benchmark of 50,000 labeled dots is unchanged (same bytes and
   allocations, time within noise; none of its labels reaches the new
   tests). Tests: `TestDotLabelFarRingsNearestDot` (a lone dot nearer,
   farther by less than the margin, farther by more),
