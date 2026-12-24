@@ -56,6 +56,11 @@ var sections = []section{
 				Note:  "Linear, monotone and step interpolation of the same readings.",
 			},
 			{
+				Title: "Log scale",
+				Chart: lineLog,
+				Note:  "The percentiles span three decades: on a log y axis each keeps its shape. The p50 reading of 0 has no place there, so it is missing and counted in the description.",
+			},
+			{
 				Title: "Categorical x",
 				Chart: lineCategorical,
 				Note:  "Months as categories. The 2026 line stops where its data does.",
@@ -160,6 +165,11 @@ var sections = []section{
 				Title: "Labeled points",
 				Chart: scatterLabels,
 				Note:  "Labels go where they fit. In the crowd at the lower right there is no room for \"catalog\", so it is only in the tooltip and the table.",
+			},
+			{
+				Title: "Log scales",
+				Chart: scatterLog,
+				Note:  "Both axes on a log scale, where a power law is a straight line. Hover, the arrow keys and select work as on any scatter plot; a log x axis is not brushed or slid.",
 			},
 			{
 				Title: "Bubbles",

@@ -30,12 +30,13 @@ exported pages carry their Content Security Policy in a `<meta>` tag
 ## What to look at
 
 1. The cards: lines with and without direct labels, gaps, curves,
-   categorical and numeric x; single, stacked and banded areas (the band
+   a log y axis (`Axis.Log`), categorical and numeric x; single, stacked and banded areas (the band
    crosses zero); single, grouped and stacked bars, with negatives; a
    cash-flow waterfall (hollow rises, filled falls, totals and a skipped
    step); a box plot of latency by region, from raw samples, with
    outliers; daily candlesticks (hollow rises, filled falls) with a
-   moving average; scatter plots with and without point labels; bubbles
+   moving average; scatter plots with and without point labels, and on
+   log axes; bubbles
    (`Dot.Size`, `Chart.Bubble`), alone and beside plain dots; a heat map
    of minutes per 2 m square of a room (`Cells`), its walls drawn over
    the cells (`Shape.Over`); reference lines,
