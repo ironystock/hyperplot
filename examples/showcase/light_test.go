@@ -168,8 +168,8 @@ func TestWords(t *testing.T) {
 	}{
 		{"place=quito&date=2027-03-20", []string{"The sun rises at 06:", "Every day has about 12 hours of sun", "UTC−5 on this date."}},
 		{"place=tromso&date=2027-06-21", []string{"The sun does not set. At its lowest it stands 3° over the horizon. The next sunset is on 26 July.", "all 24 h", "The sun does not set from 19 May to 25 July, and it does not rise from 28 November to 14 January."}},
-		{"place=tromso&date=2027-12-21", []string{"The sun does not rise. There is twilight to see by from 09:31 to 13:53. It is back on 15 January."}},
-		{"place=longyearbyen&date=2027-12-21", []string{"The sun does not rise. Around noon there is a deep twilight and no more. It is back on 16 February."}},
+		{"place=tromso&date=2027-12-21", []string{"The sun does not rise. There is twilight to see by from 09:31 to 13:53. The sun is back on 15 January."}},
+		{"place=longyearbyen&date=2027-12-21", []string{"The sun does not rise. Around noon there is a deep twilight and no more. The sun is back on 16 February."}},
 		{"lat=90&date=2027-12-21", []string{"Even at noon it is night.", "sun time"}},
 		{"lat=-90&date=2027-12-21", []string{"The sun does not set.", "90.0° S, 2027"}},
 		{"place=reykjavik&date=2027-06-21", []string{"sets at 00:04 after midnight: 21 hours and 9 minutes of daylight.", "All night it stays light enough to see by."}},

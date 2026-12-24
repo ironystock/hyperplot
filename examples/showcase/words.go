@@ -125,7 +125,7 @@ func sunInWords(p place, d sunDay) string {
 			s += " There is twilight to see by from " + clock(d.Civil.From) + " to " + clock(d.Civil.To) + "."
 		}
 		if next, ok := p.nextDay(d.Date, func(s stretch) bool { return !s.never() }); ok {
-			s += " It is back on " + shortDate(next) + "."
+			s += " The sun is back on " + shortDate(next) + "."
 		}
 		return s
 	case day.From.IsZero():

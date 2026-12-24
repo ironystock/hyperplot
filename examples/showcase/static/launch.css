@@ -60,7 +60,7 @@ h2, figcaption { font-size: 16px; font-weight: 600; }
 .zoom { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 12px; font-size: 14px; }
 .zoom p { flex: 1 1 260px; color: var(--dim); }
 .zoom label { color: var(--dim); }
-.zoom input { width: 9ch; min-height: 34px; padding: 4px 8px; border: 1px solid #5d7370; border-radius: 4px; background: transparent; color: var(--ink); font: 14px var(--digits); }
+.zoom input { width: 10.5ch; min-height: 34px; padding: 4px 8px; border: 1px solid #5d7370; border-radius: 4px; background: transparent; color: var(--ink); font: 14px var(--digits); }
 .zoom button, .zoom .button { min-height: 34px; padding: 5px 14px; border: 1px solid var(--flown); border-radius: 4px; background: transparent; color: var(--flown); font: inherit; font-size: 14px; text-decoration: none; cursor: pointer; }
 .zoom .button { background: var(--flown); color: #111a1a; }
 .zoom button:hover { background: rgb(250 228 49 / .12); }
