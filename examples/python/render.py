@@ -178,6 +178,7 @@ from datetime import datetime, timedelta, timezone, tzinfo
 from typing import Callable, Iterable, Optional, Sequence, Union
 
 from hp_wire import _xml_chars, epoch_ms, join_parts, number, time_value, tips_json, wire_text, xml_attr, xml_text
+from textwidth import width as text_width
 
 FONT = "system-ui, -apple-system, 'Segoe UI', sans-serif"
 DASH = chr(0x2013)  # the en dash that stands for a missing value (spec §3.5)
@@ -4553,14 +4554,21 @@ def _groups_svg(p: Plan) -> list[str]:
 
 def _dot_labels(p: Plan) -> list[str]:
     """The labels of dots, 3 px right of the dot's or bubble's edge, or of a
-    symbol's farthest corner (this renderer does not avoid overlaps)."""
+    symbol's farthest corner (this renderer does not avoid overlaps). In a
+    horizontal chart, whose dot of the largest value stands at the right
+    end, one that would pass the chart's edge stands left of its dot, or,
+    without room there, is not drawn."""
     out = []
     for pt in (pt for s in p.series if s.kind == 'dot' for pt in s.plotted()):
         px, py = p.at(pt.px, p.y.py(pt.hi))
         if pt.label and _in_plot(p, px, py):
-            reach = pt.r * SYMBOLS[pt.symbol].reach if pt.symbol else pt.r
-            out.append(f'<text class="hp-label hp-dot-label" x="{num(px + (reach + 3))}" y="{num(py)}" dy="0.32em" '
-                       f'text-anchor="start" fill="currentColor" fill-opacity="0.7">{xml_text(pt.label)}</text>')
+            off, anchor = (pt.r * SYMBOLS[pt.symbol].reach if pt.symbol else pt.r) + 3, 'start'
+            if p.turn and px + off + (w := text_width(pt.label, 12)) > p.c.width:
+                if px - off - w < p.left:
+                    continue
+                off, anchor = -off, 'end'
+            out.append(f'<text class="hp-label hp-dot-label" x="{num(px + off)}" y="{num(py)}" dy="0.32em" '
+                       f'text-anchor="{anchor}" fill="currentColor" fill-opacity="0.7">{xml_text(pt.label)}</text>')
     return out
 
 

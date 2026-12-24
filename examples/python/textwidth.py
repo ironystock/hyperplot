@@ -3,8 +3,9 @@
 A server that renders SVG cannot measure text, and a pie's radius, its
 labels and its legend's rows depend on it. This is a port of Go's
 internal/textwidth: the advance widths of Helvetica and Arial, which the
-system fonts track closely, a little on the wide side. render_el.py uses
-it; the charts on axes in render.py count characters instead (LABEL_CHAR).
+system fonts track closely, a little on the wide side. The element charts
+(render_el.py, render_treemap.py) and the horizontal ones (render_rows.py)
+use it; the other charts of render.py count characters instead (LABEL_CHAR).
 """
 
 import unicodedata

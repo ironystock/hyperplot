@@ -289,6 +289,24 @@ class Horizontal(Checks):
         self.assertEqual([[float(el.get('cx')), float(el.get('cy'))] for el in root.iter(SVG + 'circle')], tips(root)['pts'][:2])
         self.assertEqual(tips(root)['pts'][2][0], plot(root)[0])  # a row without data: at the baseline
 
+    def test_dot_labels(self):
+        """Right of the dot, or left of it where the chart ends first: the
+        largest value of a row stands at the plot's right end. A label with
+        room on neither side is not drawn; the dot's title has it."""
+        def label(text: str, at: float, w: float) -> list[tuple[str, float]]:
+            root = self.check(hchart(Mark('dot', 'd', ['p'], [at], labels=[text]), width=w, y_domain=(0, 10)))
+            self.assertIn(text, root.find(f'.//{SVG}circle')[0].text)
+            out = []
+            for el in with_class(root, 'hp-dot-label'):
+                x, tw = float(el.get('x')), width(el.text, 12)
+                x -= {'start': 0, 'end': tw}[el.get('text-anchor')]
+                self.assertTrue(plot(root)[0] <= x and x + tw <= w + 0.01, (text, x, tw))
+                out.append((el.get('text-anchor'), float(el.get('x')) - float(root.find(f'.//{SVG}circle').get('cx'))))
+            return out
+        self.assertEqual([label('slow', at, 480) for at in (0, 9, 10)], [[('start', 7)], [('start', 7)], [('end', -7)]])
+        self.assertEqual(label('the slowest of them', 9, 480), [('end', -7)])
+        self.assertEqual(label('the slowest of them', 5, 160), [])
+
     def test_height(self):
         """Go's TestHorizontalHeight, less the options this renderer has
         not: a height of 0 is as high as the rows need."""
