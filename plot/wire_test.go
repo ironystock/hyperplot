@@ -422,6 +422,24 @@ func TestTimeDomainOfOneInstant(t *testing.T) {
 	}
 }
 
+// TestRuleAtTheOnlyInstant checks that a rule at the only time of a chart is
+// labeled and described also where epoch ms cannot hold that time exactly.
+func TestRuleAtTheOnlyInstant(t *testing.T) {
+	for _, ns := range []int{0, 123456789} {
+		at := Times{time.Date(2026, 3, 3, 10, 0, 0, ns, time.UTC)}
+		c := &Chart{ID: "c", Marks: []Mark{Line{Name: "n", X: at, Y: []float64{4}}, RuleX{X: at, Labels: []string{"deploy"}}}}
+		b, err := c.Render()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{">deploy</text>", "Marked: deploy at "} {
+			if !strings.Contains(string(b), want) {
+				t.Errorf("%d ns: no %q", ns, want)
+			}
+		}
+	}
+}
+
 // TestTimeDomainIsExactOnTheWire checks spec/spec.md §4.2 for time
 // domains a few microseconds wide: every row key, mapped through
 // data-hp-x and data-hp-plot, lands where the row is drawn. Before the

@@ -7558,7 +7558,8 @@ open" below.
   widths, a table's quotes, line breaks and empty caption, and long names
   and units, as for gauges. Neither takes a `format`. A radar needs a
   height, a `y_domain` whose ends are exchanged is an error, and a rim near
-  1e300 may have a ring value that Go leaves out; a unit
+  1e300 may have a ring value that Go leaves out; one without a spoke still
+  writes an outline of a lone `Z`, where Go and Node write none; a unit
   chart reads neither `y_log` nor `y_domain`, where Go checks the domain of
   a log axis. The other three have Go's rows, ids, order, titles, classes,
   shapes, tables and descriptions, and, on one plot and domain, its places

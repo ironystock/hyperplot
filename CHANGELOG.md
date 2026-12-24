@@ -304,7 +304,8 @@ under **Changed** and marked **Breaking**.
 - A fixed `TimeDomain` whose ends are one time (Go) draws what lies at other
   times at its own place, a second on each side of that time, as `data-hp-x`
   says. It drew all of it in the middle of the plot. Points in those two
-  seconds have rows.
+  seconds have rows. And a rule at the only time a chart has keeps its label
+  when that time is not a whole millisecond.
 
 ## [0.20.0] - 2026-12-23
 
