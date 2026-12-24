@@ -6698,25 +6698,28 @@ open" below.
   count as 1 em (Go: 0.6), and halfwidth katakana and hangul as 0.6
   (Go: 1).
 - Where the Python example's horizontal charts, funnels and treemaps
-  (`render_rows.py`, `render_treemap.py`) differ from Go's. Funnels and
-  treemaps do not: `funnel-el` and `treemap-el` are Go's byte for byte,
-  chart and table, and so was every random one compared. A horizontal
+  (`render_rows.py`, `render_treemap.py`) differ from Go's. A series' name
+  is whole in tooltips and native titles, where Go cuts it at 100
+  characters, and the widths of `textwidth.py` differ as above; with
+  neither, funnels and treemaps are Go's byte for byte, chart and table
+  (`funnel-el`, `treemap-el` and every random one compared). A horizontal
   chart has Go's rows, ids, order, titles, table, description, names and
   automatic height, on linear and log values, but for this. Its bars are
   square. It has one legend row, always drawn, where Go wraps a long one
   (so that the plot is lower and the automatic height larger) and drops it
   from a low chart; fewer names may then fit. Its linear ticks are its own,
   thinned where their labels would crowd, and values have no thousands
-  separators, K or M, so that where the last label widens the right margin
+  separators, K or M and, outside a box's parts, a hyphen for a minus
+  sign, so that where the last label widens the right margin
   the plot ends elsewhere. No axis titles are drawn (`y_label` names the
-  values in the description), a dot's label does not dodge another's, and
+  values in the description), a dot's label dodges only the chart's right edge
+  (it then stands left of its dot, or is left out), not another label, and
   an anchor may lie under 1 px from Go's, which snaps its baselines. A bar
   mark with no values at all is an empty one, not an error. The height is
   automatic when `Chart.height` is 0, not when it is left out (that is
   320, as before), and 0 is an error on any other chart, a treemap too.
   `Hide`, `CategoryFormat`, `KeepTick`, `WrapLabels` and a bar's `keys`
-  are not read. A long name is whole in a tooltip (Go cuts at 100
-  characters).
+  are not read.
 - The Node example's zoom URL (`HX-Push-Url: /?from=…&to=…`) drops the
   `theme` parameter, so reloading a zoomed page returns to the system
   theme.
