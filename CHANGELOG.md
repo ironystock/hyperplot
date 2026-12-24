@@ -11,6 +11,9 @@ under **Changed** and marked **Breaking**.
 
 ### Added
 
+- The Node example draws bullets, upright and horizontal, gauges and
+  heatmaps, and passes the `bullet-band`, `bullet-el`, `gauge-el` and
+  `heatmap-el` fixtures. The markup of its other charts is byte-identical.
 - Heatmaps (Go): `plot.Heatmap` colours a grid of cells over two sets of
   categories, load by weekday and hour, say. Values take 2 to 7 steps of
   the ramp that `Cells` uses, by `Thresholds` or, without them, five round
@@ -34,8 +37,8 @@ under **Changed** and marked **Breaking**.
   and the table.
 - Conformance: the `heatmap-el` fixture, and checks of `cols` and of a
   grid's table (§3.8) in `checkSpec` and hpcheck, with the assertion
-  `tips.cols`. The Python and Node examples do not draw heatmaps yet and
-  skip the fixture.
+  `tips.cols`. The Python example does not draw heatmaps yet and
+  skips the fixture.
 - A Heatmap page in the variants, two heatmap cards in the gallery and a
   Heatmap thumbnail in the README.
 - Bullet charts (Go): `plot.Bullet` draws one thin bar per category over
@@ -58,7 +61,7 @@ under **Changed** and marked **Breaking**.
   Other charts' markup is byte-identical; the stylesheet gains the rules
   for ranges, targets and a gauge.
 - Conformance: the `bullet-band`, `bullet-el` and `gauge-el` fixtures. The
-  Python and Node examples do not draw them yet and skip them.
+  Python example does not draw them yet and skips them.
 - Bullet and Gauge pages in the variants, cards in the gallery and
   thumbnails in the README.
 - Treemaps (Go): `plot.Treemap` draws the parts of a whole as tiles whose
