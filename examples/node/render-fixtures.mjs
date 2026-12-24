@@ -30,6 +30,7 @@
 // "keys": this renderer writes no entry point keys either (§3.5).
 // So is keyorder-xy, whose chart sets "keyOrder": this renderer writes no
 // "ko", so the client steps left to right, which spec §3.5 allows.
+// And so is pie-el: this renderer draws no pie yet.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'

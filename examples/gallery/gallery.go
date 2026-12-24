@@ -148,6 +148,22 @@ var sections = []section{
 		},
 	},
 	{
+		ID:    "pies", // not "pie": that is a chart's id
+		Title: "Pie and donut",
+		Entries: []entry{
+			{
+				Title: "Parts of a whole",
+				Chart: pie,
+				Note:  "Every slice carries its name and share. Hover a slice, or focus the chart and use the arrow keys: the slice is outlined, and the tooltip gives its size and share. The table adds the total.",
+			},
+			{
+				Title: "Donut with the rest folded",
+				Chart: donut,
+				Note:  "Nine sources, six slices: Fold sums the smallest into Other, drawn last in neutral ink. Six is the most a pie takes, since more colors around a ring cannot be told apart; for more parts, use bars.",
+			},
+		},
+	},
+	{
 		ID:    "scatter-plots", // not "scatter": that is a chart's id, and ids share one page
 		Title: "Scatter",
 		Entries: []entry{
