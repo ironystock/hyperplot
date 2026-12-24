@@ -168,6 +168,11 @@ test('horizontal descriptions name the roles of the axes', () => {
   assert.equal(text(select(f.table, 'thead th')[0]), 'Region')
 })
 
+test('bubbles on a log value axis: the ticks are not thinned as evenly spaced ones', () => {
+  const f = draw([{ type: 'dot', name: 'd', x: { categories: ['a', 'b'] }, y: [6000, 9000], size: [1, 300] }], { width: 100, y: { log: true } })
+  assert.deepEqual(select(f.root, 'g.hp-axis-x > text.hp-tick').map(text), ['5000', '10000']) // Go's 5K and 10K
+})
+
 test('a category without a name is read by its values alone', () => {
   // As the client announces the row (spec §3.7): no colon before the entries.
   const f = draw([{ type: 'bar', name: 'b', x: { categories: ['', 'South'] }, y: [4, null] }])

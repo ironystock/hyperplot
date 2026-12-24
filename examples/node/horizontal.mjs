@@ -138,9 +138,10 @@ function valueScale(axis, [lo, hi], zero, L, R, width, fit) {
   })
   let { values, step } = decades ? { values: logTicks(y0, y1, count), step: 0 } : roundTicks(y0, y1, count)
   let ticks = place(values)
-  if (fit?.[2] && !given) {
-    // A domain widened for the bubbles keeps the step it had, so that every
-    // tick stays one unless the labels are too close (thinSteps).
+  if (fit?.[2] && !given && !log) {
+    // A linear domain widened for the bubbles keeps the step it had, so that
+    // every tick stays one unless the labels are too close (thinSteps, which
+    // counts on even spacing). A log axis takes the ticks of its new domain.
     step = fit[2]
     const widest = Math.max(0, ...place(thinSteps(y0, y1, step, R - L, 0)).map((t) => t.w))
     for (const room of [widest, 1.5 * widest]) {

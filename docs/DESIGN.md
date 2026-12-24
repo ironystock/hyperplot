@@ -6696,7 +6696,8 @@ open" below.
   rare chart where the row's place down equals the plot's right edge
   (`annot.go` holds it to `p.r`, meant for upright rules). Under about 100 px of width, value ticks that a
   bubble's domain leaves too close are thinned where Go lets them touch,
-  so the plot's right edge can differ there too.
+  so the plot's right edge can differ there too. A value tick of 10000 is
+  wider than Go's "10K", so a crowded axis can keep fewer ticks than Go's.
   `Hide`, `CategoryFormat`, `KeepTick`, `WrapLabels` and a bar's `keys`
   are not read. A mark that
   cannot be turned is the same error as Go's, with the marks named as the
