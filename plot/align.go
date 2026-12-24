@@ -3,6 +3,7 @@ package plot
 import (
 	"fmt"
 	"math"
+	"math/bits"
 	"reflect"
 	"slices"
 	"strings"
@@ -489,26 +490,28 @@ func mergeOrder(lists [][]string) []string {
 					continue
 				}
 				set[a/64] |= 1 << (a % 64)
-				for w, bits := range before[a] {
-					set[w] |= bits
+				for w, more := range before[a] {
+					set[w] |= more
 				}
 			}
 		}
 	}
-	// Each place takes the first string left that has all before it placed.
+	// Each string in turn, after those that come before it.
 	placed := make([]uint64, words)
 	out := make([]string, 0, len(all))
-	for len(out) < len(all) {
-		for i, set := range before {
-			ready := !has(placed, i)
-			for w, bits := range set {
-				ready = ready && bits&^placed[w] == 0
+	var place func(i int)
+	place = func(i int) {
+		for w := range words {
+			for before[i][w]&^placed[w] != 0 {
+				place(64*w + bits.TrailingZeros64(before[i][w]&^placed[w]))
 			}
-			if ready {
-				placed[i/64] |= 1 << (i % 64)
-				out = append(out, all[i])
-				break
-			}
+		}
+		placed[i/64] |= 1 << (i % 64)
+		out = append(out, all[i])
+	}
+	for i := range all {
+		if !has(placed, i) {
+			place(i)
 		}
 	}
 	return out
