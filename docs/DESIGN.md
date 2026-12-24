@@ -67,6 +67,7 @@ github.com/ironystock/hyperplot   (module root: go.mod and docs only, Go ≥ 1.2
 │                        and the Go package embedding the script
 ├── internal/svg/        deterministic SVG writer + path builder
 ├── internal/textwidth/  text width estimation
+├── examples/showcase/   two whole pages: a launch told live, an almanac of sun and moon
 ├── examples/dashboard/  runnable live demo: go run ./examples/dashboard
 ├── examples/basic/      the README quick start: go run ./examples/basic
 ├── examples/sensors/,   two more live Go demos (SSE tiles; polling, filters, gestures)
@@ -286,6 +287,18 @@ budget").
   pitfalls under "htmx 4 integration" below.
 - `examples/basic/`: the README quick start. `docs/quickstart_test.go` fails
   when the two differ (other than the example's package comment).
+- `examples/showcase/`: two whole pages designed before they were charted,
+  drawn through the public API alone. `/launch` steps a two-stage rocket
+  through the laws of motion at startup and tells its flight over one SSE
+  stream (seven charts, a clock, a log); a brush, an event or a new width
+  replaces the streaming element, so a page never has two streams.
+  `/light` computes the sun and the moon (Meeus) with the standard
+  library for 20 cities, any latitude and the years 1970 to 2100; its one
+  GET form, its links and the clicks on its charts all end in an address
+  that holds the whole view, with or without JavaScript. `sky_test.go`
+  compares it with the US Naval Observatory's tables (rising, setting and
+  twilight within a minute, phases within three), and
+  `client/browser/showcase.browser.mjs` drives every control in Chrome.
 - `examples/sensors/` (SSE tiles, select, brush, threshold rules, a live
   alerts table) and `examples/builds/` (polling with `hx-ptag`, a scatter
   with brush, stacked bars with select, a filter form): done, each with a
@@ -322,8 +335,8 @@ budget").
   when one is missing), and `client/browser/examples.browser.mjs`
   (`variants*.browser.mjs` for the variants' pages) opens
   every example in Chrome.
-- **Example clocks.** Every Go server that draws times (dashboard,
-  sensors, builds, variants and the fourteen recipes other than
+- **Example clocks.** Every Go server that draws times (showcase,
+  dashboard, sensors, builds, variants and the fourteen recipes other than
   standalone-svg; shot-map draws none, but takes and checks the same
   flags) takes one flag set: `-addr`, `-speed N` (in (0, 1000], default 1), `-now
   TIME` and `-utc`. `-now` takes an RFC 3339 time (`time.RFC3339Nano`)
@@ -7202,10 +7215,24 @@ open" below.
 
 - Browser coverage is a smoke test. `examples.browser.mjs` and
   `variants*.browser.mjs` open every example but `basic` (fixed port) and check one update or gesture each;
-  only the dashboard has gesture-by-gesture browser tests, and only the
-  sse-events and errors-noswap recipes have browser tests of their own.
+  only the dashboard and the showcase have gesture-by-gesture browser
+  tests, and only the sse-events and errors-noswap recipes have browser
+  tests of their own.
   The sensors' select and brush, the builds' brush and filters, and the
   Python and Node gestures are tested over HTTP only.
+- What the showcase had to work around, each a gap in the renderer or the
+  client. An axis takes no tick step or tick values, only a count, so an
+  axis of hours is drawn in units of three hours to get its ticks at 06:00
+  and 12:00. Nothing but a `Shape` draws over opaque areas, and a `Shape`
+  needs a linear x, so the year chart counts in months instead of using
+  `Times`. A `Heatmap` takes no annotation, so the chosen day is outlined
+  by a generated stylesheet that matches `data-hp-i`. The left margin
+  follows the widest tick label, so charts stacked on one time axis pad
+  their labels to line up. After a quick press on a brushable chart, Chrome
+  leaves an empty `style` attribute on the `<svg>` (`removeAttribute` on a
+  style it has not serialized yet, in `hx-plot-brush.js`), which htmx's
+  settle copies on an `innerHTML` swap: a console error under a strict
+  `style-src`, avoided there with `settle:0`.
 - The recipes are longer than one pattern needs: the live recipes'
   `main.go` files run 273 to 502 lines and the static ones 153 to 398,
   mostly the deliberately repeated server setup (now with the clock

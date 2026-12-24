@@ -1,0 +1,129 @@
+{{define "light" -}}
+<!doctype html>
+<html lang="en" data-theme="{{if .Night}}dark{{else}}light{{end}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="{{if .Night}}dark{{else}}light{{end}}">
+<meta name="description" content="An almanac of the sun and the moon for any place, date and year, computed and drawn by a server.">
+<!-- noSwap: an error page never replaces the almanac (spec/spec.md §4.5). -->
+<meta name="htmx-config" content='{"noSwap":[204,304,"4xx","5xx"]}'>
+<title>A year of light</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/light-plot.css">
+<link rel="stylesheet" href="/static/light-charts.css">
+<link rel="stylesheet" href="/static/light.css">
+<script src="https://cdn.jsdelivr.net/npm/htmx.org@4.0.2/dist/htmx.min.js" integrity="sha384-6NzMyCdh08UZ4b4M17SJJKQLdDijx4z2IqqKLKD0Q/PzCFQLpFuk3konY0WgqbTy" crossorigin="anonymous"></script>
+<script defer src="/static/hx-plot.js"></script>
+<script defer src="/static/showcase.js"></script>
+</head>
+<body>
+<header class="top">
+  <h1>A year of light</h1>
+  <nav aria-label="Showcase">
+    <a href="{{.Edition}}">{{if .Night}}Day edition{{else}}Night edition{{end}}</a>
+    <a href="/launch">Launch night</a>
+    <a href="/">All pages</a>
+  </nav>
+</header>
+<main>
+<p id="status" class="sr-only" role="status"></p>
+{{- /*
+  Everything a choice changes is inside #almanac, and every choice asks for
+  it again: the form when one of its fields changes, the links to other
+  dates, a click on a day (htmx:plot:select, from the element around it),
+  and #almanac itself once the page has loaded and when its width changes
+  (hx-plot:autosize adds the width, hp-w). The server answers with the new
+  content and, for a new choice, its address (HX-Push-Url). innerMorph
+  keeps the nodes, so the charts move from one place to the next and the
+  field in use keeps the focus.
+*/}}
+<div hx-get="/light" hx-trigger="htmx:plot:select" hx-include="#choices"
+     hx-target="#almanac" hx-swap="innerMorph" hx-sync="#almanac:replace">
+  <div id="almanac" hx-plot:autosize hx-get="/light" hx-trigger="load, htmx:plot:resize" hx-include="#choices"
+       hx-swap="innerMorph" hx-sync="#almanac:replace">{{template "almanac" .Almanac}}</div>
+</div>
+</main>
+<footer>
+  <p>Sunrise and sunset are for the upper edge of the sun on a level horizon at sea level, with average air. They agree with the tables of the US Naval Observatory to the minute; hills, and unusual air near the poles, can move the real ones by far more. First and last light are civil twilight, when the sun is 6° under the horizon.</p>
+  <p>Computed with Go's standard library and drawn as SVG by <a href="https://github.com/ironystock/hyperplot">hyperplot</a>.</p>
+</footer>
+</body>
+</html>
+{{- end}}
+
+{{define "almanac" -}}
+<header class="title">
+  <h2>{{.Title}}, {{.YearNumber}}</h2>
+  <p>{{.Summary}}</p>
+</header>
+{{template "choices" .Form}}
+<section class="year" aria-labelledby="year-name">
+  <h3 id="year-name">Night, twilight and day</h3>
+  <p class="key"><span class="day">sun up</span> <span class="dusk">light enough to see</span> <span class="sea">deep twilight</span> <span class="night">night</span></p>
+  {{.Year}}
+  <p class="note">{{.ClockNote}} Click a day to turn to it.</p>
+</section>
+<div class="leaves">
+<section class="today" aria-labelledby="day-name">
+  <h3 id="day-name">{{.Day.Date}}</h3>
+  <p class="lead">{{.Day.Sun}}</p>
+  <dl>{{range .Day.Times}}<div><dt>{{.Name}}</dt><dd>{{.Value}}{{with .Unit}} <small>{{.}}</small>{{end}}</dd></div>{{end}}</dl>
+  <p>{{.Day.Moon}}</p>
+  <nav aria-label="Other dates"><ul>{{range .Steps}}<li><a href="{{.Address}}" hx-get="{{.Address}}" hx-target="#almanac" hx-swap="innerMorph" hx-sync="#almanac:replace">{{.Name}}</a></li>{{end}}</ul></nav>
+</section>
+<section class="height" aria-labelledby="height-name">
+  <h3 id="height-name">How high they stand that day</h3>
+  <p class="key"><span class="sun">sun</span> <span class="moon">moon</span> <span class="june">the sun on 21 June</span> <span class="december">and on 21 December</span></p>
+  {{.Height}}
+</section>
+<section class="hours" aria-labelledby="hours-name">
+  <h3 id="hours-name">Hours of daylight by month</h3>
+  {{.Radar}}
+</section>
+<section class="moons" aria-labelledby="moon-name">
+  <h3 id="moon-name">How much of the moon is lit</h3>
+  <p class="key">new moon <i class="ramp"></i> full moon</p>
+  <div class="calendar {{.MoonClass}}">{{.Moon}}</div>
+</section>
+</div>
+<section class="tables">
+  {{range .Tables}}<details><summary>{{.Title}}, as a table</summary><div class="scroll" tabindex="0" role="region" aria-label="{{.Title}}">{{.HTML}}</div></details>
+  {{end}}
+</section>
+{{- end}}
+
+{{define "choices" -}}
+{{- /*
+  A plain GET form: without JavaScript its button sends it to /light, which
+  answers with the address of the choice. "was" says what the form showed,
+  so that the server can tell which of two fields for the same thing the
+  reader changed (light.go, choiceOf). The slider also asks while it is
+  being dragged; "preview" keeps those steps out of the history.
+*/ -}}
+<form id="choices" action="/light" method="get" aria-label="Place and date"
+      hx-get="/light" hx-trigger="submit, change" hx-target="#almanac" hx-swap="innerMorph" hx-sync="#almanac:replace">
+  <input type="hidden" name="was" value="{{.Was}}">
+  {{if .Night}}<input type="hidden" name="edition" value="night">{{end}}
+  <label class="place">Place
+    <select id="place" name="place">
+      <option value=""{{if not .Place}} selected{{end}}>Any latitude</option>
+      {{$place := .Place}}{{range .Regions}}<optgroup label="{{.Name}}">{{range .Places}}<option value="{{.Key}}"{{if eq .Key $place}} selected{{end}}>{{.Name}}</option>{{end}}</optgroup>{{end}}
+    </select></label>
+  <label class="latitude">Latitude <output for="lat">{{.Latitude}}</output>
+    <input id="lat" type="range" name="lat" min="-90" max="90" step="0.5" value="{{.Slider}}" aria-valuetext="{{.Latitude}}"
+           hx-get="/light" hx-trigger="input throttle:150ms" hx-include="#choices" hx-vals='{"preview":"1"}'
+           hx-target="#almanac" hx-swap="innerMorph" hx-sync="#almanac:replace"></label>
+  <label class="date">Date
+    <input id="date" type="date" name="date" min="{{.First}}-01-01" max="{{.End}}-12-31" value="{{.Date}}" required></label>
+  <label class="in-year">Year
+    <input id="year-number" type="number" name="year" min="{{.First}}" max="{{.End}}" value="{{.Year}}" required></label>
+  <fieldset><legend>Compare the daylight with</legend>
+    {{$form := .}}{{range $i, $with := .With}}<select id="with-{{$i}}" name="with" aria-label="{{if $i}}Second{{else}}First{{end}} place to compare with">
+      <option value=""{{if not $with}} selected{{end}}>nowhere</option>
+      {{range $form.Regions}}<optgroup label="{{.Name}}">{{range .Places}}<option value="{{.Key}}"{{if eq .Key $with}} selected{{end}}>{{.Name}}</option>{{end}}</optgroup>{{end}}
+    </select>
+    {{end}}</fieldset>
+  <button>Show</button>
+</form>
+{{- end}}
