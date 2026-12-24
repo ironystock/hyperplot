@@ -169,40 +169,17 @@ func (p *plan) layoutAll() {
 		return
 	}
 	var fitY, fitX [2]float64
-	var stepY, stepX float64
+	stepY, stepX := p.stepY, p.stepX // of a domain that Align fixed, or 0
 	var padT xGap
 	changed := false
 	if d := p.c.Y.Domain; d[0] == d[1] {
-		var moved bool
-		value := func(s *series, i int) float64 { return s.hi[i] }
-		if p.c.Y.Log {
-			fitY, moved = p.bubbleFitLog(p.y.Domain(), p.valueLen(), R, value)
-		} else {
-			fitY, moved = p.bubbleFit(p.y.Domain(), p.valueLen(), R, true, value)
-		}
-		if moved && !p.c.Y.Log {
-			stepY = p.yLin.s.TickStep(p.yCount)
-		}
-		changed = changed || moved
+		fitY, stepY, changed = p.fitBubblesY(R)
 	}
 	switch p.xk {
 	case xLinear:
 		if d := p.c.X.Domain; d[0] == d[1] {
 			var moved bool
-			value := func(s *series, i int) float64 {
-				if x, ok := s.x.(Floats); ok {
-					return x[i]
-				}
-				return math.NaN()
-			}
-			if p.c.X.Log {
-				fitX, moved = p.bubbleFitLog(p.x.lin.Domain(), p.r-p.l, R, value)
-			} else {
-				fitX, moved = p.bubbleFit(p.x.lin.Domain(), p.r-p.l, R, true, value)
-			}
-			if moved && !p.c.X.Log {
-				stepX = p.xLin.s.TickStep(p.x.count)
-			}
+			fitX, stepX, moved = p.fitBubblesX(R)
 			changed = changed || moved
 		}
 	case xTime:
@@ -220,6 +197,39 @@ func (p *plan) layoutAll() {
 	p.stepY, p.stepX = stepY, stepX
 	p.layout()
 	p.bubbleRadii()
+}
+
+// fitBubblesY returns the Y domain that holds every bubble, the largest of
+// radius r, of a chart that is laid out: the one it has, or with moved a
+// wider one, with the tick step of the one it has (0 on a log axis).
+func (p *plan) fitBubblesY(r float64) (fit [2]float64, step float64, moved bool) {
+	value := func(s *series, i int) float64 { return s.hi[i] }
+	if p.c.Y.Log {
+		fit, moved = p.bubbleFitLog(p.y.Domain(), p.valueLen(), r, value)
+		return fit, 0, moved
+	}
+	if fit, moved = p.bubbleFit(p.y.Domain(), p.valueLen(), r, true, value); moved {
+		step = p.yLin.s.TickStep(p.yCount)
+	}
+	return fit, step, moved
+}
+
+// fitBubblesX is fitBubblesY for a linear or log x axis.
+func (p *plan) fitBubblesX(r float64) (fit [2]float64, step float64, moved bool) {
+	value := func(s *series, i int) float64 {
+		if x, ok := s.x.(Floats); ok {
+			return x[i]
+		}
+		return math.NaN()
+	}
+	if p.c.X.Log {
+		fit, moved = p.bubbleFitLog(p.x.lin.Domain(), p.r-p.l, r, value)
+		return fit, 0, moved
+	}
+	if fit, moved = p.bubbleFit(p.x.lin.Domain(), p.r-p.l, r, true, value); moved {
+		step = p.xLin.s.TickStep(p.x.count)
+	}
+	return fit, step, moved
 }
 
 // linearTicks returns a linear axis's tick values for count ticks:

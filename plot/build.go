@@ -81,6 +81,11 @@ type plan struct {
 	tMin, tMax time.Time // time x
 	hasX       bool
 	yLo, yHi   float64
+	// What the marks ask of the automatic domains (set by extents): that
+	// they hold zero (Axis.Zero, bars), that the Y domain has zero in its
+	// middle (Diverging), and that the x domain is the extent itself, not
+	// rounded (Bins).
+	zeroX, zeroY, centered, wholeX bool
 	// The widening of an automatic x domain on each side for a Candle's
 	// first and last bodies (see candlePad): xPad on a linear axis, tPad
 	// on a time axis. Zero for none.
@@ -141,6 +146,9 @@ type plan struct {
 	// whether the chart's height follows from its rows, not from Height.
 	margins Margins
 	autoH   bool
+	// frame holds the margins the first layout gave the plot, before
+	// EqualScale shrank it, for Align.
+	frame Margins
 
 	// Layout: content box (inside the standalone margin) and plot box.
 	cl, cr, ct, cb float64
@@ -183,7 +191,39 @@ type xScale struct {
 	timeFmt func(time.Time) string
 }
 
+// newPlan plans c: everything Render writes and Table reads.
 func newPlan(c *Chart) (*plan, error) {
+	p, err := preparePlan(c)
+	if err != nil {
+		return nil, err
+	}
+	if p.el != nil {
+		p.setFrame()
+		return p, nil
+	}
+	var pre *plan
+	if c.EqualScale {
+		cp := *p
+		pre = &cp
+	}
+	p.layoutAll()
+	p.setFrame()
+	if pre != nil {
+		frame := p.frame
+		p.equalScale(pre)
+		p.frame = frame
+	}
+	p.annotLayout()
+	p.snapDots()
+	return p, nil
+}
+
+// setFrame notes the margins around the plot as the layout first drew them.
+func (p *plan) setFrame() { p.frame = Margins{p.t, p.w - p.r, p.h - p.b, p.l} }
+
+// preparePlan is newPlan up to the layout of a chart on axes: the checks,
+// the series and their extents. An element chart it plans in full.
+func preparePlan(c *Chart) (*plan, error) {
 	p := &plan{c: c, xUnit: shorten(c.X.Unit, maxUnit), yUnit: shorten(c.Y.Unit, maxUnit)}
 	var err error
 	if p.w, err = dimension("Width", c.Width, defaultWidth); err != nil {
@@ -288,17 +328,7 @@ func newPlan(c *Chart) (*plan, error) {
 	}
 	p.extents()
 	p.bubMax = p.bubbleMax()
-	var pre *plan
-	if c.EqualScale {
-		cp := *p
-		pre = &cp
-	}
-	p.layoutAll()
-	if pre != nil {
-		p.equalScale(pre)
-	}
-	p.annotLayout()
-	p.snapDots()
+	p.stepX, p.stepY = c.X.shared.step, c.Y.shared.step
 	return p, nil
 }
 
@@ -662,7 +692,7 @@ func (p *plan) buildSeries(views []markView) error {
 		}
 		p.xk = xBand
 	} else if p.xk == xNone {
-		p.xk = p.c.X.shared // the axis of the charts it is aligned with
+		p.xk = p.c.X.shared.kind // the axis of the charts it is aligned with
 	}
 	if err := p.checkAnnotKinds(); err != nil {
 		return err
@@ -1472,6 +1502,10 @@ func (p *plan) extents() {
 		}
 	}
 	p.annotExtents()
+	p.zeroX = p.c.X.Zero
+	p.zeroY = p.c.Y.Zero || p.has(kindBar, kindArea, kindWaterfall, kindBins, kindBullet)
+	p.centered = p.has(kindDiverging)
+	p.wholeX = p.firstBins() != nil
 	p.xPad, p.tPad = p.candlePad()
 }
 
@@ -1490,14 +1524,14 @@ func (p *plan) yDomain() (lo, hi float64, fixed bool) {
 		lo, hi = logDomain(lo, hi)
 		return lo, hi, false
 	}
-	if p.has(kindDiverging) {
+	if p.centered {
 		lo, hi = divergingDomain(lo, hi)
 		return lo, hi, false
 	}
 	if lo > hi { // no data
 		lo, hi = 0, 1
 	}
-	if p.has(kindBar, kindArea, kindWaterfall, kindBins, kindBullet) || p.c.Y.Zero {
+	if p.zeroY {
 		lo, hi = math.Min(lo, 0), math.Max(hi, 0)
 		if lo == 0 && hi == 0 {
 			// All zeros: keep the baseline at the bottom.
@@ -1526,11 +1560,11 @@ func (p *plan) xDomain() (lo, hi float64, fixed bool) {
 	if lo > hi {
 		lo, hi = 0, 1
 	}
-	if p.c.X.Zero {
+	if p.zeroX {
 		lo, hi = math.Min(lo, 0), math.Max(hi, 0)
 	}
 	lo, hi = padDegenerate(lo, hi)
-	return lo, hi, p.firstBins() != nil
+	return lo, hi, p.wholeX
 }
 
 // padDegenerate widens an empty interval around its single value, so

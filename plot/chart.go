@@ -423,9 +423,8 @@ type Axis struct {
 	// the boards of a rink. It applies to X only.
 	NoLine bool
 
-	// shared is the kind of the x axis a chart shares with others, set by
-	// Align: a chart without x values of its own draws that axis.
-	shared xKind
+	// shared is what Align adds to the fields above.
+	shared sharedAxis
 }
 
 // LegendMode controls when a chart draws its legend.
