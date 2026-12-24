@@ -71,7 +71,15 @@ cells, horizontal rules, and vertical rules, shaded ranges and shapes
   shares its key. The legend shows its steps' ramp keys in place of its
   series entry, even when it is the only series. bin_xy, ratio and
   nice_thresholds bin positions for it, as Go's BinXY, Ratio and
-  NiceThresholds.
+  NiceThresholds;
+- bins (Bins, Go's Bins) are a histogram, or counts per time bucket: one
+  bar (path.hp-bar.hp-bin) per interval between evenly spaced edges on a
+  time or linear x, side by side or stacked when a chart has several, in
+  mode x at the intervals' centres, whose rows are headed by the interval
+  ("10–20"; bin_headings). They share a chart with lines, areas, dots and
+  annotations, and an automatic x domain then runs from the first edge to
+  the last, not rounded. bin_edges and bin_counts make both from raw
+  values, as Go's BinEdges and BinCounts.
 
 A chart with no data marks is drawn as an empty mode "x" chart. render()
 returns the <svg> and the <table> that goes with it (spec §3.8). Nothing in
@@ -87,7 +95,7 @@ render() is a pipeline with the stages of the Node example
 3. the mark list (3a, mark_list: one series per data mark, with keys and
    slots; rules are kept apart, since they are not series) with one
    drawer per kind (3b, DRAWERS): line, area, bar, dot, waterfall, box,
-   candle, cells, rule;
+   candle, cells, bins, rule;
 4. the mode chooser (4a, choose_mode, spec §3.5, with what each mode
    hovers: rows_x, rows_band, points_xy) and one tips writer per mode (4b,
    TIPS_WRITERS): x, band, xy; a value with parts goes through parts() and
@@ -117,8 +125,9 @@ renderers), is a gap (in a waterfall, a skipped step; in a box's samples,
 ignored), and a box summary or a candle out of order is not drawn. Only a
 chart that cannot be drawn (a bad id, mismatched lengths, mixed x kinds, a
 category twice in one bar, waterfall, box or candle series, an x value
-twice in a candle series, a waterfall, a box or a candle beside a data
-mark it cannot share with, two candles, too small, an annotation of
+twice in a candle series, a waterfall, a box, a candle or bins beside a
+data mark they cannot share with, two candles, bins whose edges are not
+even or differ from another's, too small, an annotation of
 another x kind or whose labels or ends do not match its values in length,
 a shape on a time or band x, equal_scale without both domains or on a
 time or band x, a cells grid of the wrong shape, two cells marks, cells
@@ -492,9 +501,43 @@ SYMBOLS = {
 SYMBOL_NAMES = ('circle', *SYMBOLS)  # what Mark.symbol and Mark.symbols take, besides ''
 
 
+@dataclass
+class Bins:
+    """One bar per interval of a numeric or time x axis (Go's Bins): a
+    histogram, or counts per time bucket. Bar i spans edges[i] to
+    edges[i+1] and fills it but for a 1 px gap; bin_edges and bin_counts
+    make the edges and the counts of a histogram from raw values.
+
+    edges holds the ends of the intervals, numbers or aware datetimes,
+    strictly increasing, evenly spaced and one more than ys (both may be
+    empty: a live chart with no data yet). They are even because the
+    pointer reads the interval whose centre is nearest, which is the one
+    under it only then (spec §4.2); datetimes are compared as instants, so
+    a day is 24 hours. ys holds one value per interval, usually a count: a
+    missing one draws no bar and its row reads the missing form, a zero is
+    a bar of no height.
+
+    Several Bins in a chart share their edges and stand side by side in
+    each interval, or stack with Chart.stack. They share it only with each
+    other, lines, areas, dots and annotations. The y axis includes zero,
+    and an automatic x domain runs from the first edge to the last (and
+    over the other marks), not rounded, so the bars meet the plot's edges.
+    Every interval whose centre is in the x domain has a row, headed by
+    its range; one whose centre is outside (the bucket leaving a sliding
+    window) is drawn, clipped, without one. In the row of another mark's
+    point at any other x the bins read the interval that holds it.
+    css as Mark's."""
+    name: Optional[str]
+    edges: Sequence
+    ys: Sequence[Optional[float]] = ()
+    css: str = ''
+    kind = 'bins'
+
+
 ANNOTATIONS = (RuleX, SpanX, SpanY, Shape)
 LABEL_CHAR = 6.5  # the width estimate of one label character, as the legend's (no width table here)
 DOT_RADIUS = 4  # a plain dot's radius
+BIN_CLIP = 1  # beside bins it overhangs by this, or the bucket leaving a sliding window shows past the axis
 CLIP_PAD = 6  # the clip overhangs the plot by at least this, so strokes and edge dots show
 MAX_CLIP = 12  # and by at most this, however far a dot reaches (Go's maxClip)
 BUBBLE_RADIUS = 20  # a bubble of size Bubble.max, when Bubble.radius is 0
@@ -522,7 +565,7 @@ class Chart:
     shows 1:1 as CSS px."""
     id: str  # unique on the page and stable across frames (spec §4.1)
     title: str
-    marks: list[Union[Mark, Cells, Rule, RuleX, SpanX, SpanY, Shape]] = field(default_factory=list)
+    marks: list[Union[Mark, Cells, Bins, Rule, RuleX, SpanX, SpanY, Shape]] = field(default_factory=list)
     width: float = 640
     height: float = 320
     animate: bool = False  # class hp-anim: slide and tween updates (spec §6.8)
@@ -653,7 +696,7 @@ def finite(v) -> Optional[float]:
 def _desc(i: int, m) -> str:
     """How an error names a mark: by index and name, or an annotation
     (which has no name) by index and kind."""
-    return f'mark {i} ({m.kind} {m.name!r})' if isinstance(m, (Mark, Cells)) else f'mark {i} ({m.kind})'
+    return f'mark {i} ({m.kind} {m.name!r})' if isinstance(m, (Mark, Cells, Bins)) else f'mark {i} ({m.kind})'
 
 
 _CLASS_NAME = re.compile(r'[A-Za-z][A-Za-z0-9_-]*')  # an author class name, as Go's Class
@@ -985,8 +1028,10 @@ def x_mapper(c: Chart, marks: list[Mark], annots: Sequence[tuple[int, object]] =
     bubbles in plan instead (bubble_fit). shape_x, the x edges of the
     shapes' drawn figures (shape_extents), join an automatic linear
     domain, and make a chart with no x values linear, as in Go (plan has
-    checked that the chart's x is not time or band)."""
+    checked that the chart's x is not time or band). The ends of bins'
+    intervals join an automatic domain too, which is then not rounded."""
     kind = data_x_kind(marks)
+    edges = [m.edges for m in marks if m.kind == 'bins' and m.edges]
     for i, a in annots:
         if (k := _x_kind(i, a, _annot_xs(a))) is not None and kind is not None and k != kind:
             what = 'xs' if isinstance(a, RuleX) else 'from_ and to'
@@ -1001,6 +1046,8 @@ def x_mapper(c: Chart, marks: list[Mark], annots: Sequence[tuple[int, object]] =
             raise ValueError(f'x domain {d!r} does not fit {kind} x values')
         kind = dk
     extra = [v for _, a in annots for v in _annot_extent(a, kind)] if kind and d is None else []
+    if d is None:
+        extra += [e for es in edges for e in (es[0], es[-1])]
     if kind is None and shape_x:  # no x values: rules and ranges are not drawn (annot_list), shapes are
         kind = 'linear'
     if kind == 'linear' and d is None:
@@ -1023,7 +1070,7 @@ def x_mapper(c: Chart, marks: list[Mark], annots: Sequence[tuple[int, object]] =
         if d is not None:
             return X_MAPPERS['linear'](d)
         v = [f for m in marks for x in m.xs if (f := finite(x)) is not None] + extra
-        return X_MAPPERS['linear']((min(v), max(v)), fixed=False, pad=candle_pad(marks, kind)) if v else None
+        return X_MAPPERS['linear']((min(v), max(v)), fixed=bool(edges), pad=candle_pad(marks, kind)) if v else None
     return None
 
 
@@ -1117,6 +1164,7 @@ class Series:
     css: str = ''  # the mark's author classes, normalised (author_classes)
     size_label: str = 'Size'  # bubbles: the size's part label, size_label(bubble.label)
     grid: Optional['Grid'] = None  # cells: the grid (check_cells)
+    edges: Sequence = ()  # bins: the intervals' ends (check_bins)
 
     def classes(self, hp: str) -> str:
         """A class attribute's value: the hp-* classes hp, then the series'
@@ -1149,7 +1197,8 @@ def mark_list(marks: list[Mark], x) -> list[Series]:
     box_edges fills in; a candle's points take its closes as values, and
     candle_edges checks its prices. A cells mark (check_cells has made
     it a CellsMark) has one point per cell, at its centre, with its value
-    and its index in the grid."""
+    and its index in the grid, and a bins mark (a BinsMark, check_bins)
+    one per interval, at its centre."""
     names = [m.name or f'Series {i + 1}' for i, m in enumerate(marks)]
     skeys = keys(m.name or f'#{i}' for i, m in enumerate(marks))
     out, before = [], {}  # before: the series of each kind so far
@@ -1176,7 +1225,7 @@ def mark_list(marks: list[Mark], x) -> list[Series]:
                 pt.cell = j
             pts.append(pt)
         out.append(Series(m, m.kind, n, sk, i + 1, pts, before.get(m.kind, 0), css=author_classes(m.css),
-                          grid=getattr(m, 'grid', None)))
+                          grid=getattr(m, 'grid', None), edges=getattr(m, 'edges', ())))
         before[m.kind] = before.get(m.kind, 0) + 1
     return out
 
@@ -1186,7 +1235,8 @@ def mark_list(marks: list[Mark], x) -> list[Series]:
 def stack(series: list[Series], on: bool) -> None:
     """Set each point's edges, lo and hi, in data units.
 
-    Unstacked, a line or dot is its value, a bar spans zero to its value and
+    Unstacked, a line or dot is its value, a bar (or an interval's, of
+    bins) spans zero to its value and
     an area its base (or zero) to its value; an area point whose base value
     is missing is not plotted. Stacked (on), bars stack by category,
     positive values upward from zero and negative values downward from
@@ -1236,7 +1286,7 @@ def stack(series: list[Series], on: bool) -> None:
             elif s.kind == 'area':
                 lo = pt.base if s.mark.base is not None else 0.0
                 hi = pt.v
-            elif on:  # a bar
+            elif on:  # a bar, or an interval's
                 totals = pos if pt.v >= 0 else neg
                 lo = totals.get(pt.k, 0.0)
                 hi = lo + pt.v
@@ -1464,11 +1514,11 @@ Y_MAPPERS = {'linear': y_linear}
 def choose_mode(kinds: set[str], band: bool = False) -> str:
     """The hover mode of spec §3.5: band if the chart has a bar, a
     waterfall or a box, or a candle on a band axis (band: the x axis is a
-    band axis); otherwise x if it has a line, an area or a candle, or no
+    band axis); otherwise x if it has a line, an area, bins or a candle, or no
     data marks; otherwise (only dots and cells) xy."""
     if 'bar' in kinds or 'waterfall' in kinds or 'box' in kinds or ('candle' in kinds and band):
         return 'band'
-    if 'line' in kinds or 'area' in kinds or 'candle' in kinds or not kinds:
+    if not kinds or kinds & {'line', 'area', 'candle', 'bins'}:
         return 'x'
     return 'xy'
 
@@ -1492,14 +1542,24 @@ def rows_band(series: list[Series], x: x_band) -> list[Row]:
 def rows_x(series: list[Series], x) -> list[Row]:
     """Every x inside the domain where some series has a value, in axis
     order. Points outside the domain (the overscan point of a sliding
-    window, spec §4.4) are drawn, clipped, but have no row (§3.5)."""
+    window, spec §4.4) are drawn, clipped, but have no row (§3.5). An
+    interval of bins has one at its centre even when no series has a value
+    there, so the pointer over it does not read its neighbour, and it is
+    headed by the interval (bin_headings); at any other x bins read the
+    interval that holds it (bin_at), so that a row does not say it is
+    missing over a drawn bar."""
     at: dict = {}
+    heads: dict = {}
+    if (b := next((s for s in series if s.kind == 'bins' and s.points), None)) is not None:
+        heads = dict(zip((pt.k for pt in b.points), bin_headings(b, x)))
+        at = {pt.k: pt for pt in b.points if x.inside(pt.x)}
     for s in series:
         for k, pts in s.at.items():
             if k not in at and x.inside(pts[0].x):
                 at[k] = pts[0]
     cols = sorted(at.values(), key=lambda p: x.order(p.x))
-    return [Row(x.heading(p.x), p.k, x.px(p.x), [s.at.get(p.k, []) for s in series]) for p in cols]
+    return [Row(heads.get(p.k) or x.heading(p.x), p.k, x.px(p.x),
+                [s.at.get(p.k) or (bin_at(s, p.x) if s.kind == 'bins' else []) for s in series]) for p in cols]
 
 
 def points_xy(series: list[Series], x) -> list[tuple[Series, Point]]:
@@ -1578,7 +1638,10 @@ def _clip(series: list[Series]) -> float:
     when a dot mark names a symbol that reaches farther than its circle
     (its farthest corner and 2 px of ring), at most MAX_CLIP. A symbol
     counts even on a point that is not drawn, so that the clip stays put
-    as a live chart's points come and go."""
+    as a live chart's points come and go. Beside bins, with no plain dots,
+    it is BIN_CLIP."""
+    if any(s.kind == 'bins' for s in series) and not any(s.kind == 'dot' and not s.sized for s in series):
+        return BIN_CLIP
     reach = max([1.0, *(SYMBOLS[n].reach for s in series if s.kind == 'dot'
                         for n in (s.mark.symbol, *(pt.symbol for pt in s.points)) if n in SYMBOLS)])
     return max(CLIP_PAD, min(DOT_RADIUS * reach + 2, MAX_CLIP))
@@ -1723,11 +1786,11 @@ def plan(c: Chart) -> Plan:
     """Validate c and lay it out: scales, series, plot rectangle and rows."""
     if not _ID.fullmatch(c.id):
         raise ValueError(f'chart id {c.id!r}: use ASCII letters, digits, "-", "_", ":" and "."')
-    marks = [m for m in c.marks if isinstance(m, (Mark, Cells))]
+    marks = [m for m in c.marks if isinstance(m, (Mark, Cells, Bins))]
     rules = [m for m in c.marks if isinstance(m, Rule)]
     annots = [(i, m) for i, m in enumerate(c.marks) if isinstance(m, ANNOTATIONS)]
     if len(marks) + len(rules) + len(annots) != len(c.marks):
-        raise ValueError('marks: draw Mark, Cells, Rule, RuleX, SpanX, SpanY and Shape values')
+        raise ValueError('marks: draw Mark, Cells, Bins, Rule, RuleX, SpanX, SpanY and Shape values')
     for i, a in annots:
         _check_annot(i, a)
     if len(marks) > MAX_SERIES:
@@ -1736,6 +1799,10 @@ def plan(c: Chart) -> Plan:
         if isinstance(m, Cells):  # from here on a CellsMark: one point per cell, at its centre
             _check_css(i, m)
             marks[i] = check_cells(i, m, c)
+            continue
+        if isinstance(m, Bins):  # and a BinsMark: one point per interval, at its centre
+            _check_css(i, m)
+            marks[i] = check_bins(i, m)
             continue
         if m.kind not in KINDS:
             raise ValueError(f'{_desc(i, m)}: the kind is one of {", ".join(KINDS)}')
@@ -1796,6 +1863,19 @@ def plan(c: Chart) -> Plan:
             a, b = max(i, cl), min(i, cl)
             raise ValueError(f'{_desc(a, marks[a])} cannot share a chart with {_desc(b, marks[b])}: '
                              'cells share a chart only with dots and annotations')
+    # And bins share theirs with each other, on the same edges, and with
+    # lines, areas, dots and annotations.
+    if (bn := next((i for i, m in enumerate(marks) if m.kind == 'bins'), None)) is not None:
+        drawn = next((i for i, m in enumerate(marks) if m.kind == 'bins' and m.edges), None)
+        for i, m in enumerate(marks):
+            if m.kind == 'bins':
+                if m.edges and m.edges != marks[drawn].edges:
+                    raise ValueError(f"{_desc(i, m)}: edges differ from mark {drawn}'s; bins in one chart share their "
+                                     'edges')
+            elif m.kind not in ('line', 'area', 'dot'):
+                a, b = max(i, bn), min(i, bn)
+                raise ValueError(f'{_desc(a, marks[a])} cannot share a chart with {_desc(b, marks[b])}: '
+                                 'bins share a chart only with other bins, lines, areas, dots and annotations')
 
     def fmt(v: Optional[float]) -> str:
         return DASH if v is None else number(round(v, c.decimals)) + c.unit
@@ -1851,13 +1931,13 @@ def plan(c: Chart) -> Plan:
         s.size_label = size_label(c.bubble.label)
     stack(series, c.stack)
 
-    # The y mapper, over every edge, rule, drawn SpanY and drawn figure. Bars, areas and
-    # waterfalls include zero; boxes and candles do not.
+    # The y mapper, over every edge, rule, drawn SpanY and drawn figure. Bars, bins, areas
+    # and waterfalls include zero; boxes and candles do not.
     values = [v for s in series for p in s.points for v in (p.lo, p.hi) if v is not None]
     values += [y for r in rules if (y := finite(r.y)) is not None]
     values += [v for _, a in annots if isinstance(a, SpanY) and (ends := _span_y(a)) for v in ends]
     values += shape_y
-    zero = any(s.kind in ('bar', 'area', 'waterfall') for s in series)
+    zero = any(s.kind in ('bar', 'area', 'waterfall', 'bins') for s in series)
     y = Y_MAPPERS['linear'](c.y_domain, values, zero=zero)
     legend = len(series) > 1 or cl is not None  # the ramp's keys are the only key to the cells' colours
     L, T, R, B = _layout(c, x, y, legend)
@@ -3175,8 +3255,329 @@ def nice_thresholds(values: Iterable, n: int) -> Optional[list[float]]:
     return None
 
 
+# ---- Bins (Go's Bins, spec §4.2) ----------------------------------------------
+#
+# A Bins mark is checked and turned into a BinsMark (check_bins): a Mark of
+# kind 'bins' with one point per interval, at its centre, so that the x
+# mapper, mark_list, stack and the table see it as they see other marks,
+# and its edges for the rest: the domain, the headings and the bars.
+
+BIN_GAP = 1  # px between intervals, half of it on each side
+BIN_GROUP_GAP, MAX_BIN_GROUP_GAP = 0.2, 8  # the gap around side by side bins: a share of the interval, at most 8 px
+MIN_GAP_BIN = 3  # px: narrower intervals have no gap, which would take over a third of the ink
+DAY = timedelta(days=1)
+
+
+@dataclass
+class BinsMark(Mark):
+    """A Bins mark as plan() hands it on (check_bins): a Mark of kind
+    'bins' whose xs are its intervals' centres, with its edges as floats
+    or as UTC datetimes (empty when it has no intervals)."""
+    edges: Sequence = ()
+
+
+def _uneven_at(e: Sequence[float]) -> int:
+    """The first interval of the ascending edges e whose width is not that
+    of interval 0, or 0 when they are even, as Go's unevenAt: to within
+    1e-9 of the width, plus the rounding of the edges themselves (a few
+    units in the last place of the largest)."""
+    w = e[1] - e[0]
+    tol = 1e-9 * w + 2.0 ** -50 * max(abs(e[0]), abs(e[-1]))
+    return next((i for i in range(1, len(e) - 1) if abs(e[i + 1] - e[i] - w) > tol), 0)
+
+
+def check_bins(i: int, m: Bins) -> BinsMark:
+    """A Bins mark checked as Go's checkBins checks it, as a BinsMark:
+    edges all numbers (finite and within ±1e300) or all aware datetimes,
+    one more than ys, strictly increasing and evenly spaced (datetimes
+    exactly, numbers to one part in 1e9), and wide enough to have a centre
+    between them. No values and at most one edge is a series with no
+    intervals. A centre is (a + b) / 2, or halfway in time, rounded down
+    to the microsecond; datetimes go to UTC first, since Python subtracts
+    two of one time zone by the clock on the wall."""
+    def fail(msg: str):
+        raise ValueError(f'{_desc(i, m)}: {msg}')
+
+    e, n = list(m.edges), len(m.ys)
+    if not n and len(e) <= 1:
+        return BinsMark('bins', m.name, [], [], css=m.css)
+    if len(e) != n + 1:
+        fail(f'edges has {len(e)} values; want {n + 1} (one more than ys)')
+    times = isinstance(e[0], datetime)
+    if times:
+        for j, t in enumerate(e):
+            if not isinstance(t, datetime) or t.utcoffset() is None:
+                fail(f'edges[{j}] {t!r} is not an aware datetime')
+            try:
+                e[j] = t.astimezone(timezone.utc)
+            except OverflowError:
+                fail(f'edges[{j}] {t} is outside years 1 to 9999 (UTC)')
+    else:
+        for j, v in enumerate(e):
+            if (f := None if isinstance(v, bool) else finite(v)) is None:
+                fail(f'edges[{j}] {v!r} must be a finite number within ±1e300, as every edge, or a datetime, as every '
+                     'edge')
+            e[j] = f
+    text = time_value if times else number
+    for j in range(1, n + 1):
+        if not e[j] > e[j - 1]:
+            fail(f'edges must increase (edge {j}, {text(e[j])}, is not above edge {j - 1}, {text(e[j - 1])})')
+    wide = next((j for j in range(1, n) if e[j + 1] - e[j] != e[1] - e[0]), 0) if times else _uneven_at(e)
+    if wide:
+        def width(j: int) -> str:
+            return str(e[j + 1] - e[j]) if times else value_form(e[j + 1] - e[j])
+        fail(f'edges must be evenly spaced (interval {wide} is {width(wide)} wide, interval 0 is {width(0)})')
+    mids = [a + (b - a) // 2 if times else (a + b) / 2 for a, b in zip(e, e[1:])]
+    for j, mid in enumerate(mids if not times else ()):
+        if not e[j] < mid < e[j + 1]:
+            fail(f'interval {j}, from {number(e[j])} to {number(e[j + 1])}, is too narrow to have a centre')
+    return BinsMark('bins', m.name, mids, list(m.ys), css=m.css, edges=e)
+
+
+def bin_at(s: Series, xv) -> list[Point]:
+    """The point of the interval of bins series s that holds x value xv, as
+    bin_counts assigns values (from its first edge up to its second, the
+    last interval closed): a list of one, or empty when none holds it or
+    its value is missing."""
+    e = s.edges
+    i = bisect.bisect_right(e, xv) - 1
+    if e and xv == e[-1]:
+        i -= 1
+    return [s.points[i]] if 0 <= i < len(s.points) and s.points[i].hi is not None else []
+
+
+def _dashed(a: str, b: str) -> str:
+    """The ends of a range joined by an en dash, spaced when either end
+    holds a space; ends that read alike are written once."""
+    if a == b:
+        return a
+    return f'{a} – {b}' if ' ' in a or ' ' in b else f'{a}–{b}'
+
+
+def _date(t: datetime) -> str:
+    """The date of t as Go writes one: "Mar 3, 2026"."""
+    return f'{t:%b} {t.day}, {t.year}'
+
+
+def _bin_ends(s: Series, x, i: int, j: int) -> tuple[str, str]:
+    """The words for where intervals i to j of bins series s start and end:
+    on a linear axis the edges as the ticks write them, on a time axis as
+    headings write them. Intervals of whole days, midnight to midnight in
+    the chart's time zone, are named by their first and last day while the
+    heading has its default form (Chart.heading), which is a clock time."""
+    e = s.edges
+    if x.kind == 'linear':
+        return number(clean(e[i])), number(clean(e[j + 1]))
+    a, b = e[i].astimezone(x.tz), e[j + 1].astimezone(x.tz)
+    if x.fmt == Chart.heading and (e[1] - e[0]) % DAY == timedelta(0) and not any(
+            (t.hour, t.minute, t.second, t.microsecond) != (0, 0, 0, 0) for t in (v.astimezone(x.tz) for v in e)):
+        return _date(a), _date(b - DAY)
+    return x.heading(a), x.heading(b)
+
+
+def bin_headings(s: Series, x) -> list[str]:
+    """Each interval's heading (Go's binHeadings): "10–20", or "-20 to
+    -10" from a negative number, whose sign would run into the dash; on a
+    time axis both ends as headings write them, "14:05:00–14:10:00"; whole
+    days "Mar 3, 2026", or "Mar 1, 2026 – Mar 7, 2026" (_bin_ends)."""
+    out = []
+    for i in range(len(s.points)):
+        a, b = _bin_ends(s, x, i, i)
+        out.append(f'{a} to {b}' if x.kind == 'linear' and s.edges[i] < 0 else _dashed(a, b))
+    return out
+
+
+def draw_bins(p: Plan, s: Series) -> list[str]:
+    """The bars of bins series s: one path.hp-bar.hp-bin per interval with a
+    value, with the id {chart}-b-{seriesKey}-{centreKey} (spec §4.1, one key
+    set over every interval, drawn or not, so an id does not depend on
+    which are drawn) and a native <title>. A bar fills its interval but
+    for BIN_GAP; several series side by side share it 1 px apart with a
+    wider gap around them, and stacked ones fill it, 2 px between segments,
+    as Go's writeBins. Each edge is mapped once for both of its
+    intervals, so neighbours meet exactly."""
+    if not s.points:
+        return []
+    sets = [t for t in p.series if t.kind == 'bins']
+    j, n = (0, 1) if p.c.stack else (s.bar, len(sets))
+    at = [p.x.px(e) for e in s.edges]
+    wide, gap, inner = at[1] - at[0], 0.0, 0.0
+    if wide >= MIN_GAP_BIN:
+        gap = BIN_GAP
+        if n > 1:
+            gap = max(BIN_GAP, min(wide * BIN_GROUP_GAP, MAX_BIN_GROUP_GAP))
+            inner = BIN_GAP if (wide - gap) / n >= MIN_GAP_BIN else 0.0
+    at = [_clamp_px(v) for v in at]
+    heads = bin_headings(s, p.x)
+    out = []
+    for i, (pt, k) in enumerate(zip(s.points, keys(pt.k for pt in s.points))):
+        if pt.hi is None:
+            continue
+        x0, x1 = at[i] + gap / 2, max(at[i + 1] - gap / 2, at[i] + gap / 2)
+        if n > 1:
+            each = (x1 - x0 + inner) / n
+            x0 += each * j
+            x1 = x0 + each - inner
+        base, top = p.y.py(p.y.clamp(pt.lo)), p.y.py(p.y.clamp(pt.hi))
+        if p.c.stack and pt.lo != 0:
+            base = max(base - 2, top) if top <= base else min(base + 2, top)
+        out.append(f'<path id="{p.c.id}-b-{s.key}-{k}" class="hp-bar hp-bin" '
+                   f'd="M{num(x0)},{num(base)}V{num(top)}H{num(x1)}V{num(base)}Z" fill="currentColor">'
+                   f'<title>{xml_text(f"{s.name} · {heads[i]}: {value(p, s, pt)}")}</title></path>')
+    return out
+
+
+def _plural(n: int, thing: str) -> str:
+    """"1 interval", "1,200 intervals"."""
+    return f'{n:,} {thing}{"" if n == 1 else "s"}'
+
+
+def _gap_words(g: timedelta) -> str:
+    """g in its largest whole unit: "5 minutes", "1 day" (24 hours), "90
+    seconds", "250 milliseconds", as Go's xGap.words."""
+    us = g // timedelta(microseconds=1)
+    for size, unit in ((86400_000_000, 'day'), (3600_000_000, 'hour'), (60_000_000, 'minute'), (1_000_000, 'second'),
+                       (1000, 'millisecond')):
+        if us % size == 0:
+            return _plural(us // size, unit)
+    return _plural(us, 'microsecond')
+
+
+def describe_bins(p: Plan) -> tuple[str, bool]:
+    """The description's words on the intervals in the x domain ("4
+    intervals from 0 to 40.", "6 intervals of 5 minutes from 14:05:00 to
+    14:35:00."), and whether they span the whole x axis, whose range then
+    needs no words of its own; ('', False) when there are none."""
+    s = next((s for s in p.series if s.kind == 'bins' and s.points), None)
+    inside = [i for i, pt in enumerate(s.points) if p.x.inside(pt.x)] if s else []
+    if not inside:
+        return '', False
+    i, j = inside[0], inside[-1]
+    a, b = _bin_ends(s, p.x, i, j)
+    of = f' of {_gap_words(s.edges[1] - s.edges[0])}' if p.x.kind == 'time' else ''
+    return (f'{_plural(j - i + 1, "interval")}{of} from {a} to {b}.',
+            tuple(p.x.domain) == (s.edges[i], s.edges[j + 1]))
+
+
+def _describe_histogram(p: Plan) -> str:
+    """The <desc> of a chart with bins, as the Go renderer writes it:
+    "Histogram of Requests: 4 intervals from 0 to 40. Y axis 0 to 10."
+    alone, "Histogram and line chart with 2 series: Requests, Fit. 12
+    intervals from 0 to 120. …" with others; the x axis's range only when
+    the intervals do not span it."""
+    kinds = {s.kind for s in p.series}
+    stacked = 'stacked ' if p.c.stack else ''
+    also = [f'{stacked if k == "area" else ""}{k}' for k in ('area', 'line', 'dot') if k in kinds]
+    out = ' and '.join([f'{stacked}histogram', *also]) + (' chart' if also else '')
+    out = out[0].upper() + out[1:]
+    data = not _nothing_drawn(p)
+    words, whole = describe_bins(p) if data else ('', False)
+    if len(p.series) == 1:
+        out += f' of {p.series[0].name}' + (f': {words}' if words else '.')
+    else:
+        out += f' with {len(p.series)} series: {", ".join(s.name for s in p.series)}.' + (f' {words}' if words else '')
+    xrange = f' {p.x.describe()}' if p.x and not whole else ''
+    if not data:
+        return f'{out} No data.{xrange}'
+    return f'{out}{xrange} {p.y.describe(p.c.unit)}{_describe_sizes(p)}'
+
+
+# The helpers that make a histogram's edges and counts from raw values
+# (Go's BinEdges and BinCounts): pure, and they never raise on data.
+
+MAX_BIN_EDGES = 10000  # the most intervals bin_edges aims for
+BIN_STEPS = (1.0, 2.0, 5.0, 10.0)  # its widths, times a power of ten
+
+
+def bin_edges(values: Iterable, n: int) -> Optional[list[float]]:
+    """The edges of about n intervals that cover every valid value (missing
+    ones are ignored), for Bins and bin_counts (Go's BinEdges). The
+    intervals are 1, 2 or 5 times a power of ten wide and the edges whole
+    multiples of that, so they read as round numbers; there may be fewer
+    or more than n, by up to about half. They depend on the values' range:
+    a live histogram computes them once, over a reference range. n is
+    taken as 1 to MAX_BIN_EDGES. Values that are all the same get the one
+    interval that holds them, one power of ten wide. None with no valid
+    value; Bins(name, bin_edges(v, n) or [], bin_counts(...) or []) then
+    draws an empty chart."""
+    vs = [f for v in values if (f := finite(v)) is not None]
+    if not vs:
+        return None
+    lo, hi = min(vs), max(vs)
+    n = max(1, min(n, MAX_BIN_EDGES))
+    mi, e = 0, 0
+    if (raw := (hi - lo) / n) > 0:
+        e = math.floor(math.log10(raw))
+        p10 = _pow10(e)  # 0 for the smallest subnormals: the ratio is then past every step
+        while mi < 3 and (raw / p10 if p10 else math.inf) > math.sqrt(BIN_STEPS[mi] * BIN_STEPS[mi + 1]):
+            mi += 1
+    elif lo != 0:
+        e = math.floor(math.log10(abs(lo)))
+    # Steps too fine for the values' magnitude give edges that repeat or
+    # are uneven: take the next coarser one.
+    while e <= 300:
+        if mi >= 3:
+            mi, e = 0, e + 1
+        if (edges := _step_edges(lo, hi, BIN_STEPS[mi], e)) is not None:
+            return edges
+        mi += 1
+    return [-MAX_VALUE, 0.0, MAX_VALUE]  # the widest range there is
+
+
+def _step_edges(lo: float, hi: float, m: float, e: int) -> Optional[list[float]]:
+    """The multiples of m × 10^e from the last at or below lo to the first
+    at or above hi, at least two, or None when they are not valid as
+    Bins.edges."""
+    def at(k: float) -> float:
+        return _decimal(k * m, e)
+
+    step = finite(at(1))
+    if not step:
+        return None
+    if not (math.isfinite(lo / step) and math.isfinite(hi / step)):
+        return None
+    k0, k1 = float(math.floor(lo / step)), float(math.ceil(hi / step))
+    exact = 2.0 ** 52 / m  # the whole numbers k·m must stay exact
+    if not (abs(k0) < exact and abs(k1) < exact) or k1 - k0 > 8 * MAX_BIN_EDGES:
+        return None
+    # The division rounds: hold the edges themselves to the values.
+    while at(k0) > lo:
+        k0 -= 1
+    while at(k0 + 1) <= lo:
+        k0 += 1
+    k1 = max(k1, k0 + 1)
+    while at(k1) < hi:
+        k1 += 1
+    while k1 > k0 + 1 and at(k1 - 1) >= hi:
+        k1 -= 1
+    edges = [at(k0 + i) + 0.0 for i in range(int(k1 - k0) + 1)]  # + 0.0: a -0 is 0
+    if any(finite(v) is None for v in edges) or any(not a < (a + b) / 2 < b for a, b in zip(edges, edges[1:])):
+        return None
+    return None if _uneven_at(edges) else edges
+
+
+def bin_counts(values: Iterable, edges: Optional[Sequence[float]]) -> Optional[list[int]]:
+    """How many of the values fall in each interval between edges, for Bins
+    (Go's BinCounts): entry i counts those in [edges[i], edges[i+1]), the
+    last interval closed. Missing values and those outside the edges are
+    not counted; an empty interval is 0. None with fewer than two edges.
+    The edges must ascend, as bin_edges returns them."""
+    if edges is None or len(edges) < 2:
+        return None
+    out = [0] * (len(edges) - 1)
+    for v in values:
+        if (f := finite(v)) is None:
+            continue
+        i = bisect.bisect_right(edges, f)
+        if 0 < i < len(edges):
+            out[i - 1] += 1
+        elif i == len(edges) and f == edges[-1]:
+            out[-1] += 1
+    return out
+
+
 DRAWERS = {'line': draw_line, 'area': draw_area, 'bar': draw_bar, 'dot': draw_dot, 'waterfall': draw_waterfall,
-           'box': draw_box, 'candle': draw_candle, 'cells': draw_cells, 'rule': draw_rule}
+           'box': draw_box, 'candle': draw_candle, 'cells': draw_cells, 'bins': draw_bins, 'rule': draw_rule}
 
 
 def end_dot(p: Plan, s: Series) -> Optional[tuple[float, float]]:
@@ -3511,11 +3912,11 @@ def _nothing_drawn(p: Plan) -> bool:
     """Whether the chart is a waterfall with no step drawn (no steps, or
     every one skipped), a box plot with no box drawn, a candlestick chart
     with no candle and no line point drawn or a heatmap with no cell and
-    no dot drawn, which says "No data" as an empty chart does. (A
-    waterfall or a box shares its chart only with its own kind, a candle
+    no dot drawn, or one with bins and nothing drawn, which says "No data"
+    as an empty chart does. (A waterfall or a box shares its chart only with its own kind, a candle
     only with lines and cells only with dots, so one such series
     decides.)"""
-    return (any(s.kind in ('waterfall', 'box', 'candle', 'cells') for s in p.series)
+    return (any(s.kind in ('waterfall', 'box', 'candle', 'cells', 'bins') for s in p.series)
             and not any(s.plotted() for s in p.series))
 
 
@@ -3639,6 +4040,8 @@ def _describe_data(p: Plan) -> str:
         return _describe_candles(p)
     if any(s.kind == 'cells' for s in p.series):  # with dots only (plan)
         return _describe_heatmap(p)
+    if any(s.kind == 'bins' for s in p.series):
+        return _describe_histogram(p)
     kinds = {s.kind for s in p.series}
     names = ", ".join(s.name for s in p.series)
     if all(s.sized for s in p.series):

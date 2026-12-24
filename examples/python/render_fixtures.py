@@ -25,7 +25,7 @@ import os
 import sys
 
 from hp_wire import parse_time_value
-from render import (FIGURE_SIZES, Bubble, Cells, Chart, Figure, Mark, Rule, RuleX, Shape, SpanX, SpanY, render,
+from render import (FIGURE_SIZES, Bins, Bubble, Cells, Chart, Figure, Mark, Rule, RuleX, Shape, SpanX, SpanY, render,
                     shape_arc, shape_circle, shape_line, shape_rect)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -97,6 +97,18 @@ def cells_from_input(i: int, m: dict) -> Cells:
                  css=m.get('class') or '')
 
 
+def bins_from_input(i: int, m: dict) -> Bins:
+    """A Bins from a fixture's bins mark: name, edges (an x-value object of
+    floats or times), y (null for a missing value) and class. Raises
+    ValueError for any other key and for edges on categories."""
+    if extra := sorted(set(m) - {'type', 'name', 'class', 'edges', 'y'}):
+        raise ValueError(f'mark {i}: a bins mark has only name, edges, y and class, not {", ".join(extra)}')
+    edges = m.get('edges')
+    if not edges or 'categories' in edges:
+        raise ValueError(f'mark {i}: a bins mark needs edges, floats or times')
+    return Bins(m.get('name'), x_values(edges, 'bins mark'), m.get('y') or [], m.get('class') or '')
+
+
 def chart_from_input(c: dict) -> Chart:
     """A Chart from a fixture's language-neutral chart description (see
     spec/conformance/README.md). It reads the README's fields (type
@@ -146,6 +158,9 @@ def chart_from_input(c: dict) -> Chart:
             continue
         if m.get('type') == 'cells':
             marks.append(cells_from_input(len(marks), m))
+            continue
+        if m.get('type') == 'bins':
+            marks.append(bins_from_input(len(marks), m))
             continue
         if m.get('type') == 'spany':
             labels = m.get('labels') or []

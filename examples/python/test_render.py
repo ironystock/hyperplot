@@ -23,13 +23,13 @@ import sys
 import unittest
 import xml.etree.ElementTree as ET
 from fractions import Fraction
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, tzinfo
 from typing import Optional
 
 from hp_wire import parse_time_value
 from hp_wire import epoch_ms, number, time_value
-from render import (DRAWERS, MINUS, RAMP_CLASSES, RAMP_OPACITY, SYMBOLS, TICK_GAP_X, TICK_GAP_Y, Bubble, Cells, Chart, Figure,
-                    Mark, Rule, RuleX, Shape, SpanX, SpanY, annot_list, bin_xy, bubble_fit, candle_prices, choose_mode,
+from render import (DRAWERS, MINUS, RAMP_CLASSES, RAMP_OPACITY, SYMBOLS, TICK_GAP_X, TICK_GAP_Y, Bins, Bubble, Cells, Chart, Figure,
+                    Mark, Rule, RuleX, Shape, SpanX, SpanY, annot_list, bin_counts, bin_edges, bin_xy, bubble_fit, candle_prices, choose_mode,
                     compact, cos_sin_deg, draw_cells, draw_overlay, equal_scale, figure_extent, fnv1a, keys,
                     mark_list, nice_thresholds, num, plan, quantile7, ratio, render, shape_arc, shape_circle,
                     shape_line, shape_path, shape_rect, stack, stats_summary, summarize, thin_steps, value_form,
@@ -43,7 +43,7 @@ SVG = '{http://www.w3.org/2000/svg}'
 NUMBER = r'-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?'  # spec §1.1
 SUPPORTED = ['line-time', 'bars-band', 'empty', 'escaping', 'collisions', 'scatter-xy', 'waterfall-band', 'box-band',
              'candle-time', 'series-class', 'annotations-time', 'annotations-linear', 'bubble-xy', 'annotations-shape',
-             'cells-xy', 'dot-symbols-xy']
+             'cells-xy', 'dot-symbols-xy', 'bins-linear', 'bins-time']
 T0 = parse_time_value('2026-03-03T14:00:00Z')
 
 
@@ -76,8 +76,8 @@ def failed_assertions(name: str) -> list[tuple[str, bool]]:
 
 def on_reference_box(name: str, frame: str = '') -> tuple[ET.Element, ET.Element]:
     """A fixture's marks as this renderer draws them on the reference's
-    plot box (its layout, and so its own box, differs a little), and the
-    reference: (g.hp-marks, svg), to compare path data byte for byte."""
+    plot box and y domain (its layout, and so its own box, differs a
+    little), and the reference: (g.hp-marks, svg), to compare path data byte for byte."""
     doc, _ = fixture(name)
     with open(os.path.join(FIXTURES, name, (frame or 'chart') + '.svg'), encoding='utf-8') as f:
         ref = ET.fromstring(f.read())
@@ -85,6 +85,7 @@ def on_reference_box(name: str, frame: str = '') -> tuple[ET.Element, ET.Element
     p.left, p.top, p.right, p.bottom = map(float, ref.get('data-hp-plot').split())
     p.x.bind(p.left, p.right)
     p.y.bind(p.top, p.bottom)
+    p.y.y0, p.y.y1 = map(float, ref.get('data-hp-y').split()[1:])  # an automatic domain may be rounded otherwise
     for s in p.series:
         for pt in s.points:
             if pt.k is not None:
@@ -195,7 +196,7 @@ class Fixtures(unittest.TestCase):
         """One row per payload row, in order, with the row's key as its id
         (spec §3.8, §4.1), and the en dash written for screen readers."""
         for name in ('line-time', 'bars-band', 'escaping', 'collisions', 'waterfall-band', 'box-band', 'candle-time',
-                     'series-class', 'annotations-time', 'annotations-linear'):
+                     'series-class', 'annotations-time', 'annotations-linear', 'bins-linear', 'bins-time'):
             with self.subTest(fixture=name):
                 _, _, root, table = self.render(name)
                 rows = tips(root)['rows']
@@ -232,7 +233,7 @@ class Fixtures(unittest.TestCase):
     def test_stable_across_frames(self):
         """A fixture with frames keeps what its checks.json calls stable
         (the series' and the annotations' ids, spec §4.1) in every frame."""
-        for name in ('slide', 'annotations-time'):
+        for name in ('slide', 'annotations-time', 'bins-time'):
             _, checks = fixture(name)
             roots = [hpcheck.parse_xml(svg.encode()) for svg, _ in rendered(name).values()]
             for st in checks.get('stable') or []:
@@ -498,6 +499,28 @@ def corpus() -> dict[str, Chart]:
                                            Mark('dot', 'b', [1, 2], [2, 1], symbol='circle', css='own')]),
         'symbols-line': Chart('sl', 'Events', [Mark('line', 'v', cats, [1, 2, 3]),
                                                Mark('dot', 'e', cats, [1, None, 2], symbol='x')]),
+        # Bins: beside a line, a rule and symbols; several side by side, in
+        # wide and in narrow intervals; stacked with values below zero, on a
+        # sliding window with an overscan bucket; days; every value
+        # missing; one interval below zero; and no intervals, alone and
+        # beside a line.
+        'bins-mixed': Chart('hm', 'Times', [Bins('n', [0, 10, 20, 30], [1, 5, 2]),
+                                            Mark('line', 'fit', [5, 15, 25, 31], [2, 4, 3, 1]),
+                                            Mark('dot', 'goal', [12, 25], [4, None], symbol='x', labels=['p', '']),
+                                            RuleX([12], ['p50'])], unit=' req'),
+        'bins-grouped': Chart('hg', 'Two', [Bins('A', [0, 5, 10, 15], [1, 6, 4], css='own'),
+                                            Bins('B', [0, 5, 10, 15], [3, None, 0])]),
+        'bins-narrow': Chart('hn', 'Many', [Bins('A', range(401), [n % 7 for n in range(400)]),
+                                            Bins('B', range(401), [n % 5 for n in range(400)])]),
+        'bins-stacked': Chart('hs', 'Traffic', [Bins('ok', t, [3, 4, None, 5]), Bins('bad', t, [2, 0, 1, 1]),
+                                                Bins('lost', t, [-3, -1, 0, -2])], stack=True, animate=True,
+                              x_domain=(t[1], t[4])),
+        'bins-days': Chart('hd', 'Days', [Bins('d', [T0.replace(hour=0) + timedelta(days=n) for n in range(4)],
+                                               [1, 2, 3])]),
+        'bins-missing': Chart('hx', 'Missing', [Bins('b', [0, 5, 10], [None, float('inf')])]),
+        'bins-negative': Chart('hv', 'Below', [Bins(None, [-20, -10], [-3])]),
+        'bins-none': Chart('h0', 'Nothing', [Bins('b', [])]),
+        'bins-none-yet': Chart('h1', 'Nothing yet', [Bins('b', [3]), Mark('line', 'l', [1, 2], [1, 2])]),
         # Shapes: a rink under shots with equal scales and no axis line
         # (the plot shortened), its right half (narrowed), a rink before
         # the first shot, shapes alone on automatic domains, and shapes
@@ -743,15 +766,12 @@ class Stages(unittest.TestCase):
         not read are skipped: markers-time (valueTexts, omitMissing),
         above-time (above, every frame), dot-keys-xy (classes, keys),
         bar-keys-band and dot-keys-x (keys), keyorder-xy (the chart's
-        keyOrder), and log-y and log-x (an axis's log). So are bins-linear,
-        bins-time (every frame) and pie-el, whose marks it does not draw."""
+        keyOrder), and log-y and log-x (an axis's log). So is pie-el, whose mark it does not draw."""
         cases = [('markers-time', fixture('markers-time')[0]['chart'], 'valueTexts and omitMissing')]
         cases += [('above-time ' + n, c, 'above') for n, c in fixture('above-time')[0]['frames'].items()]
         cases += [(name, fixture(name)[0]['chart'], 'classes and keys') for name in ('dot-keys-xy', 'bar-keys-band', 'dot-keys-x')]
         cases += [('keyorder-xy', fixture('keyorder-xy')[0]['chart'], 'keyOrder')]
         cases += [('log-y', fixture('log-y')[0]['chart'], r'y\.log'), ('log-x', fixture('log-x')[0]['chart'], r'x\.log')]
-        cases += [('bins-linear', fixture('bins-linear')[0]['chart'], 'a bins mark')]
-        cases += [('bins-time ' + n, c, 'a bins mark') for n, c in fixture('bins-time')[0]['frames'].items()]
         cases += [('pie-el', fixture('pie-el')[0]['chart'], 'a pie mark')]
         for name, c, want in cases:
             with self.subTest(name):
@@ -2055,7 +2075,7 @@ class Annotations(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r'^mark 2 \(rulex\)'):  # indexed among all marks, rules included
             render(Chart('r', 'x', [Rule(1), line, RuleX(['c'])]))
         with self.assertRaisesRegex(ValueError,
-                                    "^marks: draw Mark, Cells, Rule, RuleX, SpanX, SpanY and Shape values$"):
+                                    "^marks: draw Mark, Cells, Bins, Rule, RuleX, SpanX, SpanY and Shape values$"):
             render(Chart('r', 'x', [line, 'rule']))
         # A chart whose data marks have no x values draws no x annotations,
         # and takes any kind for them, even with an x domain (as Go).
@@ -3477,6 +3497,219 @@ class Symbols(unittest.TestCase):
                          [(m.get('symbol', ''), m['symbols']) for m in c['marks']])
         self.assertEqual(left_out(c), " (without its points' classes and keys)")
         self.assertEqual(left_out(fixture('scatter-xy')[0]['chart']), '')
+
+
+class BinsTests(unittest.TestCase):
+    """Bins (Go's Bins): the bins-linear and bins-time fixtures, geometry,
+    rows, words, validation and the binning helpers, on Go's test
+    tables."""
+
+    def heads(self, c: Chart) -> list[str]:
+        return [r['t'] for r in tips(ET.fromstring(render(c)[0]))['rows']]
+
+    def test_fixture_assertions(self):
+        """Every assertion but three pins of path data and the y range in
+        the description, which depend on the layout and on how the y domain
+        is rounded (0 to 8 here, 0 to 10 in Go)."""
+        self.assertEqual(failed_assertions('bins-linear'),
+                         [('svg > desc', True), ('path.hp-bin#bl-b-340586f3-300ca0d0', True),
+                          ('path.hp-bin#bl-b-340586f3-18eb258b', True), ('path.hp-bin#bl-b-340586f3-8cf05955', True)])
+        self.assertEqual(failed_assertions('bins-time'), [])
+
+    def test_reference_paths(self):
+        """The reference's ids and path data on its plot box, to the hundredth
+        of a pixel that the box itself is rounded to."""
+        for name, frame in (('bins-linear', ''), ('bins-time', 'frame-a'), ('bins-time', 'frame-b')):
+            with self.subTest(fixture=name, frame=frame):
+                got, want = [[el for el in root.iter(SVG + 'path') if 'hp-bin' in el.get('class').split()]
+                             for root in on_reference_box(name, frame)]
+                self.assertTrue(got)
+                self.assertEqual([(el.get('id'), el.get('class')) for el in got],
+                                 [(el.get('id'), el.get('class')) for el in want])
+                for a, b in zip(got, want):
+                    for u, v in zip(bar_box(a), bar_box(b)):
+                        self.assertAlmostEqual(u, v, delta=0.0101)
+
+    def test_reference_table(self):
+        """The table of bins-linear is the reference's, byte for byte."""
+        with open(os.path.join(FIXTURES, 'bins-linear', 'table.html'), encoding='utf-8') as f:
+            self.assertEqual(rendered('bins-linear')['chart'][1], f.read().rstrip('\n'))
+
+    def bars(self, c: Chart) -> list[tuple[float, float, float, float]]:
+        root = ET.fromstring(render(c)[0])
+        return [bar_box(el) for el in root.iter(SVG + 'path') if 'hp-bin' in (el.get('class') or '').split()]
+
+    def test_side_by_side_and_stacked(self):
+        """Two series share each interval, 1 px apart inside a gap of a
+        fifth of it, at most 8 px; stacked ones fill it, 2 px between
+        segments; narrow intervals leave no gap."""
+        c = corpus()['bins-grouped']
+        p = plan(c)
+        w = (p.right - p.left) / 3
+        a0, a1, a2, b0, b2 = self.bars(c)
+        self.assertAlmostEqual(a0[0], p.left + 4, places=2)
+        self.assertAlmostEqual(b0[3], p.left + w - 4, places=2)
+        self.assertAlmostEqual(b0[0] - a0[3], 1, places=2)
+        self.assertAlmostEqual(b0[3] - b0[0], a0[3] - a0[0], places=1)
+        self.assertAlmostEqual(a1[0] - a0[0], w, places=1)
+        self.assertEqual(b2[1], b2[2])  # a zero: a bar of no height; a missing value has none
+        ok, _, _, bad, *_ = self.bars(corpus()['bins-stacked'])
+        self.assertEqual((ok[0], ok[3]), (bad[0], bad[3]))
+        self.assertAlmostEqual(bad[1], ok[2] - 2, places=2)
+        p = plan(corpus()['bins-narrow'])
+        first, second = self.bars(corpus()['bins-narrow'])[:2]
+        self.assertAlmostEqual(first[0], p.left, places=2)
+        self.assertAlmostEqual(second[0], p.left + (p.right - p.left) / 400, places=2)
+
+    def test_off_centre(self):
+        """A line's point away from the centres has a row of its own, in
+        which the bins read the interval that holds it: on an edge the one
+        it starts, on the last edge the last."""
+        c = Chart('o', 'Off', [Bins('n', [0, 10, 20, 30], [1, None, 3]),
+                               Mark('line', 'l', [-2, 0, 9, 10, 20, 30, 31], [0] * 7)])
+        rows = tips(ET.fromstring(render(c)[0]))['rows']
+        self.assertEqual([f"{r['t']}: {r['v'][0][2]}, {r['v'][1][2]}" for r in rows],
+                         ['-2: –, 0', '0: 1, 0', '0–10: 1, –', '9: 1, 0', '10: –, 0', '10–20: –, –', '20: 3, 0',
+                          '20–30: 3, –', '30: 3, 0', '31: –, 0'])
+
+    def test_domain(self):
+        """First edge to last, not rounded, over the other marks too; a
+        fixed domain is kept, and the bucket outside it has no row."""
+        attr = lambda c: ET.fromstring(render(c)[0]).get('data-hp-x')  # noqa: E731
+        bins = Bins('n', [0.5, 7.25, 14], [1, 2])
+        self.assertEqual(attr(Chart('d', 'D', [bins])), 'linear 0.5 14')
+        self.assertEqual(attr(Chart('d', 'D', [bins, Mark('line', 'l', [33], [1])])), 'linear 0.5 33')
+        t = [T0 + timedelta(minutes=5 * n) for n in range(4)]
+        self.assertEqual(attr(Chart('d', 'D', [Bins('n', t, [1, 2, 3])])), f'time {epoch_ms(t[0])} {epoch_ms(t[3])}')
+        window = Chart('d', 'D', [Bins('n', t, [1, 2, 3])], x_domain=(t[1], t[3]))
+        self.assertEqual((len(self.bars(window)), self.heads(window)), (3, ['14:05:00–14:10:00', '14:10:00–14:15:00']))
+
+    def test_clip(self):
+        bins, at = Bins('n', [0, 10, 20], [1, 2]), [5, 15]
+        for name, marks, want in (('alone', [bins], 1), ('no data yet', [Bins('n', [])], 1),
+                                  ('line', [bins, Mark('line', 'l', at, [1, 2])], 1),
+                                  ('dots', [bins, Mark('dot', 'd', at, [1, 2])], 6),
+                                  ('squares', [bins, Mark('dot', 'd', at, [1, 2], symbol='square')], 4 * 1.253314 + 2),
+                                  ('bubbles', [bins, Mark('dot', 'd', at, [1, 2], size=[1, 2])], 1)):
+            with self.subTest(name):
+                self.assertAlmostEqual(plan(Chart('c', 'C', marks)).clip, want)
+
+    def test_words(self):
+        """Headings and descriptions: units of time, whole days by their
+        dates, a negative start joined with "to", and "No data"."""
+        desc = lambda c: ET.fromstring(render(c)[0]).find(SVG + 'desc').text  # noqa: E731
+        cases = corpus()
+        self.assertEqual(desc(cases['bins-mixed']),
+                         'Histogram and line and dot chart with 3 series: n, fit, goal. 3 intervals from 0 to 30. '
+                         'X axis 0 to 31. Y axis 0 to 6 req. Marked: p50 at 12.')
+        self.assertEqual(desc(cases['bins-stacked']),
+                         'Stacked histogram with 3 series: ok, bad, lost. 3 intervals of 1 minute from 14:01:00 to '
+                         '14:04:00. Y axis -5 to 10.')
+        self.assertEqual(desc(cases['bins-days']), 'Histogram of d: 3 intervals of 1 day from Mar 3, 2026 to '
+                                                   'Mar 5, 2026. Y axis 0 to 3.')
+        self.assertEqual(self.heads(cases['bins-days']), ['Mar 3, 2026', 'Mar 4, 2026', 'Mar 5, 2026'])
+        week = [T0.replace(hour=0) + timedelta(days=7 * n) for n in range(2)]
+        self.assertEqual(self.heads(Chart('w', 'W', [Bins('w', week, [1])])), ['Mar 3, 2026 – Mar 9, 2026'])
+        self.assertEqual(self.heads(Chart('w', 'W', [Bins('w', week, [1])], heading='%d %b')), ['03 Mar – 10 Mar'])
+        self.assertEqual(self.heads(cases['bins-negative']), ['-20 to -10'])
+        self.assertEqual(desc(cases['bins-missing']), 'Histogram of b. No data. X axis 0 to 10.')
+        self.assertEqual(self.heads(cases['bins-missing']), ['0–5', '5–10'])
+        self.assertEqual(desc(cases['bins-none']), 'Histogram of b. No data.')
+        self.assertIn('>No data</text>', render(cases['bins-none'])[0])
+        self.assertNotIn('>No data</text>', render(cases['bins-none-yet'])[0])
+
+    def test_daylight_saving(self):
+        """Datetimes are compared as instants, not by the clock on the wall:
+        midnights either side of a clock change are 23 hours apart, and so
+        not even."""
+        class Zone(tzinfo):  # New York in March 2026, without needing the time zone database
+            def utcoffset(self, t):
+                return timedelta(hours=-4 if t.replace(tzinfo=None) >= datetime(2026, 3, 8, 3) else -5)
+
+            def dst(self, t):
+                return self.utcoffset(t) + timedelta(hours=5)
+
+            def tzname(self, t):
+                return 'New York'
+        midnights = [datetime(2026, 3, d, tzinfo=Zone()) for d in (7, 8, 9)]
+        with self.assertRaisesRegex(ValueError, r'interval 1 is 23:00:00 wide, interval 0 is 1 day, 0:00:00'):
+            render(Chart('z', 'Z', [Bins('b', midnights, [1, 2])]))
+        hours = [datetime(2026, 3, 8, 5, tzinfo=timezone.utc) + timedelta(hours=n) for n in range(4)]
+        local_hours = [t.astimezone(Zone()) for t in hours]
+        self.assertEqual(render(Chart('z', 'Z', [Bins('b', local_hours, [1, 2, 3])])),
+                         render(Chart('z', 'Z', [Bins('b', hours, [1, 2, 3])])))
+
+    def test_rejects(self):
+        b = lambda e, y: [Bins('b', e, y)]  # noqa: E731
+        for marks, want in ((b([0, 1], [1, 2]), 'edges has 2 values; want 3'), (b([], [1]), 'edges has 0 values'),
+                            (b([0, 1, 1], [1, 2]), 'edges must increase'), (b([0, 1, 3], [1, 2]), 'evenly spaced'),
+                            (b([0, None], [1]), r'edges\[1\]'), (b(['a', 'b'], [1]), r'edges\[0\]'),
+                            (b([T0, 5], [1]), 'not an aware datetime'), (b([datetime(2026, 1, 1)] * 2, [1]), 'aware'),
+                            (b([1, math.nextafter(1, 2)], [1]), 'too narrow to have a centre'),
+                            ([*b([0, 1], [1]), Bins('c', [0, 2], [1])], "edges differ from mark 0's"),
+                            ([*b([0, 1], [1]), Mark('bar', 'c', ['x'], [1])], 'cannot share a chart'),
+                            ([Cells('c', 0, 0, 1, 1, [1], [1]), *b([0, 1], [1])], 'cells share a chart only'),
+                            ([*b([0, 1], [1]), Mark('line', 'c', [T0], [1])], 'one kind of x')):
+            with self.subTest(want):
+                with self.assertRaisesRegex(ValueError, want):
+                    render(Chart('r', 'R', marks))
+        m = Bins('b', [0, 0.1, 0.2, 0.30000000000000004], [1, 2, 3])  # float noise is even
+        before = dataclasses.replace(m, edges=list(m.edges), ys=list(m.ys))
+        render(Chart('r', 'R', [m]))
+        self.assertEqual(m, before)
+
+    def test_bin_edges(self):
+        nan = math.nan
+        for name, values, n, want in (
+            ('none', [], 10, None),
+            ('all missing', [nan, math.inf, 1e301, None], 10, None),
+            ('round', [3, 97, nan, 50], 10, [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]),
+            ('on the edges', [0, 100], 5, [0, 20, 40, 60, 80, 100]),
+            ('negative', [-25, 12], 4, [-30, -20, -10, 0, 10, 20]),
+            ('tenths', [0.1, 0.7], 6, [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7]),
+            ('one bin', [1, 9], 1, [0, 10]),
+            ('n below 1', [1, 9], -4, [0, 10]),
+            ('same value', [42, 42], 10, [40, 50]),
+            ('same value on an edge', [100], 10, [100, 200]),
+            ('same negative', [-5], 10, [-5, -4]),
+            ('zeros', [0, -0.0], 10, [0, 1]),
+        ):
+            with self.subTest(name):
+                self.assertEqual(bin_edges(values, n), want)
+        for lo, hi in ((0, 1), (-1, 1e-9), (1.7e9, 1.7e9 + 1), (1e15, 1e15 + 3), (1, math.nextafter(1, 2)),
+                       (-1e300, 1e300), (1e300, 1e300), (5e-324, 1e-323), (-3e-310, 7e-308), (1e-300, 1e300),
+                       (-0.7, -0.1)):
+            for n in (1, 7, 30, 1000, 1 << 40):
+                with self.subTest(range=(lo, hi), n=n):
+                    values = [lo, hi, lo / 2 + hi / 2]
+                    e = bin_edges(values, n)
+                    self.assertEqual(sum(bin_counts(values, e)), 3)
+                    render(Chart('e', 'E', [Bins('b', e[:50], [0] * (min(len(e), 50) - 1))]))
+
+    def test_bin_counts(self):
+        e = [0, 10, 20, 30]
+        for name, values, edges, want in (
+            ('on edges', [0, 10, 20, 30], e, [1, 1, 2]),
+            ('just below edges', [math.nextafter(10, 0), math.nextafter(30, 0)], e, [1, 0, 1]),
+            ('outside and missing', [-1, 31, math.nan, math.inf, None, 5], e, [1, 0, 0]),
+            ('no values', [], e, [0, 0, 0]),
+            ('no edges', [1], None, None),
+            ('one edge', [1], [1], None),
+            ('negative zero', [-0.0], e, [1, 0, 0]),
+            ('negative', [-20, -10, -5], [-20, -10, 0], [1, 2]),
+            ('tenths', [0.1 + 0.2, 0.3], [0.1, 0.2, 0.3, 0.4], [0, 0, 2]),
+        ):
+            with self.subTest(name):
+                self.assertEqual(bin_counts(values, edges), want)
+
+    def test_fixture_reader(self):
+        mark = {'type': 'bins', 'name': 'n', 'class': 'k', 'edges': {'floats': [0, 1, 2]}, 'y': [1, None]}
+        self.assertEqual(chart_from_input({'id': 'f', 'marks': [mark]}).marks, [Bins('n', [0, 1, 2], [1, None], 'k')])
+        for change, want in (({'x': {'floats': [1]}}, 'not x'), ({'labels': ['a']}, 'not labels'),
+                             ({'edges': {'categories': ['a']}}, 'needs edges'), ({'edges': None}, 'needs edges')):
+            with self.subTest(change):
+                with self.assertRaisesRegex(ValueError, want):
+                    chart_from_input({'id': 'f', 'marks': [{**mark, **change}]})
 
 
 if __name__ == '__main__':
