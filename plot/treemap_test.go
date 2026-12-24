@@ -388,8 +388,8 @@ func TestTreemapLiveData(t *testing.T) {
 func TestTreemapEmptyOutline(t *testing.T) {
 	x := Categories{"a"}
 	for name, marks := range map[string][]Mark{
-		"flat":     {Treemap{X: x, Y: []float64{0}}},
-		"grouped":  {Treemap{Name: "g", X: x, Y: []float64{0}}, Treemap{Name: "h", X: x, Y: []float64{nan}}},
+		"flat":      {Treemap{X: x, Y: []float64{0}}},
+		"grouped":   {Treemap{Name: "g", X: x, Y: []float64{0}}, Treemap{Name: "h", X: x, Y: []float64{nan}}},
 		"no leaves": {Treemap{Name: "g"}, Treemap{Name: "h"}, Treemap{Name: "i"}},
 	} {
 		root, _, _ := bubbleDOM(t, &Chart{ID: "p", Width: 300, Height: 200, Marks: marks})
