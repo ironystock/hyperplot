@@ -361,9 +361,10 @@ class _Figure:
             self.draw(drafts, ticks, sized)
             if all(t.domain == getattr(self.out[i], f'{axis}_domain') for axis, own in ticks.items() for i, t in own.items()):
                 break
-        if self.y and self.signless():
+        if self.y:
+            signless = self.signless()
             for i in self.axes:
-                self.set(i, shared=replace(self.out[i].shared or Shared(), signless=True))
+                self.set(i, shared=replace(self.out[i].shared or Shared(), signless=signless))
 
     def signless(self) -> bool:
         """Whether the charts on axes that draw series all draw diverging

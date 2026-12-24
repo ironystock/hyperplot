@@ -872,6 +872,13 @@ func TestAlignSigns(t *testing.T) {
 			t.Errorf("%s: drawn differently when aligned twice", tt.name)
 		}
 	}
+
+	// In other company a chart takes the ticks of that.
+	out, _ := aligned(t, ShareXY, full, Chart{})
+	_, docs := aligned(t, ShareXY, line, out[1])
+	if got := tickTexts(docs[1], "y"); !slices.Equal(got, values) {
+		t.Errorf("beside a line after bars: ticks %q, want %q", got, values)
+	}
 }
 
 // TestAlignBubblesAtZero checks bubbles that the zero end of a domain cuts:

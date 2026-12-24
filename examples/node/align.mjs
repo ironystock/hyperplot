@@ -314,7 +314,10 @@ function shareDomains(a, kind) {
     }
   })
   if (!axes.length) return
-  if (a.y && drawsSignless(a, is)) for (const i of is) a.out[i].y = { ...a.out[i].y, [SHARED]: { ...a.out[i].y?.[SHARED], signless: true } }
+  if (a.y) {
+    const signless = drawsSignless(a, is)
+    for (const i of is) a.out[i].y = { ...a.out[i].y, [SHARED]: { ...a.out[i].y?.[SHARED], signless } }
+  }
 
   // Each chart is laid out as if the data of all were its own.
   const shared = axes.map(([axis, of]) => {

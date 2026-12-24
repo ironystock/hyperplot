@@ -467,6 +467,9 @@ test('the ticks beside diverging bars have no sign, in a chart that has no marks
     // Without bars that part from it the axis line is not the zero line.
     assert.equal(Number(select(docs.at(-1).root, '.hp-baseline')[0].attrs.y1), plotOf(docs.at(-1))[3] + 0.5)
   }
+  // In other company a chart takes the ticks of that.
+  const { out } = aligned('xy', full, of())
+  assert.deepEqual(ticks(settled('xy', of(line('no', ab, [-80, 80])), out[1]).docs[1], 'y'), values)
   const { docs } = settled('xy', { ...full, horizontal: true }, { ...of(), horizontal: true })
   assert.deepEqual(ticks(docs[1], 'x'), ticks(docs[0], 'x'))
   assert.ok(!ticks(docs[1], 'x').some((t) => t.startsWith('-')))

@@ -483,6 +483,10 @@ class Align(Figures):
                 self.assertEqual(ticks(docs[-1], 'y'), want)
                 base = with_class(docs[-1], 'hp-baseline')[0].get('y1')
                 self.assertEqual(float(base), plot(docs[-1])[3] + 0.5)
+        # In other company a chart takes the ticks of that.
+        out, _ = self.aligned('xy', full, of())
+        _, docs = self.settled('xy', values, out[1])
+        self.assertEqual(ticks(docs[1], 'y'), signed)
         _, docs = self.settled('xy', replace(full, horizontal=True), of(horizontal=True))
         self.assertEqual(ticks(docs[1], 'x'), ticks(docs[0], 'x'))
         self.assertFalse([t for t in ticks(docs[1], 'x') if t[0] == '-'])
@@ -496,6 +500,7 @@ class Align(Figures):
             with self.subTest(kind=c.marks[0].kind):
                 out, _ = self.settled('y', pie, c)
                 self.assertEqual(plot(drawn(out[1])), plot(drawn(c)))
+                self.assertEqual((out[1].x_domain, out[1].y_domain, tuple(out[1].min_margins)), (None, None, (0, 0, 0, 0)))
                 self.assertEqual([drawn(out[1]).get(f'data-hp-{a}') for a in 'xy'], [drawn(c).get(f'data-hp-{a}') for a in 'xy'])
 
     def test_empty_cells(self):
