@@ -578,7 +578,7 @@ func TestHorizontalBox(t *testing.T) {
 	if y := attrF(t, out[0], "cy"); math.Abs(y-tips.Pts[0][1]) > 0.02 {
 		t.Errorf("the outlier is at y %g, the row's middle %g", y, tips.Pts[0][1])
 	}
-	if x := attrF(t, out[0], "cx"); x < tips.Pts[0][0]-0.02 && x > tips.Pts[0][0]+0.02 {
+	if x := attrF(t, out[0], "cx"); math.Abs(x-tips.Pts[0][0]) > 0.02 {
 		t.Errorf("outlier at x %g, anchor %v", x, tips.Pts[0])
 	}
 }
