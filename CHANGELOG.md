@@ -9,6 +9,13 @@ under **Changed** and marked **Breaking**.
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-23
+
+A minor release, additive within spec version 1. Dots can be drawn as
+symbols, point by point or for a whole series (`Dot.Symbols`,
+`Dot.Symbol`), and a series the page hides with `display: none` is no
+longer hovered, read or selected in Chrome.
+
 ### Added
 
 - `Dot.Symbol` and `Dot.Symbols`: draw dots as a `"square"`, `"x"`,
@@ -1775,7 +1782,8 @@ published.
 - The client README's jsDelivr URLs for `htmx-ext-plot` are marked as not
   working until the package is published.
 
-[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/ironystock/hyperplot/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/ironystock/hyperplot/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/ironystock/hyperplot/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/ironystock/hyperplot/compare/v0.17.1...v0.18.0
 [0.17.1]: https://github.com/ironystock/hyperplot/compare/v0.17.0...v0.17.1
