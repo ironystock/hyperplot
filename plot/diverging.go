@@ -144,7 +144,7 @@ func (p *plan) yTickFormat(ticks []float64, count int) func(float64) string {
 	if format == nil {
 		format = p.y.TickFormat(ticks, count)
 	}
-	if !p.has(kindDiverging) && !(len(p.series) == 0 && p.c.Y.shared.sizes) {
+	if !p.has(kindDiverging) && (len(p.series) > 0 || !p.c.Y.shared.sizes) {
 		return format
 	}
 	return func(v float64) string { return format(math.Abs(v)) }

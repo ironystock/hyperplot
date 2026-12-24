@@ -724,13 +724,13 @@ func (a *aligner) domains() error {
 func (a *aligner) sizes(is []int) bool {
 	some := false
 	for _, i := range is {
-		p := a.plans[i]
-		if len(p.series) == 0 {
+		switch p := a.plans[i]; {
+		case len(p.series) == 0:
 			some = some || p.c.Y.shared.sizes
-		} else if !p.has(kindDiverging) {
-			return false
-		} else {
+		case p.has(kindDiverging):
 			some = true
+		default:
+			return false
 		}
 	}
 	return some
