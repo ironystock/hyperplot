@@ -40,6 +40,7 @@ from hp_wire import join_parts, number, reading, tips_json, wire_text, xml_attr,
 from render import (CLIP_PAD, DASH, ELEMENTS, LEGEND_ROW, MAX_SERIES, MISSING_CELL, Bullet, Chart, Funnel, Gauge, Pie, Rule,
                     Treemap, _check_css, _check_id, _desc, _plural, _round_half_up, _svg_head, _table, author_classes,
                     coord, dash_text, finite, key_svg, keys, num, value_form)
+from render_frame import cat_list, hold_round
 from textwidth import truncate, width
 
 # The most slices, Other included. They sit in a ring, so the last coloured
@@ -105,10 +106,10 @@ class Ring:
     ri: float
 
     def point(self, t: float, r: float) -> tuple[float, float]:
-        """The point at t turns and radius r, to the two decimals it is
-        written with."""
+        """The point at t turns and radius r, rounded as Go rounds: a ring's
+        corner is often half a hundredth."""
         dx, dy = turn(t)
-        return coord(self.cx + r * dx), coord(self.cy + r * dy)
+        return r2(self.cx + r * dx), r2(self.cy + r * dy)
 
 
 @dataclass
@@ -290,13 +291,13 @@ def svg_el(c: Chart, box: Box, desc: str, animate: bool, tips: dict, marks: list
     the plot (data-hp-plot, spec §4.2), scales a data-hp-x attribute for one
     whose columns are categories, and empty where the chart says "No
     data", when it has none."""
-    out = _svg_head(c, box, CLIP_PAD, scales, desc, animate) + legend_svg(legend)
+    out = _svg_head(c, box, CLIP_PAD, scales, desc, animate, px) + legend_svg(legend)
     out.append('<g class="hp-grid" aria-hidden="true" stroke="currentColor" stroke-opacity="0.12">')
     out += [*grid, f'</g><g class="hp-marks" clip-path="url(#{c.id}-clip)">', *marks, '</g>', *axes]
     # The labels let the pointer through to the targets under them (§3.3).
     out += ['<g class="hp-labels" pointer-events="none" aria-hidden="true">', *labels]
     if empty is not None:
-        out.append(f'<text class="hp-label hp-empty" x="{num(empty[0])}" y="{num(empty[1])}" dy="0.32em" '
+        out.append(f'<text class="hp-label hp-empty" x="{px(empty[0])}" y="{px(empty[1])}" dy="0.32em" '
                    'text-anchor="middle" fill="currentColor" fill-opacity="0.7">No data</text>')
     out.append(f'</g><g class="hp-hover" aria-hidden="true"><metadata class="hp-tips">{tips_json(tips)}'
                '</metadata></g></svg>')
@@ -357,14 +358,15 @@ class CatSeries:
 
 
 def cat_series(c: Chart, least: float) -> tuple[list[str], list[CatSeries]]:
-    """The categories and the series of the chart's marks, all of one kind.
+    """The categories, which are the chart's list or else those of its
+    marks, and the series of the marks, all of one kind.
     A value below least is missing."""
-    seen, xs = {}, []
+    seen, xs, listed = {}, [], cat_list(c)
     for i, m in enumerate(c.marks):
         xs.append(check_mark(i, m))
         check_slot(i, m)
         seen.update(dict.fromkeys(xs[i]))  # a category keeps the place it has
-    cats, slots = list(seen), [m.slot for m in c.marks]
+    cats, slots = list(seen) if listed is None else listed, [m.slot for m in c.marks]
     if (two := fill_slots(slots)) is not None:
         raise ValueError(f'{_desc(two[0], c.marks[two[0]])} and {_desc(two[1], c.marks[two[1]])} are both pinned to slot '
                          f'{slots[two[0]]}')
@@ -606,7 +608,10 @@ def layout(p: PiePlan) -> None:
         widest = max(share + width(truncate(s.name, f, max(label - share, 0)), f) for s in p.slices)
         r = min(r, W / 2 - COLUMN_REACH - widest)
     p.ro = float(max(math.floor(r), 4))
-    p.ri = coord(p.ro * finite(p.mark.hole))
+    reach = p.ro + SLICE_REACH
+    p.cx, top, reach = hold_round(p.c, p.cx, p.cy - reach, reach, 1, 4 + SLICE_REACH)
+    p.cy, p.ro = top + reach, reach - SLICE_REACH
+    p.ri = r2(p.ro * finite(p.mark.hole))
     for s in p.slices:
         mid = (s.start + s.end) / 2
         s.d = sector(p, s.start, s.end)
@@ -616,14 +621,14 @@ def layout(p: PiePlan) -> None:
 
 
 def _arc(r: float, large: bool, clockwise: bool, x: float, y: float) -> str:
-    return f'A{num(r)},{num(r)},0,{int(large)},{int(clockwise)},{num(x)},{num(y)}'
+    return f'A{px(r)},{px(r)},0,{int(large)},{int(clockwise)},{px(x)},{px(y)}'
 
 
 def _circle(p: Ring, r: float, clockwise: bool) -> str:
     """A whole circle, as two halves: an arc that ends where it starts is
     not drawn."""
     top, bottom = p.cy - r, p.cy + r
-    return (f'M{num(p.cx)},{num(top)}{_arc(r, False, clockwise, p.cx, bottom)}'
+    return (f'M{px(p.cx)},{px(top)}{_arc(r, False, clockwise, p.cx, bottom)}'
             f'{_arc(r, False, clockwise, p.cx, top)}Z')
 
 
@@ -638,13 +643,13 @@ def sector(p: Ring, a: float, b: float) -> str:
     large = b - a > 0.5
     rim = _arc(p.ro, large, True, x1, y1)
     if p.ri == 0:
-        return f'M{num(p.cx)},{num(p.cy)}L{num(x0)},{num(y0)}{rim}Z'
+        return f'M{px(p.cx)},{px(p.cy)}L{px(x0)},{px(y0)}{rim}Z'
     (x2, y2), (x3, y3) = p.point(b, p.ri), p.point(a, p.ri)
     if large and (x2, y2) == (x3, y3):
         # All but a sliver, whose ends coincide on the hole's smaller circle
         # though not on the rim.
-        return f'M{num(x0)},{num(y0)}{rim}Z{hole}'
-    return f'M{num(x0)},{num(y0)}{rim}L{num(x2)},{num(y2)}{_arc(p.ri, large, False, x3, y3)}Z'
+        return f'M{px(x0)},{px(y0)}{rim}Z{hole}'
+    return f'M{px(x0)},{px(y0)}{rim}L{px(x2)},{px(y2)}{_arc(p.ri, large, False, x3, y3)}Z'
 
 
 def label_text(p: PiePlan, s: Slice, x: float, side: int) -> str:
@@ -694,13 +699,13 @@ def place_labels(p: PiePlan) -> list[Label]:
             l.y = max(l.y, lo)
             lo = l.y + step
         for l in reversed(column):
-            l.y = coord(min(l.y, hi))
+            l.y = r2(min(l.y, hi))
             hi = l.y - step
         for l in column:
             l.x = p.cx + side * (p.ro + COLUMN_REACH)
             l.text = label_text(p, l.slice, l.x, side)
             x, y = p.point(l.mid, p.ro + 2)
-            l.leader = f'M{num(x)},{num(y)}L{num(l.x - side * LEADER_GAP)},{num(l.y)}'
+            l.leader = f'M{px(x)},{px(y)}L{px(l.x - side * LEADER_GAP)},{px(l.y)}'
     return out
 
 
@@ -748,7 +753,7 @@ def _svg(p: PiePlan) -> str:
     labels. Never hp-anim, whatever the chart asks: a transition would pull
     the arcs off the circle (§6.8.4)."""
     i, empty = p.c.id, not p.total > 0
-    grid = [f'<circle cx="{num(p.cx)}" cy="{num(p.cy)}" r="{num(r)}" fill="none"/>'
+    grid = [f'<circle cx="{px(p.cx)}" cy="{px(p.cy)}" r="{px(r)}" fill="none"/>'
             for r in (p.ro, p.ri) if empty and r > 0]
     tips, marks = tips_el(p), []
     for n, (s, row) in enumerate(zip(p.slices, tips['rows'])):
@@ -760,7 +765,7 @@ def _svg(p: PiePlan) -> str:
     placed = place_labels(p)
     labels = [f'<path class="hp-leader" d="{l.leader}" fill="none" stroke="currentColor" stroke-opacity="0.4"/>'
               for l in placed if l.leader]
-    labels += [f'<text class="hp-label hp-slice-label" x="{num(l.x)}" y="{num(l.y)}" dy="0.32em" '
+    labels += [f'<text class="hp-label hp-slice-label" x="{px(l.x)}" y="{px(l.y)}" dy="0.32em" '
                f'text-anchor="{"start" if l.side > 0 else "end"}" fill="currentColor" fill-opacity="0.7">'
                f'{xml_text(l.text)}</text>' for l in placed]
     return svg_el(p.c, p.box, describe(p), False, tips, marks, legend=p.legend, grid=grid, labels=labels,

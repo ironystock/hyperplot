@@ -92,6 +92,7 @@ them from npm or a CDN. Ctrl-C stops it.
 | radars: the scale from the centre, names around the rim, outlines, wedges | [`render_radar.py`](render_radar.py): `build`, `layout`, `place_names`, `outline`, `render` |
 | unit charts: what an icon stands for, the grid that fits, icons in lines of tens | [`render_units.py`](render_units.py): `next_step`, `grid_for`, `layout`, `render`; [`render_el.py`](render_el.py): `ICONS` |
 | dumbbells, diverging bars and the end labels of a slope chart: shapes, links, the centre line, labels moved apart | [`render_comparisons.py`](render_comparisons.py): `check`, `links`, `spread`, `diverging_edges`, `end_labels`, `spread_labels` |
+| small multiples: one domain, one list of categories, one colour per name and plots in one place for all panels | [`render_align.py`](render_align.py): `align`, `merge_order`; [`render_frame.py`](render_frame.py): `use_list`, `hold_box` |
 | treemaps in one or two levels, with the row key part `ky` | [`render_treemap.py`](render_treemap.py): `squarify`, `labels`, `table`, `render` |
 | the pipeline: x mappers, mark list, stacking, y mappers, mode chooser, drawers, tips and table writers | [`render.py`](render.py): `X_MAPPERS`, `mark_list`, `stack`, `Y_MAPPERS`, `choose_mode`, `DRAWERS`, `TIPS_WRITERS`, `TABLE_WRITERS` |
 | FNV-1a keys with the collision rule | [`render.py`](render.py): `fnv1a`, `keys` |
@@ -380,6 +381,32 @@ chart = Chart('ranks', 'Requests by region', [
 ])
 ```
 
+Small multiples are one chart per region, host or customer, to compare what
+a single chart could not hold. `align` (Go's `plot.Align`, in
+[`render_align.py`](render_align.py)) takes them and returns copies with
+one x and one y domain, one list of categories, one colour per series name
+and plots of one size in one place; each is then rendered as any chart, and
+the page lays them out:
+
+```python
+panels = align([
+    Chart(f'latency-{region}', f'Latency, {region}', [
+        Mark('line', name, times, ys) for name, ys in series.items()
+    ], width=240, height=140, unit=' ms')
+    for region, series in regions.items()
+])
+html = ''.join(svg + table for svg, table in map(render, panels))
+```
+
+`align(charts, 'x')` shares the x axis alone and lets each panel fit its own
+y, `'y'` the reverse, and `'none'` only the colours and the place of the
+plots. What it writes into the copies any chart can set for itself:
+`categories`, the categories of the axis in their order, so that a weekday
+without data keeps its place; `min_margins`, the least room around the
+plot (`Margins(left=48)`); and a mark's `slot`, 1 to 8, which pins its colour.
+Align all charts of a live figure on every render, since a shared domain
+moves when any of them does.
+
 A mark's `css` (Go's `Class`) adds author
 classes after the `hp-*` ones on its series group, legend keys and end dot
 ([§3.3](../../spec/spec.md#33-required-and-conventional-descendants)), so a page's own stylesheet can
@@ -494,6 +521,11 @@ python3 -m unittest discover examples/python
   and names, how many icons are drawn and what one stands for, a dumbbell's
   shapes and dots side by side, the levels around the centre line, and end
   labels cut and moved apart.
+- `test_align.py`: small multiples: the `multiples` fixture, and Go's
+  tables: the shared domains, the merged categories, colours and shapes by
+  name, empty panels, the errors, two charts of every kind of mark aligned
+  each way and again, a chart aligned with itself alone (the same bytes),
+  and a chart's own `categories` and `min_margins`.
 - `test_server.py`: a server on a free port with a fixed clock: CSP, XML
   well-formedness, 304s, `hp-w`, brush, select, the stream, and that no
   parameter gets a 5xx.
@@ -507,7 +539,7 @@ outside the repository:
 out=$(mktemp -d)
 python3 examples/python/render_fixtures.py "$out"
 python3 spec/hpcheck/hpcheck.py fixtures --out "$out" \
-    --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el,hbar-el,funnel-el,treemap-el,bullet-band,bullet-el,gauge-el,heatmap-el,radar-el,units-el,dumbbell-band,slope-band,diverging-band
+    --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el,hbar-el,funnel-el,treemap-el,bullet-band,bullet-el,gauge-el,heatmap-el,radar-el,units-el,dumbbell-band,slope-band,diverging-band,multiples
 python3 spec/hpcheck/hpcheck.py server http://127.0.0.1:8080 \
     --config examples/python/hpcheck.json \
     --spawn "python3 examples/python/server.py --addr 127.0.0.1:{port}"
@@ -520,8 +552,8 @@ python3 spec/hpcheck/hpcheck.py server http://127.0.0.1:8080 \
 `annotations-shape`, `cells-xy`, `dot-symbols-xy`, `bins-linear`,
 `bins-time`, `log-y`, `log-x`, `pie-el`, `hbar-el`, `funnel-el`,
 `treemap-el`, `bullet-band`, `bullet-el`, `gauge-el`, `heatmap-el`,
-`radar-el`, `units-el`, `dumbbell-band`, `slope-band` and `diverging-band`, and
-skips, with a note, one whose
+`radar-el`, `units-el`, `dumbbell-band`, `slope-band`, `diverging-band` and
+`multiples`, and skips, with a note, one whose
 input sets what it does not read: `markers-time`, whose dot sets `valueTexts` and
 `omitMissing`, which this renderer does not read (it lists every series
 in every row and formats every value, as spec §3.5 allows), and
@@ -534,8 +566,7 @@ spec §3.3 and §3.5 make optional), and `keyorder-xy`, whose chart sets
 steps left to right, as spec §3.5 allows), and `bar-keys-band` and
 `dot-keys-x`, whose bars and dots set `keys`, which it does not read
 (it writes no `data-hp-key` and no entry keys, which spec §3.3 and §3.5
-make optional, so a select there sends no `hp-key`). Nor does it align
-the panels of a figure on shared axes, so it skips `multiples`.
+make optional, so a select there sends no `hp-key`).
 The dots of
 `dot-symbols-xy` set `classes` and `keys` too: beside symbols they are left
 out rather than refused, which the note on that fixture says, and one

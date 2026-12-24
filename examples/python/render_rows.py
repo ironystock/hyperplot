@@ -34,6 +34,7 @@ from render import (ANNOTATIONS, BUBBLE_RADIUS, DASH, ELEMENTS, Annot, Bins, Bul
 from render_el import (FONT_SIZE, Box, cell, check_mark, check_share, check_size, check_slot, group_tag, px, r2,
                        size_text, size_value, svg_el)
 from render_comparisons import describe_diverging, describe_dumbbell, value_at
+from render_frame import cat_list, grown, hold_box, in_order
 from render_ranges import describe_bullet
 from textwidth import truncate, width
 
@@ -153,8 +154,8 @@ def auto_height(c: Chart, series: list[Series], cats: Sequence[str], legend: int
         else:
             reach = max(reach, dot_reach(s))
     row = max(max(side) * BAR_WIDTH + ROW_PAD, 2 * reach + ROW_PAD, MIN_ROW)
-    top = _top(legend) + _has_top_row(c) * TOP_ROW
-    return math.ceil(min(max(top + max(len(cats), 1) * row + AXIS_ROW, 50), MAX_HEIGHT))
+    top, below = grown(c, _top(legend) + _has_top_row(c) * TOP_ROW, AXIS_ROW)
+    return math.ceil(min(max(top + max(len(cats), 1) * row + below, 50), MAX_HEIGHT))
 
 
 def _top(legend: int) -> int:
@@ -183,10 +184,13 @@ def layout(c: Chart, x, y: y_linear, legend: int, auto: bool = False) -> Box:
     W, top, bottom = c.width, _top(legend), c.height - AXIS_ROW
     if _has_top_row(c) and (auto or top + TOP_ROW <= bottom / 2):
         top += TOP_ROW
+    small = not top < bottom < math.inf
+    _, top, _, bottom = hold_box(c, (0, top, W, bottom), auto)
     left = row_names(x.cats, x.centre, W)[1] if _bound(x, top, bottom) else MIN_NAMES
     right = W - 12
-    if not (left < right < math.inf and top < bottom < math.inf):
+    if small or not left < right < math.inf:
         raise ValueError(f'{W} x {c.height} is too small to draw a plot')
+    left, _, right, _ = hold_box(c, (left, top, right, bottom), auto)
     value_ticks(y, right - left)
     if y.ticks:
         y.bind(right, left)
@@ -473,14 +477,19 @@ def plan_funnel(c: Chart) -> FunnelPlan:
     m = c.marks[0]
     cats = check_mark(0, m)
     check_slot(0, m)
+    ys, auto = m.ys, c.height == 0
+    if (listed := cat_list(c)) is not None:
+        in_order(_desc(0, m), cats, listed)
+        given = dict(zip(cats, ys))
+        cats, ys = listed, [given.get(k) for k in listed]
     if c.y_log:
         raise ValueError(f'{_desc(0, m)}: a funnel needs a linear y axis; a log axis has no zero')
     if c.height == 0:
-        rows = max(len(cats), 1) * max(BAR_WIDTH + ROW_PAD, MIN_ROW)
-        c = replace(c, height=math.ceil(min(max(PLOT_PAD + rows, 50), MAX_HEIGHT)))
+        rows, (top, below) = max(len(cats), 1) * max(BAR_WIDTH + ROW_PAD, MIN_ROW), grown(c, PLOT_PAD)
+        c = replace(c, height=math.ceil(min(max(top + rows + below, 50), MAX_HEIGHT)))
     W, H = check_size(c, 'funnel')
 
-    stages, first, prev = [Stage(k, size_value(v)) for k, v in zip(cats, m.ys)], None, None
+    stages, first, prev = [Stage(k, size_value(v)) for k, v in zip(cats, ys)], None, None
     for s, key in zip(stages, keys(cats)):
         s.key = key
         if s.v is None:
@@ -496,17 +505,17 @@ def plan_funnel(c: Chart) -> FunnelPlan:
     name = wire_text(m.name or '')
     p = FunnelPlan(c, m, name or wire_text(c.y_label), name or 'Series 1', keys([name or '#0'])[0], stages,
                    max((s.v for s in stages if s.v is not None), default=0.0))
-    _layout_funnel(p, W, H)
+    _layout_funnel(p, W, H, auto)
     return p
 
 
-def _layout_funnel(p: FunnelPlan, W: float, H: float) -> None:
+def _layout_funnel(p: FunnelPlan, W: float, H: float, auto: bool) -> None:
     """Place the names left of the plot, the values in a margin right of it
     that is as wide as the widest, and the bars, centred, between them. A
     chart too narrow for the values, which would take half of it, draws
     none; and a row whose name is left out for want of height draws no
     value either, which would seem to belong to the name above or below."""
-    top, bottom = PLOT_PAD, max(H, PLOT_PAD + 1)
+    _, top, _, bottom = hold_box(p.c, (0, PLOT_PAD, W, max(H, PLOT_PAD + 1)), auto)
     start, p.step, band = bands(len(p.stages), top, bottom)
     for i, s in enumerate(p.stages):
         s.y = start + p.step * i + band / 2
@@ -514,7 +523,7 @@ def _layout_funnel(p: FunnelPlan, W: float, H: float) -> None:
     margin = max((width(s.label, FONT_SIZE) for s in p.stages), default=0.0) + NAME_GAP
     fits = margin <= W / 2
     right = max(W - margin if fits else W, left + 1)
-    p.box = left, top, right, bottom
+    p.box = left, _, right, _ = hold_box(p.c, (left, top, right, bottom), auto)
 
     named, mid, thick = {i for i, *_ in p.names}, (left + right) / 2, min(BAR_WIDTH, band)
     if fits:

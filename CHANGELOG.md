@@ -31,12 +31,15 @@ under **Changed** and marked **Breaking**.
   charts of one size line up.
 - Conformance: the `multiples` fixture, whose `input.json` has `panels`, and
   the `same` assertion, an attribute with one value in every panel, in both
-  validators. The spec and the client are unchanged. The Python example
-  does not align panels yet and skips it.
+  validators. The spec and the client are unchanged.
+- The Python example draws small multiples: `align` (`render_align.py`)
+  puts up to 64 charts of any type on shared axes, as `plot.Align` does,
+  and must pass `multiples`. A chart takes `categories` and `min_margins`,
+  and every mark a `slot`.
 - Small multiples in the Node example: `align()` returns the panels of a
   figure on shared axes, with one color and one shape per name and plots at
-  one place, and its charts take `x.categories` and `minMargins`. It draws the
-  `multiples` fixture, and `make conformance` requires it of Node.
+  one place, and its charts take `x.categories` and `minMargins`. It must
+  pass `multiples` too.
 - Radars (Go): `plot.Radar` draws a series as a closed outline over 3 to 12
   spokes, up to five on the same spokes and one scale. The pointer reads
   every series on the nearest spoke (`"Speed: 2025 80, 2026 65"`), and a
@@ -292,9 +295,14 @@ under **Changed** and marked **Breaking**.
   was `0.0×10⁻³⁰⁸`.
 - `checkSpec` and hpcheck no longer take a table's first heading, which
   names the x values, for a series spelled the same.
+- The Python example draws a value far outside a tiny fixed domain (1e300
+  over 0 to 1e-10): it raised `ValueError: inf`. Every pixel coordinate is
+  held to ±1,000,000, as in Go, which moves only what lay further out.
 - The Python example writes a lone surrogate as U+FFFD in the table of a
   chart with rows, and in a pie's sizes and titles, as in the metadata. It
   dropped it there, so the two differed (spec §3.7, §3.8).
+- The Python example writes no outline for a radar without spokes, where it
+  wrote a path of a lone `Z`.
 - A dash with spaces around it from a format of the caller's, and a dot's
   label or a series name that is itself a dash, no longer stand in the
   table as a bare dash, which screen readers skip: the cell is written as a

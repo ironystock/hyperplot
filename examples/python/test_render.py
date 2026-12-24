@@ -979,6 +979,49 @@ class Drawers(unittest.TestCase):
         self.assertTrue(float(d0) < 7 < float(d1))  # a degenerate domain is widened (§4.2)
 
 
+    def test_far_outside_the_domain(self):
+        """A value whose pixel would overflow a float, 1e300 over a tiny
+        domain, is drawn at the edge of ±1e6 px, as in Go, by every mark."""
+        v, abc, xs = [1, 1e300, -1e300], ['a', 'b', 'c'], [0, 1, 2]
+        two = [[2, 3, 1e300], [2, 3, -1e300]]
+        marks = {'line': [Mark('line', 's', xs, v)], 'area': [Mark('area', 's', xs, v, base=v[::-1])],
+                 'stack': [Mark('area', n, xs, v) for n in 'st'], 'dots': [Mark('dot', 's', xs, v, labels=abc)],
+                 'bubbles': [Mark('dot', 's', xs, v, size=[1, 1e300, 2])], 'far x': [Mark('line', 's', v[::-1], v), Mark('dot', 't', v, v)],
+                 'bars': [Mark('bar', n, abc, v) for n in 'st'], 'waterfall': [Mark('waterfall', 's', abc, v)],
+                 'box': [Mark('box', 's', abc[:2], samples=two)], 'dumbbells': [Mark('dumbbell', n, abc, y) for n, y in zip('st', (v, xs))],
+                 'candle': [Mark('candle', 's', xs, open=v, high=[1, 1e300, 1], low=[-1, 0, -1e300], close=v)],
+                 'diverging': [Mark('diverging', n, abc, [1, 1e300, 2]) for n in 'st'],
+                 'bins': [Bins('s', [-1e300, 0, 1e300], [1, 1e300])], 'cells': [Cells('s', -1e300, 0, 1e300, 2, [1, 2], [1])],
+                 'bullet': [Bullet('s', abc, v, v)], 'slope': [Mark('line', n, abc, v, points=True, end_labels=True) for n in 'st'],
+                 'annotations': [Mark('line', 's', xs, xs), Rule(1e300, 'r'), RuleX([1e300]), SpanX([-1e300], [1e300]), SpanY(-1e300, 1e300),
+                                 Shape([shape_circle(0, 1e300, 1e300), shape_line(1e300, 0, 0, -1e300)])]}
+        for name, ms in marks.items():
+            category = isinstance(ms[0].xs[0] if isinstance(ms[0], (Mark, Bullet)) else 0, str)
+            turns = category and name not in ('waterfall', 'slope')
+            for d in ((0, 1e-10), (5, 5 + 1e-9), (0, 1e-300), (-1e300, 1e300), None):
+                for x, turned in (((d, None) if not category else (None,)), False), ((None,), turns):
+                    for dx in x:
+                        with self.subTest(marks=name, domain=d, x=dx, horizontal=turned):
+                            svg, table = render(Chart('c', '', ms, x_domain=dx, y_domain=d, horizontal=turned, stack=name == 'stack'))
+                            self.assertEqual(hpcheck.check_spec(svg.encode(), table.encode()), [])
+                            for el in ET.fromstring(svg).iter():
+                                for a in ('d', 'cx', 'cy', 'x1', 'y1', 'x', 'y', 'width'):
+                                    for n in re.findall(r'-?\d+(?:\.\d+)?', el.get(a) or ''):
+                                        self.assertLessEqual(abs(float(n)), 2.1e6, (a, el.get('d')))
+        # A bin keeps the gap of its width though the first ones are clamped.
+        svg, _ = render(Chart('c', '', [Bins('s', list(range(0, 101)), [1] * 100)], x_domain=(99, 99.05)))
+        far, last = re.findall(r'class="hp-bar hp-bin" d="M([-\d.]+),', svg)[0], re.findall(r'class="hp-bar hp-bin" d="M([-\d.]+),', svg)[99]
+        self.assertEqual((float(far) <= -1e6 + 1, float(last) - plan(Chart('c', '', [Bins('s', [99, 100], [1])], x_domain=(99, 99.05))).left),
+                         (True, 0.5))
+
+    def test_far_times(self):
+        """The same on a time axis, whose ends are 8,000 years apart."""
+        ends = [datetime(1, 1, 1, tzinfo=timezone.utc), datetime(9999, 12, 31, tzinfo=timezone.utc)]
+        svg, _ = render(Chart('c', '', [Mark('line', 's', ends, [1, 2])], x_domain=(T0, T0 + timedelta(milliseconds=1))))
+        self.assertIn('d="M-1000000,', svg)
+        self.assertIn('L1000000,', svg)
+
+
 def cells(table: str) -> list[list[str]]:
     """Each body row's cells after its heading, the missing form as None."""
     out = []

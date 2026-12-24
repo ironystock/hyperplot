@@ -5342,9 +5342,9 @@ Python.
   `make conformance` (in `make test`, `make check` and a CI job) runs the
   checker on what those tests never read: the files the Python and Node
   fixture renderers write (`hpcheck fixtures --out DIR --require
-  line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el,hbar-el,funnel-el,treemap-el,bullet-band,bullet-el,gauge-el,heatmap-el,radar-el,units-el,dumbbell-band,slope-band,diverging-band`,
-  the Makefile's `HPREQUIRE`, and for Node's files also `dot-keys-xy`,
-  `dot-keys-x` and `multiples`: `HPREQUIRE_NODE`), the
+  line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el,hbar-el,funnel-el,treemap-el,bullet-band,bullet-el,gauge-el,heatmap-el,radar-el,units-el,dumbbell-band,slope-band,diverging-band,multiples`,
+  the Makefile's `HPREQUIRE`, and for Node's files also `dot-keys-xy` and
+  `dot-keys-x`: `HPREQUIRE_NODE`), the
   gallery's and the variants' `-out` exports (`hpcheck file`, every chart
   kind against the universal rules), and the dashboard, variants, Python
   and Node servers through their configs (`spec/hpcheck/targets/` and
@@ -5817,8 +5817,8 @@ open" below.
    `log-y` and `log-x` (W12), `bins-linear` and `bins-time` (W14),
    `pie-el` (W5), `hbar-el` and `funnel-el` (W6), `treemap-el` (W9),
    `bullet-band`, `bullet-el` and `gauge-el` (W7), `heatmap-el` (W10),
-   `radar-el` and `units-el` (W8) and `dumbbell-band`, `slope-band` and
-   `diverging-band` (W11).
+   `radar-el` and `units-el` (W8), `dumbbell-band`, `slope-band` and
+   `diverging-band` (W11) and `multiples` (W15).
    Both skip `markers-time` (v0.14.0), whose short rows and
    empty value are MAYs they do not use, `above-time` (v0.15.0), whose
    second `g.hp-marks` is a MAY they do not use, `keyorder-xy` (v0.17.0),
@@ -6175,14 +6175,14 @@ open" below.
   spec stays version 1. What the build changed from the plan is in its
   §21. The Python and Node examples draw all three (2026-12-24; their
   fixtures are in `HPREQUIRE`). Open: Firefox and Safari.
-  **W15 (small multiples): done in Go** (2026-12-24):
+  **W15 (small multiples): done** (2026-12-24):
   `Align` and `Share`, `Axis.Categories` and `Chart.MinMargins` (see "Small
   multiples" under "Layout"); the `multiples` fixture, with `panels` in its
   input and the `same` assertion in both validators; and the
   small-multiples recipe. The spec, the client's scripts and the stylesheet
   are unchanged. What the build changed from the plan is in its §22. Open:
-  the Python port, which skips the fixture; the Node example draws it
-  (2026-12-24; `HPREQUIRE_NODE`). **W2 (parts and the waterfall)**:
+  Firefox and Safari. The Python and Node examples draw it too (2026-12-24;
+  the fixture is in `HPREQUIRE`). **W2 (parts and the waterfall)**:
   `Waterfall` (see "Public API", "Visual spec" and the Waterfall entry
   under "Output structure"); values with parts in the payload, the native
   titles and the table's part columns (spec.md §3.5, §3.7, §3.8, with
@@ -7091,10 +7091,9 @@ open" below.
   the Python and Node examples. Open: a brush on a log x axis in
   `hx-plot-brush.js`.
 - Small multiples (W15: `Align`, `Axis.Categories`, `Chart.MinMargins`) are
-  done in the Go server, with a recipe, and in the Node example
-  (`align.mjs`); the client needed nothing. Open: an
-  `align()` in the Python example (`multiples` joins `HPREQUIRE`
-  with it), and Shift+Arrow between panels, which is client work.
+  done in the Go server, with a recipe, and in the Python and Node examples
+  (`align()`); the client needed nothing. Open: Shift+Arrow between panels,
+  which is client work.
 - Labeled points: an annotation at one (x, y) with a note, beyond
   `RuleY`, `RuleX`, `SpanX` and `SpanY` (W13, done above). A labeled
   `Dot` covers part of it today.
@@ -7339,8 +7338,7 @@ open" below.
   `candle-time`'s plot is 26 8 216 98 with 28 px bodies in Python and
   starts at x 27.2 in Node (its own left margin), against Go's 24 8 228
   98 with 24 px bodies; of that geometry the fixture asserts only the
-  `data-hp-x` ends (13:55 to 14:35 in all three), as a `should`. Python clamps only a candle's pixel coordinates to
-  ±1e6 (Go clamps all) and describes a candle chart as "Candlestick
+  `data-hp-x` ends (13:55 to 14:35 in all three), as a `should`. Python describes a candle chart as "Candlestick
   chart of ACME, MA. Time from … to …." where Go writes "with 2 series:
   ACME, MA." and "X axis time from …". Node formats prices and the
   change with about four significant digits (no thousands separators,
@@ -7585,8 +7583,7 @@ open" below.
   widths, a table's quotes, line breaks and empty caption, and long names
   and units, as for gauges. Neither takes a `format`. A radar needs a
   height, a `y_domain` whose ends are exchanged is an error, and a rim near
-  1e300 may have a ring value that Go leaves out; one without a spoke still
-  writes an outline of a lone `Z`, where Go and Node write none; a unit
+  1e300 may have a ring value that Go leaves out; a unit
   chart reads neither `y_log` nor `y_domain`, where Go checks the domain of
   a log axis. The other three have Go's rows, ids, order, titles, classes,
   shapes, tables and descriptions, and, on one plot and domain, its places
@@ -7597,9 +7594,8 @@ open" below.
   legend is Go's, which wraps, has a short stroke per line and is left out
   of a low chart, but that a dot's key is 10 px wide, not 8. A
   dumbbell's values, which have parts, take Go's "−", as a bullet's do; a
-  slope chart's take a hyphen, as other lines'. Dumbbells and diverging
-  bars take no color slot of their own, as this renderer's bars, dots and
-  lines do not, and a line no radius for its points. A line is drawn in the
+  slope chart's take a hyphen, as other lines'. A line takes no radius for
+  its points. A line is drawn in the
   order of the axis, Go's in the order of its data; its end dot is drawn
   even outside a fixed domain, where Go leaves it out; and a value between
   two missing ones shows only with `points`, or as the end dot, where Go
@@ -7609,6 +7605,21 @@ open" below.
   row that reaches as far on one side of the center as on the other, such
   as one with nothing but the neutral level, the anchor may stand at the
   other end: the last bit of a float picks one, here and in Go.
+- Where the Python example's small multiples (`align` in `render_align.py`)
+  differ from Go's. What each chart asks of the axes, the merged categories,
+  the slots and shapes, thresholds, `Per`, the largest bubble and fixed
+  domains are Go's. An automatic domain is rounded as this renderer rounds
+  any chart's (the domains of `multiples` are Go's; another figure may have
+  another tick step), and charts on axes have this renderer's margins. A
+  line, an area or a dot without x values names no kind of them, where Go
+  has the type of the empty column, and takes that of the other panels. A
+  panel whose marks have no values yet draws the shared axes, but not
+  always the words "No data", as such a chart does not alone. A bubble that
+  the zero end of a domain cuts, which no domain makes whole, does not widen
+  it again, where Go's `Align` widens it a little further. One chart alone
+  gets its slots and symbols and keeps the rest of itself unset, so that its
+  bytes stay; Go writes its scales out too. `share` is `'xy'`, `'x'`, `'y'`
+  or `'none'`.
 - The Node example's zoom URL (`HX-Push-Url: /?from=…&to=…`) drops the
   `theme` parameter, so reloading a zoomed page returns to the system
   theme.

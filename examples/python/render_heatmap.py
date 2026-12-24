@@ -33,6 +33,7 @@ from render import (DASH, MAX_CELLS, MAX_CELLS_NAMED, RAMP_OPACITY, Chart, Grid,
                     coord, dash_text, finite, keys, nice_thresholds)
 from render_el import (FONT_SIZE, MIN_SIZE, Box, LegendItem, cell, check_share, check_size, group_tag, legend_items, px, r2,
                        size_text, svg_el)
+from render_frame import cat_list, grown, hold_box
 from render_rows import AXIS_ROW, MAX_HEIGHT, MIN_ROW, PLOT_PAD, bands, names_svg, row_names, thin
 from render_treemap import box_path
 from textwidth import truncate, width
@@ -97,23 +98,34 @@ def build(c: Chart) -> HeatmapPlan:
         if '' in vs:
             fail(f'{what} {vs.index("")} is empty; each {what} needs a name')
     cols, rows = list(dict.fromkeys(xs)), list(dict.fromkeys(ys))
+    if (listed := cat_list(c)) is not None and rows:  # without a row there is no cell
+        if '' in listed:
+            fail('categories holds an empty name; each column needs one')
+        cols = listed
     nc, size = len(cols), len(cols) * len(rows)
     if size > MAX_CELLS:
         fail(f'{len(rows)} rows by {nc} columns are {size} cells, more than {MAX_CELLS}')
     col_at, row_at = ({s: k for k, s in enumerate(names)} for names in (cols, rows))
     given, vals = set(), [None] * size
     for x, y, v in zip(xs, ys, m.ys):
+        if x not in col_at:
+            continue  # not listed
         if (i := row_at[y] * nc + col_at[x]) in given:
             fail(f'the cell in row {y!r} and column {x!r} appears more than once')
         given.add(i)
         vals[i] = finite(v)
     if not edges:
-        over = [v for v in (vals if domain is None else domain) if v is not None]
-        # Values too large, for how close they are, to split five ways: the
-        # largest in a step of its own.
-        edges = nice_thresholds(over, 5) or [finite(max(over))] if over else []
+        edges = auto_steps(vals if domain is None else domain)
     return HeatmapPlan(c, m, wire_text(m.name or '') or wire_text(c.y_label), cols, rows, vals,
                        Grid(0, 0, 1, 1, 0, edges, m.format))
+
+
+def auto_steps(values: Sequence[Optional[float]]) -> list[float]:
+    """The thresholds of a heatmap that names none: five steps of equal,
+    round width over values, or for values too large, for how close they
+    are, to split so, the largest in a step of its own."""
+    over = [v for v in values if v is not None]
+    return nice_thresholds(over, 5) or [finite(max(over))] if over else []
 
 
 # ---- Layout ----------------------------------------------------------------------
@@ -165,14 +177,17 @@ def layout(p: HeatmapPlan) -> None:
     if items:
         p.legend, top = legend_items(items, W, math.inf if auto else H / 2)
     if auto:
-        need = top + PLOT_PAD + AXIS_ROW + max(len(p.rows), 1) * MIN_ROW
+        above, below = grown(p.c, top + PLOT_PAD, AXIS_ROW)
+        need = above + below + max(len(p.rows), 1) * MIN_ROW
         H = math.ceil(min(max(need, MIN_SIZE), MAX_HEIGHT))
         p.c = replace(p.c, height=H)
-    top = r2(top + PLOT_PAD)
-    bottom = r2(max(H - AXIS_ROW, top + 1))
+    top += PLOT_PAD
+    _, top, _, bottom = hold_box(p.c, (0, top, W, max(H - AXIS_ROW, top + 1)), auto)
+    top, bottom = r2(top), r2(bottom)
     start, step, band = bands(len(p.rows), top, bottom)
     p.names, left = row_names(p.rows, lambda i: start + step * i + band / 2, W)
-    p.box = r2(left), top, r2(W), bottom
+    left, _, right, _ = hold_box(p.c, (left, top, W, bottom), auto)
+    p.box = r2(left), top, r2(right), bottom
     p.ticks = column_names(p.cols, p.box[0], p.box[2], W)
 
 

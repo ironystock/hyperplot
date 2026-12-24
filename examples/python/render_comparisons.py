@@ -56,17 +56,23 @@ def check(marks: list[Mark]) -> list[Mark]:
 
 
 def _shapes(marks: list[Mark]) -> list[Mark]:
-    """The dumbbells, each without a symbol given the first of SHAPES that no
-    other has; when they run out, they start over."""
-    taken, out, left = {m.symbol for m in marks}, [], list(SHAPES)
-    for m in marks:
-        if not m.symbol:
+    """The dumbbells, each with a symbol: its own, or one fill_shapes gives
+    it."""
+    names = [m.symbol for m in marks]
+    fill_shapes(names)
+    return [replace(m, symbol=n) for m, n in zip(marks, names)]
+
+
+def fill_shapes(names: list[str]) -> None:
+    """Give each '' in names the first of SHAPES that no other entry has;
+    when they run out, they start over."""
+    taken, left = set(names), list(SHAPES)
+    for i, n in enumerate(names):
+        if not n:
             left = [s for s in left if s not in taken]
-            if not left:  # more marks than shapes
+            if not left:  # more names than shapes
                 left, taken = list(SHAPES), set()
-            m = replace(m, symbol=left.pop(0))
-        out.append(m)
-    return out
+            names[i] = left.pop(0)
 
 
 def _check_neutral(marks: list[Mark]) -> None:
