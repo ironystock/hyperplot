@@ -3094,7 +3094,8 @@ Rules:
   the tile's `fill-opacity` attribute, as an area's is. In the table,
   `.hp-table:has(tbody th+th) th:nth-child(2){text-align:left}` sets the
   leaves' column at the left, as the groups' is, not at the right like a
-  number.
+  number. Under forced colours the names are `CanvasText` with the halo in
+  `Canvas`, as all text of a chart is.
 - `.hp-table`: a visually tidy table that is also screen-reader friendly, with
   tabular numerals. `.hp-sr` is visually hidden text for screen readers (1 px,
   `clip-path: inset(50%)`).

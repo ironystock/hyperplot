@@ -183,8 +183,8 @@ element after it, and a key in mode `xy`; for mode `el`, on the
 `pie-el` reference, a scale, an index, a target, a title, an entry or an
 anchor that breaks §3.5.1; for second keys, on the `treemap-el`
 reference, a `ky` that is missing from one row, empty or no string, a pair
-of keys that repeats, and row headers that are three, swapped or of another
-group; for the keyboard order, on
+of keys that repeats, and row headers that are three, one among rows of
+two, swapped or of another group; for the keyboard order, on
 the `keyorder-xy` reference, a `ko` other than `"y"` or `"y-desc"` and a
 `ko` in mode `x`; for log axes, on the `log-y` and `log-x` references, a
 domain that is not positive and ascending, and a key that is outside it or
