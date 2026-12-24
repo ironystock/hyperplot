@@ -2808,7 +2808,10 @@ answer is written into fields a caller could set:
   once. A domain a chart fixes counts as its extent; when the fixed ones hold
   all the rest, their union is used as it is, unrounded. Bubbles need room
   that depends on the scale, so the domain is refitted until it holds
-  (at most eight passes; it only grows). A shared axis that is log in one
+  (at most eight passes; it only grows). A bubble that only zero cuts asks
+  for nothing, as no domain makes it whole. A `Cells` grid without values has
+  no extent, and this domain, unlike a caller's, may cut through it. One
+  chart on axes alone in its figure keeps its own domains. A shared axis that is log in one
   chart and linear in another, or whose x values are of two kinds, is an
   error. A chart with no x values takes the kind of the others.
 - **Categories** (`X.Categories`): the union, merged so that each chart's
@@ -2817,9 +2820,19 @@ answer is written into fields a caller could set:
   must keep their order, or it is an error.
 - **Margins** (`MinMargins`): the widest of each side over the charts of one
   kind, rounded up to 0.01 px, found by laying out again until nothing grows.
-  Charts on axes line up with each other, turned or not; treemaps, pies,
-  gauges and radars each with their own kind. Charts of different sizes get
-  the same margins, not the same plot. One chart alone gets none.
+  Charts on axes line up with each other, turned or not, and treemaps with
+  treemaps. Panels of different sizes get the same margins, not the same
+  plot: a reader follows the bottom edge of a row of panels, or the left one
+  of a column, and there one plot starts where the next does. A pie, a gauge
+  or a radar has no such edge. What compares two of them is one circle at one
+  place, which panels of different sizes cannot have, and equal margins would
+  only make the larger one's circle small. So these line up by kind and by
+  size (`Width` and `Height`): charts of one size get the margins of one box,
+  the largest that all of them have room for between their legends, titles,
+  names and own least margins, as near the middle of it as whole pixels go
+  (`commonRound`), and a chart of another size keeps the plot it has alone.
+  The only chart that would line up with none gets no margins. Aligning an
+  aligned figure again changes nothing.
 
 What the axes are for each mark, `share` naming them by role, so that a
 `Horizontal` chart shares its categories as X:
@@ -2837,7 +2850,11 @@ What the axes are for each mark, `share` naming them by role, so that a
 
 `Bubble.Max` is shared unless `share` is `ShareNone`. An empty chart takes
 part: it draws the shared axes and adds no values to a domain, but its bars
-still ask for zero and its `Diverging` marks for zero in the middle.
+still ask for zero and its `Diverging` marks for zero in the middle. One
+without marks of its own beside charts that all draw `Diverging` bars has
+their ticks, sizes without a sign, on a shared Y; its axis line stays at the
+bottom of the plot, since no bars part from another. One chart given alone
+gets its slots and symbols and is drawn as it was.
 
 Two fields it sets are of use without it:
 
@@ -7383,8 +7400,11 @@ open" below.
   invalid, where Go accepts such a `Max`.
 - The Node example takes a fixed `y.domain` as Go does, upright or
   `horizontal`: its ends in either order, equal ends for an automatic
-  domain, and an error for an end that is no number within ±1e300. A linear
-  `x.domain` with such an end is automatic there, where Go returns an error.
+  domain, and an error for an end that is no number within ±1e300, in a
+  heatmap and a radar too. A linear `x.domain` with such an end is automatic
+  there, where Go returns an error. Values with no step between them, such as
+  5e-324 and 0, are drawn on −1 to 1, as in Go, which does so for every span
+  under 1e-290 where the example still cuts it.
 - Where the Node example's dot symbols, log axes, bins and pies (`pie.mjs`,
   `symbols.mjs`, `log.mjs`, `bins.mjs`) differ from Go's. Symbols: the paths are
   Go's; a scatter's legend keys are circles only beside a series with a
@@ -7479,7 +7499,7 @@ open" below.
 - Where the Node example's small multiples (`align.mjs`, `categories.mjs`,
   `margins.mjs`) differ from Go's. `align(charts, share)` takes `'xy'`,
   `'x'`, `'y'` or `'none'`; one chart comes back as it is, with nothing
-  pinned (Go fills in what it drew, to the same bytes). Slots, shapes,
+  pinned (Go pins its slots and shapes, to the same bytes). Slots, shapes,
   categories, thresholds, rows, the largest bubble, the scales of radars and
   fixed domains are Go's, on every random figure compared, and so are, without
   bubbles, times (but for a single one, which has the example's own minute
@@ -7488,7 +7508,8 @@ open" below.
   leave another width for ticks or icons. The domain of an upright linear
   axis holds the same data, rounded once by the example's own rule, so its
   ends and ticks can differ; the upright charts of one size have the same
-  ticks on it, at the largest of the steps they were rounded to. The margins are the widest that the example's own charts
+  ticks on it, at the largest of the steps they were rounded to. The one box
+  of pies, of gauges and of radars is Go's. The other margins are the widest that the example's own charts
   need, whose labels beside upright charts are estimated at one width a
   character: the plots of a figure line up as Go's do, not at Go's place,
   except where `minMargins` asks for more than either needs, which gives
@@ -7614,12 +7635,9 @@ open" below.
   line, an area or a dot without x values names no kind of them, where Go
   has the type of the empty column, and takes that of the other panels. A
   panel whose marks have no values yet draws the shared axes, but not
-  always the words "No data", as such a chart does not alone. A bubble that
-  the zero end of a domain cuts, which no domain makes whole, does not widen
-  it again, where Go's `Align` widens it a little further. One chart alone
-  gets its slots and symbols and keeps the rest of itself unset, so that its
-  bytes stay; Go writes its scales out too. `share` is `'xy'`, `'x'`, `'y'`
-  or `'none'`.
+  always the words "No data", as such a chart does not alone. The one box of
+  pies, of gauges and of radars is Go's. `share` is `'xy'`, `'x'`, `'y'` or
+  `'none'`.
 - The Node example's zoom URL (`HX-Push-Url: /?from=…&to=…`) drops the
   `theme` parameter, so reloading a zoomed page returns to the system
   theme.

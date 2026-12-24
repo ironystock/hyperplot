@@ -20,8 +20,11 @@ under **Changed** and marked **Breaking**.
   an address and works without JavaScript. `go run ./examples/showcase`.
 - Small multiples (Go): `plot.Align` takes up to 64 charts and returns copies
   with the same axes (`plot.Share` says which), one color (and one shape,
-  for dumbbells) per series name and plots of one size at one place, for a page to lay out side by side. It
-  works for every chart type, as far as each has axes to share. The new
+  for dumbbells) per series name and plots of one size at one place, for a
+  page to lay out side by side. It works for every chart type, as far as each
+  has axes to share, and for panels of different sizes: those on axes get
+  equal margins, and pies, gauges and radars line up with those of their
+  size. Aligning an aligned figure again changes nothing. The new
   [small-multiples recipe](examples/recipes/small-multiples/) shows four live
   panels with one legend, zoomed together by a brush of any of them.
 - `Axis.Categories` (Go) fixes the categories of a chart and their order: a
@@ -314,7 +317,8 @@ under **Changed** and marked **Breaking**.
   reversed (as if in order) or equal (an automatic domain), as Go does. The
   first threw a `TypeError`, and the second could loop forever, as could
   values that differ by float noise. A `y.domain` with an end that is no
-  number is an error that says so.
+  number is an error that says so. Values too close for a step between them,
+  such as 5e-324 and 0, are drawn as one; they threw `not a finite number`.
 - `hx-plot-brush.js` puts no inline style on a chart during a drag. Chrome
   could leave an empty `style` attribute after a quick press, and when a swap
   replaced the chart then or during a drag, htmx copied the attribute to the
