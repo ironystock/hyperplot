@@ -161,7 +161,8 @@ change as the API.
 `client/browser/*.browser.mjs` drive an installed Chrome through
 `playwright-core`, a dev-only dependency that downloads no browser. Most of
 them build and run the example dashboard, so they need Go as well.
-`examples.browser.mjs` opens every example in turn, so it also needs
+`examples.browser.mjs` opens every example in turn (`variants*.browser.mjs`
+the variants' pages), so it also needs
 Python 3.10+ (set `PYTHON` when it isn't `python3`, or `python` on
 Windows) and Node; when you add an example, add it to that file's list
 (`go test ./docs` fails until you do).

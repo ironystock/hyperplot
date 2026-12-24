@@ -616,6 +616,10 @@ func TestBinEdges(t *testing.T) {
 		{"same value", []float64{42, 42}, 10, Floats{40, 50}},
 		{"same value on an edge", []float64{100}, 10, Floats{100, 200}},
 		{"same negative", []float64{-5}, 10, Floats{-5, -4}},
+		{"same power of ten", []float64{1000}, 10, Floats{1000, 2000}},
+		{"same large power of ten", []float64{1e15}, 10, Floats{1e15, 2e15}},
+		{"same small power of ten", []float64{0.001}, 10, Floats{0.001, 0.002}},
+		{"same negative power of ten", []float64{-1000}, 10, Floats{-1000, 0}},
 		{"zeros", []float64{0, math.Copysign(0, -1)}, 10, Floats{0, 1}},
 	}
 	for _, tt := range tests {

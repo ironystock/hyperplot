@@ -495,3 +495,15 @@ func FuzzPie(f *testing.F) {
 		}
 	})
 }
+
+// TestPieEmptyInTallChart checks that a pie without slices keeps its rim
+// inside a chart that is taller than wide.
+func TestPieEmptyInTallChart(t *testing.T) {
+	out, err := (&Chart{ID: "p", Width: 100, Height: 300, Marks: []Mark{Pie{}}}).Render()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `data-hp-plot="0 100 100 200"`; !strings.Contains(string(out), want) {
+		t.Errorf("no %s in %s", want, out)
+	}
+}

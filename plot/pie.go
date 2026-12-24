@@ -424,9 +424,9 @@ func (m *pie) layout(p *plan, e *elChart, top float64) {
 	m.top, m.left, m.right = top, p.cl, p.cr
 	m.cx, m.cy = math.Round((p.cl+p.cr)/2), math.Round((top+p.cb)/2)
 	r := h/2 - sliceReach
-	if m.NoLabels {
+	if m.NoLabels || len(m.slices) == 0 {
 		r = math.Min(r, w/2-sliceReach)
-	} else if len(m.slices) > 0 {
+	} else {
 		r -= f // half a label above the rim, and room to breathe
 		// The pie makes room for names only down to two fifths of the
 		// width. (A name then has what its place leaves it: see label.)

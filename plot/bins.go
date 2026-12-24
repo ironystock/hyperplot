@@ -544,13 +544,13 @@ func BinEdges(values []float64, n int) Floats {
 	// The step is m × 10^e. A single value takes its own power of ten.
 	mi, e := 0, 0
 	if raw := (hi - lo) / float64(n); raw > 0 {
-		e = int(math.Floor(math.Log10(raw)))
+		e = exponent10(raw)
 		// The nearest of 1, 2, 5 and 10 by ratio.
 		for mi < 3 && raw/math.Pow10(e) > math.Sqrt(binSteps[mi]*binSteps[mi+1]) {
 			mi++
 		}
 	} else if lo != 0 {
-		e = int(math.Floor(math.Log10(math.Abs(lo))))
+		e = exponent10(math.Abs(lo))
 	}
 	// Steps too fine for the values' magnitude give edges that repeat or
 	// are uneven: take the next coarser one.
@@ -563,6 +563,14 @@ func BinEdges(values []float64, n int) Floats {
 		}
 	}
 	return Floats{-maxAbs, 0, maxAbs} // the widest range there is
+}
+
+// exponent10 returns the whole power of ten at or below v > 0. The floor
+// of math.Log10 is one too low at some powers of ten (1000, 1e15).
+func exponent10(v float64) int {
+	_, exp, _ := strings.Cut(strconv.FormatFloat(v, 'e', -1, 64), "e")
+	e, _ := strconv.Atoi(exp)
+	return e
 }
 
 // binSteps are the interval widths BinEdges picks from, times a power of
