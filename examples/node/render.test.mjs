@@ -547,7 +547,7 @@ test('y.domain: ends in either order, equal ends for none, and an error for no n
     assert.equal(draw({ domain: [9, 1], log: true }, over), draw({ domain: [1, 9], log: true }, over))
     for (const domain of [[5, 5], [0, 0], []]) assert.equal(draw({ domain }, over), draw(undefined, over))
     for (const domain of [[0, NaN], [Infinity, 1], [3], [null, 5], [-1e308, 1e308]]) {
-      assert.throws(() => draw({ domain }, over), /render: y\.domain \[.*\] must be two finite numbers within ±1e300/)
+      assert.throws(() => draw({ domain }, over), /^RangeError: render: y\.domain \[.*\] must be two finite numbers within ±1e300/)
     }
   }
   assert.match(draw({ domain: [9, 0] }), / data-hp-y="linear 0 9" /)

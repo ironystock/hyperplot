@@ -15,7 +15,7 @@ export function nice(span, count) {
 export function fixedDomain(axis, name) {
   const d = axis?.domain
   if (!Array.isArray(d) || d[0] === d[1]) return null
-  if (!finite(d[0]) || !finite(d[1])) throw new Error(`render: ${name}.domain [${d.map(String).join(', ')}] must be two finite numbers within ±1e300`)
+  if (!finite(d[0]) || !finite(d[1])) throw new RangeError(`render: ${name}.domain [${d.map(String).join(', ')}] must be two finite numbers within ±1e300`)
   return [Math.min(d[0], d[1]), Math.max(d[0], d[1])]
 }
 
