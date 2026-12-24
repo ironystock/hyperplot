@@ -89,6 +89,9 @@ them from npm or a CDN. Ctrl-C stops it.
 | horizontal charts and funnels: names, automatic height, row bands, value ticks, conversions | [`render_rows.py`](render_rows.py): `row_names`, `auto_height`, `row_band`, `value_ticks`, `svg`, `render_funnel` |
 | bullets, upright and horizontal, and gauges: ranges, targets, their parts and legend | [`render_ranges.py`](render_ranges.py): `range_text`, `bullet_parts`, `draw_ranges`, `draw_bullet`, `plan_gauge`, `render_gauge` |
 | heatmaps over two sets of categories: the grid and its `cols`, the values printed in it, the matrix table | [`render_heatmap.py`](render_heatmap.py): `build`, `layout`, `value_labels`, `table`, `render` |
+| radars: the scale from the centre, names around the rim, outlines, wedges | [`render_radar.py`](render_radar.py): `build`, `layout`, `place_names`, `outline`, `render` |
+| unit charts: what an icon stands for, the grid that fits, icons in lines of tens | [`render_units.py`](render_units.py): `next_step`, `grid_for`, `layout`, `render`; [`render_el.py`](render_el.py): `ICONS` |
+| dumbbells, diverging bars and the end labels of a slope chart: shapes, links, the centre line, labels moved apart | [`render_comparisons.py`](render_comparisons.py): `check`, `links`, `spread`, `diverging_edges`, `end_labels`, `spread_labels` |
 | treemaps in one or two levels, with the row key part `ky` | [`render_treemap.py`](render_treemap.py): `squarify`, `labels`, `table`, `render` |
 | the pipeline: x mappers, mark list, stacking, y mappers, mode chooser, drawers, tips and table writers | [`render.py`](render.py): `X_MAPPERS`, `mark_list`, `stack`, `Y_MAPPERS`, `choose_mode`, `DRAWERS`, `TIPS_WRITERS`, `TABLE_WRITERS` |
 | FNV-1a keys with the collision rule | [`render.py`](render.py): `fnv1a`, `keys` |
@@ -225,8 +228,8 @@ chart = Chart('share', 'Visits', [Pie('Visits', xs, ys, other='Other', hole=0.6)
 `Chart.horizontal` (Go's `Horizontal`) turns a chart over categories on its
 side, for long names or many rows: the categories run from top to bottom
 with their names on the left, and the values from left to right. It takes
-bars (grouped, stacked, below zero), bullets, boxes, dots and bubbles, with `Rule`,
-`RuleX`, `SpanX` and `SpanY`; any other mark, or an x that is not
+bars (grouped, stacked, below zero), bullets, boxes, dots, bubbles, dumbbells
+and diverging bars, with `Rule`, `RuleX`, `SpanX` and `SpanY`; any other mark, or an x that is not
 categories, is an error, as in Go. [`render_rows.py`](render_rows.py) draws
 it. The pointer reads a whole row: each row is a target of mode `el`, a
 transparent `path.hp-hit` as wide as the plot, over the marks. `height=0`
@@ -308,6 +311,73 @@ four directions. The table is a matrix of the same rows and columns, and
 chart = Chart('load', 'Latency by day and hour', [
     Heatmap('Latency', hours, days, latencies, [10, 20, 40], show_values=True),
 ], unit=' ms', height=0)
+```
+
+`Radar` (Go's `Radar`) draws a series as a closed outline over 3 to 12
+spokes, up to five on one scale, from 0 at the centre or over `y_domain`. Each
+spoke is a target, read over every series. A missing value breaks the
+outline, and one past a fixed rim is drawn on the rim and read as it is; a
+wash inside comes with `fill`. [`render_radar.py`](render_radar.py) draws it:
+
+```python
+chart = Chart('profile', 'Player profile', [
+    Radar('2025', ['Speed', 'Power', 'Skill', 'Stamina', 'Defense'], [80, 55, 70, None, 60]),
+    Radar('2026', ['Speed', 'Power', 'Skill', 'Stamina', 'Defense'], [65, 75, 72, 80, 58]),
+], y_domain=(0, 100))
+```
+
+`Units` (Go's `Units`) draws small counts as rows of icons (`dot`, `square`
+or `person`), one for each `per`, in lines of tens. The icons are the count
+rounded to a whole icon; the row, the titles and the table give the count.
+Where more than 1,000 icons would be needed, or they would be too small,
+each stands for more, and the legend and the description say so.
+[`render_units.py`](render_units.py) draws it:
+
+```python
+chart = Chart('seats', 'Seats', [
+    Units('Booked', ['Mon', 'Tue'], [37, 41], icon='person'),
+    Units('Free', ['Mon', 'Tue'], [15, 11], icon='person'),
+], height=0)
+```
+
+Three charts compare values within a category, on the axes of the other
+marks; [`render_comparisons.py`](render_comparisons.py) holds what is
+theirs. Their legends wrap on a narrow chart, as a bullet's does, where
+those of lines, bars and dots stay in one row. Two or more marks of the kind `dumbbell` (Go's `Dumbbell`) over the
+same categories draw a dot each, joined by a line in every category. With
+two, the second's values name the change ("58%; Change +12%"). Each has a
+shape of its own, or its `symbol`:
+
+```python
+chart = Chart('degrees', 'Share with a degree', [
+    Mark('dumbbell', '2020', states, before),
+    Mark('dumbbell', '2025', states, after),
+], unit='%', horizontal=True, height=0)
+```
+
+One mark of the kind `diverging` (Go's `Diverging`) per level of a scale,
+in its order, stacks shares on both sides of a centre line, the `neutral`
+middle one centred on it. Values and tick labels are magnitudes on both
+sides, and nothing scales the shares to add up to 100:
+
+```python
+chart = Chart('survey', 'Survey', [
+    Mark('diverging', 'Disagree', questions, disagree),
+    Mark('diverging', 'Neither', questions, neither, neutral=True),
+    Mark('diverging', 'Agree', questions, agree),
+], unit='%', horizontal=True, height=0)
+```
+
+A slope chart is lines over two or more categories with `points`, a dot at
+each value, and `end_labels` (Go's `Line.Points` and `Line.EndLabels`), the
+series' name and value at both ends. Labels that would collide are moved
+apart, with a thin line back to their point, and never dropped:
+
+```python
+chart = Chart('ranks', 'Requests by region', [
+    Mark('line', name, ['2025', '2026'], ys, points=True, end_labels=True)
+    for name, ys in regions.items()
+])
 ```
 
 A mark's `css` (Go's `Class`) adds author
@@ -416,6 +486,14 @@ python3 -m unittest discover examples/python
   places of ranges, bars and targets, arcs, legends, descriptions, steps,
   the matrix, the values printed in the cells, and ids that stay while the
   data changes.
+- `test_radar.py`, `test_units.py` and `test_comparisons.py`: the same for
+  radars (`radar-el`), unit charts (`units-el`), and dumbbells, diverging
+  bars and slope charts (`dumbbell-band`, `diverging-band`, `slope-band`):
+  the references' bytes for a radar and a unit chart, and Go's tables: what
+  shares a chart and which options are errors, a radar's scale, ring values
+  and names, how many icons are drawn and what one stands for, a dumbbell's
+  shapes and dots side by side, the levels around the centre line, and end
+  labels cut and moved apart.
 - `test_server.py`: a server on a free port with a fixed clock: CSP, XML
   well-formedness, 304s, `hp-w`, brush, select, the stream, and that no
   parameter gets a 5xx.
@@ -429,7 +507,7 @@ outside the repository:
 out=$(mktemp -d)
 python3 examples/python/render_fixtures.py "$out"
 python3 spec/hpcheck/hpcheck.py fixtures --out "$out" \
-    --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el,hbar-el,funnel-el,treemap-el,bullet-band,bullet-el,gauge-el,heatmap-el
+    --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el,hbar-el,funnel-el,treemap-el,bullet-band,bullet-el,gauge-el,heatmap-el,radar-el,units-el,dumbbell-band,slope-band,diverging-band
 python3 spec/hpcheck/hpcheck.py server http://127.0.0.1:8080 \
     --config examples/python/hpcheck.json \
     --spawn "python3 examples/python/server.py --addr 127.0.0.1:{port}"
@@ -441,7 +519,8 @@ python3 spec/hpcheck/hpcheck.py server http://127.0.0.1:8080 \
 `annotations-time`, `annotations-linear`, `bubble-xy`,
 `annotations-shape`, `cells-xy`, `dot-symbols-xy`, `bins-linear`,
 `bins-time`, `log-y`, `log-x`, `pie-el`, `hbar-el`, `funnel-el`,
-`treemap-el`, `bullet-band`, `bullet-el`, `gauge-el` and `heatmap-el`, and
+`treemap-el`, `bullet-band`, `bullet-el`, `gauge-el`, `heatmap-el`,
+`radar-el`, `units-el`, `dumbbell-band`, `slope-band` and `diverging-band`, and
 skips, with a note, one whose
 input sets what it does not read: `markers-time`, whose dot sets `valueTexts` and
 `omitMissing`, which this renderer does not read (it lists every series
@@ -455,10 +534,7 @@ spec §3.3 and §3.5 make optional), and `keyorder-xy`, whose chart sets
 steps left to right, as spec §3.5 allows), and `bar-keys-band` and
 `dot-keys-x`, whose bars and dots set `keys`, which it does not read
 (it writes no `data-hp-key` and no entry keys, which spec §3.3 and §3.5
-make optional, so a select there sends no `hp-key`). It draws no radar,
-unit chart, dumbbell or diverging bar yet, and no dots or labels at the
-ends of a line, so it skips `radar-el`, `units-el`, `dumbbell-band`,
-`diverging-band` and `slope-band` too.
+make optional, so a select there sends no `hp-key`).
 The dots of
 `dot-symbols-xy` set `classes` and `keys` too: beside symbols they are left
 out rather than refused, which the note on that fixture says, and one
