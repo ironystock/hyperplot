@@ -2986,11 +2986,14 @@ target or at most three labelled ranges to explain.
   by hue is lost on readers who cannot tell the hues apart. Tints faint enough for a bar to
   stand on are too close to each other to tell apart (1.09:1 to 1.17:1 for
   three), so a line in the muted ink ends each range, at 3:1 or more on
-  every tint, and the value names its range in words. A bar in slot 1 on
-  the darkest tint has 3.09:1 (default light), 3.47:1 (default dark),
-  2.32:1 (Trace light) and 9.37:1 (Trace dark); the palest slot of each has
-  1.54:1, 3.21:1, 2.29:1 and 2.12:1. The target is a short thick line across the bar, in the text
-  ink, at 4.5:1 or more on every tint: it differs from the bar by its shape
+  every tint, and the value names its range in words. A bullet's bar has a
+  1 px outline in the surface color, so it stands out as it would in a
+  plain bar chart: slot 1 has 4.13:1 (default light), 5.12:1 (default
+  dark), 3.11:1 (Trace light) and 13.66:1 (Trace dark), and the palest slot
+  of each 2.05:1, 4.75:1, 3.06:1 and 3.09:1. Straight on the darkest tint,
+  as a gauge's arc is, slot 1 would have 3.09:1, 3.47:1, 2.32:1 and 9.37:1,
+  and the palest slot 1.54:1, 3.21:1, 2.29:1 and 2.12:1. The target is a
+  short thick line across the bar, in the text ink, at 4.5:1 or more on every tint: it differs from the bar by its shape
   and its ink, not by hue. `TestRangeContrast` measures all of this.
 - **Typography:** system-ui stack, with no display or serif faces. Axis ticks use
   `font-variant-numeric: tabular-nums` (via CSS). One size (`FontSize`, 12) by
@@ -3401,8 +3404,10 @@ Rules:
   `.hp-range-edge{stroke:var(--hp-text-muted);stroke-opacity:1}` and
   `.hp .hp-gauge-label{fill:var(--hp-text)}`. `.hp-anim .hp-gauge-value`
   has no transition, as a slice has none. Under forced colours the tints
-  are `GrayText`, and the edges and targets `CanvasText`. `hp-bullet` is a
-  hook for pages, drawn as `hp-bar`.
+  are `GrayText`, and the edges and targets `CanvasText`.
+  `.hp .hp-bullet{stroke:var(--hp-surface);stroke-width:2px;paint-order:stroke}`
+  (`Canvas` under forced colours) outlines a bullet's bar: half of the
+  stroke is under the fill, so 1 px shows and the bar keeps its size.
 - Treemaps (`Treemap`): `.hp .hp-tile,.hp .hp-group{stroke:var(--hp-surface)}`
   (`Canvas` under forced colours) and
   `.hp .hp-tile-label,.hp .hp-group-label{fill:var(--hp-text);stroke:none}`,

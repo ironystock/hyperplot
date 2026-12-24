@@ -3707,9 +3707,12 @@ maintainer to confirm:
   and about the 3.4:1 of the review; the Trace theme has 2.32:1 in light
   and 9.37:1 in dark. The palest slot of each palette has less: 1.54:1,
   3.21:1, 2.29:1 and 2.12:1. Neighbouring shades have 1.09:1 to 1.17:1,
-  not 1.05:1. Targets keep 4.5:1 and the edges 3:1 on every shade. A 1 px
-  outline of the bar in the surface colour would lift the pale slots; it
-  was not added, because no other bar has one.
+  not 1.05:1. Targets keep 4.5:1 and the edges 3:1 on every shade. The
+  bar was first built without an outline, as no other bar has one; the
+  maintainer then chose 1 px in the surface colour, among paler shades and
+  a gray outline (2026-12-24). Slot 1 has 4.13:1, 5.12:1, 3.11:1 and
+  13.66:1 against it, and the palest slots 2.05:1, 4.75:1, 3.06:1 and
+  3.09:1, as in a plain bar chart.
 * **Range ends are lines across the whole range**, in place of a 1 px gap
   in the surface colour beside a tick: one sign, at 3:1, where the gap is
   as faint as the shades it parts.
