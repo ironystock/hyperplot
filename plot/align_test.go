@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"math/rand/v2"
 	"reflect"
 	"slices"
 	"strconv"
@@ -303,6 +304,10 @@ func TestMergeOrder(t *testing.T) {
 		{"ab ba", "ab"},     // the first list's order stands
 		{"abc cxa", "abcx"}, // x after c, as in its list
 		{"d abcd ef", "abcdef"},
+		{"c bc ac abc", "abc"}, // the last list tells a from b
+		{"ad de abcf af abef", "abcdef"},
+		{"c bc ac abc ba", "abc"}, // too late to tell otherwise
+		{"cab bc ad da", "cadb"},
 	} {
 		var lists [][]string
 		for _, l := range strings.Split(tt.lists, " ") {
@@ -311,6 +316,40 @@ func TestMergeOrder(t *testing.T) {
 		if got := strings.Join(mergeOrder(lists), ""); got != tt.want {
 			t.Errorf("%q: %q, want %q", tt.lists, got, tt.want)
 		}
+	}
+
+	// Lists that leave out some of one order keep it, all of them.
+	rnd := rand.New(rand.NewPCG(1, 2))
+	for range 2000 {
+		lists := make([][]string, 2+rnd.IntN(5))
+		for i := range lists {
+			for c := range 70 { // more than a word of bits
+				if rnd.IntN(9) == 0 {
+					lists[i] = append(lists[i], strconv.Itoa(c))
+				}
+			}
+		}
+		at := map[string]int{}
+		for i, s := range mergeOrder(lists) {
+			at[s] = i
+		}
+		for _, l := range lists {
+			if !slices.IsSortedFunc(l, func(a, b string) int { return at[a] - at[b] }) {
+				t.Fatalf("%q: %q is out of order in %q", lists, l, mergeOrder(lists))
+			}
+		}
+	}
+}
+
+// TestAlignSteps checks that waterfalls that each leave out some of one
+// sequence of steps are aligned, though only the last tells it whole.
+func TestAlignSteps(t *testing.T) {
+	steps := func(cats ...string) Chart {
+		return Chart{Marks: []Mark{Waterfall{Name: "Cash", X: cats, Y: make([]float64, len(cats))}}}
+	}
+	out, _ := aligned(t, ShareXY, steps("Refunds", "Tax"), steps("Sales", "Tax"), steps("Sales", "Refunds", "Tax"))
+	if got := out[0].X.Categories; !slices.Equal(got, Categories{"Sales", "Refunds", "Tax"}) {
+		t.Errorf("steps %q", got)
 	}
 }
 

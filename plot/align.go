@@ -445,11 +445,72 @@ func (a *aligner) categories() {
 	}
 }
 
-// mergeOrder returns the distinct strings of lists in one order. The first
-// list keeps its own; a string that is new in a later one goes straight
-// after the one before it there, or, at the start of the list, before the
-// next one known; so months stay in order when one list lacks February.
+// mergeOrder returns the distinct strings of lists in one order, in which
+// every list keeps its own, so that months stay in order when each list lacks
+// some of them. Where two lists contradict each other, the earlier one wins.
 func mergeOrder(lists [][]string) []string {
+	all := insertOrder(lists)
+	at := make(map[string]int, len(all))
+	for i, s := range all {
+		at[s] = i
+	}
+	kept := !slices.ContainsFunc(lists, func(list []string) bool {
+		return !slices.IsSortedFunc(list, func(a, b string) int { return at[a] - at[b] })
+	})
+	if kept {
+		return all
+	}
+
+	// before[i] is the set of strings that come before all[i], as bits, by
+	// the lists read so far and what follows from them.
+	words := (len(all) + 63) / 64
+	before := make([][]uint64, len(all))
+	for i := range before {
+		before[i] = make([]uint64, words)
+	}
+	has := func(set []uint64, i int) bool { return set[i/64]>>(i%64)&1 != 0 }
+	for _, list := range lists {
+		for k := 1; k < len(list); k++ {
+			a, b := at[list[k-1]], at[list[k]]
+			if a == b || has(before[a], b) || has(before[b], a) {
+				continue // an earlier list has them so, or the other way round
+			}
+			for i, set := range before {
+				if i != b && !has(set, b) {
+					continue
+				}
+				set[a/64] |= 1 << (a % 64)
+				for w, bits := range before[a] {
+					set[w] |= bits
+				}
+			}
+		}
+	}
+	// Each place takes the first string left that has all before it placed.
+	placed := make([]uint64, words)
+	out := make([]string, 0, len(all))
+	for len(out) < len(all) {
+		for i, set := range before {
+			ready := !has(placed, i)
+			for w, bits := range set {
+				ready = ready && bits&^placed[w] == 0
+			}
+			if ready {
+				placed[i/64] |= 1 << (i % 64)
+				out = append(out, all[i])
+				break
+			}
+		}
+	}
+	return out
+}
+
+// insertOrder returns the distinct strings of lists. The first list keeps its
+// order; a string that is new in a later one goes straight after the one
+// before it there, or, at the start of the list, before the next one known.
+// A list may tell too late what comes first of two strings that the lists
+// before it left open: mergeOrder puts that right.
+func insertOrder(lists [][]string) []string {
 	type node struct {
 		s          string
 		prev, next int
