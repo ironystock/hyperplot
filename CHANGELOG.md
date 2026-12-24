@@ -58,13 +58,6 @@ symbols, point by point or for a whole series (`Dot.Symbols`,
 `Dot.Symbol`), and a series the page hides with `display: none` is no
 longer hovered, read or selected in Chrome.
 
-## [0.20.0] - 2026-12-23
-
-A minor release, additive within spec version 1. Dots can be drawn as
-symbols, point by point or for a whole series (`Dot.Symbols`,
-`Dot.Symbol`), and a series the page hides with `display: none` is no
-longer hovered, read or selected in Chrome.
-
 ### Added
 
 - `Dot.Symbol` and `Dot.Symbols`: draw dots as a `"square"`, `"x"`,
