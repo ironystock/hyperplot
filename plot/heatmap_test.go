@@ -54,6 +54,8 @@ func TestHeatmapValidation(t *testing.T) {
 		{"descending thresholds", with(func(m *Heatmap) { m.Thresholds = []float64{2, 1} }), pre + "Thresholds [2 1] must be finite and strictly ascending"},
 		{"equal thresholds", with(func(m *Heatmap) { m.Thresholds = []float64{1, 1} }), pre + "Thresholds [1 1] must be finite and strictly ascending"},
 		{"NaN threshold", with(func(m *Heatmap) { m.Thresholds = []float64{nan} }), pre + "Thresholds [NaN] must be finite and strictly ascending"},
+		// A name is text, not a format.
+		{"percent signs", Chart{Marks: []Mark{Heatmap{Name: "CPU % %d", X: Categories{"a"}, Y: []float64{1, 2}}}}, `hyperplot: mark 0 (Heatmap "CPU % %d"): X has 1 values but Y has 2`},
 		{"empty column", with(func(m *Heatmap) { m.X = Categories{"a", ""} }), pre + "X[1] is empty; each column needs a name"},
 		{"empty row", with(func(m *Heatmap) { m.Rows = Categories{"", "r"} }), pre + "Rows[0] is empty; each row needs a name"},
 		{"cell twice", with(func(m *Heatmap) { m.X = Categories{"a", "a"} }), pre + `the cell in row "r" and column "a" appears more than once`},
@@ -70,6 +72,7 @@ func TestHeatmapValidation(t *testing.T) {
 		{"two", Chart{Marks: []Mark{ab, ab}}, `hyperplot: mark 1 (Heatmap "n") cannot share a chart with mark 0 (Heatmap "n")` + alone},
 		{"with a rule", Chart{Marks: []Mark{ab, RuleY{Y: 1}}}, `hyperplot: mark 1 (RuleY) cannot share a chart with mark 0 (Heatmap "n")` + alone},
 		{"after a pie", Chart{Marks: []Mark{Pie{Name: "p"}, ab}}, `hyperplot: mark 1 (Heatmap "n") cannot share a chart with mark 0 (Pie "p"): a Pie is drawn alone`},
+		{"unprintable format", Chart{Y: Axis{Format: func(float64) string { return "\x00\xfe<" }}, Marks: []Mark{Heatmap{X: ab.X, Rows: ab.Rows, Y: ab.Y, ShowValues: true}}}, ""},
 		{"log axes", Chart{X: Axis{Log: true}, Y: Axis{Log: true}, Marks: []Mark{ab}}, ""},
 		{"tiny", Chart{Width: 50, Height: 50, Marks: []Mark{ab}}, ""},
 		{"huge type", Chart{TypeSizes: TypeSizes{DirectLabel: 96, Tick: 96}, Marks: []Mark{ab}}, ""},

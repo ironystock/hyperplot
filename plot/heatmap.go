@@ -108,7 +108,7 @@ func (m *heatmap) build(p *plan, marks []markView) (*elChart, error) {
 		return nil, fmt.Errorf("hyperplot: %s cannot share a chart with %s: a Heatmap is drawn alone", a.desc(), b.desc())
 	}
 	fail := func(format string, args ...any) error {
-		return fmt.Errorf("hyperplot: "+marks[0].desc()+": "+format, args...)
+		return fmt.Errorf("hyperplot: %s: "+format, append([]any{marks[0].desc()}, args...)...)
 	}
 	n := len(m.Y)
 	if len(m.X) != n {
