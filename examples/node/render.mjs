@@ -1729,8 +1729,8 @@ function yAsk(axis, series, rules, extra) {
 
 // sharedTicks returns what align() (align.mjs) says of the ticks of axis,
 // whose fixed domain is the one it gave: { step, thin }, or null. They are
-// the multiples of step, those of the domain before it was one of several
-// charts', thinned with thin where they would crowd (thinSteps).
+// the multiples of step, the largest that the charts of one size rounded the
+// domain to, thinned with thin where they would crowd (thinSteps).
 function sharedTicks(axis) {
   const s = axis?.[SHARED]
   const d = axis?.domain

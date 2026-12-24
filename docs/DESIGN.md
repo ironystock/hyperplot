@@ -7492,7 +7492,9 @@ open" below.
   no panel has x values yet, the columns' kind still gives them an axis, as
   it does a chart alone (Go: none). Errors read `align: chart 2: …`, those of `render()` included, and
   more than 8 names have no error type of their own. `x.categories` and
-  `minMargins` work without `align()`, as in Go.
+  `minMargins` work without `align()`, as in Go; the description of a chart of
+  dots alone says how many categories there are and not, as Go's, which are
+  the first and the last.
 - The Python example's symbols, bins, log axes and pies follow Go but for
   this. Symbols: `classes` and `keys` are read past beside them, not
   drawn. Bins: values, ticks and domains are the example's own (so
