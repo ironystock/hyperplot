@@ -1,6 +1,6 @@
 """render_rows.py: draw charts that are read row by row: horizontal charts
-(Chart.horizontal) and funnels (Funnel), as Go's plot/horizontal.go and
-plot/funnel.go.
+(Chart.horizontal), of bars, bullets, boxes and dots, and funnels (Funnel),
+as Go's plot/horizontal.go and plot/funnel.go.
 
 Both give each category, or stage, a band across the whole plot, with its
 name beside it. The band is the target of hover mode el (spec §3.5.1): a
@@ -26,13 +26,14 @@ from dataclasses import dataclass, field, replace
 from typing import Callable, Optional, Sequence, TypeVar
 
 from hp_wire import join_parts, number, reading, tips_json, wire_text, xml_text
-from render import (ANNOTATIONS, BUBBLE_RADIUS, DASH, DOT_RADIUS, SYMBOLS, Annot, Bins, Cells, Chart, Funnel, Mark, Pie, Plan,
-                    Rule, Series, Shape, SpanX, SpanY, Treemap, _check_id, _desc, _describe_annots,
+from render import (ANNOTATIONS, BUBBLE_RADIUS, DASH, DOT_RADIUS, ELEMENTS, SYMBOLS, Annot, Bins, Bullet, Cells, Chart, Funnel,
+                    Mark, Plan, Rule, Series, Shape, SpanX, SpanY, _check_id, _desc, _describe_annots,
                     _describe_boxes, _describe_dropped, _describe_sizes, _describe_y, _dot_labels, _groups_svg, _legend_svg,
                     _plural, _pow10, _round_half_up, _svg_head, _table, author_classes, clear_log_ticks, coord, draw_annots,
-                    finite, keys, log_label, num, thin_steps, tips_el, value_form, y_linear, y_log)
+                    draw_ranges, finite, keys, log_label, num, thin_steps, tips_el, value_form, y_linear, y_log)
 from render_el import (FONT_SIZE, Box, cell, check_mark, check_share, check_size, check_slot, group_tag, px, r2,
                        size_text, size_value, svg_el)
+from render_ranges import describe_bullet
 from textwidth import truncate, width
 
 NAME_GAP = 8  # between a row's name, or a stage's value, and the plot
@@ -60,6 +61,14 @@ def thin(items: Sequence[T], clear: Callable[[T, T], bool]) -> Sequence[T]:
         if all(map(clear, kept, kept[1:])):
             return kept
     return items[:1]
+
+
+def bands(n: int, a: float, b: float) -> tuple[float, float, float]:
+    """n bands from a to b, as Go's scale.Band places them: where the first
+    starts, the step from one to the next, and the size of each, which
+    leaves a fifth of the step between two."""
+    step = (b - a) / max(1, n - 0.2 + 0.1 * 2)
+    return a + (b - a - step * (n - 0.2)) * 0.5, step, step * (1 - 0.2)
 
 
 def _apart(a: tuple, b: tuple) -> bool:
@@ -96,25 +105,26 @@ def row_band(chart: str, i: int, key: str, box: Box, y: float, step: float, row:
 
 # ---- Horizontal charts -----------------------------------------------------------
 
-_HORIZONTAL = ('bar', 'box', 'dot')  # the kinds of Mark that can be drawn with the axes exchanged
+_HORIZONTAL = ('bar', 'bullet', 'box', 'dot')  # the kinds of Mark that can be drawn with the axes exchanged
 _NOUNS = {'line': 'lines', 'area': 'areas', 'waterfall': 'a waterfall', 'candle': 'candles', 'cells': 'cells',
-          'bins': 'bins', 'pie': 'a pie', 'treemap': 'a treemap', 'shape': 'shapes'}
+          'bins': 'bins', 'pie': 'a pie', 'treemap': 'a treemap', 'gauge': 'a gauge', 'heatmap': 'a heatmap',
+          'shape': 'shapes'}
 
 
 def check_horizontal(c: Chart) -> None:
     """That every mark of a horizontal chart can be drawn with the axes
-    exchanged, as Go's checkHorizontal: bars, boxes and dots over
+    exchanged, as Go's checkHorizontal: bars, bullets, boxes and dots over
     categories, a funnel (which is always horizontal), rules and ranges.
     The list names the marks that can, so that a new one is refused until
     someone has worked out what the exchange means for it."""
     if not c.horizontal:
         return
     for i, m in enumerate(c.marks):
-        if not isinstance(m, (Mark, Cells, Bins, Pie, Treemap, *ANNOTATIONS)):
-            continue  # a Rule or a Funnel, or no mark at all, which plan() says
+        if isinstance(m, Funnel) or not isinstance(m, (Mark, Cells, Bins, Bullet, *ELEMENTS, *ANNOTATIONS)):
+            continue  # a Funnel or a Rule, or no mark at all, which plan() says
         if isinstance(m, Shape) or not isinstance(m, ANNOTATIONS) and m.kind not in _HORIZONTAL:
             raise ValueError(f'{_desc(i, m)}: a horizontal chart cannot draw {_NOUNS.get(m.kind, m.kind)}; it draws '
-                             'bars, boxes, dots and a funnel')
+                             'bars, bullets, boxes, dots and a funnel')
         xs = () if isinstance(m, SpanY) else [*m.from_, *m.to] if isinstance(m, SpanX) else m.xs
         if any(x is not None and not isinstance(x, str) for x in xs):
             raise ValueError(f'{_desc(i, m)}: a horizontal chart needs categories for x')
@@ -127,10 +137,11 @@ def _has_top_row(c: Chart) -> bool:
     return any(isinstance(m, (Rule, SpanY)) and m.label for m in c.marks)
 
 
-def auto_height(c: Chart, series: list[Series], cats: Sequence[str]) -> float:
+def auto_height(c: Chart, series: list[Series], cats: Sequence[str], legend: int) -> float:
     """The height of a chart whose height is 0: rows as high as the widest
-    marks of one take side by side, and never less than MIN_ROW."""
-    side = [sum(s.kind == k for s in series) for k in ('bar', 'box')]
+    marks of one take side by side, and never less than MIN_ROW, below a
+    legend legend px high."""
+    side = [sum(s.kind == k for s in series) for k in ('bar', 'box', 'bullet')]
     if c.stack:
         side[0] = min(side[0], 1)
     reach = 0.0
@@ -141,16 +152,28 @@ def auto_height(c: Chart, series: list[Series], cats: Sequence[str]) -> float:
             reach = max([reach, DOT_RADIUS, *(DOT_RADIUS * SYMBOLS[n].reach for n in (s.symbol, *(
                 pt.symbol for pt in s.points)) if n)])
     row = max(max(side) * BAR_WIDTH + ROW_PAD, 2 * reach + ROW_PAD, MIN_ROW)
-    top = _top(len(series) > 1) + _has_top_row(c) * TOP_ROW
+    top = _top(legend) + _has_top_row(c) * TOP_ROW
     return math.ceil(min(max(top + max(len(cats), 1) * row + AXIS_ROW, 50), MAX_HEIGHT))
 
 
-def _top(legend: bool) -> int:
-    """The plot's top edge without a row of labels above it: render.py's."""
-    return 26 if legend else PLOT_PAD
+def _top(legend: int) -> int:
+    """The plot's top edge without a row of labels above it, below a legend
+    legend px high: render.py's."""
+    return PLOT_PAD + legend
 
 
-def layout(c: Chart, x, y: y_linear, legend: bool, auto: bool = False) -> Box:
+def legend_room(c: Chart) -> float:
+    """The most px a legend that wraps may take of a chart with axes, turned
+    or not, as in Go: with the row of labels, half of the height above the
+    values' ticks, so that a low chart still has a plot. An automatic
+    height has room for any."""
+    if c.height == 0:
+        return math.inf
+    room = (c.height - AXIS_ROW) / 2 - PLOT_PAD
+    return room - TOP_ROW if c.horizontal and _has_top_row(c) and TOP_ROW <= room else room
+
+
+def layout(c: Chart, x, y: y_linear, legend: int, auto: bool = False) -> Box:
     """The plot rectangle, as render._layout's, and y's ticks for its width:
     the names on the left, the values below, and above it the legend and a
     row for the labels of vertical lines, which a low chart leaves out (an
@@ -201,20 +224,20 @@ def value_ticks(y: y_linear, length: float) -> None:
 
 
 def baseline(p: Plan) -> Optional[float]:
-    """The value the axis line stands at: 0 when the chart has bars and shows
-    it, or None for the plot's left edge."""
-    return 0.0 if any(s.kind == 'bar' for s in p.series) and p.y.inside(0.0) else None
+    """The value the axis line stands at: 0 when the chart has bars, a
+    bullet's among them, and shows it, or None for the plot's left edge."""
+    return 0.0 if any(s.kind in ('bar', 'bullet') for s in p.series) and p.y.inside(0.0) else None
 
 
 def anchors(p: Plan) -> list[tuple[float, float]]:
     """Each row's anchor (spec §3.5.1): the middle of its band's height, at
-    the end of the mark that reaches farthest from the baseline, or at the
-    baseline without one, inside the plot."""
+    the end of the mark, a bullet's target among them, that reaches farthest
+    from the baseline, or at the baseline without one, inside the plot."""
     zero = baseline(p)
     base = p.left if zero is None else p.y.py(zero)
     out = []
     for r in p.rows:
-        ends = [p.y.py(v) for pts in r.points for pt in pts for v in (pt.lo, pt.hi) if v is not None]
+        ends = [p.y.py(v) for pts in r.points for pt in pts for v in (pt.lo, pt.hi, pt.target) if v is not None]
         far = max(ends, key=lambda v: abs(v - base), default=base)
         out.append((min(max(far, p.left), p.right), r.px))
     return out
@@ -305,6 +328,7 @@ def svg(p: Plan) -> str:
     out.append('</g>')
     if p.has_annots:
         out += draw_annots(p)
+    out += draw_ranges(p)
 
     out.append(f'<g class="hp-marks" clip-path="url(#{i}-clip)">')
     out += [row_band(i, n, p.x.cat_keys[r.k], box, r.px, p.x.bw, row)
@@ -349,7 +373,7 @@ def svg(p: Plan) -> str:
 
 
 def _has_data(p: Plan) -> bool:
-    return any(s.plotted() for s in p.series)
+    return any(s.has_data() for s in p.series)
 
 
 def describe(p: Plan) -> str:
@@ -360,8 +384,14 @@ def describe(p: Plan) -> str:
     c, cats, names = p.c, p.x.cats, [s.name for s in p.series]
     if not names:
         return 'Empty chart.'
+    where = ''
+    if cats:
+        where = ' Categories' + (f' ({c.x_label})' if c.x_label else '') + (
+            f': 1, {cats[0]}.' if len(cats) == 1 else f': {len(cats)}, from {cats[0]} to {cats[-1]}.')
     if p.series[0].kind == 'box':  # with other boxes only (plan)
         out = _describe_boxes(p)
+    elif p.series[0].kind == 'bullet':  # alone
+        out = describe_bullet(p, p.series[0], where)
     else:
         kinds = {s.kind for s in p.series}
         what = ' and '.join(w for k, w in (('bar', 'stacked bar' if c.stack else 'bar'), ('dot', 'dot')) if k in kinds)
@@ -369,10 +399,6 @@ def describe(p: Plan) -> str:
             what = 'bubble'
         out = f'Horizontal {what} chart ' + (f'of {names[0]}.' if len(names) == 1 else
                                              f'with {len(names)} series: {", ".join(names)}.')
-        where = ''
-        if cats:
-            where = ' Categories' + (f' ({c.x_label})' if c.x_label else '') + (
-                f': 1, {cats[0]}.' if len(cats) == 1 else f': {len(cats)}, from {cats[0]} to {cats[-1]}.')
         if _has_data(p):
             out += f'{where} {_describe_y(p)}{_describe_dropped(p)}{_describe_sizes(p)}'
         else:
@@ -476,10 +502,8 @@ def _layout_funnel(p: FunnelPlan, W: float, H: float) -> None:
     chart too narrow for the values, which would take half of it, draws
     none; and a row whose name is left out for want of height draws no
     value either, which would seem to belong to the name above or below."""
-    n, top, bottom = len(p.stages), PLOT_PAD, max(H, PLOT_PAD + 1)
-    # Go's scale.Band: a fifth of each step is left between two bands.
-    p.step = (bottom - top) / max(1, n - 0.2 + 0.1 * 2)
-    start, band = top + (bottom - top - p.step * (n - 0.2)) * 0.5, p.step * (1 - 0.2)
+    top, bottom = PLOT_PAD, max(H, PLOT_PAD + 1)
+    start, p.step, band = bands(len(p.stages), top, bottom)
     for i, s in enumerate(p.stages):
         s.y = start + p.step * i + band / 2
     p.names, left = row_names([s.k for s in p.stages], lambda i: p.stages[i].y, W)

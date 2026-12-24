@@ -2,6 +2,8 @@
 of test_render.py: horizontal charts and funnels (render_rows.py) and
 treemaps (render_treemap.py), on their fixtures and on the tables of Go's
 own tests (plot/horizontal_test.go, funnel_test.go and treemap_test.go).
+test_ranges.py and test_heatmap.py, which share Checks, test the bullets,
+the gauges and the heatmaps.
 """
 
 from __future__ import annotations
@@ -16,7 +18,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import replace
 
 from hp_wire import reading
-from render import (Bins, Bubble, Cells, Chart, Funnel, Mark, Pie, Rule, RuleX, Shape, SpanX, SpanY, Treemap, fnv1a, keys,
+from render import (Bins, Bubble, Bullet, Cells, Chart, Funnel, Heatmap, Mark, Pie, Rule, RuleX, Shape, SpanX, SpanY, Treemap, fnv1a, keys,
                     render, shape_circle)
 from render_fixtures import FIXTURES, chart_from_input
 from render_rows import conversion
@@ -101,28 +103,35 @@ class Checks(unittest.TestCase):
     """What the tests below share."""
 
     def check(self, c: Chart) -> ET.Element:
-        """The spec's universal checks and mode el's own, on one chart."""
+        """The spec's universal checks and mode el's own, on one chart. An
+        upright bullet, the one chart here in mode band, has the scales and
+        the highlight of its mode, and no targets of the pointer."""
         before = copy.deepcopy(c)
         svg, table = render(c)
         self.assertEqual(c, before, 'the chart changed')
         self.assertEqual(render(c), (svg, table))
         self.assertEqual(hpcheck.check_spec(svg.encode(), table.encode()), [])
         root, payload = ET.fromstring(svg), tips(ET.fromstring(svg))
-        self.assertEqual(payload['mode'], 'el')
-        self.assertEqual(len(payload['pts']), len(payload['rows']))
-        self.assertEqual([a for a in root.attrib if a in ('data-hp-x', 'data-hp-y')], [])
+        heat, band = isinstance(c.marks[0] if c.marks else None, Heatmap), not c.horizontal and any(
+            isinstance(m, Bullet) for m in c.marks)
+        self.assertEqual(payload['mode'], 'band' if band else 'el')
+        self.assertEqual(len(payload['xs' if band else 'pts']), len(payload['rows']))
+        self.assertEqual([a for a in ('data-hp-x', 'data-hp-y') if root.get(a)],
+                         ['data-hp-x', 'data-hp-y'] if band else ['data-hp-x'] if heat and payload['rows'] else [])
         self.assertRegex(root.get('data-hp-plot'), f'^{NUMBER}( {NUMBER}){{3}}$')
-        self.assertEqual(with_class(root, 'hp-crosshair') + with_class(root, 'hp-band-hl'), [])
+        self.assertEqual(len(with_class(root, 'hp-crosshair') + with_class(root, 'hp-band-hl')), int(band))
         row_keys = keys(r['k'] + ('\x1f' + r['ky'] if 'ky' in r else '') for r in payload['rows'])
         for el in root.iter():
             if (n := el.get('data-hp-i')) is not None:
                 self.assertEqual(el.get('id'), f'{c.id}-e-{row_keys[int(n)]}')
                 # XML drops the controls that the JSON keeps.
                 self.assertEqual(*(re.sub('[\x00-\x1f]', '', s) for s in (el[0].text, reading(payload['rows'][int(n)]))))
+        if heat:  # a row of the matrix (§3.8) is a row of cells
+            row_keys = keys(dict.fromkeys(r['ky'] for r in payload['rows']))
         self.assertEqual([tr.get('id') for tr in ET.fromstring(table).iter('tr') if tr.get('id')],
                          [f'{c.id}-r-{k}' for k in row_keys])
         left, top, right, bottom = plot(root)
-        for x, y in payload['pts']:
+        for x, y in payload.get('pts', []):
             self.assertTrue(left - 0.01 <= x <= right + 0.01 and top - 0.01 <= y <= bottom + 0.01, (x, y))
         return root
 
@@ -195,7 +204,7 @@ class Horizontal(Checks):
         ys, bar = [3, -1, None], Mark('bar', 'b', REGIONS, [1, 2, 3])
         five = (1, 2, 3, 4, 9)
         price = {k: ys for k in ('open', 'high', 'low', 'close')}
-        draws = 'it draws bars, boxes, dots and a funnel'
+        draws = 'it draws bars, bullets, boxes, dots and a funnel'
         self.rejects([
             (hchart(Mark('line', 'l', REGIONS, ys)), f"mark 0 (line 'l'): a horizontal chart cannot draw lines; {draws}"),
             (hchart(bar, Mark('line', 'l', REGIONS, ys)), "mark 1 (line 'l'): a horizontal chart cannot draw lines"),
