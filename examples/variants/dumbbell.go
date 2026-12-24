@@ -303,7 +303,7 @@ var dumbbellRoutes = []plot.Mark{
 	plot.Dumbbell{
 		Name: "Off-peak",
 		X: plot.Categories{
-			"Harbour to Central", "Airport to Old Town",
+			"Harbor to Central", "Airport to Old Town",
 			"Stadium to University", "Ring road",
 		},
 		Y: []float64{14, 28, 11, 22},
@@ -311,7 +311,7 @@ var dumbbellRoutes = []plot.Mark{
 	plot.Dumbbell{
 		Name: "Rush hour",
 		X: plot.Categories{
-			"Harbour to Central", "Airport to Old Town",
+			"Harbor to Central", "Airport to Old Town",
 			"Stadium to University", "Ring road",
 		},
 		Y: []float64{31, 43, 13, 47},
