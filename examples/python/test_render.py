@@ -3511,6 +3511,18 @@ class Symbols(unittest.TestCase):
         self.assertAlmostEqual(left - float(clip.get('x')), 4 * SYMBOLS['triangle'].reach + 2, places=1)
         self.assertEqual(tips(root)['rows'][0], {'t': 'p · 1', 'k': '1', 'v': [[1, 'a', '1']]})  # as without symbols
 
+    def test_far_outside_the_domain(self):
+        """A point far outside a fixed domain keeps a d of plain decimals
+        (§3.3, a MUST), its centre clamped as in Go."""
+        for x, y in ((1, 1e300), (1, -1e21), (1e300, 1), (-1e30, 1)):
+            with self.subTest(x=x, y=y):
+                c = Chart('f', 'F', [Mark('dot', 'a', [1, x], [1, y], symbol='diamond'), Mark('line', 'l', [1, 2], [1, 2])],
+                          x_domain=(0, 2), y_domain=(0, 2))
+                svg, table = render(c)
+                self.assertEqual(hpcheck.check_spec(svg.encode(), table.encode()), [])
+                d = [el.get('d') for el in ET.fromstring(svg).iter() if el.get('class') == 'hp-dot'][1]
+                self.assertRegex(d, '1000000[,H]' if y == 1 and x > 0 else '-1000000[,H]' if x < 0 or y > 1 else ',1000000H')
+
     def test_unchanged_without_symbols(self):
         """Naming circles changes no byte."""
         marks = [Mark('dot', 'a', [1, 2], [3, 4])]

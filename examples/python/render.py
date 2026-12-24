@@ -487,7 +487,10 @@ class Symbol:
     def path(self, cx: float, cy: float, r: float) -> str:
         """A dot's d: M{cx},{cy}H{cx}V{cy}, which draws nothing and by which
         a client finds the dot's centre (spec §3.3, a MUST), then the
-        outline."""
+        outline. The centre is clamped to ±MAX_PX, as in Go: d holds plain
+        decimals only (a MUST too), and a value far outside a fixed domain
+        would be written with an exponent."""
+        cx, cy = _clamp_px(cx), _clamp_px(cy)
         return f'M{num(cx)},{num(cy)}H{num(cx)}V{num(cy)}{self.outline(cx, cy, r)}'
 
 
