@@ -6,7 +6,7 @@ import (
 )
 
 // Values is a column of x-axis values. The concrete type picks the x
-// scale: [Floats] for a linear scale, [Times] for a time scale and
+// scale: [Floats] for a linear scale (or a log one, with X.Log), [Times] for a time scale and
 // [Categories] for a band scale. All marks in one chart must use the same
 // kind of x values.
 type Values interface {
@@ -15,7 +15,8 @@ type Values interface {
 	kind() xKind
 }
 
-// Floats is a column of numbers, plotted on a linear scale.
+// Floats is a column of numbers, plotted on a linear scale, or on a log
+// scale with [Axis] Log.
 type Floats []float64
 
 // Times is a column of instants, plotted on a time scale. They must fall

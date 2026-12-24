@@ -1,0 +1,25 @@
+{
+  "spec": 1,
+  "chart": {
+    "id": "lx",
+    "title": "Duration by size",
+    "width": 240,
+    "height": 120,
+    "animate": true,
+    "x": { "log": true, "domain": [1, 1000] },
+    "y": { "domain": [0, 40] },
+    "marks": [
+      {
+        "type": "dot", "name": "GET",
+        "x": { "floats": [1, 10, 1000, 0] },
+        "y": [10, 20, 30, 15]
+      },
+      {
+        "type": "dot", "name": "PUT",
+        "x": { "floats": [100, 5000] },
+        "y": [20, 35]
+      }
+    ]
+  },
+  "table": true
+}

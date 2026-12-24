@@ -546,6 +546,69 @@ var goldenCases = []goldenCase{
 			},
 		}
 	}},
+	{"log_y", true, func() *Chart {
+		// Latency percentiles on a log y axis (W12): three decades, so 1,
+		// 2 and 5 per decade; a 0 that breaks its line and is counted in
+		// the description, a rule at 0 that is not drawn, and a range from
+		// 0 that runs from the bottom of the plot.
+		x := minutes(12, 5)
+		return &Chart{
+			ID: "log-y", Title: "Request latency",
+			Y: Axis{Label: "Latency (ms)", Unit: " ms", Log: true},
+			Marks: []Mark{
+				Line{Name: "p50", X: x, Y: []float64{3.1, 3.4, 2.9, 3.6, 0, 3.8, 4.4, 4.1, 3.7, 3.5, 3.9, 3.6}},
+				Line{Name: "p95", X: x, Y: []float64{14, 16, 13, 22, 19, 35, 60, 48, 27, 21, 18, 17}},
+				Line{Name: "p99", X: x, Y: []float64{48, 61, 55, 120, 210, 640, 1700, 980, 310, 150, 90, 74}},
+				SpanY{From: 0, To: 5, Label: "Fast"},
+				RuleY{Y: 500, Label: "SLO"},
+				RuleY{Y: 0, Label: "not on a log axis"},
+			},
+		}
+	}},
+	{"log_xy", true, func() *Chart {
+		// Both axes log (W12): bubbles over five decades of x, so powers
+		// of ten, whose domains widen for the bubbles at their ends by the
+		// same number of decades wherever they lie, and one point at 0.
+		return &Chart{
+			ID: "log-xy", Title: "Duration by response size",
+			X:      Axis{Label: "Response size (bytes)", Log: true},
+			Y:      Axis{Label: "Duration (ms)", Unit: " ms", Log: true},
+			Bubble: BubbleScale{Label: "Requests"},
+			Marks: []Mark{
+				Dot{
+					Name: "GET", X: Floats{120, 900, 4200, 31000, 250000, 1.8e6, 0}, Y: []float64{1.2, 2.5, 4, 9.5, 41, 260, 1},
+					Size:   []float64{9000, 7200, 4100, 1900, 600, 140, 50},
+					Labels: []string{"health", "", "", "", "", "export", ""},
+				},
+				Dot{Name: "POST", X: Floats{300, 2100, 16000}, Y: []float64{6, 14, 88}, Size: []float64{2200, 1500, 300}},
+			},
+		}
+	}},
+	{"log_box", false, func() *Chart {
+		// Boxes on a log y axis (W12) from heavy-tailed samples: quartiles
+		// of the values, not of their logarithms, and samples at or below
+		// zero left out and counted.
+		return &Chart{
+			ID: "log-box", Title: "Queue time by region", Y: Axis{Unit: " ms", Log: true},
+			Marks: []Mark{Box{
+				Name: "Queue time", X: Categories{"eu", "us", "ap"},
+				Samples: [][]float64{{0, 1, 2, 3, 5, 8, 14, 900}, {4, 6, 9, 15, 22, 40, 95}, {-1, 0, 11, 30, 80, 200, 520}},
+			}},
+		}
+	}},
+	{"log_x_area", false, func() *Chart {
+		// Stacked areas on a log x axis within a decade (W12), so the
+		// ticks are the linear ones, unevenly spaced.
+		x := Floats{1, 1.5, 2, 3, 4, 6, 8}
+		return &Chart{
+			ID: "log-x-area", Title: "Throughput by workers", Stack: true,
+			X: Axis{Label: "Workers", Log: true, Domain: [2]float64{1, 8}},
+			Marks: []Mark{
+				Area{Name: "Reads", X: x, Y: []float64{10, 14, 18, 25, 30, 36, 39}},
+				Area{Name: "Writes", X: x, Y: []float64{4, 6, 7, 9, 12, 13, 13}},
+			},
+		}
+	}},
 	{"shapes_rink", true, func() *Chart {
 		// A shot map: shots over a rink drawn with Shape marks (testRink),
 		// EqualScale with the axes, grid and baseline hidden. 200 × 85 ft

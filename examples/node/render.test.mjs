@@ -11,7 +11,7 @@ import { elements, fixture, fixtureProblems, parseXml, select, text } from './te
 const NUMBER = /^-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$/
 
 // Every fixture of spec 1 but markers-time, above-time, dot-keys-xy,
-// keyorder-xy, bar-keys-band and dot-keys-x: the fifteen this example
+// keyorder-xy, bar-keys-band, dot-keys-x, log-y and log-x: the fifteen this example
 // must pass (the Makefile's HPREQUIRE), and slide.
 test('fixture markers-time is skipped: a dot\'s valueTexts and omitMissing are not read', () => {
   assert.equal(supported(JSON.parse(fixture('markers-time/input.json')).chart), false)
@@ -101,6 +101,15 @@ test('fixture keyorder-xy is skipped: the chart\'s keyOrder is not read', () => 
   assert.equal(problems.length, 1, problems.join('\n'))
   assert.match(problems[0], /tips ko/)
 })
+
+for (const name of ['log-y', 'log-x']) {
+  test(`fixture ${name} is skipped: an axis's log is not read`, () => {
+    assert.equal(supported(JSON.parse(fixture(`${name}/input.json`)).chart), false)
+    // The checker still reads its assertions: the reference passes.
+    const docs = { chart: fixture(`${name}/chart.svg`), table: fixture(`${name}/table.html`) }
+    assert.deepEqual(fixtureProblems(name, docs), [])
+  })
+}
 
 for (const name of ['line-time', 'empty', 'bars-band', 'escaping', 'collisions', 'scatter-xy', 'slide', 'waterfall-band', 'box-band', 'candle-time', 'series-class', 'annotations-time', 'annotations-linear', 'bubble-xy', 'annotations-shape', 'cells-xy']) {
   test(`fixture ${name}: every server assertion passes, should included`, () => {

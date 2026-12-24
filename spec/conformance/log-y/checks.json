@@ -1,0 +1,89 @@
+{
+  "fixture": "log-y",
+  "about": "Two time-x lines on a log y axis (the input's y.log), over three decades, with values a log axis cannot place: a 0 that no other series shares its time with (so no row at all), a -1 beside a valid value (a row that reads the missing form), and a null. data-hp-y has the kind log and a positive domain (spec §4.2); the rows, keys and table are those of any mode x chart. Values at or below zero are missing, never an error, and the generated description counts them (a should). A version-1 client reads data-hp-y as opaque: hover, select, brush and the slide depend on x alone, so all of them work as on a linear y.",
+  "level": 3,
+  "input": "input.json",
+  "reference": { "chart": "chart.svg", "table": "table.html" },
+  "forbid": {
+    "elements": ["script", "foreignObject"], "attrs": ["style"], "attrPrefixes": ["on"],
+    "where": [
+      { "sel": "svg", "attrs": ["transform"] },
+      { "sel": "g.hp-marks", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-labels", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-axis-x", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-hover", "attrs": ["transform"], "deep": true },
+      { "sel": "rect.hp-band-hl", "attrs": ["transform"] }
+    ]
+  },
+  "server": [
+    {
+      "sel": "svg", "count": 1, "classes": ["hp", "hp-anim"],
+      "attrs": { "id": "ly", "data-hp": "1" },
+      "match": {
+        "data-hp-x": "^time ",
+        "data-hp-y": "^log (0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? (0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$"
+      }
+    },
+    { "sel": "svg", "count": 1, "attrs": { "data-hp-y": "log 1 1000" }, "should": true, "note": "ends rounded outward to 1, 2 or 5 times a power of ten" },
+    {
+      "sel": "svg > desc", "count": 1, "attrs": { "id": "ly-desc" }, "should": true,
+      "text": "Line chart with 2 series: p95, p50. X axis time from Mar 3, 2026 2:00 PM to Mar 3, 2026 2:30 PM. Y axis 1 to 1,000 ms, log scale. 2 values at or below zero are not shown.",
+      "note": "the reference's words: a generated description names the log scale and counts what it left out"
+    },
+    { "sel": "g.hp-marks > g.hp-series", "count": 2 },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1,
+      "tips": {
+        "mode": "x", "count": 3,
+        "k": ["2026-03-03T14:00:00Z", "2026-03-03T14:10:00Z", "2026-03-03T14:20:00Z"],
+        "names": ["p95", "p50"]
+      },
+      "note": "no point at 14:30, where one value is 0 and the other missing"
+    },
+    { "sel": "g.hp-hover > metadata.hp-tips", "count": 1, "tips": { "slots": [[1, "p95"], [2, "p50"]] }, "should": true },
+    { "in": "table", "sel": "table.hp-table", "count": 1, "attrs": { "id": "ly-table" } },
+    { "in": "table", "sel": "tbody > tr", "count": 3 }
+  ],
+  "client": {
+    "geometry": { "plot": [28.82, 26, 205.18, 98], "x": ["time", 1772546400000, 1772548200000], "y": ["log", 1, 1000] },
+    "tips": { "mode": "x", "n": 3, "ord": [0, 1, 2], "k": ["2026-03-03T14:00:00Z", "2026-03-03T14:10:00Z", "2026-03-03T14:20:00Z"] },
+    "hover": [
+      { "at": [30, 60], "index": 0 },
+      { "at": [90, 60], "index": 1 },
+      { "at": [200, 60], "index": 2, "note": "no point where the value is 0: the nearest is the one before" }
+    ],
+    "keyboard": [
+      { "keys": ["Home"], "live": "Mar 3, 2026 2:00 PM: p95 1 ms, p50 no data", "note": "a value at or below zero reads as missing" },
+      { "keys": ["End"], "live": "Mar 3, 2026 2:20 PM: p95 900 ms, p50 20 ms" }
+    ],
+    "select": [
+      {
+        "click": [90, 60], "target": "svg",
+        "detail": { "chart": "ly", "x": "2026-03-03T14:10:00Z", "series": "", "index": 1 },
+        "params": { "hp-chart": "ly", "hp-x": "2026-03-03T14:10:00Z" }
+      }
+    ],
+    "brush": [
+      {
+        "from": 28.82, "to": 117,
+        "detail": { "chart": "ly", "x0": "2026-03-03T14:00:00Z", "x1": "2026-03-03T14:15:00Z" },
+        "rect": { "x": 28.82, "y": 26, "width": 88.18, "height": 72 },
+        "note": "a brush reads x, a time axis here"
+      }
+    ],
+    "frames": {
+      "next": {
+        "class": "hp hp-anim", "viewBox": "0 0 240 120", "data-hp": "1",
+        "data-hp-plot": "28.82 26 205.18 98", "data-hp-x": "time 1772546700000 1772548500000", "data-hp-y": "log 1 2000"
+      },
+      "linear": {
+        "class": "hp hp-anim", "viewBox": "0 0 240 120", "data-hp": "1",
+        "data-hp-plot": "28.82 26 205.18 98", "data-hp-x": "time 1772546700000 1772548500000", "data-hp-y": "linear 0 1000"
+      }
+    },
+    "slide": [
+      { "from": "chart", "to": "next", "result": "slide", "s": 29.39333333, "a": 1, "b": 29.39333333, "note": "the y axis plays no part in a slide" },
+      { "from": "chart", "to": "linear", "result": "slide", "s": 29.39333333, "a": 1, "b": 29.39333333 }
+    ]
+  }
+}

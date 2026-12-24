@@ -753,6 +753,29 @@ class SeriesOrderTest(unittest.TestCase):
         errs = hpcheck.check_spec(line.replace(b'{"mode":"x",', b'{"mode":"x","ko":"y",', 1), None)
         self.assertTrue(any('ko in mode x' in e for e in errs), errs)
 
+    def test_log_rule(self):
+        # A log domain (spec 4.2) is positive and ascending, and row keys
+        # map through its logarithm: the mutations of Go's
+        # TestSpecCheckLog and the crosscheck's.
+        fix = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'conformance')
+        for name, muts in {
+            'log-y': [('kind', b'"log 1 1000"', b'"log2 1 1000"'), ('from zero', b'"log 1 1000"', b'"log 0 1000"'),
+                      ('negative', b'"log 1 1000"', b'"log -1 1000"'), ('reversed', b'"log 1 1000"', b'"log 1000 1"'),
+                      ('no domain', b'"log 1 1000"', b'"log"')],
+            'log-x': [('from zero', b'"log 1 1000"', b'"log 0 1000"'), ('reversed', b'"log 1 1000"', b'"log 1000 1"'),
+                      ('number form', b'"log 1 1000"', b'"log 1.0 1000"'), ('other domain', b'"log 1 1000"', b'"log 1 2000"'),
+                      ('linear', b'"log 1 1000"', b'"linear 1 1000"'), ('a key past the domain', b'"k":"1000"', b'"k":"1001"'),
+                      ('a key of zero', b'"k":"1"', b'"k":"0"'), ('a negative key', b'"k":"1"', b'"k":"-1"'),
+                      ('a key elsewhere', b'"k":"10"', b'"k":"11"'), ('a key form', b'"k":"10"', b'"k":"10.0"')],
+        }.items():
+            with open(os.path.join(fix, name, 'chart.svg'), 'rb') as f:
+                chart = f.read()
+            self.assertEqual(hpcheck.check_spec(chart, None), [])
+            for what, old, new in muts:
+                with self.subTest(fixture=name, name=what):
+                    self.assertIn(old, chart)
+                    self.assertNotEqual(hpcheck.check_spec(chart.replace(old, new, 1), None), [])
+
     def test_tips_ko_assertion(self):
         # The fixtures' tips "ko" (keyorder-xy): the payload's keyboard
         # order, present and equal; the cases of Go's TestTipsKoAssertion.

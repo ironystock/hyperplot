@@ -48,10 +48,12 @@ type confChart struct {
 	X        struct {
 		TimeDomain []string  `json:"timeDomain"`
 		Domain     []float64 `json:"domain"`
+		Log        bool      `json:"log"`
 	} `json:"x"`
 	Y struct {
 		Domain []float64 `json:"domain"`
 		Unit   string    `json:"unit"`
+		Log    bool      `json:"log"`
 	} `json:"y"`
 	// Bubble is the chart's bubble scale (W4), every key optional.
 	Bubble struct {
@@ -318,6 +320,7 @@ func (m *confMark) annotation(mi int) (Mark, error) {
 func (in *confChart) chart() (*Chart, error) {
 	c := &Chart{ID: in.ID, Title: in.Title, Width: in.Width, Height: in.Height, Animate: in.Animate, KeyOrder: in.KeyOrder}
 	c.Y.Unit = in.Y.Unit
+	c.X.Log, c.Y.Log = in.X.Log, in.Y.Log
 	b := in.Bubble
 	c.Bubble = BubbleScale{Max: b.Max, Radius: b.Radius, Label: b.Label, Unit: b.Unit}
 	parseTime := func(s string) (time.Time, error) { return time.Parse(time.RFC3339Nano, s) }

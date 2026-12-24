@@ -99,7 +99,7 @@ func (s Log) Nice() Log {
 //   - over one to three decades, 1, 2 and 5 times each power of ten, when
 //     they number at most twice count;
 //   - otherwise the powers of ten, every k-th of them for the smallest k
-//     that leaves at most count steps between them.
+//     that leaves at most one and a half times count steps between them.
 //
 // Where the powers of ten would leave fewer than two ticks over a decade
 // or more, it thins the 1, 2 and 5 multiples instead. It returns nil when
@@ -249,10 +249,10 @@ func multiples125(lo, hi float64) []float64 {
 }
 
 // powersOfTen returns the powers of ten inside [lo, hi] in ascending
-// order: all m of them when they are at most count steps, otherwise those
-// whose exponent is a multiple of k, the smallest whole number that leaves
-// at most count steps between the first and the last (but at most m − 1),
-// or, when only one is, every k-th from the lowest. Exponents that are
+// order: all m of them when they are at most 1.5·count steps, otherwise
+// those whose exponent is a multiple of k, the smallest whole number that
+// leaves at most 1.5·count steps between the first and the last (but at
+// most m − 1), or, when only one is, every k-th from the lowest. Exponents that are
 // multiples of k keep the same ticks while the domain moves.
 func powersOfTen(lo, hi float64, count int) []float64 {
 	first, last := int(math.Floor(log10(lo)))-1, int(math.Floor(log10(hi)))+1
@@ -266,7 +266,7 @@ func powersOfTen(lo, hi float64, count int) []float64 {
 	if m <= 0 {
 		return nil
 	}
-	k := max(1, min((m-1+count-1)/count, m-1))
+	k := max(1, min((2*(m-1)+3*count-1)/(3*count), m-1))
 	start := first + floorMod(-first, k)
 	if start+k > last {
 		start = first

@@ -5,7 +5,7 @@
 //   node examples/node/render-fixtures.mjs OUT
 //
 // writes OUT/<fixture>/chart.svg and table.html (or frame-*.svg for the
-// slide fixture). Every fixture of spec 1 but markers-time, above-time, dot-keys-xy, keyorder-xy, bar-keys-band and dot-keys-x is supported: line-time, empty,
+// slide fixture). Every fixture of spec 1 but markers-time, above-time, dot-keys-xy, keyorder-xy, bar-keys-band, dot-keys-x, log-y and log-x is supported: line-time, empty,
 // bars-band, escaping, collisions, scatter-xy, slide, waterfall-band (a
 // waterfall's type "waterfall" and its "totals"), box-band (a box's
 // type "box" with "samples" or "stats", and "minMax"), candle-time (a
@@ -29,7 +29,9 @@
 // and so are bar-keys-band and dot-keys-x, whose bars and dots set
 // "keys": this renderer writes no entry point keys either (§3.5).
 // So is keyorder-xy, whose chart sets "keyOrder": this renderer writes no
-// "ko", so the client steps left to right, which spec §3.5 allows.
+// "ko", so the client steps left to right, which spec §3.5 allows. So are
+// log-y and log-x, whose axes set "log": this renderer draws linear, time
+// and band axes only.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -67,11 +69,11 @@ export function chartFromInput(c) {
  * validates it, a shape's figures, a cells grid, and a dot's size and the
  * chart's bubble scale. A dot's valueTexts and omitMissing (markers-time),
  * above (above-time), and a mark's classes and keys (dot-keys-xy,
- * bar-keys-band, dot-keys-x) are not read, so a chart with any of them is
- * not supported.
+ * bar-keys-band, dot-keys-x) are not read, nor is an axis's log (log-y,
+ * log-x), so a chart with any of them is not supported.
  */
 export function supported(c) {
-  return !('keyOrder' in c) && (c.marks ?? []).every((m) => !('valueTexts' in m || 'omitMissing' in m || 'above' in m || 'classes' in m || 'keys' in m)) &&
+  return !('keyOrder' in c || c.x?.log || c.y?.log) && (c.marks ?? []).every((m) => !('valueTexts' in m || 'omitMissing' in m || 'above' in m || 'classes' in m || 'keys' in m)) &&
     (c.marks ?? []).every((m) => ['rule', 'rulex', 'spanx', 'spany', 'shape', 'cells'].includes(m.type) ||
     (['line', 'area', 'dot', 'candle'].includes(m.type) && Boolean(m.x?.times ?? m.x?.floats ?? m.x?.categories)) ||
     (['bar', 'waterfall', 'box'].includes(m.type) && Boolean(m.x?.categories)))

@@ -169,7 +169,9 @@ that is not a string and a `p` in mode `x`; for entry point keys, on
 the `bar-keys-band` reference, a key that is not a non-empty string, an
 element after it, and a key in mode `xy`; for the keyboard order, on
 the `keyorder-xy` reference, a `ko` other than `"y"` or `"y-desc"` and a
-`ko` in mode `x`), the fixtures' `tips`
+`ko` in mode `x`; for log axes, on the `log-y` and `log-x` references, a
+domain that is not positive and ascending, and a key that is outside it or
+does not map to its point through the logarithm), the fixtures' `tips`
 assertions `entries`, `p`, `entryKeys` and `ko` against changed charts, of fixture output, and of a small
 fake server (no `304`, a `5xx` on a junk brush, a CR in a stream, no
 `retry:`, a fixed width, a brush that is ignored, a `NaN` width for junk

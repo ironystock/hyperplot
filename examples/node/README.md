@@ -145,7 +145,7 @@ cd examples/node && node --test
 
 `wire.test.mjs` checks the helpers against the spec's examples and every
 server case of [`params.json`](../../spec/conformance/params.json).
-`render.test.mjs` renders every fixture but `markers-time`, `above-time`, `dot-keys-xy`, `keyorder-xy`, `bar-keys-band` and `dot-keys-x` (`line-time`, `empty`,
+`render.test.mjs` renders every fixture but `markers-time`, `above-time`, `dot-keys-xy`, `keyorder-xy`, `bar-keys-band`, `dot-keys-x`, `log-y` and `log-x` (`line-time`, `empty`,
 `bars-band`, `escaping`, `collisions`, `scatter-xy`, `slide`,
 `waterfall-band`, `box-band`, `candle-time`, `series-class`,
 `annotations-time`, `annotations-linear`, `bubble-xy`,
@@ -160,7 +160,8 @@ it writes no point classes, no `data-hp-key` and no row `p`, as spec
 does not read: it writes no `ko`, so the client steps left to right, as
 spec §3.5 allows; `bar-keys-band`'s bars and `dot-keys-x`'s dots set
 `keys`, which it does not read: it writes no `data-hp-key` and no entry
-keys, as spec §3.3 and §3.5 allow) and runs
+keys, as spec §3.3 and §3.5 allow; the axes of `log-y` and `log-x` set
+`log`, and it draws linear, time and band axes only) and runs
 their `checks.json` assertions, `should` ones included, with a small XML
 parser and selector matcher in `testing.mjs` (Node has no XML parser built
 in). It also tests each stage of the pipeline: every drawer, the mode

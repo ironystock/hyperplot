@@ -97,6 +97,7 @@ func (p *plan) description() string {
 			b.WriteString(" " + x)
 		}
 		b.WriteString(" " + p.describeY())
+		b.WriteString(p.describeDropped())
 		if p.sized {
 			b.WriteString(p.describeBubbles())
 		}
@@ -111,6 +112,7 @@ func (p *plan) description() string {
 				b.WriteString(" " + x)
 			}
 		}
+		b.WriteString(p.describeDropped())
 	}
 	for _, s := range p.series {
 		switch s.kind {
@@ -171,7 +173,7 @@ func (p *plan) describeX() string {
 		if c.X.Format == nil && lv == hv && lo < hi {
 			lv, hv = distinctPair(lo, hi)
 		}
-		return axisName("X axis", c.X.Label) + " " + lv + c.X.Unit + " to " + hv + c.X.Unit + "."
+		return axisName("X axis", c.X.Label) + " " + lv + c.X.Unit + " to " + hv + c.X.Unit + logNote(c.X) + "."
 	}
 	return ""
 }
@@ -185,5 +187,14 @@ func (p *plan) describeY() string {
 	if p.c.Y.Format == nil && lv == hv && lo < hi {
 		lv, hv = distinctPair(lo, hi)
 	}
-	return axisName("Y axis", p.c.Y.Label) + " " + lv + " to " + hv + p.c.Y.Unit + "."
+	return axisName("Y axis", p.c.Y.Label) + " " + lv + " to " + hv + p.c.Y.Unit + logNote(p.c.Y) + "."
+}
+
+// logNote is what the range of an axis ends with: ", log scale" with
+// Axis.Log, so that a reader knows that equal steps are equal ratios.
+func logNote(a Axis) string {
+	if a.Log {
+		return ", log scale"
+	}
+	return ""
 }

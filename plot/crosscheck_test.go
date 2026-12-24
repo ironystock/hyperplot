@@ -493,6 +493,20 @@ func crossCorpus(t *testing.T) map[string]crossInput {
 	}
 	add("keyorder/mode x", bytes.Replace(lineX, lineMode, []byte(`{"mode":"x","ko":"y",`), 1), nil, true)
 
+	// Log axes (§4.2): the log-y and log-x references, and mutations of
+	// their domains and row keys.
+	for name, muts := range logMutations {
+		chart := readFile(t, "../spec/conformance/"+name+"/chart.svg")
+		table := readFile(t, "../spec/conformance/"+name+"/table.html")
+		add(name, chart, table, false)
+		for _, m := range muts {
+			if !bytes.Contains(chart, []byte(m.from)) {
+				t.Fatalf("%s/%s: %q not in the chart", name, m.name, m.from)
+			}
+			add(name+"/"+m.name, bytes.Replace(chart, []byte(m.from), []byte(m.to), 1), nil, true)
+		}
+	}
+
 	// Sparse series (§3.5) and the table's series order (§3.8): charts
 	// whose rows leave series out, with series groups drawn in reverse,
 	// heads that name the series or not, and tables paired by position or
