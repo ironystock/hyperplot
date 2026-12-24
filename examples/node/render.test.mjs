@@ -2,17 +2,16 @@
 // (spec/conformance), and the properties the wire spec asks of every
 // frame. Run with `node --test` in examples/node.
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { compact } from './common.mjs'
 import { chartFromInput, supported } from './render-fixtures.mjs'
-import { boxEdges, boxSummary, bubbleFit, bubblePad, bubbleRadii, bubbleScale, candleEdges, candleState, chooseMode, compact, quantile7, RAMP_CLASSES, rampClass, render, shapePath, stack, statsSummary, thinSteps, waterfallEdges } from './render.mjs'
+import { boxEdges, boxSummary, bubbleFit, bubblePad, bubbleRadii, bubbleScale, candleEdges, candleState, chooseMode, quantile7, RAMP_CLASSES, rampClass, render, shapePath, stack, statsSummary, waterfallEdges } from './render.mjs'
 import { elements, fixture, fixtureProblems, parseXml, select, text } from './testing.mjs'
+import { thinSteps } from './ticks.mjs'
 
 const NUMBER = /^-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$/
 
-// Every fixture of spec 1 but markers-time, above-time, keyorder-xy,
-// bar-keys-band, hbar-el, funnel-el and treemap-el: those this example must
-// pass (the Makefile's HPREQUIRE_NODE), and slide.
 test('fixture markers-time is skipped: a dot\'s valueTexts and omitMissing are not read', () => {
   assert.equal(supported(JSON.parse(fixture('markers-time/input.json')).chart), false)
   // The checker still reads its assertions, tips entries included: the
@@ -68,25 +67,6 @@ test('fixture bar-keys-band is skipped: a bar\'s keys are not read', () => {
   for (const p of problems) assert.match(p, /data-hp-key|tips entryKeys/)
 })
 
-for (const [name, what] of [['hbar-el', 'horizontal chart'], ['funnel-el', 'funnel']]) {
-  test(`fixture ${name} is skipped: this renderer draws no ${what} yet`, () => {
-    assert.equal(supported(JSON.parse(fixture(`${name}/input.json`)).chart), false)
-    // The checker still reads its assertions: the reference passes.
-    assert.deepEqual(fixtureProblems(name, { chart: fixture(`${name}/chart.svg`), table: fixture(`${name}/table.html`) }), [])
-  })
-}
-
-test('fixture treemap-el is skipped: this renderer draws no treemap yet', () => {
-  assert.equal(supported(JSON.parse(fixture('treemap-el/input.json')).chart), false)
-  // The checker still reads its assertions, tips ky included: the
-  // reference passes, and a chart without the second keys does not.
-  const docs = { chart: fixture('treemap-el/chart.svg'), table: fixture('treemap-el/table.html') }
-  assert.deepEqual(fixtureProblems('treemap-el', docs), [])
-  const plain = docs.chart.replace(/,"ky":"[^"]*"/g, '')
-  assert.notEqual(plain, docs.chart)
-  assert.match(fixtureProblems('treemap-el', { ...docs, chart: plain }).join('\n'), /tips ky/)
-})
-
 test('fixture keyorder-xy is skipped: the chart\'s keyOrder is not read', () => {
   assert.equal(supported(JSON.parse(fixture('keyorder-xy/input.json')).chart), false)
   // The checker still reads its assertions, tips ko included: the
@@ -108,8 +88,19 @@ const LOG_Y_DESC = 'Line chart of p95, p50. X axis time (UTC) from Mar 3, 14:00:
   'Y axis 1 to 1000 ms, log scale. 2 values at or below zero are not shown.'
 const KNOWN = { 'log-y': [`chart svg > desc: text ${JSON.stringify(LOG_Y_DESC)}, want `] }
 
-for (const name of ['line-time', 'empty', 'bars-band', 'escaping', 'collisions', 'scatter-xy', 'slide', 'waterfall-band', 'box-band', 'candle-time', 'series-class', 'annotations-time', 'annotations-linear', 'bubble-xy', 'annotations-shape', 'cells-xy',
-  'dot-keys-xy', 'dot-keys-x', 'dot-symbols-xy', 'log-y', 'log-x', 'bins-linear', 'bins-time', 'pie-el']) {
+// Every fixture of spec 1 but markers-time, above-time, keyorder-xy and
+// bar-keys-band: those this example must pass (the Makefile's
+// HPREQUIRE_NODE), and slide.
+const DRAWN = ['line-time', 'empty', 'bars-band', 'escaping', 'collisions', 'scatter-xy', 'slide', 'waterfall-band', 'box-band', 'candle-time', 'series-class', 'annotations-time', 'annotations-linear', 'bubble-xy', 'annotations-shape', 'cells-xy',
+  'dot-keys-xy', 'dot-keys-x', 'dot-symbols-xy', 'log-y', 'log-x', 'bins-linear', 'bins-time', 'pie-el', 'hbar-el', 'funnel-el', 'treemap-el']
+
+test('every fixture is drawn but the four with a skip test above', () => {
+  const skipped = readdirSync(new URL('../../spec/conformance/', import.meta.url), { withFileTypes: true })
+    .filter((d) => d.isDirectory() && !DRAWN.includes(d.name)).map((d) => d.name)
+  assert.deepEqual(skipped.sort(), ['above-time', 'bar-keys-band', 'keyorder-xy', 'markers-time'])
+})
+
+for (const name of DRAWN) {
   test(`fixture ${name}: every server assertion passes, should included`, () => {
     const input = JSON.parse(fixture(`${name}/input.json`))
     const docs = {}
@@ -543,7 +534,7 @@ test('values never cause an error; structure does', () => {
   assert.throws(bad([{ type: 'bar', x: { times: [1] }, y: [1] }]), /categories/)
   assert.throws(bad([{ type: 'bar', x: { categories: ['a', 'a'] }, y: [1, 2] }]), /twice/)
   assert.throws(bad([{ type: 'dot', x: { floats: [1, 2] }, y: [1] }]), /2 x values but 1/)
-  assert.throws(bad([{ type: 'treemap', x: { floats: [1] }, y: [1] }]), /unknown type/)
+  assert.throws(bad([{ type: 'sunburst', x: { floats: [1] }, y: [1] }]), /unknown type/)
   assert.throws(bad(Array.from({ length: 9 }, (_, j) => ({ type: 'dot', name: `${j}`, x: { floats: [1] }, y: [1] }))), /at most 8/)
 })
 
