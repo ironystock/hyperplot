@@ -41,7 +41,8 @@ def _char(c: str) -> float:
     if unicodedata.category(c) == 'Mn':
         return 0.0
     # (Go lists the wide scripts, which Python cannot ask for, and so takes
-    # wide punctuation, such as U+3001, as 0.6.)
+    # wide punctuation, such as U+3001, as 0.6, and halfwidth katakana and
+    # hangul as 1.)
     return 1.0 if unicodedata.east_asian_width(c) in 'WF' or 0x1F300 <= o <= 0x1FAFF else 0.6
 
 

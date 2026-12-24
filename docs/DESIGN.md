@@ -6382,8 +6382,11 @@ open" below.
   `pie-el` is Go's byte for byte, sizes take `Pie.format` rather than an
   axis's, no label or type size can be set, there is no standalone form,
   and a pie without slices keeps its rim inside a chart that is taller
-  than wide, where Go's passes the sides. `textwidth.py` counts wide
-  punctuation (U+3001) as 1 em, Go as 0.6.
+  than wide, where Go's passes the sides. `textwidth.py` takes the
+  wide characters from Unicode's width data where Go lists scripts, so
+  wide punctuation, Bopomofo and emoji below U+1F300 (U+3001, U+231A)
+  count as 1 em (Go: 0.6), and halfwidth katakana and hangul as 0.6
+  (Go: 1).
 - The Node example's zoom URL (`HX-Push-Url: /?from=…&to=…`) drops the
   `theme` parameter, so reloading a zoomed page returns to the system
   theme.
