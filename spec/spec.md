@@ -127,7 +127,13 @@ entry's point key as its 4th element, and `hp-key` sent from it; §3.3,
 §3.5, §5.1, §6.6), which a version-1 client ignores, as it ignores any
 entry element past the value, so that it selects without a key; and so
 were the select detail's modifier flags `ctrlKey`, `metaKey`, `shiftKey`
-and `altKey` (§6.6), which no parameter carries. Client behaviour that
+and `altKey` (§6.6), which no parameter carries; and so were dots drawn
+as symbols (`path.hp-dot` and `data-hp-symbol`; §3.3, §6.5), whose `d` is
+written so that a version-1 client of before them finds, hovers and
+selects each point (it shows the plain key in the tooltip, and squeezes a
+symbol while a slide changes the scale, both cosmetic; the
+`hx-plot-marks.js` of v0.19.0 counts only circles as keyed dots, so a
+page takes both scripts from one release). Client behaviour that
 changes no markup stays within version 1 too, as the v0.17.0 tie rule
 did (§6.5); since v0.19.0: Ctrl+Enter and Meta+Enter select (§6.5,
 §6.6); the tooltip takes no pointer events, and the pointer's hold on it
@@ -262,7 +268,7 @@ write them on an annotation's label, which keeps the muted label colour,
 as series labels do.
 
 **Point classes and keys.** A data element that draws one point (a dot or
-a bubble, `circle.hp-dot`) MAY carry author classes of its own, after its
+a bubble, `circle.hp-dot`, or a symbol, `path.hp-dot`, below) MAY carry author classes of its own, after its
 `hp-*` classes and under the same rules, so that a page can style or hide
 single points from its own stylesheet (`.hp .missed{display:none}`); a
 server that writes them on a point SHOULD write the same classes, after
@@ -285,6 +291,51 @@ key it sends comes from `p` or an entry's point key. What the page's own CSS hid
 classes, the client leaves out (§6.5), by reading the computed visibility,
 never the class names. Point classes and keys, and the keys of bars and
 of points in modes `x` and `band`, were added within spec version 1.
+
+**Dot symbols.** A server MAY draw a dot (not a bubble) as a **symbol** in
+place of its circle, so that kinds of point differ by shape and not by
+colour alone: a `path.hp-dot`, in the circle's place in the series group,
+with the circle's `fill`, `stroke` and `stroke-width`, its `<title>` and
+its author classes and key. Its `d` MUST be
+
+```
+M{cx},{cy}H{cx}V{cy}M{x},{y}L{x},{y}L{x},{y}…Z
+```
+
+that is, the point's centre three times over, which draws nothing, then
+one or more closed outlines, each an absolute `M`, two or more absolute
+`L` and a `Z`. Every pair is written out, as plain decimals without
+an exponent, with a comma or a space between x and y. A client finds the
+point by the opening (the numbers a circle has in `cx` and `cy`; to a
+client that knows only cells, below, they are an empty rectangle there),
+and how far the symbol reaches by the outline's corners. The element
+SHOULD carry `data-hp-symbol="{name}"`, the symbol's name, one of the
+reference's where its outline is:
+
+| Name | Outline, for a dot of radius r | Farthest corner |
+|---|---|---|
+| `square` | an upright square | 1.253 r |
+| `x` | a cross of two bars, turned by 45° | 1.253 r |
+| `triangle` | an equilateral triangle, apex up | 1.555 r |
+| `triangle-down` | the same, apex down | 1.555 r |
+| `diamond` | a square on its corner | 1.253 r |
+
+A symbol SHOULD have the area of the circle it stands for, πr², and its
+centroid at the point, so that symbols of one radius weigh the same;
+`stroke-linejoin="round"` keeps its ring even. A ring centred on the
+edge eats into thin arms, so the reference draws an `x`, and no other
+symbol, with `paint-order="stroke"`. Labels and the clip path SHOULD
+allow for the farthest corner as they do for a circle's radius. When a
+whole series is drawn as one symbol, its series group SHOULD carry the
+name in `data-hp-symbol` too, and so SHOULD its legend key, a
+`path.hp-key` of the outline alone; symbols of single points change
+neither. The attribute is for the tooltip's key (§6.5) and the page's
+styles: a circle has none, and a client MUST read a chart alike with any
+value of it, or without it. Symbols change nothing in the metadata or the
+table, so a page SHOULD name in its text or legend what they mean. A morph
+that gives an element another symbol shows it at once where the two `d`
+have different commands; the reference gives each symbol its own number
+of corners for that. Dot symbols were added within spec version 1.
 
 **Annotations.** Vertical rules (at an x value) and shaded ranges (an x
 range, or a y range across the plot) are annotations, not data: they take
@@ -427,7 +478,8 @@ moves a tick's lines with its `text`.
 What the stylesheet and the slide (§6.8.3) rely on, and so what a server
 SHOULD use when it draws these things: `path.hp-line`, `path.hp-area`,
 `path.hp-bar`, `circle.hp-dot` inside series groups, with `hp-bubble` on a
-dot drawn with a size (a bubble); a waterfall's steps as
+dot drawn with a size (a bubble), or `path.hp-dot` for a dot drawn as a
+symbol; a waterfall's steps as
 `path.hp-bar` with one of `hp-up`, `hp-down` or `hp-total`, and its
 connectors as `path.hp-link`; a box as `path.hp-box`, its median as
 `path.hp-median` and its outliers as `circle.hp-outlier`; a candle as
@@ -1236,10 +1288,12 @@ malformed JSON (the chart is then inert) and MUST NOT throw.
   the earlier point; this is client behaviour within spec version 1.)
 - **Hover by keyed dots in mode `x`** (the reference client with its
   optional companion `hx-plot-marks.js`, §6.1; client behaviour within
-  spec version 1, §2.3). A **keyed dot** is a `circle.hp-dot` that is a
+  spec version 1, §2.3). A **keyed dot** is a `circle.hp-dot`, or a
+  symbol's `path.hp-dot` (§3.3), that is a
   child of a `g.hp-series`, is rendered (as under Hidden points, below:
   a dot that the page's CSS hides, through its own classes or its
-  series', is none), has a `cx` within 0.03 units of an `xs[j]` (both are
+  series', is none), has a `cx` (a symbol: the first number of its `d`)
+  within 0.03 units of an `xs[j]` (both are
   written to 2 decimals, §1.1), and whose series' entry in row `j` (the
   entry whose slot's series group, the `g.hp-series` whose class is
   `hp-s{slot}`, is the dot's parent) has a point key (§3.5). The key
@@ -1248,8 +1302,9 @@ malformed JSON (the chart is then inert) and MUST NOT throw.
   different keys share an entry with no key (§3.5), so their dots are no
   keyed dots. A keyed dot's **reach** is 6 CSS px from its centre (`cx`,
   `cy`) for a mouse or pen pointer, or 24 CSS px for a touch, or, when
-  that is more, its drawn radius plus half its stroke width (its `r` and
-  `stroke-width` attributes, in CSS px at the chart's scale), so that a
+  that is more, its drawn radius plus half its stroke width (its `r`,
+  or the distance to a symbol's farthest corner, and its
+  `stroke-width` attribute, in CSS px at the chart's scale), so that a
   click anywhere on a large dot reaches it. In mode `x`, the keyed dot
   nearest the pointer (by distance to its centre) among those whose
   reach the pointer is within is the **active dot**, and its row `j` is
@@ -1271,9 +1326,10 @@ malformed JSON (the chart is then inert) and MUST NOT throw.
   row's x) of the row's one keyed entry among those the reader sees, the
   entry whose key Enter sends (§6.6); in mode `xy`, the element of the
   pointer's or the keyboard's point (found as under Hidden points) when
-  its row has a key `p` and the element is rendered. A row with two or
-  more keyed entries, a point without a key, and mode `band` mark
-  nothing. The client removes the attribute when the point is hidden and
+  its row has a key `p` and the element is rendered. For a keyboard point
+  in mode `x`, a row with two or more keyed entries marks nothing; the
+  pointer's active dot is marked however many keyed entries its row has. A
+  point without a key, and mode `band`, mark nothing. The client removes the attribute when the point is hidden and
   before it marks another element, and sets it again after every swap
   (§6.8.8).
 - **Tooltip.** One `div.hp-tip` (`aria-hidden="true"`) for the page:
@@ -1281,7 +1337,14 @@ malformed JSON (the chart is then inert) and MUST NOT throw.
   `span.hp-key.hp-s{slot}`, `b.hp-tip-v` (value) and `span.hp-tip-n` (name).
   The key's `hp-s{slot}` is followed by the author classes (§3.3) of the
   series group whose classes include `hp-s{slot}`: a client SHOULD copy them and
-  MUST NOT copy `hp` or `hp-*`.
+  MUST NOT copy `hp` or `hp-*`. The key SHOULD also carry the symbol its
+  point is drawn as (§3.3), as `data-hp-symbol`: in mode `xy` that of the
+  point's element (found as under Hidden points, below), and none when the
+  element has none, whatever its series group has; in modes `x` and
+  `band`, whose entries are per series, that of the series group. The
+  reference stylesheet draws a key with a name it knows (the table of §3.3)
+  as that symbol, at the legend key's size, in forced colours too, and
+  any other as the plain bar.
   All text MUST be inserted with `textContent`. The tooltip and the status
   region (below) go in the open `<dialog>` or popover that holds the active
   chart, else in `<body>`: a modal dialog or a popover is in the top layer
@@ -1356,7 +1419,7 @@ malformed JSON (the chart is then inert) and MUST NOT throw.
   series group whose class is `hp-s{slot}` for the row's first entry (for
   slot 0, the `path.hp-cell` elements) in document order to the next
   element at the point's position (a circle whose `cx` and `cy` are within
-  0.03 units of it, or a cell whose rectangle, §3.3, contains it), passing
+  0.03 units of it, a symbol whose `d` opens there, §3.3, or a cell whose rectangle, §3.3, contains it), passing
   over elements drawn but not listed, such as a dot outside the x domain
   (§3.5); a point with no such element is shown. In modes `x` and `band`
   an entry is hidden when the series group whose class is `hp-s{slot}` is;
@@ -1649,7 +1712,9 @@ client:
    `0 0`, the SVG default). For every other element (`text`, `circle`,
    `line`, …) it is the translation alone, `translateX(Δ(x) px)`, with `x`
    the element's own `x` (its first value), `cx` or `x1`, so glyphs and dots
-   are never squeezed;
+   are never squeezed. A dot drawn as a symbol (`path.hp-dot`, §3.3)
+   SHOULD take the translation alone too, with `x` the first number of its
+   `d`, its centre's: a symbol moves in a slide, and keeps its form;
 4. clears its inline styles when the slide ends; a later morph also strips
    them, because the server sends no `style`.
 
@@ -2148,8 +2213,8 @@ pages may style them.
 | `hp` † | `svg` | every chart |
 | `hp-anim` † | `svg` | animated updates (§6.8) |
 | `hp-s1` … `hp-s8` † | series groups, keys, end dots | the series colour |
-| *(author classes)* | the root `svg`; series groups, legend keys, end dots, tooltip keys; vertical rules, shaded ranges and shapes (`line.hp-rule-x`, `path.hp-span`, `path.hp-shape`); single points (`circle.hp-dot`) and their labels (`text.hp-dot-label`) | a page's own chart, series, annotation and point styles (§3.2, §3.3, §3.4); never `hp` or `hp-*` |
-| `hp-legend`, `hp-legend-item`, `hp-legend-label`, `hp-key` | `g`, `g`, `text`, `rect` | the legend and its colour keys |
+| *(author classes)* | the root `svg`; series groups, legend keys, end dots, tooltip keys; vertical rules, shaded ranges and shapes (`line.hp-rule-x`, `path.hp-span`, `path.hp-shape`); single points (`circle.hp-dot`, `path.hp-dot`) and their labels (`text.hp-dot-label`) | a page's own chart, series, annotation and point styles (§3.2, §3.3, §3.4); never `hp` or `hp-*` |
+| `hp-legend`, `hp-legend-item`, `hp-legend-label`, `hp-key` | `g`, `g`, `text`, `rect` | the legend and its colour keys (a symbol's key is a `path`, §3.3) |
 | `hp-grid` | `g` of `line` | gridlines |
 | `hp-axis`, `hp-axis-x` †, `hp-axis-y` | `g` | axes |
 | `hp-tick` † | `text` | tick labels |
@@ -2157,7 +2222,7 @@ pages may style them.
 | `hp-axis-label`, `hp-ylabel` | `text` | axis titles |
 | `hp-marks` † | `g` | the clipped data group; with `hp-above`, a second one for series over the axes and rules (§3.3) |
 | `hp-series` † | `g` | one series |
-| `hp-line`, `hp-area`, `hp-bar`, `hp-dot` | `path`, `path`, `path`, `circle` | data marks |
+| `hp-line`, `hp-area`, `hp-bar`, `hp-dot` | `path`, `path`, `path`, `circle` | data marks; a dot drawn as a symbol is a `path.hp-dot` (§3.3) |
 | `hp-bubble` | `circle` (with `hp-dot`) | a dot drawn with a size, a bubble: its area shows the size; hovered by its centre like any dot (§3.7) |
 | `hp-up`, `hp-down`, `hp-total` | bar-like `path` (with `hp-bar` or `hp-candle`), and the legend keys (`rect.hp-key`) that show them | direction without hue: an increase drawn hollow, a decrease filled, a total in neutral ink (waterfall steps; candles use `hp-up` and `hp-down`) |
 | `hp-link` | `path` | a connector between marks (a waterfall's step links) |

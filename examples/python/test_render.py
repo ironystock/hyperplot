@@ -704,11 +704,15 @@ class Stages(unittest.TestCase):
         """The fixtures whose dot or chart sets what this renderer does
         not read are skipped: markers-time (valueTexts, omitMissing),
         above-time (above, every frame), dot-keys-xy (classes, keys),
-        bar-keys-band and dot-keys-x (keys) and keyorder-xy (the chart's
+        dot-symbols-xy (symbol, symbols; each of its marks), bar-keys-band and dot-keys-x (keys) and keyorder-xy (the chart's
         keyOrder)."""
         cases = [('markers-time', fixture('markers-time')[0]['chart'], 'valueTexts and omitMissing')]
         cases += [('above-time ' + n, c, 'above') for n, c in fixture('above-time')[0]['frames'].items()]
         cases += [(name, fixture(name)[0]['chart'], 'classes and keys') for name in ('dot-keys-xy', 'bar-keys-band', 'dot-keys-x')]
+        symbols = fixture('dot-symbols-xy')[0]['chart']
+        cases += [('dot-symbols-xy', symbols, 'symbol and symbols')]
+        cases += [(f'dot-symbols-xy mark {i}', {**symbols, 'marks': [m]}, 'symbol and symbols')
+                  for i, m in enumerate(symbols['marks'])]
         cases += [('keyorder-xy', fixture('keyorder-xy')[0]['chart'], 'keyOrder')]
         for name, c, want in cases:
             with self.subTest(name):
