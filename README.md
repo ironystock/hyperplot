@@ -177,6 +177,32 @@ heat-map cells and shapes.
 <tr>
 <td align="center">
 <picture>
+  <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/dumbbell-dark.svg">
+  <img src="examples/charttypes/preview/dumbbell.svg" alt="Commute in 2020 and 2025, min" width="260">
+</picture><br>
+<a href="https://hyperplot.vibehyper.media/charts/dumbbell/">Dumbbell</a><br>
+<code>plot.Dumbbell</code>
+</td>
+<td align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/slope-dark.svg">
+  <img src="examples/charttypes/preview/slope.svg" alt="Share of energy by source" width="260">
+</picture><br>
+<a href="https://hyperplot.vibehyper.media/charts/slope/">Slope</a><br>
+<code>plot.Line</code> + <code>EndLabels</code>
+</td>
+<td align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/diverging-dark.svg">
+  <img src="examples/charttypes/preview/diverging.svg" alt="Survey answers" width="260">
+</picture><br>
+<a href="https://hyperplot.vibehyper.media/charts/diverging/">Diverging bars</a><br>
+<code>plot.Diverging</code>
+</td>
+</tr>
+<tr>
+<td align="center">
+<picture>
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/scatter-dark.svg">
   <img src="examples/charttypes/preview/scatter.svg" alt="Latency vs payload size" width="260">
 </picture><br>
@@ -600,7 +626,7 @@ keeps its slot colour ([DESIGN.md](docs/DESIGN.md#css-themecss)).
 
 | Mark | Draws | Notes |
 |---|---|---|
-| `Line` | A 2 px line per series | Linear, monotone or step curves; breaks at `NaN`; end dot (`EndRadius` sizes it), optional point dots (`PointRadius` sizes them) |
+| `Line` | A 2 px line per series | Linear, monotone or step curves; breaks at `NaN`; end dot (`EndRadius` sizes it), optional point dots (`PointRadius` sizes them); over two or more categories, `Points` and `EndLabels` make a slope chart, with the name and the value at both ends of each line |
 | `Area` | A filled wash with a line on top | Stacks with `Chart.Stack`; `Base` draws a band between two series; end dot (`EndRadius` sizes it) |
 | `Bar` | One column per category, or with `Chart.Horizontal` one row | Grouped side by side, or stacked with `Chart.Stack`; rounded data ends; `Keys` gives each bar a key of yours, which a select sends as `hp-key` |
 | `Bins` | One bar per interval of a number or time axis: a histogram, or counts per time bucket | Evenly spaced `Edges` (`Floats` or `Times`), one more than the values; `BinEdges` and `BinCounts` make both from raw values; bars fill their intervals, side by side or stacked with `Chart.Stack`; tooltips are headed by the range ("10–20 ms", "Mar 3, 2026 2:05–2:10 PM"); calendar months, which are not evenly wide, go in a `Bar` |
@@ -615,6 +641,8 @@ keeps its slot colour ([DESIGN.md](docs/DESIGN.md#css-themecss)).
 | `Bullet` | A thin bar per category, a line across it at its target, over shaded ranges (poor, satisfactory, good); upright, or with `Chart.Horizontal` one row each | For many measures against their goals in little room; `Ranges` are the same for every category, `Target` one number each; tooltips read "270 K; Target 250 K; Range Good"; the ranges are tints of the text colour, never red and green |
 | `Gauge` | One value on a scale over half a circle, with ranges and a target | The value and the name of its range stand in the arc; tooltips read "72%; Target 80%; Range Good; Scale 0% to 100%"; set `Target` to `math.NaN()` for none. For several values, use a `Bullet` |
 | `Heatmap` | A grid of cells over two sets of categories (hours by weekday), coloured by value in 2 to 7 steps of the sequential ramp | `Thresholds` fixes the steps, or five round ones are chosen; every value is in the tooltip, the native title and the table, a matrix, and with `ShowValues` in the cells; a cell without data is hollow with a slash; the arrow keys step in four directions; up to 2,000 cells; a select sends the column as `hp-x` and the row as `hp-y`. For cells over two number axes, use `Cells` |
+| `Dumbbell` | A dot per category for each of two or more series, joined by a line; upright, or with `Chart.Horizontal` one row each | For what changed between two measurements: the second's tooltips read "58%; Change +12%"; each series has a shape of its own (`Symbol`), so the direction never rests on colour; equal dots stand side by side; the axis need not start at zero, and may be a log one |
+| `Diverging` | Stacked bars on both sides of a centre line, one mark per level from the most negative to the most positive | For answers such as "Strongly disagree" to "Strongly agree"; the middle one of an odd number is `Neutral`, centred on the line in neutral ink; values and tick labels are magnitudes on both sides; shares that do not add up to 100 are drawn as they are. One series of gains and losses is a `Bar` |
 | `RuleY` | A horizontal reference line | Targets, thresholds, averages; not a series |
 | `RuleX` | Vertical reference lines at x values | Deploys, incidents, period ends; optional labels at the top; not a series |
 | `SpanX` | Shaded x ranges | Maintenance windows, power plays; whole bands over categories; at least 1 px wide |
@@ -628,7 +656,8 @@ a `RuleY` target; a `Waterfall` is drawn alone, with annotations only,
 chart) with lines, such as a moving average, and annotations, `Bins` with
 lines, areas, dots, annotations and `Bins` on the same edges, a `Cells`
 (one per chart) with dots and annotations on `Floats` x, a `Bullet` (one
-per chart) with annotations, a `Pie`, a `Funnel`, a `Gauge` or a `Heatmap`
+per chart) with annotations, `Dumbbell`s and `Diverging`s each only with
+their own kind and annotations, a `Pie`, a `Funnel`, a `Gauge` or a `Heatmap`
 alone, and `Treemap`s only with each other. The x
 values pick the scale: `Floats` (linear), `Times`
 (time) or `Categories` (band). `Log: true` on an `Axis` makes a numeric
@@ -641,8 +670,8 @@ practice: a colourblind-aware 8-colour palette in a fixed order (and a
 gridlines, direct labels when they fit, and a legend only when it is
 needed.
 
-`Chart.Horizontal` turns a chart of `Bar`, `Box`, `Bullet` or `Dot` marks over
-`Categories`, for long names and many categories. The axes change places
+`Chart.Horizontal` turns a chart of `Bar`, `Box`, `Bullet`, `Diverging`, `Dot` or
+`Dumbbell` marks over `Categories`, for long names and many categories. The axes change places
 and keep their roles: `X` is still the categories, now down the left, `Y`
 the values, and a `RuleY` target a vertical line. Leave `Height` out and
 the chart is as tall as its rows need. The pointer, the arrow keys and a

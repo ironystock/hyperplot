@@ -20,7 +20,7 @@ repository, so the files don't show up in `git status`. Without `-out` it
 writes to `hyperplot-charttypes` in the system's temporary directory, the
 same directory on every run. It writes `<slug>.svg` and `<slug>-dark.svg`
 for each type: line, area, bar, horizontal, histogram, waterfall, box, candle, pie, donut,
-funnel, treemap, bullet, gauge, heatmap, scatter, bubble, annotations and
+funnel, treemap, bullet, gauge, heatmap, dumbbell, slope, diverging, scatter, bubble, annotations and
 sparklines.
 
 ## What to look at

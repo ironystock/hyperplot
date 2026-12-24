@@ -11,6 +11,34 @@ under **Changed** and marked **Breaking**.
 
 ### Added
 
+- Dumbbell charts (Go): two or more `plot.Dumbbell` marks over the same
+  categories draw a dot each, joined by a line in every category, upright
+  or with `Chart.Horizontal`. With two, the second's tooltips, native
+  titles, table and keyboard reading name the change (`"58%; Change
+  +12%"`), and the description counts the rises, the falls and the ties.
+  Each series has a shape of its own, by itself or by `Symbol`, so the
+  direction of a change never rests on color. Dots at one value stand side
+  by side. Log axes work; the axis need not include zero.
+- Slope charts (Go): `Line.EndLabels` writes a series' name and value at
+  both ends of its line over categories. Labels that would collide are
+  moved apart, with a thin line back to their point, and never dropped; a
+  long name is cut before its value is.
+- Diverging stacked bars (Go): one `plot.Diverging` per level of a scale,
+  such as "Strongly disagree" to "Strongly agree", stacked on both sides of
+  a center line, with the `Neutral` middle one centered on it. Values, tick
+  labels and tooltips are magnitudes on both sides, and shares are not
+  scaled to add up to 100. Upright or with `Chart.Horizontal`.
+- Wire, additive within spec version 1: comparisons of categories (spec.md
+  §3.3), the ids `{id}-d-{seriesKey}-{xKey}` of a dumbbell's dots (§4.1),
+  and the classes `hp-end-label` and, on more elements, `hp-link`,
+  `hp-leader` and `hp-neutral`. `checkSpec` and hpcheck check the ids. The
+  client and the stylesheet are unchanged, and so is every other chart's
+  markup.
+- Conformance: the `dumbbell-band`, `slope-band` and `diverging-band`
+  fixtures. The Python and Node examples do not draw them yet and skip
+  them.
+- Dumbbell, Slope and Diverging bars pages in the variants, cards in the
+  gallery and thumbnails in the README.
 - Heatmaps (Go): `plot.Heatmap` colours a grid of cells over two sets of
   categories, load by weekday and hour, say. Values take 2 to 7 steps of
   the ramp that `Cells` uses, by `Thresholds` or, without them, five round
@@ -196,6 +224,8 @@ under **Changed** and marked **Breaking**.
   text's colour.
 - `scale.FormatExponent` writes the right number for subnormal values: 1e-310
   was `0.0×10⁻³⁰⁸`.
+- `checkSpec` and hpcheck no longer take a table's first heading, which
+  names the x values, for a series spelled the same.
 - The Python example writes a lone surrogate as U+FFFD in the table of a
   chart with rows, and in a pie's sizes and titles, as in the metadata. It
   dropped it there, so the two differed (spec §3.7, §3.8).

@@ -262,6 +262,22 @@ func barsGrouped() *plot.Chart {
 	}
 }
 
+// barsSigned draws one series with gains and losses. A Bar below zero
+// hangs from the baseline, and its value carries its sign.
+func barsSigned() *plot.Chart {
+	return &plot.Chart{
+		ID:    "bars-signed",
+		Title: "Net new customers by month",
+		Marks: []plot.Mark{
+			plot.Bar{
+				Name: "Customers",
+				X:    plot.Categories{"Jan", "Feb", "Mar", "Apr", "May", "Jun"},
+				Y:    []float64{42, 18, -11, -26, 7, 35},
+			},
+		},
+	}
+}
+
 // barsGroupedNegative draws grouped bars with negative values. They hang
 // down from the zero baseline, with the rounded end pointing down.
 func barsGroupedNegative() *plot.Chart {
@@ -684,6 +700,90 @@ func heatmapValues() *plot.Chart {
 				},
 				Thresholds: []float64{2, 4, 6, 8},
 				ShowValues: true,
+			},
+		},
+	}
+}
+
+// dumbbell compares two measurements of each category: one Dumbbell each,
+// over the same categories in the same order. A missing value (NaN) leaves
+// the category with one dot and no line.
+func dumbbell() *plot.Chart {
+	cities := plot.Categories{
+		"Austin", "Boise", "Chicago", "Denver", "El Paso", "Fargo",
+	}
+	return &plot.Chart{
+		ID:         "dumbbell",
+		Title:      "Commute, minutes",
+		Horizontal: true,
+		Y:          plot.Axis{Unit: " min"},
+		Marks: []plot.Mark{
+			plot.Dumbbell{
+				Name: "2020", X: cities,
+				Y: []float64{math.NaN(), 21, 38, 31, 24, 16},
+			},
+			plot.Dumbbell{
+				Name: "2025", X: cities,
+				Y: []float64{29, 21, 33, 27, 26, 18},
+			},
+		},
+	}
+}
+
+// slope draws a Line per series over two categories. Points draws the dots
+// at the ends and EndLabels names them.
+func slope() *plot.Chart {
+	years := plot.Categories{"2020", "2025"}
+	c := &plot.Chart{
+		ID:    "slope",
+		Title: "Share of energy by source",
+		Y:     plot.Axis{Unit: "%"},
+	}
+	for _, s := range []struct {
+		name     string
+		from, to float64
+	}{
+		{"Coal", 37, 21},
+		{"Gas", 28, 31},
+		{"Nuclear", 18, 17},
+		{"Wind", 9, 19},
+		{"Solar", 8, 12},
+	} {
+		c.Marks = append(c.Marks, plot.Line{
+			Name: s.name, X: years, Y: []float64{s.from, s.to},
+			Points: true, EndLabels: true,
+		})
+	}
+	return c
+}
+
+// diverging draws the answers to a survey, one Diverging per level. An odd
+// number of levels has a middle one, which is Neutral.
+func diverging() *plot.Chart {
+	questions := plot.Categories{
+		"The docs helped", "It was easy to install", "I would use it again",
+	}
+	return &plot.Chart{
+		ID:         "diverging",
+		Title:      "What people said",
+		Horizontal: true,
+		Y:          plot.Axis{Unit: "%"},
+		Marks: []plot.Mark{
+			plot.Diverging{
+				Name: "Strongly disagree", X: questions, Y: []float64{4, 12, 3},
+			},
+			plot.Diverging{
+				Name: "Disagree", X: questions, Y: []float64{11, 21, 6},
+			},
+			plot.Diverging{
+				Name: "Neutral", X: questions, Y: []float64{18, 14, 15},
+				Neutral: true,
+			},
+			plot.Diverging{
+				Name: "Agree", X: questions, Y: []float64{42, 32, 36},
+			},
+			plot.Diverging{
+				Name: "Strongly agree", X: questions, Y: []float64{25, 21, 40},
 			},
 		},
 	}

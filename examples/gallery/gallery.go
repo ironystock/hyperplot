@@ -117,6 +117,11 @@ var sections = []section{
 				Chart: barsStackedNegative,
 				Note:  "Positive values stack up from zero and negative values down.",
 			},
+			{
+				Title: "Gains and losses",
+				Chart: barsSigned,
+				Note:  "One series above and below zero needs no mark of its own. The side of the line and the sign say which is which; one series keeps one color.",
+			},
 		},
 	},
 	{
@@ -261,6 +266,27 @@ var sections = []section{
 				Title: "Values in the cells",
 				Chart: heatmapValues,
 				Note:  "ShowValues prints each value where all of them fit. A cell without data is hollow with a slash, so it is not taken for a low value. Thresholds sets the steps, which a live chart should do, so that a color keeps its meaning.",
+			},
+		},
+	},
+	{
+		ID:    "comparisons",
+		Title: "Dumbbell, slope and diverging bars",
+		Entries: []entry{
+			{
+				Title: "Before and after",
+				Chart: dumbbell,
+				Note:  "A dot per year and a line between them. Each year has a shape of its own, so the direction of a change never rests on color, and the newer value names the change. Austin was not surveyed in 2020, and Boise did not move: neither of its dots covers the other.",
+			},
+			{
+				Title: "Slope chart",
+				Chart: slope,
+				Note:  "Lines over two categories, with Points and EndLabels: the name and the value stand at both ends. Labels that would collide are moved apart, with a thin line back to their point, never dropped.",
+			},
+			{
+				Title: "Answers on both sides of a line",
+				Chart: diverging,
+				Note:  "One Diverging per level, from the most negative to the most positive; the neutral one is centered on the line, in neutral ink. Values and tick labels are magnitudes on both sides.",
 			},
 		},
 	},
