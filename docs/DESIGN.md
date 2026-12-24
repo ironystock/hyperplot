@@ -7170,6 +7170,11 @@ open" below.
   check that htmx processes `hx-*` attributes inside inline SVG.
 - Brushing on band axes and two-dimensional brushing in scatter plots (spec
   1 brushes time and linear x axes only), and touch brushing (a long press).
+- An `innerHTML` swap that replaces a chart while it is being dragged
+  copies the drag's inline `user-select: none` to the new chart until the
+  swap settles, which a strict `style-src` refuses: one console error and no
+  other harm, since the drag ends with its chart. A morph does not do it,
+  nor `settle:0`.
 - Gesture access beyond spec 1 (spec.md §8): touch brushing, and select
   and brush for mobile screen readers (an actionable role or a companion
   control). Pages use the plain HTML equivalents of spec.md §5.5 meanwhile.
