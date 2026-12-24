@@ -1650,7 +1650,10 @@ stays at f; neither has a role.
     ticks; up to three decades, 1, 2 and 5 per decade while they number at
     most 2·count; otherwise powers of ten, every k-th for the smallest k
     leaving at most 1.5·count steps, so that 1 to 1,000 on a 72 px plot
-    keeps 1, 10, 100 and 1K. Labels use the compact format.
+    keeps 1, 10, 100 and 1K. Labels use the compact format. On y the count
+    is lowered until the labels are their height apart (`logYTicks`), as
+    ticks crowd toward the top of a decade, and then every k-th is drawn;
+    neither leaves fewer than two of them.
   - *Bubble padding* works in decades (`bubbleFitLog`), with no zero to
     stop at, and an end it moves is rounded outward to three significant
     digits, so the domain does not hang on the last bit of a power.

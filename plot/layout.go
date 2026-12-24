@@ -128,7 +128,7 @@ func (p *plan) layout() {
 		}
 		p.yLog = logAxis{ys}
 		p.y = &p.yLog
-		ticks = p.y.Ticks(count)
+		ticks, count = p.logYTicks(count, ft)
 	} else {
 		ys := scale.NewLinear(lo, hi, p.b, p.t)
 		if !fixed {

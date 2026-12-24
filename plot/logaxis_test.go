@@ -208,6 +208,25 @@ func TestLogDomain(t *testing.T) {
 	}
 }
 
+// TestLogTicksApart checks that the y labels of a short log chart do not
+// overlap: ticks crowd toward the top of a decade.
+func TestLogTicksApart(t *testing.T) {
+	for h := 90.0; h <= 400; h += 5 {
+		for _, d := range [][2]float64{{100, 500}, {1, 9}, {1, 10}, {2, 14}, {9, 95}, {3350, 17350}, {0.0039, 0.05}, {1, 700}, {1, 1e5}, {4.62, 5.21}} {
+			for _, n := range []int{0, 12} {
+				c := &Chart{Height: h, Y: Axis{Log: true, Domain: d, Ticks: n}, Marks: []Mark{Line{X: Floats{1, 2}, Y: d[:]}}}
+				p := mustPlan(t, c)
+				for i := 1; i < len(p.yTicks); i++ {
+					if gap := math.Abs(p.yTicks[i].v - p.yTicks[i-1].v); gap < p.fTick {
+						t.Errorf("height %v, domain %v, Ticks %d: %q are %.1f px apart", h, d, n, yTickTexts(p), gap)
+						break
+					}
+				}
+			}
+		}
+	}
+}
+
 // TestLogDropped checks that values at or below zero are missing on a log
 // axis (no point, "–" in a row that others share), are counted in the
 // description when they would have been drawn otherwise, and leave the

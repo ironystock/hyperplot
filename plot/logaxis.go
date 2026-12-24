@@ -323,6 +323,38 @@ func niceLog(s scale.Log) scale.Log {
 	return n
 }
 
+// logYTicks returns the ticks of the log y axis for count, or for the
+// largest smaller count that puts their labels at least room px apart, and
+// that count. The ticks of a log axis crowd toward the top of a decade, so
+// the average spacing count stands for does not keep them apart on a short
+// plot. When no count with two ticks or more does, it draws every k-th
+// tick of the last one that has them.
+func (p *plan) logYTicks(count int, room float64) ([]float64, int) {
+	apart := func(ticks []float64) bool {
+		for i := 1; i < len(ticks); i++ {
+			if math.Abs(p.y.Map(ticks[i])-p.y.Map(ticks[i-1])) < room {
+				return false
+			}
+		}
+		return true
+	}
+	ticks := p.y.Ticks(count)
+	for !apart(ticks) && count > 1 {
+		fewer := p.y.Ticks(count - 1)
+		if len(fewer) < 2 {
+			break
+		}
+		ticks, count = fewer, count-1
+	}
+	for k, all := 2, ticks; !apart(ticks) && k < len(all); k++ {
+		ticks = nil
+		for i := 0; i < len(all); i += k {
+			ticks = append(ticks, all[i])
+		}
+	}
+	return ticks, count
+}
+
 // bubbleFitLog is bubbleFit on a log axis: the same rule in decades, so
 // that a bubble's radius is the same distance wherever it lies. A log
 // axis has no zero for the domain to stop at. An end it moves is then
