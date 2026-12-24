@@ -1,7 +1,8 @@
 // Every example in a real browser (examples/README.md): the Go dashboard,
 // sensors, builds and gallery, the chart types, the fourteen Go recipes,
-// and the Python and Node servers; variants.browser.mjs and
-// variants-shapes.browser.mjs open the variants' pages the same way. Each one is started on a free port in turn, opened
+// and the Python and Node servers; variants.browser.mjs,
+// variants-shapes.browser.mjs and variants-parts.browser.mjs open the
+// variants' pages the same way. Each one is started on a free port in turn, opened
 // in one Chrome (reused from example to example), and checked
 // (examples.mjs) for what any reader would notice first:
 //

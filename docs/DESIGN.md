@@ -5114,10 +5114,12 @@ Python.
   frame. It fails on a page error or a CSP violation, but not on console
   errors, since Chrome logs every 5xx.
   `examples.browser.mjs` opens every example but the variants, and
-  `variants.browser.mjs` and `variants-shapes.browser.mjs` the pages of
+  `variants.browser.mjs`, `variants-shapes.browser.mjs` and
+  `variants-parts.browser.mjs` the pages of
   those, each file in one Chrome, one page at a time, through
-  `openExamples` in `examples.mjs` (three files since 2026-12-24: one had
-  grown to within 20 s of the 180 s limit per file):
+  `openExamples` in `examples.mjs` (four files since 2026-12-24: one had
+  grown to within 20 s of the 180 s limit per file, and a page takes
+  about 10 s, so split a file before it takes 120 s):
   `harness.buildGo` builds all the Go examples with one `go build`, and
   `harness.startServer` runs each (or the Python and Node servers, with
   `PYTHON` and `node`) on `127.0.0.1:0` and reads the port from its
