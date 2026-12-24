@@ -4,7 +4,8 @@
 // each vertex tweening vertically towards its neighbour's value. Under
 // reduced motion, or with the slide turned off, the new frame appears at
 // once. Annotations (W13: vertical rules and shaded x ranges, the
-// annotations-time fixture's frames on a static page) slide with the data.
+// annotations-time fixture's frames on a static page) slide with the data,
+// and so do the bars of time bins (W14, the bins-time fixture's frames).
 //
 // Run with `npm run test:browser` (see harness.mjs).
 import { after, before, test } from 'node:test'
@@ -330,6 +331,124 @@ test('rules and spans stay anchored to their data while the window slides', asyn
   assert.deepEqual(end.series, [1, 0, 0, 1, 0, 0], 'the slide ended')
   for (const e of end.els) assert.deepEqual(e.m, [1, 0, 0, 1, 0, 0], `${e.tag}#${e.id} rests where the new frame draws it`)
   assert.equal(end.styled, 0, 'no inline styles left behind')
+  assert.deepEqual(
+    errors.map((e) => e.message),
+    [],
+  )
+})
+
+// sampleBins runs in the page: it marks every bar of chart id, triggers the
+// swap of #w to the next frame, and records, on every animation frame for ms
+// milliseconds from the swap on, the drawn box of each bar in viewBox units
+// (its computed d through the transforms of the bar and its group), and
+// whether it is the node it was before the swap. The first entry is the
+// frame before the swap and the last is taken after the slide has ended.
+function sampleBins([id, ms]) {
+  const svg = () => document.getElementById(id)
+  const matrix = (el) => {
+    const t = getComputedStyle(el).transform
+    return t && t !== 'none' ? new DOMMatrix(t) : new DOMMatrix()
+  }
+  const was = new Map([...svg().querySelectorAll('path.hp-bin')].map((el) => [el.id, el]))
+  const before = svg().getAttribute('data-hp-x')
+  const sample = () => ({
+    bars: [...svg().querySelectorAll('path.hp-bin')].map((el) => {
+      const m = matrix(el.parentNode).multiply(matrix(el))
+      return { id: el.id, kept: was.get(el.id) === el, d: el.getAttribute('d'), drawn: getComputedStyle(el).d, m: [m.a, m.b, m.c, m.d, m.e, m.f] }
+    }),
+    styled: svg().querySelectorAll('[style]').length,
+  })
+  return new Promise((resolve, reject) => {
+    const frames = [sample()]
+    let t0 = 0
+    const deadline = performance.now() + 10000
+    const tick = () => {
+      if (!t0 && svg().getAttribute('data-hp-x') !== before) t0 = performance.now()
+      if (t0) frames.push(sample())
+      if (t0 && performance.now() - t0 > ms) return setTimeout(() => resolve([...frames, sample()]), 200)
+      if (!t0 && performance.now() > deadline) return reject(new Error('no swap in 10 s'))
+      requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+    htmx.trigger('#w', 'go')
+  })
+}
+
+test('time bins slide sideways, keep their nodes and read the interval under the pointer', async (t) => {
+  const [A, B] = ['frame-a', 'frame-b'].map((name) => fixture(`bins-time/${name}.svg`))
+  const server = await startStatic()
+  server.page(
+    '/bins',
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>hx-plot test</title>` +
+      `<link rel="stylesheet" href="/plot.css"><script src="/htmx.js"></script><script src="/hx-plot.js"></script></head>` +
+      `<body><div id="w" hx-get="/bins-next" hx-trigger="go" hx-swap="innerMorph">${A}</div></body></html>`,
+  )
+  server.frames('/bins-next', [B])
+  const { page, errors } = await launch(server.url)
+  await page.goto(server.url + '/bins')
+  await waitFor(page, () => window.hyperplot?._ && window.htmx, null, { what: 'the extension' })
+  const [before, ...frames] = await page.evaluate(sampleBins, ['bt', 600])
+  const end = frames.at(-1)
+  // The box a bar is drawn in: its path is M x0,base V top H x1 V base Z.
+  const box = (b) => {
+    const [x0, base, top, x1] = b.d.match(/-?\d*\.?\d+/g).map(Number)
+    return { left: b.m[0] * x0 + b.m[4], right: b.m[0] * x1 + b.m[4], base, top }
+  }
+  const at = (f) => new Map(f.bars.map((b) => [b.id, box(b)]))
+  const [first, last] = [at(before), at(end)]
+  assert.equal(first.size, 6)
+  assert.equal(last.size, 7, 'the bucket that left stays, and one joined')
+  const step = first.get(before.bars[1].id).left - first.get(before.bars[0].id).left
+
+  const moving = frames.filter((f) => Math.abs(f.bars[0].m[4]) > 0.01)
+  t.diagnostic(`${frames.length - 1} frames after the swap, ${moving.length} moving; a bucket is ${step.toFixed(2)} wide`)
+  assert.ok(moving.length >= 5, `the window slides for several frames (${moving.length})`)
+  let previous = Infinity
+  for (const [i, f] of frames.entries()) {
+    const boxes = at(f)
+    for (const b of f.bars) {
+      const what = `frame ${i}: ${b.id}`
+      const [, skewY, skewX, scaleY, , moveY] = b.m
+      assert.ok(Math.abs(skewY) < 1e-9 && Math.abs(skewX) < 1e-9 && Math.abs(scaleY - 1) < 1e-9 && Math.abs(moveY) < 1e-9, `${what}: ${b.m} moves sideways only`)
+      assert.equal(b.kept, first.has(b.id), `${what}: the same node as before the swap`)
+      assert.deepEqual(b.drawn.match(/-?\d*\.?\d+/g).map(Number), b.d.match(/-?\d*\.?\d+/g).map(Number), `${what}: its height does not tween`)
+      const was = first.get(b.id)
+      if (was) {
+        // Between where it was and where it goes, and the same height.
+        const { left, right, top } = boxes.get(b.id)
+        const to = last.get(b.id)
+        assert.ok(left <= was.left + 0.05 && left >= to.left - 0.05, `${what}: left edge ${left} outside ${to.left} to ${was.left}`)
+        assert.ok(right <= was.right + 0.05 && right >= to.right - 0.05, `${what}: right edge ${right} outside ${to.right} to ${was.right}`)
+        assert.ok(Math.abs(top - was.top) < 0.01, `${what}: top ${top}, was ${was.top}`)
+      }
+    }
+    // The bars stay a bucket apart, 1 unit between them: they move as one.
+    const row = f.bars.map((b) => boxes.get(b.id))
+    for (let j = 1; j < row.length; j++) assert.ok(Math.abs(row[j].left - row[j - 1].right - 1) < 0.1, `frame ${i}: a gap of ${row[j].left - row[j - 1].right} after bar ${j - 1}`)
+    assert.ok(row[0].left <= previous + 0.01, `frame ${i}: the bars never move back`)
+    previous = row[0].left
+  }
+  for (const b of end.bars) assert.deepEqual(b.m, [1, 0, 0, 1, 0, 0], `${b.id} rests where the new frame draws it`)
+  assert.equal(end.styled, 0, 'no inline styles left behind')
+
+  // Anywhere over an interval, near its edges too and over the count of
+  // zero, the pointer reads that interval.
+  const rows = await page.evaluate(() => JSON.parse(document.querySelector('#bt metadata.hp-tips').textContent).rows)
+  assert.equal(rows.length, 6)
+  for (const [i, b] of end.bars.slice(1).entries()) {
+    const { left, right } = last.get(b.id)
+    for (const x of [left + 1, (left + right) / 2, right - 1]) {
+      const p = await page.evaluate((x) => {
+        const s = document.getElementById('bt')
+        const q = new DOMPoint(x, 40).matrixTransform(s.getScreenCTM())
+        return [q.x, q.y]
+      }, x)
+      await page.mouse.move(...p)
+      await waitFor(page, (t) => [...document.querySelectorAll('.hp-tip')].some((e) => !e.hidden && e.textContent.includes(t)), rows[i].t, {
+        what: `the tooltip of ${rows[i].t} at x ${x}`,
+      })
+    }
+  }
   assert.deepEqual(
     errors.map((e) => e.message),
     [],
