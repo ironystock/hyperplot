@@ -290,7 +290,8 @@ budget").
 - `examples/showcase/`: two whole pages designed before they were charted,
   drawn through the public API alone. `/launch` steps a two-stage rocket
   through the laws of motion at startup and tells its flight over one SSE
-  stream (seven charts, a clock, a log); a brush, an event or a new width
+  stream (seven charts, a clock, a log); the five on one time axis have
+  fixed `MinMargins`, so their plots line up and stay put. A brush, an event or a new width
   replaces the streaming element, so a page never has two streams.
   `/light` computes the sun and the moon (Meeus) with the standard
   library for 20 cities, any latitude and the years 1970 to 2100; its one
@@ -2181,7 +2182,9 @@ stays at f; neither has a role.
   widens by up to one float64 step at each end (about 0.24 µs near 2026), so
   100 ns data fills about half the plot rather than all of it. `scale.Time`
   over the exact extent still places and labels the ticks. A single instant
-  is drawn mid-plot and written widened by 1 s each way; band → categories in order of first appearance across marks. Band X labels thin
+  is drawn mid-plot with 1 s on each side, and written so; a fixed
+  `TimeDomain` with equal ends is one, and what lies at other times is
+  drawn at its own place in those two seconds or past them; band → categories in order of first appearance across marks. Band X labels thin
   out to every k-th label when they would collide, and lines and dots on a band
   axis are placed at band centers.
 - **Candle width (W3):** over `Categories` a candle takes a single bar's
@@ -4271,6 +4274,7 @@ below the table):
 | `hx-plot.js` with the keys of a grid (W10, 2026-12-24) | 70,041 | 22,304 | 9,448 |
 | `hx-plot-brush.js` 0.2.0 | 9,663 | 3,161 | 1,631 |
 | `hx-plot-brush.js` 0.2.0 after the second review's fixes | 10,684 | 3,360 | 1,735 |
+| `hx-plot-brush.js` without an inline style (2026-12-24) | 10,648 | 3,280 | 1,692 |
 | `hx-plot-tween.js` 0.2.0 | 4,717 | 1,674 | 923 |
 | `hx-plot-tween.js` 0.2.0 after the second review's fixes | 5,514 | 1,842 | 1,014 |
 | `hx-plot-tween.js` leaving dot symbols out (2026-12-23) | 5,743 | 1,856 | 1,023 |
@@ -5030,14 +5034,16 @@ while building:
   false).
 - **Brush.** `pointerdown` (mouse or pen, primary button, inside
   `data-hp-plot`, chart inside an `hx-plot:brush` element, x kind time or
-  linear) stores the press as a data value, sets pointer capture and an
-  inline `user-select: none` on the chart, and calls `preventDefault`;
+  linear) stores the press as a data value, sets pointer capture and calls
+  `preventDefault`, as it does for a `selectstart` during the drag;
   `rect.hp-brush` is created in `g.hp-hover` like `hp-focus`; `pointerup`
   after ≥ 4 CSS px dispatches. After a swap, the client re-projects the
   stored value through the new geometry and redraws the rectangle (a slide
   does not translate a rectangle being dragged: its dragged edge stays under
-  the pointer); releasing removes the inline `user-select` and an emptied
-  `style` attribute; the drag
+  the pointer). The chart gets no inline `user-select`: htmx's settle
+  copies a `style` attribute to the chart that replaces it, against a strict
+  `style-src`, also during a drag, and Chrome can leave an empty one behind
+  when the style is taken away again. The drag
   ends on `lostpointercapture`, `pointercancel`, or a frame whose x kind
   cannot be brushed. Keyboard: Shift+Arrow and Shift+Home/End set
   `cur.anchor` (by key) and extend, the rectangle spans the two rows' x;
@@ -5280,7 +5286,7 @@ Python.
   `browser/radar.browser.mjs` checks both in Chrome: the pointer from the
   center to past the rim, the series a click names where outlines cross, on
   a wash and between icons, the keys, a morph, forced colours, names at a
-  phone's width in the browser's font, and the released v0.20.0 client,
+  phone's width in the font the server measures by, and the released v0.20.0 client,
   as for heatmaps.
 - Benchmarks: render 1 line × 1,000 points, 8 series × 200 points, 50 bars,
   a 50-step waterfall, and (W3) box plots (2 series × 8 categories × 200
@@ -5336,10 +5342,9 @@ Python.
   `make conformance` (in `make test`, `make check` and a CI job) runs the
   checker on what those tests never read: the files the Python and Node
   fixture renderers write (`hpcheck fixtures --out DIR --require
-  line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el,hbar-el,funnel-el,treemap-el,bullet-band,bullet-el,gauge-el,heatmap-el,radar-el,units-el,dumbbell-band,slope-band,diverging-band`,
-  the Makefile's `HPREQUIRE`, for Python's files also `multiples`
-  (`HPREQUIRE_PYTHON`), and for Node's also `dot-keys-xy` and `dot-keys-x`
-  (`HPREQUIRE_NODE`)), the
+  line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el,hbar-el,funnel-el,treemap-el,bullet-band,bullet-el,gauge-el,heatmap-el,radar-el,units-el,dumbbell-band,slope-band,diverging-band,multiples`,
+  the Makefile's `HPREQUIRE`, and for Node's files also `dot-keys-xy` and
+  `dot-keys-x`: `HPREQUIRE_NODE`), the
   gallery's and the variants' `-out` exports (`hpcheck file`, every chart
   kind against the universal rules), and the dashboard, variants, Python
   and Node servers through their configs (`spec/hpcheck/targets/` and
@@ -5410,6 +5415,9 @@ Python.
   starts shorter than its box, a chart in a modal `<dialog>` (tooltip
   painted, status region in the accessibility tree), a click on a line
   of a brushable chart (its series), Escape during a drag (no select),
+  a quick press whose click replaces the chart and a swap during a drag (no
+  `style` attribute left or copied, no policy violation), a drag over a
+  chart's text (nothing selected),
   and elements named `hyperplot`. `harness.startStatic()` also serves
   htmx's own extensions at `/ext/hx-*.js`.
   `dashboard.browser.mjs` drives the dashboard's gestures: a real drag
@@ -5501,6 +5509,9 @@ Python.
   server logs the timed-out client leaving, and a stopped server keeps the
   frame. It fails on a page error or a CSP violation, but not on console
   errors, since Chrome logs every 5xx.
+  `recipe-small-multiples.browser.mjs` runs the small-multiples recipe: the
+  panels' plots have one size and line up, a poll moves the shared axis in
+  all of them, and a brush of one zooms every one.
   `examples.browser.mjs` opens every example but the variants, and
   `variants.browser.mjs`, `variants-shapes.browser.mjs`,
   `variants-parts.browser.mjs` and `variants-comparisons.browser.mjs` the pages of
@@ -5806,8 +5817,8 @@ open" below.
    `log-y` and `log-x` (W12), `bins-linear` and `bins-time` (W14),
    `pie-el` (W5), `hbar-el` and `funnel-el` (W6), `treemap-el` (W9),
    `bullet-band`, `bullet-el` and `gauge-el` (W7), `heatmap-el` (W10),
-   `radar-el` and `units-el` (W8) and `dumbbell-band`, `slope-band` and
-   `diverging-band` (W11).
+   `radar-el` and `units-el` (W8), `dumbbell-band`, `slope-band` and
+   `diverging-band` (W11) and `multiples` (W15).
    Both skip `markers-time` (v0.14.0), whose short rows and
    empty value are MAYs they do not use, `above-time` (v0.15.0), whose
    second `g.hp-marks` is a MAY they do not use, `keyorder-xy` (v0.17.0),
@@ -5815,8 +5826,7 @@ open" below.
    whose `data-hp-key` and entry keys are optional too. Python also skips
    `dot-keys-xy` (v0.16.0) and `dot-keys-x` (v0.18.0), whose point
    classes, keys and row `p` are optional; Node draws both
-   (`HPREQUIRE_NODE`). Python draws the panels of `multiples` (W15,
-   `HPREQUIRE_PYTHON`), which Node skips. Both renderers pass their fixtures,
+   (`HPREQUIRE_NODE`). Both renderers pass their fixtures,
    and both servers, like the dashboard, pass the server checks (`make
    conformance`, also a CI job that has not run on GitHub yet). ADR 0005's
    confirmation names this item.
@@ -6165,13 +6175,14 @@ open" below.
   spec stays version 1. What the build changed from the plan is in its
   §21. The Python and Node examples draw all three (2026-12-24; their
   fixtures are in `HPREQUIRE`). Open: Firefox and Safari.
-  **W15 (small multiples): done in Go and the Python example** (2026-12-24):
+  **W15 (small multiples): done** (2026-12-24):
   `Align` and `Share`, `Axis.Categories` and `Chart.MinMargins` (see "Small
   multiples" under "Layout"); the `multiples` fixture, with `panels` in its
   input and the `same` assertion in both validators; and the
   small-multiples recipe. The spec, the client's scripts and the stylesheet
   are unchanged. What the build changed from the plan is in its §22. Open:
-  the Node port (Node skips the fixture). **W2 (parts and the waterfall)**:
+  Firefox and Safari. The Python and Node examples draw it too (2026-12-24;
+  the fixture is in `HPREQUIRE`). **W2 (parts and the waterfall)**:
   `Waterfall` (see "Public API", "Visual spec" and the Waterfall entry
   under "Output structure"); values with parts in the payload, the native
   titles and the table's part columns (spec.md §3.5, §3.7, §3.8, with
@@ -7080,10 +7091,9 @@ open" below.
   the Python and Node examples. Open: a brush on a log x axis in
   `hx-plot-brush.js`.
 - Small multiples (W15: `Align`, `Axis.Categories`, `Chart.MinMargins`) are
-  done in the Go server, with a recipe, and in the Python example
-  (`align()`); the client needed nothing. Open: an `align()` in the Node
-  example (`multiples` then moves from `HPREQUIRE_PYTHON` to `HPREQUIRE`),
-  and Shift+Arrow between panels, which is client work.
+  done in the Go server, with a recipe, and in the Python and Node examples
+  (`align()`); the client needed nothing. Open: Shift+Arrow between panels,
+  which is client work.
 - Labeled points: an annotation at one (x, y) with a note, beyond
   `RuleY`, `RuleX`, `SpanX` and `SpanY` (W13, done above). A labeled
   `Dot` covers part of it today.
@@ -7219,8 +7229,8 @@ open" below.
 - Browser coverage is a smoke test. `examples.browser.mjs` and
   `variants*.browser.mjs` open every example but `basic` (fixed port) and check one update or gesture each;
   only the dashboard and the showcase have gesture-by-gesture browser
-  tests, and only the sse-events and errors-noswap recipes have browser
-  tests of their own.
+  tests, and only the sse-events, errors-noswap and small-multiples recipes
+  have browser tests of their own.
   The sensors' select and brush, the builds' brush and filters, and the
   Python and Node gestures are tested over HTTP only.
 - What the showcase had to work around, each a gap in the renderer or the
@@ -7229,14 +7239,10 @@ open" below.
   and 12:00. Nothing but a `Shape` draws over opaque areas, and a `Shape`
   needs a linear x, so the year chart counts in months instead of using
   `Times`. A `Heatmap` takes no annotation, so the chosen day is outlined
-  by a generated stylesheet that matches `data-hp-i`. The left margin
-  follows the widest tick label, so charts stacked on one time axis pad
-  their labels to line up; `Chart.MinMargins` (W15) now does this, and the
-  showcase has yet to use it. After a quick press on a brushable chart, Chrome
-  leaves an empty `style` attribute on the `<svg>` (`removeAttribute` on a
-  style it has not serialized yet, in `hx-plot-brush.js`), which htmx's
-  settle copies on an `innerHTML` swap: a console error under a strict
-  `style-src`, avoided there with `settle:0`.
+  by a generated stylesheet that matches `data-hp-i`. For a new width
+  Launch night swaps its live part with `settle:0`: htmx gives a new element the `width` and `height` of the
+  old one with its id until an `innerHTML` swap settles, so a chart drawn
+  for the new width would be stretched to the old one for a frame.
 - The recipes are longer than one pattern needs: the live recipes'
   `main.go` files run 273 to 502 lines and the static ones 153 to 398,
   mostly the deliberately repeated server setup (now with the clock
@@ -7375,6 +7381,10 @@ open" below.
   `size` on another mark (Node ignores it; Go's types have no such
   field) and treats a `bubble.max` or `bubble.radius` beyond 1e300 as
   invalid, where Go accepts such a `Max`.
+- The Node example takes a fixed `y.domain` as Go does, upright or
+  `horizontal`: its ends in either order, equal ends for an automatic
+  domain, and an error for an end that is no number within ±1e300. A linear
+  `x.domain` with such an end is automatic there, where Go returns an error.
 - Where the Node example's dot symbols, log axes, bins and pies (`pie.mjs`,
   `symbols.mjs`, `log.mjs`, `bins.mjs`) differ from Go's. Symbols: the paths are
   Go's; a scatter's legend keys are circles only beside a series with a
@@ -7452,8 +7462,7 @@ open" below.
   Go's digits, as a bullet's do, with the same exceptions (above); a slope
   chart's, being a line's, have one decimal and "-". A coordinate that
   falls halfway between two hundredths can differ by 0.01, since the last
-  bits of sines and products do. A radar without a spoke writes no
-  outline, where Go writes one of a lone `Z`. Horizontal dumbbells and
+  bits of sines and products do. Horizontal dumbbells and
   diverging bars have the axes and annotations of the example's other
   horizontal charts. The upright ones and slope charts stand on the
   example's own margins, ticks and domain, with Go's dots, links, bars,
@@ -7467,6 +7476,30 @@ open" below.
   options named above are not read. Errors keep the example's style, with
   marks named by their types ("a dumbbell chart needs 2 or more dumbbell
   marks").
+- Where the Node example's small multiples (`align.mjs`, `categories.mjs`,
+  `margins.mjs`) differ from Go's. `align(charts, share)` takes `'xy'`,
+  `'x'`, `'y'` or `'none'`; one chart comes back as it is, with nothing
+  pinned (Go fills in what it drew, to the same bytes). Slots, shapes,
+  categories, thresholds, rows, the largest bubble, the scales of radars and
+  fixed domains are Go's, on every random figure compared, and so are, without
+  bubbles, times (but for a single one, which has the example's own minute
+  around it) and log axes. The values of `horizontal` charts and `per` are
+  too, but where labels are written differently ("1000" for "1,000") and
+  leave another width for ticks or icons. The domain of an upright linear
+  axis holds the same data, rounded once by the example's own rule, so its
+  ends and ticks can differ; the upright charts of one size have the same
+  ticks on it, at the largest of the steps they were rounded to. The margins are the widest that the example's own charts
+  need, whose labels beside upright charts are estimated at one width a
+  character: the plots of a figure line up as Go's do, not at Go's place,
+  except where `minMargins` asks for more than either needs, which gives
+  Go's; a heatmap's legend with longer numbers can take a line more. A bar
+  without categories, which Go refuses, is a chart waiting for data. Where
+  no panel has x values yet, the columns' kind still gives them an axis, as
+  it does a chart alone (Go: none). Errors read `align: chart 2: …`, those of `render()` included, and
+  more than 8 names have no error type of their own. `x.categories` and
+  `minMargins` work without `align()`, as in Go; the description of a chart of
+  dots alone says how many categories there are and not, as Go's, which are
+  the first and the last.
 - The Python example's symbols, bins, log axes and pies follow Go but for
   this. Symbols: `classes` and `keys` are read past beside them, not
   drawn. Bins: values, ticks and domains are the example's own (so

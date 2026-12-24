@@ -19,6 +19,7 @@
 // companion can interpolate an arc (spec §6.8.4).
 import { assignSlots, authorClass, finite, markName, num, round2 } from './common.mjs'
 import { elementChart, noData, valueWriter, wrapLegend } from './elements.mjs'
+import { holdRound, minMargins } from './margins.mjs'
 import { boundsText, checkRanges, rangeAt, rangeClass, rangeKeys, rangeText, RANGE_OPACITY, TARGET_KEY } from './ranges.mjs'
 import { at, sector } from './ring.mjs'
 import { BAND_PAINT } from './rows.mjs'
@@ -31,8 +32,8 @@ const REACH = 3 // px around the arc, for the target's line
 const BOLD = 1.1 // the width of bold text, of the plain text's
 const TEXT = 'dy="0.32em" text-anchor="middle"'
 
-/** renderGauge returns {svg, table} for a chart with a gauge, as render() does. */
-export function renderGauge(chart) {
+/** planGauge lays a chart with a gauge out: elementChart's plan. */
+export function planGauge(chart) {
   const { id, width = 640, height = 320 } = chart
   const { m, css, ranges } = check(chart)
   const [slot] = assignSlots([{ pin: m.slot }])
@@ -57,8 +58,10 @@ export function renderGauge(chart) {
   const keys = [{ name, cls: `hp-s${slot}${css && ` ${css}`}` }, ...(targetDrawn ? [TARGET_KEY] : []), ...rangeKeys(ranges)]
   const legend = wrapLegend(keys, width, height / 2)
   const h = height - legend.height
-  const ro = Math.max(Math.floor(Math.min(h - (F + 8), width / 2) - REACH), 4)
-  const ring = { cx: Math.round(width / 2), cy: Math.round(legend.height + (h - (F + 8) - ro + REACH) / 2 + ro), ro, ri: ro - Math.max(Math.round(ro / 4), 3) }
+  const most = Math.max(Math.floor(Math.min(h - (F + 8), width / 2) - REACH), 4)
+  const middle = Math.round(legend.height + (h - (F + 8) - most + REACH) / 2 + most)
+  const [cx, top, ro] = holdRound(minMargins(chart), width, height, [Math.round(width / 2), middle - most, most], 0.5, 4)
+  const ring = { cx, cy: top + ro, ro, ri: ro - Math.max(Math.round(ro / 4), 3) }
   const turnOf = (v) => FROM + Math.max(0, Math.min(1, (v - min) / (max - min))) / 2
   const [x, y] = at(ring, turnOf(known ? value : min), (ro + ring.ri) / 2)
   const box = [ring.cx - ro, ring.cy - ro, ring.cx + ro, ring.cy]

@@ -496,7 +496,7 @@ against the budgets in `build.mjs`:
 | File | Minified (budget) | Minified + gzip (budget) |
 |---|---|---|
 | `hx-plot.js` | 22,304 (22,528) | 9,448 (9,728) |
-| `hx-plot-brush.js` | 3,361 (4,096) | 1,736 (2,048) |
+| `hx-plot-brush.js` | 3,280 (4,096) | 1,692 (2,048) |
 | `hx-plot-tween.js` | 1,856 (2,048) | 1,023 (1,024) |
 | `hx-plot-marks.js` | 1,733 (2,048) | 971 (1,024) |
 
@@ -571,12 +571,35 @@ chart (skipped where the git tag is not there);
 pointer and keys, the series a click names where outlines cross, on a wash
 and between icons, a morph, forced colours, a phone's width, and the
 released v0.20.0 client on the same charts (skipped as above);
+`el.browser.mjs` checks hover mode `el` on pies, treemaps and small
+hand-written charts: what lies under the pointer beside labels, holes and
+edges, the outline in both themes and in forced colours, touch, the keys,
+and swaps under a resting pointer;
+`horizontal.browser.mjs` checks horizontal charts and funnels on a phone:
+long names stay inside, a swipe down a chart scrolls the page, and a tap or
+the pointer beside a bar reads its row;
+`bullet.browser.mjs` checks bullets and gauges, and `comparison.browser.mjs`
+dumbbells, slope charts and diverging bars: what lies under the pointer, a
+morph that keeps the elements and glides, forced colours, and text that
+stays inside the chart on a phone;
+`log.browser.mjs` checks log axes, which the client has no code for: hover,
+keys and select on both, a slide and a brush beside a log y axis, and
+neither on a log x axis.
 `tables.browser.mjs`, `slide.browser.mjs`, `dashboard.browser.mjs` and
 `dashboard-a11y.browser.mjs` build and run the Go dashboard.
 `recipe-sse-events.browser.mjs` runs the sse-events recipe (a named SSE event
 makes the alerts panel fetch, also after the stream element is replaced), and
 `recipe-errors-noswap.browser.mjs` the errors-noswap recipe (the chart survives
 a 5xx, a timeout, a 204 and a stopped server, and the status line updates).
+`recipe-small-multiples.browser.mjs` runs the small-multiples recipe (four
+panels line up and move their shared axis together, and a brush of one zooms
+all).
+`showcase.browser.mjs` drives every control of the showcase's two pages.
+`examples.browser.mjs` opens every example but `basic` and the variants, and
+`variants.browser.mjs`, `variants-shapes.browser.mjs`,
+`variants-parts.browser.mjs` and `variants-comparisons.browser.mjs` the pages
+of the variants, and each checks that nothing fails, that the charts are
+drawn and that one update or gesture works.
 `tutorial-stream.browser.mjs` assembles the Python server of
 [Implementing a server](../docs/implementing-a-server.md) from its Markdown and
 runs its polling page and its SSE page (`/live`).

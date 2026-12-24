@@ -165,6 +165,10 @@ class Radars(Checks):
                 c.marks[0].fill = False
                 self.assertEqual(with_class(drawn(c), 'hp-area'), [])
 
+    def test_no_spokes(self):
+        """Go's radar without spokes: neither an outline nor a wash."""
+        self.assertNotIn('d="Z"', render(Chart('r', '', [Radar('A', [], [], fill=True)]))[0])
+
     def test_geometry(self):
         """Go's TestRadarGeometry: a value's distance from the centre carries
         it, the wedges meet on their circle, and the anchors lie on the rim,

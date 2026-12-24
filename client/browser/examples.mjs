@@ -264,7 +264,14 @@ export async function selectDay(page) {
 }
 
 // showcase: Enter on a day of the moon calendar turns the almanac to it.
+// The page first asks for itself at its own width (hp-w), and a choice made
+// before the answer replaces that request (hx-sync), which Chrome reports as
+// failed. So the choice waits for the answer.
 export async function pickDay(page) {
+  const sized = () => seen.responses.some((r) => /\/light\?(?:.*&)?hp-w=\d+/.test(r.url))
+  for (let i = 0; i < 100 && !sized(); i++) await new Promise((r) => setTimeout(r, 100))
+  assert.ok(sized(), 'expected a request for /light with hp-w')
+  await page.waitForLoadState('networkidle')
   await page.focus('#moon')
   await page.keyboard.press('Home')
   await page.keyboard.press('Enter')

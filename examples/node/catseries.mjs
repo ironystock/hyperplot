@@ -1,6 +1,7 @@
 // catseries.mjs: what a radar (radar.mjs) and a unit chart (units.mjs)
 // share, as Go's plot/catseries.go does: several series over one list of
 // categories, whose rows, one per category, read every series.
+import { catList } from './categories.mjs'
 import { assignSlots, authorClass, DASH, finite, markName } from './common.mjs'
 import { BAND_PAINT } from './rows.mjs'
 import { wireText } from './wire.mjs'
@@ -8,7 +9,7 @@ import { wireText } from './wire.mjs'
 /**
  * catSeries checks the marks of a chart, which must all be of one type
  * (alone says why), and returns them as series over the categories cats,
- * which stand in the order in which they first appear:
+ * x.categories or those of the marks in the order in which they first appear:
  *
  *   { cats, series: [{ m, own (its name, '' for none), name, keyInput,
  *     slot, cls (its key's classes), ys (a value per category, null where
@@ -22,8 +23,9 @@ export function catSeries(chart, type, alone) {
     const [a, b] = [Math.max(first, other), Math.min(first, other)]
     throw new RangeError(`render: ${markName(marks[a], a)} cannot share a chart with ${markName(marks[b], b)}: ${alone}`)
   }
-  const cats = []
-  const index = new Map()
+  const list = catList(chart)
+  const cats = list ?? []
+  const index = new Map(cats.map((c, i) => [c, i]))
   const lists = marks.map((m, mi) => {
     const fail = (msg) => new RangeError(`render: ${markName(m, mi)}: ${msg}`)
     if (!m.x?.categories) throw fail('needs x categories')
@@ -31,7 +33,7 @@ export function catSeries(chart, type, alone) {
     const ys = m.y ?? []
     if (xs.length !== ys.length) throw fail(`x has ${xs.length} values but y has ${ys.length}`)
     if (new Set(xs).size !== xs.length) throw fail('lists a category twice')
-    for (const c of xs) if (!index.has(c)) index.set(c, cats.push(c) - 1)
+    for (const c of list ? [] : xs) if (!index.has(c)) index.set(c, cats.push(c) - 1)
     return { xs, ys, css: authorClass(m, mi) }
   })
   const slots = assignSlots(marks.map((m) => ({ pin: m.slot })))
@@ -39,7 +41,7 @@ export function catSeries(chart, type, alone) {
     const own = wireText(m.name || '')
     const { xs, ys, css } = lists[j]
     const values = new Array(cats.length).fill(null)
-    xs.forEach((c, i) => { values[index.get(c)] = finite(ys[i]) ? ys[i] : null })
+    xs.forEach((c, i) => { if (index.has(c)) values[index.get(c)] = finite(ys[i]) ? ys[i] : null })
     return { m, own, name: own || `Series ${j + 1}`, keyInput: own || `#${j}`, slot: slots[j], cls: `hp-s${slots[j]}${css && ` ${css}`}`, ys: values }
   })
   return { cats, series }

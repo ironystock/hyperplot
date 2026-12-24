@@ -6,7 +6,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { compact } from './common.mjs'
 import { RAMP_CLASSES, rampClass } from './ramp.mjs'
-import { chartFromInput, supported } from './render-fixtures.mjs'
+import { chartFromInput, chartsFromInput, supported } from './render-fixtures.mjs'
 import { boxEdges, boxSummary, bubbleFit, bubblePad, bubbleRadii, bubbleScale, candleEdges, candleState, chooseMode, quantile7, render, shapePath, stack, statsSummary, waterfallEdges } from './render.mjs'
 import { elements, fixture, fixtureProblems, parseXml, select, text } from './testing.mjs'
 import { thinSteps } from './ticks.mjs'
@@ -89,27 +89,27 @@ const LOG_Y_DESC = 'Line chart of p95, p50. X axis time (UTC) from Mar 3, 14:00:
   'Y axis 1 to 1000 ms, log scale. 2 values at or below zero are not shown.'
 const KNOWN = { 'log-y': [`chart svg > desc: text ${JSON.stringify(LOG_Y_DESC)}, want `] }
 
-// Every fixture of spec 1 but markers-time, above-time, keyorder-xy,
-// bar-keys-band and multiples: those this example must pass (the Makefile's HPREQUIRE_NODE), and slide.
+// Every fixture of spec 1 but markers-time, above-time, keyorder-xy and
+// bar-keys-band: those this example must pass (the Makefile's HPREQUIRE_NODE), and slide.
 const DRAWN = ['line-time', 'empty', 'bars-band', 'escaping', 'collisions', 'scatter-xy', 'slide', 'waterfall-band', 'box-band', 'candle-time', 'series-class', 'annotations-time', 'annotations-linear', 'bubble-xy', 'annotations-shape', 'cells-xy',
   'dot-keys-xy', 'dot-keys-x', 'dot-symbols-xy', 'log-y', 'log-x', 'bins-linear', 'bins-time', 'pie-el', 'hbar-el', 'funnel-el', 'treemap-el', 'bullet-band', 'bullet-el', 'gauge-el', 'heatmap-el',
-  'radar-el', 'units-el', 'dumbbell-band', 'slope-band', 'diverging-band']
+  'radar-el', 'units-el', 'dumbbell-band', 'slope-band', 'diverging-band', 'multiples']
 
-test('every fixture is drawn but the four with a skip test above, and multiples', () => {
+test('every fixture is drawn but the four with a skip test above', () => {
   const skipped = readdirSync(new URL('../../spec/conformance/', import.meta.url), { withFileTypes: true })
     .filter((d) => d.isDirectory() && !DRAWN.includes(d.name)).map((d) => d.name)
-  assert.deepEqual(skipped.sort(), ['above-time', 'bar-keys-band', 'keyorder-xy', 'markers-time', 'multiples'])
+  assert.deepEqual(skipped.sort(), ['above-time', 'bar-keys-band', 'keyorder-xy', 'markers-time'])
 })
 
 for (const name of DRAWN) {
   test(`fixture ${name}: every server assertion passes, should included`, () => {
     const input = JSON.parse(fixture(`${name}/input.json`))
     const docs = {}
-    for (const [frame, c] of input.frames ? Object.entries(input.frames) : [['chart', input.chart]]) {
+    for (const [doc, c] of chartsFromInput(input)) {
       assert.ok(supported(c))
-      const { svg, table } = render(chartFromInput(c))
-      docs[frame] = svg
-      if (input.table) docs.table = table
+      const { svg, table } = render(c)
+      docs[doc] = svg
+      if (input.table) docs[input.panels ? `${doc}-table` : 'table'] = table
     }
     const known = KNOWN[name] ?? []
     const problems = fixtureProblems(name, docs)
@@ -537,6 +537,29 @@ test('values never cause an error; structure does', () => {
   assert.throws(bad([{ type: 'dot', x: { floats: [1, 2] }, y: [1] }]), /2 x values but 1/)
   assert.throws(bad([{ type: 'sunburst', x: { floats: [1] }, y: [1] }]), /unknown type/)
   assert.throws(bad(Array.from({ length: 9 }, (_, j) => ({ type: 'dot', name: `${j}`, x: { floats: [1] }, y: [1] }))), /at most 8/)
+})
+
+test('y.domain: ends in either order, equal ends for none, and an error for no numbers, as Go has them', () => {
+  const dot = { type: 'dot', name: 'a', x: { categories: ['p', 'q'] }, y: [2, 7] }
+  const draw = (y, over = {}) => render({ id: 'd', title: 'Domain', width: 320, height: 200, y, ...over, marks: [dot] }).svg
+  for (const over of [{}, { horizontal: true }]) {
+    assert.equal(draw({ domain: [9, 0] }, over), draw({ domain: [0, 9] }, over))
+    assert.equal(draw({ domain: [9, 1], log: true }, over), draw({ domain: [1, 9], log: true }, over))
+    for (const domain of [[5, 5], [0, 0], []]) assert.equal(draw({ domain }, over), draw(undefined, over))
+    for (const domain of [[0, NaN], [Infinity, 1], [3], [null, 5], [-1e308, 1e308]]) {
+      assert.throws(() => draw({ domain }, over), /^RangeError: render: y\.domain \[.*\] must be two finite numbers within ±1e300/)
+    }
+  }
+  assert.match(draw({ domain: [9, 0] }), / data-hp-y="linear 0 9" /)
+  assert.equal(draw({ domain: [5, 5], zero: true }), draw({ zero: true }))
+  // A bubble chart's equal ends are automatic too, and so fitted to them.
+  const bubbles = (y) => render({ id: 'b', title: '', y, marks: [{ ...dot, size: [4, 9] }] }).svg
+  assert.equal(bubbles({ domain: [5, 5] }), bubbles({}))
+  // Ends, or values, that differ by float noise have ticks that would never
+  // move on: they end.
+  assert.match(draw({ domain: [5, 5.000000000000001] }), / data-hp-y="linear 5 5\.000000000000001" /)
+  assert.match(render({ id: 'n', title: '', marks: [{ ...dot, y: [1e15, 1e15 + 1] }] }).svg, / data-hp-y="linear 1000000000000000 1000000000000001" /)
+  assert.match(render({ id: 'n', title: '', marks: [{ ...dot, y: [1e17, 1e17] }] }).svg, / data-hp-y="linear 90000000000000000 110000000000000000" /)
 })
 
 // ---- Waterfalls: running totals, step classes, links and parts ----------------

@@ -8,6 +8,17 @@ export function nice(span, count) {
   return clean([1, 2, 5, 10].map((m) => m * p).find((s) => s >= span / count))
 }
 
+/**
+ * fixedDomain returns an axis's fixed linear domain, ascending, or null for an
+ * automatic one (unset, or its ends equal), as Go does. name is the axis in the error.
+ */
+export function fixedDomain(axis, name) {
+  const d = axis?.domain
+  if (!Array.isArray(d) || d[0] === d[1]) return null
+  if (!finite(d[0]) || !finite(d[1])) throw new RangeError(`render: ${name}.domain [${d.map(String).join(', ')}] must be two finite numbers within ±1e300`)
+  return [Math.min(d[0], d[1]), Math.max(d[0], d[1])]
+}
+
 // steps returns the multiples of step from lo to hi, cleaned of float noise.
 export function steps(lo, hi, step) {
   const out = []

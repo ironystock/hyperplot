@@ -41,18 +41,18 @@
   event's dot, or Enter on one, a request from the inner one, with hp-key.
   Both ask for the live part again, for the new view, and it replaces the
   old one with its stream: a plain innerHTML swap, because a new stream
-  address must not be morphed into a connected element. (settle:0 because
-  nothing should move from the old view to the new one.) #view holds what
+  address must not be morphed into a connected element. #view holds what
   the page shows now, so a zoom keeps the event and an event the zoom.
 
   #flight itself asks once the page has loaded, and when its width changes:
   hx-plot:autosize adds the width (hp-w), and the charts are drawn for it.
+  (settle:0, or htmx would show them at the old charts' width for a frame.)
   Only that answer has a stream, so a page never opens two.
 */}}
 <div hx-plot:brush hx-get="/launch/flight" hx-trigger="htmx:plot:brush" hx-include="#view input"
-     hx-target="#flight" hx-swap="innerHTML settle:0" hx-sync="#flight:replace">
+     hx-target="#flight" hx-swap="innerHTML" hx-sync="#flight:replace">
   <div hx-get="/launch/flight" hx-trigger="htmx:plot:select" hx-include="#view input"
-       hx-target="#flight" hx-swap="innerHTML settle:0" hx-sync="#flight:replace">
+       hx-target="#flight" hx-swap="innerHTML" hx-sync="#flight:replace">
     <div id="flight" hx-plot:autosize hx-get="/launch/flight" hx-trigger="load, htmx:plot:resize"
          hx-include="#view input" hx-swap="innerHTML settle:0" hx-sync="#flight:replace">{{template "flight" .Live}}</div>
   </div>
@@ -90,7 +90,7 @@
   </header>
   {{.Altitude}}
   <form class="zoom" action="/launch" method="get" aria-label="Zoom to a stretch of the flight"
-        hx-get="/launch/flight" hx-target="#flight" hx-swap="innerHTML settle:0" hx-sync="#flight:replace">
+        hx-get="/launch/flight" hx-target="#flight" hx-swap="innerHTML" hx-sync="#flight:replace">
     <p>{{if .Zoom.On}}Zoomed in.{{else}}Drag across a chart to zoom in, or click a dot to read about it.{{end}}</p>
     {{if .Zoom.Event}}<input type="hidden" name="event" value="{{.Zoom.Event}}">{{end}}
     <label>From <input id="from" name="from" value="{{.Zoom.From}}" size="7" autocomplete="off" spellcheck="false"></label>
@@ -126,7 +126,7 @@
 </section>
 {{- end}}
 
-{{define "to-flight"}}hx-get="{{.Fragment}}" hx-target="#flight" hx-swap="innerHTML settle:0" hx-sync="#flight:replace"{{end}}
+{{define "to-flight"}}hx-get="{{.Fragment}}" hx-target="#flight" hx-swap="innerHTML" hx-sync="#flight:replace"{{end}}
 
 {{define "facts" -}}
 <dl class="facts">{{range .}}<div><dt>{{.Name}}</dt><dd>{{.Value}}{{with .Unit}} <span>{{.}}</span>{{end}}</dd></div>{{end}}</dl>

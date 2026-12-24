@@ -319,11 +319,13 @@ def outline(p: RadarPlan, s: CatSeries) -> tuple[str, str]:
     values, so that CSS can move its corners along the spokes; else it is one
     open line per run of neighbouring spokes with values, and the wash goes
     from each to the centre. A value between two missing ones is its dot
-    alone."""
+    alone, and without spokes there is nothing."""
     n = len(s.ys)
+    if not n:
+        return '', ''
     first = next((i for i in range(n) if s.ys[i - 1] is None), None)  # the spoke after a missing value
     if first is None:
-        d = _path([p.dot(s, i) for i in range(n)]) + 'Z' if n else 'Z'
+        d = _path([p.dot(s, i) for i in range(n)]) + 'Z'
         return d, d
     runs: list[list[tuple[float, float]]] = [[]]
     for i in ((first + k) % n for k in range(n)):

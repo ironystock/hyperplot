@@ -85,3 +85,30 @@ func TestRepoPathMentions(t *testing.T) {
 		t.Fatal("no examples/ or tools/ paths found; is the pattern out of date?")
 	}
 }
+
+// TestBrowserTestsListed checks that client/README.md and DESIGN.md name
+// every real-browser test file, and none that is gone.
+func TestBrowserTestsListed(t *testing.T) {
+	files, err := filepath.Glob(filepath.FromSlash("../client/browser/*.browser.mjs"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("found no browser tests: %v", err)
+	}
+	have := map[string]bool{}
+	for _, f := range files {
+		have[filepath.Base(f)] = true
+	}
+	for _, doc := range []string{"client/README.md", "docs/DESIGN.md"} {
+		named := map[string]bool{}
+		for _, m := range regexp.MustCompile(`[\w-]+\.browser\.mjs`).FindAllString(readRepoFile(t, doc), -1) {
+			named[m] = true
+			if !have[m] {
+				t.Errorf("%s names %s, which is not in client/browser", doc, m)
+			}
+		}
+		for f := range have {
+			if !named[f] {
+				t.Errorf("%s does not name client/browser/%s", doc, f)
+			}
+		}
+	}
+}

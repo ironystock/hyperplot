@@ -19,6 +19,7 @@
 import { catRows, catSeries, catTitle, describeValues, plural, seriesPhrase } from './catseries.mjs'
 import { MINUS, num } from './common.mjs'
 import { elementChart, noData, valueWriter, wrapLegend } from './elements.mjs'
+import { holdRound, minMargins } from './margins.mjs'
 import { at, sector, turn } from './ring.mjs'
 import { thin } from './rows.mjs'
 import { textWidth, truncate } from './textwidth.mjs'
@@ -37,8 +38,8 @@ const DOT_R = 4
 const SIDE = 1e-9 // a spoke less far off the middle than this stands in it
 const PAINT = 'fill="currentColor" fill-opacity="0.7"'
 
-/** renderRadar returns {svg, table} for a chart with a radar, as render() does. */
-export function renderRadar(chart) {
+/** planRadar lays a chart with a radar out: elementChart's plan, with its scale, { lo, hi, fixed (whether by y.domain), values (those drawn) }. */
+export function planRadar(chart) {
   const { width = 640, height = 320 } = chart
   const data = check(chart)
   const { cats, series } = data
@@ -57,7 +58,7 @@ export function renderRadar(chart) {
   if (!(hi > lo) || (!fixed && hi < 1e-290)) hi = 1 // all zero, or nothing
 
   const turnOf = (i) => i / n
-  const { rim, cx, cy, labeled } = place(cats, turnOf, width, legend.height + TOP, height)
+  const { rim, cx, cy, labeled } = place(cats, turnOf, width, legend.height + TOP, height, minMargins(chart))
   const ring = { cx, cy, ro: rim + REACH, ri: 0 }
   const count = Math.max(2, Math.round(rim / RING_SPACING))
   if (!fixed) hi = roundDomain(lo, hi, false, count)[1]
@@ -77,7 +78,8 @@ export function renderRadar(chart) {
   }
   const half = 0.5 / n
   const box = [cx - ring.ro, cy - ring.ro, cx + ring.ro, cy + ring.ro]
-  return elementChart(chart, {
+  const plan = elementChart(chart, {
+    cats,
     width,
     height,
     box,
@@ -104,6 +106,7 @@ export function renderRadar(chart) {
       axis('hp-axis-y', labeled && n ? rings.filter((r) => r.text).map((r) => label('hp-tick hp-label', cx - 6, cy - r.r, 'end', r.text)).join('') : ''),
     labels: values.length ? '' : noData(box),
   })
+  return { ...plan, scale: { lo, hi, fixed, values } }
 }
 
 // check checks the chart's marks, as Go's radar.build does, and returns
@@ -122,10 +125,10 @@ const sideOf = (dx) => (dx > SIDE ? 'start' : dx < -SIDE ? 'end' : 'middle')
 /**
  * place returns the largest radar, on whole px, that fits under top with its
  * names, which ask for a quarter of the width each at most, and without them
- * where it would be too small: { rim (its radius), cx, cy, labeled }. None
- * of it depends on the values, so that a live radar keeps its place.
+ * where it would be too small, held to the least margins (holdRound):
+ * { rim (its radius), cx, cy, labeled }. None of it depends on the values, so that a live radar keeps its place.
  */
-function place(cats, turnOf, width, top, height) {
+function place(cats, turnOf, width, top, height, margins) {
   const h = Math.max(height - top, 1)
   const widths = cats.map((c) => Math.min(textWidth(c, F), width / 4))
   // How far a radar of radius r reaches above and below its centre, and
@@ -156,7 +159,10 @@ function place(cats, turnOf, width, top, height) {
   const labeled = rim >= MIN_LABELED
   if (!labeled) rim = Math.max(fit(false), 4)
   const { up, down } = reach(rim, labeled)
-  return { rim, labeled, cx: Math.round(width / 2), cy: Math.round(top + up + Math.max(h - up - down, 0) / 2) }
+  const cy = Math.round(top + up + Math.max(h - up - down, 0) / 2)
+  const [cx, y0, ro] = holdRound(margins, width, height, [Math.round(width / 2), cy - rim - REACH, rim + REACH], 1, 4 + REACH)
+  rim = ro - REACH
+  return { rim, labeled: labeled && rim >= MIN_LABELED, cx, cy: y0 + ro }
 }
 
 const path = (points) => points.map(([x, y], i) => `${i ? 'L' : 'M'}${num(x)},${num(y)}`).join('')

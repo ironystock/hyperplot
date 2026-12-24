@@ -158,7 +158,8 @@ export const fixture = (path) => readFileSync(new URL(path, fixtures), 'utf8')
 
 /**
  * fixtureProblems runs the checks.json of fixture against docs, a map of
- * {chart, table, 'frame-a', ...} to the raw text this renderer wrote. It
+ * {chart, table, 'frame-a', 'panel-1', 'panel-1-table', ...} to the raw text
+ * this renderer wrote. It
  * returns a list of problems (empty when everything passes), including the
  * `should` assertions, which this example meets but for the wording of one
  * description (KNOWN in render.test.mjs).
@@ -174,7 +175,7 @@ export function fixtureProblems(name, docs) {
       problems.push(`${k}: not well-formed: ${err.message}`)
     }
   }
-  const svgs = Object.keys(docs).filter((k) => k !== 'table')
+  const svgs = Object.keys(docs).filter((k) => !/(^|-)table$/.test(k))
   const f = checks.forbid ?? {}
   for (const k of Object.keys(parsed)) {
     for (const el of elements(parsed[k])) {
@@ -199,8 +200,13 @@ export function fixtureProblems(name, docs) {
     }
   }
   for (const a of checks.server ?? []) {
-    const doc = parsed[a.in === 'table' ? 'table' : a.frame ?? (svgs.includes('chart') ? 'chart' : svgs[0])]
-    if (!doc) continue
+    const chart = a.frame ?? (svgs.includes('chart') ? 'chart' : svgs[0])
+    const at = a.in !== 'table' ? chart : a.frame ? `${a.frame}-table` : 'table' // a panel's table is its own
+    const doc = parsed[at]
+    if (!doc) {
+      if (!(at in docs)) problems.push(`${at}: not rendered`)
+      continue
+    }
     const where = `${a.frame ?? a.in ?? 'chart'} ${a.sel}`
     const els = select(doc, a.sel)
     if (a.count !== undefined ? els.length !== a.count : els.length === 0) {
@@ -248,6 +254,14 @@ export function fixtureProblems(name, docs) {
         }
       }
     }
+  }
+  // One value over every match in every panel. A panel without a match is
+  // passed over, as it may lack a series, but two must have one.
+  for (const { sel, attr } of checks.same ?? []) {
+    const found = svgs.filter((k) => parsed[k]).map((k) => select(parsed[k], sel).map((el) => el.attrs[attr])).filter((vs) => vs.length)
+    const values = new Set(found.flat())
+    if (found.length < 2) problems.push(`same ${sel}: ${found.length} panels have a match, want 2 or more`)
+    else if (values.size !== 1 || values.has(undefined)) problems.push(`same ${sel}: ${attr} is ${[...values].map((v) => JSON.stringify(v)).join(', ')}`)
   }
   for (const u of checks.unique ?? []) {
     const doc = parsed[u.in === 'table' ? 'table' : 'chart']

@@ -870,6 +870,9 @@ func (p *plan) xInDomain(s *series, i int) bool {
 		return x[i] >= lo && x[i] <= hi
 	case Times:
 		t0, t1 := p.timeDomain()
+		if t0.Equal(t1) { // drawn with a second on each side (timeWire)
+			t0, t1 = t0.Add(-instantPad), t1.Add(instantPad)
+		}
 		return !x[i].Before(t0) && !x[i].After(t1)
 	}
 	return true

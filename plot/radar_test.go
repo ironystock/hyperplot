@@ -475,3 +475,23 @@ func FuzzRadar(f *testing.F) {
 		fuzzRender(t, ch, &same)
 	})
 }
+
+// TestRadarWithoutSpokes checks that a radar with nothing to draw writes no
+// path: neither an outline nor its wash, whose data would be a lone Z.
+func TestRadarWithoutSpokes(t *testing.T) {
+	c := &Chart{ID: "c", Marks: []Mark{Radar{Name: "a", Fill: true}, Radar{Name: "b"}}}
+	b, err := c.Render()
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := parseDOM(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(query(root, "g.hp-series")); n != 2 {
+		t.Errorf("%d series groups, want 2", n)
+	}
+	for _, p := range query(root, "g.hp-marks path") {
+		t.Errorf("path.%s has d=%q", p.get("class"), p.get("d"))
+	}
+}

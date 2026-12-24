@@ -31,12 +31,15 @@ under **Changed** and marked **Breaking**.
   charts of one size line up.
 - Conformance: the `multiples` fixture, whose `input.json` has `panels`, and
   the `same` assertion, an attribute with one value in every panel, in both
-  validators. The spec and the client are unchanged. The Node
-  example does not align panels yet and skips it.
+  validators. The spec and the client are unchanged.
 - The Python example draws small multiples: `align` (`render_align.py`)
   puts up to 64 charts of any type on shared axes, as `plot.Align` does,
   and must pass `multiples`. A chart takes `categories` and `min_margins`,
   and every mark a `slot`.
+- Small multiples in the Node example: `align()` returns the panels of a
+  figure on shared axes, with one color and one shape per name and plots at
+  one place, and its charts take `x.categories` and `minMargins`. It must
+  pass `multiples` too.
 - Radars (Go): `plot.Radar` draws a series as a closed outline over 3 to 12
   spokes, up to five on the same spokes and one scale. The pointer reads
   every series on the nearest spoke (`"Speed: 2025 80, 2026 65"`), and a
@@ -298,6 +301,8 @@ under **Changed** and marked **Breaking**.
 - The Python example writes a lone surrogate as U+FFFD in the table of a
   chart with rows, and in a pie's sizes and titles, as in the metadata. It
   dropped it there, so the two differed (spec §3.7, §3.8).
+- The Python example writes no outline for a radar without spokes, where it
+  wrote a path of a lone `Z`.
 - A dash with spaces around it from a format of the caller's, and a dot's
   label or a series name that is itself a dash, no longer stand in the
   table as a bare dash, which screen readers skip: the cell is written as a
@@ -305,6 +310,20 @@ under **Changed** and marked **Breaking**.
 - hpcheck asks a server for everything over one connection for as long as
   the server keeps it open. A long run opened thousands, which on Windows
   could use up the ports and fail with WinError 10048.
+- The Node example draws an upright chart whose `y.domain` has its ends
+  reversed (as if in order) or equal (an automatic domain), as Go does. The
+  first threw a `TypeError`, and the second could loop forever, as could
+  values that differ by float noise. A `y.domain` with an end that is no
+  number is an error that says so.
+- `hx-plot-brush.js` puts no inline style on a chart during a drag. Chrome
+  could leave an empty `style` attribute after a quick press, and when a swap
+  replaced the chart then or during a drag, htmx copied the attribute to the
+  new one, an error in the console under a strict `style-src`.
+- A fixed `TimeDomain` whose ends are one time (Go) draws what lies at other
+  times at its own place, a second on each side of that time, as `data-hp-x`
+  says. It drew all of it in the middle of the plot. Points in those two
+  seconds have rows. And a rule at the only time a chart has keeps its label
+  when that time is not a whole millisecond.
 
 ## [0.20.0] - 2026-12-23
 
