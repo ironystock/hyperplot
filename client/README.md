@@ -567,6 +567,10 @@ marks and selects one in mode `x`;
 the grid's keys, a morph that adds a column, a phone's width, the contrast
 of values printed on each step, and the released v0.20.0 client on the same
 chart (skipped where the git tag is not there);
+`radar.browser.mjs` checks radars and unit charts: the spokes and rows by
+pointer and keys, the series a click names where outlines cross, on a wash
+and between icons, a morph, forced colours, a phone's width, and the
+released v0.20.0 client on the same charts (skipped as above);
 `tables.browser.mjs`, `slide.browser.mjs`, `dashboard.browser.mjs` and
 `dashboard-a11y.browser.mjs` build and run the Go dashboard.
 `recipe-sse-events.browser.mjs` runs the sse-events recipe (a named SSE event

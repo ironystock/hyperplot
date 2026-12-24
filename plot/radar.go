@@ -268,7 +268,7 @@ func (m *radar) layout(p *plan, e *elChart, top float64) {
 			if v := float64(math.Abs(dy)*(r+radarGap+lh/2)) + lh/2; dy < 0 {
 				up = math.Max(up, v)
 			} else {
-				down = math.Max(down, v)
+				down = math.Max(down, v+f/12) // a descender reaches below the box
 			}
 			if math.Abs(dx) > 1e-9 {
 				ok = ok && float64(math.Abs(dx)*(r+radarGap))+math.Min(width(l), w/4) <= w/2
