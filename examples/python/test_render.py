@@ -3814,8 +3814,8 @@ class Log(unittest.TestCase):
 
     def test_ticks_apart(self):
         """The labels of a short or a narrow log chart keep the gaps of an
-        extended linear axis, but for the last two, which stay: they clear
-        each other at the 5.6 px a digit really takes, if not at 7."""
+        extended linear axis, down to one label where two do not fit, as in
+        Go."""
         for size in range(90, 400, 10):
             for d in ((100, 500), (1, 9), (1, 10), (2, 14), (9, 95), (3350, 17350), (0.0039, 0.05), (1, 700), (1, 1e5),
                       (4.62, 5.21)):
@@ -3825,8 +3825,7 @@ class Log(unittest.TestCase):
                     ys = [p.y.py(v) for v in p.y.ticks]
                     self.assertTrue(all(a - b >= TICK_GAP_Y for a, b in zip(ys, ys[1:])), ys)
                     xs = p.x.ticks()
-                    wide, gap = (3.5, TICK_GAP_X) if len(xs) > 2 else (2.8, 0)
-                    self.assertTrue(all(b - a >= (len(s) + len(t)) * wide + gap - 1e-9
+                    self.assertTrue(all(b - a >= (len(s) + len(t)) * 3.5 + TICK_GAP_X - 1e-9
                                         for (a, s), (b, t) in zip(xs, xs[1:])), xs)
                     self.assertGreaterEqual(min(len(p.y.ticks), len(xs)), 1)
 

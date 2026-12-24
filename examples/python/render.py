@@ -1088,8 +1088,8 @@ def clear_log_ticks(lo: float, hi: float, count: int, px: Callable[[float], floa
     neighbouring pair room(a, b) px apart or more through px, and failing
     that every k-th of the last ones, as Go's logYTicks thins them: the
     ticks of a log axis crowd toward the top of a decade, so a count alone
-    does not keep their labels apart. Two always stay, as on an extended
-    linear axis (thin_steps)."""
+    does not keep their labels apart. Failing that too, the lowest tick
+    stands alone, as Go thins its x labels."""
     def apart(ts: list[float]) -> bool:
         return all(abs(px(b) - px(a)) >= room(a, b) for a, b in zip(ts, ts[1:]))
 
@@ -1103,7 +1103,7 @@ def clear_log_ticks(lo: float, hi: float, count: int, px: Callable[[float], floa
     every, k = ticks, 2
     while not apart(ticks) and k < len(every):
         ticks, k = every[::k], k + 1
-    return ticks
+    return ticks if apart(ticks) else ticks[:1]
 
 
 def log_label(lo: float, hi: float, v: float) -> str:
