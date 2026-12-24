@@ -112,6 +112,25 @@ func BenchmarkRenderPie6(b *testing.B) {
 	}}})
 }
 
+// BenchmarkRenderTreemap500 draws a treemap at the cap: 500 leaves of very
+// uneven sizes in 8 groups.
+func BenchmarkRenderTreemap500(b *testing.B) {
+	benchRender(b, treemapAtCap())
+}
+
+// BenchmarkRenderTreemap30 draws a treemap of 30 leaves in 3 groups.
+func BenchmarkRenderTreemap30(b *testing.B) {
+	c := &Chart{Title: "Spend", Y: Axis{Label: "Spend"}}
+	for i := range 3 {
+		m := Treemap{Name: "Group " + strconv.Itoa(i+1), X: numbered(10)}
+		for j := range 10 {
+			m.Y = append(m.Y, 1000/float64(1+i+j))
+		}
+		c.Marks = append(c.Marks, m)
+	}
+	benchRender(b, c)
+}
+
 // BenchmarkRenderCandle250 draws a year of daily candles (250 trading
 // days on a time axis, prices in cents) with a 20-day moving average.
 func BenchmarkRenderCandle250(b *testing.B) {

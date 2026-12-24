@@ -50,10 +50,12 @@ type elChart struct {
 	groups []elGroup // the series groups, at most maxSeries, in drawing order
 	rows   []elRow   // the metadata and table rows, in reading and keyboard order
 
-	// The table: the heading of the row headers, the value columns, which
-	// line up with every row's values, and the cells of a total row, one
-	// per part or plain column (nil for no <tfoot>).
-	rowHead string
+	// The table: the headings of the row headers (two when the rows have a
+	// ky: the group's, then the item's), the value columns, which line up
+	// with every row's values, and the cells of a total row, one per part
+	// or plain column, "" for one a total does not apply to (nil for no
+	// <tfoot>).
+	rowHead []string
 	cols    []headCol
 	foot    []string
 
@@ -77,12 +79,20 @@ type elGroup struct {
 	// draw writes the group's marks that are no row's target, under its
 	// targets (a bar over the row band that is the target); nil for none.
 	draw func(w *svg.Writer)
+	// over writes marks over its targets that let the pointer through (a
+	// treemap group's border); nil for none.
+	over func(w *svg.Writer)
 	key  string // set by planEl
 }
 
 // elRow is one metadata row, with its target when it has one.
 type elRow struct {
-	t, k   string
+	t, k string
+	// ky is the row's second key and heads the texts of its two row
+	// headers, which joined by ", " give t (spec/spec.md §3.8). Every row
+	// of a chart has them, or none does ("").
+	ky     string
+	heads  [2]string
 	values []elValue // one per value column
 	x, y   float64   // the anchor
 
@@ -96,6 +106,15 @@ type elRow struct {
 	paint    []svg.Attr // how the target is filled and stroked
 
 	key string // set by planEl
+}
+
+// id returns what the row's key is hashed from (spec/spec.md §4.1): k,
+// and with ky, k, U+001F and ky.
+func (r *elRow) id() string {
+	if r.ky == "" {
+		return r.k
+	}
+	return r.k + "\x1f" + r.ky
 }
 
 // elValue is what one row says in one value column: the entry's slot (0
@@ -138,7 +157,7 @@ func (p *plan) planEl(marks []markView) error {
 	}
 	seen = make(map[string]bool, len(e.rows))
 	for i := range e.rows {
-		e.rows[i].key = uniqueKey(e.rows[i].k, seen)
+		e.rows[i].key = uniqueKey(e.rows[i].id(), seen)
 	}
 
 	if p.c.Standalone {
@@ -167,7 +186,7 @@ func (e *elChart) row(i int) tipRow {
 	for j, x := range r.values {
 		v[j] = tipEntry{slot: x.slot, name: tipName(x.name), value: e.cols[j].text(x)}
 	}
-	return tipRow{t: r.t, k: r.k, v: v}
+	return tipRow{t: r.t, k: r.k, ky: r.ky, v: v}
 }
 
 // reading returns what a row says, as the client announces it and as a
@@ -236,6 +255,9 @@ func (p *plan) writeEl(w *svg.Writer) {
 			g.draw(w)
 		}
 		p.writeTargets(w, i)
+		if g.over != nil {
+			g.over(w)
+		}
 		w.Close("g")
 	}
 	w.Close("g")
@@ -275,9 +297,10 @@ func (p *plan) writeTargets(w *svg.Writer, group int) {
 }
 
 // table writes the rows as a flat table (spec/spec.md §3.8): one body row
-// per metadata row, in the same order, and the totals in a <tfoot>.
+// per metadata row, in the same order, and the totals in a <tfoot>. A row
+// with a ky has two row headers.
 func (e *elChart) table(t *tableWriter, p *plan) {
-	t.head([]string{e.rowHead}, e.cols)
+	t.head(e.rowHead, e.cols)
 	cell := func(v string) {
 		if v == "" {
 			v = missing
@@ -288,7 +311,12 @@ func (e *elChart) table(t *tableWriter, p *plan) {
 	for i := range e.rows {
 		r := &e.rows[i]
 		t.row(p.id + "-r-" + r.key)
-		t.cell("th", "row", r.t)
+		if r.ky != "" {
+			t.cell("th", "row", r.heads[0])
+			t.cell("th", "row", r.heads[1])
+		} else {
+			t.cell("th", "row", r.t)
+		}
 		for j, v := range r.values {
 			if e.cols[j].parts == nil {
 				t.value(v.parts[0])
@@ -303,9 +331,17 @@ func (e *elChart) table(t *tableWriter, p *plan) {
 	t.raw("</tbody>")
 	if e.foot != nil {
 		t.raw("<tfoot><tr>")
-		t.cell("th", "row", "Total")
+		if n := len(e.rowHead); n > 1 {
+			t.raw(`<th scope="row" colspan="` + strconv.Itoa(n) + `">Total</th>`)
+		} else {
+			t.cell("th", "row", "Total")
+		}
 		for _, v := range e.foot {
-			cell(v)
+			if v == "" {
+				t.raw("<td></td>")
+				continue
+			}
+			t.value(v)
 		}
 		t.raw("</tr></tfoot>")
 	}

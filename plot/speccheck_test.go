@@ -56,10 +56,11 @@ type wireTipsPayload struct {
 }
 
 type wireTipsRow struct {
-	T *string             `json:"t"`
-	K *string             `json:"k"`
-	P json.RawMessage     `json:"p"`
-	V [][]json.RawMessage `json:"v"`
+	T  *string             `json:"t"`
+	K  *string             `json:"k"`
+	KY json.RawMessage     `json:"ky"`
+	P  json.RawMessage     `json:"p"`
+	V  [][]json.RawMessage `json:"v"`
 }
 
 // entryLen reports whether a row entry has the length of [slot, name,
@@ -750,7 +751,8 @@ func checkTips(r *specReport, root *xnode, raw []byte, geo wireGeometry, nSeries
 	if n > 0 && geo.xKind == "" && tips.Mode != "el" {
 		r.addf("§4.2: %d rows but no data-hp-x", n)
 	}
-	keys := map[string]bool{}
+	keys := map[[2]string]bool{} // each k with its ky, "" for none
+	withKY := 0
 	// after records each pair of slots seen in one row, the first before
 	// the second: entries keep series order, so no other row may list
 	// the two the other way round.
@@ -770,16 +772,30 @@ func checkTips(r *specReport, root *xnode, raw []byte, geo wireGeometry, nSeries
 				r.addf("§3.5: row %d p %s is not a string", i, row.P)
 			}
 		}
+		// ky, the second key, is a non-empty string, only in mode el, whose
+		// rows are then unique by k and ky.
+		ky := ""
+		if row.KY != nil {
+			withKY++
+			if tips.Mode != "el" {
+				r.addf("§3.5: row %d has a ky in mode %s", i, tips.Mode)
+			} else if row.KY[0] != '"' || json.Unmarshal(row.KY, &ky) != nil || ky == "" {
+				r.addf("§3.5: row %d ky %s is not a non-empty string", i, row.KY)
+			}
+		}
 		if row.K == nil {
 			r.addf("§4.3: row %d has no k", i)
 			continue
 		}
 		k := *row.K
 		if tips.Mode != "xy" {
-			if keys[k] {
+			if key := [2]string{k, ky}; !keys[key] {
+				keys[key] = true
+			} else if ky != "" {
+				r.addf("§4.3: row key %q with ky %q repeats", k, ky)
+			} else {
 				r.addf("§4.3: row key %q repeats", k)
 			}
-			keys[k] = true
 		}
 		checkKey(r, k, geo)
 		// Mode xy lists the point's own series. Modes x and band list the
@@ -839,6 +855,9 @@ func checkTips(r *specReport, root *xnode, raw []byte, geo wireGeometry, nSeries
 		if px, ok := keyX(k, geo); ok && has && math.Abs(px-drawn) > geometryTolerance {
 			r.addf("§4.2: row %d key %q maps through data-hp-x to x %v but is drawn at %v", i, k, px, drawn)
 		}
+	}
+	if withKY > 0 && withKY < n {
+		r.addf("§3.5: %d of %d rows have a ky; every row has one, or none", withKY, n)
 	}
 	return tips
 }
@@ -1028,8 +1047,13 @@ func checkTable(r *specReport, b []byte, id string, tips wireTipsPayload, order 
 		ids[rid] = true
 		if tips.Mode != "xy" {
 			// A label column may come first (dot labels); the x label is
-			// the row's one th[scope=row].
-			if len(query(tr, `tr > th[scope="row"]`)) != 1 {
+			// the row's one th[scope=row]. A row with a ky may have two.
+			switch heads := query(tr, `tr > th[scope="row"]`); {
+			case i < len(tips.Rows) && tips.Rows[i].KY != nil:
+				if len(heads) != 1 && len(heads) != 2 {
+					r.addf("§3.8: row %s is not headed by one or two th[scope=row]", rid)
+				}
+			case len(heads) != 1:
 				r.addf("§3.8: row %s is not headed by one th[scope=row]", rid)
 			}
 		}
@@ -1067,7 +1091,9 @@ func checkTable(r *specReport, b []byte, id string, tips wireTipsPayload, order 
 // rows are compared in order, this also checks the order §3.8 requires.
 // Text is compared as XML carries it: the controls §3.6 drops are dropped
 // from the metadata's strings too. In mode el (order nil) the cells after
-// the header hold the row's values by position: one, or one per series.
+// the header hold the row's values by position: one, or one per series;
+// a row with a ky may have two headers, whose texts joined by ", " are
+// the row's heading.
 func checkTableRow(r *specReport, tr *xnode, rid, mode string, row wireTipsRow, cols []tableColumn, order []int) {
 	heading := ""
 	if row.T != nil {
@@ -1108,17 +1134,21 @@ func checkTableRow(r *specReport, tr *xnode, rid, mode string, row wireTipsRow, 
 		}
 		return
 	}
-	if len(heads) != 1 {
+	if len(heads) != 1 && (len(heads) != 2 || row.KY == nil) {
 		return // reported by checkTable
+	}
+	head := heads[0].text()
+	if len(heads) == 2 {
+		head += ", " + heads[1].text()
 	}
 	// In mode band the heading may be the server's words for the band (a
 	// waterfall step's heading, §3.5); the header then reads the category,
 	// which is the row key k.
-	if got := heads[0].text(); got != heading && (mode != "band" || row.K == nil || got != xmlChars(*row.K)) {
-		r.addf("§3.8: row %s is headed %q, but its metadata row reads %q", rid, got, heading)
+	if head != heading && (mode != "band" || row.K == nil || head != xmlChars(*row.K)) {
+		r.addf("§3.8: row %s is headed %q, but its metadata row reads %q", rid, head, heading)
 	}
 	cells := tr.elements()
-	at := slices.Index(cells, heads[0])
+	at := slices.Index(cells, heads[len(heads)-1])
 	got := cellValues(cells[at+1:])
 	if hasParts(cols) {
 		if len(cols) != len(cells) {

@@ -36,7 +36,7 @@ type elBandsView struct {
 func (m *elBandsView) markName() string { return "" }
 
 func (m *elBandsView) build(p *plan, _ []markView) (*elChart, error) {
-	e := &elChart{desc: "Bands.", rowHead: "Category"}
+	e := &elChart{desc: "Bands.", rowHead: []string{"Category"}}
 	m.bars = make([][]string, len(m.names))
 	for i, n := range m.names {
 		e.groups = append(e.groups, elGroup{name: n, id: n, slot: i + 1, draw: func(w *svg.Writer) {
@@ -190,7 +190,49 @@ func textChart() *Chart {
 	return c
 }
 
+// treemapMutationChart draws two groups, whose rows have a ky; both have a
+// leaf "a".
+func treemapMutationChart() *Chart {
+	return &Chart{ID: "m", Title: "M", Width: 240, Height: 160, Marks: []Mark{
+		Treemap{Name: "g", X: Categories{"a", "b"}, Y: []float64{3, 1}},
+		Treemap{Name: "h", X: Categories{"a"}, Y: []float64{4}},
+	}}
+}
+
+// oneRowHeader returns treemapMutationChart's table with one row header a
+// row, its heading t, which the spec allows as well (§3.8).
+func oneRowHeader(t *testing.T) []byte {
+	h, err := treemapMutationChart().Table()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return []byte(strings.NewReplacer(`<th scope="col">Group</th>`, "", `</th><th scope="row">`, ", ", ` colspan="2"`, "").Replace(string(h)))
+}
+
+func TestSpecCheckOneRowHeader(t *testing.T) {
+	table := oneRowHeader(t)
+	if !strings.Contains(string(table), `<th scope="row">g, b</th>`) {
+		t.Fatalf("not one header a row:\n%s", table)
+	}
+	assertSpec(t, "one row header", mustRender(t, treemapMutationChart()), table)
+}
+
+// secondHead heads the second body row of treemapMutationChart's table.
+const secondHead = `<th scope="row">g</th><th scope="row">b</th>`
+
 var elMutations = []elMutation{
+	{"two row headers", treemapMutationChart, true, `<td>`, `<td>`, ""},
+	{"three row headers", treemapMutationChart, true, secondHead, secondHead + `<th scope="row">x</th>`, "is not headed by one or two th[scope=row]"},
+	{"another group's header", treemapMutationChart, true, secondHead, `<th scope="row">h</th><th scope="row">b</th>`, `but its metadata row reads "g, b"`},
+	{"row headers the other way round", treemapMutationChart, true, secondHead, `<th scope="row">b</th><th scope="row">g</th>`, "is headed"},
+	{"two row headers without a ky", pieMutationChart, true, `<th scope="row">a</th>`, `<th scope="row">a</th><th scope="row">a</th>`, "is not headed by one th[scope=row]"},
+	{"value under two row headers", treemapMutationChart, true, `<td>12.5%</td>`, `<td>12%</td>`, "but its metadata row"},
+	{"a row without a ky", treemapMutationChart, false, `"k":"b","ky":"g"`, `"k":"b"`, "2 of 3 rows have a ky"},
+	{"an empty ky", treemapMutationChart, false, `"k":"b","ky":"g"`, `"k":"b","ky":""`, "is not a non-empty string"},
+	{"a null ky", treemapMutationChart, false, `"k":"b","ky":"g"`, `"k":"b","ky":null`, "is not a non-empty string"},
+	{"a number as ky", treemapMutationChart, false, `"k":"b","ky":"g"`, `"k":"b","ky":3`, "is not a non-empty string"},
+	{"k and ky twice", treemapMutationChart, false, `"k":"b","ky":"g"`, `"k":"a","ky":"g"`, "repeats"},
+	{"k twice without a ky", pieMutationChart, false, `"k":"b"`, `"k":"a"`, "repeats"},
 	{"control characters", textChart, false, `data-hp="1"`, `data-hp="1"`, ""},
 	{"y scale", pieMutationChart, false, `data-hp-plot=`, `data-hp-y="linear 0 1" data-hp-plot=`, "mode el with data-hp-y"},
 	{"linear x scale", pieMutationChart, false, `data-hp-plot=`, `data-hp-x="linear 0 1" data-hp-plot=`, "mode el with data-hp-x kind"},

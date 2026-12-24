@@ -241,12 +241,12 @@ func (m *pie) build(p *plan, marks []markView) (*elChart, error) {
 		name = validText(p.c.Y.Label)
 	}
 	e := &elChart{
-		rowHead: "Category",
+		rowHead: []string{"Category"},
 		cols:    []headCol{{label: "Value", parts: []string{"", "Share"}}},
 		snaps:   true,
 	}
 	if l := p.c.X.Label; l != "" {
-		e.rowHead = l
+		e.rowHead[0] = l
 	}
 	if name != "" {
 		e.cols[0].label = name
@@ -293,7 +293,7 @@ func (m *pie) build(p *plan, marks []markView) (*elChart, error) {
 	}
 	e.empty = total == 0
 	if total > 0 {
-		e.foot = []string{p.sizeText(total), "100%"}
+		e.foot = []string{p.totalText(total), "100%"}
 	}
 	if !m.NoLabels {
 		e.minHeight = m.labelsHeight(p)
@@ -332,6 +332,14 @@ func (p *plan) sizeText(v float64) string {
 		return "" // a formatter's dash is no value (see plan.parts)
 	}
 	return s + p.yUnit
+}
+
+// totalText formats the sum of sizes for the table's foot.
+func (p *plan) totalText(v float64) string {
+	if s := p.sizeText(v); s != "" {
+		return s
+	}
+	return missing
 }
 
 // shareText formats a share from 0 to 1 as a percentage with at most one
@@ -378,7 +386,7 @@ func (m *pie) describe(e *elChart, name string, bad int) string {
 	case e.empty:
 		b.WriteString(" No data.")
 	default:
-		if e.foot[0] != "" {
+		if e.foot[0] != missing {
 			b.WriteString(" Total " + e.foot[0] + ".")
 		}
 		if bad > 0 {

@@ -33,6 +33,7 @@ type tipRow struct {
 	t, k string
 	v    []tipEntry
 	p    string
+	ky   string // the second key, mode el only; "" for none (no field)
 }
 
 // tipsAxis is the payload for modes "x" and "band".
@@ -293,7 +294,7 @@ func (p *plan) tipsBand() tipsAxis {
 		if h := heads[cat]; h != "" {
 			head = h
 		}
-		t.rows[ci] = tipRow{head, cat, p.entries(idx, xkey{s: cat}, true), ""}
+		t.rows[ci] = tipRow{t: head, k: cat, v: p.entries(idx, xkey{s: cat}, true)}
 	}
 	return t
 }
@@ -387,7 +388,7 @@ func (p *plan) tipsX() tipsAxis {
 	t := tipsAxis{mode: "x", xs: make([]float64, len(cols)), top: r2(p.t), bottom: r2(p.b), rows: make([]tipRow, len(cols))}
 	for ci, c := range cols {
 		t.xs[ci] = r2(c.px)
-		t.rows[ci] = tipRow{p.xValue(c.s, c.i), c.k.rowKey(p.xk), p.entries(idx, c.k, true), ""}
+		t.rows[ci] = tipRow{t: p.xValue(c.s, c.i), k: c.k.rowKey(p.xk), v: p.entries(idx, c.k, true)}
 	}
 	return t
 }
@@ -414,7 +415,7 @@ func (p *plan) tipsXY() tipsXY {
 			}
 			t.pts = append(t.pts, [2]float64{r2(s.px[i]), r2(s.pyHi[i])})
 			// The point's own key, which the client sends as hp-key.
-			t.rows = append(t.rows, tipRow{head, k.rowKey(p.xk), []tipEntry{{slot, tipName(s.label), p.pointValue(s, i), ""}}, s.pointKey(i)})
+			t.rows = append(t.rows, tipRow{t: head, k: k.rowKey(p.xk), v: []tipEntry{{slot, tipName(s.label), p.pointValue(s, i), ""}}, p: s.pointKey(i)})
 		}
 	}
 	return t
