@@ -7379,9 +7379,7 @@ open" below.
   wider than Go's dots, so that its rows can break earlier and the plot
   start a row lower. The clip of a chart whose series with a symbol have no
   point yet is a plain dot's.
-  A rulex lies on its row's half pixel; Go draws it 1 px higher in the
-  rare chart where the row's place down equals the plot's right edge
-  (`annot.go` holds it to `p.r`, meant for upright rules). Under about 100 px of width, value ticks that a
+  Under about 100 px of width, value ticks that a
   bubble's domain leaves too close are thinned where Go lets them touch,
   so the plot's right edge can differ there too. A value tick of 10000 is
   wider than Go's "10K", so a crowded axis can keep fewer ticks than Go's.

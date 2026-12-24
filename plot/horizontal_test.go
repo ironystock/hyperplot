@@ -778,3 +778,35 @@ func TestHorizontalAnchorOutsideZero(t *testing.T) {
 		}
 	}
 }
+
+// TestHorizontalRuleX: a RuleX lies on the half pixel of its row's center,
+// also where the row is as far down as the plot's right edge is across.
+func TestHorizontalRuleX(t *testing.T) {
+	passed := 0 // charts with a row at that edge
+	for h := 250.0; h <= 300; h += 0.25 {
+		c := &Chart{ID: "h", Horizontal: true, Width: 240, Height: h, Marks: []Mark{
+			hbar("a", 3, 1, 2), RuleX{X: regions},
+		}}
+		p, err := newPlan(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		root, _ := annotDoc(t, c)
+		rules := query(root, "line.hp-rule-x")
+		if len(rules) != len(regions) {
+			t.Fatalf("%d rules, want %d", len(rules), len(regions))
+		}
+		for i, n := range rules {
+			y := p.bandCenter(i)
+			if crisp(y) > p.r && y <= p.r {
+				passed++
+			}
+			if got, _ := strconv.ParseFloat(n.get("y1"), 64); got != crisp(y) {
+				t.Errorf("height %g: the rule of row %d is at %g, want %g", h, i, got, crisp(y))
+			}
+		}
+	}
+	if passed == 0 {
+		t.Error("no row was at the plot's right edge")
+	}
+}
