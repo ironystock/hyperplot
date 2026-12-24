@@ -67,7 +67,7 @@ func r2(v float64) float64 {
 // tipMode returns the hover mode (spec/spec.md §3.5): "band" for charts
 // with bars, a waterfall, boxes, bullets or a candle over Categories, "xy" for
 // charts with only dots and cells, "el" for marks drawn without axes (a
-// Pie, a Funnel, Treemaps) and for a horizontal chart, whose rows run down
+// Pie, a Funnel, Treemaps, a Gauge) and for a horizontal chart, whose rows run down
 // it, and "x" otherwise (lines, areas, bins, and a candle over time or
 // linear x).
 func (p *plan) tipMode() string {

@@ -945,8 +945,8 @@ server SHOULD then say so in words (`"Range above the scale"`). The value,
 the ends of the scale and the name of the range SHOULD be written in the
 chart (`text.hp-label` in `g.hp-labels`, the value and the range
 `hp-gauge-label`), as an arc alone cannot be read exactly and a shade does
-not say what it means. A gauge without a value keeps its row (`"–"`), its
-target and its scale. It holds arcs that change, so it has no `hp-anim`.
+not say what it means. A gauge without a value keeps its row (`"–"`),
+and still draws its target and its scale. It holds arcs that change, so it has no `hp-anim`.
 See the [`gauge-el`](../spec/conformance/gauge-el/checks.json) fixture.
 
 ### 3.6 Text and safety

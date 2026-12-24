@@ -11,8 +11,9 @@ route (`Cells`, in mode `xy`) that lands W10's ramp and cell names early:
 §3.2, §3.3, §3.5 and §4.3. W5a and W5b (hover mode `el` and the pie) were
 built on 2026-12-23, against v0.19.0; §15 records where they differ from
 the text below, §16 where W6 (horizontal charts and the funnel, built on
-2026-12-24) does, and §17 where W9's PR A (the treemap and `ky`, built on
-2026-12-24) does.
+2026-12-24) does, §17 where W9's PR A (the treemap and `ky`, built on
+2026-12-24) does, and §18 where W7's PR A (the bullet and the gauge, built
+on 2026-12-24) does.
 
 This is the detailed design behind ADR 0007: one hover mode for every chart
 that x, band and xy cannot hit, one convention for readings with several
@@ -54,6 +55,7 @@ field, starting with its name).
 15. [What W5 changed](#15-what-w5-changed)
 16. [What W6 changed](#16-what-w6-changed)
 17. [What W9 changed](#17-what-w9-changed)
+18. [What W7 changed](#18-what-w7-changed)
 
 ## 1. Scope and coverage
 
@@ -3038,7 +3040,7 @@ both validators, the conformance README and the documents of §4.9 item 8.
 | **W4** bubble | **done** (2026-12-07, with the ports; §5.4, §11 item 18): `Dot.Size`, `BubbleScale`, `Chart.Bubble`, `circle.hp-bubble`, the point table's part columns; no client change | §3.7 bubbles | `bubble-xy` | 1 | | 0.4 | 1 | 1 | 3.4 |
 | **W5** mode `el` + pie and donut | **done** (2026-12-23, with the ports, W5c, 2026-12-24; §15): the element pipeline, `Pie`, `Fold`; mode `el` in the core (without `cols` and `ky`); text-width ports; the slice-ring colour check | §1, §1.1, §2.2 mode, §2.3, §3.2, §3.3, §3.5 `el`, §3.5.1, §3.7, §3.8 flat and `tfoot`, §4.1 `-e-` and series, §4.2, §4.3, §6.5, §6.6, §6.8.4, §6.8.8, §8, Appendix B row keys | `pie-el` | 2 | 1.4 | 1.4 | 1.4 | 1.4 | 7.6 |
 | **W6** horizontal + funnel | **PR A done** (2026-12-24; §16), the ports open: `Chart.Horizontal` (Bar, Box, Dot), row bands, `Funnel` | §3.5.1 row bands | `hbar-el`, `funnel-el` | 2.7 | | 0.4 | 1.4 | 1.4 | 5.9 |
-| **W7** bullet + gauge | `Bullet`, `Range`, `Gauge`; `g.hp-ranges` | §3.3 order, §4.1 `-t-` | `bullet-band`, `bullet-el`, `gauge-el` | 1.4 | | 0.4 | 1.4 | 1.4 | 4.6 |
+| **W7** bullet + gauge | **PR A done** (2026-12-24; §18), PR B (the ports) open: `Bullet`, `Range`, `Gauge`; `g.hp-ranges` | §3.3 order, §4.1 `-t-` | `bullet-band`, `bullet-el`, `gauge-el` | 1.4 | | 0.4 | 1.4 | 1.4 | 4.6 |
 | **W8** radar + units | `Radar`, `Units`, `Icon` | none beyond W5 and W6 | `radar-el`, `units-el` | 2 | | 0.4 | 1.7 | 1.7 | 5.8 |
 | **W9** treemap + `ky` | **PR A done** (2026-12-24; §17), PR B (the ports) open: `Treemap`; `ky`, `hp-y`, `y`; `hx.Selection.Y`, `hx.ParamY` | §3.5 `ky`, §3.8 two row headers, §4.3, §5.1, §5.2, §6.6, §6.7, §6.8.6, §6.9, §9.1, Appendix B `hp-y` | `treemap-el`, `params.json` `hp-y` cases | 1.4 | 0.4 | 0.8 | 1 | 1 | 4.6 |
 | **W10** heatmap + `cols` | `Heatmap`, ramp tokens, `TestRampTokens`, matrix table, grid keys | §3.5 `cols`, §3.8 matrix, §4.1 matrix rows, §6.5 grid keys, §6.8.2 `fill` | `heatmap-el` | 2 | 0.4 | 0.8 | 1 | 1 | 5.2 |
@@ -3207,8 +3209,8 @@ DESIGN.md, "Bubble padding".)
     lands. Acceptable?
 19. **Horizontal auto height** (`Height == 0` sizes the chart from its
     categories) changes a default for the new flag only. Keep or drop?
-    Built in W6 as proposed, with rows of at least 24 px (§16); still to
-    be confirmed.
+    Built in W6 as proposed, with rows of at least 24 px (§16), and W7's
+    horizontal bullets take it; still to be confirmed.
 
 ## 12. Risks
 
@@ -3683,3 +3685,64 @@ Firefox and WebKit; and trees deeper than two levels (question 13).
 `hp-y` with no more work in the client, `hx` or the keys. `elGroup.over`
 draws over a group's targets, and `elRow.heads` gives two row headers; the
 matrix table and `cols` are still to come.
+
+## 18. What W7 changed
+
+W7's PR A (Go, both checkers, the three fixtures and the documents) was
+built on 2026-12-24 on W5, W6 and W9. [spec.md](../../spec/spec.md) and
+[DESIGN.md](../DESIGN.md) hold what was built; where §4.11, §6.2, §7.1 and
+§8 above differ, they are superseded. The differences, all for the
+maintainer to confirm:
+
+* **Contrast, measured** (`TestRangeContrast`). On the darkest of three
+  shades a bar in slot 1 has 3.09:1 in light and 3.47:1 in dark, a little under 3.2:1
+  and about the 3.4:1 of the review; the Trace theme has 2.32:1 in light
+  and 9.37:1 in dark. The palest slot of each palette has less: 1.54:1,
+  3.21:1, 2.29:1 and 2.12:1. Neighbouring shades have 1.09:1 to 1.17:1,
+  not 1.05:1. Targets keep 4.5:1 and the edges 3:1 on every shade. A 1 px
+  outline of the bar in the surface colour would lift the pale slots; it
+  was not added, because no other bar has one.
+* **Range ends are lines across the whole range**, in place of a 1 px gap
+  in the surface colour beside a tick: one sign, at 3:1, where the gap is
+  as faint as the shades it parts.
+* **Ranges cannot overlap or leave a gap**: a `Range` has only its end, and
+  an end that is not above the one before it is an error, as planned. A
+  value equal to an end is in the range below it.
+* **Every target has a `<title>`**, its bar's, not only one without a value:
+  the target is drawn over the bar, and would hide the bar's title there.
+* **A category with a target and no value** reads `"Target 200 K"`, with no
+  "no data" beside it: parts that are missing are left out (§4.2), and only
+  a value whose parts are all missing is `"–"`. The table's cells say
+  "no data" for the value and for its range.
+* **A gauge without a value** reads "no data" alone; its target and scale
+  are drawn, and are in the description. Its anchor is the start of the
+  scale.
+* **A gauge's target has an id** (`-t-`) like a bullet's, so that one rule
+  covers `path.hp-target`.
+* **The range's name stands in the gauge**, under the value, so that the
+  shade is not the only visible sign of it.
+* **Values past a gauge's scale** read `"Range above the scale"` or `"Range
+  below the scale"`, only when the gauge has ranges; the text of the value
+  is exact either way. A value at `Min` draws no arc.
+* **The legend shows by itself** for a target or for up to three labelled
+  ranges: nothing else in the chart says what the line and the shades are.
+  The keys of ranges are outlined, as a 5% tint alone is hard to see.
+* **`Gauge.Target` is a plain number**, as §3.5 settled, so its zero value
+  is a target of 0 and "none" is `math.NaN()`. That is easy to forget: a
+  `Gauge` literal without `Target` on a scale from 0 draws a target at 0.
+* **Author classes** (`Class`) on both, as on every series since v0.4.0.
+* **`Y.Log` with a bullet is an error**, as for bars.
+* **A range that a fixed domain hides** keeps its path with an empty `d`,
+  as a morph matches the ranges by position.
+* **The client needed nothing**: a target is a mark of its series, a range
+  lies outside every one, and a gauge is a chart in mode `el` with one row.
+  The core is byte for byte what W9 left. The tween companion moves the
+  targets with the bars in engines that do not animate `d`; the ranges
+  snap there, as planned.
+
+**Left open**: PR B, the Python and Node ports (both skip the three
+fixtures); Firefox and WebKit.
+
+**For later waves**: `rangeText`, `checkRanges` and the shades serve any
+mark with ranges, `elChart.keys` adds legend keys to an element chart, and
+`annulus` draws the rings and wedges a radar needs.

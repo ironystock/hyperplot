@@ -1,7 +1,7 @@
 package plot
 
 // Mark is one layer of a chart: a [Line], [Area], [Bar], [Bins], [Dot],
-// [Waterfall], [Box], [Candle], [Cells], [Pie], [Funnel] or [Treemap], or an
+// [Waterfall], [Box], [Candle], [Cells], [Pie], [Funnel], [Treemap], [Bullet] or [Gauge], or an
 // annotation: [RuleY], [RuleX], [SpanX], [SpanY] or [Shape].
 // Marks share the chart's scales, so several marks can be combined in a
 // single plot. Pointers to marks (*Line and so on) are accepted too.

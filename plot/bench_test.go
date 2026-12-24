@@ -131,6 +131,23 @@ func BenchmarkRenderFunnel12(b *testing.B) {
 	benchRender(b, &Chart{Title: "Stages", Marks: []Mark{Funnel{Name: "People", X: x, Y: y}}})
 }
 
+// BenchmarkRenderBullet12 draws twelve bullets over three ranges, turned,
+// each with a target.
+func BenchmarkRenderBullet12(b *testing.B) {
+	benchRender(b, &Chart{Title: "Bullets", Horizontal: true, Marks: []Mark{Bullet{
+		Name: "a", X: numbered(12), Y: benchValues(12, 0), Target: benchValues(12, 1),
+		Ranges: []Range{{20, "Poor"}, {60, "Satisfactory"}, {120, "Good"}},
+	}}})
+}
+
+// BenchmarkRenderGauge draws a gauge with three ranges and a target.
+func BenchmarkRenderGauge(b *testing.B) {
+	benchRender(b, &Chart{Title: "CPU", Marks: []Mark{Gauge{
+		Name: "CPU", Value: 72, Max: 100, Target: 80,
+		Ranges: []Range{{50, "Low"}, {80, "Good"}, {100, "High"}},
+	}}})
+}
+
 // BenchmarkRenderTreemap500 draws a treemap at the cap: 500 leaves of very
 // uneven sizes in 8 groups.
 func BenchmarkRenderTreemap500(b *testing.B) {

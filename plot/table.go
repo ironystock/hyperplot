@@ -14,13 +14,13 @@ import (
 // users and anyone who wants exact numbers. Its caption is the chart's
 // title, and the x column is headed by X.Label ("Time", "Step" for a
 // [Waterfall], "Category" for a [Pie] and with Horizontal, "Stage" for a
-// [Funnel], "Item" for a [Treemap], or "X" when it is empty). There is one row per x value and
+// [Funnel], "Item" for a [Treemap], "Name" for a [Gauge], or "X" when it is empty). There is one row per x value and
 // one column per series, with values formatted like the tooltips
 // (Y.Format plus Y.Unit, or a Dot's ValueFormat, whose "" leaves the cell
 // empty) and "–" for missing values; Dot labels, when
 // present, fill the first column. A series whose values have parts (a
 // Waterfall's change and running total, a [Box]'s quartiles, a
-// [Candle]'s prices) has one column per part, headed with data-hp-part,
+// [Candle]'s prices, a [Bullet]'s target and range) has one column per part, headed with data-hp-part,
 // whose cells join back to the tooltip's value. A chart of only dots (and
 // [Cells]) lists one row per point instead, and one per drawn cell; when a
 // [Dot] has Size, its Y column is two part columns, the y value and the

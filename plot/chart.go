@@ -6,7 +6,7 @@
 //
 // A [Chart] is plain data: a size, two axes and a list of marks ([Line],
 // [Area], [Bar], [Bins] (a histogram), [Dot] (with Size, a bubble chart),
-// [Waterfall], [Box] and [Candle], or a [Pie] or a [Funnel] alone, or [Treemap]s alone, and the annotations
+// [Waterfall], [Box] and [Candle], a [Bullet], or a [Pie], a [Funnel] or a [Gauge] alone, or [Treemap]s alone, and the annotations
 // [RuleY], [RuleX], [SpanX], [SpanY] and [Shape]).
 // [Chart.Render] turns it into a self-describing, accessible SVG element
 // whose output is deterministic, so the same data always yields the same
@@ -93,8 +93,8 @@ type Chart struct {
 	// Horizontal exchanges the places of the axes and not their roles: X
 	// still holds the categories, which run down the left in order of
 	// appearance, and Y the values, along the bottom. It suits long
-	// category names and many categories. It draws [Bar], [Box] and [Dot]
-	// over Categories; a [Funnel] is always horizontal. Any other mark, and
+	// category names and many categories. It draws [Bar], [Box], [Bullet] and
+	// [Dot] over Categories; a [Funnel] is always horizontal. Any other mark, and
 	// x values of another kind, are errors.
 	//
 	// The marks keep all their options, and Stack stacks to the left and
@@ -369,7 +369,7 @@ type Axis struct {
 	//
 	// On Y it takes [Line], [Dot] (with or without Size), [Box] (its
 	// statistics are those of the samples above zero) and [Candle].
-	// [Bar], [Bins], [Area] and [Waterfall] need a linear Y axis, since a
+	// [Bar], [Bullet], [Bins], [Area] and [Waterfall] need a linear Y axis, since a
 	// log axis has no zero to draw them from. On X it needs [Floats], and
 	// takes Line, Area and Dot. [Cells], [Shape], Zero and
 	// Chart.EqualScale need linear axes. All of these are errors. A
@@ -396,7 +396,9 @@ type LegendMode int
 const (
 	// LegendAuto shows the legend when the chart has two or more
 	// series, or [Cells], whose ramp keys are the only key to their
-	// colors. A single series is named by the chart's title.
+	// colors, or a [Bullet] or a [Gauge] with a target or up to three
+	// ranges with a Label. Any other single series is named by the chart's
+	// title.
 	LegendAuto LegendMode = iota
 	// LegendShow always shows the legend.
 	LegendShow
@@ -438,8 +440,12 @@ var errNilChart = errors.New("hyperplot: nil *Chart")
 // wrong length, a log Y axis or any other mark beside it, a Treemap with a
 // repeated category, a Y of the wrong length or a mark other than a Treemap
 // beside it, or Treemaps of more than 500 leaves in all or, when there are
-// several, with a Name that is empty or repeated, or with Horizontal a mark
-// other than a Bar, Box, Dot, Funnel, RuleY, RuleX, SpanX or SpanY, or x
+// several, with a Name that is empty or repeated, a Bullet with a repeated
+// category, Y or Target of the wrong length or another data mark beside it, a
+// Gauge whose Min is not below its Max or any other mark beside it, in either
+// of them more than five Ranges, or Ranges whose ends do not ascend or, in a
+// Gauge, leave its scale, or with Horizontal a mark
+// other than a Bar, Box, Bullet, Dot, Funnel, RuleY, RuleX, SpanX or SpanY, or x
 // values other than Categories.
 //
 // The output meets Level 3 of the hx-plot wire spec (spec/spec.md), which
@@ -449,7 +455,7 @@ var errNilChart = errors.New("hyperplot: nil *Chart")
 // rectangle in viewBox units), data-hp-x ("time ms0 ms1" in Unix
 // milliseconds, "linear d0 d1", "log d0 d1" or "band"; omitted when the
 // chart has no x values) and data-hp-y ("linear y0 y1" or "log y0 y1"), with domain numbers written in
-// full in the spec's number form; a Pie, a Funnel, a Treemap and a chart
+// full in the spec's number form; a Pie, a Funnel, a Treemap, a Gauge and a chart
 // with Horizontal have only data-hp-plot. Every row of the hover metadata carries
 // its x value's key "k" (an RFC 3339 time in UTC, a number, or the
 // category), which the extension sends back as hp-x on a select (a grouped

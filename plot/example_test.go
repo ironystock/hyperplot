@@ -1234,6 +1234,54 @@ func ExampleFunnel() {
 	// <desc id="signup-desc">Funnel of People over 4 stages, from Visit (12,000) to Pay (310): 2.58% of the first stage.</desc>
 }
 
+// A Bullet compares each category's value with its target, over ranges
+// that say how good a value is.
+func ExampleBullet() {
+	c := plot.Chart{
+		Title:      "Revenue by region",
+		Horizontal: true, // room for the names
+		Y:          plot.Axis{Unit: " K"},
+		Marks: []plot.Mark{plot.Bullet{
+			Name:   "Revenue",
+			X:      plot.Categories{"North America", "Europe", "Asia Pacific"},
+			Y:      []float64{270, 210, 140},
+			Target: []float64{250, 240, math.NaN()}, // no target for Asia Pacific
+			Ranges: []plot.Range{{To: 150, Label: "Poor"}, {To: 225, Label: "Satisfactory"}, {To: 300, Label: "Good"}},
+		}},
+	}
+	svg, err := c.Render()
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, m := range regexp.MustCompile(`data-hp-i="\d"[^>]*><title>(.*?)</title>`).FindAllSubmatch(svg, -1) {
+		fmt.Printf("%s\n", m[1])
+	}
+	// Output:
+	// North America: Revenue 270 K; Target 250 K; Range Good
+	// Europe: Revenue 210 K; Target 240 K; Range Satisfactory
+	// Asia Pacific: Revenue 140 K; Range Poor
+}
+
+// A Gauge shows one value on a scale of its own. Set Target to math.NaN()
+// for a gauge without one.
+func ExampleGauge() {
+	c := plot.Chart{
+		Title: "CPU load",
+		Width: 240, Height: 160,
+		Y: plot.Axis{Unit: "%"},
+		Marks: []plot.Mark{plot.Gauge{
+			Name: "CPU", Value: 72, Min: 0, Max: 100, Target: 80,
+			Ranges: []plot.Range{{To: 50, Label: "Low"}, {To: 80, Label: "Good"}, {To: 100, Label: "High"}},
+		}},
+	}
+	svg, err := c.Render()
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("%s\n", regexp.MustCompile(`<title>(.*?)</title>`).FindSubmatch(svg)[1])
+	// Output: CPU: 72%; Target 80%; Range Good; Scale 0% to 100%
+}
+
 func ExamplePie() {
 	c := plot.Chart{
 		Title: "Cloud spend by service",
