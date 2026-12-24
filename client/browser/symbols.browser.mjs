@@ -59,13 +59,15 @@ const scatter = (points) =>
 // A filter drops the second point and the y scale follows what is left, so
 // every dot's d changes. (Dots that change nothing the morph matches to
 // themselves; these it can only match in order, so each element after the
-// second takes the next point's place and symbol.)
+// second takes the next point's place and symbol. Square to diamond and
+// triangle to triangle-down are the pairs that would tween if their paths
+// had the same number of corners.)
 const POINTS = [
   { x: 60, y: 100, s: 'square', id: 'a' },
   { x: 110, y: 60, s: 'x', id: 'b' },
   { x: 160, y: 140, s: 'square', id: 'c' },
-  { x: 210, y: 80, s: 'triangle', id: 'd' },
-  { x: 260, y: 120, s: 'diamond', id: 'e' },
+  { x: 210, y: 80, s: 'diamond', id: 'd' },
+  { x: 260, y: 120, s: 'triangle', id: 'e' },
   { x: 310, y: 50, s: 'triangle-down', id: 'f' },
   { x: 360, y: 150, s: 'x', id: 'g' },
 ]
@@ -225,6 +227,7 @@ test('the pointer finds every symbol, and the tooltip key is painted as it', asy
   for (const forced of ['none', 'active']) {
     await page.emulateMedia({ forcedColors: forced })
     await open('/fixture')
+    assert.equal(await page.evaluate(() => matchMedia('(forced-colors: active)').matches), forced === 'active')
     const rows = await page.evaluate(() => JSON.parse(document.querySelector('.hp-tips').textContent).rows)
     const all = await dots()
     assert.equal(all.length, rows.length)
@@ -362,7 +365,7 @@ test('a filter that drops a point changes symbols under the morph, and none is d
   t.diagnostic(`${frames.length} frames; the new dots reuse the old elements ${kept}`)
   // The premise: elements were kept and changed symbol.
   const changed = want.filter((p, i) => kept[i] >= 0 && POINTS[kept[i]].s !== p.s)
-  assert.ok(changed.length >= 3, `elements that changed symbol: ${changed.length}`)
+  assert.equal(changed.length, 5, `elements that changed symbol: ${changed.length}`)
   assert.ok(frames.length >= 10, `${frames.length} frames`)
   let tweened = 0
   for (const [n, f] of frames.entries()) {

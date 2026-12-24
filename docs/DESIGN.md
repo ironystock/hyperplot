@@ -848,7 +848,9 @@ the Go renderer's exact output, which meets Level 3.
   centre, so an older client hovers, hides and selects the point too. The
   corners come out of the products rounded before the sum (ADR 0008). With
   both fields unset, or every entry `""` or `"circle"`, output is
-  byte-identical (`TestDotSymbolsUnset`, on every golden with dots). The
+  byte-identical (`TestDotSymbolsUnset`, on every golden with dots; the
+  other tests are in `plot/symbol_test.go`, with the golden
+  `dot_symbols`, `ExampleDot_symbols` and `FuzzRender`). The
   payload, table, ids, titles and description never mention symbols.
 - **Bar and step keys (`Bar.Keys`, `Waterfall.Keys`; v0.18.0).** The same
   per-point keys for bars: one entry per value of `Y` (another length is
