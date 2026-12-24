@@ -34,6 +34,15 @@ under **Changed** and marked **Breaking**.
   examples do not draw them yet and skip them.
 - Radar and Units pages in the variants, cards in the gallery and
   thumbnails in the README.
+- The Python example draws bullets, upright and horizontal (`Bullet`),
+  gauges (`Gauge`) and heatmaps over two sets of categories (`Heatmap`),
+  and must pass `bullet-band`, `bullet-el`, `gauge-el` and `heatmap-el`.
+  Its gauges and heatmaps are the Go server's bytes. What it drew before is
+  byte-identical.
+- The Node example draws bullets, upright and horizontal (`bullet`), gauges
+  (`gauge`) and heatmaps over two sets of categories (`heatmap`), and must
+  pass `bullet-band`, `bullet-el`, `gauge-el` and `heatmap-el`. The markup
+  of its other charts is byte-identical.
 - Heatmaps (Go): `plot.Heatmap` colours a grid of cells over two sets of
   categories, load by weekday and hour, say. Values take 2 to 7 steps of
   the ramp that `Cells` uses, by `Thresholds` or, without them, five round
@@ -57,8 +66,7 @@ under **Changed** and marked **Breaking**.
   and the table.
 - Conformance: the `heatmap-el` fixture, and checks of `cols` and of a
   grid's table (§3.8) in `checkSpec` and hpcheck, with the assertion
-  `tips.cols`. The Python and Node examples do not draw heatmaps yet and
-  skip the fixture.
+  `tips.cols`.
 - A Heatmap page in the variants, two heatmap cards in the gallery and a
   Heatmap thumbnail in the README.
 - Bullet charts (Go): `plot.Bullet` draws one thin bar per category over
@@ -67,7 +75,8 @@ under **Changed** and marked **Breaking**.
   `Chart.Horizontal`. Tooltips, native titles, the table and the keyboard
   reading say the value, its target and the range it is in (`"Revenue 310
   K; Target 250 K; Range above Good"`), as the ranges are tints of the text
-  color and never carry a state by hue. A category with a target and no
+  color and never carry a state by hue. The bar has a 1 px outline in the
+  surface color, so that pale colors stand out from the ranges. A category with a target and no
   value keeps both its ranges and its target. Bars, targets and ranges
   glide with `Chart.Animate`.
 - Gauges (Go): `plot.Gauge` draws one value on a scale over half a circle,
@@ -80,8 +89,7 @@ under **Changed** and marked **Breaking**.
   `checkSpec` and hpcheck check them. The client's scripts are unchanged.
   Other charts' markup is byte-identical; the stylesheet gains the rules
   for ranges, targets and a gauge.
-- Conformance: the `bullet-band`, `bullet-el` and `gauge-el` fixtures. The
-  Python and Node examples do not draw them yet and skip them.
+- Conformance: the `bullet-band`, `bullet-el` and `gauge-el` fixtures.
 - Bullet and Gauge pages in the variants, cards in the gallery and
   thumbnails in the README.
 - Treemaps (Go): `plot.Treemap` draws the parts of a whole as tiles whose

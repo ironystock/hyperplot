@@ -42,7 +42,7 @@ test('hbar-el: the chart and the table equal the reference\'s, byte for byte', (
 test('which marks a horizontal chart draws', () => {
   const y = [3, -1, null]
   const stats = [[1, 2, 3, 4, 9], [1, 2, 3, 4, 9], null]
-  const cannot = (at, what) => `render: ${at}: a horizontal chart cannot draw ${what}; it draws bar, box, dot and funnel`
+  const cannot = (at, what) => `render: ${at}: a horizontal chart cannot draw ${what}; it draws bar, box, bullet, dot and funnel`
   const cats = (at) => `render: ${at}: a horizontal chart needs categories x values`
   const b = bar('b', 1, 2, 3)
   for (const [marks, want] of [
@@ -55,6 +55,8 @@ test('which marks a horizontal chart draws', () => {
     [[{ type: 'cells', name: 'h', cellSize: 1, cols: 1 }], cannot('mark 0 (cells "h")', 'cells')],
     [[{ type: 'pie', name: 'p', x: regions, y }], cannot('mark 0 (pie "p")', 'a pie')],
     [[{ type: 'treemap', name: 't', x: regions, y }], cannot('mark 0 (treemap "t")', 'a treemap')],
+    [[{ type: 'gauge', name: 'g', value: 1, max: 2 }], cannot('mark 0 (gauge "g")', 'a gauge')],
+    [[{ type: 'heatmap', name: 'm', x: regions, rows: regions, y }], cannot('mark 0 (heatmap "m")', 'a heatmap')],
     [[b, { type: 'shape', figures: [{ circle: [0, 0, 1] }] }], cannot('mark 1 (shape)', 'a shape')],
     [[{ type: 'dot', name: 'd', x: { floats: [1, 2, 3] }, y }], cats('mark 0 (dot "d")')],
     [[{ type: 'dot', name: 'd', x: { times: [] }, y: [] }], cats('mark 0 (dot "d")')], // before its first point too

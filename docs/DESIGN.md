@@ -3095,11 +3095,14 @@ target or at most three labelled ranges to explain.
   by hue is lost on readers who cannot tell the hues apart. Tints faint enough for a bar to
   stand on are too close to each other to tell apart (1.09:1 to 1.17:1 for
   three), so a line in the muted ink ends each range, at 3:1 or more on
-  every tint, and the value names its range in words. A bar in slot 1 on
-  the darkest tint has 3.09:1 (default light), 3.47:1 (default dark),
-  2.32:1 (Trace light) and 9.37:1 (Trace dark); the palest slot of each has
-  1.54:1, 3.21:1, 2.29:1 and 2.12:1. The target is a short thick line across the bar, in the text
-  ink, at 4.5:1 or more on every tint: it differs from the bar by its shape
+  every tint, and the value names its range in words. A bullet's bar has a
+  1 px outline in the surface color, so it stands out as it would in a
+  plain bar chart: slot 1 has 4.13:1 (default light), 5.12:1 (default
+  dark), 3.11:1 (Trace light) and 13.66:1 (Trace dark), and the palest slot
+  of each 2.05:1, 4.75:1, 3.06:1 and 3.09:1. Straight on the darkest tint,
+  as a gauge's arc is, slot 1 would have 3.09:1, 3.47:1, 2.32:1 and 9.37:1,
+  and the palest slot 1.54:1, 3.21:1, 2.29:1 and 2.12:1. The target is a
+  short thick line across the bar, in the text ink, at 4.5:1 or more on every tint: it differs from the bar by its shape
   and its ink, not by hue. `TestRangeContrast` measures all of this.
 - **Typography:** system-ui stack, with no display or serif faces. Axis ticks use
   `font-variant-numeric: tabular-nums` (via CSS). One size (`FontSize`, 12) by
@@ -3510,8 +3513,10 @@ Rules:
   `.hp-range-edge{stroke:var(--hp-text-muted);stroke-opacity:1}` and
   `.hp .hp-gauge-label{fill:var(--hp-text)}`. `.hp-anim .hp-gauge-value`
   has no transition, as a slice has none. Under forced colours the tints
-  are `GrayText`, and the edges and targets `CanvasText`. `hp-bullet` is a
-  hook for pages, drawn as `hp-bar`.
+  are `GrayText`, and the edges and targets `CanvasText`.
+  `.hp .hp-bullet{stroke:var(--hp-surface);stroke-width:2px;paint-order:stroke}`
+  (`Canvas` under forced colours) outlines a bullet's bar: half of the
+  stroke is under the fill, so 1 px shows and the bar keeps its size.
 - Treemaps (`Treemap`): `.hp .hp-tile,.hp .hp-group{stroke:var(--hp-surface)}`
   (`Canvas` under forced colours) and
   `.hp .hp-tile-label,.hp .hp-group-label{fill:var(--hp-text);stroke:none}`,
@@ -5083,7 +5088,7 @@ Python.
   `make conformance` (in `make test`, `make check` and a CI job) runs the
   checker on what those tests never read: the files the Python and Node
   fixture renderers write (`hpcheck fixtures --out DIR --require
-  line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el,hbar-el,funnel-el,treemap-el`,
+  line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el,hbar-el,funnel-el,treemap-el,bullet-band,bullet-el,gauge-el,heatmap-el`,
   the Makefile's `HPREQUIRE`, and for Node's files also `dot-keys-xy` and
   `dot-keys-x`: `HPREQUIRE_NODE`), the
   gallery's and the variants' `-out` exports (`hpcheck file`, every chart
@@ -5539,8 +5544,8 @@ open" below.
    `checks.json` and the universal checks of `checkSpec` on any renderer's
    output, and checks a running server over HTTP. Both examples also draw
    dot symbols, bins, log axes and, with Go's text widths ported
-   (`textwidth.py`, `textwidth.mjs`), pies, horizontal charts, funnels and
-   treemaps in mode `el` (2026-12-24), so
+   (`textwidth.py`, `textwidth.mjs`), pies, horizontal charts, funnels,
+   treemaps, bullets, gauges and heatmaps (2026-12-24), so
    both must pass every fixture of `HPREQUIRE`: `line-time`, `empty`,
    `bars-band`, `escaping`, `collisions`, `scatter-xy` (required since the
    pipelines, wave W1 of ADR 0007's plan, drew dots on a linear axis),
@@ -5549,14 +5554,14 @@ open" below.
    `annotations-linear` (W13), `bubble-xy` (W4), `annotations-shape` (shot
    map, Phase 1), `cells-xy` (Phase 2), `dot-symbols-xy` (v0.20.0),
    `log-y` and `log-x` (W12), `bins-linear` and `bins-time` (W14),
-   `pie-el` (W5), `hbar-el` and `funnel-el` (W6) and `treemap-el` (W9).
+   `pie-el` (W5), `hbar-el` and `funnel-el` (W6), `treemap-el` (W9),
+   `bullet-band`, `bullet-el` and `gauge-el` (W7) and `heatmap-el` (W10).
    Both skip `markers-time` (v0.14.0), whose short rows and
    empty value are MAYs they do not use, `above-time` (v0.15.0), whose
    second `g.hp-marks` is a MAY they do not use, `keyorder-xy` (v0.17.0),
    whose payload field `ko` is optional, `bar-keys-band` (v0.18.0),
-   whose `data-hp-key` and entry keys are optional too, and `bullet-band`,
-   `bullet-el` and `gauge-el` (W7), `heatmap-el` (W10), and `radar-el`
-   and `units-el` (W8), until those waves' ports. Python also skips
+   whose `data-hp-key` and entry keys are optional too, and `radar-el`
+   and `units-el` (W8), until that wave's ports. Python also skips
    `dot-keys-xy` (v0.16.0) and `dot-keys-x` (v0.18.0), whose point
    classes, keys and row `p` are optional; Node draws both
    (`HPREQUIRE_NODE`). Both renderers pass their fixtures,
@@ -5869,7 +5874,7 @@ open" below.
   plan is in its §17. The Python and Node examples draw it and read `hp-y`
   (2026-12-24; `treemap-el` is in `HPREQUIRE`). Open:
   deeper trees (the plan's question 13), and Firefox and
-  Safari. **W7 (bullets and gauges): PR A done** (2026-12-24): `Bullet`,
+  Safari. **W7 (bullets and gauges): done in Go** (2026-12-24): `Bullet`,
   upright and horizontal, `Gauge`, and the `Range`s they share (see
   "Bullet" and "Gauge" under "Output structure", "Layout", "Visual spec"
   and "CSS"); `g.hp-ranges` and the target ids `-t-` (spec.md §3.3, §3.5.1,
@@ -5878,8 +5883,8 @@ open" below.
   `hp-gauge-value` and `hp-gauge-label`; and the `bullet-band`, `bullet-el`
   and `gauge-el` fixtures. The client's scripts are unchanged. All
   additive, so the spec stays version 1. What the build changed from the
-  plan is in its §18. Open: the Python and Node ports (both skip the three
-  fixtures), and Firefox and
+  plan is in its §18. The Python and Node examples draw all of it
+  (2026-12-24; the three fixtures are in `HPREQUIRE`). Open: Firefox and
   Safari. **W10 (the heatmap, and grid keys): done in Go and the client**
   (2026-12-24). `Heatmap` over two sets of categories (see "Heatmap" under
   "Output structure", "Visual spec", "CSS" and "Size budget"), on the ramp
@@ -5888,9 +5893,10 @@ open" below.
   §8); the classes `hp-nodata` and `hp-cell-label`, the tokens
   `--hp-on-seq-1..7`; and the `heatmap-el` fixture. All additive, so the
   spec stays version 1. What the build changed from the plan is in its
-  §19. Open: the Python and Node ports (both skip `heatmap-el`), columns
-  over `Times`, and Firefox and Safari. **W8 (radars and units): PR A
-  done** (2026-12-24): `Radar`, and `Units` with `Icon` (see "Radar" and
+  §19. The Python and Node examples draw it (2026-12-24; `heatmap-el` is in
+  `HPREQUIRE`). Open: columns
+  over `Times`, and Firefox and Safari. **W8 (radars and units): done
+  in Go** (2026-12-24): `Radar`, and `Units` with `Icon` (see "Radar" and
   "Units" under "Output structure" and "Visual spec"); the classes
   `hp-radar`, `hp-spoke` and `hp-units`, which need no rule in the
   stylesheet; spec.md §3.3, §3.5.1 and Appendix C; and the `radar-el` and
@@ -6788,11 +6794,11 @@ open" below.
 - Treemaps (W9) are done in the Go server, the client and the Python and
   Node examples. Open: deeper trees and a check in Firefox and Safari (see
   "Status").
-- Bullets and gauges (W7) are done in the Go server; the client needed
-  nothing. Open: the Python and Node ports (`bullet-band`, `bullet-el` and
-  `gauge-el` join `HPREQUIRE` with them).
-- Heatmaps (W10) are done in the Go server and the client. Open: the
-  Python and Node ports (`heatmap-el` joins `HPREQUIRE` with them);
+- Bullets and gauges (W7) are done in the Go server and the Python and
+  Node examples; the client needed nothing. Open: a check in Firefox and
+  Safari (see "Status").
+- Heatmaps (W10) are done in the Go server, the client and the Python and
+  Node examples. Open:
   columns over `Times` in buckets, which would need the payload to say how
   wide one is, and later a slide; and a diverging ramp.
 - Radars and units (W8) are done in the Go server; the client needed
@@ -7132,7 +7138,25 @@ open" below.
   `Hide`, `CategoryFormat`, `KeepTick`, `WrapLabels` and a bar's `keys`
   are not read. A mark that
   cannot be turned is the same error as Go's, with the marks named as the
-  example names them ("bar, box, dot and funnel").
+  example names them ("bar, box, bullet, dot and funnel").
+- Where the Node example's bullets, gauges and heatmaps (`bullet.mjs`,
+  `gauge.mjs`, `heatmap.mjs`) differ from Go's. `bullet-el`, `gauge-el`
+  and `heatmap-el` are Go's byte for byte, chart and table. Their values
+  keep Go's digits and minus sign, and its scientific form under 1e-4, but
+  without `y.format` they have no thousands separators, K or M from 1,000,
+  nor the scientific form from 1e15 (`1000000000000000` for `1×10¹⁵`,
+  `1e+300` for `1×10³⁰⁰`), as the example's other charts; a legend and a gauge's text are laid out from
+  the text that is written, so they can differ in place there too. A
+  horizontal bullet has the axes and annotations of the example's other
+  horizontal charts (above). An upright one (`bullet-band`) stands on the
+  example's own margins, ticks and domain, with Go's thicknesses, legend,
+  parts and ids, and the category column of its table is headed "Category"
+  where Go says "X". `y.unit` is not written after `y.format`, and a
+  heatmap's cell whose text a formatter makes a dash with spaces around it
+  has no data, as Go has it for a dash alone; a range whose label is only
+  spaces is left out of the value, where Go writes the spaces. `Hide`, `CategoryFormat`,
+  `KeepTick` and `WrapLabels` are not read; `x.label` is drawn under a
+  heatmap's columns, since its table has no place for it.
 - The Python example's symbols, bins, log axes and pies follow Go but for
   this. Symbols: `classes` and `keys` are read past beside them, not
   drawn. Bins: values, ticks and domains are the example's own (so
@@ -7179,6 +7203,33 @@ open" below.
   320, as before), and 0 is an error on any other chart, a treemap too.
   `Hide`, `CategoryFormat`, `KeepTick`, `WrapLabels` and a bar's `keys`
   are not read.
+- Where the Python example's bullets, gauges and heatmaps
+  (`render_ranges.py`, `render_heatmap.py`) differ from Go's. Gauges and
+  heatmaps are Go's byte for byte, chart and table (`gauge-el`,
+  `heatmap-el` and every random one compared), but for text of a width that
+  `textwidth.py` measures differently, a table's quotes, line breaks and
+  empty caption, both as above, and a long series name or unit, which Go
+  cuts. Their numbers take the mark's `format` rather than the axis's, and
+  one that it writes as `""` or `"–"` is left out of the row and the table,
+  as a pie's is here, where Go can still write its unit alone (a heatmap's
+  cell then reads "no data"). A
+  gauge without a target has `target=None` (Go: `math.NaN()`), a gauge
+  needs a height, and a heatmap draws no name for its columns: `x_label`,
+  the heading of the table's first column elsewhere, is not read by either.
+  A gauge reads neither `y_log` nor `y_domain`, and a heatmap no `y_log`,
+  where Go checks them as an axis's (a log scale over [0, 100] is its
+  error); a heatmap's `y_domain` whose ends are equal or exchanged is an
+  error here.
+  A bullet has Go's
+  ids, rows, ranges, titles, legend, 24 px and shares of it, on the plot,
+  ticks and domain of this renderer's other bars, horizontal ones as above
+  and upright ones as in the fixtures' notes; its bar and target ends are
+  Go's as fractions of a fixed domain. Its values are in the example's
+  form (two decimals, no thousands separators, K or M) with Go's "−", so
+  its axis writes "-10" where its tooltip has "−10", as beside a box. Its
+  legend is Go's, the only one here that wraps and that a low chart leaves
+  out. A bar that passes a fixed domain ends at the plot's edge, where Go's
+  runs on and is clipped.
 - The Node example's zoom URL (`HX-Push-Url: /?from=…&to=…`) drops the
   `theme` parameter, so reloading a zoomed page returns to the system
   theme.

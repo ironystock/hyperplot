@@ -87,6 +87,8 @@ them from npm or a CDN. Ctrl-C stops it.
 | the chart: root attributes, ids, geometry, hover payload, table | [`render.py`](render.py): `render` |
 | pies and donuts, hovered slice by slice (mode `el`): slices, layout, labels, tips and table | [`render_el.py`](render_el.py): `build`, `layout`, `place_labels`, `tips_el`, `table_el`; [`textwidth.py`](textwidth.py) |
 | horizontal charts and funnels: names, automatic height, row bands, value ticks, conversions | [`render_rows.py`](render_rows.py): `row_names`, `auto_height`, `row_band`, `value_ticks`, `svg`, `render_funnel` |
+| bullets, upright and horizontal, and gauges: ranges, targets, their parts and legend | [`render_ranges.py`](render_ranges.py): `range_text`, `bullet_parts`, `draw_ranges`, `draw_bullet`, `plan_gauge`, `render_gauge` |
+| heatmaps over two sets of categories: the grid and its `cols`, the values printed in it, the matrix table | [`render_heatmap.py`](render_heatmap.py): `build`, `layout`, `value_labels`, `table`, `render` |
 | treemaps in one or two levels, with the row key part `ky` | [`render_treemap.py`](render_treemap.py): `squarify`, `labels`, `table`, `render` |
 | the pipeline: x mappers, mark list, stacking, y mappers, mode chooser, drawers, tips and table writers | [`render.py`](render.py): `X_MAPPERS`, `mark_list`, `stack`, `Y_MAPPERS`, `choose_mode`, `DRAWERS`, `TIPS_WRITERS`, `TABLE_WRITERS` |
 | FNV-1a keys with the collision rule | [`render.py`](render.py): `fnv1a`, `keys` |
@@ -223,7 +225,7 @@ chart = Chart('share', 'Visits', [Pie('Visits', xs, ys, other='Other', hole=0.6)
 `Chart.horizontal` (Go's `Horizontal`) turns a chart over categories on its
 side, for long names or many rows: the categories run from top to bottom
 with their names on the left, and the values from left to right. It takes
-bars (grouped, stacked, below zero), boxes, dots and bubbles, with `Rule`,
+bars (grouped, stacked, below zero), bullets, boxes, dots and bubbles, with `Rule`,
 `RuleX`, `SpanX` and `SpanY`; any other mark, or an x that is not
 categories, is an error, as in Go. [`render_rows.py`](render_rows.py) draws
 it. The pointer reads a whole row: each row is a target of mode `el`, a
@@ -265,6 +267,48 @@ two parts, `k` the leaf and `ky` the group
 ([§3.5](../../spec/spec.md#35-hover-metadata)), and a select sends the group
 as `hp-y`. `selected` in [`server.py`](server.py) returns it as `y`, and `''`
 when the request has none.
+
+`Bullet` (Go's `Bullet`) compares one value per category with a target, on
+up to 5 qualitative ranges: a thin bar over tints of the text colour, with
+a line across it at the target, upright or `horizontal`. The value, its
+target and its range are parts of the reading ("270 K; Target 250 K; Range
+Good") and columns of the table, so a tint never says a range by itself. A
+category without a value keeps its target and its ranges. One per chart,
+beside annotations only:
+
+```python
+quarter = [Range(150, 'Poor'), Range(225, 'Satisfactory'), Range(300, 'Good')]
+chart = Chart('revenue', 'Revenue against target', [
+    Bullet('Revenue', regions, revenue, target=goals, ranges=quarter),
+], unit=' K', horizontal=True, height=0)
+```
+
+`Gauge` (Go's `Gauge`) draws one value on a scale over half a circle, alone
+in its chart, with the same ranges and a target (`None` for none, where Go
+takes a NaN). The value and the name of its range are written in it.
+[`render_ranges.py`](render_ranges.py) draws both:
+
+```python
+chart = Chart('cpu', 'CPU load', [
+    Gauge('CPU', 72, 0, 100, [Range(50, 'Low'), Range(80, 'Good'), Range(100, 'High')], target=80),
+], unit='%', width=240, height=160)
+```
+
+`Heatmap` (Go's `Heatmap`) colours a grid of cells over two sets of
+categories by the steps of `Cells`' ramp, from `thresholds` or five round
+steps, one entry per cell in any order; a cell without data is hollow with
+a slash. A cell's row has the keys `k`, its column, and `ky`, its row, and
+the payload says how many columns there are (`cols`, spec
+[§3.5](../../spec/spec.md#35-hover-metadata)), so the arrow keys step in
+four directions. The table is a matrix of the same rows and columns, and
+`show_values` prints the values where every one fits.
+[`render_heatmap.py`](render_heatmap.py) draws it:
+
+```python
+chart = Chart('load', 'Latency by day and hour', [
+    Heatmap('Latency', hours, days, latencies, [10, 20, 40], show_values=True),
+], unit=' ms', height=0)
+```
 
 A mark's `css` (Go's `Class`) adds author
 classes after the `hp-*` ones on its series group, legend keys and end dot
@@ -365,6 +409,13 @@ python3 -m unittest discover examples/python
   rows' for the horizontal chart), Go's tables (which marks turn, automatic
   heights, conversions, squarified boxes, labels, shares and slots), the
   errors, and the universal spec checks on more charts.
+- `test_ranges.py` and `test_heatmap.py`: the same for bullets and gauges
+  (`bullet-band`, `bullet-el`, `gauge-el`) and for heatmaps
+  (`heatmap-el`): the references' bytes for a gauge and a heatmap, and
+  Go's tables: the errors, a value's parts and range, the domain, the
+  places of ranges, bars and targets, arcs, legends, descriptions, steps,
+  the matrix, the values printed in the cells, and ids that stay while the
+  data changes.
 - `test_server.py`: a server on a free port with a fixed clock: CSP, XML
   well-formedness, 304s, `hp-w`, brush, select, the stream, and that no
   parameter gets a 5xx.
@@ -378,7 +429,7 @@ outside the repository:
 out=$(mktemp -d)
 python3 examples/python/render_fixtures.py "$out"
 python3 spec/hpcheck/hpcheck.py fixtures --out "$out" \
-    --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el,hbar-el,funnel-el,treemap-el
+    --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el,hbar-el,funnel-el,treemap-el,bullet-band,bullet-el,gauge-el,heatmap-el
 python3 spec/hpcheck/hpcheck.py server http://127.0.0.1:8080 \
     --config examples/python/hpcheck.json \
     --spawn "python3 examples/python/server.py --addr 127.0.0.1:{port}"
@@ -389,8 +440,9 @@ python3 spec/hpcheck/hpcheck.py server http://127.0.0.1:8080 \
 `waterfall-band`, `box-band`, `candle-time`, `series-class`,
 `annotations-time`, `annotations-linear`, `bubble-xy`,
 `annotations-shape`, `cells-xy`, `dot-symbols-xy`, `bins-linear`,
-`bins-time`, `log-y`, `log-x`, `pie-el`, `hbar-el`, `funnel-el` and
-`treemap-el`, and skips, with a note, one whose
+`bins-time`, `log-y`, `log-x`, `pie-el`, `hbar-el`, `funnel-el`,
+`treemap-el`, `bullet-band`, `bullet-el`, `gauge-el` and `heatmap-el`, and
+skips, with a note, one whose
 input sets what it does not read: `markers-time`, whose dot sets `valueTexts` and
 `omitMissing`, which this renderer does not read (it lists every series
 in every row and formats every value, as spec §3.5 allows), and
@@ -403,9 +455,8 @@ spec §3.3 and §3.5 make optional), and `keyorder-xy`, whose chart sets
 steps left to right, as spec §3.5 allows), and `bar-keys-band` and
 `dot-keys-x`, whose bars and dots set `keys`, which it does not read
 (it writes no `data-hp-key` and no entry keys, which spec §3.3 and §3.5
-make optional, so a select there sends no `hp-key`). It draws no bullet,
-gauge, heatmap, radar or unit chart yet, so it skips `bullet-band`,
-`bullet-el`, `gauge-el`, `heatmap-el`, `radar-el` and `units-el` too.
+make optional, so a select there sends no `hp-key`). It draws no radar or
+unit chart yet, so it skips `radar-el` and `units-el` too.
 The dots of
 `dot-symbols-xy` set `classes` and `keys` too: beside symbols they are left
 out rather than refused, which the note on that fixture says, and one

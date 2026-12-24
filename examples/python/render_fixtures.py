@@ -3,20 +3,20 @@
     python3 examples/python/render_fixtures.py OUT [--fixtures spec/conformance]
 
 For every fixture in spec/conformance/ (its marks are lines, bars, dots
-and bubbles, waterfalls, boxes, candles, cells and bins, on a time, linear, log or band axis,
-the annotations rulex, spanx, spany and shape, bars, boxes and dots of a horizontal chart, and
-a pie, a funnel and treemaps, which have no axes), it reads
+and bubbles, bullets, waterfalls, boxes, candles, cells and bins, on a time, linear, log or band axis,
+the annotations rulex, spanx, spany and shape, bars, bullets, boxes and dots of a horizontal chart, and
+a pie, a funnel, treemaps, a gauge and a heatmap, which have no axes), it reads
 input.json and writes OUT/<fixture>/chart.svg and table.html, or one
 OUT/slide/<frame>.svg per frame. A fixture whose input it cannot read is skipped, with a note:
 markers-time, whose dot sets valueTexts and omitMissing, above-time, whose dot sets above,
 dot-keys-xy, whose dots set classes and keys, bar-keys-band and dot-keys-x, whose bars
-and dots set keys, keyorder-xy, whose chart sets keyOrder, and bullet-band, bullet-el, gauge-el,
-heatmap-el, radar-el and units-el, whose marks (a bullet, a gauge, a heatmap, a radar and units) render.py does not draw. dot-symbols-xy is rendered without
+and dots set keys, keyorder-xy, whose chart sets keyOrder, and radar-el and units-el, whose marks
+(a radar and units) render.py does not draw. dot-symbols-xy is rendered without
 the classes and keys its points set too, which the note on it says.
 The language-neutral checker then runs each fixture's checks.json against
 them:
 
-    python3 spec/hpcheck/hpcheck.py fixtures --out OUT --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el,hbar-el,funnel-el,treemap-el
+    python3 spec/hpcheck/hpcheck.py fixtures --out OUT --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el,hbar-el,funnel-el,treemap-el,bullet-band,bullet-el,gauge-el,heatmap-el
 """
 
 from __future__ import annotations
@@ -27,8 +27,8 @@ import os
 import sys
 
 from hp_wire import parse_time_value
-from render import (FIGURE_SIZES, Bins, Bubble, Cells, Chart, Figure, Funnel, Mark, Pie, Rule, RuleX, Shape, SpanX, SpanY,
-                    Treemap, render, shape_arc, shape_circle, shape_line, shape_rect)
+from render import (FIGURE_SIZES, Bins, Bubble, Bullet, Cells, Chart, Figure, Funnel, Gauge, Heatmap, Mark, Pie, Range, Rule,
+                    RuleX, Shape, SpanX, SpanY, Treemap, render, shape_arc, shape_circle, shape_line, shape_rect)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIXTURES = os.path.join(HERE, '..', '..', 'spec', 'conformance')
@@ -138,6 +138,60 @@ def parts_from_input(i: int, m: dict) -> Funnel | Treemap:
                                                      css=m.get('class') or '')
 
 
+def ranges_from_input(i: int, m: dict) -> list[Range]:
+    """The ranges of a bullet or a gauge: a list of objects with to, a
+    number, and an optional label."""
+    out = []
+    for j, r in enumerate(m.get('ranges') or []):
+        if not isinstance(r, dict) or 'to' not in r or set(r) - {'to', 'label'}:
+            raise ValueError(f'mark {i}: ranges[{j}] is not an object with to and an optional label')
+        out.append(Range(r['to'], r.get('label') or ''))
+    return out
+
+
+def bullet_from_input(i: int, m: dict) -> Bullet:
+    """A Bullet from a fixture's bullet mark: name, x (categories), y (null
+    for a missing value), target (one per category, null for none), ranges
+    and class. Raises ValueError for any other key and for an x that is not
+    categories."""
+    if extra := sorted(set(m) - {'type', 'name', 'class', 'x', 'y', 'target', 'ranges'}):
+        raise ValueError(f'mark {i}: a bullet mark has only name, x, y, target, ranges and class, not {", ".join(extra)}')
+    if 'categories' not in m.get('x', {}):
+        raise ValueError(f'mark {i}: a bullet mark needs x on categories')
+    return Bullet(m.get('name'), x_values(m['x'], 'bullet mark'), m.get('y') or [], m.get('target'),
+                  ranges_from_input(i, m), css=m.get('class') or '')
+
+
+def gauge_from_input(i: int, m: dict) -> Gauge:
+    """A Gauge from a fixture's gauge mark: name, value and target (null for
+    none), min and max (0 by default), ranges and class. It has no x and no
+    y. Raises ValueError for any other key."""
+    if extra := sorted(set(m) - {'type', 'name', 'class', 'value', 'min', 'max', 'target', 'ranges'}):
+        raise ValueError(f'mark {i}: a gauge mark has only name, value, min, max, target, ranges and class, not '
+                         f'{", ".join(extra)}')
+    return Gauge(m.get('name'), m.get('value'), m.get('min', 0), m.get('max', 0), ranges_from_input(i, m),
+                 m.get('target'), css=m.get('class') or '')
+
+
+def heatmap_from_input(i: int, m: dict) -> Heatmap:
+    """A Heatmap from a fixture's heatmap mark: name, x and rows
+    (categories, one per value), y (null for a missing value), thresholds
+    and showValues. Raises ValueError for any other key and for an x or
+    rows that are not categories."""
+    if extra := sorted(set(m) - {'type', 'name', 'x', 'rows', 'y', 'thresholds', 'showValues'}):
+        raise ValueError(f'mark {i}: a heatmap mark has only name, x, rows, y, thresholds and showValues, not '
+                         f'{", ".join(extra)}')
+    if 'categories' not in m.get('x', {}) or 'categories' not in m.get('rows', {}):
+        raise ValueError(f'mark {i}: a heatmap mark needs x and rows on categories')
+    return Heatmap(m.get('name'), x_values(m['x'], 'heatmap mark'), x_values(m['rows'], 'heatmap mark'), m.get('y') or [],
+                   m.get('thresholds') or [], bool(m.get('showValues', False)))
+
+
+FROM_INPUT = {'shape': shape_from_input, 'cells': cells_from_input, 'bins': bins_from_input, 'pie': pie_from_input,
+              'funnel': parts_from_input, 'treemap': parts_from_input, 'bullet': bullet_from_input,
+              'gauge': gauge_from_input, 'heatmap': heatmap_from_input}
+
+
 def chart_from_input(c: dict) -> Chart:
     """A Chart from a fixture's language-neutral chart description (see
     spec/conformance/README.md). It reads the README's fields (type
@@ -153,8 +207,10 @@ def chart_from_input(c: dict) -> Chart:
     type "cells" with x0, y0, cellSize, cols, values, thresholds, headings
     and texts (cells_from_input), type "bins" with edges and y
     (bins_from_input), type "pie" with slots, other, hole and noLabels
-    (pie_from_input), types "funnel" and "treemap" (parts_from_input), a
-    dot's symbol and symbols, an axis's log, y.label, horizontal, plus
+    (pie_from_input), types "funnel" and "treemap" (parts_from_input),
+    types "bullet" and "gauge" with target and ranges (bullet_from_input,
+    gauge_from_input), type "heatmap" with rows, thresholds and showValues
+    (heatmap_from_input), a dot's symbol and symbols, an axis's log, y.label, horizontal, plus
     x.domain (which Go's conformance runner reads too) and the fields the Node example's reader
     passes through and no fixture uses yet: type "area" with base, type
     "rule" with y and label, and the chart's stack. Raises ValueError for
@@ -180,20 +236,8 @@ def chart_from_input(c: dict) -> Chart:
             marks.append(SpanX(x_values(m.get('from', {}), 'spanx mark'), x_values(m.get('to', {}), 'spanx mark'),
                                m.get('labels'), m.get('class') or ''))
             continue
-        if m.get('type') == 'shape':
-            marks.append(shape_from_input(len(marks), m))
-            continue
-        if m.get('type') == 'cells':
-            marks.append(cells_from_input(len(marks), m))
-            continue
-        if m.get('type') == 'bins':
-            marks.append(bins_from_input(len(marks), m))
-            continue
-        if m.get('type') == 'pie':
-            marks.append(pie_from_input(len(marks), m))
-            continue
-        if m.get('type') in ('funnel', 'treemap'):
-            marks.append(parts_from_input(len(marks), m))
+        if m.get('type') in FROM_INPUT:
+            marks.append(FROM_INPUT[m['type']](len(marks), m))
             continue
         if m.get('type') == 'spany':
             labels = m.get('labels') or []

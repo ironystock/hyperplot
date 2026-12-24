@@ -6,8 +6,7 @@
 //
 // writes OUT/<fixture>/chart.svg and table.html (or frame-*.svg for the
 // slide fixture). Every fixture of spec 1 but markers-time, above-time,
-// keyorder-xy, bar-keys-band, bullet-band, bullet-el, gauge-el, heatmap-el,
-// radar-el and units-el is supported: line-time, empty, bars-band, escaping, collisions, scatter-xy, slide, waterfall-band (a
+// keyorder-xy, bar-keys-band, radar-el and units-el is supported: line-time, empty, bars-band, escaping, collisions, scatter-xy, slide, waterfall-band (a
 // waterfall's type "waterfall" and its "totals"), box-band (a box's
 // type "box" with "samples" or "stats", and "minMax"), candle-time (a
 // candle's type "candle" with "open", "high", "low" and "close") and
@@ -24,7 +23,11 @@
 // and log-x (an axis's "log"), bins-linear and bins-time (the data mark
 // "bins", with "edges"), pie-el (the mark "pie", with "hole", "other",
 // "slots" and "noLabels"), hbar-el (the chart's "horizontal"), funnel-el
-// (the mark "funnel") and treemap-el (the mark "treemap", one per group).
+// (the mark "funnel"), treemap-el (the mark "treemap", one per group),
+// bullet-band and bullet-el (the data mark "bullet", with "target", null
+// where missing, and "ranges"), gauge-el (the mark "gauge", with "value",
+// "min", "max", "target" and "ranges") and heatmap-el (the mark "heatmap",
+// with "rows", "thresholds" and "showValues").
 // A fixture that sets a field this renderer does
 // not read is skipped: markers-time, whose dot
 // sets "valueTexts" and "omitMissing": this renderer lists every series
@@ -35,8 +38,7 @@
 // optional.
 // So is keyorder-xy, whose chart sets "keyOrder": this renderer writes no
 // "ko", so the client steps left to right, which spec §3.5 allows.
-// And so are bullet-band, bullet-el, gauge-el, heatmap-el, radar-el and
-// units-el: this renderer draws no bullet, gauge, heatmap, radar or unit
+// And so are radar-el and units-el: this renderer draws no radar or unit
 // chart yet.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -69,8 +71,8 @@ export function chartFromInput(c) {
 /**
  * supported reports whether render() can draw a fixture's chart: lines,
  * areas, dots (with or without size: bubble-xy) and candles on times,
- * floats or categories, bars, waterfalls, boxes, pies, funnels and
- * treemaps on categories,
+ * floats or categories, bars, waterfalls, boxes, bullets, pies, funnels,
+ * treemaps and heatmaps on categories, gauges (which have no x),
  * bins (which have edges in place of x), cells
  * (which have no x: their grid's centres are linear), rules, and the
  * annotations rulex, spanx, spany and shape (under the data, or over it).
@@ -83,9 +85,9 @@ export function chartFromInput(c) {
  */
 export function supported(c) {
   return !('keyOrder' in c) && (c.marks ?? []).every((m) => !('valueTexts' in m || 'omitMissing' in m || 'above' in m || (m.type !== 'dot' && 'keys' in m))) &&
-    (c.marks ?? []).every((m) => ['rule', 'rulex', 'spanx', 'spany', 'shape', 'cells', 'bins'].includes(m.type) ||
+    (c.marks ?? []).every((m) => ['rule', 'rulex', 'spanx', 'spany', 'shape', 'cells', 'bins', 'gauge'].includes(m.type) ||
     (['line', 'area', 'dot', 'candle'].includes(m.type) && Boolean(m.x?.times ?? m.x?.floats ?? m.x?.categories)) ||
-    (['bar', 'waterfall', 'box', 'pie', 'funnel', 'treemap'].includes(m.type) && Boolean(m.x?.categories)))
+    (['bar', 'waterfall', 'box', 'bullet', 'pie', 'funnel', 'treemap', 'heatmap'].includes(m.type) && Boolean(m.x?.categories)))
 }
 
 /** renderFixtures writes every supported fixture under out and returns their names. */

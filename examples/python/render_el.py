@@ -1,6 +1,7 @@
 """render_el.py: draw element charts, whose marks stand on no axes: pies,
-and what they share with the treemaps of render_treemap.py and the funnels
-of render_rows.py.
+and what they share with the treemaps of render_treemap.py, the funnels of
+render_rows.py, the gauges of render_ranges.py and the heatmaps of
+render_heatmap.py.
 
 render.render() hands a chart with a Pie to render() here. An element chart
 is read in hover mode el (spec §3.5.1): each slice is a target of its own,
@@ -11,8 +12,9 @@ root has no data-hp-x and no data-hp-y, and there is no crosshair or band
 highlight.
 
 Shared: check_mark and check_share (a mark's checks), size_value,
-size_text and share_text (what a size says), legend_items (the legend's
-rows) and svg_el (the document around the marks).
+size_text and share_text (what a size says), Ring (a circle's arcs, which a
+gauge has too), legend_items and legend_svg (the legend's rows, a bullet's
+too) and svg_el (the document around the marks).
 
 The pipeline of a pie, as Go's plot/el.go and plot/pie.go:
 
@@ -35,9 +37,9 @@ from dataclasses import dataclass, field
 from typing import Optional, Sequence, Union
 
 from hp_wire import join_parts, number, reading, tips_json, wire_text, xml_attr, xml_text
-from render import (CLIP_PAD, DASH, MAX_SERIES, MISSING_CELL, Chart, Funnel, Pie, Rule, Treemap, _check_css, _check_id,
-                    _desc, _plural, _round_half_up, _svg_head, _table, author_classes, coord, finite, keys, num,
-                    value_form)
+from render import (CLIP_PAD, DASH, ELEMENTS, LEGEND_ROW, MAX_SERIES, MISSING_CELL, Bullet, Chart, Funnel, Gauge, Pie, Rule,
+                    Treemap, _check_css, _check_id, _desc, _plural, _round_half_up, _svg_head, _table, author_classes,
+                    coord, finite, keys, num, value_form)
 from textwidth import truncate, width
 
 # The most slices, Other included. They sit in a ring, so the last coloured
@@ -52,8 +54,12 @@ SLICE_REACH = 8  # a label's distance from the rim, and a 0% slice's anchor's
 COLUMN_REACH = 16  # the distance of a label column from the rim
 LEADER_GAP = 3  # between a leader and its label
 MAX_LABEL = 160  # the widest a label is drawn
-LEGEND_ROW = FONT_SIZE + 6
-LEGEND_KEY = 16  # a swatch and the gap to its label
+# The width of each kind of legend key: a swatch of a series' or a ramp
+# step's colour; a target's line; a range's shade, outlined; a cell without
+# data; and none, for a title of the items after it, which stands where a
+# key would.
+KEY_WIDTHS = {'swatch': 10, 'target': 3, 'range': 10, 'nodata': 10, 'none': -6}
+KEY_GAP = 6  # between a key and its label
 LEGEND_GAP = 16  # between two items
 
 
@@ -89,8 +95,23 @@ class Label:
     leader: str = ''
 
 
+class Ring:
+    """A circle's rim, or an annulus, that arcs are drawn of (Go's annulus):
+    what a PiePlan and a gauge's Arc have."""
+    cx: float
+    cy: float
+    ro: float  # the outer and the inner radius; ri is 0 for a disc
+    ri: float
+
+    def point(self, t: float, r: float) -> tuple[float, float]:
+        """The point at t turns and radius r, to the two decimals it is
+        written with."""
+        dx, dy = turn(t)
+        return coord(self.cx + r * dx), coord(self.cy + r * dy)
+
+
 @dataclass
-class PiePlan:
+class PiePlan(Ring):
     """A pie, laid out. The plot box is the square around the pie that
     holds every slice and anchor (data-hp-plot, spec §4.2)."""
     c: Chart
@@ -110,12 +131,6 @@ class PiePlan:
         reach = self.ro + SLICE_REACH
         return self.cx - reach, self.cy - reach, self.cx + reach, self.cy + reach
 
-    def point(self, t: float, r: float) -> tuple[float, float]:
-        """The point at t turns and radius r, to the two decimals it is
-        written with."""
-        dx, dy = turn(t)
-        return coord(self.cx + r * dx), coord(self.cy + r * dy)
-
 
 # ---- What element charts share --------------------------------------------------
 
@@ -124,10 +139,15 @@ Box = tuple[float, float, float, float]  # left, top, right, bottom
 
 @dataclass
 class LegendItem:
-    """One legend entry of an element chart: a group's swatch and name."""
+    """One legend entry of an element chart or a bullet: a group's swatch and
+    name, or another key (KEY_WIDTHS), whose class cls takes the slot's
+    place."""
     name: str
-    slot: int
-    css: str  # the classes after hp-s{slot}
+    slot: int = 0
+    css: str = ''  # the classes after hp-s{slot}
+    key: str = 'swatch'
+    cls: str = ''
+    opacity: str = ''  # the key's fill-opacity, '' for none
     text: str = ''  # the name as drawn, cut where it must be
     x: float = 0.0
     y: float = 0.0
@@ -151,7 +171,7 @@ def size_value(v) -> Optional[float]:
     return f if f is not None and f >= 0 else None
 
 
-def size_text(c: Chart, m: Union[Pie, Funnel, Treemap], v: float) -> Optional[str]:
+def size_text(c: Chart, m: Union[Pie, Funnel, Treemap, Gauge], v: float) -> Optional[str]:
     """A size, or a total, as values and the description show it: through
     the mark's format or the value form, then the chart's unit. None when
     the format gives no text, or the dash: a part without a value is left
@@ -164,7 +184,7 @@ def check_share(c: Chart, why: str) -> None:
     """Refuse the chart's marks for the first element mark, which shares
     its chart with none of them. The error names the later one first, as
     Go's does."""
-    i = next(i for i, m in enumerate(c.marks) if isinstance(m, (Pie, Funnel, Treemap)))
+    i = next(i for i, m in enumerate(c.marks) if isinstance(m, ELEMENTS))
     if len(c.marks) > 1:
         raise share_error(c, max(i, 1), 0, why)
 
@@ -191,8 +211,8 @@ def check_mark(i: int, m: Union[Pie, Funnel, Treemap]) -> list[str]:
     return cats
 
 
-def check_slot(i: int, m: Union[Funnel, Treemap]) -> int:
-    """A funnel's or a treemap group's slot, 0 when the renderer picks it."""
+def check_slot(i: int, m: Union[Funnel, Treemap, Bullet, Gauge]) -> int:
+    """The slot of a mark that names one, 0 when the renderer picks it."""
     if isinstance(m.slot, bool) or not isinstance(m.slot, int) or not 0 <= m.slot <= MAX_SERIES:
         raise ValueError(f'{_desc(i, m)}: slot {m.slot!r} is outside 1 to {MAX_SERIES} (0 picks one)')
     return m.slot
@@ -216,7 +236,7 @@ def legend_items(items: list[LegendItem], W: float, budget: float) -> tuple[list
         x, row = 0.0, 0
         for it in items:
             it.text = truncate(it.name, FONT_SIZE, room)
-            w = LEGEND_KEY + width(it.text, FONT_SIZE)
+            w = KEY_WIDTHS[it.key] + KEY_GAP + width(it.text, FONT_SIZE)
             if x > 0 and x + w > W:
                 x, row = 0.0, row + 1
             it.x, it.y = x, (row + 0.5) * LEGEND_ROW
@@ -226,24 +246,45 @@ def legend_items(items: list[LegendItem], W: float, budget: float) -> tuple[list
     return [], 0.0
 
 
-def svg_el(c: Chart, box: Box, desc: str, animate: bool, tips: dict, marks: list[str], *,
+def legend_svg(items: Sequence[LegendItem]) -> list[str]:
+    """g.hp-legend with items as legend_items placed them, or nothing."""
+    if not items:
+        return []
+    out = ['<g class="hp-legend" aria-hidden="true">']
+    for it in items:
+        whole = f'<title>{xml_text(it.name)}</title>' if it.text != it.name else ''
+        cls = f'hp-key {it.cls or f"hp-s{it.slot}"} {it.css}'.rstrip()
+        x, y, shade = it.x, it.y, f' fill-opacity="{it.opacity}"' if it.opacity else ''
+        if it.key == 'target':
+            key = (f'<rect class="{cls}" x="{num(x)}" y="{num(y - 6)}" width="{KEY_WIDTHS["target"]}" height="12" '
+                   'fill="currentColor"/>')
+        elif it.key == 'range':  # outlined: the shade alone may be about as light as the surface
+            key = (f'<rect class="{cls}" x="{num(x + 0.5)}" y="{num(y - 4.5)}" width="9" height="9" '
+                   f'fill="currentColor"{shade} stroke="currentColor" stroke-opacity="0.7"/>')
+        elif it.key == 'nodata':
+            x0, x1, y0, y1 = num(x + 0.5), num(x + 9.5), num(y - 4.5), num(y + 4.5)
+            key = (f'<path class="{cls}" d="M{x0},{y0}H{x1}V{y1}H{x0}ZM{x0},{y1}L{x1},{y0}" fill="none" '
+                   'stroke="currentColor"/>')
+        elif it.key == 'none':
+            key = ''
+        else:
+            key = (f'<rect class="{cls}" x="{num(x)}" y="{num(y - 5)}" width="10" height="10" rx="2" '
+                   f'fill="currentColor"{shade}/>')
+        out.append(f'<g class="hp-legend-item">{whole}{key}<text class="hp-legend-label" '
+                   f'x="{num(x + KEY_WIDTHS[it.key] + KEY_GAP)}" y="{num(y)}" dy="0.32em" fill="currentColor" '
+                   f'fill-opacity="0.7">{xml_text(it.text)}</text></g>')
+    return [*out, '</g>']
+
+
+def svg_el(c: Chart, box: Box, desc: str, animate: bool, tips: dict, marks: list[str], *, scales: str = '',
            legend: Sequence[LegendItem] = (), grid: Sequence[str] = (), axes: Sequence[str] = (),
            labels: Sequence[str] = (), empty: Optional[tuple[float, float]] = None) -> str:
     """An element chart's markup, in the order of spec §3.3: the legend,
     the guides, the marks, any axes, the labels and the metadata. box is
-    the plot (data-hp-plot, spec §4.2), and empty where the chart says "No
+    the plot (data-hp-plot, spec §4.2), scales a data-hp-x attribute for one
+    whose columns are categories, and empty where the chart says "No
     data", when it has none."""
-    out = _svg_head(c, box, CLIP_PAD, '', desc, animate)
-    if legend:
-        out.append('<g class="hp-legend" aria-hidden="true">')
-        for it in legend:
-            whole = f'<title>{xml_text(it.name)}</title>' if it.text != it.name else ''
-            cls = f'hp-key hp-s{it.slot} {it.css}'.rstrip()
-            out.append(f'<g class="hp-legend-item">{whole}<rect class="{cls}" x="{num(it.x)}" y="{num(it.y - 5)}" '
-                       f'width="10" height="10" rx="2" fill="currentColor"/><text class="hp-legend-label" '
-                       f'x="{num(it.x + LEGEND_KEY)}" y="{num(it.y)}" dy="0.32em" fill="currentColor" '
-                       f'fill-opacity="0.7">{xml_text(it.text)}</text></g>')
-        out.append('</g>')
+    out = _svg_head(c, box, CLIP_PAD, scales, desc, animate) + legend_svg(legend)
     out.append('<g class="hp-grid" aria-hidden="true" stroke="currentColor" stroke-opacity="0.12">')
     out += [*grid, f'</g><g class="hp-marks" clip-path="url(#{c.id}-clip)">', *marks, '</g>', *axes]
     # The labels let the pointer through to the targets under them (§3.3).
@@ -466,7 +507,7 @@ def _arc(r: float, large: bool, clockwise: bool, x: float, y: float) -> str:
     return f'A{num(r)},{num(r)},0,{int(large)},{int(clockwise)},{num(x)},{num(y)}'
 
 
-def _circle(p: PiePlan, r: float, clockwise: bool) -> str:
+def _circle(p: Ring, r: float, clockwise: bool) -> str:
     """A whole circle, as two halves: an arc that ends where it starts is
     not drawn."""
     top, bottom = p.cy - r, p.cy + r
@@ -474,8 +515,8 @@ def _circle(p: PiePlan, r: float, clockwise: bool) -> str:
             f'{_arc(r, False, clockwise, p.cx, top)}Z')
 
 
-def sector(p: PiePlan, a: float, b: float) -> str:
-    """The path of the slice from a to b turns, '' when it is too thin to
+def sector(p: Ring, a: float, b: float) -> str:
+    """The path of the slice, or of the arc, from a to b turns, '' when it is too thin to
     draw: its ends, as written, coincide. A donut's hole is cut the other way
     round."""
     (x0, y0), (x1, y1) = p.point(a, p.ro), p.point(b, p.ro)
