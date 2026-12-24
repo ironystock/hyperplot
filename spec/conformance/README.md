@@ -16,7 +16,7 @@ kinds of consumers read them:
   order, select and brush details, the slide decision and request
   parameters.
 
-Everything here is small enough to audit by eye. Every chart is 240 × 120
+Everything here is small enough to audit by eye. Every chart but one is 240 × 120
 with a handful of points, and the times are all on 2026-03-03 in UTC.
 
 ## Layout
@@ -53,6 +53,7 @@ with a handful of points, and the times are all on 2026-03-03 in UTC.
 | `pie-el/` | 3 | a donut (`pie` with `hole`) with a slice of 0%, an `other` that is not last in the input and a category of markup characters: mode `el` with one target per drawn slice (`data-hp-i`, `-e-` ids, a first-child `<title>` equal to its row's reading), a row and an anchor but no target for the slice of 0%, one series group per slice, no `data-hp-y` and no numeric x scale, no `hp-anim` though the input asks for it (`should`), labels that take no pointer events (`should`), and a table whose part columns join back to each value, with the total in a `<tfoot>`. The client hovers the slice under the pointer whatever anchor is nearer, and the slice of 0% by its anchor, steps with all four arrows, leaves a step past an end to the page, and selects a slice by click, tap and Enter |
 | `hbar-el/` | 3 | two series of bars over three categories in a horizontal chart (`horizontal`), one value missing: mode `el` with one row band per category (`path.hp-hit`, a `should`), its target, outside every series group and before the marks, taking the pointer over the whole plot, titled with a row that lists the series as a band's does; no `data-hp-y` and no numeric x scale; bars with the ids and titles they have in an upright chart, which are no targets. The client reads a category anywhere in its band, steps down the rows, leaves a step past the last to the page, names a clicked bar's series, and never slides (`unsupported`) or brushes |
 | `funnel-el/` | 3 | a funnel of four stages, one of them 0: mode `el` with one row band per stage, one series whose values hold parts (the count, its conversion from the stage before, and from the first), a stage of 0 with a bar of no width, a stage after it with no conversion, and part columns that join back to each value, with missing cells for the parts a value lacks |
+| `treemap-el/` | 3 | a treemap (`treemap`) of two groups and five leaves, 400 × 200, with a leaf "Other" in both groups and one leaf too small to draw: mode `el` with one series group per group of leaves, one target per drawn leaf, a second row key `ky` on every row (spec §3.5), rows unique by the two keys, ids of targets and table rows from both (`should`: the hash of `k`, U+001F and `ky`), a row, an anchor and no target for the undrawn leaf, borders and labels that take no pointer events (`should`), and a table with two row headers per row (one is allowed too) and the total in a `<tfoot>`. The client hovers the tile under the pointer, steps through the leaves group by group, and selects by click, tap and Enter with `y` in the detail and `hp-y` in the parameters, the undrawn leaf naming its group too |
 | `params.json` | 2, 3 | what the extension adds to requests, and how servers read `hp-*` parameters |
 
 Each chart directory holds:
@@ -86,8 +87,9 @@ fixtures use:
 | `y.domain` | two numbers: the y domain, exactly (`data-hp-y="linear y0 y1"`) | the data's extent, widened as the server likes |
 | `x.log`, `y.log` | `true` draws the axis on a base-10 log scale (spec §4.2): the kind `log`, and every value at or below zero missing. `x.log` needs `floats` | `false` |
 | `y.unit` | a suffix on every formatted y value (`" ms"`) | none |
+| `y.label` | what the y values measure: in a `treemap` chart the name of every row's entry (`"Spend"`) and the head of the sizes' column | none |
 | `bubble` | the size scale shared by every `dot` with `size`: `{"max", "radius", "label", "unit"}`, each optional. A point of size s is drawn with radius `radius`·sqrt(s / `max`), so its area shows the size; `max` 0 or absent is the largest drawn size in the chart, and `radius` 0 or absent is 20. A radius is at most a quarter of the plot's shorter side. The size is the value's second part, `{label} {size}` (`label` defaults to `"Size"`, the size formatted as the server likes, then `unit` as `y.unit` is appended). With automatic domains the reference pads them so the largest bubble fits; a fixed `x.domain` or `y.domain` is kept exactly. Ignored when no `dot` has `size` | none |
-| `marks[].type` | `line`, `bar`, `dot`, `waterfall`, `box`, `candle`, `bins`, `pie`, `funnel` or `cells` (below), or an annotation: `rulex`, `spanx`, `spany` or `shape` (below) | |
+| `marks[].type` | `line`, `bar`, `dot`, `waterfall`, `box`, `candle`, `bins`, `pie`, `funnel`, `treemap` or `cells` (below), or an annotation: `rulex`, `spanx`, `spany` or `shape` (below) | |
 | `marks[].name` | the series name | an unnamed series |
 | `marks[].x` | `{"times": […]}` (RFC 3339), `{"floats": […]}` or `{"categories": […]}`; a `bins` has `edges` instead | |
 | `marks[].y` | numbers; `null` is a missing value (for a `waterfall`, the change at each step: `null` skips the step and the running total carries over); a `box` has no `y`, and a `candle` has none either (its prices are `open`, `high`, `low`, `close`) | |
@@ -163,6 +165,25 @@ missing, and `Overall`, over that of the first such stage, both as
 percentages with three significant digits; the first has neither, and a
 part whose divisor is 0 is left out: `"40; Conversion 40%; Overall 40%"`.
 
+A chart of `treemap` marks (spec §3.5.1) holds nothing else. Each mark is
+one group of leaves and one series, named `name`; its `x` holds the
+leaves, each at most once in the mark, and its `y` their sizes, where a
+`null` or negative size is missing. With several marks a row has the leaf
+as `k`, the group as `ky` and both, `"Cloud, Compute"`, as its heading,
+and its value is the size, its share of the total and its share of the
+group; with one mark there is no `ky` and no share of a group. Rows run
+mark by mark, in the order of `x`. The layout is the server's own, and no
+assertion reads a tile's `d`. The reference first divides the plot among
+the groups by their sums, in mark order, then each group's rectangle among
+its leaves, in their order, both times "squarified" (Bruls, Huizing and van
+Wijk) without sorting: a row of rectangles runs along the shorter side of
+the space left (down its left side when it is square) and takes the next
+size as long as the worst aspect ratio in the row does not get worse,
+ratios within 1e-9 of each other (relative) counting as equal; sizes of
+zero, and missing ones, join the open row and take no space. A group's name takes no
+space from its leaves either. A leaf whose tile would be under 4 px wide or high is
+not drawn: it has a row, and no target.
+
 A `shape` (spec §3.3 "Shapes") needs a linear x (`floats`, or no x values
 yet). Each `shape` mark is drawn as one path of its figures, one subpath
 each, in `g.hp-annot` before every rule and range; a shape none of whose
@@ -182,7 +203,7 @@ FNV-1a ids), the assertion is marked `should`. So are part labels
 (`"Change"`, `"Total"`; a box's `"Low"`, `"Q1"`, `"Median"`, `"Q3"`,
 `"High"`, `"Outliers"`, `"n"`; a candle's `"Open"`, `"High"`, `"Low"`,
 `"Close"`, `"Change"`; a bubble's size label, `bubble.label`; a pie's
-`"Share"`; a funnel's `"Conversion"` and `"Overall"`), text that quotes them (a native `<title>`), and
+`"Share"`; a funnel's `"Conversion"` and `"Overall"`; a treemap's `"Share"` and `"Of group"`), text that quotes them (a native `<title>`), and
 part columns (`th[data-hp-part]`), since spec §3.8 makes part columns a
 MAY; the validators' join rule checks part columns wherever a table has
 them.
@@ -219,7 +240,8 @@ them.
   - `text`: the exact text content (after XML decoding).
   - `tips`: checks on the JSON in a `metadata.hp-tips` match; each key given
     is checked: `mode`, `count` (number of rows), `k` (every row's key, in
-    order), `names` (the distinct series names of all rows' entries, in
+    order), `ky` (every row's second key, in order, `null` for a row
+    without one), `names` (the distinct series names of all rows' entries, in
     order of first appearance), `slots` (the distinct `[slot, name]`
     pairs, in order of first appearance), `entries` (every row's
     entries, in order, as `[name, value]`; a `null` value matches any, as
@@ -237,7 +259,8 @@ them.
 - `client`: expectations for the reference client, run against the
   reference files:
   - `geometry`: the parsed `data-hp-plot`, `data-hp-x` and `data-hp-y`.
-  - `tips`: the parsed payload (`mode`, `n` points, keyboard `ord`, row keys).
+  - `tips`: the parsed payload (`mode`, `n` points, keyboard `ord`, row keys,
+    and second keys `ky` where given).
   - `hover`: a pointer at viewBox coordinates `at` activates `index` (-1: none);
     `scale` and `active` as under `select`. `over`, when given (here and under
     `tooltip`), lists selectors of the elements that lie
@@ -303,8 +326,9 @@ server reads from it:
 - `size`: `default` is the server's own `[width, height]`, `want` what it
   uses (spec §4.6; in Go, `hx.Size(r, defW, defH)`).
 - `select`: `ok` is whether a selection is present (`hp-x` non-empty;
-  `hp-key` alone is none); `chart`, `x`, `series` and `key` (`hp-key`,
-  `""` when absent from the case) are the raw values; `time` is `x` parsed
+  `hp-key` or `hp-y` alone is none); `chart`, `x`, `series`, `key`
+  (`hp-key`) and `y` (`hp-y`; both `""` when absent from the case) are the
+  raw values; `time` is `x` parsed
   as a time value and written canonically.
 - `brush`: `ok` is whether both `hp-x0` and `hp-x1` are present; `chart`,
   `x0`, `x1` are the raw values; `times` are the two parsed and ordered as

@@ -1153,7 +1153,8 @@ def _check_tips(r: list[str], root: Node, raw: bytes, geo: Geometry, n_series: i
         return tips
     if n > 0 and geo.x_kind == '' and mode != 'el':
         r.append(f'§4.2: {n} rows but no data-hp-x')
-    keys = set()
+    keys = set()  # each k with its ky, '' for none
+    with_ky = 0
     # Each pair of slots seen in one row, the first before the second:
     # entries keep series order, so no other row lists the two the other
     # way round.
@@ -1168,14 +1169,25 @@ def _check_tips(r: list[str], root: Node, raw: bytes, geo: Geometry, n_series: i
                 r.append(f'§3.5: row {i} has a p in mode {mode}')
             elif not isinstance(row['p'], str):
                 r.append(f'§3.5: row {i} p {row["p"]!r} is not a string')
+        # ky, the second key, is a non-empty string, only in mode el, whose
+        # rows are then unique by k and ky.
+        ky = ''
+        if 'ky' in row:
+            with_ky += 1
+            if mode != 'el':
+                r.append(f'§3.5: row {i} has a ky in mode {mode}')
+            elif not isinstance(row['ky'], str) or not row['ky']:
+                r.append(f'§3.5: row {i} ky {row["ky"]!r} is not a non-empty string')
+            else:
+                ky = row['ky']
         k = row.get('k')
         if k is None:
             r.append(f'§4.3: row {i} has no k')
             continue
         if mode != 'xy':
-            if k in keys:
-                r.append(f'§4.3: row key {k!r} repeats')
-            keys.add(k)
+            if (k, ky) in keys:
+                r.append(f'§4.3: row key {k!r}' + (f' with ky {ky!r}' if ky else '') + ' repeats')
+            keys.add((k, ky))
         _check_key(r, k, geo)
         v = row.get('v') or []
         # Mode xy lists the point's own series. Modes x and band list the
@@ -1220,6 +1232,8 @@ def _check_tips(r: list[str], root: Node, raw: bytes, geo: Geometry, n_series: i
         px = _key_x(k, geo)
         if px is not None and drawn is not None and abs(px - drawn) > GEOMETRY_TOLERANCE:
             r.append(f'§4.2: row {i} key {k!r} maps through data-hp-x to x {px} but is drawn at {drawn}')
+    if 0 < with_ky < n:
+        r.append(f'§3.5: {with_ky} of {n} rows have a ky; every row has one, or none')
     return tips
 
 
@@ -1259,13 +1273,23 @@ def _check_table(r: list[str], b: bytes, cid: str, tips: dict, order: list[int] 
     else:
         order = _series_order(r, tips, order or [], names or [], root, rows, cols)
     ids = set()
+    headers = 0  # the row headers of the first row with a ky
     for i, tr in enumerate(rows):
         rid = tr.get('id')
         if not rid.startswith(cid + '-r-') or rid in ids:
             r.append(f'§4.1: table row id {rid!r} is not a unique {cid}-r-{{rowKey}}')
         ids.add(rid)
-        if tips.get('mode') != 'xy' and len(query(tr, 'tr > th[scope="row"]')) != 1:
-            r.append(f'§3.8: row {rid} is not headed by one th[scope=row]')
+        if tips.get('mode') != 'xy':
+            heads = len(query(tr, 'tr > th[scope="row"]'))
+            if i < len(meta) and 'ky' in meta[i]:  # which may have two, if every row has
+                if heads not in (1, 2):
+                    r.append(f'§3.8: row {rid} is not headed by one or two th[scope=row]')
+                elif not headers:
+                    headers = heads
+                elif heads != headers:
+                    r.append(f'§3.8: row {rid} has {heads} row headers, the rows before it {headers}')
+            elif heads != 1:
+                r.append(f'§3.8: row {rid} is not headed by one th[scope=row]')
         if i < len(meta):
             _check_table_row(r, tr, rid, tips.get('mode'), meta[i], cols, order)
         for td in query(tr, 'td'):
@@ -1402,17 +1426,19 @@ def _check_table_row(r: list[str], tr: Node, rid: str, mode: str, row: dict,
         got = _joined_values(r, rid, [cells[i] for i in picked], part_cols)
         _check_dashed_parts(r, rid, part_cols, values)
     else:
-        if len(heads) != 1:
+        if len(heads) != 1 and (len(heads) != 2 or 'ky' not in row):
             return
+        # A row with a ky may have two headers (mode el), whose texts joined
+        # by ", " are its heading.
+        head = ', '.join(h.text() for h in heads)
         # In mode band the heading may be the server's words for the band
         # (a waterfall step's heading, §3.5); the header then reads the
         # category, which is the row key k.
         k = row.get('k')
-        if heads[0].text() != heading and not (mode == 'band' and isinstance(k, str)
-                                               and heads[0].text() == xml_chars(k)):
-            r.append(f'§3.8: row {rid} is headed {heads[0].text()!r}, but its metadata row reads {heading!r}')
+        if head != heading and not (mode == 'band' and isinstance(k, str) and head == xml_chars(k)):
+            r.append(f'§3.8: row {rid} is headed {head!r}, but its metadata row reads {heading!r}')
         cells = tr.elements()
-        at = cells.index(heads[0])
+        at = cells.index(heads[-1])
         values = _place_values(row, order or []) or values
         if cols is None:
             got = _cell_values(cells[at + 1:])
@@ -1426,12 +1452,12 @@ def _check_table_row(r: list[str], tr: Node, rid: str, mode: str, row: dict,
 def _row_cells(tr: Node, cols: list[tuple[int, str | None]] | None) -> list[str] | None:
     """The values a table row of modes x and band holds after its
     th[scope=row], one per column (a series' part cells joined), or None
-    when it has no single row heading."""
+    when it has neither one row header nor the two of a row with a ky."""
     heads = query(tr, 'tr > th[scope="row"]')
-    if len(heads) != 1:
+    if len(heads) not in (1, 2):
         return None
     cells = tr.elements()
-    at = cells.index(heads[0])
+    at = cells.index(heads[-1])
     if cols is None:
         return _cell_values(cells[at + 1:])
     return _joined_values([], '', cells[at + 1:], cols[at + 1:])
@@ -1627,6 +1653,11 @@ def _check_tips_assert(w: dict, n: Node) -> list[str]:
         keys = [row.get('k') for row in rows]
         if keys != w['k']:
             errs.append(f'tips k {keys}, want {w["k"]}')
+    if w.get('ky') is not None:
+        # Every row's second key, in order; null for a row without one.
+        kys = [row.get('ky') for row in rows]
+        if kys != w['ky']:
+            errs.append(f'tips ky {kys}, want {w["ky"]}')
     if w.get('p') is not None:
         # Every row's point key, in order; null for a row without one.
         ps = [row.get('p') for row in rows]
@@ -2228,16 +2259,26 @@ def check_gestures(rep: Report, c: Client, chart: dict, where: str, chart_body: 
         queries = [c2['query'] for c2 in cases if 'select' in c2]
         charts = find_charts(chart_body)
         if charts:
-            m = re.search(rb'"k":"((?:[^"\\]|\\.)*)"', charts[0][1])
-            if m:
-                key = json.loads(b'"' + m.group(1) + b'"')
-                queries.append(f'hp-chart={quote(charts[0][0])}&hp-x={quote(key)}')
+            q = _select_query(*charts[0])
+            if q:
+                queries.append(q)
         for q in queries:
             status, _, body = c.get(_join(url, q), {'HX-Request': 'true'})
             if status >= 500:
                 rep.fail(f'§5.2: {status} for a select', f'{url}?{q}')
             elif status == 200:
                 check_html(rep, body, f'{url}?{q}')
+
+
+def _select_query(cid: str, chart: bytes) -> str:
+    """The query a select of the chart's first row sends (§5.1): its k as
+    hp-x and, when it has one, its ky as hp-y. "" for a chart of no rows."""
+    string = rb'"((?:[^"\\]|\\.)*)"'
+    m = re.search(rb'"k":' + string + rb'(?:,"ky":' + string + rb')?', chart)
+    if not m:
+        return ''
+    k, ky = (g and json.loads(b'"' + g + b'"') for g in m.groups())
+    return f'hp-chart={quote(cid)}&hp-x={quote(k)}' + (f'&hp-y={quote(ky)}' if ky else '')
 
 
 def check_junk(rep: Report, c: Client, url: str, where: str):

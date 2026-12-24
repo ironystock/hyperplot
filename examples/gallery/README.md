@@ -38,7 +38,8 @@ exported pages carry their Content Security Policy in a `<meta>` tag
    step); a box plot of latency by region, from raw samples, with
    outliers; daily candlesticks (hollow rises, filled falls) with a
    moving average; a pie, and a donut whose smallest parts are folded
-   into one (`Pie`, `Fold`); a signup funnel (`Funnel`); scatter plots with and without point labels, and on
+   into one (`Pie`, `Fold`); a signup funnel (`Funnel`); a flat treemap,
+   and one in groups (`Treemap`); scatter plots with and without point labels, and on
    log axes; bubbles
    (`Dot.Size`, `Chart.Bubble`), alone and beside plain dots; a heat map
    of minutes per 2 m square of a room (`Cells`), its walls drawn over

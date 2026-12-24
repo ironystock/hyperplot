@@ -73,6 +73,10 @@ func appendRows(dst []byte, rows []tipRow) []byte {
 		dst = appendJSONString(dst, r.t)
 		dst = append(dst, `,"k":`...)
 		dst = appendJSONString(dst, r.k)
+		if r.ky != "" {
+			dst = append(dst, `,"ky":`...)
+			dst = appendJSONString(dst, r.ky)
+		}
 		if r.p != "" {
 			dst = append(dst, `,"p":`...)
 			dst = appendJSONString(dst, r.p)

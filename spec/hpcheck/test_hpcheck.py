@@ -1589,6 +1589,65 @@ class ElementTest(unittest.TestCase):
         sparse = self.mutated('West: 2025 no data, 2026 5', 'West: 2026 5', sparse)
         self.assertEqual(hpcheck.check_spec(sparse, table), [])
 
+    TREEMAP = read('treemap-el', 'chart.svg')
+    TREEMAP_TABLE = read('treemap-el', 'table.html')
+
+    def test_second_key(self):
+        """A row's ky (§3.5), on the treemap-el reference; row 2 is Other of
+        Cloud."""
+        self.assertEqual(hpcheck.check_spec(self.TREEMAP, self.TREEMAP_TABLE), [])
+        other = '"k":"Other","ky":"Cloud"'
+        for name, old, new, want in [
+            ('none', other, '"k":"Other"', '4 of 5 rows have a ky; every row has one, or none'),
+            ('empty', other, '"k":"Other","ky":""', "row 2 ky '' is not a non-empty string"),
+            ('null', other, '"k":"Other","ky":null', 'row 2 ky None is not a non-empty string'),
+            ('a number', other, '"k":"Other","ky":3', 'row 2 ky 3 is not a non-empty string'),
+            ('repeated', other, '"k":"Other","ky":"People"', "row key 'Other' with ky 'People' repeats"),
+        ]:
+            with self.subTest(name=name):
+                v = hpcheck.check_spec(self.mutated(old, new, self.TREEMAP))
+                self.assertTrue(any(want in m for m in v), f'want {want!r} in {v}')
+        v = hpcheck.check_spec(CHART.replace(b'"v":', b'"ky":"a","v":', 1))
+        self.assertTrue(any('row 0 has a ky in mode x' in m for m in v), v)
+
+    def test_two_row_headers(self):
+        """A table row with a ky has one row header or two (§3.8)."""
+        two = '<th scope="row">Cloud</th><th scope="row">Other</th>'
+        for name, new, want in [
+            ('three', two + '<th scope="row">x</th>', 'is not headed by one or two th[scope=row]'),
+            ('one', '<th scope="row">Cloud, Other</th>', 'has 1 row headers, the rows before it 2'),
+            ('swapped', '<th scope="row">Other</th><th scope="row">Cloud</th>', "is headed 'Other, Cloud'"),
+            ('another group', '<th scope="row">People</th><th scope="row">Other</th>', "is headed 'People, Other'"),
+        ]:
+            with self.subTest(name=name):
+                v = hpcheck.check_spec(self.TREEMAP, self.mutated(two, new, self.TREEMAP_TABLE))
+                self.assertTrue(any(want in m for m in v), f'want {want!r} in {v}')
+        v = hpcheck.check_spec(self.TREEMAP, self.mutated('<td>13.3%</td>', '<td>13%</td>', self.TREEMAP_TABLE))
+        self.assertTrue(any('but its metadata row' in m for m in v), v)
+        v = hpcheck.check_spec(self.CHART, self.mutated('<th scope="row">Search</th>', '<th scope="row">Search</th>' * 2, self.TABLE))
+        self.assertTrue(any('is not headed by one th[scope=row]' in m for m in v), v)
+        one = self.TREEMAP_TABLE.replace(b'<th scope="col">Group</th>', b'').replace(b'</th><th scope="row">', b', ')
+        self.assertIn(b'<th scope="row">Cloud, Other</th>', one)
+        self.assertEqual(hpcheck.check_spec(self.TREEMAP, one), [])
+
+    def test_ky_assertion(self):
+        tips = hpcheck.query(hpcheck.parse_xml(self.TREEMAP), 'metadata.hp-tips')[0]
+        want = ['Cloud', 'Cloud', 'Cloud', 'People', 'People']
+        self.assertEqual(hpcheck._check_tips_assert({'ky': want}, tips), [])
+        for bad in (want[:4], want[:4] + ['Cloud'], want[:4] + [None]):
+            errs = hpcheck._check_tips_assert({'ky': bad}, tips)
+            self.assertEqual(len(errs), 1, errs)
+            self.assertIn('tips ky', errs[0])
+        tips = hpcheck.query(hpcheck.parse_xml(self.CHART), 'metadata.hp-tips')[0]
+        self.assertEqual(hpcheck._check_tips_assert({'ky': [None] * 5}, tips), [])
+
+    def test_select_query(self):
+        """What a server's select handler is sent: a row's two keys."""
+        self.assertEqual(hpcheck._select_query('tm', self.TREEMAP), 'hp-chart=tm&hp-x=Compute&hp-y=Cloud')
+        self.assertEqual(hpcheck._select_query('pi', self.CHART), 'hp-chart=pi&hp-x=Search')
+        self.assertEqual(hpcheck._select_query('e', b'"k":"\\u003ca\\"","ky":"R&D b"'), 'hp-chart=e&hp-x=%3Ca%22&hp-y=R%26D%20b')
+        self.assertEqual(hpcheck._select_query('e', b''), '')
+
     def test_reading(self):
         for row, want in [
             ({'t': 'a', 'v': [[1, 'n', '3']]}, 'a: n 3'),

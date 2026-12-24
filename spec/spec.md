@@ -49,7 +49,8 @@ all capitals.
   Reference lines (rules) and other annotations are not data marks.
 - **Series**: one named, coloured set of values. A data mark is one
   series, except a mark that draws the parts of one whole, each in its own
-  colour (a pie's slices), which draws one series per part.
+  colour (a pie's slices), which draws one series per part. In a chart of
+  parts in groups (a treemap), each group is one series.
 - **viewBox units**: the chart's own coordinate system (`viewBox="0 0 W H"`).
   **CSS px**: page pixels.
 
@@ -65,7 +66,7 @@ them exactly; consumers MUST accept the wider input stated.
 | **time value** | an RFC 3339 `date-time` in UTC with `Z`, in years 0001 to 9999; fractional seconds only when non-zero, without trailing zeros, at most 9 digits: `2026-03-03T14:05:00Z`, `2026-03-03T14:05:00.25Z` | any RFC 3339 `date-time` (any offset, any number of fraction digits) |
 | **linear value** (an x value on a linear or a log axis) | a number | a number |
 | **category** | the category string itself | the same |
-| **key** (of an x value, or of a row in mode `el`) | the time value, linear value or category of that x, by axis kind; in mode `el` the row's category (§3.5.1) | the same; clients treat keys as opaque strings |
+| **key** (of an x value, or of a row in mode `el`) | the time value, linear value or category of that x, by axis kind; in mode `el` the row's category (§3.5.1), as is a row's second key, `ky` | the same; clients treat keys as opaque strings |
 
 The **number** form is required where a value is compared as text or read
 back by a server: row keys `k`, the `data-hp-*` geometry attributes, and
@@ -171,9 +172,14 @@ keyboard, the slide and the brush need nothing new. The hover mode `el` and its
 targets (§3.5, §3.5.1, §6.5) were added within version 1 as well: a
 client that does not know the mode ignores the metadata (§2.2), and the
 chart carries no numeric x scale that would invite a slide or a brush
-(§4.2), so it reads by its native titles and its table. Horizontal charts
-and funnels (§3.5.1) use it on the same terms. A new mode keeps
-version 1 only on those terms. Any change that
+(§4.2), so it reads by its native titles and its table. Horizontal charts,
+funnels and treemaps (§3.5.1) use it on the same terms. A new mode keeps
+version 1 only on those terms. A row's second key, `ky` (§3.5), its
+request parameter `hp-y` (§5.1) and `y` in the select detail (§6.6) were
+added within version 1 too: a version-1 client that knows mode `el` but
+not `ky` shows, steps and reads such a chart the same and selects without
+`hp-y`, so a server that needs both keys treats that select as one that
+names no single row (§5.2). Any change that
 would make a version-1 client misread a chart increments it. A client that meets a chart
 whose `data-hp` is a version it does not know MUST NOT use that chart's
 geometry (§4.2) and MAY still offer Level 1 behaviour if the metadata
@@ -525,7 +531,10 @@ connectors as `path.hp-link`; a box as `path.hp-box`, its median as
 `path.hp-candle` with `hp-up` or `hp-down`, and with `hp-ohlc` when it is
 drawn as an OHLC bar; a slice of a pie as `path.hp-slice`, with its label
 as `text.hp-slice-label` and that label's leader line as `path.hp-leader`,
-both in `g.hp-labels`; a cell as `path.hp-cell` with its ramp class
+both in `g.hp-labels`; a tile of a treemap as `path.hp-tile`, the border
+of a group of tiles as `path.hp-group` after them in their series group
+(no target, so with `pointer-events="none"`), and their names, in
+`g.hp-labels`, as `text.hp-tile-label` and `text.hp-group-label`; a cell as `path.hp-cell` with its ramp class
 `hp-q{N}`; annotations as above, in `g.hp-annot`
 (`line.hp-rule.hp-rule-x`, `path.hp-span`, `path.hp-shape` with
 `hp-shape-fill` on a filled one, with `hp-xa` on those placed on x), and
@@ -618,7 +627,7 @@ ROW = {"t":"Q1", "k":"Q1", "v":[[1,"North","3","ord-1"],[2,"South","4"]]}     mo
 ```
 
 The mode follows from the chart's data marks: **`el`** if they are not
-drawn on an x and a y axis (a pie's slices, a funnel's stages), each row's
+drawn on an x and a y axis (a pie's slices, a funnel's stages, a treemap's tiles), each row's
 value then being read from its own element, or if the chart is
 **horizontal**, its categories running down the vertical axis and its
 values along the bottom (§3.5.1); otherwise **`band`** if it has any
@@ -641,6 +650,7 @@ its entry's slot 0.
 | `rows` | all | array of ROW | exactly one per entry of `xs` (or `pts`), in the same order |
 | `t` | ROW | string | the heading, preformatted; may be empty |
 | `k` | ROW | string, a **key** (§1.1) | the row's x value, in mode `el` its category (Level 2: MUST; Level 1: MAY be omitted) |
+| `ky` | ROW, mode el | string, a **key** (§1.1), not empty | the row's second key, the group of a treemap's leaf: optional, written on every row of a chart or on none (Level 2: MUST where two rows share a `k`); a select sends it as `hp-y` (§5.1) |
 | `p` | ROW, mode xy | string | the point's own key, the server's (§3.3): optional, written only for a point that has one; a select sends it as `hp-key` (§5.1) |
 | `v` | ROW | array of `[slot, name, value]`, or in modes x and band, and for a row band's row in mode `el` (§3.5.1), `[slot, name, value, key]` | slot: the series' slot (1–8), or 0 for a cell row (§3.3); clients MUST tolerate 0 and show no colour key; name: the series name (MAY be shortened), in mode `el` what the value measures, which MAY be empty when `t` names the reading; value: preformatted, `"–"` (U+2013) when missing, MAY be `""` (below); key: the entry's **point key**, optional, a non-empty string (below) |
 
@@ -671,8 +681,12 @@ Rules:
   which stands for one category of every series) lists the series as a row
   of mode `band` does, by the first rule above, and its entries MAY carry
   point keys (below). A server MUST NOT write `p` in mode `el`, nor a point
-  key in any other row of it: such a row's `k` already names its one
-  element.
+  key in any other row of it: such a row's `k`, with its `ky`, already
+  names its one element.
+- `ky` belongs to mode `el`: a server MUST NOT write it in another mode,
+  nor empty, and when one row of a chart has it every row MUST. Its `k`
+  and `ky` together name a row (§4.3), so two groups may each have a leaf
+  called "Other"; `t` SHOULD name both.
 - Where bars span the intervals of a time or linear axis (§4.2), a row's
   x is an interval's centre. Every interval whose centre is in the x
   domain SHOULD have a row, one whose values are all missing (`"–"`)
@@ -755,7 +769,8 @@ Rules:
   candle `"Open 10.2; High 12; Low 9.8; Close 11.5; Change +1.3"`; a
   bubble (a dot drawn with a size) its y, then its size,
   `"41 ms; Requests 1.2K"`; a slice of a pie its size, then its share of
-  the whole, `"$450K; Share 45%"`. Appendix B's `join_parts` writes the form.
+  the whole, `"$450K; Share 45%"`; a leaf of a grouped treemap its share
+  of its group too, `"$450K; Share 36%; Of group 65%"`. Appendix B's `join_parts` writes the form.
 - The JSON MUST be written with `<`, `>` and `&` escaped as `\u003c`,
   `\u003e` and `\u0026`, and MUST escape the characters XML forbids
   (C0 controls other than tab, LF and CR, and U+FFFE, U+FFFF) as `\uXXXX`.
@@ -854,6 +869,22 @@ server SHOULD write each stage's value beside its bar. The
 [`hbar-el`](../spec/conformance/hbar-el/checks.json) and
 [`funnel-el`](../spec/conformance/funnel-el/checks.json) fixtures show
 both.
+
+A **treemap** draws each part of a whole as a rectangle whose area is its
+share, the parts in groups or not. Each group is one series: a group
+`g.hp-series.hp-s{N}` whose `data-hp-series` is the group's name and whose
+targets, `path.hp-tile`, are its leaves. A row's `k` is the leaf and its
+`ky` the group (absent when the treemap has no groups); its `t` names the
+group, then the leaf, `"Cloud, Compute"`; its one entry's slot is its
+group's, also for a leaf too small to draw, whose row has no target. Such
+a leaf's anchor is the centre of the space it would take, a sliver the
+pointer hardly finds: the keyboard and the table are how it is read. A
+group's name SHOULD stand on it where it
+fits, and a heavier line SHOULD part the groups, so that colour alone does
+not tell them. A chart that updates SHOULD keep the order of its groups
+and leaves, and with it their places, and SHOULD keep writing `ky` when
+all but one of its groups are empty: a row's id and what a select sends
+are made of both keys.
 
 ### 3.6 Text and safety
 
@@ -954,7 +985,9 @@ table:
   row joins to its y alone);
 - in a chart in mode `el`, MUST have one row per entry of the metadata's
   `rows`, in the same order, each headed by `<th scope="row">` with the
-  row's `t`; the values of its cells MUST give the row's values, and a
+  row's `t`, or, for a row with a `ky`, by two `<th scope="row">` cells
+  whose texts joined by `", "` give its `t` (a treemap's group and leaf,
+  under two column heads); every row has the same number of them. The values of its cells MUST give the row's values, and a
   value with parts MAY have part columns (below) under a head of one row,
   which every row shares, as in a pie's table (Category, Spend, Share);
   a chart whose rows are row bands' has the columns of a chart in mode
@@ -1040,7 +1073,7 @@ hash is free.
 | connector `{xKey}` | as bars, so a connector shares the `{xKey}` of the step at its left end | the category of the connector's left end |
 | annotation `{annKey}` | the vertical rules and shaded ranges, in mark order and, within a mark, in value order | `"{type}:{from}[/{to}]:{label}"`: `type` is `rulex`, `spanx` or `spany`; `from` and `to` are the **keys** (§1.1) of the x values, or for `spany` the two y values in the **number** form, `/{to}` only for a range; `label` is the label, or empty |
 | table row `{rowKey}`, modes x and band | the table's rows, in row order | the row's **key** (§1.1); in mode band this gives the same keys as the categories, so a band row and its bars share `{xKey}` |
-| target and table row `{rowKey}`, mode `el` | the rows, in row order | the row's `k`, so a target and its table row share `{rowKey}` |
+| target and table row `{rowKey}`, mode `el` | the rows, in row order | the row's `k`, or, for a row with a `ky`, `k`, then U+001F, then `ky`, so a target and its table row share `{rowKey}` |
 | table row `{rowKey}`, charts of only dots | per series, that series' rows in row order; the id is `{seriesKey}-{key}` | the row's key |
 | table row `{rowKey}`, a cell's | as cells; the id is `{seriesKey}-{cellKey}`, so a cell and its row share `{cellKey}` | as cells |
 
@@ -1121,8 +1154,9 @@ server SHOULD draw uneven ones (calendar months) over categories.
 At Level 2 every metadata row MUST carry `k` (§3.5). The client keeps a
 keyboard reader on the same x by key across frames, and select and brush
 send keys back to the server (§5). Keys MUST be unique among the rows of a
-chart in modes `x` and `band` (one row per x value) and in mode `el` (one
-row per category). In mode `xy` two points
+chart in modes `x` and `band` (one row per x value), and in mode `el` (one
+row per category) the pairs of `k` and `ky` MUST be, with no `ky` counting
+as an empty one. In mode `xy` two points
 of a series may share a key. An empty category is a valid key, but the
 client sends no empty parameter (§6.7), so such a row cannot be selected.
 
@@ -1244,6 +1278,7 @@ answers with HTML like any other request.
 |---|---|---|
 | `hp-chart` | select, brush | the chart's id |
 | `hp-x` | select | the **key** of the selected x |
+| `hp-y` | select | the second key, `ky`, of the selected row (§3.5; omitted when it has none) |
 | `hp-series` | select | the name of the selected series, from `data-hp-series` (omitted when none) |
 | `hp-key` | select | the selected point's own key: in mode `xy` its row's `p`, in modes `x` and `band` the point key of an entry of its row, by the rule of §6.6 (§3.5; omitted when there is none) |
 | `hp-x0`, `hp-x1` | brush | the range's ends: **time values** on a time axis, **linear values** on a linear axis |
@@ -1260,6 +1295,9 @@ server:
 - MUST parse `hp-x` by the chart's x kind (a time value, a linear value, on a
   log axis too, or a category; in mode `el` a category) and MAY match it against its data exactly,
   because the value is a key the server itself wrote;
+- when its rows have a `ky` (§3.5), SHOULD read `hp-y`, a category, with
+  `hp-x`: the two together name the row. `hp-x` alone, from a client that
+  does not know `ky` or from a link written without it, may match several;
 - SHOULD treat a missing or unknown value as no selection, not an error.
 - MAY use `hp-key`, when its charts write point keys (§3.3), to find the
   one point selected among several at that x (or the bar of the series
@@ -1372,6 +1410,8 @@ client and no script:
 A point with a key of its own (§3.3) gets a link with `hp-key` too, as a
 select of it would send:
 `/detail?hp-chart=dk&hp-x=2&hp-key=ev-2` (written `&amp;` in an `href`).
+In the same way a row with a `ky` gets a link with `hp-y`:
+`/detail?hp-chart=tm&hp-x=Compute&hp-y=Cloud`.
 
 The form needs the same `hx-sync` as the brush in §5.4, for the same
 reason: without it, its request has a queue of its own, a poll already in
@@ -1722,10 +1762,10 @@ No point, no event. A `click` that ends a pointer brush (below), or the
 release of a drag that was cancelled (Escape, or a swap), selects nothing.
 A point the page's CSS hides (§6.5) is no point: a click where it is
 drawn, Enter, or a `detail` 0 click while it is the keyboard point
-selects nothing. The detail is `{chart, x, series, index, key, ctrlKey,
+selects nothing. The detail is `{chart, x, y, series, index, key, ctrlKey,
 metaKey, shiftKey, altKey}`: `chart` the svg's id;
 `index` the active point; `x` that row's `k` (no event when the row has no
-`k`); `series` the `data-hp-series` of the `g.hp-series` that contains the
+`k`); `y` its `ky`, present only when the row has one that is not empty; `series` the `data-hp-series` of the `g.hp-series` that contains the
 click target in modes `x` and `band` (when pointer capture, such as a
 brush's, made the svg the click target, the target of the `pointerdown`
 counts instead; empty when the target is in no series,
@@ -1838,8 +1878,8 @@ and DELETE):
 - **Gestures**: when the request's triggering event (`ctx.sourceEvent`) is
   an `htmx:plot:select` or `htmx:plot:brush` event (its type compared with
   the name as htmx dispatches it, with `htmx.config.metaCharacter` applied),
-  its detail becomes `hp-chart`, `hp-x`, `hp-series`, `hp-key` (from the
-  detail's `key`) or `hp-chart`, `hp-x0`, `hp-x1` (§5.1). Empty and
+  its detail becomes `hp-chart`, `hp-x`, `hp-y` (from the detail's `y`),
+  `hp-series`, `hp-key` (from the detail's `key`) or `hp-chart`, `hp-x0`, `hp-x1` (§5.1). Empty and
   missing values are not sent, and neither are the select's modifier
   flags.
 - The client MUST NOT add a parameter that the request already has, in its
@@ -2040,7 +2080,8 @@ without announcing it:
 
 - A pointer stays where it is; the active point is recomputed from the new
   metadata, so the tooltip updates in place instead of flickering.
-- A keyboard point stays on the row with the same key `k` (nearest the old
+- A keyboard point stays on the row with the same key `k`, and the same
+  `ky` where rows have one (nearest the old
   index when several rows share it; by `t` when rows have no `k`); when that
   row has left the window, it keeps its index, clamped. A chart that a
   non-morph swap replaced is found again by id and keeps focus.
@@ -2111,7 +2152,7 @@ which covers copies taken any other way.
 | Event | Target | Bubbles | `detail` | When |
 |---|---|---|---|---|
 | `htmx:plot:resize` | the `hx-plot:autosize` element | no | `{width, height}` in CSS px (content box) | its width changed by at least 8 px (or, for `both`, its height did), after 150 ms without further change |
-| `htmx:plot:select` | the `svg.hp` | yes | `{chart, x, series, index, ctrlKey, metaKey, shiftKey, altKey}`, and `key` when the selected point has a key (a row's `p`, or an entry's point key) | §6.6 |
+| `htmx:plot:select` | the `svg.hp` | yes | `{chart, x, series, index, ctrlKey, metaKey, shiftKey, altKey}`, `y` when the selected row has a `ky`, and `key` when the selected point has a key (a row's `p`, or an entry's point key) | §6.6 |
 | `htmx:plot:brush` | the `svg.hp` | yes | `{chart, x0, x1}` | §6.6 |
 
 The names follow the convention of htmx 4's own extensions
@@ -2210,7 +2251,11 @@ on the native fallback (§3.7).
   of the active target (§6.5): a 2 px line in the text ink over a 4 px
   halo in the surface colour, which keeps 3:1 against the surface and
   against every slot's colour.
-- A small target of mode `el`, such as a thin slice, is hard to hit, and
+- A name drawn on a tile (§3.5.1) needs 4.5:1 against the tile, not only
+  against the surface (WCAG 1.4.3), whatever the slot. The reference
+  stylesheet washes tiles at 30% and draws their names in the text ink,
+  as the muted ink falls below 4.5:1 there.
+- A small target of mode `el`, such as a thin slice or a small tile, is hard to hit, and
   one that touches its neighbours gains nothing from the nearest anchor.
   The keyboard and the table reach every row, and pages SHOULD offer the
   plain HTML equivalents of §5.5 for a select (WCAG 2.5.8).
@@ -2229,7 +2274,7 @@ on the native fallback (§3.7).
 | attributes | `hx-plot:autosize`, `hx-plot:brush` |
 | config | `htmx.config.plot`; per request, `hx-config` key `plot` |
 | events | `htmx:plot:resize`, `htmx:plot:select`, `htmx:plot:brush` |
-| request parameters | `hp-w`, `hp-h`, `hp-chart`, `hp-x`, `hp-series`, `hp-key`, `hp-x0`, `hp-x1`; every `hp-` name is reserved |
+| request parameters | `hp-w`, `hp-h`, `hp-chart`, `hp-x`, `hp-y`, `hp-series`, `hp-key`, `hp-x0`, `hp-x1`; every `hp-` name is reserved |
 | markup | classes `hp` and `hp-*` (including `hp-xa`), attributes `data-hp` and `data-hp-*`, ids `{id}-*`; all reserved |
 | global | `globalThis.hyperplot` |
 
@@ -2259,7 +2304,8 @@ for each byte c: h = (h XOR c) × 0x01000193  (mod 2^32)
 `p50` → `2e119f3a`, `p50#1` → `4e3e42de`, `Q1` → `9bfcdfb7`,
 `2026-03-03T14:00:00Z` → `f9457bc2`. `Q1149599` and `Q1312382` both hash to
 `e0864ec2`; in one key set the second becomes `Q1312382#1` → `eb6f4726`
-(§4.1).
+(§4.1). A row with `k` `Compute` and `ky` `Cloud` (§3.5) is keyed by the
+two with U+001F between them, `Compute\u001fCloud` → `93dd26dc`.
 
 ## Appendix B: an exchange, and helpers in Python
 
@@ -2509,6 +2555,9 @@ pages may style them.
 | `hp-hit` | `path` | a target of mode `el` that is not drawn: the row band of a category or a stage (§3.5.1) |
 | `hp-funnel` | `path` (with `hp-bar`) | the bar of a funnel's stage (§3.5.1) |
 | `hp-slice-label`, `hp-leader` | `text` (with `hp-label`), `path` | a slice's label beside the pie, and the line that leads to it from the slice where labels stand in columns |
+| `hp-tile` | `path` | a leaf of a treemap, a target of mode `el` (§3.5.1): a wash of the slot's colour, outlined in the surface colour |
+| `hp-group` | `path` | the border of a group of a treemap, in the surface colour, over its tiles |
+| `hp-tile-label`, `hp-group-label` | `text` (with `hp-label`) | a tile's name, and a group's (semibold) at the top left of its tiles |
 | `hp-neutral` † | `g.hp-series`, `rect.hp-key` (with `hp-s{N}`), tooltip keys | the rest, a pie's Other: neutral ink in place of the slot's colour (§3.3) |
 | `hp-q1` … `hp-q7` | `path.hp-cell`, `rect.hp-key` | the ramp's seven steps, from near the surface to far from it: a cell's step and its legend key (§3.4) |
 | `hp-ohlc` | `path` (with `hp-candle`) | a candle too narrow to read hollow from filled, drawn as an OHLC bar: the wick, an open tick left and a close tick right |

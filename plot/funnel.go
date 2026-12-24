@@ -111,9 +111,9 @@ func (m *funnel) build(p *plan, marks []markView) (*elChart, error) {
 		g.name, g.id = "Series 1", "#0"
 		name = validText(p.c.Y.Label)
 	}
-	e := &elChart{rowHead: "Stage", cols: []headCol{{label: "Value", parts: funnelParts}}}
+	e := &elChart{rowHead: []string{"Stage"}, cols: []headCol{{label: "Value", parts: funnelParts}}}
 	if l := p.c.X.Label; l != "" {
-		e.rowHead = l
+		e.rowHead[0] = l
 	}
 	if name != "" {
 		e.cols[0].label = name

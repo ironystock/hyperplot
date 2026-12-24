@@ -349,7 +349,8 @@ steps left to right, as spec §3.5 allows), and `bar-keys-band` and
 `dot-keys-x`, whose bars and dots set `keys`, which it does not read
 (it writes no `data-hp-key` and no entry keys, which spec §3.3 and §3.5
 make optional, so a select there sends no `hp-key`). It draws no
-horizontal chart or funnel yet, so it skips `hbar-el` and `funnel-el` too.
+horizontal chart, funnel or treemap yet, so it skips `hbar-el`,
+`funnel-el` and `treemap-el` too.
 The dots of
 `dot-symbols-xy` set `classes` and `keys` too: beside symbols they are left
 out rather than refused, which the note on that fixture says, and one

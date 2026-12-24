@@ -11,6 +11,29 @@ under **Changed** and marked **Breaking**.
 
 ### Added
 
+- Treemaps (Go): `plot.Treemap` draws the parts of a whole as tiles whose
+  areas are their shares. One is a flat treemap; several make a grouped
+  one, each mark a group with a name, a color and a heavier border. Two
+  levels, no deeper. Tiles are laid out in the order given ("squarified"),
+  so a live chart keeps its layout, and glide with `Chart.Animate`. Names
+  are drawn where they fit; tooltips, native titles and the table give
+  each leaf's size, its share and its share of its group
+  (`"Cloud, Compute: Spend $450K; Share 36%; Of group 65%"`), leaves too
+  small to draw included. At most 500 leaves in 8 groups, alone in the
+  chart. Other charts' markup is byte-identical; the stylesheet gains the
+  rules for tiles, groups and their names, and sets a table's second
+  column of row headers at the left.
+- A second row key, additive within spec version 1: in hover mode `el` a
+  metadata row may have a `ky` beside its `k` (spec.md §3.5, §4.3), a
+  treemap leaf's group. Rows are unique by the two, ids hash both (§4.1),
+  a table row may have two row headers (§3.8), and a select has it as `y`
+  in its detail and sends it as **`hp-y`** (§5.1, §6.6), which `hx.Selected` reads
+  into `Selection.Y` (`hx.ParamY`). `checkSpec` and hpcheck check them.
+- Conformance: the `treemap-el` fixture, the `ky` check on the metadata,
+  and `hp-y` cases in `params.json`. The Python and Node examples do not
+  draw treemaps yet and skip the fixture.
+- A Treemap page in the variants, two treemap cards in the gallery and a
+  Treemap thumbnail in the README.
 - `Chart.Horizontal` (Go): `Bar`, `Box` and `Dot` over `Categories` with
   the categories down the left and the values along the bottom, for long
   names and many categories. The axes change places and keep their roles:
@@ -103,8 +126,8 @@ under **Changed** and marked **Breaking**.
 
 ### Changed
 
-- The core script is 21,986 bytes minified and 9,291 gzipped with hover mode
-  `el`, within its budget of 22,528 and 9,728
+- The core script is 22,079 bytes minified and 9,336 gzipped with hover mode
+  `el` and second row keys, within its budget of 22,528 and 9,728
   ([DESIGN.md, "Size budget"](docs/DESIGN.md#size-budget)).
 
 ### Fixed

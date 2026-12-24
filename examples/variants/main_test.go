@@ -128,8 +128,8 @@ func TestDetails(t *testing.T) {
 		if !c.has(Select) {
 			return
 		}
-		key := firstKey(t, c)
-		d := c.Detail(sample, hx.Selection{Chart: c.ID, X: key})
+		key, ky := firstKey(t, c)
+		d := c.Detail(sample, hx.Selection{Chart: c.ID, X: key, Y: ky})
 		if d == nil {
 			t.Errorf("%s: selecting its first row %q draws no detail", c.ID, key)
 			return
@@ -143,16 +143,16 @@ func TestDetails(t *testing.T) {
 		}
 		checkMarkup(t, c.ID+" detail", string(svg), 1)
 		for _, bad := range []string{"", "junk", "2099-01-01T00:00:00Z", "<script>"} {
-			if d := c.Detail(sample, hx.Selection{Chart: c.ID, X: bad}); d != nil {
+			if d := c.Detail(sample, hx.Selection{Chart: c.ID, X: bad, Y: ky}); d != nil {
 				t.Errorf("%s: hp-x %q draws a detail", c.ID, bad)
 			}
 		}
 	})
 }
 
-// firstKey returns the key of the first row of a card's chart at sample
-// (spec/spec.md §3.5).
-func firstKey(t *testing.T, c *cardSite) string {
+// firstKey returns the key of the first row of a card's chart at sample,
+// and its second key, "" for none (spec/spec.md §3.5).
+func firstKey(t *testing.T, c *cardSite) (k, ky string) {
 	t.Helper()
 	svg, err := c.Chart(sample).Render()
 	if err != nil {
@@ -164,13 +164,14 @@ func firstKey(t *testing.T, c *cardSite) string {
 	}
 	var tips struct {
 		Rows []struct {
-			K string `json:"k"`
+			K  string `json:"k"`
+			KY string `json:"ky"`
 		} `json:"rows"`
 	}
 	if err := json.Unmarshal(m[1], &tips); err != nil || len(tips.Rows) == 0 {
 		t.Fatalf("%s: metadata %v, %d rows", c.ID, err, len(tips.Rows))
 	}
-	return tips.Rows[0].K
+	return tips.Rows[0].K, tips.Rows[0].KY
 }
 
 // TestModeClaims checks every claim a card makes against its chart: the

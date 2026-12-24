@@ -109,7 +109,9 @@ fragment, each chart id and each `{id}-table` once, and no id shared by
 two charts or tables (§4.1); series groups and slots (§3.3); the geometry
 attributes in the number form (§1.1, §4.2); the hover metadata: its raw
 text, its JSON, its mode, its rows and their keys, a row's point key `p`
-a string and only in mode `xy`, an entry's point key (its 4th element) a
+a string and only in mode `xy`, a row's second key `ky` a non-empty
+string, only in mode `el` and on every row or none, whose rows are then
+unique by both keys, an entry's point key (its 4th element) a
 non-empty string and only in modes `x` and `band`, that each key mapped
 through the geometry lands where its row is drawn (§3.5, §4.2, §4.3), and
 that a bar over an interval (`path.hp-bin`) is an `hp-bar` in mode `x` on a
@@ -179,13 +181,16 @@ that is not a string and a `p` in mode `x`; for entry point keys, on
 the `bar-keys-band` reference, a key that is not a non-empty string, an
 element after it, and a key in mode `xy`; for mode `el`, on the
 `pie-el` reference, a scale, an index, a target, a title, an entry or an
-anchor that breaks §3.5.1, and on the `hbar-el` reference a row band out
-of place and a row that is not a band's; for the keyboard order, on
+anchor that breaks §3.5.1; on the `hbar-el` reference a row band out
+of place and a row that is not a band's; for second keys, on the
+`treemap-el` reference, a `ky` that is missing from one row, empty or no
+string, a pair of keys that repeats, and row headers that are three, one
+among rows of two, swapped or of another group; for the keyboard order, on
 the `keyorder-xy` reference, a `ko` other than `"y"` or `"y-desc"` and a
 `ko` in mode `x`; for log axes, on the `log-y` and `log-x` references, a
 domain that is not positive and ascending, and a key that is outside it or
 does not map to its point through the logarithm), the fixtures' `tips`
-assertions `entries`, `p`, `entryKeys` and `ko` against changed charts, of fixture output, and of a small
+assertions `entries`, `ky`, `p`, `entryKeys` and `ko` against changed charts, of fixture output, and of a small
 fake server (no `304`, a `5xx` on a junk brush, a CR in a stream, no
 `retry:`, a fixed width, a brush that is ignored, a `NaN` width for junk
 `hp-w`), a stream with CRLF line ends that must pass, pages with a chart

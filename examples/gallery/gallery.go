@@ -217,6 +217,22 @@ var sections = []section{
 		},
 	},
 	{
+		ID:    "treemaps",
+		Title: "Treemap",
+		Entries: []entry{
+			{
+				Title: "Many parts of a whole",
+				Chart: treemap,
+				Note:  "Each tile is as large as its share. They are laid out in the order given; largest first gives the squarest tiles. Names that don't fit are cut or left out, and the tooltip and the table give them in full.",
+			},
+			{
+				Title: "Leaves in groups",
+				Chart: treemapGroups,
+				Note:  "One Treemap per group. The tooltip and the table give each leaf's share of the whole and of its group. A select sends the leaf as hp-x and its group as hp-y, so two leaves called Other are told apart.",
+			},
+		},
+	},
+	{
 		ID:    "scatter-plots", // not "scatter": that is a chart's id, and ids share one page
 		Title: "Scatter",
 		Entries: []entry{

@@ -6,7 +6,7 @@
 //
 // writes OUT/<fixture>/chart.svg and table.html (or frame-*.svg for the
 // slide fixture). Every fixture of spec 1 but markers-time, above-time,
-// keyorder-xy, bar-keys-band, hbar-el and funnel-el is supported: line-time, empty,
+// keyorder-xy, bar-keys-band, hbar-el, funnel-el and treemap-el is supported: line-time, empty,
 // bars-band, escaping, collisions, scatter-xy, slide, waterfall-band (a
 // waterfall's type "waterfall" and its "totals"), box-band (a box's
 // type "box" with "samples" or "stats", and "minMax"), candle-time (a
@@ -33,8 +33,9 @@
 // optional.
 // So is keyorder-xy, whose chart sets "keyOrder": this renderer writes no
 // "ko", so the client steps left to right, which spec §3.5 allows.
-// And so are hbar-el (whose chart sets "horizontal") and funnel-el: this
-// renderer draws no horizontal chart or funnel yet.
+// And so are hbar-el (whose chart sets "horizontal"), funnel-el and
+// treemap-el: this renderer draws no horizontal chart, funnel or treemap
+// yet.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'

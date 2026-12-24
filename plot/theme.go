@@ -398,6 +398,12 @@ func (t Theme) CSS() string {
 	w(".hp .hp-slice{stroke:var(--hp-surface)}")
 	w(".hp-series.hp-neutral,.hp-key.hp-neutral{color:var(--hp-text-muted)}")
 	w(".hp .hp-leader{stroke:var(--hp-text-muted);stroke-opacity:1}")
+	// Treemaps: tiles are washes of their group's color, parted by a stroke
+	// in the surface color, and groups by a wider one, drawn over the
+	// tiles. The names on the tiles are in full ink, without the halo of
+	// other labels: the secondary ink falls under 4.5:1 on a wash.
+	w(".hp .hp-tile,.hp .hp-group{stroke:var(--hp-surface)}")
+	w(".hp .hp-tile-label,.hp .hp-group-label{fill:var(--hp-text);stroke:none}")
 
 	// Motion: animate morph updates only for readers who allow motion.
 	w("@media (prefers-reduced-motion:no-preference){",
@@ -455,6 +461,9 @@ func (t Theme) CSS() string {
 	w(".hp-table th,.hp-table td{padding:4px 12px;text-align:right;border-bottom:1px solid var(--hp-grid)}")
 	w(".hp-table thead th{color:var(--hp-text-muted);font-weight:600;border-bottom-color:var(--hp-axis)}")
 	w(".hp-table th:first-child,.hp-table td:first-child{text-align:left;padding-left:0}")
+	// A second row header (a treemap's leaf beside its group) is a name
+	// too, so it and its heading are set like the first.
+	w(".hp-table:has(tbody th+th) th:nth-child(2){text-align:left}")
 	w(".hp-table tbody th{font-weight:400}")
 	// Visually hidden text for screen readers, such as "no data" beside
 	// the dash of a missing value.
@@ -491,6 +500,7 @@ func (t Theme) CSS() string {
 		".hp .hp-shape{stroke:CanvasText}.hp .hp-shape-fill{fill:CanvasText;stroke:none}",
 		".hp .hp-cell{stroke:Canvas}.hp circle.hp-focus{filter:", focusHalo("Canvas"), "}",
 		".hp .hp-slice,.hp .hp-halo{stroke:Canvas}.hp path.hp-focus{stroke:Highlight}.hp .hp-leader{stroke:CanvasText}",
+		".hp .hp-tile,.hp .hp-group{stroke:Canvas}",
 		".hp-tip{border:1px solid CanvasText;forced-color-adjust:none;background:Canvas;color:CanvasText}",
 		".hp-tip-t,.hp-tip-v,.hp-tip-n{color:CanvasText}}")
 	return b.String()

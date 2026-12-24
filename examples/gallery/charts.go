@@ -541,6 +541,49 @@ func funnel() *plot.Chart {
 	}
 }
 
+// treemap draws the packages of a binary by size, largest first. One
+// Treemap mark has no groups; its Name says what the sizes measure.
+func treemap() *plot.Chart {
+	return &plot.Chart{
+		ID:    "treemap",
+		Title: "Binary size by package",
+		Y:     plot.Axis{Unit: " KB"},
+		Marks: []plot.Mark{
+			plot.Treemap{
+				Name: "Size",
+				X: plot.Categories{
+					"runtime", "net/http", "crypto/tls", "reflect", "encoding/json",
+					"html/template", "time", "regexp", "plot", "strconv", "sort",
+				},
+				Y: []float64{1480, 1120, 890, 430, 310, 290, 210, 180, 160, 60, 24},
+			},
+		},
+	}
+}
+
+// treemapGroups draws two Treemap marks, one per group, each with its own
+// color slot, header and border. Y.Label names the sizes.
+func treemapGroups() *plot.Chart {
+	return &plot.Chart{
+		ID:    "treemap-groups",
+		Title: "Monthly spend",
+		X:     plot.Axis{Label: "Service"},
+		Y:     plot.Axis{Label: "Spend", Unit: "k"},
+		Marks: []plot.Mark{
+			plot.Treemap{
+				Name: "Cloud",
+				X:    plot.Categories{"Compute", "Storage", "Network", "Other"},
+				Y:    []float64{450, 180, 90, 40},
+			},
+			plot.Treemap{
+				Name: "Licenses",
+				X:    plot.Categories{"Design tools", "CI", "Monitoring", "Other"},
+				Y:    []float64{160, 120, 70, 30},
+			},
+		},
+	}
+}
+
 // scatter draws Dot marks over Floats. Color alone separates about three
 // series for readers with color-vision deficiencies; past that, label the
 // points or use small multiples.

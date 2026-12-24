@@ -1257,6 +1257,27 @@ func ExamplePie() {
 	// Output: Compute: Spend 450 k; Share 45%
 }
 
+func ExampleTreemap() {
+	c := plot.Chart{
+		Title: "Spend by service",
+		Marks: []plot.Mark{
+			plot.Treemap{Name: "Cloud", X: plot.Categories{"Compute", "Storage"}, Y: []float64{450, 250}},
+			plot.Treemap{Name: "People", X: plot.Categories{"Salaries", "Training"}, Y: []float64{280, 20}},
+		},
+		Y: plot.Axis{Label: "Spend", Unit: " k"},
+	}
+	svg, err := c.Render()
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	_, title, _ := strings.Cut(string(svg), `data-hp-i="0"`)
+	_, title, _ = strings.Cut(title, "<title>")
+	title, _, _ = strings.Cut(title, "</title>")
+	fmt.Println(title)
+	// Output: Cloud, Compute: Spend 450 k; Share 45%; Of group 64.3%
+}
+
 func ExampleFold() {
 	teams := plot.Categories{"Web", "API", "Data", "Mail", "Docs", "Ops", "QA"}
 	hours := []float64{120, 310, 95, 12, 8, 240, 20}

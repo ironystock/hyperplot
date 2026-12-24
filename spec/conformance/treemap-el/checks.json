@@ -1,0 +1,111 @@
+{
+  "fixture": "treemap-el",
+  "about": "A treemap in two groups, in hover mode el, with a leaf called Other in each: rows named by two keys, the leaf (k) and its group (ky), which the ids hash together and a select sends as hp-x and hp-y. One target per drawn tile, in its group's series group, with its row's reading as its native title; a row and an anchor but no target for the leaf too small to draw, whose entry's slot names its group; no x or y scale; labels that let the pointer through; and a table whose rows are headed by group and leaf, whose part columns join back to each value.",
+  "level": 3,
+  "input": "input.json",
+  "reference": { "chart": "chart.svg", "table": "table.html" },
+  "forbid": {
+    "elements": ["script", "foreignObject"], "attrs": ["style", "data-hp-x", "data-hp-y"], "attrPrefixes": ["on"],
+    "where": [
+      { "sel": "svg", "attrs": ["transform"] },
+      { "sel": "g.hp-marks", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-labels", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-hover", "attrs": ["transform"], "deep": true }
+    ]
+  },
+  "raw": { "absent": ["\r"] },
+  "tipsRaw": { "absent": ["<", ">", "&", "\r"] },
+  "server": [
+    {
+      "sel": "svg", "count": 1, "classes": ["hp"],
+      "attrs": { "id": "tm", "role": "img", "tabindex": "0", "aria-labelledby": "tm-title", "aria-describedby": "tm-desc", "data-hp": "1" },
+      "match": {
+        "data-hp-plot": "^-?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$"
+      }
+    },
+    { "sel": "svg.hp-anim", "count": 1, "should": true, "note": "tiles are rectangles of the same commands, so they may glide" },
+    { "sel": "g.hp-marks > g.hp-series", "count": 2, "note": "one series group per group of the treemap" },
+    { "sel": "g.hp-series[data-hp-series=\"Cloud\"]", "count": 1 },
+    { "sel": "g.hp-series[data-hp-series=\"People\"]", "count": 1 },
+    { "sel": "g.hp-marks [data-hp-i]", "count": 4, "match": { "id": "^tm-e-.+$", "data-hp-i": "^[0-3]$" }, "note": "the leaf too small to draw has no target" },
+    { "sel": "g.hp-series[data-hp-series=\"Cloud\"] [data-hp-i]", "count": 3 },
+    { "sel": "g.hp-series[data-hp-series=\"People\"] [data-hp-i]", "count": 1, "attrs": { "data-hp-i": "3" } },
+    { "sel": "path.hp-tile#tm-e-93dd26dc", "count": 1, "attrs": { "data-hp-i": "0" }, "should": true, "note": "FNV-1a of k, U+001F and ky: Compute, Cloud" },
+    { "sel": "path.hp-tile#tm-e-fc96d780", "count": 1, "attrs": { "data-hp-i": "1" }, "should": true },
+    { "sel": "path.hp-tile#tm-e-0aa9617b", "count": 1, "attrs": { "data-hp-i": "2" }, "should": true, "note": "Other of Cloud, whose id is not the one of People's" },
+    { "sel": "path.hp-tile#tm-e-0c649c77", "count": 1, "attrs": { "data-hp-i": "3" }, "should": true },
+    { "sel": "[data-hp-i] > title", "count": 4 },
+    { "sel": "[data-hp-i=\"0\"] > title", "count": 1, "text": "Cloud, Compute: Spend 450K; Share 45%; Of group 60%", "should": true },
+    { "sel": "path.hp-group", "count": 2, "attrs": { "pointer-events": "none" }, "should": true },
+    { "sel": "path.hp-group[data-hp-i]", "count": 0 },
+    { "sel": "g.hp-labels", "count": 1, "attrs": { "pointer-events": "none" }, "should": true },
+    { "sel": "text.hp-group-label", "count": 2, "should": true, "note": "groups are not told apart by color alone" },
+    { "sel": "rect.hp-band-hl", "count": 0, "should": true },
+    { "sel": "line.hp-crosshair", "count": 0, "should": true },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1,
+      "tips": {
+        "mode": "el", "count": 5,
+        "k": ["Compute", "Storage", "Other", "Salaries", "Other"],
+        "ky": ["Cloud", "Cloud", "Cloud", "People", "People"]
+      }
+    },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1, "should": true,
+      "tips": {
+        "slots": [[1, "Spend"], [2, "Spend"]],
+        "entries": [
+          [["Spend", "450K; Share 45%; Of group 60%"]], [["Spend", "200K; Share 20%; Of group 26.7%"]], [["Spend", "100K; Share 10%; Of group 13.3%"]],
+          [["Spend", "249.9K; Share 25%; Of group >99.9%"]], [["Spend", "0.1K; Share <0.1%; Of group <0.1%"]]
+        ]
+      }
+    },
+    { "in": "table", "sel": "table.hp-table", "count": 1, "attrs": { "id": "tm-table" } },
+    { "in": "table", "sel": "tbody > tr", "count": 5 },
+    { "in": "table", "sel": "tr#tm-r-0aa9617b", "count": 1, "should": true },
+    { "in": "table", "sel": "tr#tm-r-993f19cd", "count": 1, "should": true, "note": "the undrawn leaf has a row" },
+    { "in": "table", "sel": "tbody th[scope=\"row\"]", "count": 10, "should": true, "note": "two row headers, group and leaf; one, with both, is allowed too (spec §3.8)" },
+    { "in": "table", "sel": "thead th[data-hp-part]", "count": 3, "attrs": { "scope": "col" }, "should": true, "note": "part columns are a MAY (spec §3.8)" },
+    { "in": "table", "sel": "tfoot > tr", "count": 1, "should": true, "note": "the total, which is no row of the metadata" }
+  ],
+  "unique": [{ "sel": "[data-hp-i]", "attr": "id" }, { "sel": "tbody > tr", "attr": "id", "in": "table" }],
+  "client": {
+    "geometry": { "plot": [0, 18, 400, 200] },
+    "tips": { "mode": "el", "n": 5, "ord": [0, 1, 2, 3, 4], "k": ["Compute", "Storage", "Other", "Salaries", "Other"], "ky": ["Cloud", "Cloud", "Cloud", "People", "People"] },
+    "hover": [
+      { "at": [20, 190], "over": ["#tm-e-93dd26dc"], "index": 0 },
+      { "at": [290, 30], "over": ["#tm-e-fc96d780"], "index": 1, "note": "the tile under the pointer, though another tile's anchor is as near" },
+      { "at": [320, 43], "over": ["text.hp-tile-label", "#tm-e-0c649c77"], "index": 3, "note": "past whatever lies over the tile" },
+      { "at": [350, 199.97], "over": [], "index": 4, "note": "off every tile, the anchor of the leaf too small to draw" }
+    ],
+    "tooltip": [
+      { "at": [240, 170], "over": ["#tm-e-0aa9617b"], "heading": "Cloud, Other", "rows": [[1, "Spend", "100K; Share 10%; Of group 13.3%"]], "keys": ["hp-key hp-s1"] },
+      { "at": [350, 100], "over": ["#tm-e-0c649c77"], "heading": "People, Salaries", "rows": [[2, "Spend", "249.9K; Share 25%; Of group >99.9%"]], "keys": ["hp-key hp-s2"] }
+    ],
+    "keyboard": [
+      { "keys": ["Home"], "live": "Cloud, Compute: Spend 450K; Share 45%; Of group 60%", "consumed": true },
+      { "keys": ["Home", "ArrowRight", "ArrowDown", "ArrowRight"], "live": "People, Salaries: Spend 249.9K; Share 25%; Of group >99.9%", "consumed": true, "note": "row order: a group's leaves, then the next group's" },
+      { "keys": ["End"], "live": "People, Other: Spend 0.1K; Share <0.1%; Of group <0.1%", "consumed": true, "note": "a leaf without a tile is reached by keys" },
+      { "keys": ["End", "ArrowDown"], "live": "People, Other: Spend 0.1K; Share <0.1%; Of group <0.1%", "consumed": false }
+    ],
+    "select": [
+      {
+        "click": [240, 170], "target": "#tm-e-0aa9617b",
+        "detail": { "chart": "tm", "x": "Other", "y": "Cloud", "series": "Cloud", "index": 2 },
+        "params": { "hp-chart": "tm", "hp-x": "Other", "hp-y": "Cloud", "hp-series": "Cloud" },
+        "query": "hp-chart=tm&hp-x=Other&hp-y=Cloud&hp-series=Cloud"
+      },
+      {
+        "keys": ["End", "Enter"],
+        "detail": { "chart": "tm", "x": "Other", "y": "People", "series": "People", "index": 4 },
+        "params": { "hp-chart": "tm", "hp-x": "Other", "hp-y": "People", "hp-series": "People" },
+        "note": "a leaf without a tile: the group of its entry's slot"
+      },
+      { "tap": [20, 190], "target": "#tm-e-93dd26dc", "detail": { "chart": "tm", "x": "Compute", "y": "Cloud", "series": "Cloud", "index": 0 } },
+      { "hide": ["g.hp-s2"], "keys": ["End", "Enter"], "detail": { "chart": "tm", "x": "Other", "y": "Cloud", "series": "Cloud", "index": 2 }, "note": "a group the page's CSS hides is passed over, its undrawn leaf too" }
+    ],
+    "brush": [
+      { "from": 100, "to": 140, "detail": null, "note": "a chart in mode el is not brushable" }
+    ]
+  }
+}

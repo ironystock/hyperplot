@@ -27,6 +27,11 @@ const (
 	// the server wrote into the chart's hover metadata. Read it with
 	// [Selected].
 	ParamX = "hp-x"
+	// ParamY ("hp-y") is the selected row's second key, the "ky" the server
+	// wrote into a row that two keys name: the group of a treemap's leaf
+	// (plot.Treemap). Sent with a select only when the row has one. Read it
+	// with [Selected], as [Selection.Y].
+	ParamY = "hp-y"
 	// ParamSeries ("hp-series") is the name of the selected series, from
 	// the series group's data-hp-series attribute, when a select has one.
 	ParamSeries = "hp-series"
@@ -64,6 +69,12 @@ type Selection struct {
 	// (plot.Bins) it is the center of an interval: look for the interval
 	// that contains it (spec/spec.md §5.2).
 	X string
+	// Y is the selected row's second key (hp-y), a category: in a grouped
+	// treemap (several plot.Treemap marks) the leaf's group, whose name X,
+	// the leaf's, may repeat in another. Empty when not sent, as for every
+	// chart whose rows have one key. Match it together with X, and treat a
+	// pair you do not know as no selection.
+	Y string
 	// Series is the selected series' name (hp-series); empty when the
 	// select named no series.
 	Series string
@@ -84,8 +95,8 @@ type Selection struct {
 
 // Selected reads a select gesture's parameters from r. It reports false
 // when hp-x is missing or empty, which a handler treats as "no selection",
-// not as an error (spec/spec.md §5.2), even when hp-key is present: a
-// select always names an x.
+// not as an error (spec/spec.md §5.2), even when hp-y or hp-key is present:
+// a select always names an x.
 //
 // Like [Size], it reads r.Form when the handler has parsed it, and
 // otherwise the query string plus an urlencoded body of at most 64 KiB,
@@ -93,7 +104,7 @@ type Selection struct {
 // panics.
 func Selected(r *http.Request) (Selection, bool) {
 	v := formValues(r)
-	s := Selection{Chart: v.Get(ParamChart), X: v.Get(ParamX), Series: v.Get(ParamSeries), Key: v.Get(ParamKey)}
+	s := Selection{Chart: v.Get(ParamChart), X: v.Get(ParamX), Y: v.Get(ParamY), Series: v.Get(ParamSeries), Key: v.Get(ParamKey)}
 	return s, s.X != ""
 }
 

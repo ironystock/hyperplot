@@ -254,6 +254,21 @@ test('parseTips reads every mode', () => {
   ])
   assert.deepEqual(parseTips('{"mode":"xy","pts":[[3,4],[1,2]]}').ord, [1, 0], 'xy points in keyOrder')
 
+  // A second key ky is a non-empty string; anything else is no key.
+  const pairs = parseTips(
+    JSON.stringify({
+      mode: 'el',
+      pts: [[1, 2], [3, 4], [5, 6], [7, 8]],
+      rows: [{ t: 'g, a', k: 'a', ky: 'g', v: [] }, { t: 'b', k: 'b', ky: '', v: [] }, { t: 'c', k: 'c', ky: 3, v: [] }, { t: 'd', k: 'd', ky: ['g'], v: [] }],
+    }),
+  )
+  assert.deepEqual(pairs.rows, [
+    { t: 'g, a', k: 'a', ky: 'g', v: [] },
+    { t: 'b', k: 'b', v: [] },
+    { t: 'c', k: 'c', v: [] },
+    { t: 'd', k: 'd', v: [] },
+  ])
+
   // An entry's point key, its 4th element (modes x and band), is kept as
   // text when it is not empty; an entry without one keeps three elements,
   // and elements past the key are ignored.

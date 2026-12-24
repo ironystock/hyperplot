@@ -10,8 +10,9 @@ later waves; §14 records what that changed. Revised on 2026-12-10 for
 route (`Cells`, in mode `xy`) that lands W10's ramp and cell names early:
 §3.2, §3.3, §3.5 and §4.3. W5a and W5b (hover mode `el` and the pie) were
 built on 2026-12-23, against v0.19.0; §15 records where they differ from
-the text below, and §16 where W6 (horizontal charts and the funnel, built
-on 2026-12-24) does.
+the text below, §16 where W6 (horizontal charts and the funnel, built on
+2026-12-24) does, and §17 where W9's PR A (the treemap and `ky`, built on
+2026-12-24) does.
 
 This is the detailed design behind ADR 0007: one hover mode for every chart
 that x, band and xy cannot hit, one convention for readings with several
@@ -52,6 +53,7 @@ field, starting with its name).
 14. [After W0, W1 and G1](#14-after-w0-w1-and-g1)
 15. [What W5 changed](#15-what-w5-changed)
 16. [What W6 changed](#16-what-w6-changed)
+17. [What W9 changed](#17-what-w9-changed)
 
 ## 1. Scope and coverage
 
@@ -2053,6 +2055,8 @@ type Radar struct {
 
 ### 6.4 Treemap (W9, with `ky`)
 
+Built; §17 lists what differs from this section.
+
 ```go
 // Treemap draws each leaf as a rectangle whose area is its share of the
 // total. Each Treemap mark is one group, coloured by its slot; several
@@ -3038,7 +3042,7 @@ both validators, the conformance README and the documents of §4.9 item 8.
 | **W6** horizontal + funnel | **PR A done** (2026-12-24; §16), the ports open: `Chart.Horizontal` (Bar, Box, Dot), row bands, `Funnel` | §3.5.1 row bands | `hbar-el`, `funnel-el` | 2.7 | | 0.4 | 1.4 | 1.4 | 5.9 |
 | **W7** bullet + gauge | `Bullet`, `Range`, `Gauge`; `g.hp-ranges` | §3.3 order, §4.1 `-t-` | `bullet-band`, `bullet-el`, `gauge-el` | 1.4 | | 0.4 | 1.4 | 1.4 | 4.6 |
 | **W8** radar + units | `Radar`, `Units`, `Icon` | none beyond W5 and W6 | `radar-el`, `units-el` | 2 | | 0.4 | 1.7 | 1.7 | 5.8 |
-| **W9** treemap + `ky` | `Treemap`; `ky`, `hp-y`, `y`; `hx.Selection.Y`, `hx.ParamY` | §3.5 `ky`, §3.8 two row headers, §4.3, §5.1, §5.2, §6.6, §6.7, §6.8.6, §6.9, §9.1, Appendix B `hp-y` | `treemap-el`, `params.json` `hp-y` cases | 1.4 | 0.4 | 0.8 | 1 | 1 | 4.6 |
+| **W9** treemap + `ky` | **PR A done** (2026-12-24; §17), PR B (the ports) open: `Treemap`; `ky`, `hp-y`, `y`; `hx.Selection.Y`, `hx.ParamY` | §3.5 `ky`, §3.8 two row headers, §4.3, §5.1, §5.2, §6.6, §6.7, §6.8.6, §6.9, §9.1, Appendix B `hp-y` | `treemap-el`, `params.json` `hp-y` cases | 1.4 | 0.4 | 0.8 | 1 | 1 | 4.6 |
 | **W10** heatmap + `cols` | `Heatmap`, ramp tokens, `TestRampTokens`, matrix table, grid keys | §3.5 `cols`, §3.8 matrix, §4.1 matrix rows, §6.5 grid keys, §6.8.2 `fill` | `heatmap-el` | 2 | 0.4 | 0.8 | 1 | 1 | 5.2 |
 | **W11** dumbbell, slope, diverging | `Dumbbell`, `Line.EndLabels`, `Diverging` | §3.5 mode rule (dumbbells, diverging, lines on band), §4.1 `-d-` | `dumbbell-band`, `slope-band`, `diverging-band` | 2.4 | | 0.4 | 2.4 | 2.4 | 7.6 |
 | **W12** log scale | **done** (2026-12-23, with the ports 2026-12-24; §5.7): `scale.Log`, `Axis.Log`, `log` kinds | §2.2 y kinds, §3.2, §4.2 grammar | `log-y`, `log-x` | 1.5 | | 0.4 | 1 | 1 | 3.9 |
@@ -3183,7 +3187,8 @@ DESIGN.md, "Bubble padding".)
     neutral level last, which departs from §3.3's SHOULD only for a slot
     that is never seen. Accept, or require pins?
 13. **Treemap depth.** Two levels (group and leaf) in this plan. Deeper
-    trees need tree keys and navigation (the a11y draft's `p`).
+    trees need tree keys and navigation (the a11y draft's `p`). Built so
+    (§17); still open for the maintainer.
 14. **Python and Node label fit.** Port `internal/textwidth` to both (about
     100 lines each), or let their fixtures not pin label presence?
 15. **Decided: accepted** (with ADR 0008's D6 to D14, which land the ramp
@@ -3616,3 +3621,67 @@ draws through `series.at`, `plan.xy` or an `axisPath` and is added to
 (W7), dumbbell and diverging bars (W11) are such marks. Pictorial units
 (W8), always horizontal like the funnel, are an `elMark` that takes its
 rows from `layoutRows`, `writeRowAxis` and `rowBand`.
+
+## 17. What W9 changed
+
+W9's PR A (Go, `hx`, the client, both checkers, the fixture and the
+documents) was built on 2026-12-24 on W5. [spec.md](../../spec/spec.md)
+and [DESIGN.md](../DESIGN.md) hold what was built; where §4.11, §6.4 and
+§8 above differ, they are superseded. The differences, all for the
+maintainer to confirm:
+
+* **A group's name lies over its first tiles**, and a leaf's name that it
+  would cross moves under it. A strip of its own, which "header" may
+  suggest, would take area from the leaves, and equal areas would no
+  longer be equal shares.
+* **Names are in the text ink, without a halo.** §4.11 gave group labels
+  `.hp-label`'s muted ink, which on a 30% wash falls to 3.44:1 and fails
+  4.5:1 on many slots. The text ink measures 6.35:1 or more on every slot
+  of both themes, light and dark. Leaf names have a class of their own,
+  `hp-tile-label`.
+* **The wash is faint** against the surface (1.24:1 to 2.34:1), as the
+  plan's 30% makes it; the strokes in the surface colour and the names
+  tell tiles apart. A deeper wash would cost the names their contrast.
+* **The group's border** (`path.hp-group`) is drawn after its tiles, only
+  where there are several groups, and takes no pointer events.
+* **One threshold**: a tile under 4 px on a side is not drawn. The plan's
+  16 px² follows from it.
+* **Ties**: a row stays open while the worst aspect ratio gets no worse
+  than by a relative 1e-9, so that rounding noise does not flip equal
+  sizes. Sizes of zero join the open row.
+* **Tiles are `Mx,y H V H Z`** in absolute coordinates, not relative ones:
+  neighbours then share an edge's exact number.
+* **`ky` depends on the number of marks**, not on the names: one Treemap
+  has none. A live grouped chart keeps the mark of a group that empties,
+  or its rows' keys and ids would change; the godoc and spec.md §3.5.1 say
+  so.
+* **What the sizes measure** is `Y.Label`, as planned; one Treemap alone
+  falls back to its `Name`. An unnamed leaf reads "Item 3", as an unnamed
+  slice reads "Series 3".
+* **The total's `Of group` cell** is empty in the table's foot: 100% would
+  be true of each group and of nothing in the row.
+* **A flat treemap's description** names its largest leaf, in place of the
+  groups.
+* **Author classes** (`Class`) on a group, as on every series since v0.4.0.
+* **Two row headers or one** (§3.8): the checkers accept both for rows with
+  `ky`, the same in every row, so a server may write one header with both.
+  The stylesheet sets the second column of names at the left, as the first.
+* **Older clients**: a client of v0.20.0 or before does not know mode `el`,
+  so it ignores a treemap's metadata as it does a pie's, and the chart
+  reads by its native titles and its table. A client that knows `el` but
+  not `ky` hovers, steps and reads a treemap the same, and selects without
+  `hp-y`; `hp-series` still names the group, which a server may fall back
+  on. Hence spec 1.
+* **Cost**: +93 / +45 bytes in the core (estimated +90 / +45), which with
+  W6's scrolling measures 22,079 / 9,336 and leaves W10 449 / 392. A treemap at the cap
+  of 500 leaves takes about 1.6 ms and 183 KB, with a 72 KB table.
+* **Appendix B** gained no helper: Appendix A gives the key of a row with
+  `ky` as an example, which `docs/wire_test.go` checks.
+
+**Left open**: PR B, the Python and Node ports (both skip `treemap-el`);
+Firefox and WebKit; and trees deeper than two levels (question 13).
+
+**For W10**: a heatmap's rows carry `ky` (the grid row) and select with
+`hp-y` with no more work in the client, `hx` or the keys. `elGroup.over`
+draws over a group's targets, and `elRow.heads` gives two row headers; the
+matrix table and `cols` are still to come.

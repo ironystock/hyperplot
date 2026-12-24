@@ -214,6 +214,27 @@ func ExampleSelection_key() {
 	// Output: 12.5 ev-42 goal
 }
 
+// A select on a leaf of a grouped treemap (several plot.Treemap marks)
+// sends the leaf as hp-x and its group as hp-y: two groups may each have a
+// leaf of one name, so the handler looks the pair up.
+func ExampleSelection_y() {
+	q := "hp-chart=spend&hp-x=Other&hp-y=People&hp-series=People"
+	r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/detail?"+q, nil)
+	sel, ok := hx.Selected(r)
+	if !ok {
+		fmt.Println("no selection: show the overview")
+		return
+	}
+	spend := map[[2]string]string{{"Cloud", "Other"}: "$50K", {"People", "Other"}: "$20K"}
+	amount, known := spend[[2]string{sel.Y, sel.X}]
+	if !known {
+		fmt.Println("no item of ours: show the overview")
+		return
+	}
+	fmt.Println(sel.Y, sel.X, amount)
+	// Output: People Other $20K
+}
+
 // A zoom handler tells a brush from a poll of the same URL by the
 // presence of hp-x0 and hp-x1, orders the range, and fixes the chart's x
 // domain to it. Values that do not parse are ignored (spec/spec.md §5.3).

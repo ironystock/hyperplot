@@ -75,6 +75,28 @@
       "note": "the reference client leaves key out of the detail when the row has no p; another client may send \"\", which adds nothing either"
     },
     {
+      "name": "select of a row with a second key adds hp-y",
+      "action": "/drill", "body": {},
+      "autosize": null,
+      "event": { "type": "htmx:plot:select", "detail": { "chart": "tm", "x": "Other", "y": "People", "series": "People", "index": 4 } },
+      "adds": { "hp-chart": "tm", "hp-x": "Other", "hp-y": "People", "hp-series": "People" }
+    },
+    {
+      "name": "select with an empty second key omits hp-y",
+      "action": "/drill", "body": {},
+      "autosize": null,
+      "event": { "type": "htmx:plot:select", "detail": { "chart": "tm", "x": "Other", "y": "", "series": "People", "index": 4 } },
+      "adds": { "hp-chart": "tm", "hp-x": "Other", "hp-series": "People" },
+      "note": "the reference client leaves y out of the detail when the row has no ky; another client may send \"\", which adds nothing either"
+    },
+    {
+      "name": "an author's hp-y wins",
+      "action": "/drill", "body": { "hp-y": "mine" },
+      "autosize": null,
+      "event": { "type": "htmx:plot:select", "detail": { "chart": "tm", "x": "Other", "y": "People", "series": "People", "index": 4 } },
+      "adds": { "hp-chart": "tm", "hp-x": "Other", "hp-series": "People" }
+    },
+    {
       "name": "an author's hp-key wins",
       "action": "/drill?hp-key=mine", "body": {},
       "autosize": null,
@@ -142,6 +164,23 @@
     {
       "query": "hp-chart=dk&hp-key=ev-2", "select": { "ok": false },
       "note": "a key without hp-x is no selection"
+    },
+    {
+      "query": "hp-chart=tm&hp-x=Other&hp-y=People&hp-series=People",
+      "select": { "ok": true, "chart": "tm", "x": "Other", "y": "People", "series": "People" }
+    },
+    {
+      "query": "hp-x=R%26D&hp-y=a%2Fb%20%3Cc%3E",
+      "select": { "ok": true, "chart": "", "x": "R&D", "y": "a/b <c>", "series": "" },
+      "note": "a second key is any text, as a category is: match it whole, and escape it when you echo it"
+    },
+    {
+      "query": "hp-chart=tm&hp-x=Other&hp-y=", "select": { "ok": true, "chart": "tm", "x": "Other", "y": "", "series": "" },
+      "note": "an empty hp-y names no second key"
+    },
+    {
+      "query": "hp-chart=tm&hp-y=People", "select": { "ok": false },
+      "note": "a second key without hp-x is no selection"
     },
     {
       "query": "hp-x=2026-03-03T14%3A10%3A00Z",

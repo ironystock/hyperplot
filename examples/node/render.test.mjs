@@ -11,8 +11,8 @@ import { elements, fixture, fixtureProblems, parseXml, select, text } from './te
 const NUMBER = /^-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$/
 
 // Every fixture of spec 1 but markers-time, above-time, keyorder-xy,
-// bar-keys-band, hbar-el and funnel-el: those this example must pass (the
-// Makefile's HPREQUIRE_NODE), and slide.
+// bar-keys-band, hbar-el, funnel-el and treemap-el: those this example must
+// pass (the Makefile's HPREQUIRE_NODE), and slide.
 test('fixture markers-time is skipped: a dot\'s valueTexts and omitMissing are not read', () => {
   assert.equal(supported(JSON.parse(fixture('markers-time/input.json')).chart), false)
   // The checker still reads its assertions, tips entries included: the
@@ -75,6 +75,17 @@ for (const [name, what] of [['hbar-el', 'horizontal chart'], ['funnel-el', 'funn
     assert.deepEqual(fixtureProblems(name, { chart: fixture(`${name}/chart.svg`), table: fixture(`${name}/table.html`) }), [])
   })
 }
+
+test('fixture treemap-el is skipped: this renderer draws no treemap yet', () => {
+  assert.equal(supported(JSON.parse(fixture('treemap-el/input.json')).chart), false)
+  // The checker still reads its assertions, tips ky included: the
+  // reference passes, and a chart without the second keys does not.
+  const docs = { chart: fixture('treemap-el/chart.svg'), table: fixture('treemap-el/table.html') }
+  assert.deepEqual(fixtureProblems('treemap-el', docs), [])
+  const plain = docs.chart.replace(/,"ky":"[^"]*"/g, '')
+  assert.notEqual(plain, docs.chart)
+  assert.match(fixtureProblems('treemap-el', { ...docs, chart: plain }).join('\n'), /tips ky/)
+})
 
 test('fixture keyorder-xy is skipped: the chart\'s keyOrder is not read', () => {
   assert.equal(supported(JSON.parse(fixture('keyorder-xy/input.json')).chart), false)

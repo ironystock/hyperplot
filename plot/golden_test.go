@@ -920,6 +920,38 @@ var goldenCases = []goldenCase{
 	{"funnel_empty", false, func() *Chart {
 		return &Chart{ID: "no-funnel", Title: "Signup funnel", Width: 320, Marks: []Mark{Funnel{Name: "People", X: Categories{"Visit", "Pay"}, Y: []float64{0, nan}}}}
 	}},
+	// A grouped treemap: a leaf of one name in two groups, a leaf without
+	// data, one too small to draw, and names that are cut or dropped where
+	// their tiles have no room.
+	{"treemap", true, func() *Chart {
+		return &Chart{
+			ID: "spend-treemap", Title: "Spend by team", Animate: true,
+			Marks: []Mark{
+				Treemap{Name: "Cloud", X: Categories{"Compute", "Storage", "Network", "Other", "DNS"}, Y: []float64{450, 180, 90, 40, 0.1}},
+				Treemap{Name: "People", X: Categories{"Salaries", "Contractors & freelancers", "Training"}, Y: []float64{310, 70, nan}},
+				Treemap{Name: "Office", X: Categories{"Rent", "Other"}, Y: []float64{95, 25}, Class: "office"},
+			},
+			Y: Axis{Label: "Spend", Unit: "K", Format: func(v float64) string { return "$" + strconv.FormatFloat(v, 'f', -1, 64) }},
+		}
+	}},
+	// A flat treemap has one color, no headers and one row header; markup
+	// in a name is text.
+	{"treemap_flat", true, func() *Chart {
+		return &Chart{
+			ID: "bundle-treemap", Title: "Bundle size", Width: 420, Height: 240, X: Axis{Label: "Module"}, Y: Axis{Unit: "kB"},
+			Marks: []Mark{&Treemap{
+				Name: "Size", Slot: 3,
+				X: Categories{"react-dom", `<b>charts</b> & "maps"`, "date-fns", "router", "icons", "i18n", "app", "polyfills", "utils"},
+				Y: []float64{130, 92, 75, 41, 38, 20, 18, 9, 3},
+			}},
+		}
+	}},
+	{"treemap_empty", false, func() *Chart {
+		return &Chart{
+			ID: "treemap-empty", Title: "Nothing yet", Width: 320, Height: 200, Y: Axis{Label: "Spend"},
+			Marks: []Mark{Treemap{Name: "Cloud", X: Categories{"Compute"}, Y: []float64{0}}, Treemap{Name: "People", X: Categories{"Salaries"}, Y: []float64{nan}}},
+		}
+	}},
 	{"rink_empty", false, func() *Chart {
 		// The same rink before the first event: NoEmptyText leaves out
 		// the "No data" message, so the page shows an empty rink; the

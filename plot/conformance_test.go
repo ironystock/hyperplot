@@ -55,6 +55,7 @@ type confChart struct {
 	} `json:"x"`
 	Y struct {
 		Domain []float64 `json:"domain"`
+		Label  string    `json:"label"`
 		Unit   string    `json:"unit"`
 		Log    bool      `json:"log"`
 	} `json:"y"`
@@ -354,7 +355,7 @@ func (m *confMark) annotation(mi int) (Mark, error) {
 // chart maps the fixture's chart to a Chart.
 func (in *confChart) chart() (*Chart, error) {
 	c := &Chart{ID: in.ID, Title: in.Title, Width: in.Width, Height: in.Height, Animate: in.Animate, KeyOrder: in.KeyOrder, Horizontal: in.Horizontal}
-	c.Y.Unit = in.Y.Unit
+	c.Y.Label, c.Y.Unit = in.Y.Label, in.Y.Unit
 	c.X.Log, c.Y.Log = in.X.Log, in.Y.Log
 	b := in.Bubble
 	c.Bubble = BubbleScale{Max: b.Max, Radius: b.Radius, Label: b.Label, Unit: b.Unit}
@@ -523,6 +524,12 @@ func (in *confChart) chart() (*Chart, error) {
 				return nil, fmt.Errorf("mark %d: a funnel has only name, x, y and class", mi)
 			}
 			c.Marks = append(c.Marks, Funnel{Name: name, X: cats, Y: y, Class: m.Class})
+		case "treemap":
+			cats, ok := x.(Categories)
+			if !ok {
+				return nil, fmt.Errorf("mark %d: a treemap needs categories", mi)
+			}
+			c.Marks = append(c.Marks, Treemap{Name: name, X: cats, Y: y, Class: m.Class})
 		case "box":
 			cats, ok := x.(Categories)
 			if !ok {
@@ -602,6 +609,9 @@ type confAssert struct {
 		// Entries is every row's entries, in order, as [name, value],
 		// a null value matching any.
 		Entries *[][][2]any `json:"entries"`
+		// KY is every row's second key "ky", in order, null for a row
+		// without one.
+		KY *[]*string `json:"ky"`
 		// P is every row's point key "p", in order, null for a row
 		// without one.
 		P *[]*string `json:"p"`
@@ -1031,6 +1041,37 @@ func TestTipsPAssertion(t *testing.T) {
 	}
 }
 
+// TestTipsKYAssertion checks the fixtures' tips "ky" assertion (every row's
+// second key, null for none); hpcheck's test_ky_assertion runs the same
+// cases.
+func TestTipsKYAssertion(t *testing.T) {
+	check := func(fixture, ky string) []string {
+		root, err := parseDOM(readFile(t, filepath.Join(conformanceDir, fixture, "chart.svg")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var a confAssert
+		if err := json.Unmarshal([]byte(`{"tips":{"ky":`+ky+`}}`), &a); err != nil {
+			t.Fatal(err)
+		}
+		return checkTipsAssert(&a, query(root, "metadata.hp-tips")[0])
+	}
+	for _, tt := range []struct {
+		fixture, ky string
+		ok          bool
+	}{
+		{"treemap-el", `["Cloud","Cloud","Cloud","People","People"]`, true},
+		{"treemap-el", `["Cloud","Cloud","Cloud","People"]`, false},
+		{"treemap-el", `["Cloud","Cloud","Cloud","People","Cloud"]`, false},
+		{"treemap-el", `["Cloud","Cloud","Cloud","People",null]`, false},
+		{"pie-el", `[null,null,null,null,null]`, true},
+	} {
+		if errs := check(tt.fixture, tt.ky); (len(errs) == 0) != tt.ok || !tt.ok && !strings.HasPrefix(errs[0], "tips ky ") {
+			t.Errorf("%s, %s: %q, want ok %v", tt.fixture, tt.ky, errs, tt.ok)
+		}
+	}
+}
+
 // TestTipsEntryKeysAssertion checks the fixtures' tips "entryKeys"
 // assertion (every row's entries' point keys, null for none) against
 // changes to the bar-keys-band reference and to the expectation;
@@ -1092,9 +1133,10 @@ func checkTipsAssert(a *confAssert, n *xnode) []string {
 		Mode string  `json:"mode"`
 		Ko   *string `json:"ko"`
 		Rows []struct {
-			K string  `json:"k"`
-			P *string `json:"p"`
-			V [][]any `json:"v"`
+			K  string  `json:"k"`
+			KY *string `json:"ky"`
+			P  *string `json:"p"`
+			V  [][]any `json:"v"`
 		} `json:"rows"`
 	}
 	if err := json.Unmarshal([]byte(n.text()), &tips); err != nil {
@@ -1124,24 +1166,21 @@ func checkTipsAssert(a *confAssert, n *xnode) []string {
 			errs = append(errs, fmt.Sprintf("tips k %q, want %q", keys, *w.K))
 		}
 	}
-	if w.P != nil {
-		ok := len(tips.Rows) == len(*w.P)
-		for i := 0; ok && i < len(tips.Rows); i++ {
-			got, want := tips.Rows[i].P, (*w.P)[i]
-			ok = got == nil && want == nil || got != nil && want != nil && *got == *want
+	// Every row's ky and its p: strings, or none.
+	each := func(name string, want *[]*string, of func(i int) *string) {
+		if want == nil {
+			return
 		}
-		if !ok {
-			var got []any
-			for _, r := range tips.Rows {
-				if r.P == nil {
-					got = append(got, nil)
-				} else {
-					got = append(got, *r.P)
-				}
-			}
-			errs = append(errs, fmt.Sprintf("tips p %v, want %v", got, derefAll(*w.P)))
+		got := make([]*string, len(tips.Rows))
+		for i := range got {
+			got[i] = of(i)
+		}
+		if g, w := derefAll(got), derefAll(*want); !slices.Equal(g, w) {
+			errs = append(errs, fmt.Sprintf("tips %s %v, want %v", name, g, w))
 		}
 	}
+	each("ky", w.KY, func(i int) *string { return tips.Rows[i].KY })
+	each("p", w.P, func(i int) *string { return tips.Rows[i].P })
 	if w.EntryKeys != nil {
 		// Each entry's 4th element, compared as JSON: a key that is not a
 		// string differs from every expectation.

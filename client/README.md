@@ -94,8 +94,8 @@ draws data itself.
   `"y-desc"` top to bottom). Of dots at exactly the same distance from the
   pointer, the one painted on top wins, so a series drawn above (a Go
   `Dot`'s `Above`) wins over the dot it covers.
-  A chart without axes, such as a pie, and one read by its rows, such as
-  horizontal bars or a funnel, use hover mode `el`: the tooltip
+  A chart without axes, such as a pie or a treemap, and one read by its
+  rows, such as horizontal bars or a funnel, use hover mode `el`: the tooltip
   shows for the element under the pointer (`data-hp-i`), or beside them
   all for the nearest anchor within reach, the element is outlined, and the arrow keys step through the
   elements in the payload's order, scrolling each into view.
@@ -274,8 +274,8 @@ mux.HandleFunc("GET /charts/latency", func(w http.ResponseWriter, r *http.Reques
 |---|---|---|
 | [hyperplot](https://github.com/ironystock/hyperplot) (the reference) | Go | 3 |
 | [the server guide's example](../docs/implementing-a-server.md) (line charts on a time axis) | Python, standard library | 3 |
-| [`examples/python`](../examples/python/) (every fixture but `markers-time`, whose forms are optional, `above-time`, whose `g.hp-marks.hp-above` is optional, `dot-keys-xy`, whose point classes, `data-hp-key` and row `p` are optional, `keyorder-xy`, whose payload field `ko` is optional, `bar-keys-band` and `dot-keys-x`, whose `data-hp-key` and entry keys are optional, and `hbar-el` and `funnel-el`, as it draws no horizontal charts or funnels yet; pages with lines, grouped bars, SSE) | Python, standard library | 3 |
-| [`examples/node`](../examples/node/) (every fixture but `markers-time`, whose forms are optional, `above-time`, whose `g.hp-marks.hp-above` is optional, `keyorder-xy`, whose payload field `ko` is optional, `bar-keys-band`, whose `data-hp-key` and entry keys are optional, and `hbar-el` and `funnel-el`, as it draws no horizontal charts or funnels yet; pages with lines, grouped bars, SSE) | Node, `node:` built-ins | 3 |
+| [`examples/python`](../examples/python/) (every fixture but `markers-time`, whose forms are optional, `above-time`, whose `g.hp-marks.hp-above` is optional, `dot-keys-xy`, whose point classes, `data-hp-key` and row `p` are optional, `keyorder-xy`, whose payload field `ko` is optional, `bar-keys-band` and `dot-keys-x`, whose `data-hp-key` and entry keys are optional, and `hbar-el`, `funnel-el` and `treemap-el`, as it draws no horizontal charts, funnels or treemaps yet; pages with lines, grouped bars, SSE) | Python, standard library | 3 |
+| [`examples/node`](../examples/node/) (every fixture but `markers-time`, whose forms are optional, `above-time`, whose `g.hp-marks.hp-above` is optional, `keyorder-xy`, whose payload field `ko` is optional, `bar-keys-band`, whose `data-hp-key` and entry keys are optional, and `hbar-el`, `funnel-el` and `treemap-el`, as it draws no horizontal charts, funnels or treemaps yet; pages with lines, grouped bars, SSE) | Node, `node:` built-ins | 3 |
 
 To add yours, check it against the
 [conformance fixtures](../spec/conformance/README.md) with
@@ -317,6 +317,7 @@ the request already has, in its body (form values, `hx-vals`) or in its URL.
 | `hp-w`, `hp-h` | on requests that target an `hx-plot:autosize` element or something inside it | content width (and, for `both`, height) in CSS px |
 | `hp-chart` | with a select or brush | the chart's id |
 | `hp-x` | with a select | the selected row's key: a time (`2026-03-03T14:10:00Z`), a number or a category |
+| `hp-y` | with a select, when the row has a second key | that key, `ky`: the group of a treemap's leaf |
 | `hp-series` | with a select, when known | the series name |
 | `hp-key` | with a select, when the point has one | the point's own key (a dot's or a bar's, such as a Go `Dot`'s, `Bar`'s or `Waterfall`'s `Keys` entry), any string |
 | `hp-x0`, `hp-x1` | with a brush | the range's ends, as times or numbers (servers must order them) |
@@ -337,7 +338,7 @@ takes part in use htmx's:
 | Event | Target | Bubbles | `detail` |
 |---|---|---|---|
 | `htmx:plot:resize` | the `hx-plot:autosize` element | no | `{width, height}` |
-| `htmx:plot:select` | the `svg.hp` | yes | `{chart, x, series, index, ctrlKey, metaKey, shiftKey, altKey}`, plus `key` when the point has one |
+| `htmx:plot:select` | the `svg.hp` | yes | `{chart, x, series, index, ctrlKey, metaKey, shiftKey, altKey}`, plus `y` when the row has a second key and `key` when the point has one |
 | `htmx:plot:brush` | the `svg.hp` | yes | `{chart, x0, x1}` |
 
 A select's `key` is the point's own key, when its server writes one: in a
@@ -346,6 +347,8 @@ whose rows are x values, the key of the clicked series' entry in the row,
 or, for a click off the series or Enter, of the one entry in the row that
 has a key, counting only the series the page's CSS shows (none when there
 are two). Without one the detail has no `key`. `x` stays the row's x key.
+A select's `y` is the row's second key, `ky`, such as the group of a
+treemap's leaf, whose name alone may stand in several groups.
 
 `ctrlKey`, `metaKey`, `shiftKey` and `altKey` are those of the click or
 keydown that made the select. Ctrl+Enter and Cmd+Enter select, with
@@ -488,7 +491,7 @@ against the budgets in `build.mjs`:
 
 | File | Minified (budget) | Minified + gzip (budget) |
 |---|---|---|
-| `hx-plot.js` | 21,986 (22,528) | 9,291 (9,728) |
+| `hx-plot.js` | 22,079 (22,528) | 9,336 (9,728) |
 | `hx-plot-brush.js` | 3,361 (4,096) | 1,736 (2,048) |
 | `hx-plot-tween.js` | 1,856 (2,048) | 1,023 (1,024) |
 | `hx-plot-marks.js` | 1,733 (2,048) | 971 (1,024) |

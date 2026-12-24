@@ -1,6 +1,6 @@
 {
   "level": 3,
-  "pages": ["/", "/line", "/area", "/bar", "/horizontal", "/histogram", "/waterfall", "/box", "/candle", "/pie", "/funnel", "/scatter", "/annotations", "/compact"],
+  "pages": ["/", "/line", "/area", "/bar", "/horizontal", "/histogram", "/waterfall", "/box", "/candle", "/pie", "/funnel", "/treemap", "/scatter", "/annotations", "/compact"],
   "charts": [
     {"url": "/line/chart/line-poll", "ptag": true, "autosize": false, "table": true, "brush": null, "select": null},
     {"url": "/line/chart/line-autosize", "ptag": false, "autosize": true, "table": true, "brush": null, "select": null},
@@ -60,6 +60,11 @@
     {"url": "/funnel/chart/funnel-autosize-both", "ptag": false, "autosize": true, "table": false, "brush": null, "select": null},
     {"url": "/funnel/chart/funnel-select", "ptag": false, "autosize": false, "table": true, "brush": null, "select": "/funnel/detail/funnel-select"},
     {"url": "/funnel/chart/funnel-missing", "ptag": false, "autosize": false, "table": true, "brush": null, "select": null},
+    {"url": "/treemap/chart/treemap-poll", "ptag": true, "autosize": false, "table": true, "brush": null, "select": null},
+    {"url": "/treemap/chart/treemap-autosize", "ptag": false, "autosize": true, "table": true, "brush": null, "select": null},
+    {"url": "/treemap/chart/treemap-autosize-both", "ptag": false, "autosize": true, "table": false, "brush": null, "select": null},
+    {"url": "/treemap/chart/treemap-select", "ptag": false, "autosize": false, "table": true, "brush": null, "select": "/treemap/detail/treemap-select"},
+    {"url": "/treemap/chart/treemap-uneven", "ptag": false, "autosize": false, "table": true, "brush": null, "select": null},
     {"url": "/scatter/chart/scatter-poll", "ptag": true, "autosize": false, "table": true, "brush": null, "select": null},
     {"url": "/scatter/chart/scatter-autosize", "ptag": false, "autosize": true, "table": true, "brush": null, "select": null},
     {"url": "/scatter/chart/scatter-autosize-both", "ptag": false, "autosize": true, "table": false, "brush": null, "select": null},

@@ -131,8 +131,8 @@
    * <metadata class="hp-tips">. It never throws. It returns null when the
    * text is not JSON, the mode is unknown, or an x position is not a finite
    * number. Missing optional fields get defaults (bw 0, top and bottom null,
-   * no rows; a row without a key k gets null, and one without a point key p
-   * has no p), a malformed point gets NaN
+   * no rows; a row without a key k gets null, and one without a second key
+   * ky or a point key p has none), a malformed point gets NaN
    * coordinates so that it never matches but keeps its row aligned, and
    * unknown fields are ignored. The result's ord lists the point indices in
    * keyboard order: index order for modes x, band and el (whose rows without
@@ -158,6 +158,8 @@
           t: str(r?.t),
           // A key is a string or a number; anything else is no key.
           k: typeof r?.k === 'string' || isNum(r?.k) ? String(r.k) : null,
+          // A second key ky (mode el) is a string; an empty one is no key.
+          ...(typeof r?.ky === 'string' && r.ky && { ky: r.ky }),
           // A point key p (mode xy) is a string; an empty one is no key.
           ...(typeof r?.p === 'string' && r.p && { p: r.p }),
           // An entry's point key, its 4th element (modes x and band), is
@@ -172,13 +174,16 @@
     }
   }
 
-  /** rowKey returns what identifies a row across frames: its key k, or its heading. */
-  const rowKey = (row) => row?.k ?? row?.t
+  /**
+   * rowKey returns what identifies a row across frames: its key k, with its
+   * second key ky when it has one, or its heading.
+   */
+  const rowKey = (row) => (row?.ky ? row.k + '\x1f' + row.ky : (row?.k ?? row?.t))
 
   /**
    * keepIndex returns the index a keyboard reader should stay on after the
-   * chart's data changed: the row whose key (k, or the heading t for rows
-   * without one) is key, nearest the old index i, so a sliding window keeps
+   * chart's data changed: the row whose key (k and ky, or the heading t for
+   * rows without one; see rowKey) is key, nearest the old index i, so a sliding window keeps
    * the reader on the same x. When key is empty or no row has it, it returns
    * i clamped to the n points (-1 when n is 0).
    */
@@ -283,8 +288,8 @@
   /**
    * gestureParams returns the request parameters ([[name, value], …]) that
    * the request's triggering event ev adds (spec/spec.md §6.7): hp-chart,
-   * hp-x, hp-series and hp-key for htmx:plot:select, hp-chart, hp-x0 and
-   * hp-x1 for htmx:plot:brush, and nothing for any other event. Event names
+   * hp-x, hp-y, hp-series and hp-key for htmx:plot:select, hp-chart, hp-x0
+   * and hp-x1 for htmx:plot:brush, and nothing for any other event. Event names
    * are compared as htmx dispatches them, with the metaCharacter mc applied.
    * Empty values are left out.
    */
@@ -292,7 +297,7 @@
     const is = (name) => ev?.type === (mc ? name.replace(/:/g, mc) : name)
     const d = ev?.detail || {}
     const p = is('htmx:plot:select')
-      ? [['hp-chart', d.chart], ['hp-x', d.x], ['hp-series', d.series], ['hp-key', d.key]]
+      ? [['hp-chart', d.chart], ['hp-x', d.x], ['hp-y', d.y], ['hp-series', d.series], ['hp-key', d.key]]
       : is('htmx:plot:brush')
         ? [['hp-chart', d.chart], ['hp-x0', d.x0], ['hp-x1', d.x1]]
         : []
@@ -901,7 +906,8 @@
   // (spec/spec.md §6.6), with the modifier keys of the click or keydown e.
   // In mode xy the series is the point's own, found by its slot; otherwise
   // it is the series the reader clicked, if any, and in mode el, when none
-  // was, that of the row's target, or by slot for a row without one. key is the row's point key
+  // was, that of the row's target, or by slot for a row without one. y is
+  // the row's second key ky, when it has one (mode el). key is the row's point key
   // p (mode xy); in modes x and band, the point key of the one entry that
   // has one among the entries the reader sees of that series (of every
   // series, when none was clicked), and none when there are several; or
@@ -916,7 +922,7 @@
     const [a, b] = row.v.filter((v) => v[3] && (!series || name(v[0]) === series))
     const key = row.p || (k ?? (!b && a?.[3]))
     const { ctrlKey, metaKey, shiftKey, altKey } = e
-    emit(svg, 'htmx:plot:select', { chart: svg.id, x: row.k, series, index: i, ...(key && { key }), ctrlKey, metaKey, shiftKey, altKey })
+    emit(svg, 'htmx:plot:select', { chart: svg.id, x: row.k, ...(row.ky && { y: row.ky }), series, index: i, ...(key && { key }), ctrlKey, metaKey, shiftKey, altKey })
   }
 
   // A click selects the point under it. A click from assistive technology

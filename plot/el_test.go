@@ -18,6 +18,7 @@ type elBands struct {
 	names []string
 	cats  Categories
 	vals  [][]float64 // per series, per category
+	kys   []string    // per category; nil for rows without a ky
 }
 
 func (elBands) isMark() {}
@@ -36,7 +37,10 @@ type elBandsView struct {
 func (m *elBandsView) markName() string { return "" }
 
 func (m *elBandsView) build(p *plan, _ []markView) (*elChart, error) {
-	e := &elChart{desc: "Bands.", rowHead: "Category"}
+	e := &elChart{desc: "Bands.", rowHead: []string{"Category"}}
+	if m.kys != nil {
+		e.rowHead = []string{"Group", "Category"}
+	}
 	m.bars = make([][]string, len(m.names))
 	for i, n := range m.names {
 		e.groups = append(e.groups, elGroup{name: n, id: n, slot: i + 1, draw: func(w *svg.Writer) {
@@ -51,6 +55,10 @@ func (m *elBandsView) build(p *plan, _ []markView) (*elChart, error) {
 	}
 	for j, c := range m.cats {
 		r := elRow{t: c, k: c, group: -1, class: "hp-hit", paint: []svg.Attr{svg.A("fill", "none"), svg.A("pointer-events", "all")}}
+		if m.kys != nil {
+			r.ky, r.heads = m.kys[j], [2]string{m.kys[j], c}
+			r.t = m.kys[j] + ", " + c
+		}
 		for i, n := range m.names {
 			v := missing
 			if validSize(m.vals[i][j]) {
@@ -200,7 +208,94 @@ func rowsChart() *Chart {
 	}}
 }
 
+// treemapMutationChart draws two groups, whose rows have a ky; both have a
+// leaf "a".
+func treemapMutationChart() *Chart {
+	return &Chart{ID: "m", Title: "M", Width: 240, Height: 160, Marks: []Mark{
+		Treemap{Name: "g", X: Categories{"a", "b"}, Y: []float64{3, 1}},
+		Treemap{Name: "h", X: Categories{"a"}, Y: []float64{4}},
+	}}
+}
+
+// oneRowHeader returns treemapMutationChart's table with one row header a
+// row, its heading t, which the spec allows as well (§3.8).
+func oneRowHeader(t *testing.T) []byte {
+	t.Helper()
+	h, err := treemapMutationChart().Table()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return []byte(strings.NewReplacer(`<th scope="col">Group</th>`, "", `</th><th scope="row">`, ", ", ` colspan="2"`, "").Replace(string(h)))
+}
+
+func TestSpecCheckOneRowHeader(t *testing.T) {
+	table := oneRowHeader(t)
+	if !strings.Contains(string(table), `<th scope="row">g, b</th>`) {
+		t.Fatalf("not one header a row:\n%s", table)
+	}
+	assertSpec(t, "one row header", mustRender(t, treemapMutationChart()), table)
+}
+
+// sparseBandsKY returns a chart of row bands whose rows have a ky, and list
+// one of the two series each, with a table whose columns run the other way
+// round than the series groups and whose head does not name them. Only the
+// cells behind its two row headers tell which column is which.
+func sparseBandsKY(t *testing.T) (chart, table []byte) {
+	t.Helper()
+	c := &Chart{ID: "b", Title: "Bands", Width: 200, Height: 120, Marks: []Mark{elBands{
+		names: []string{"2025", "2026"}, cats: Categories{"a", "a"}, kys: []string{"g", "h"}, vals: [][]float64{{10, nan}, {nan, 30}},
+	}}}
+	h, err := c.Table()
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertSpec(t, "row bands with a ky", mustRender(t, c), []byte(h))
+	replace := func(s string, pairs ...string) []byte {
+		for i := 0; i < len(pairs); i += 2 {
+			if !strings.Contains(s, pairs[i]) {
+				t.Fatalf("%q not in\n%s", pairs[i], s)
+			}
+		}
+		return []byte(strings.NewReplacer(pairs...).Replace(s))
+	}
+	const gone = `<td><span aria-hidden="true">–</span><span class="hp-sr"> no data</span></td>`
+	return replace(string(mustRender(t, c)), `,[2,"2026","–"]`, ``, `[1,"2025","–"],`, ``, `, 2026 no data`, ``, `2025 no data, `, ``),
+		replace(string(h), `>2025</th>`, `>second</th>`, `>2026</th>`, `>first</th>`,
+			`<td>10</td>`+gone, gone+`<td>10</td>`, gone+`<td>30</td>`, `<td>30</td>`+gone)
+}
+
+// TestSpecCheckBandsKY holds the rules of row bands and of a ky to the same
+// rows: a band's entries, under two row headers.
+func TestSpecCheckBandsKY(t *testing.T) {
+	chart, table := sparseBandsKY(t)
+	assertSpec(t, "sparse row bands with a ky", chart, table)
+	// A value in no column of its series is still reported.
+	bad := strings.Replace(string(table), "<td>30</td>", "<td>31</td>", 1)
+	if v := checkSpec(chart, []byte(bad)); !strings.Contains(strings.Join(v, "\n"), "but its metadata row") {
+		t.Errorf("reported %q", v)
+	}
+}
+
+// secondHead heads the second body row of treemapMutationChart's table.
+const secondHead = `<th scope="row">g</th><th scope="row">b</th>`
+
 var elMutations = []elMutation{
+	{"two row headers", treemapMutationChart, true, `<td>`, `<td>`, ""},
+	{"three row headers", treemapMutationChart, true, secondHead, secondHead + `<th scope="row">x</th>`, "is not headed by one or two th[scope=row]"},
+	{"one row header among rows of two", treemapMutationChart, true, secondHead, `<th scope="row">g, b</th>`, "has 1 row headers, the rows before it 2"},
+	{"another group's header", treemapMutationChart, true, secondHead, `<th scope="row">h</th><th scope="row">b</th>`, `but its metadata row reads "g, b"`},
+	{"row headers the other way round", treemapMutationChart, true, secondHead, `<th scope="row">b</th><th scope="row">g</th>`, "is headed"},
+	{"two row headers without a ky", pieMutationChart, true, `<th scope="row">a</th>`, `<th scope="row">a</th><th scope="row">a</th>`, "is not headed by one th[scope=row]"},
+	{"value under two row headers", treemapMutationChart, true, `<td>12.5%</td>`, `<td>12%</td>`, "but its metadata row"},
+	{"a row without a ky", treemapMutationChart, false, `"k":"b","ky":"g"`, `"k":"b"`, "2 of 3 rows have a ky"},
+	{"an empty ky", treemapMutationChart, false, `"k":"b","ky":"g"`, `"k":"b","ky":""`, "is not a non-empty string"},
+	{"a null ky", treemapMutationChart, false, `"k":"b","ky":"g"`, `"k":"b","ky":null`, "is not a non-empty string"},
+	{"a number as ky", treemapMutationChart, false, `"k":"b","ky":"g"`, `"k":"b","ky":3`, "is not a non-empty string"},
+	{"k and ky twice", treemapMutationChart, false, `"k":"b","ky":"g"`, `"k":"a","ky":"g"`, "repeats"},
+	{"a ky in mode x", func() *Chart {
+		return &Chart{ID: "x", Title: "X", Marks: []Mark{Line{Name: "a", X: Floats{1}, Y: []float64{1}}}}
+	}, false, `"k":"1"`, `"k":"1","ky":"g"`, "has a ky in mode x"},
+	{"k twice without a ky", pieMutationChart, false, `"k":"b"`, `"k":"a"`, "repeats"},
 	{"control characters", textChart, false, `data-hp="1"`, `data-hp="1"`, ""},
 	{"y scale", pieMutationChart, false, `data-hp-plot=`, `data-hp-y="linear 0 1" data-hp-plot=`, "mode el with data-hp-y"},
 	{"linear x scale", pieMutationChart, false, `data-hp-plot=`, `data-hp-x="linear 0 1" data-hp-plot=`, "mode el with data-hp-x kind"},
