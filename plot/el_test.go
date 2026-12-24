@@ -232,6 +232,9 @@ var elMutations = []elMutation{
 	{"a null ky", treemapMutationChart, false, `"k":"b","ky":"g"`, `"k":"b","ky":null`, "is not a non-empty string"},
 	{"a number as ky", treemapMutationChart, false, `"k":"b","ky":"g"`, `"k":"b","ky":3`, "is not a non-empty string"},
 	{"k and ky twice", treemapMutationChart, false, `"k":"b","ky":"g"`, `"k":"a","ky":"g"`, "repeats"},
+	{"a ky in mode x", func() *Chart {
+		return &Chart{ID: "x", Title: "X", Marks: []Mark{Line{Name: "a", X: Floats{1}, Y: []float64{1}}}}
+	}, false, `"k":"1"`, `"k":"1","ky":"g"`, "has a ky in mode x"},
 	{"k twice without a ky", pieMutationChart, false, `"k":"b"`, `"k":"a"`, "repeats"},
 	{"control characters", textChart, false, `data-hp="1"`, `data-hp="1"`, ""},
 	{"y scale", pieMutationChart, false, `data-hp-plot=`, `data-hp-y="linear 0 1" data-hp-plot=`, "mode el with data-hp-y"},

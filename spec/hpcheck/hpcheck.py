@@ -2245,21 +2245,26 @@ def check_gestures(rep: Report, c: Client, chart: dict, where: str, chart_body: 
         queries = [c2['query'] for c2 in cases if 'select' in c2]
         charts = find_charts(chart_body)
         if charts:
-            m = re.search(rb'"k":"((?:[^"\\]|\\.)*)"', charts[0][1])
-            if m:
-                key = json.loads(b'"' + m.group(1) + b'"')
-                queries.append(f'hp-chart={quote(charts[0][0])}&hp-x={quote(key)}')
-                # The row's second key follows k (§3.5) and is sent as hp-y.
-                m = re.match(rb',"ky":"((?:[^"\\]|\\.)*)"', charts[0][1][m.end():])
-                if m:
-                    ky = json.loads(b'"' + m.group(1) + b'"')
-                    queries[-1] += f'&hp-y={quote(ky)}'
+            q = _select_query(*charts[0])
+            if q:
+                queries.append(q)
         for q in queries:
             status, _, body = c.get(_join(url, q), {'HX-Request': 'true'})
             if status >= 500:
                 rep.fail(f'§5.2: {status} for a select', f'{url}?{q}')
             elif status == 200:
                 check_html(rep, body, f'{url}?{q}')
+
+
+def _select_query(cid: str, chart: bytes) -> str:
+    """The query a select of the chart's first row sends (§5.1): its k as
+    hp-x and, when it has one, its ky as hp-y. "" for a chart of no rows."""
+    string = rb'"((?:[^"\\]|\\.)*)"'
+    m = re.search(rb'"k":' + string + rb'(?:,"ky":' + string + rb')?', chart)
+    if not m:
+        return ''
+    k, ky = (g and json.loads(b'"' + g + b'"') for g in m.groups())
+    return f'hp-chart={quote(cid)}&hp-x={quote(k)}' + (f'&hp-y={quote(ky)}' if ky else '')
 
 
 def check_junk(rep: Report, c: Client, url: str, where: str):

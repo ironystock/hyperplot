@@ -1029,6 +1029,37 @@ func TestTipsPAssertion(t *testing.T) {
 	}
 }
 
+// TestTipsKYAssertion checks the fixtures' tips "ky" assertion (every row's
+// second key, null for none); hpcheck's test_ky_assertion runs the same
+// cases.
+func TestTipsKYAssertion(t *testing.T) {
+	check := func(fixture, ky string) []string {
+		root, err := parseDOM(readFile(t, filepath.Join(conformanceDir, fixture, "chart.svg")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var a confAssert
+		if err := json.Unmarshal([]byte(`{"tips":{"ky":`+ky+`}}`), &a); err != nil {
+			t.Fatal(err)
+		}
+		return checkTipsAssert(&a, query(root, "metadata.hp-tips")[0])
+	}
+	for _, tt := range []struct {
+		fixture, ky string
+		ok          bool
+	}{
+		{"treemap-el", `["Cloud","Cloud","Cloud","People","People"]`, true},
+		{"treemap-el", `["Cloud","Cloud","Cloud","People"]`, false},
+		{"treemap-el", `["Cloud","Cloud","Cloud","People","Cloud"]`, false},
+		{"treemap-el", `["Cloud","Cloud","Cloud","People",null]`, false},
+		{"pie-el", `[null,null,null,null,null]`, true},
+	} {
+		if errs := check(tt.fixture, tt.ky); (len(errs) == 0) != tt.ok || !tt.ok && !strings.HasPrefix(errs[0], "tips ky ") {
+			t.Errorf("%s, %s: %q, want ok %v", tt.fixture, tt.ky, errs, tt.ok)
+		}
+	}
+}
+
 // TestTipsEntryKeysAssertion checks the fixtures' tips "entryKeys"
 // assertion (every row's entries' point keys, null for none) against
 // changes to the bar-keys-band reference and to the expectation;
