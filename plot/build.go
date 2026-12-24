@@ -104,8 +104,8 @@ type plan struct {
 	// its top and at its bottom, and eqMinLeft is the narrowest left
 	// margin the layout may pick. Both 0 otherwise.
 	eqInset, eqMinLeft float64
-	// dotMax is the largest radius of the plain dots (a Dot's, a Line's
-	// Points), at least dotRadius, and clip the overhang of the plot's
+	// dotMax is the farthest the plain dots (a Dot's, a Line's Points)
+	// reach from their centers, at least dotRadius, and clip the overhang of the plot's
 	// clip rect (see setClip).
 	dotMax, clip float64
 
@@ -114,6 +114,9 @@ type plan struct {
 	// xNum formats linear x values when X.Format is nil; see
 	// distinctFormat. nil means formatValue.
 	xNum func(float64) string
+	// binHeads is the heading of each interval of a Bins (see
+	// binHeadings), nil without one.
+	binHeads []string
 
 	// Scales and ticks.
 	x      xScale
@@ -128,8 +131,9 @@ type plan struct {
 
 	// yLin and xLin hold the linear scales p.y and p.x.lin point at, so
 	// that storing them in the interface allocates nothing beyond the
-	// plan itself.
+	// plan itself; yLog and xLog the scales of an axis with Axis.Log.
 	yLin, xLin linearAxis
+	yLog, xLog logAxis
 
 	// Layout: content box (inside the standalone margin) and plot box.
 	cl, cr, ct, cb float64
@@ -151,7 +155,7 @@ type plan struct {
 // xScale is the chart's x scale, of whichever kind the data needs.
 type xScale struct {
 	kind xKind
-	lin  axisScale // linear x, and a chart without x values; nil otherwise
+	lin  axisScale // linear or log x, and a chart without x values; nil otherwise
 	tim  scale.Time
 	band scale.Band
 	// ms is the drawn time domain in epoch milliseconds, as data-hp-x
@@ -247,6 +251,10 @@ func newPlan(c *Chart) (*plan, error) {
 	if err := p.checkEqualScale(); err != nil {
 		return nil, err
 	}
+	if err := p.checkLog(); err != nil {
+		return nil, err
+	}
+	p.dropNonPositive()
 	p.setClip()
 	if p.id == "" {
 		p.id = defaultID(p.defaultIDKey())
@@ -373,6 +381,9 @@ func defaultID(key string) string {
 
 func checkDomain(name string, a Axis) error {
 	d := a.Domain
+	if a.Log {
+		return checkLogDomain(name, a)
+	}
 	if d[0] != d[1] && !(valid(d[0]) && valid(d[1])) {
 		return fmt.Errorf("hyperplot: %s.Domain %v must be finite and within ±1e300", name, d)
 	}
@@ -457,7 +468,7 @@ var markTypes = []func(Mark) (markView, bool){
 		return markView{s: &series{kind: kindBar, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, css: m.Class, keys: m.Keys}}
 	}),
 	viewAs(func(m Dot) markView {
-		return markView{s: &series{kind: kindDot, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, labels: m.Labels, labelFmt: m.LabelFormat, valueFmt: m.ValueFormat, xFmt: m.XFormat, omitMissing: m.OmitMissing, above: m.Above, size: m.Size, css: m.Class, dotRad: m.Radius, avoidLines: m.LabelsAvoidLines, classes: m.Classes, keys: m.Keys}}
+		return markView{s: &series{kind: kindDot, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, labels: m.Labels, labelFmt: m.LabelFormat, valueFmt: m.ValueFormat, xFmt: m.XFormat, omitMissing: m.OmitMissing, above: m.Above, size: m.Size, css: m.Class, dotRad: m.Radius, avoidLines: m.LabelsAvoidLines, classes: m.Classes, keys: m.Keys, symName: m.Symbol, symNames: m.Symbols}}
 	}),
 	viewAs(func(m Waterfall) markView {
 		return markView{s: &series{kind: kindWaterfall, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, totals: m.Totals, css: m.Class, keys: m.Keys, headings: m.Headings}}
@@ -473,6 +484,9 @@ var markTypes = []func(Mark) (markView, bool){
 			x0: m.X0, y0: m.Y0, size: m.Size, cols: m.Cols, vals: m.Values, edges: m.Thresholds,
 			format: m.Format, headings: m.Headings, texts: m.Texts,
 		}}}
+	}),
+	viewAs(func(m Bins) markView {
+		return markView{s: &series{kind: kindBins, name: m.Name, y: m.Y, slot: m.Slot, css: m.Class, edges: m.Edges}}
 	}),
 	viewAs(func(m Pie) markView { return markView{kind: "Pie", el: &pie{Pie: m}} }),
 	viewAs(func(m RuleY) markView { return markView{kind: "RuleY", rule: m} }),
@@ -778,6 +792,11 @@ func (p *plan) checkSeries(s *series) error {
 		if err := p.checkCells(s, desc); err != nil {
 			return err
 		}
+	case kindBins:
+		// Bins have edges, whose intervals' centers become x.
+		if err := s.checkBins(desc); err != nil {
+			return err
+		}
 	default:
 		if s.x == nil && len(s.y) > 0 {
 			return fmt.Errorf("hyperplot: %s: X is nil but Y has %d values", desc(), len(s.y))
@@ -807,6 +826,9 @@ func (p *plan) checkSeries(s *series) error {
 	}
 	if s.keys != nil && len(s.keys) != len(s.y) {
 		return fmt.Errorf("hyperplot: %s: Keys has %d values but Y has %d", desc(), len(s.keys), len(s.y))
+	}
+	if err := s.checkSymbols(desc); err != nil {
+		return err
 	}
 	if s.headings != nil && len(s.headings) != len(s.y) {
 		return fmt.Errorf("hyperplot: %s: Headings has %d values but Y has %d", desc(), len(s.headings), len(s.y))
@@ -858,7 +880,8 @@ func markRadius(r float64, field string, desc func() string) (float64, error) {
 // with annotations only; a Box shares a chart only with other Box marks
 // and annotations; a chart holds at most one Candle, with lines and
 // annotations only; a chart holds at most one Cells, with dots and
-// annotations only (ADR 0008). The later of two marks that cannot share is
+// annotations only (ADR 0008); a Bins shares a chart with other Bins on
+// the same edges, lines, areas, dots and annotations. The later of two marks that cannot share is
 // named first.
 func (p *plan) checkSharing() error {
 	first := func(k seriesKind) *series {
@@ -917,6 +940,21 @@ func (p *plan) checkSharing() error {
 					markDesc(s.mark, s.kind.String(), s.name))
 			default:
 				return cannot(s, cl, "Cells share a chart only with dots and annotations")
+			}
+		}
+	}
+	if bn := first(kindBins); bn != nil {
+		drawn := p.firstBins()
+		for _, s := range p.series {
+			switch s.kind {
+			case kindBins:
+				if s.edges != nil && !sameEdges(s.edges, drawn.edges) {
+					return fmt.Errorf("hyperplot: %s: Edges differ from mark %d's; Bins in one chart share their edges",
+						markDesc(s.mark, s.kind.String(), s.name), drawn.mark)
+				}
+			case kindLine, kindArea, kindDot:
+			default:
+				return cannot(s, bn, "Bins share a chart only with other Bins, lines, areas, dots and annotations")
 			}
 		}
 	}
@@ -1109,6 +1147,7 @@ func (p *plan) computeEdges() {
 	stack := p.c.Stack
 	var areaCum map[xkey]float64
 	var pos, neg map[string]float64
+	var binPos, binNeg []float64 // per interval of the chart's Bins
 	if stack {
 		areaCum = make(map[xkey]float64)
 		pos = make(map[string]float64)
@@ -1128,6 +1167,9 @@ func (p *plan) computeEdges() {
 			continue
 		case kindCells:
 			cellEdges(s)
+			continue
+		case kindBins:
+			binPos, binNeg = binEdges(s, stack, binPos, binNeg)
 			continue
 		}
 		n := len(s.y)
@@ -1206,9 +1248,9 @@ func (p *plan) computeEdges() {
 			continue
 		}
 		s.round = make([]bool, len(s.y))
-		// Checked: only bars over categories stack and round by category.
-		// A bar-like mark on time or numeric x would not, and keeps square
-		// ends until it has a rule of its own.
+		// Checked: a Bar's x is Categories, and it stacks and rounds by
+		// category. Bars on a time or numeric x are Bins, a kind of their
+		// own, with square ends.
 		cats, ok := s.x.(Categories)
 		if !ok {
 			continue
@@ -1281,6 +1323,9 @@ func (p *plan) extents() {
 			p.cellExtents(s)
 			continue
 		}
+		if s.edges != nil {
+			p.binExtents(s)
+		}
 		for i := range s.y {
 			switch x := s.x.(type) {
 			case Floats:
@@ -1326,10 +1371,14 @@ func (p *plan) yDomain() (lo, hi float64, fixed bool) {
 		return d[0], d[1], true
 	}
 	lo, hi = p.yLo, p.yHi
+	if p.c.Y.Log {
+		lo, hi = logDomain(lo, hi)
+		return lo, hi, false
+	}
 	if lo > hi { // no data
 		lo, hi = 0, 1
 	}
-	if p.has(kindBar, kindArea, kindWaterfall) || p.c.Y.Zero {
+	if p.has(kindBar, kindArea, kindWaterfall, kindBins) || p.c.Y.Zero {
 		lo, hi = math.Min(lo, 0), math.Max(hi, 0)
 		if lo == 0 && hi == 0 {
 			// All zeros: keep the baseline at the bottom.
@@ -1340,9 +1389,9 @@ func (p *plan) yDomain() (lo, hi float64, fixed bool) {
 	return lo, hi, false
 }
 
-// xDomain returns the linear X domain before Nice, and whether it is
-// drawn as it is: a fixed Domain, or the domain the bubbles fit in
-// (fitX, see layoutAll).
+// xDomain returns the numeric X domain before Nice, and whether it is
+// drawn as it is: a fixed Domain, the domain the bubbles fit in (fitX,
+// see layoutAll), or that of a Bins, whose bars meet the plot's edges.
 func (p *plan) xDomain() (lo, hi float64, fixed bool) {
 	if d := p.c.X.Domain; d[0] != d[1] {
 		return math.Min(d[0], d[1]), math.Max(d[0], d[1]), true
@@ -1351,6 +1400,10 @@ func (p *plan) xDomain() (lo, hi float64, fixed bool) {
 		return d[0], d[1], true
 	}
 	lo, hi = p.xMin, p.xMax
+	if p.c.X.Log {
+		lo, hi = logDomain(lo, hi)
+		return lo, hi, false
+	}
 	if lo > hi {
 		lo, hi = 0, 1
 	}
@@ -1358,7 +1411,7 @@ func (p *plan) xDomain() (lo, hi float64, fixed bool) {
 		lo, hi = math.Min(lo, 0), math.Max(hi, 0)
 	}
 	lo, hi = padDegenerate(lo, hi)
-	return lo, hi, false
+	return lo, hi, p.firstBins() != nil
 }
 
 // padDegenerate widens an empty interval around its single value, so

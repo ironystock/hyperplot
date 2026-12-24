@@ -728,6 +728,35 @@ class SeriesOrderTest(unittest.TestCase):
         errs = hpcheck.check_spec(xy.replace(old, b'[1,"Shots","10","ev-1"]', 1), None)
         self.assertTrue(any('point key in mode xy' in e for e in errs), errs)
 
+    def test_symbol_rule(self):
+        # The d of a dot drawn as a symbol (spec 3.3): the mutations of
+        # Go's TestSpecCheckSymbols and the crosscheck's.
+        with open(os.path.join(FIX, 'dot-symbols-xy', 'chart.svg'), encoding='utf-8') as f:
+            good = f.read()
+        self.assertEqual(hpcheck.check_spec(good.encode(), None), [])
+        for name, pat, new, bad in [
+            ('the outline alone', r'^M[^M]*', '', True),
+            ('the centre alone', r'^(M[^M]*).*', r'\1', True),
+            ('the centre elsewhere', 'H', 'H1', True),
+            ("the middle's y elsewhere", 'V', 'V1', True),
+            ('no V', r'V[^M]*', '', True),
+            ('relative lines', 'L', 'l', True),
+            ('an open outline', r'Z$', '', True),
+            ('a curve', r'Z$', 'Q1,1,2,2Z', True),
+            ('an exponent', r'Z$', 'L1e1,2Z', True),
+            ('two corners', r'(M[^M]*M[^L]*L[^L]*).*', r'\1Z', True),
+            ('implicit lines', 'L', ' ', True),
+            ('spaces for commas', ',', ' ', False),
+            ('spaces between commands', r'([HVMLZ])', r' \1 ', False),
+            ('two outlines', r'$', 'M1,1L2,1L2,2Z', False),
+        ]:
+            with self.subTest(name=name):
+                chart = re.sub(r'(<path class="hp-dot[^"]*" d=")([^"]*)',
+                               lambda m: m.group(1) + re.sub(pat, new, m.group(2)), good)
+                self.assertNotEqual(chart, good)
+                errs = hpcheck.check_spec(chart.encode(), None)
+                self.assertEqual(any(e.startswith('§3.3') and ' d ' in e for e in errs), bad, errs)
+
     def test_keyorder_rule(self):
         # The payload's ko (spec 3.5) is "y" or "y-desc", and only in mode
         # xy: the mutations of Go's TestSpecCheckKeyOrder and the
@@ -752,6 +781,30 @@ class SeriesOrderTest(unittest.TestCase):
         self.assertIn(b'{"mode":"x",', line)
         errs = hpcheck.check_spec(line.replace(b'{"mode":"x",', b'{"mode":"x","ko":"y",', 1), None)
         self.assertTrue(any('ko in mode x' in e for e in errs), errs)
+
+    def test_log_rule(self):
+        # A log domain (spec 4.2) is positive and ascending, and row keys
+        # map through its logarithm: the mutations of Go's
+        # TestSpecCheckLog and the crosscheck's.
+        fix = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'conformance')
+        for name, muts in {
+            'log-y': [('kind', b'"log 1 1000"', b'"log2 1 1000"'), ('from zero', b'"log 1 1000"', b'"log 0 1000"'),
+                      ('negative', b'"log 1 1000"', b'"log -1 1000"'), ('reversed', b'"log 1 1000"', b'"log 1000 1"'),
+                      ('no domain', b'"log 1 1000"', b'"log"')],
+            'log-x': [('from zero', b'"log 1 1000"', b'"log 0 1000"'), ('reversed', b'"log 1 1000"', b'"log 1000 1"'),
+                      ('number form', b'"log 1 1000"', b'"log 1.0 1000"'), ('other domain', b'"log 1 1000"', b'"log 1 2000"'),
+                      ('linear', b'"log 1 1000"', b'"linear 1 1000"'),
+                      ('equal logarithms', b'"log 1 1000"', b'"log 1000 1000.0000000000001"'), ('a key past the domain', b'"k":"1000"', b'"k":"1001"'),
+                      ('a key of zero', b'"k":"1"', b'"k":"0"'), ('a negative key', b'"k":"1"', b'"k":"-1"'),
+                      ('a key elsewhere', b'"k":"10"', b'"k":"11"'), ('a key form', b'"k":"10"', b'"k":"10.0"')],
+        }.items():
+            with open(os.path.join(fix, name, 'chart.svg'), 'rb') as f:
+                chart = f.read()
+            self.assertEqual(hpcheck.check_spec(chart, None), [])
+            for what, old, new in muts:
+                with self.subTest(fixture=name, name=what):
+                    self.assertIn(old, chart)
+                    self.assertNotEqual(hpcheck.check_spec(chart.replace(old, new, 1), None), [])
 
     def test_tips_ko_assertion(self):
         # The fixtures' tips "ko" (keyorder-xy): the payload's keyboard
@@ -1026,6 +1079,73 @@ class BoxCandleTest(unittest.TestCase):
         v = hpcheck.check_spec(candle_chart(rows), candle_table(rows))
         self.assertTrue(any(m.startswith('§3.5: row ck-r-k1 value') and 'writes a missing part' in m for m in v), v)
         self.assertTrue(any(m.startswith('§3.8: row ck-r-k1 holds') for m in v), v)
+
+
+# Bins (W14) in mode x on a linear x from 0 to 40: four even intervals, 50
+# px wide each, whose rows are at their centres; the third has no value,
+# so no bar, but a row. Rows are (key id, x key, heading, value).
+BIN_ROWS = [('k1', '5', '0–10', '3'), ('k2', '15', '10–20', '8'), ('k3', '25', '20–30', hpcheck.MISSING),
+            ('k4', '35', '30–40', '5')]
+
+
+def bin_chart(x: str = 'linear 0 40', gap: float = 0.5) -> bytes:
+    """BIN_ROWS drawn: a path.hp-bar.hp-bin per interval with a value, less
+    gap px on each side."""
+    tips = {'mode': 'x', 'xs': [45, 95, 145, 195], 'bw': 0, 'top': 10, 'bottom': 90,
+            'rows': [{'t': t, 'k': k, 'v': [[1, 'Requests', v]]} for _, k, t, v in BIN_ROWS]}
+    bars = ''.join(f'<path id="bn-b-r0-{kid}" class="hp-bar hp-bin" d="M{20 + 50 * i + gap},90V40H{70 + 50 * i - gap}V90Z"/>'
+                   for i, (kid, _, _, v) in enumerate(BIN_ROWS) if v != hpcheck.MISSING)
+    return hp_chart('bn', x, 'linear 0 10', f'<g id="bn-s-r0" class="hp-series hp-s1" data-hp-series="Requests">{bars}</g>',
+                    '<line class="hp-crosshair" visibility="hidden" x1="0" y1="10" x2="0" y2="90"/>', tips)
+
+
+class BinsTest(unittest.TestCase):
+    """W14: bars over intervals of a time or linear axis (path.hp-bin) carry
+    bar ids and stand on their rows: mode x, xs at the bars' centres
+    (spec §4.1, §4.2). The charts are built by hand, but the fixtures'
+    reference files pass too."""
+
+    TABLE = hp_table('bn', '<tr><th scope="col">Latency</th><th scope="col">Requests</th></tr>',
+                     [(kid, t, [None if v == hpcheck.MISSING else v]) for kid, _, t, v in BIN_ROWS])
+
+    def test_valid(self):
+        self.assertEqual(hpcheck.check_spec(bin_chart(), self.TABLE), [])
+        self.assertEqual(hpcheck.check_spec(bin_chart(gap=0), self.TABLE), [])
+        # Two series side by side, or a path of another form: not measured.
+        two = bin_chart().replace(b'</g><g class="hp-hover"',
+                                  b'<g id="bn-s-e1" class="hp-series hp-s2" data-hp-series="Errors"/></g><g class="hp-hover"')
+        two = two.replace(b'M20.5,90V40H69.5', b'M20.5,90V40H45')
+        self.assertEqual(hpcheck.check_spec(two), [])
+        self.assertEqual(hpcheck.check_spec(bin_chart().replace(b'd="M20.5,90V40H69.5V90Z"', b'd="M20.5,90L20.5,40"')), [])
+
+    def test_references(self):
+        fixtures = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'conformance')
+        for name, table in [('bins-linear/chart.svg', 'bins-linear/table.html'),
+                            ('bins-time/frame-a.svg', None), ('bins-time/frame-b.svg', None)]:
+            with self.subTest(name=name):
+                docs = []
+                for f in (name, table):
+                    if f is None:
+                        docs.append(None)
+                        continue
+                    with open(os.path.join(fixtures, f), 'rb') as fh:
+                        docs.append(fh.read())
+                self.assertEqual(hpcheck.check_spec(*docs), [])
+
+    def test_broken(self):
+        for name, old, new, want in [
+            ('id', b'id="bn-b-r0-k1"', b'id="bn-x-r0-k1"', "§4.1: bar id 'bn-x-r0-k1' is not bn-b-r0-{catKey}"),
+            ('off its row', b'M20.5,90V40H69.5', b'M20.5,90V40H89.5', '§4.2: no row at the centre 55 of bin bn-b-r0-k1'),
+            ('keyed by the start', b'"k":"5"', b'"k":"0"', "§4.2: row 0 key '0' maps through data-hp-x to x 20.0 but is drawn at 45"),
+            ('no hp-bar', b'class="hp-bar hp-bin"', b'class="hp-bin"', 'is an hp-bin without hp-bar'),
+            ('on a log axis', b'data-hp-x="linear 0 40"', b'data-hp-x="log 1 40"', "§4.2: bins in mode 'x' on a 'log' x axis"),
+            ('on a band axis', b'data-hp-x="linear 0 40"', b'data-hp-x="band"', "§4.2: bins in mode 'x' on a 'band' x axis"),
+        ]:
+            with self.subTest(name=name):
+                chart = bin_chart()
+                self.assertIn(old, chart)
+                v = hpcheck.check_spec(chart.replace(old, new, 1))
+                self.assertTrue(any(want in m for m in v), f'want {want!r} in {v}')
 
 
 # Bubbles (W4) in mode xy on a linear x from 0 to 10 and y from 0 to 100:

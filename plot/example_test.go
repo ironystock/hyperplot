@@ -291,6 +291,41 @@ func ExampleDot_radius() {
 	// hyperplot: mark 0 (Dot "Goals"): Radius 200 is out of range (0.5 to 100)
 }
 
+// Symbols tell kinds of point apart by shape as well as by color: here a
+// goal is a diamond, a missed shot an x and a saved one the series'
+// circle. A symbol has the area of the circle, and the legend key and the
+// tooltip's key are drawn as the symbol too.
+func ExampleDot_symbols() {
+	chart := &plot.Chart{
+		ID: "shots",
+		Marks: []plot.Mark{
+			plot.Dot{
+				Name: "Home", X: plot.Floats{64, 71, 80}, Y: []float64{10, -5, 3},
+				Symbols: []string{"", "x", "diamond"},
+			},
+			// Every point of this series is a triangle, and so is its key.
+			plot.Dot{Name: "Away", X: plot.Floats{58}, Y: []float64{20}, Symbol: "triangle"},
+		},
+	}
+	svg, err := chart.Render()
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, m := range regexp.MustCompile(`<(circle|path) class="(hp-dot|hp-key[^"]*)"[^>]*?(?: data-hp-symbol="([^"]*)")?/?>`).FindAllStringSubmatch(string(svg), -1) {
+		fmt.Printf("%s.%s %q\n", m[1], m[2], m[3])
+	}
+	_, err = (&plot.Chart{Marks: []plot.Mark{plot.Dot{Name: "Home", Symbol: "star"}}}).Render()
+	fmt.Println(err)
+	// Output:
+	// circle.hp-key hp-s1 ""
+	// path.hp-key hp-s2 "triangle"
+	// circle.hp-dot ""
+	// path.hp-dot "x"
+	// path.hp-dot "diamond"
+	// path.hp-dot "triangle"
+	// hyperplot: mark 0 (Dot "Home"): Symbol "star" is not a symbol (circle, square, x, triangle, triangle-down, diamond)
+}
+
 // Classes and Keys tag single points: a page hides kinds of events with
 // its own CSS on the classes (.hp .blocked { display: none }), and a
 // select of a point sends its key as hp-key, which hx.Selected reads as
@@ -734,6 +769,85 @@ func ExampleCandle() {
 	// true
 }
 
+func ExampleBins() {
+	// A histogram of raw latencies: BinEdges picks round edges, BinCounts
+	// counts the values between them.
+	latencies := []float64{12, 18, 21, 24, 25, 27, 31, 33, 38, 44, 52}
+	edges := plot.BinEdges(latencies, 5)
+	chart := &plot.Chart{
+		ID:    "latency",
+		Title: "Latency",
+		X:     plot.Axis{Unit: " ms"},
+		Marks: []plot.Mark{
+			plot.Bins{Name: "Requests", Edges: edges, Y: plot.BinCounts(latencies, edges)},
+			plot.RuleX{X: plot.Floats{40}, Labels: []string{"target"}},
+		},
+	}
+	svg, err := chart.Render()
+	if err != nil {
+		log.Fatal(err)
+	}
+	s := string(svg)
+	fmt.Println(edges, strings.Count(s, "hp-bin"), "bars")
+	fmt.Println(strings.Contains(s, "<title>Requests · 20–30 ms: 4</title>"))
+	// Output:
+	// [10 20 30 40 50 60] 5 bars
+	// true
+}
+
+func ExampleBins_time() {
+	// Counts per time bucket: evenly spaced instants, and an index by
+	// division. The window ends where the newest bucket does, and the
+	// bucket before it stays to slide out.
+	const buckets, step = 13, 5 * time.Minute
+	now := time.Date(2026, time.March, 3, 14, 3, 0, 0, time.UTC)
+	end := now.Truncate(step).Add(step)
+	start := end.Add(-buckets * step)
+	edges := make(plot.Times, buckets+1)
+	for i := range edges {
+		edges[i] = start.Add(time.Duration(i) * step)
+	}
+	counts := make([]float64, buckets)
+	for _, at := range []time.Time{now, now.Add(-time.Minute), now.Add(-4 * time.Minute)} {
+		if i := int(at.Sub(start) / step); !at.Before(start) && i < buckets {
+			counts[i]++
+		}
+	}
+	chart := &plot.Chart{
+		ID:    "traffic",
+		X:     plot.Axis{TimeDomain: [2]time.Time{edges[1], end}},
+		Marks: []plot.Mark{plot.Bins{Name: "Requests", Edges: edges, Y: counts}},
+	}
+	svg, err := chart.Render()
+	if err != nil {
+		log.Fatal(err)
+	}
+	s := string(svg)
+	fmt.Println(strings.Contains(s, "<title>Requests · Mar 3, 2026 2:00–2:05 PM: 2</title>"))
+	fmt.Println(strings.Contains(s, `"k":"2026-03-03T14:02:30Z"`)) // the center, sent on a click
+	// Output:
+	// true
+	// true
+}
+
+func ExampleBinEdges() {
+	fmt.Println(plot.BinEdges([]float64{3, 41, 97}, 10))
+	fmt.Println(plot.BinEdges([]float64{-0.12, 0.31}, 5))
+	fmt.Println(plot.BinEdges([]float64{42, 42}, 10))
+	// Output:
+	// [0 10 20 30 40 50 60 70 80 90 100]
+	// [-0.2 -0.1 0 0.1 0.2 0.3 0.4]
+	// [40 50]
+}
+
+func ExampleBinCounts() {
+	// A value on an edge counts in the interval it starts, and one on the
+	// last edge in the last interval.
+	fmt.Println(plot.BinCounts([]float64{0, 5, 10, 20, 25}, plot.Floats{0, 10, 20}))
+	// Output:
+	// [2 2]
+}
+
 func ExampleLine_class() {
 	// Class lets a page color a series from its own stylesheet, with no
 	// style attributes, for example:
@@ -1032,6 +1146,37 @@ func ExampleTraceTheme() {
 	css := plot.TraceTheme().CSS()
 	fmt.Println(strings.Contains(css, "--hp-series-1:#a88d00;"))
 	// Output: true
+}
+
+func ExampleAxis_log() {
+	// Latency percentiles spread over decades: a log Y axis gives each
+	// the same room. A value at or below zero has no place on it, so it
+	// is left out and counted.
+	start := time.Date(2026, 3, 3, 14, 0, 0, 0, time.UTC)
+	x := plot.Times{start, start.Add(time.Minute), start.Add(2 * time.Minute)}
+	chart := &plot.Chart{
+		Title: "Latency",
+		Y:     plot.Axis{Log: true, Unit: " ms"},
+		Marks: []plot.Mark{
+			plot.Line{Name: "p50", X: x, Y: []float64{3.2, 0, 4.1}},
+			plot.Line{Name: "p99", X: x, Y: []float64{120, 1900, 260}},
+		},
+	}
+	svg, err := chart.Render()
+	if err != nil {
+		log.Fatal(err)
+	}
+	_, desc, _ := strings.Cut(string(svg), "Y axis")
+	desc, _, _ = strings.Cut(desc, "</desc>")
+	fmt.Println("Y axis" + desc)
+
+	// Bars are lengths from zero, which a log axis does not have.
+	chart.Marks = []plot.Mark{plot.Bar{Name: "Errors", X: plot.Categories{"eu"}, Y: []float64{3}}}
+	_, err = chart.Render()
+	fmt.Println(err)
+	// Output:
+	// Y axis 2 to 2,000 ms, log scale. 1 value at or below zero is not shown.
+	// hyperplot: mark 0 (Bar "Errors"): bars need a linear Y axis; a log axis has no zero
 }
 
 func ExamplePie() {

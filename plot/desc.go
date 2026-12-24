@@ -28,6 +28,16 @@ func (p *plan) chartType() string {
 		return "Bubble chart"
 	}
 	var kinds []string
+	if p.has(kindBins) {
+		hist := "histogram"
+		if p.c.Stack {
+			hist = "stacked histogram"
+		}
+		if !p.has(kindArea, kindLine, kindDot) { // the only other marks it shares a chart with
+			return strings.ToUpper(hist[:1]) + hist[1:]
+		}
+		kinds = append(kinds, hist)
+	}
 	if p.has(kindBar) {
 		if p.c.Stack {
 			kinds = append(kinds, "stacked bar")
@@ -79,12 +89,22 @@ func (p *plan) description() string {
 		p.describeRules(&b)
 		return b.String()
 	}
+	bins, wholeX := "", false
+	if p.hasData() {
+		bins, wholeX = p.describeBins()
+	}
 	switch n := len(p.series); n {
 	case 0:
 		b.WriteString(".")
 		return b.String()
 	case 1:
-		b.WriteString(" of " + p.series[0].label + ".")
+		b.WriteString(" of " + p.series[0].label)
+		if bins != "" { // a histogram alone: its intervals follow at once
+			b.WriteString(": " + bins)
+			bins = ""
+		} else {
+			b.WriteString(".")
+		}
 	default:
 		b.WriteString(" with " + strconv.Itoa(n) + " series: ")
 		for i, s := range p.series {
@@ -96,10 +116,14 @@ func (p *plan) description() string {
 		b.WriteString(".")
 	}
 	if p.hasData() {
-		if x := p.describeX(); x != "" {
+		if bins != "" {
+			b.WriteString(" " + bins)
+		}
+		if x := p.describeX(); x != "" && (!wholeX || p.c.X.Label != "") {
 			b.WriteString(" " + x)
 		}
 		b.WriteString(" " + p.describeY())
+		b.WriteString(p.describeDropped())
 		if p.sized {
 			b.WriteString(p.describeBubbles())
 		}
@@ -114,6 +138,7 @@ func (p *plan) description() string {
 				b.WriteString(" " + x)
 			}
 		}
+		b.WriteString(p.describeDropped())
 	}
 	for _, s := range p.series {
 		switch s.kind {
@@ -174,7 +199,7 @@ func (p *plan) describeX() string {
 		if c.X.Format == nil && lv == hv && lo < hi {
 			lv, hv = distinctPair(lo, hi)
 		}
-		return axisName("X axis", c.X.Label) + " " + lv + c.X.Unit + " to " + hv + c.X.Unit + "."
+		return axisName("X axis", c.X.Label) + " " + lv + c.X.Unit + " to " + hv + c.X.Unit + logNote(c.X) + "."
 	}
 	return ""
 }
@@ -188,5 +213,14 @@ func (p *plan) describeY() string {
 	if p.c.Y.Format == nil && lv == hv && lo < hi {
 		lv, hv = distinctPair(lo, hi)
 	}
-	return axisName("Y axis", p.c.Y.Label) + " " + lv + " to " + hv + p.c.Y.Unit + "."
+	return axisName("Y axis", p.c.Y.Label) + " " + lv + " to " + hv + p.c.Y.Unit + logNote(p.c.Y) + "."
+}
+
+// logNote is what the range of an axis ends with: ", log scale" with
+// Axis.Log, so that a reader knows that equal steps are equal ratios.
+func logNote(a Axis) string {
+	if a.Log {
+		return ", log scale"
+	}
+	return ""
 }

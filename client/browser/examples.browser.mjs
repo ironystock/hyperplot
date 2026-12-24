@@ -60,15 +60,16 @@ const examples = [
   { name: 'dashboard', go: 'dashboard', args: ['-speed', SPEED], charts: 8, live: '#throughput' },
   { name: 'sensors', go: 'sensors', args: ['-speed', SPEED], charts: 14, live: '#tiles svg.hp-spark', shot: true },
   { name: 'builds', go: 'builds', args: ['-speed', SPEED], charts: 5, check: selectDay, shot: true },
-  { name: 'gallery', go: 'gallery', charts: 39, check: all(darkTheme, cellFocus), shot: true },
-  { name: 'variants-line', go: 'variants', path: '/line', charts: 15, live: ['#line-stream', '#line-poll'], liveTimeout: 25000, check: all(variantsMatrix, variantsSelect('line-select'), variantsBrush('line-brush')), shot: true },
+  { name: 'gallery', go: 'gallery', charts: 44, check: all(darkTheme, cellFocus), shot: true },
+  { name: 'variants-line', go: 'variants', path: '/line', charts: 16, live: ['#line-stream', '#line-poll'], liveTimeout: 25000, check: all(variantsMatrix, variantsSelect('line-select'), variantsBrush('line-brush')), shot: true },
   { name: 'variants-area', go: 'variants', path: '/area', charts: 12, live: ['#area-stream', '#area-poll'], liveTimeout: 25000, check: variantsSelect('area-select') },
   { name: 'variants-bar', go: 'variants', path: '/bar', charts: 11, live: '#bar-poll', liveTimeout: 25000, check: variantsSelect('bar-select') },
+  { name: 'variants-histogram', go: 'variants', path: '/histogram', charts: 13, live: ['#histogram-stream', '#histogram-poll'], liveTimeout: 25000, check: all(variantsSelect('histogram-select'), variantsBrush('histogram-brush')), shot: true },
   { name: 'variants-waterfall', go: 'variants', path: '/waterfall', charts: 11, live: '#waterfall-poll', liveTimeout: 25000, check: variantsSelect('waterfall-select') },
   { name: 'variants-box', go: 'variants', path: '/box', charts: 11, live: '#box-poll', liveTimeout: 25000, check: variantsSelect('box-select') },
   { name: 'variants-candle', go: 'variants', path: '/candle', charts: 11, live: ['#candle-stream', '#candle-poll'], liveTimeout: 25000, check: all(variantsSelect('candle-select'), variantsBrush('candle-brush')), shot: true },
   { name: 'variants-pie', go: 'variants', path: '/pie', charts: 11, live: '#pie-poll', liveTimeout: 25000, check: variantsSelect('pie-select'), shot: true },
-  { name: 'variants-scatter', go: 'variants', path: '/scatter', charts: 13, live: ['#scatter-stream', '#scatter-poll'], liveTimeout: 25000, check: all(variantsSelect('scatter-select'), variantsBrush('scatter-brush')) },
+  { name: 'variants-scatter', go: 'variants', path: '/scatter', charts: 14, live: ['#scatter-stream', '#scatter-poll'], liveTimeout: 25000, check: all(variantsSelect('scatter-select'), variantsBrush('scatter-brush')) },
   { name: 'variants-annotations', go: 'variants', path: '/annotations', charts: 21, live: ['#annotations-stream', '#annotations-poll'], liveTimeout: 25000, check: variantsBrush('annotations-brush') },
   { name: 'variants-compact', go: 'variants', path: '/compact', charts: 20, live: ['#compact-live-table', '#compact-live-sparks-body'], liveTimeout: 25000, check: variantsDark, shot: true },
   { name: 'polling-ptag', go: 'recipes/polling-ptag', charts: 1, live: '#connections', liveTimeout: 25000, check: notModified },
@@ -138,7 +139,7 @@ test('charttypes', async () => {
   const run = spawnSync(bins.bin('./examples/charttypes'), ['-out', out], { encoding: 'utf8' })
   assert.equal(run.status, 0, run.stderr)
   const svgs = readdirSync(out).filter((f) => f.endsWith('.svg'))
-  assert.equal(svgs.length, 24, `expected a light and a dark file for twelve types, got ${svgs}`)
+  assert.equal(svgs.length, 26, `expected a light and a dark file for thirteen types, got ${svgs}`)
   const server = await startStatic()
   for (const f of svgs) {
     server.handle('/' + f, (req, res) => res.writeHead(200, { 'content-type': 'image/svg+xml' }).end(readFileSync(join(out, f))))

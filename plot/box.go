@@ -316,6 +316,7 @@ func (p *plan) describeBoxes() string {
 		b.WriteString(" " + p.describeY())
 		b.WriteString(p.describeWhiskers())
 	}
+	b.WriteString(p.describeDropped())
 	switch disorder {
 	case 0:
 	case 1:

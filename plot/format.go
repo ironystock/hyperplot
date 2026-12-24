@@ -117,10 +117,14 @@ func (p *plan) yValue(v float64) string {
 }
 
 // xValue formats the i-th x value of s in full, for tooltips and tables:
-// for a cell, its heading (see cellHeading).
+// for a cell, its heading (see cellHeading), and for a bin, its interval
+// (see binHeadings).
 func (p *plan) xValue(s *series, i int) string {
 	if s.kind == kindCells {
 		return p.cellHeading(s, i)
+	}
+	if s.kind == kindBins {
+		return p.binHeads[i]
 	}
 	switch x := s.x.(type) {
 	case Floats:

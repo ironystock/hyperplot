@@ -291,11 +291,15 @@ in every row and formats every value, as spec §3.5 allows), and
 draws every series in `g.hp-marks`, as spec §3.3 allows), and
 `dot-keys-xy`, whose dots set `classes` and `keys`, which it does not
 read (it writes no point classes, no `data-hp-key` and no row `p`, which
-spec §3.3 and §3.5 make optional), and `keyorder-xy`, whose chart sets
+spec §3.3 and §3.5 make optional), and `dot-symbols-xy`, whose dots set
+`symbol` and `symbols`, which it does not read (it draws every dot as a
+circle, as spec §3.3 allows), and `keyorder-xy`, whose chart sets
 `keyOrder`, which it does not read (it writes no `ko`, so the client
 steps left to right, as spec §3.5 allows), and `bar-keys-band` and
 `dot-keys-x`, whose bars and dots set `keys`, which it does not read
 (it writes no `data-hp-key` and no entry keys, which spec §3.3 and §3.5
-make optional, so a select there sends no `hp-key`), and `pie-el`, a
-donut, since it draws no pies yet.
+make optional, so a select there sends no `hp-key`), `log-y` and
+`log-x`, whose axes set `log`: it draws linear, time and band axes only,
+`bins-linear` and `bins-time`, whose `bins` mark it does not draw, and
+`pie-el`, a donut, since it draws no pies yet.
 [`hpcheck.json`](hpcheck.json) tells the checker which URLs to exercise.

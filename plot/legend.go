@@ -15,6 +15,7 @@ const (
 	keyLine                   // a short stroke
 	keyDot                    // a dot
 	keyHollow                 // a square outline, for hollow marks (a waterfall's increases)
+	keySymbol                 // the entry's symbol, for dots drawn as one (Dot.Symbol)
 )
 
 // width is the width of the key.
@@ -39,6 +40,7 @@ type legendEntry struct {
 	extra   string // the series' author classes (Class), after the others
 	label   string
 	key     keyShape
+	sym     *dotSymbol // the symbol of a keySymbol
 }
 
 // keyClass returns the class attribute of the entry's key.
@@ -94,7 +96,11 @@ func (p *plan) seriesLegend() []legendEntry {
 			es = append(es, s.cellLegend()...)
 			continue
 		}
-		es = append(es, legendEntry{slot: s.slot, extra: s.css, label: s.label, key: s.kind.keyShape()})
+		e := legendEntry{slot: s.slot, extra: s.css, label: s.label, key: s.kind.keyShape()}
+		if s.sym != nil {
+			e.key, e.sym = keySymbol, s.sym
+		}
+		es = append(es, e)
 	}
 	return es
 }
@@ -137,6 +143,11 @@ func (p *plan) writeLegend(w *svg.Writer) {
 				svg.A("stroke", "currentColor"), svg.A("stroke-width", "2"), svg.A("stroke-linecap", "round"))
 		case keyDot:
 			w.Void("circle", svg.A("class", cls), svg.N("cx", it.x+4), svg.N("cy", it.y), svg.A("r", "4"), svg.A("fill", "currentColor"))
+		case keySymbol:
+			// The area of the r 4 dot; a triangle is 0.4 px wider than kw on
+			// each side.
+			w.Void("path", svg.A("class", cls), svg.A("d", it.sym.keyPath(it.x+kw/2, it.y, dotRadius)),
+				svg.A("fill", "currentColor"), svg.A("data-hp-symbol", it.sym.name))
 		case keyHollow:
 			// Inset by half the stroke, so that its outer size is the swatch's.
 			w.Void("rect", svg.A("class", cls), svg.N("x", it.x+upStroke/2), svg.N("y", it.y-5+upStroke/2),

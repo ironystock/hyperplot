@@ -441,6 +441,13 @@ func (t Theme) CSS() string {
 	// ellipsized there instead of running past it.
 	w(".hp-tip-v:empty+.hp-tip-n{max-width:none;flex:0 1 auto;min-width:0}")
 	w(".hp-tip .hp-key{flex:none;width:12px;height:2px;border-radius:1px;background:currentColor}")
+	// A dot drawn as a symbol (spec §3.3, §6.5): the client copies its
+	// data-hp-symbol to the key, which is then cut to the symbol, at the
+	// legend key's size. An unknown name keeps the bar. The legend's own
+	// key needs no rule: it is the symbol's path, in currentColor.
+	for _, y := range dotSymbols {
+		w(".hp-tip .hp-key[data-hp-symbol=", y.name, "]{height:12px;clip-path:polygon(", y.polygon(6, 6, dotRadius), ")}")
+	}
 
 	// Data table.
 	w(".hp-table{border-collapse:collapse;font-variant-numeric:tabular-nums;color:var(--hp-text);background:var(--hp-surface);font-size:.875em}")

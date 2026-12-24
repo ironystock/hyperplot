@@ -1,8 +1,8 @@
 package plot
 
-// Mark is one layer of a chart: a [Line], [Area], [Bar], [Dot], [Waterfall],
-// [Box], [Candle], [Cells] or [Pie], or an annotation: [RuleY], [RuleX], [SpanX],
-// [SpanY] or [Shape].
+// Mark is one layer of a chart: a [Line], [Area], [Bar], [Bins], [Dot],
+// [Waterfall], [Box], [Candle], [Cells] or [Pie], or an annotation: [RuleY],
+// [RuleX], [SpanX], [SpanY] or [Shape].
 // Marks share the chart's scales, so several marks can be combined in a
 // single plot. Pointers to marks (*Line and so on) are accepted too.
 //
@@ -340,6 +340,36 @@ type Dot struct {
 	// series' ids. If set, it must have one entry per value of Y. nil
 	// writes no keys.
 	Keys []string
+	// Symbol draws the mark's dots as a symbol instead of circles:
+	// "square", "x", "triangle", "triangle-down" or "diamond". "" and
+	// "circle" keep circles. A symbol is a filled outline with the area of
+	// the circle of the same Radius, its centroid on the point, and the
+	// circle's ring as its stroke. The ring covers the outline's edge, as a
+	// circle's does, except on an x, whose thin arms it would hide: there
+	// it lies outside, so a small x shows more ink than the others. A symbol's
+	// corners reach farther than Radius: 1.555 times it for the two triangles,
+	// 1.253 times it for the others. Drawn labels and the plot's clip allow for
+	// that reach (so on the plot's edge a triangle stays whole up to Radius 6.4
+	// and the others up to 7.9). The legend key is drawn as the symbol, and so
+	// is the tooltip's, by the client and the stylesheet (attribute
+	// data-hp-symbol). A symbol is a path.hp-dot rather than a circle.hp-dot, so
+	// page CSS should select .hp-dot; hover, keyboard, select, Classes, Keys and
+	// slides work as on a circle. An update that changes a point's symbol shows
+	// the new one at once instead of animating to it; in Safari a symbol whose
+	// value changes moves at once too. Any other name is an error, and so is a
+	// Symbol on a Dot with Size: a bubble is a circle.
+	Symbol string
+	// Symbols optionally sets the symbol of single points: entry i is
+	// point i's, a name as in Symbol, and "" keeps the mark's Symbol
+	// ("circle" makes the point a circle whatever Symbol is). A point's
+	// tooltip key shows its own symbol in a chart of only dots and cells
+	// (hover mode "xy"), and the mark's Symbol in modes "x" and "band",
+	// whose rows are per series; the legend key shows the mark's Symbol
+	// alone. Color alone should not tell two kinds of point apart, nor
+	// should shape without a key: name the symbols on the page. If set, it
+	// must have one entry per value of Y, and Size must be nil. nil gives
+	// every point the mark's Symbol.
+	Symbols []string
 }
 
 // Waterfall draws a running total as floating bars: each step's bar spans
@@ -664,6 +694,14 @@ type series struct {
 	// checkSeries, in a slice the renderer owns, or nil; keys is the
 	// mark's Keys (Dot, Bar or Waterfall), or nil.
 	classes, keys []string
+	// symName and symNames are a kindDot's Dot.Symbol and Dot.Symbols as
+	// the mark has them, and sym and syms what checkSeries resolves them
+	// to, nil for a circle: read them through symbol. syms is nil without
+	// Dot.Symbols, and an entry that is "" there is sym.
+	symName  string
+	symNames []string
+	sym      *dotSymbol
+	syms     []*dotSymbol
 	// headings is a kindWaterfall's Waterfall.Headings, or nil.
 	headings []string
 	key      string // stable id fragment
@@ -689,12 +727,17 @@ type series struct {
 	// order.
 	box      []boxSummary
 	disorder int
+	// dropped counts what a log axis left out (see dropNonPositive).
+	dropped logDrop
 	// vals caches the value of each point of a series whose values have
 	// parts (see pointValue), owned by the renderer: "" until formatted.
 	vals []string
 	// cells is a kindCells series' grid (see checkCells), whose x and y
 	// are the centers of its cells.
 	cells *cellGrid
+	// edges is a kindBins' Bins.Edges, nil when it has no intervals, whose
+	// centers are x (see checkBins).
+	edges Values
 }
 
 type seriesKind int
@@ -708,10 +751,11 @@ const (
 	kindBox
 	kindCandle
 	kindCells
+	kindBins
 )
 
 // kindSet is a set of series kinds, one bit per kind.
-type kindSet uint8
+type kindSet uint16
 
 // with returns the set with k added.
 func (ks kindSet) with(k seriesKind) kindSet { return ks | 1<<k }
@@ -742,6 +786,8 @@ func (k seriesKind) String() string {
 		return "Candle"
 	case kindCells:
 		return "Cells"
+	case kindBins:
+		return "Bins"
 	default:
 		return "Dot"
 	}

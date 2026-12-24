@@ -612,13 +612,14 @@ function xyCharts() {
 
 // The client finds the element that draws each point of a scatter plot
 // from the payload alone (spec/spec.md §3.5), to leave out the points CSS
-// hides: a dot's circle in its slot's series group, wherever that group
+// hides: a dot's circle or symbol in its slot's series group, wherever that group
 // is (g.hp-marks.hp-above too), and a cell's path.
 test('pointEls finds each point’s element in every xy chart the reference renders', () => {
   const env = load()
   const charts = xyCharts()
   assert.ok(charts.length >= 10, `${charts.length} charts`)
   let points = 0
+  let symbols = 0
   for (const [path, text] of charts) {
     const svg = env.parse(text.slice(text.indexOf('<svg')))
     const t = parseTips(svg.querySelector('metadata.hp-tips').textContent)
@@ -630,9 +631,13 @@ test('pointEls finds each point’s element in every xy chart the reference rend
       const slot = t.rows[i].v[0][0]
       assert.ok(el, `${path}: point ${i} has an element`)
       if (slot) {
-        assert.equal(el.localName, 'circle', `${path}: point ${i}`)
+        const symbol = el.localName === 'path'
+        symbols += symbol
+        assert.ok(symbol || el.localName === 'circle', `${path}: point ${i}`)
         assert.ok(el.parentNode.className.split(' ').includes('hp-s' + slot), `${path}: point ${i} in its slot's group`)
-        assert.ok(Math.abs(el.getAttribute('cx') - x) <= 0.01 && Math.abs(el.getAttribute('cy') - y) <= 0.01, `${path}: point ${i} at its centre`)
+        // (A symbol's d opens with its centre: M{cx},{cy}H{cx}V{cy}.)
+        const [cx, cy] = symbol ? el.getAttribute('d').match(/-?[\d.]+/g) : [el.getAttribute('cx'), el.getAttribute('cy')]
+        assert.ok(Math.abs(cx - x) <= 0.01 && Math.abs(cy - y) <= 0.01, `${path}: point ${i} at its centre`)
       } else {
         assert.match(el.className, /^hp-cell /, `${path}: point ${i}`)
         const [l, b, r, top] = el.getAttribute('d').match(/-?[\d.]+/g).map(Number)
@@ -642,6 +647,7 @@ test('pointEls finds each point’s element in every xy chart the reference rend
     points += els.length
   }
   assert.ok(points >= 200, `${points} points`)
+  assert.ok(symbols >= 5, `${symbols} points drawn as symbols`)
 })
 
 test('pointEls passes over dots drawn outside the x domain, and finds nothing for markup it cannot read', () => {

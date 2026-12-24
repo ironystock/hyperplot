@@ -56,7 +56,9 @@ stylesheets and `hx-plot.js` under `static/`, and exits.
    coordinates; the plot's clip crops them, and they are left out of its
    table and its tooltips.
 5. Hover a shot or focus a chart and press the arrow keys: the tooltip
-   and keyboard read the shots, never the rink.
+   and keyboard read the shots, never the rink. The goals are diamonds
+   (`Dot.Symbol`), so they stand out by form as well as by colour, and so
+   is their key in the legend and in the tooltip.
 6. Click **Dark**: the ice, the lines and the dots switch palettes. The
    chart's surface is the ice's colour, so the dots' rings and the
    tooltip match it.
@@ -91,6 +93,7 @@ stylesheets and `hx-plot.js` under `static/`, and exits.
 | The rule book's numbers, with the rule each comes from | `main.go`: the constants above `rink` |
 | The goal line as a chord of the corner | `main.go`: `goalLineY` |
 | `EqualScale`, fixed domains, hidden axes, `X.NoLine` | `main.go`: `shotMap` |
+| Goals as diamonds beside the shots' circles: `Dot.Symbol` | `main.go`: `shots` |
 | The half rink: the same chart with `X.Domain` 0 to 100 | `main.go`: `halfRink` |
 | An ice-coloured surface: `Theme.CSS()` in place of `Stylesheet()` | `main.go`: `rinkTheme`, `routes` |
 | Each group's colour, light and dark, and the line widths | `rink.css` |

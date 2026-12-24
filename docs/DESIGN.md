@@ -164,12 +164,13 @@ budget").
     `band` (spec.md §3.5), not "when the chart has bars"; since W3 that is
     charts with bars, boxes, a waterfall or candles over categories.
   - The y scale and a linear x scale are an `axisScale` (`axisscale.go`:
-    `Map`, `Invert`, `Ticks`, `Domain`, `Kind`), so another scale kind (a
-    log scale) can take an axis without changing what draws it; `Kind`
-    is the word `data-hp-x` and `data-hp-y` write. `linearAxis` wraps
-    `scale.Linear`, which cannot implement the interface itself because
-    its `Domain` is a field. Time and band x axes keep `scale.Time` and
-    `scale.Band` in `xScale`.
+    `Map`, `Invert`, `Ticks`, `TickFormat`, `Domain`, `Kind`), so one of
+    another kind takes an axis without changing what draws it, as the log
+    scale does (W12, see "Log axes"); `Kind`
+    is the word `data-hp-x` and `data-hp-y` write. `linearAxis` and
+    `logAxis` wrap `scale.Linear` and `scale.Log`, which cannot implement
+    the interface themselves because their `Domain` is a field. Time and
+    band x axes keep `scale.Time` and `scale.Band` in `xScale`.
   - The legend lays out and writes `legendEntry` values (a color slot or
     a key class, the full label, and a key shape: swatch, line or dot)
     rather than series, so legends of other things (pie slices, ramp
@@ -182,7 +183,8 @@ budget").
     fields nothing reads fail `unused` in `make lint`, so each wave adds
     the ones it reads (W2 totals, W3 box statistics and prices, W4
     sizes).
-- `scale/`: done and tested. `Linear` (Map/Invert/Ticks/TickStep/Nice), `Ticks`,
+- `scale/`: done and tested. `Linear` (Map/Invert/Ticks/TickStep/Nice),
+  `Log` (Map/Invert/Ticks/TickFormat/Nice, base 10; W12, see "Log axes"), `Ticks`,
   `TickStep`, `Time` (Map/Invert/Ticks/TickFormat/TickFormatFor/Format/Formatter/FormatterFor,
   US calendar: Sunday weeks, 12-hour clock), `Band` (Map/MapIndex/Index/Bandwidth/Step), `FormatNumber`,
   `FormatCompact`, `FormatExponent`, `TickFormat`, and `Minus` (U+2212). Negative numbers use the
@@ -230,7 +232,8 @@ budget").
 - `marks.go`: `Mark` (sealed; pointers such as `*Line` are accepted too), `Curve`
   (Linear/Monotone/Step), `Line`, `Area`, `Bar`, `Dot` (with `Size`, bubbles,
   wave W4; `BubbleScale` is beside `Chart`), `Waterfall` (wave W2
-  of ADR 0007's plan), `Box`, `BoxStats` and `Candle` (W3), `RuleY`, the
+  of ADR 0007's plan), `Box`, `BoxStats` and `Candle` (W3), `Bins` (W14, in
+  `bins.go` with `BinEdges` and `BinCounts`), `RuleY`, the
   annotations `RuleX`, `SpanX` and `SpanY` (W13), and the internal
   `series` view. `Shape` and its `Figure`s (`ShapeLine`, `ShapeCircle`,
   `ShapeArc`, `ShapeRect`) are in `shape.go`, and `Chart.EqualScale` in
@@ -276,7 +279,7 @@ budget").
   looked up by the function actually called, so code and chart cannot
   drift; `-out DIR` writes it as static files with a `<meta>` CSP.
   `examples/variants/` is the live counterpart: one page per chart type
-  (line, area, bar, waterfall, box, candle, scatter, annotations, compact), each a file declaring
+  (line, area, bar, histogram, waterfall, box, candle, pie, scatter, annotations, compact), each a file declaring
   its cards in a `Page` value listed in `variants.go`, with the gallery's
   source technique. A card names its chart func and its modes; the
   framework wires each mode (SSE slide, polling with tags, select, brush,
@@ -412,6 +415,8 @@ type Axis struct {
     Domain [2]float64             // fixed numeric domain; used when Domain[0] != Domain[1]
     TimeDomain [2]time.Time       // fixed time domain; used when both are non-zero
     Zero   bool                   // always include 0 (bars and areas always do)
+    Log    bool                   // base-10 log scale (W12, see "Log axes"): Y with Line, Dot, Box and Candle, X with Floats and Line, Area
+                                  // and Dot; values at or below zero are missing and counted in the description; not with Zero
     Hide   bool                   // hide labels (gridlines stay)
     NoGrid bool                   // Y only: hide the horizontal gridlines
     NoLine bool                   // X only: hide the axis line (line.hp-baseline)
@@ -436,7 +441,7 @@ func (s Sparkline) HTML() (template.HTML, error)        // for html/template, so
 func (s Sparkline) Component() Component
 var ErrTooManySeries error  // >8 series: fold into "Other" or use small multiples
 
-type Mark interface{ /* sealed */ }    // Line, Area, Bar, Dot, Waterfall, Box, Candle, Cells, RuleY, RuleX, SpanX, SpanY, Shape, or pointers to them
+type Mark interface{ /* sealed */ }    // Line, Area, Bar, Dot, Waterfall, Box, Candle, Cells, Bins, RuleY, RuleX, SpanX, SpanY, Shape, or pointers to them
 type Line struct { Name string; X Values; Y []float64; Curve Curve; Slot int; Points bool
     PointRadius float64      // px of the Points dots; 0 = 4, otherwise in [0.5, 100]; validated without Points too
     Class string
@@ -478,6 +483,9 @@ type Dot struct {            // one point per value: a scatter plot, or with Siz
                              // its circle and, in hover mode xy, as its row's "p", or in modes x and band as its
                              // series' entry key in the row of its x (shared by repeats at that x, or none when two
                              // differ), which a select sends as hp-key
+    Symbol string            // every dot as "square", "x", "triangle", "triangle-down" or "diamond", with the legend
+                             // and tooltip keys; "" and "circle" = circles; not with Size (see "Visual spec", Dot symbols)
+    Symbols []string         // one entry per point: that point's symbol, "" = Symbol, "circle" = a circle; nil = none
 }
 type Waterfall struct {      // a running total as floating bars (W2); the chart's only data mark
     Name   string
@@ -525,6 +533,15 @@ type Cells struct {          // binned positions on a grid of square cells (W10,
 func BinXY(xs, ys []float64, x0, y0, size float64, cols, rows int) []float64 // counts per cell (NaN when empty) for Cells; nil on bad arguments
 func Ratio(num, den []float64, minDen float64) []float64                    // num/den per cell; NaN where den is missing, 0 or below minDen
 func NiceThresholds(values []float64, n int) []float64                      // n−1 round edges (1, 2, 2.5, 5 × 10^k) over the values; nil if it cannot
+type Bins struct {           // one bar per interval of a linear or time x axis (W14): a histogram, counts per time bucket
+    Name  string
+    Edges Values             // Floats or Times: the intervals' ends, strictly increasing, evenly spaced, one more than Y
+    Y     []float64          // one value per interval; missing = no bar, and its row reads "–"
+    Slot  int
+    Class string
+}
+func BinEdges(values []float64, n int) Floats              // about n even intervals, 1, 2 or 5 × 10^k wide, over the values; nil without one
+func BinCounts(values []float64, edges Floats) []float64   // values per [edge i, edge i+1), the last interval closed; nil under two edges
 type RuleY struct { Y float64; Label string }
 type RuleX struct {          // vertical rules (W13): deploys, incidents, period ends; an annotation, not a series
     X      Values            // the chart's x kind: Times, Floats, or Categories (drawn at the band centre)
@@ -589,7 +606,12 @@ a `Box` with a repeated category, a `Candle` whose `Open`,
 a value, a second `Candle` (a chart holds at most one), a `Box` beside a
 data mark other than `Box`, or a `Candle` beside one other than `Line`
 (only annotations and, for a candle, lines may join them; the error names
-both marks by index and name), an annotation whose x values are not
+both marks by index and name), a `Bins` whose `Edges` are `Categories`,
+are not one more than `Y`, hold a missing value, do not increase or are
+not evenly spaced (`hyperplot: mark 0 (Bins "b"): Edges must be evenly
+spaced (interval 1 is 23h0m0s wide, interval 0 is 24h0m0s)`; no edge or
+one, with no `Y`, is an empty series), a second `Bins` with other edges, a
+`Bins` beside a data mark other than `Line`, `Area`, `Dot` and `Bins`, an annotation whose x values are not
 the chart's x kind (`hyperplot: mark 3 (RuleX): X holds Times, but the
 chart's x values are Categories`), a `RuleX` whose `Labels`, or a `SpanX`
 whose `To` or `Labels`, does not match its `X` or `From` in length
@@ -612,7 +634,8 @@ mark other than `Dot` (`Cells share a chart only with dots and
 annotations`), or on `Times` or `Categories` x, `EqualScale` without both `X.Domain` and
 `Y.Domain` (`hyperplot: EqualScale needs X.Domain and Y.Domain`) or on
 such a chart (`hyperplot: EqualScale needs Floats x values, but the
-chart's x values are Categories`),
+chart's x values are Categories`), what an axis with `Log` cannot take
+(marks, options and domains, listed under "Log axes"),
 a `Pie` (W5) beside any other mark or annotation (`hyperplot: mark 1
 (RuleY) cannot share a chart with mark 0 (Pie "Spend"): a Pie is drawn
 alone`), whose `Y` or `Slots` does not match `X` in length, with a
@@ -645,7 +668,12 @@ included, named by index and name in `Bubble.Radius`'s shape
 100)`, `hyperplot: mark 0 (Line "Shots"): EndRadius NaN is out of range
 (0.5 to 100)`), and checked where the field has no effect too (a sized
 `Dot`, `EndRadius` on a `Line` with `Points`, `PointRadius` on one
-without), as `Chart.Bubble` is. An explicit `ID` may
+without), as `Chart.Bubble` is, a `Dot.Symbol` or an entry of
+`Dot.Symbols` that is no symbol's name, whether or not its point is drawn
+(`hyperplot: mark 0 (Dot "Shots"): Symbols[3] "star" is not a symbol
+(circle, square, x, triangle, triangle-down, diamond)`), and either one,
+even `"circle"`, on a `Dot` with `Size` (`Symbol and Symbols cannot be
+combined with Size (a bubble is a circle)`). An explicit `ID` may
 contain only ASCII letters, digits, `-`, `_`, `:` and `.`, because it is used in
 `url(#…)` references. Validation messages name the mark by index and name.
 Data values never cause an error: NaN, ±Inf and values beyond ±1e300 are
@@ -667,8 +695,9 @@ entry, draws no slice, and is counted (W5). A `Chart` field that
 does not apply to a mark is ignored, not an error: `Stack` and the grouping of `BarWidth` on a
 `Waterfall`, whose steps take a single bar's width (at most `BarWidth`),
 and `Stack` on `Box` and `Candle`. `BarWidth` still caps a box, as it caps
-a waterfall step and a candle's body. `BarRadius` shapes `Bar` marks only
-(waterfall steps, boxes, candles and legend keys keep their shapes), and
+a waterfall step and a candle's body, but not a `Bins`, whose bars fill
+their intervals. `BarRadius` shapes `Bar` marks only
+(waterfall steps, boxes, candles, bins and legend keys keep their shapes), and
 `DirectLabels` matters only where direct labels could be drawn.
 `Chart.Bubble` without a sized `Dot` is ignored, though its `Max` and
 `Radius` are still validated, so a live chart keeps its scale while its
@@ -735,7 +764,7 @@ FNV-1a of these, which a meet-in-the-middle search inverts in milliseconds: a
 user who could name a series found a name that gave their chart a victim
 chart's id, and with it the victim's accessible name, description and clip
 path; `TestDefaultIDResistsChosenNames`). It does not depend on data, size or
-styling (`Class`, `Dot.Radius`, `Dot.LabelFormat`, `Dot.ValueFormat`, `Dot.XFormat`, `Dot.OmitMissing`, `Dot.Above`, `Dot.Classes`, `Dot.Keys`, `PointRadius`, `EndRadius`, `CategoryFormat`, `KeepTick`, `WrapLabels`, `NoEmptyText` and `KeyOrder` included), so a chart keeps its id across live updates and autosizing. Charts
+styling (`Class`, `Dot.Radius`, `Dot.LabelFormat`, `Dot.ValueFormat`, `Dot.XFormat`, `Dot.OmitMissing`, `Dot.Above`, `Dot.Classes`, `Dot.Keys`, `Dot.Symbol`, `Dot.Symbols`, `PointRadius`, `EndRadius`, `CategoryFormat`, `KeepTick`, `WrapLabels`, `NoEmptyText` and `KeyOrder` included), so a chart keeps its id across live updates and autosizing. Charts
 that agree on all of those inputs (untitled charts of unnamed series, one chart
 rendered for two filters, or a user copying another chart's title and names)
 still collide, and duplicate ids cross-wire `aria-labelledby`, `clip-path` and
@@ -758,7 +787,7 @@ the Go renderer's exact output, which meets Level 3.
 <svg xmlns="http://www.w3.org/2000/svg" id="{ID}" class="hp [hp-anim] [{Class}]"
      viewBox="0 0 W H" width="W" height="H" role="img"
      aria-labelledby="{ID}-title" aria-describedby="{ID}-desc" tabindex="0" data-hp="1"
-     data-hp-plot="L T R B" [data-hp-x="{kind} [d0 d1]"] data-hp-y="linear y0 y1"
+     data-hp-plot="L T R B" [data-hp-x="{kind} [d0 d1]"] data-hp-y="{linear|log} y0 y1"
      font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12">
   <title id="{ID}-title">…</title>
   <desc id="{ID}-desc">…</desc>
@@ -780,6 +809,7 @@ the Go renderer's exact output, which meets Level 3.
     <g id="{ID}-s-{key}" class="hp-series hp-s{slot} [{Class}]" data-hp-series="{name}">
       <path class="hp-area" …/> <path class="hp-line" …/> <path class="hp-bar" id="{ID}-b-{key}-{catkey}" … [data-hp-key="{point key}"]><title>…</title></path>  (key: Bar.Keys)
       <circle class="hp-dot [{point classes}]" … [data-hp-key="{point key}"]><title>…</title></circle>  (point classes and key: Dot.Classes, Dot.Keys)
+      <path class="hp-dot [{point classes}]" d="M cx,cy H cx V cy M x,y L … Z" … data-hp-symbol="{symbol}" [data-hp-key="{point key}"]><title>…</title></path>  (a dot drawn as a symbol: Dot.Symbol, Dot.Symbols; with Dot.Symbol the group above carries data-hp-symbol too, last)
       <circle class="hp-dot hp-bubble [{point classes}]" cx cy r fill-opacity="0.55" … [data-hp-key="{point key}"]><title>…</title></circle>  (Dot with Size: a bubble, no id; W4)
       <path class="hp-link" id="{ID}-l-{catkey}" …/>                                                   (Waterfall links, first)
       <path class="hp-bar hp-up|hp-down|hp-total" id="{ID}-b-{key}-{catkey}" … [data-hp-key="{point key}"]><title>…</title></path>   (Waterfall steps; key: Waterfall.Keys)
@@ -787,6 +817,7 @@ the Go renderer's exact output, which meets Level 3.
       <path class="hp-median" id="{ID}-m-{key}-{catkey}" …/>                                            (Box median)
       <circle class="hp-outlier" …><title>…</title></circle>                                          (Box outliers, no id)
       <path class="hp-candle hp-up|hp-down [hp-ohlc]" id="{ID}-b-{key}-{xkey}" …><title>…</title></path> (Candle: wick and body)
+      <path id="{ID}-b-{key}-{xkey}" class="hp-bar hp-bin" d="M x0,base V end H x1 V base Z" …><title>…</title></path> (Bins: one per interval with a value; xkey hashes the centre's key)
       <path id="{ID}-c-{key}-{cellkey}" class="hp-cell hp-q{N}" d="M l,b H r V t H l Z" fill="currentColor" fill-opacity="…"><title>…</title></path>  (Cells: one per cell with a value, row-major from the bottom row; cellkey hashes "{cx}/{cy}")
     </g>
   </g>
@@ -848,6 +879,25 @@ the Go renderer's exact output, which meets Level 3.
   cuts the classes and keys out again and expects the plain chart). The
   table, ids, titles and description are unchanged. Keyed dot ids are on
   the Roadmap.
+- **Dot symbols (`Dot.Symbol`, `Dot.Symbols`).** Puckdelta's request
+  (they asked for "Shapes"; the maintainer chose "Symbols", since `Shape`
+  is the annotation mark): kinds of event told apart by form as well as by
+  colour. `plot/symbol.go` holds the one table, `dotSymbols`: each
+  symbol's name, corners for a radius of 1, reach, and where the middle of
+  its height lies. `checkSymbols` resolves the two fields into `series.sym`
+  and `series.syms` (slices the plan owns), and `series.symbol(i)` is the
+  one reader. A point drawn as a symbol is a `path.hp-dot` in its circle's
+  place, with the circle's fill, ring, classes, key and `<title>`, and a
+  `d` that opens `M{cx},{cy}H{cx}V{cy}` (spec.md §3.3, a MUST that
+  `checkSpec` and hpcheck hold every `path.hp-dot` to). That opening is
+  what the v0.19.0 client's `pointEls` reads as an empty cell at the point's
+  centre, so an older client hovers, hides and selects the point too. The
+  corners come out of the products rounded before the sum (ADR 0008). With
+  both fields unset, or every entry `""` or `"circle"`, output is
+  byte-identical (`TestDotSymbolsUnset`, on every golden with dots; the
+  other tests are in `plot/symbol_test.go`, with the golden
+  `dot_symbols`, `ExampleDot_symbols` and `FuzzRender`). The
+  payload, table, ids, titles and description never mention symbols.
 - **Bar and step keys (`Bar.Keys`, `Waterfall.Keys`; v0.18.0).** The same
   per-point keys for bars: one entry per value of `Y` (another length is
   an error naming the mark, as for `Dot.Keys`), and a key that is not
@@ -878,7 +928,8 @@ the Go renderer's exact output, which meets Level 3.
   `"#"+index` when unnamed); `{catkey}` is the same hash of the category, and
   a candle's `{xkey}` is its `{catkey}` over categories or, on a time or
   linear axis, the hash of its x value's key (spec.md §1.1, §4.1), which
-  the overscan candle has too. Stable ids
+  the overscan candle has too; a `Bins` bar's is that of its interval's
+  centre. Stable ids
   let htmx's morph match nodes across updates, so bars animate rather than being
   replaced. `uniqueKey` (build.go) assigns keys in order within a set (series
   in mark order; categories in first-appearance order) and rehashes
@@ -909,8 +960,10 @@ the Go renderer's exact output, which meets Level 3.
   unpadded plot, the same numbers as the grid's `x1`/`x2` and the payload's
   `top`/`bottom`). `data-hp-x` is `time {ms0} {ms1}` (Unix milliseconds of
   the time scale's domain), `linear {d0} {d1}` (the linear scale's domain,
-  after `Nice`) or `band`; it is omitted when the chart has no x values
-  (`xNone`). `data-hp-y` is `linear {y0} {y1}`, the y scale's domain. Domain
+  after `Nice`), `log {d0} {d1}` (W12, both positive) or `band`; it is
+  omitted when the chart has no x values
+  (`xNone`). `data-hp-y` is `linear {y0} {y1}` or `log {y0} {y1}`, the y
+  scale's domain. Domain
   numbers are written in full, not through `svg.Num`, with
   `strconv.AppendFloat(b, v, 'f', -1, 64)` when `1e-6 ≤ |v| < 1e21` and the
   `encoding/json` exponent form otherwise (spec.md §1.1 "number"; zero is
@@ -976,7 +1029,7 @@ the Go renderer's exact output, which meets Level 3.
   (as for `data-hp-x`), or the category. In mode `xy` it is the point's x.
   The client keeps a keyboard reader on the same row by `k` and sends it
   back with `htmx:plot:select`, so a server can match it exactly.
-  Mode `x` covers line/area charts and candles on a time or linear axis
+  Mode `x` covers line/area charts, and candles and bins on a time or linear axis
   (crosshair snaps to the nearest x). Mode `band`
   covers charts with bars, boxes, a waterfall or candles over categories
   (the band under the pointer is
@@ -1086,8 +1139,8 @@ the Go renderer's exact output, which meets Level 3.
   point's own series, so nothing changes there, nor in the legend,
   description, titles or table. A row always keeps an entry: mode
   `band` needs a bar, waterfall, box or candle, and mode `x` a line,
-  area or candle, none of which has the field, and an `x` column exists
-  only where some series has a point. The spec allows a row with no
+  area, candle or bins, none of which has the field, and an `x` column exists
+  only where some series has a point or a `Bins` an interval. The spec allows a row with no
   entries (from another server), which the reference client shows and
   reads as its heading alone (`client/dom.test.mjs`). `false` changes no
   byte (`TestDotOmitMissingGoldens` sets it on every golden chart's Dots:
@@ -1116,7 +1169,7 @@ the Go renderer's exact output, which meets Level 3.
   512 KB"`), or the x value alone when unlabeled, so the x half of a scatter
   point is never lost, unless `Dot.XFormat` replaces or leaves out the x
   text; `v` holds only that point's series.
-- **No-JS fallback.** Each bar, waterfall step, box, outlier, candle and
+- **No-JS fallback.** Each bar, bin, waterfall step, box, outlier, candle and
   dot has a `<title>` child
   (native browser tooltip): `"{series} · {x label}: {value}"`, where a labeled
   Dot reads `"{series} · {label} · {x label}: {value}"` and a waterfall step's
@@ -1186,6 +1239,25 @@ the Go renderer's exact output, which meets Level 3.
   §6.8.3), and the overscan candle is drawn clipped, with its id but
   without a row; select works on every axis and the brush on time and
   linear axes.
+- **Bins (W14).** One `g.hp-series` per `Bins`; each interval with a value
+  is a `path.hp-bar.hp-bin` with a `<title>`, a value of 0 included (a bar
+  of no height). Hover mode `x`: every interval whose centre is in the x
+  domain has a row at that centre, `k` its key, whether or not a series
+  has a value there, because the client reads the row nearest the pointer
+  and would otherwise show the neighbour's. The row's heading `t` (and its
+  table row header, and the `x label` of its `<title>`) is the interval's
+  range: `"10–20 ms"`, `"−20 to −10 ms"` from a negative number, `"Mar 3,
+  2026 2:05–2:10 PM"`, `"Mar 3, 2026"` for a day and `"Mar 1, 2026 – Mar 7,
+  2026"` for a week, both from midnight to midnight in the chart's zone;
+  with `X.Format` or `X.TimeValueFormat`, their text for both ends. A mark
+  beside it joins an interval's row when its point is at the centre, and
+  has a row of its own at any other x, in which each `Bins` reads the
+  interval that holds that x (`binAt`: from its first edge up to its
+  second, the last one closed, as `BinCounts` counts), in the tooltip and
+  the table; `"–"` there means a missing value or no interval. An interval whose centre is outside
+  the domain is drawn, clipped, with its id and no row: the overscan of a
+  sliding window (spec.md §4.4). Series that share a chart share their
+  edges, so bars, rows and stacks match by interval index.
 - **Bubble (W4).** A `Dot` with `Size` draws each point as
   `circle.hp-dot.hp-bubble` (the series' `Class` stays on its group, as
   for every dot), in data order within the series and series in mark
@@ -1634,11 +1706,13 @@ stays at f; neither has a role.
   end (W13), and for a
   `Waterfall` every running total, for a `Box` its whisker ends and
   outliers, and for a `Candle` its lows and highs. Include 0 if any bar,
-  waterfall or area is present or if `Y.Zero` is set (boxes and candles
+  bin, waterfall or area is present or if `Y.Zero` is set (boxes and candles
   do not force it); then `Nice()`, after which bubbles may widen it
   (see "Bubble padding"). A fixed `Domain` overrides this. With no finite data the domain is [0, 1].
 - **X:** linear → extent then `Nice` (after which bubbles may widen it,
-  see "Bubble padding"); time → exact extent (or `TimeDomain`;
+  see "Bubble padding"; with a `Bins`, its first edge to its last and the
+  other marks' extent, not rounded, so that the bars meet the plot's
+  edges); time → exact extent (or `TimeDomain`;
   a `Candle` widens an automatic domain of either kind, see "Candle
   width", and bubbles pad an automatic one, see "Bubble padding"), then drawn through its ends as float64 epoch ms, rounded outward to the
   nearest representable numbers (`timeWire`), which is what `data-hp-x`
@@ -1679,6 +1753,16 @@ stays at f; neither has a role.
   padded domain: the `candle_ohlc` golden's daily candles start on
   Mar 1 and its description says "from Feb 2026", because the pad
   reaches back to Feb 28 at noon.
+- **Bin edges (W14):** each edge maps to a pixel once, for the two bars
+  that share it, and a bar runs between its edges less 0.5 px at each end,
+  so intervals are 1 px apart; when they are under 3 px wide there is no
+  gap, which would take a third of the ink. Several `Bins` split the
+  interval evenly in mark order, 1 px apart (none under 3 px each), with
+  a fifth of the interval, at most 8 px, between intervals, so that one
+  interval's bars read as a group; or they stack
+  (`Stack`), positive values upward and negative ones downward, 2 px apart
+  as bars are. `writeBins` never reaches the bars' rounding, which goes by
+  category (`computeEdges`).
 - **Annotation extents (W13, the maintainer's decision of 2026-12-04):**
   annotations join the automatic domains, as `RuleY` always has: every
   `RuleX` value and `SpanX` end joins the automatic x extent (before
@@ -1694,6 +1778,67 @@ stays at f; neither has a role.
   joins both automatic extents by the bounding boxes of the figures it
   draws, so shapes alone set the domains of a chart without data; a shot
   map fixes both anyway, as `EqualScale` requires.
+- **Log axes (`Axis.Log`, W12; `logaxis.go`, `scale.Log`).** Either
+  numeric axis can be base-10 logarithmic. What that means for each part:
+  - *Values at or below zero* have no place. `dropNonPositive` makes them
+    NaN in copies of the columns before edges, extents and layout look at
+    them, so they are missing everywhere, never an error and never drawn
+    at the plot's edge. The description says how many: points, candles
+    with such a price, box samples and box summaries each in their own
+    words. It counts only points a linear axis would have drawn: a point
+    left out for its y counts when its x lies inside the x domain, one
+    left out for its x always does. A caller's own `Description` replaces
+    it.
+  - *Marks on log Y:* `Line`, `Dot` (bubbles and symbols too), `Box` and `Candle`,
+    whose marks are positions. A `Box` takes its quartiles, whiskers and
+    count from its samples above zero, as values (not of their
+    logarithms). `Bar`, `Bins`, `Area` (with a `Base` or stacked too) and
+    `Waterfall` are lengths from zero, which a log axis does not have, so
+    they are errors: `hyperplot: mark 0 (Bar "x"): bars need a linear Y
+    axis; a log axis has no zero`.
+  - *Marks on log X:* `Line`, `Area` (stacking runs along the linear y)
+    and `Dot`, over `Floats`; `Times` and `Categories` are errors, judged
+    on the column's type so that a live chart does not fail on its first
+    point. `Candle` is an error: a body has one width in data units, which
+    a log axis would draw uneven; so is `Bins`, whose intervals are even
+    for the pointer's sake (`hyperplot: mark 0 (Bins "n"): bins need a linear X
+    axis; a log axis would not draw them evenly wide`). Buckets that grow
+    by a factor go in a `Bar` over `Categories`.
+  - `Cells`, `Shape` and `EqualScale` need linear axes, and `Log` with
+    `Zero` is an error. A `Pie` has no axes, so it ignores `Log` as it
+    ignores the rest of `Axis`, but not an `Axis` that is wrong in itself
+    (`Log` with `Zero`, a `Domain` from 0). `checkLog` lists the marks that may, so a new mark
+    is refused until someone has worked it out (`TestLogMarks` counts its
+    table against `markTypes`).
+  - *Annotations:* a `RuleY` or `RuleX` at or below zero is not drawn; a
+    `SpanY` or `SpanX` that starts there is drawn from the plot's edge,
+    and only its other end joins the extent; one wholly there is not
+    drawn.
+  - *Domain:* a fixed one must be positive (`hyperplot: Y axis: a log
+    scale needs a positive Domain, got [0, 100]`) and wider than one part
+    in a million (`minLogRatio`), since the logarithms of closer ends keep
+    too few digits for `data-hp-*` to describe the drawing. An automatic
+    one is rounded outward to 1, 2 or 5 times a power of ten (120 to 480
+    becomes 100 to 500); values that close together, or one value, first
+    get half a decade each way; none gives 1 to 10.
+  - *Ticks* (`scale.Log.Ticks(count)`): within a decade, the linear
+    ticks; up to three decades, 1, 2 and 5 per decade while they number at
+    most 2·count; otherwise powers of ten, every k-th for the smallest k
+    leaving at most 1.5·count steps, so that 1 to 1,000 on a 72 px plot
+    keeps 1, 10, 100 and 1K. Labels use the compact format. On y the count
+    is lowered until the labels are their height apart (`logYTicks`), as
+    ticks crowd toward the top of a decade, and then every k-th is drawn;
+    neither leaves fewer than two of them.
+  - *Bubble padding* works in decades (`bubbleFitLog`), with no zero to
+    stop at, and an end it moves is rounded outward to three significant
+    digits, so the domain does not hang on the last bit of a power.
+  - *Client:* nothing changed. It reads positions from the payload, so
+    hover, keyboard and select work on both axes, and it never reads
+    `data-hp-y`, so a log-y chart slides and brushes. A `log` x is
+    outcome `none` (`unsupported`) and cannot be brushed, by pointer or
+    keyboard. A live chart that moves a log x window with `Animate` gets
+    the stylesheet's transitions, which move dots to their places but can
+    make a line wobble (spec.md §6.8.2): leave `Animate` unset there.
 - **Equal scale (`Chart.EqualScale`).** One x unit spans as many pixels
   as one y unit, for data in physical units (a rink, a court, a floor
   plan). It needs `X.Domain` and `Y.Domain` (so `Nice` cannot round them
@@ -1886,7 +2031,7 @@ stays at f; neither has a role.
   `Y.Zero` −500 to 500 for all-positive data).
 - **Crisp lines:** 1 px gridlines and baselines sit on half-pixels (`round(y)+0.5`).
 - **Baseline:** draw a 1 px axis-color line at y=0 if 0 is in the domain and any bar,
-  waterfall or area exists, otherwise at the plot bottom. The gridline it covers is skipped.
+  bin, waterfall or area exists, otherwise at the plot bottom. The gridline it covers is skipped.
 - **Dots on lines** (`snapDots`, `plot/dotsnap.go`): a crisp line sits up to
   1 px from where its value maps (`round(v)+0.5 − v` is in (0, 1]), so a
   dot at its value would sit beside it (Puckdelta: goal markers at 0 on
@@ -2051,7 +2196,9 @@ Details settled during implementation:
   so dots and round caps on the plot edge are not cut in half. The overhang is
   `max(6, min(R + 2, 12))`, where R is the largest `Radius` of a plain `Dot`
   or `PointRadius` of a `Line` with `Points` (4 when every one is smaller, or
-  there is none): 6 px by default and for dots up to
+  there is none); a `Dot` with symbols counts the reach of the widest one its
+  `Symbol` or `Symbols` names, 1.253 or 1.555 times its `Radius` (see "Visual
+  spec", Dot symbols). It is 6 px by default and for dots up to
   r 4, 11 px for an r 9 dot, and at most 12 px. The `+ 2` keeps a dot on the edge
   whole with a ring up to 4 px wide (the stroke reaches half its width past r).
   The cap keeps that true up to r 10; a larger dot on the edge is cut there, as a
@@ -2061,7 +2208,13 @@ Details settled during implementation:
   past the plot, into the header, legend row and tick column, so a dot larger
   than r 4 doubles that spill at most (12 px against 6). Keep `Radius` small on
   charts with fixed domains or annotations. It follows the marks, not the
-  data, so a live chart's clip rect does not move as points come and go. Bubbles do
+  data, so a live chart's clip rect does not move as points come and go (it may
+  with `Dot.Symbols`, by at most 6 px outside the plot, when the only triangle
+  comes or goes). In a
+  chart with a `Bins` and no plain dots the overhang is 1 px (`binClip`): bars that
+  fill the plot from edge to edge would show the bucket that has left a sliding
+  window as a sliver past the axis, and 1 px keeps a 2 px line or a rule on the
+  plot's edge whole. Bubbles do
   not count (the plot's edge cuts them by design, see "Bubble padding"), nor do end
   dots, which are drawn in `hp-labels`, outside the clip. A `Line`'s `Points`
   dots count since `PointRadius` (they are plain dots in `g.hp-marks`; at the
@@ -2108,10 +2261,33 @@ Details settled during implementation:
   written as `A0,0,…`, so CSS still interpolates `d` and a page can switch
   between rounded and square bars without a jump in structure. Grouped bars have
   a 2 px gap; stacked segments have a 2 px surface gap and
-  only the outermost segment is rounded. Dots have r = 4 (`Dot.Radius` sets it
+  only the outermost segment is rounded. The bars of a `Bins` (W14) are the
+  exception: they fill their intervals, less 1 px between them, with
+  square ends, since their width is the interval and not a choice. Dots have r = 4 (`Dot.Radius` sets it
   per mark, 0.5 to 100) with a 2 px ring in the surface color (a page widens the
-  ring with CSS; see "CSS"). The area fill is a wash at 10% opacity of the series color with the
+  ring with CSS; see "CSS"), or are symbols (below). The area fill is a wash at 10% opacity of the series color with the
   2 px line on top.
+- **Dot symbols** (`Dot.Symbol`, `Dot.Symbols`; decided by the maintainer,
+  2026-12-23). Five symbols beside the circle: square, x, triangle,
+  triangle-down and diamond. Each is a filled outline with the circle's area,
+  πr², and its centroid on the point, so symbols of one `Radius` weigh
+  about the same and sit where the value is. Its stroke is the circle's (2 px in the
+  surface colour, round joins); on the x alone it is painted under the fill
+  (`paint-order="stroke"`), because a ring centred on the edge leaves little
+  of a small x's arms (at r 2.5, nothing). The x so shows its whole outline
+  where the ring covers 1 px of the others' edge: at r 4 about 50 px² of
+  ink against a circle's 28, at r 10 314 against 254. Painting it under on every symbol was
+  rejected: it makes them heavier than circles and halves an edge a page
+  sets itself. The corners reach past r: 1.253 r for the square, x and
+  diamond, 1.555 r for the triangles, and labels and the clip use that reach.
+  No two symbols have the same number of corners (the diamond lists one
+  middle of an edge, the triangle-down three), so with `Chart.Animate` a
+  morph that gives an element another symbol shows it at once: CSS
+  interpolates `d` only between equal commands, and would otherwise turn a
+  square into a diamond, or fold one triangle through itself into the other.
+  A point that keeps its symbol tweens to its new place as a circle does
+  (in Safari, whose CSS cannot set `d`, it snaps, with `hx-plot-tween.js`
+  too; see "Rev 2 implementation", Tween).
 - **End dot:** every line and area gets an r=4 dot on its last valid point
   (surface ring; `EndRadius` sets r per mark, 0.5 to 100), drawn in `hp-labels`
   so the clip never cuts it. With
@@ -2138,7 +2314,9 @@ Details settled during implementation:
 - **Legend:** shown for ≥2 series (none for 1, because the title names it). Placed
   in a top-left row that wraps. The key mirrors the mark: a short 2 px line for
   lines, a 10×10 rounded rect for bars and areas, a dot for dots (always r 4,
-  whatever the mark's `Radius`, so legend rows keep their height). Names use
+  whatever the mark's `Radius`, so legend rows keep their height), and for a
+  `Dot` with `Symbol` that symbol, with the area of the r 4 dot and centred
+  in the 10 px box (`Symbols` leaves the key alone: a dot, or `Symbol`'s). Names use
   secondary ink.
 - **Direct labels:** for 2–4 line/area series, label each series name at its last
   point (x + 8, or x + 8 + (r − 4) beside an end dot of `EndRadius` r, or a
@@ -2182,7 +2360,9 @@ Details settled during implementation:
   (Puckdelta's "Keller P1 10:11", see the Roadmap). Since W4 the offset
   and the obstacle are per point: a label sits `r + 3` px from its
   point and each dot's obstacle is `r + 0.5`, where r is a plain dot's
-  `Radius` (4 by default, so placement among default dots is unchanged)
+  `Radius` (4 by default, so placement among default dots is unchanged),
+  the reach of a dot drawn as a symbol (its farthest corner, on every
+  side: a label beside a triangle's base sits a little farther off),
   and the bubble's radius for a bubble, so a label never sits on a
   large dot or bubble.
   **Far rings** (since labels PR 3, always on): those eight positions are
@@ -2629,6 +2809,15 @@ Rules:
   way. A standalone file opened on its own or as an `<img>` has only the
   Theme CSS in its own `<style>`, so `Class` has no effect there and the
   slot colour applies (spec.md §3.4).
+- **Tooltip keys of symbols.** The client copies a point's or a series'
+  `data-hp-symbol` to its tooltip key, and one rule per symbol, written
+  from the same table as the marks (`dotSymbol.polygon`), cuts a 12 px key
+  to it: `.hp-tip .hp-key[data-hp-symbol=x]{height:12px;clip-path:polygon(…)}`.
+  The key's fill stays `background: currentColor`, which the forced-colours
+  exemption of `.hp-tip` keeps, so it needs no rule there; an unknown name
+  keeps the bar. The legend's key is the symbol's own path and needs none.
+  `Theme.CSS()` is embedded in Standalone files, so adding the five rules
+  changed every standalone golden and preview, in their `<style>` alone.
 - **Dot rings** (with `Dot.Radius` and `EndRadius`). A dot's 2 px ring is
   its own `stroke-width="2"` attribute, coloured `var(--hp-surface)` by the
   theme. A page widens it through `Class`, and the rule must select the
@@ -2858,7 +3047,10 @@ Rules:
   Latency, 0 to 120 ms." It names the chart type(s), the series, and the range of
   each axis. A chart whose series hold no valid value says "No data." in place of
   the ranges (keeping the X range only when x values exist), matching the visible
-  "No data". A waterfall's description names its steps and both ranges
+  "No data". A log axis (W12) adds ", log scale" to its range, and what it
+  left out follows the axes: "Y axis 1 to 1,000 ms, log scale. 2 values at
+  or below zero are not shown." A waterfall's description names its steps
+  and both ranges
   (the running total from the lowest to the highest drawn total):
   "Waterfall chart of Cash over 5 steps, from Opening to Closing. Running
   total from 100 to 130; changes from −20 to +30. Y axis 0 to 200."
@@ -2872,7 +3064,10 @@ Rules:
   to 200 USD. 12 candles closed up (hollow) and 8 down (filled).", or
   "… closed up and 8 down, drawn as OHLC bars." when they are narrow,
   adding "1 candle is out of order and not shown." when one is skipped
-  (candles inside the x domain only, as in the table). A bubble chart's
+  (candles inside the x domain only, as in the table). A histogram's (W14)
+  names its intervals: "Histogram of Requests: 12 intervals from 0 to 120
+  ms. Y axis 0 to 40.", or on time "24 intervals of 5 minutes from … to
+  …"; the x range follows only where it differs. A bubble chart's
   description (W4), when every data mark is a sized `Dot`, opens "Bubble
   chart with 2 series: eu-west, us-east." and after the axes adds the
   size: "Size, Requests, 12 to 4,800 (shown as area)." (the label, then
@@ -3301,15 +3496,18 @@ below the table):
 | `hx-plot.js` with entry keys and modifier flags (2026-12-19) | 62,677 | 20,450 | 8,679 |
 | `hx-plot.js` with the v0.19.0 trims (2026-12-20) | | 20,210 | 8,592 |
 | `hx-plot.js` with Ctrl/Meta+Enter, the geometric tooltip hold and the marks hooks (2026-12-20) | 63,815 | 20,456 | 8,688 |
-| `hx-plot.js` with hover mode `el` (W5, 2026-12-23) | 67,297 | 21,611 | 9,156 |
-| `hx-plot.js` with groups under `display: none` hidden in Chrome (2026-12-23) | 67,604 | 21,727 | 9,190 |
+| `hx-plot.js` with dot symbols (2026-12-23) | 64,648 | 20,644 | 8,755 |
+| `hx-plot.js` with groups under `display: none` hidden in Chrome (2026-12-23) | 64,962 | 20,769 | 8,793 |
+| `hx-plot.js` with hover mode `el` (W5, 2026-12-23) | 68,460 | 21,933 | 9,262 |
 | `hx-plot-brush.js` 0.2.0 | 9,663 | 3,161 | 1,631 |
 | `hx-plot-brush.js` 0.2.0 after the second review's fixes | 10,684 | 3,360 | 1,735 |
 | `hx-plot-tween.js` 0.2.0 | 4,717 | 1,674 | 923 |
 | `hx-plot-tween.js` 0.2.0 after the second review's fixes | 5,514 | 1,842 | 1,014 |
+| `hx-plot-tween.js` leaving dot symbols out (2026-12-23) | 5,743 | 1,856 | 1,023 |
 | `hx-plot-marks.js` (v0.19.0, 2026-12-20) | 5,570 | 1,575 | 860 |
 | `hx-plot-marks.js` with a large dot's reach (its r plus half its stroke) | 6,064 | 1,658 | 903 |
-| `hx-plot-marks.js` with groups under `display: none` hidden in Chrome (2026-12-23) | 6,214 | 1,778 | 959 |
+| `hx-plot-marks.js` with dot symbols (2026-12-23) | 6,696 | 1,784 | 990 |
+| `hx-plot-marks.js` using the core's visibility check (2026-12-23) | 6,537 | 1,733 | 972 |
 | htmx 4.0.2 `htmx.js` | | 37,541 | 13,414 |
 | htmx 4.0.2 `hx-sse.js` | 17,482 | 5,918 | 2,363 |
 | htmx 4.0.2 `hx-live.js` | 35,656 | 15,011 | 5,775 |
@@ -3448,17 +3646,28 @@ and 121.
 Measured by `npm run size` (`npx terser@5.36.0`); terser 5.51.4, the
 lockfile's, gives the core 20,358 and 8,659.
 
-**Raised** (by the maintainer, 2026-12-23). The core budget is now
-**22,528 bytes minified and 9,728 gzipped** (22 KiB and 9.5 KiB), for
-dot symbols and for the plan's hover mode `el` (W5) with its later keys
-and grids (W9 and W10), which belong in the core: they are how a chart is
-read, not a gesture a page opts in to. The companions' budgets are
-unchanged. Mode `el` added 1,155 / 468, more than gate G1's prototype
+**Revised** (approved by the maintainer, 2026-12-23). The core budget is
+now **22,528 bytes minified and 9,728 gzipped** (22 KiB and 9.5 KiB),
+raised once for four features together: dot symbols, and the waves W5
+(pie charts, in hover mode `el`), W9 and W10 of ADR 0007's plan (its later
+keys and grids), whose client parts were
+estimated at about 22,040 and 9,340 with everything in. They belong in
+the core: they are how a chart is read, not a gesture a page opts in to.
+v0.19.0 had left 24
+and 16 bytes. The companions' budgets are unchanged. Dot symbols take
++188 / +67 of it: the tooltip key's `data-hp-symbol` and the slide that
+moves a symbol without scaling it, both in the core because every chart
+page needs them. Reading hidden groups right in Chrome takes +125 / +38,
+and mode `el` +1,164 / +469, more than gate G1's prototype
 because v0.16.0 to v0.19.0 gave hovering more to do (hidden points, exact
-ties, the tooltip's hold, history copies). With hidden groups read
-right in Chrome (116 / 34) the core measures 21,727 and
-9,190, leaving 801 and 538; the plan's estimates for dot symbols
-(149 / 57) and for W9 and W10 (260 / 125) would leave about 392 and 356.
+ties, the tooltip's hold, history copies). With all three
+the core measures 21,933 and 9,262, leaving 595 and 466, of which the
+plan's estimates for W9 and W10 (260 / 125) would leave about 335 and
+341. The marks companion reads a symbol's centre and corners
+from its `d`, +126 / +87, and now calls the core's visibility check
+instead of its own: 1,733 and 972, leaving 315 and 52. The tween
+companion leaves symbols out, +13 / +8: 1,856 and 1,023, 1 byte gzipped
+under its budget, so its next change needs a trim or a decision.
 
 **Enforcement.** `client/build.mjs` (Node built-ins only) backs two
 scripts: `npm run size` minifies and gzips the four files, counts each
@@ -3543,13 +3752,14 @@ readable, vendorable files.
   true})` and the computed `display` of every `g` at and above `el` (Chrome
   keeps a box for a `g` with `display: none`, and `checkVisibility` is true
   for it and all it holds); it is true without the method, so older
-  browsers behave as before,
+  browsers behave as before; `hx-plot-marks.js` calls it through `I.shows`,
   and `seen(svg, t, i)` returns row i as the reader sees it, or null when
   hidden. In mode xy, `pointEls(svg, t)` maps each point to its element
   by walking its slot's `g.hp-series.hp-s{slot} > *` (slot 0: the
   `path.hp-cell` elements) in order to the next element at the point's
   position, a circle's centre within 0.03 units or inside a cell's
-  rectangle; it walks by position rather than counting dots because a
+  rectangle (a dot drawn as a symbol opens its `d` with an empty one at
+  its centre, so it needed no code); it walks by position rather than counting dots because a
   dot outside the x domain is drawn but not listed in `pts`. The map is
   cached on the parsed payload and rebuilt when a cached element is
   disconnected (a swap that replaced the circles but not the payload).
@@ -3791,16 +4001,18 @@ while building:
   - `hit(I, svg, t, m, x, y, touch)`, at the end of the core's `hit` for
     modes `x` and `band`, may return a row index that replaces the core's
     (`??`: `undefined` keeps it). In mode `x` it scans
-    `g.hp-series > circle.hp-dot`, converts the pointer distance to CSS px
+    `g.hp-series > .hp-dot`, converts the pointer distance to CSS px
     through the screen matrix (`a² + b²`), and keeps the nearest keyed dot
     within its reach, the later on a tie (`<=`). A dot's reach is 6 px (24
-    for touch) or, when more, its `r` plus half its `stroke-width`, scaled
+    for touch) or, when more, its `r` (for a symbol's path, the distance
+    from its centre to the farthest corner of its `d`: a bounding box would
+    miss a triangle's apex) plus half its `stroke-width`, scaled
     the same way, so a click anywhere on a large dot (`Dot.Radius` over 6)
     takes it, as in v0.18.0, where the click's target named it (attributes,
     not computed style: the server writes both, and reading them costs no
     style lookup per dot per move; a non-number gives no reach of its own).
     A dot is keyed
-    when its `cx` is within 0.03 of `xs[j]`, the entry of row `j` whose
+    when its `cx` (the first number of a symbol's `d`) is within 0.03 of `xs[j]`, the entry of row `j` whose
     slot's group is the dot's parent has a key, and it `shows` (checked
     only for dots in reach). It remembers `{el, j, series, key}` as the
     active dot; outside mode `x` it forgets it.
@@ -3814,8 +4026,9 @@ while building:
     (spec.md §6.5) and removes it from the previous one and from any other
     element that carries it (a restored copy): `t.els[i]` in mode `xy` when
     the row has `p` and the element shows; in mode `x` the pointer's active
-    dot, or for a keyboard point the dot of the row's one keyed seen entry;
-    nothing in mode `band` or for two keyed entries. Called with no state
+    dot, whatever the row's count of keyed entries, or for a keyboard point
+    the dot of the row's one keyed seen entry, and nothing when it has two;
+    nothing in mode `band`. Called with no state
     it removes the mark.
   Enter and `detail` 0 clicks keep the v0.18.0 row rule. Without the
   companion the core behaves exactly as v0.18.0, apart from Ctrl/Meta+Enter
@@ -3840,7 +4053,13 @@ while building:
   a running tween must then finish on its frame. `play` (from
   `htmx_before_settle`) ends the running tween and starts each path it held
   from where it last drew it; without a capture (a slide, a snap, a static
-  frame) it only ends it.
+  frame) it only ends it. It leaves `path.hp-dot` out, so where CSS cannot
+  set `d` a symbol snaps to its new place (a circle's `cx` and `cy` still
+  transition there): a tween writes the `d` attribute, and the core
+  (`pointEls`) and the marks companion find a symbol by its `d`. Tweened, no
+  symbol was found on the swap's first frame, nor again for as long as that
+  payload stood, so a symbol the page's CSS hid was hovered, read and
+  selected.
 - **Older htmx 4.** Without `api.triggerHtmxEvent` (htmx 4.0.0-alpha7, as
   vendored by the htmx-4-community-extensions test harness) events fall
   back to plain `CustomEvent`s, and without `api.htmxProp` autosize
@@ -4143,6 +4362,10 @@ Python.
   failing inputs as an artifact.
 - `scale.FuzzTimeTicks` checks that time ticks are strictly increasing, inside
   the domain and bounded in number, over arbitrary domains in DST zones.
+- `scale.FuzzLog` checks `Log`'s ticks (ascending, inside the domain,
+  bounded in number), `Nice` (never inward) and `Map` with `Invert`, and
+  `FuzzRenderLog` renders lines, areas, dots, bubbles and annotations on
+  log axes and runs the spec checks on the result.
 - Tests that need zones with clock changes import `time/tzdata` (test files
   only, so the library stays small), so they run everywhere instead of
   skipping where the OS has no zoneinfo.
@@ -4174,10 +4397,11 @@ Python.
 - Benchmarks: render 1 line × 1,000 points, 8 series × 200 points, 50 bars,
   a 50-step waterfall, and (W3) box plots (2 series × 8 categories × 200
   samples; 10⁶ samples in 4 categories, whose cost is one sort per
-  category) and 250 daily candles with a 20-day moving average.
+  category), 250 daily candles with a 20-day moving average, and (W14) two
+  stacked `Bins` of 60 intervals.
   Target well under 1 ms for typical charts (up to a few hundred points),
   which they meet. Measured on a Ryzen 5 5600X, across runs and machine load:
-  50 bars ≈ 0.10–0.14 ms, a 50-step waterfall ≈ 0.18 ms, 1 × 1,000 points ≈ 0.85–1.1 ms, 8 × 200 points
+  50 bars ≈ 0.10–0.14 ms, 2 × 60 stacked bins ≈ 0.38 ms, a 50-step waterfall ≈ 0.18 ms, 1 × 1,000 points ≈ 0.85–1.1 ms, 8 × 200 points
   ≈ 1.1–1.5 ms, box plots of 2 × 8 × 200 samples ≈ 0.14 ms (120 KB
   allocated, 967 allocations) and of 10⁶ samples ≈ 77 ms (782 KB of
   output with 6,949 outliers, every one drawn; the sorts dominate), 250
@@ -4333,6 +4557,26 @@ Python.
   hoverable-tooltip case checks that `elementFromPoint` in the tooltip's
   box is the chart, not the tooltip, while the hold keeps the point, and
   that a click there selects what lies under it.
+  `log.browser.mjs` (W12, no Go) runs the client, which has no log code,
+  on the `log-y` and `log-x` references: hover, keyboard and select on
+  both, a slide and a brush on the log-y chart's time x, and on log x a
+  moved window that never slides and a drag and Shift+Arrow that never
+  brush.
+  `symbols.browser.mjs` (dot symbols, no Go) checks on the
+  `dot-symbols-xy` reference that the pointer, the keyboard and select
+  find every symbol, that a symbol the page's CSS hides is skipped, and
+  that the tooltip key's painted pixels are the symbol's outline, in light
+  and in forced colours. On charts it writes with the reference's
+  outlines: a filter drops a point and the y scale follows, so the morph
+  gives kept elements another symbol, and no frame draws a shape between
+  two symbols while a point that only moves glides (dots that change
+  nothing are matched to themselves, so without the new scale no element
+  would change symbol); a slide from the window [0, 60] to [3, 66] scales
+  the line and only translates the symbols; with `hx-plot-tween.js`
+  forced, a symbol the page hides stays hidden after a value change, and
+  the tooltip key stays the active one's symbol; and with `hx-plot-marks.js`,
+  `data-hp-active` and select land on a `path` in mode `x`, also 15 px
+  off the centre of a triangle of r 12.
   `tutorial-stream.browser.mjs` builds the server guide's Python from its
   Markdown (Appendix B as `hp_wire.py`, the five `server.py` parts,
   `static/` from `node_modules` and `client/`), runs the guide's Handler
@@ -4418,7 +4662,8 @@ Python.
   (`href`/`src` only to `#…`, every `url(…)` to an id in the chart, the
   same lists as `spec/hpcheck`), no `transform` on the root or
   in the slid groups, ids unique and in the `{id}-*` namespace, series
-  groups and slots, bar ids under their series key, geometry attributes in
+  groups and slots, the `d` of every `path.hp-dot` (`checkSymbolDots`: the
+  centre first, then closed outlines of absolute `M`, `L` and `Z`), bar ids under their series key, geometry attributes in
   the canonical number form with `d0 < d1`, one hover group and payload,
   `xs` ascending and inside the plot, `top`/`bottom` equal to the plot,
   every row with a key in the x domain (canonical time value or number),
@@ -4642,7 +4887,7 @@ open" below.
    script in the example's directory: it runs every fixture's
    `checks.json` and the universal checks of `checkSpec` on any renderer's
    output, and checks a running server over HTTP. Both examples' fixture
-   output passes every fixture but `markers-time`, `above-time`, `dot-keys-xy`, `keyorder-xy`, `bar-keys-band`, `dot-keys-x` and `pie-el`: `line-time`, `empty`, `bars-band`,
+   output passes every fixture but `markers-time`, `above-time`, `dot-keys-xy`, `dot-symbols-xy`, `keyorder-xy`, `bar-keys-band`, `dot-keys-x`, `log-y`, `log-x`, `bins-linear`, `bins-time` and `pie-el`: `line-time`, `empty`, `bars-band`,
    `escaping`, `collisions`, `scatter-xy` (required since the
    pipelines, wave W1 of ADR 0007's plan, drew dots on a linear axis),
    `waterfall-band` (W2), `box-band` and `candle-time` (W3),
@@ -4654,9 +4899,13 @@ open" below.
    (v0.16.0), whose point classes, `data-hp-key` and row `p` are optional
    too (their readers reject `classes` and `keys`), and `keyorder-xy`
    (v0.17.0), whose payload field `ko` is optional (their readers reject
-   `keyOrder`), and `bar-keys-band` and `dot-keys-x` (v0.18.0), whose
+   `keyOrder`), and `dot-symbols-xy`, whose symbols are optional (their
+   readers reject `symbol` and `symbols`), and `bar-keys-band` and `dot-keys-x` (v0.18.0), whose
    `data-hp-key` and entry keys are optional too (their readers reject
-   `keys`), and `pie-el`, until W5c ports the pie, and both servers, like the dashboard, pass the server checks (`make
+   `keys`), and `log-y` and `log-x` (W12), until the ports have a log
+   mapper (their readers reject `log`), and `bins-linear` and `bins-time`
+   (W14), whose port is open, and `pie-el`, until W5c ports the pie;
+   and both servers, like the dashboard, pass the server checks (`make
    conformance`, also a CI job that has not run on GitHub yet). ADR 0005's
    confirmation names this item.
 3. **Stable right margin.** Reserve half the widest x tick label on time
@@ -4878,6 +5127,12 @@ open" below.
   heading to be the server's words, the table's row header reading the
   category (§3.8, §2.3), and both checkers accept it. No golden,
   preview or reference byte changed.
+- **Unreleased:** dot symbols (Puckdelta's request): `Dot.Symbol` and
+  `Dot.Symbols` draw dots as squares, x's, triangles and diamonds, with the
+  legend and tooltip keys to match (see "Output structure", "Visual spec").
+  Additive within spec 1 (spec.md §2.3), with the fixture `dot-symbols-xy`,
+  which the Python and Node examples skip; their ports are open. The core
+  budget was raised with it (see "Size budget").
 - **A fixture for the exact-tie rule** (spec.md §6.5, v0.17.0): two
   coincident dots, one series `Above` and earlier in mark order, with a
   hover and a select expectation on the `Above` point, so other clients
@@ -4919,7 +5174,7 @@ open" below.
   golden, conformance reference or fuzz corpus output, and the
   color-vision helper with the palettes' measured floors (see "Measured
   floors"). Left to the waves that read them: the series' channel
-  fields, and `scale.Log` behind `axisScale` (W12). Measured for W5: the
+  fields, and `scale.Log` behind `axisScale` (W12, done). Measured for W5: the
   pair a pie adds, slots 8 and 1, falls to ΔE00 6.2 in Trace light under
   protanopia, below `cvdFloorDeltaE`. **W5a and W5b (mode `el` and the
   pie): done** (2026-12-23). Hover mode `el` (spec.md §3.5, §3.5.1, §6.5,
@@ -4979,11 +5234,7 @@ open" below.
   per render (see "Testing standards"); boxes and candles are capped at
   `BarWidth`, as the plan's §5.2 and §5.3 said (its §4.13 now agrees).
   Candles have their own geometry and
-  writer, so they never reach the bar rounding. Left for W14 (bins): the
-  bar rounding in `computeEdges` and
-  `writeBars` skip a series whose x is not `Categories` without a sound
-  (`TestBarOnNonCategoryX`), so that wave gives bins their own
-  rounding and writer, or a validation error, and the skip never ships.
+  writer, so they never reach the bar rounding; nor do bins (W14, below).
   **W4 (bubbles)**: done. `Dot.Size`, `BubbleScale` and `Chart.Bubble`
   (see "Public API", "Layout", "Visual spec", "CSS" and the Bubble entry
   under "Output structure"): `circle.hp-dot.hp-bubble` (spec.md §3.3,
@@ -5007,6 +5258,24 @@ open" below.
   (padded for the largest bubble before rounding in v0.7.0; since
   v0.8.1 a linear domain keeps its round ends while every bubble fits
   inside them, see "Layout", "Bubble padding").
+- **W14 (bins)**: done. `Bins`, `BinEdges` and `BinCounts` (see "Public
+  API", "Output structure", "Layout" and "Visual spec"):
+  `path.hp-bar.hp-bin` (spec.md §3.3, Appendix C), mode `x` with rows at
+  the intervals' centres (§3.5, §4.2), bar ids keyed by the centre (§4.1),
+  and matching and widening by interval in select and brush (§5.2, §5.3),
+  checked by both validators, and the `bins-linear` and `bins-time`
+  fixtures. All additive, so the spec stays version 1, and the client is
+  unchanged. Bins have their own geometry and writer, because the bars'
+  rounding in `computeEdges` and `writeBars` skips a series whose x is not
+  `Categories` without a sound (`TestBarOnNonCategoryX`). Built as the plan
+  proposes and still to confirm (ADR 0007's plan, §11 items 9 and 10): keys
+  at the intervals' centres, not their starts, and even edges only, so
+  calendar months, and local days across a clock change, need a `Bar` over
+  `Categories`. The Python and Node examples do not draw bins yet (they
+  skip both fixtures, which are not in `HPREQUIRE`). Left open: a `Bins`
+  has no `Keys`, a threshold (`RuleX`) is drawn under the bars like every
+  annotation, so it shows only above them, and the newest bucket of a live
+  window has no row while the window ends before its middle.
 - Bubble hits and keys, left open after W4: the hit in mode `xy` is by
   centre within 12 CSS px (24 for touch), so on a bubble larger than
   that the pointer over its outer part activates nothing, or a nearer
@@ -5713,12 +5982,11 @@ open" below.
   5.51.4). The v0.18.0 figures were measured with `npm run size` and
   cross-checked with terser 5.36.0 directly. Making the lock file and
   `build.mjs` agree is open; the tooling is unchanged.
-- **Core budget headroom after v0.19.0.** The core measures 20,456
-  bytes minified and 8,688 gzipped, 24 and 16 under its budget (20,480
-  and 8,704), after the two v0.19.0 trims of "Size budget" (terser
-  5.51.4 gives 20,358 and 8,659). The next core feature of any size
-  needs a companion (the marks companion has 473 and 164 left), more
-  trims or a budget decision.
+- **Core budget headroom.** Raised to 22,528 and 9,728 on 2026-12-23
+  for dot symbols, W5, W9 and W10 together (see "Size budget"). With dot
+  symbols and W5 the core measures 21,933 bytes minified and 9,262 gzipped,
+  595 and 466 under it, which W9 and W10 are to use; the marks companion
+  has 315 and 52 left, the tween companion 192 and 1.
 - **Keyed dot ids.** Dots have no ids, so a morph matches them by
   position within their series group: when a filter on the server drops
   one event from a live chart, every later dot of the series morphs into
@@ -5808,10 +6076,9 @@ open" below.
   in the brand doc.
 - Horizontal bars. `Bar` draws vertical columns only, and `Box` vertical
   boxes.
-- Bars on a time or numeric x axis (histograms, time-bucketed counts).
-  `Bar.X` is `Categories` only today (W14).
-- A log scale in `scale` and an `Axis` option to use it (for latency
-  percentiles and other heavy-tailed data).
+- Log axes (W12: `Axis.Log`, `scale.Log`) are done in the Go server. Open:
+  the Python and Node ports (`log-y` and `log-x` join `HPREQUIRE` with
+  them), and a brush on a log x axis in `hx-plot-brush.js`.
 - Small multiples: a helper that lays out one chart per group with shared
   scales, which `ErrTooManySeries` already recommends.
 - Labeled points: an annotation at one (x, y) with a note, beyond
@@ -5831,7 +6098,7 @@ open" below.
   time tick must keep it on its `text`, as spec §3.3 now requires.
 - Tighter clipping for fixed domains. The clip rectangle is padded 6 px (more
   for a plain `Dot`, or `Line.Points` dots, larger than r 4:
-  `max(6, min(R + 2, 12))`, see "Layout") so
+  `max(6, min(R + 2, 12))`; 1 px with `Bins` and no plain dots; see "Layout") so
   edge dots and round caps are whole, which lets marks outside a fixed domain
   show up to that overhang past the plot. Clipping lines and areas to the exact
   plot (and only dots to the padded one) would remove that.

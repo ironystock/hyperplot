@@ -22,12 +22,18 @@ const FILES = { core: 'hx-plot.js', brush: 'hx-plot-brush.js', tween: 'hx-plot-t
 const SRC = Object.fromEntries(Object.entries(FILES).map(([k, f]) => [k, source(f)]))
 
 // Compound selectors (tag or *, .class, #id, [attr] and [attr="value"],
-// with backslash escapes in attribute names), joined by the child
+// with backslash escapes in attribute names, and one :not() of such a
+// compound at the end), joined by the child
 // combinator > or the descendant combinator (a space), comma separated.
 const PART = /^(\*|[a-z][\w-]*)?((?:[.#][\w-]+|\[(?:\\.|[\w-])+(?:="[^"]*")?\])*)$/i
 const TOKEN = /([.#])([\w-]+)|\[((?:\\.|[\w-])+)(?:="([^"]*)")?\]/g
 
 function compound(s) {
+  const not = /^(.+):not\(([^()]+)\)$/.exec(s.trim())
+  if (not) {
+    const [is, isNot] = [compound(not[1]), compound(not[2])]
+    return (el) => is(el) && !isNot(el)
+  }
   const m = PART.exec(s.trim())
   if (!s.trim() || !m) throw new Error(`fakedom: unsupported selector ${JSON.stringify(s)}`)
   const tests = []

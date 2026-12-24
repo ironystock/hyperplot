@@ -34,22 +34,90 @@ under **Changed** and marked **Breaking**.
 - Conformance: the `pie-el` fixture; client expectations gain `over`
   (what lies under the pointer) and `consumed` (whether a key was). The
   Python and Node examples do not draw pies yet and skip it.
+- `plot.Bins`, one bar per interval of a linear or time x axis: histograms
+  and counts per time bucket, side by side or stacked, beside lines, areas,
+  dots and annotations. `Edges` (`Floats` or `Times`) are evenly spaced
+  and one more than the values. `plot.BinEdges` picks round, even edges
+  over raw values and `plot.BinCounts` counts the values between them. An
+  interval's tooltip and table row are headed by its range ("10–20 ms",
+  "Mar 3, 2026 2:05–2:10 PM", "Mar 3, 2026" for a day), the row of a line's
+  point anywhere in an interval reads the interval's value too, and the bars slide,
+  select and brush. Other charts are byte-identical, and the client is
+  unchanged.
+- Wire spec, additive within version 1: bars over the intervals of a time
+  or linear axis (`path.hp-bar.hp-bin`) use mode `x`, with rows, row keys
+  and bar ids at the intervals' centres and a row for an interval without a
+  value (spec.md §3.3, §3.5, §4.1, §4.2); on such a chart a server matches
+  the interval that contains `hp-x` (§5.2) and SHOULD widen a brush to
+  whole intervals (§5.3). `checkSpec` and hpcheck check them, and the
+  `bins-linear` and `bins-time` fixtures pin them; the Python and Node
+  examples skip both for now.
+- A Histogram page in the variants, two histogram cards in the gallery and
+  a Histogram thumbnail in the README.
+- `Axis.Log` (Go): a base-10 log scale on either axis, for latency
+  percentiles, sizes and other heavy-tailed data. Values at or below zero
+  are missing, never an error, and the description counts them. Y takes
+  `Line`, `Dot`, bubbles, `Box` and `Candle`; X takes `Line`, `Area` and
+  `Dot` over `Floats`. What a log axis would draw wrongly is an error:
+  `Bar`, `Bins`, `Area` and `Waterfall` on Y, `Bins` and `Candle` on X, `Cells`, `Shape`, `EqualScale`,
+  `Zero`, and a `Domain` that is not positive (DESIGN.md "Log axes").
+- `scale.Log`: `NewLog`, `Map`, `Invert`, `Nice` (outward to 1, 2 or 5
+  times a power of ten), `Ticks` and `TickFormat`.
+- Spec 1 defines the kind `log` for `data-hp-x` and `data-hp-y` (spec.md
+  §4.2), with the fixtures `log-y` and `log-x`; `checkSpec` and hpcheck
+  accept it. The client is unchanged: hover, the keyboard and select work
+  on log axes, a log-y chart slides and brushes, and a log-x chart does
+  neither. The Python and Node examples skip both fixtures for now.
+- `Dot.Symbol` and `Dot.Symbols`: draw dots as a `"square"`, `"x"`,
+  `"triangle"`, `"triangle-down"` or `"diamond"` in place of circles, the
+  whole series or point by point, so that kinds of point differ by form as
+  well as by colour (Puckdelta's request). A symbol is a filled outline
+  with the area of the circle of the same `Radius`, with its ring;
+  classes, keys, labels, hover, keyboard, select and slides work as on a
+  circle. `Symbol` also draws the legend key and the tooltip's key as the
+  symbol; a point's own symbol shows in its tooltip in a scatter plot
+  (mode `xy`). A page's CSS that names `circle.hp-dot` should say `.hp-dot`
+  to match symbols too. An unknown name, or a symbol on a `Dot` with `Size`,
+  is an error. With neither field set, a chart's markup is unchanged.
+- On the wire (spec.md §3.3, §6.5, §6.8.3), additive within spec version 1:
+  `path.hp-dot`, whose `d` opens `M{cx},{cy}H{cx}V{cy}`, and
+  `data-hp-symbol` on it, on a series group and on its legend key. The
+  extension copies the symbol to the tooltip's key, moves a symbol in a
+  slide without squeezing it, and `hx-plot-marks.js` hovers, selects and
+  marks symbols over their whole drawn reach. v0.19.0's core already hovers
+  and selects them. Load the core and its companions from one release:
+  v0.19.0's `hx-plot-marks.js` counts only circles as keyed dots, and its
+  `hx-plot-tween.js` would tween a symbol in Safari, where the client then
+  loses track of it; from now on a symbol snaps there (§6.8.4).
+- Conformance fixture `dot-symbols-xy`, and a universal check on the `d` of
+  every `path.hp-dot` in the Go and Python checkers. The Python and Node
+  example servers skip the fixture.
 
 ### Changed
 
-- The core client's size budget is 22,528 bytes minified and 9,728
-  gzipped (it was 20,480 and 8,704), for mode `el`, dot symbols and the
-  modes planned after them. The core is 21,727 and 9,190
+- `hx-plot.css` (and `Theme.CSS()`) gains one rule per symbol for the
+  tooltip's key, so files rendered with `Standalone`, which embed the
+  stylesheet, are a little larger.
+- The core script's size budget is 22,528 bytes minified and 9,728 gzipped
+  (from 20,480 and 8,704), raised once for dot symbols, hover mode `el` and
+  the modes planned after them. The core is 21,933 and 9,262
   ([DESIGN.md, "Size budget"](docs/DESIGN.md#size-budget)).
 
 ### Fixed
 
+- `scale.FormatExponent` writes the right number for subnormal values: 1e-310
+  was `0.0×10⁻³⁰⁸`.
 - A series the page hides with `display: none` on its group (`.hp-s2 {
   display: none }`) is passed over in Chrome too, by the pointer, the
   keys, the tooltip, select and the tab stop, as spec.md §6.5 has it.
   Chrome's `checkVisibility` is true for such a group and all it holds, so
-  the client and `hx-plot-marks.js` (now 1,778 bytes minified and 959
-  gzipped) also ask the group's computed `display`.
+  the client also asks the group's computed `display`.
+  `hx-plot-marks.js` now uses the core's check, one more reason to load
+  both from one release.
+- spec.md §6.5 said that a row with two or more keyed entries marks nothing
+  (`data-hp-active`). That holds for the keyboard only: the dot under the
+  pointer is marked however many keyed entries its row has, as the
+  reference client has always done.
 
 ## [0.19.0] - 2026-12-21
 

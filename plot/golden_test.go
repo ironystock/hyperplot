@@ -546,6 +546,69 @@ var goldenCases = []goldenCase{
 			},
 		}
 	}},
+	{"log_y", true, func() *Chart {
+		// Latency percentiles on a log y axis (W12): three decades, so 1,
+		// 2 and 5 per decade; a 0 that breaks its line and is counted in
+		// the description, a rule at 0 that is not drawn, and a range from
+		// 0 that runs from the bottom of the plot.
+		x := minutes(12, 5)
+		return &Chart{
+			ID: "log-y", Title: "Request latency",
+			Y: Axis{Label: "Latency (ms)", Unit: " ms", Log: true},
+			Marks: []Mark{
+				Line{Name: "p50", X: x, Y: []float64{3.1, 3.4, 2.9, 3.6, 0, 3.8, 4.4, 4.1, 3.7, 3.5, 3.9, 3.6}},
+				Line{Name: "p95", X: x, Y: []float64{14, 16, 13, 22, 19, 35, 60, 48, 27, 21, 18, 17}},
+				Line{Name: "p99", X: x, Y: []float64{48, 61, 55, 120, 210, 640, 1700, 980, 310, 150, 90, 74}},
+				SpanY{From: 0, To: 5, Label: "Fast"},
+				RuleY{Y: 500, Label: "SLO"},
+				RuleY{Y: 0, Label: "not on a log axis"},
+			},
+		}
+	}},
+	{"log_xy", true, func() *Chart {
+		// Both axes log (W12): bubbles over five decades of x, so powers
+		// of ten, whose domains widen for the bubbles at their ends by the
+		// same number of decades wherever they lie, and one point at 0.
+		return &Chart{
+			ID: "log-xy", Title: "Duration by response size",
+			X:      Axis{Label: "Response size (bytes)", Log: true},
+			Y:      Axis{Label: "Duration (ms)", Unit: " ms", Log: true},
+			Bubble: BubbleScale{Label: "Requests"},
+			Marks: []Mark{
+				Dot{
+					Name: "GET", X: Floats{120, 900, 4200, 31000, 250000, 1.8e6, 0}, Y: []float64{1.2, 2.5, 4, 9.5, 41, 260, 1},
+					Size:   []float64{9000, 7200, 4100, 1900, 600, 140, 50},
+					Labels: []string{"health", "", "", "", "", "export", ""},
+				},
+				Dot{Name: "POST", X: Floats{300, 2100, 16000}, Y: []float64{6, 14, 88}, Size: []float64{2200, 1500, 300}},
+			},
+		}
+	}},
+	{"log_box", false, func() *Chart {
+		// Boxes on a log y axis (W12) from heavy-tailed samples: quartiles
+		// of the values, not of their logarithms, and samples at or below
+		// zero left out and counted.
+		return &Chart{
+			ID: "log-box", Title: "Queue time by region", Y: Axis{Unit: " ms", Log: true},
+			Marks: []Mark{Box{
+				Name: "Queue time", X: Categories{"eu", "us", "ap"},
+				Samples: [][]float64{{0, 1, 2, 3, 5, 8, 14, 900}, {4, 6, 9, 15, 22, 40, 95}, {-1, 0, 11, 30, 80, 200, 520}},
+			}},
+		}
+	}},
+	{"log_x_area", false, func() *Chart {
+		// Stacked areas on a log x axis within a decade (W12), so the
+		// ticks are the linear ones, unevenly spaced.
+		x := Floats{1, 1.5, 2, 3, 4, 6, 8}
+		return &Chart{
+			ID: "log-x-area", Title: "Throughput by workers", Stack: true,
+			X: Axis{Label: "Workers", Log: true, Domain: [2]float64{1, 8}},
+			Marks: []Mark{
+				Area{Name: "Reads", X: x, Y: []float64{10, 14, 18, 25, 30, 36, 39}},
+				Area{Name: "Writes", X: x, Y: []float64{4, 6, 7, 9, 12, 13, 13}},
+			},
+		}
+	}},
 	{"shapes_rink", true, func() *Chart {
 		// A shot map: shots over a rink drawn with Shape marks (testRink),
 		// EqualScale with the axes, grid and baseline hidden. 200 × 85 ft
@@ -575,6 +638,47 @@ var goldenCases = []goldenCase{
 				Shape{Figures: []Figure{ShapeCircle(25, 15, 6)}, Fill: true, Class: "center"},
 			},
 		}
+	}},
+	{"bins", true, func() *Chart {
+		// A histogram on numeric x: one missing and one empty interval, a
+		// threshold, and a line through the centers.
+		return &Chart{
+			ID: "hist", Title: "Response times",
+			X: Axis{Label: "Latency", Unit: " ms"}, Y: Axis{Label: "Requests"},
+			Marks: []Mark{
+				Bins{
+					Name: "Requests", Edges: Floats{0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120},
+					Y: []float64{2, 18, 57, 96, 121, 88, 61, 34, nan, 9, 0, 3},
+				},
+				Line{
+					Name: "Fit", X: Floats{5, 15, 25, 35, 45, 55, 65, 75, 85, 95, 105, 115},
+					Y: []float64{5, 21, 58, 99, 116, 95, 58, 32, 16, 8, 3, 1}, Curve: CurveMonotone,
+				},
+				RuleX{X: Floats{75}, Labels: []string{"p90"}},
+			},
+		}
+	}},
+	{"bins_time_stacked", true, func() *Chart {
+		// Counts per five minutes in a sliding window with one overscan
+		// bucket on the left: stacked, with values below zero.
+		e := minutes(14, 5)
+		return &Chart{
+			ID: "traffic", Title: "Requests", Stack: true,
+			X: Axis{TimeDomain: [2]time.Time{e[1], e[13]}},
+			Marks: []Mark{
+				Bins{Name: "OK", Edges: e, Y: []float64{30, 34, 41, 38, 45, 52, 49, 57, 61, 55, 48, 44, 40}},
+				Bins{Name: "Errors", Edges: e, Y: []float64{2, 0, 3, 1, nan, 9, 14, 6, 3, 2, 1, 0, 2}},
+				Bins{Name: "Dropped", Edges: e, Y: []float64{-3, -1, 0, -2, -4, -9, -7, -3, -2, 0, -1, -1, -2}},
+			},
+		}
+	}},
+	{"bins_grouped", false, func() *Chart {
+		// Two histograms side by side, in intervals below zero.
+		e := Floats{-3, -2, -1, 0, 1, 2, 3}
+		return &Chart{ID: "ab", Title: "Error", Marks: []Mark{
+			Bins{Name: "A", Edges: e, Y: []float64{1, 6, 14, 13, 5, 2}, Class: "control"},
+			Bins{Name: "B", Edges: e, Y: []float64{3, 9, 12, 8, 4, 1}, Slot: 3},
+		}}
 	}},
 	{"cells_rink", true, func() *Chart {
 		// A heat map of shots on the rink (testHeat): counts in 10 ft
@@ -630,6 +734,28 @@ var goldenCases = []goldenCase{
 					Labels: []string{"Keller", "Guenther", "Connor"}, Above: true,
 				},
 				Shape{Figures: []Figure{ShapeLine(20, -6, 20, 7), ShapeLine(40, -6, 40, 7)}, Over: true, Class: "period"},
+			},
+		}
+	}},
+	{"dot_symbols", true, func() *Chart {
+		// Dot.Symbol and Dot.Symbols: every symbol beside a circle, in a
+		// series of its own symbol per point (its legend key stays a dot),
+		// a series drawn as triangles with a labeled point (the label
+		// clears the apex), and one of large x's, whose arms cross a
+		// triangle's; a triangle on the plot's top edge stays whole.
+		return &Chart{
+			ID: "symbols", Title: "Shots by kind", Width: 480, Height: 240,
+			X: Axis{Domain: [2]float64{0, 9}}, Y: Axis{Domain: [2]float64{0, 10}},
+			Marks: []Mark{
+				Dot{
+					Name: "Home", X: Floats{1, 2, 3, 4, 5, 6}, Y: []float64{3, 3, 3, 3, 3, 3},
+					Symbols: []string{"", "square", "x", "triangle", "triangle-down", "diamond"},
+				},
+				Dot{
+					Name: "Away", X: Floats{1, 3, 5, 7}, Y: []float64{7, 6, 7, 10},
+					Symbol: "triangle", Symbols: []string{"", "", "circle", ""}, Labels: []string{"", "Peak", "", ""},
+				},
+				Dot{Name: "Missed", X: Floats{7, 8, 8.2}, Y: []float64{4, 6, 6.3}, Symbol: "x", Radius: 7},
 			},
 		}
 	}},

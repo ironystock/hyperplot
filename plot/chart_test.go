@@ -846,6 +846,9 @@ func TestMarkInfo(t *testing.T) {
 		{Cells{Name: "h"}, true, "Cells", "h"},
 		{&Cells{Name: "h"}, true, "Cells", "h"},
 		{(*Cells)(nil), false, "", ""},
+		{Bins{Name: "n"}, true, "Bins", "n"},
+		{&Bins{Name: "n"}, true, "Bins", "n"},
+		{(*Bins)(nil), false, "", ""},
 		{Pie{Name: "p"}, true, "Pie", "p"},
 		{&Pie{Name: "p"}, true, "Pie", "p"},
 		{(*Pie)(nil), false, "", ""},
@@ -902,6 +905,7 @@ func TestMarkInfo(t *testing.T) {
 		Box{Class: " c"},
 		Candle{Class: " c"},
 		&Candle{Class: " c"},
+		Bins{Class: " c"},
 	} {
 		if v, _ := markInfo(m); v.s == nil || v.s.css != " c" {
 			t.Errorf("markInfo(%#v) does not carry the mark's Class", m)

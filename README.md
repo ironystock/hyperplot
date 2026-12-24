@@ -73,6 +73,14 @@ heat-map cells and shapes.
 <tr>
 <td align="center">
 <picture>
+  <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/histogram-dark.svg">
+  <img src="examples/charttypes/preview/histogram.svg" alt="Requests by latency, ms" width="260">
+</picture><br>
+<a href="https://hyperplot.vibehyper.media/charts/histogram/">Histogram</a><br>
+<code>plot.Bins</code>
+</td>
+<td align="center">
+<picture>
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/waterfall-dark.svg">
   <img src="examples/charttypes/preview/waterfall.svg" alt="Revenue bridge, $k" width="260">
 </picture><br>
@@ -87,6 +95,8 @@ heat-map cells and shapes.
 <a href="https://hyperplot.vibehyper.media/charts/box/">Box plot</a><br>
 <code>plot.Box</code>
 </td>
+</tr>
+<tr>
 <td align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/candle-dark.svg">
@@ -95,8 +105,6 @@ heat-map cells and shapes.
 <a href="https://hyperplot.vibehyper.media/charts/candle/">Candlestick</a><br>
 <code>plot.Candle</code>
 </td>
-</tr>
-<tr>
 <td align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/pie-dark.svg">
@@ -113,6 +121,8 @@ heat-map cells and shapes.
 <a href="https://hyperplot.vibehyper.media/charts/donut/">Donut</a><br>
 <code>plot.Pie</code> + <code>Hole</code>
 </td>
+</tr>
+<tr>
 <td align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/scatter-dark.svg">
@@ -121,8 +131,6 @@ heat-map cells and shapes.
 <a href="https://hyperplot.vibehyper.media/charts/scatter/">Scatter</a><br>
 <code>plot.Dot</code>
 </td>
-</tr>
-<tr>
 <td align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/bubble-dark.svg">
@@ -140,7 +148,9 @@ heat-map cells and shapes.
 <code>plot.RuleY</code> <code>plot.RuleX</code><br>
 <code>plot.SpanX</code> <code>plot.SpanY</code>
 </td>
-<td align="center">
+</tr>
+<tr>
+<td colspan="3" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/sparklines-dark.svg">
   <img src="examples/charttypes/preview/sparklines.svg" alt="Sparklines of requests, latency and errors" width="260">
@@ -541,7 +551,8 @@ keeps its slot colour ([DESIGN.md](docs/DESIGN.md#css-themecss)).
 | `Line` | A 2 px line per series | Linear, monotone or step curves; breaks at `NaN`; end dot (`EndRadius` sizes it), optional point dots (`PointRadius` sizes them) |
 | `Area` | A filled wash with a line on top | Stacks with `Chart.Stack`; `Base` draws a band between two series; end dot (`EndRadius` sizes it) |
 | `Bar` | One column per category | Grouped side by side, or stacked with `Chart.Stack`; rounded data ends; `Keys` gives each bar a key of yours, which a select sends as `hp-key` |
-| `Dot` | One point per value | Scatter plots; optional per-point `Labels`, drawn beside the dots where they fit and read in full by tooltips and the table (`LabelFormat` draws shorter text; `LabelsAvoidLines` moves them off lines); `ValueFormat` sets the value they read, or none for a marker; `XFormat` sets the x they read (a game clock for an event on a rink), or none; `OmitMissing` leaves sparse markers out of tooltip rows where they have no point; `Above` draws them over the axes and rules (goals on a zero line); `Classes` puts your own CSS classes on single points (filters in plain CSS); `Keys` gives each point a key of yours, which a select sends as `hp-key`; `Radius` sizes the dots; with `Size`, bubbles whose area shows a third value on one scale for every series (`Chart.Bubble`); tooltips read "41 ms; Requests 1.2K" |
+| `Bins` | One bar per interval of a number or time axis: a histogram, or counts per time bucket | Evenly spaced `Edges` (`Floats` or `Times`), one more than the values; `BinEdges` and `BinCounts` make both from raw values; bars fill their intervals, side by side or stacked with `Chart.Stack`; tooltips are headed by the range ("10–20 ms", "Mar 3, 2026 2:05–2:10 PM"); calendar months, which are not evenly wide, go in a `Bar` |
+| `Dot` | One point per value | Scatter plots; optional per-point `Labels`, drawn beside the dots where they fit and read in full by tooltips and the table (`LabelFormat` draws shorter text; `LabelsAvoidLines` moves them off lines); `ValueFormat` sets the value they read, or none for a marker; `XFormat` sets the x they read (a game clock for an event on a rink), or none; `OmitMissing` leaves sparse markers out of tooltip rows where they have no point; `Above` draws them over the axes and rules (goals on a zero line); `Classes` puts your own CSS classes on single points (filters in plain CSS); `Keys` gives each point a key of yours, which a select sends as `hp-key`; `Symbol` and `Symbols` draw squares, x's, triangles or diamonds in place of circles, for a series or for single points; `Radius` sizes the dots; with `Size`, bubbles whose area shows a third value on one scale for every series (`Chart.Bubble`); tooltips read "41 ms; Requests 1.2K" |
 | `Waterfall` | A running total as floating bars | Increases hollow, decreases filled, totals from zero in neutral ink, 1 px links between steps; `Totals` marks opening balances and subtotals; `Keys` gives each step a key of yours, as `Bar`'s; tooltips read "Change +12; Total 140" |
 | `Box` | A box plot: quartiles, median and whiskers per category | From raw `Samples` (R-7 quartiles, Tukey 1.5 IQR whiskers, outliers as hollow dots; `MinMax` for whiskers to the extremes) or precomputed `Stats`; several `Box` marks sit side by side; tooltips read "Low 2; Q1 4; Median 5; Q3 7; High 9; Outliers 2 (21, 40); n 40" |
 | `Candle` | A candlestick per x value: wick from low to high, body from open to close | Up hollow, down filled, in one colour (never red and green); OHLC bars when bodies are under 5 px wide; time, linear or category x; tooltips read "Open 10.2; High 12; Low 9.8; Close 11.5; Change +1.3" |
@@ -557,11 +568,15 @@ keeps its slot colour ([DESIGN.md](docs/DESIGN.md#css-themecss)).
 Marks share the chart's scales, so you can combine them, for example bars with
 a `RuleY` target; a `Waterfall` is drawn alone, with annotations only,
 `Box` marks only with each other and annotations, a `Candle` (one per
-chart) with lines, such as a moving average, and annotations, a `Cells`
+chart) with lines, such as a moving average, and annotations, `Bins` with
+lines, areas, dots, annotations and `Bins` on the same edges, a `Cells`
 (one per chart) with dots and annotations on `Floats` x, and a `Pie` alone. The x
 values pick the scale: `Floats` (linear), `Times`
-(time) or `Categories` (band). `Chart.Table()` renders the accessible
-`<table>` equivalent of any chart. The defaults follow data-visualization
+(time) or `Categories` (band). `Log: true` on an `Axis` makes a numeric
+axis logarithmic, for heavy-tailed data in lines and dots: values at or
+below zero are left out and counted in the description, and bars, bins
+and areas, which need a zero, are refused on a log Y. `Chart.Table()` renders
+the accessible `<table>` equivalent of any chart. The defaults follow data-visualization
 practice: a colourblind-aware 8-colour palette in a fixed order (and a
 7-step sequential ramp for cells), each with its own dark mode, recessive
 gridlines, direct labels when they fit, and a legend only when it is
@@ -742,14 +757,13 @@ Known gaps, all on the [roadmap](docs/DESIGN.md#roadmap):
 - The extension is tested in Node against a fake DOM and in Chrome. Firefox
   and Safari are untested, and the Safari tween companion has never run in
   Safari.
-- The core script is about 18 KiB minified and 7.8 KiB gzipped (the
+- The core script is about 21.4 KiB minified and 9.0 KiB gzipped (the
   extension's [size table](client/README.md#size)), larger than first
-  planned; its budget was raised to 20 KiB and 8.5 KiB rather than cut,
-  and it has not been trimmed yet.
+  planned; its budget has been raised twice, to 22 KiB and 9.5 KiB now.
 - Touch readers can't brush, and mobile screen-reader users can't select or
   brush, in spec 1; pages should offer the plain HTML equivalents.
-- The Go renderer has no horizontal bars, bars on a time axis, log scale,
-  small multiples, labeled-point annotations, or locale option
+- The Go renderer has no horizontal bars, small multiples,
+  labeled-point annotations, or locale option
   (labels follow US conventions).
 
 Until v1.0.0, minor versions may change the API and the markup; changes are

@@ -1,0 +1,18 @@
+{
+  "spec": 1,
+  "chart": {
+    "id": "bl",
+    "title": "Latency",
+    "width": 240,
+    "height": 120,
+    "marks": [
+      {
+        "type": "bins",
+        "name": "Requests",
+        "edges": { "floats": [0, 10, 20, 30, 40] },
+        "y": [3, 8, null, 5]
+      }
+    ]
+  },
+  "table": true
+}

@@ -51,7 +51,9 @@ func mustZone(name string) *time.Location {
 // and c, filled with flags bit 8 and drawn over the data with flags bit
 // 16. With opt bit 25, flags bit 128 and flags/3%7 == 3 (a condition no
 // earlier seed meets) a Cells grid from a, b and c comes first, and only
-// the dots and annotations stay beside it.
+// the dots and annotations stay beside it. On time or numeric x, flags
+// bit 128 and flags/3%7 == 2 (likewise) put Bins in the place of the
+// first one or two marks, beside the lines, areas and dots that follow.
 //
 // On categories, opt bit 10 sets X.WrapLabels, opt bit 12 an
 // X.CategoryFormat that blanks some bands and adds a space or an en dash
@@ -156,6 +158,16 @@ func FuzzRender(f *testing.F) {
 	f.Add("heat", "rate", -100.0, 10.0, -45.0, uint8(156), uint32(3+8*7+96*(1<<25|1)))
 	f.Add("x", "", math.NaN(), 1e300, -1e300, uint8(135), uint32(1+8*5+96*(1<<25)))
 	f.Add("t", "", 1.7e9, 1.7e9+60, 1.7e9+120, uint8(157), uint32(1+8*3+96*(1<<25)))
+	// Bins (flags 132 and 153: numeric x, 133 and 154: time x, with bit 8 a
+	// line at the centers): several series in a wide fixed domain and
+	// stacked; half-hour buckets across New York's fall-back; days;
+	// missing and huge values; narrow intervals far from zero.
+	f.Add("ok", "err", 0.0, 10.0, 40.0, uint8(132), uint32(2+8*6))
+	f.Add("ok", "err", -30.0, 10.0, 40.0, uint8(153), uint32(3+8*9+96*1))
+	f.Add("ok", "err", 1793505600.0, 1800.0, 700.0, uint8(133), uint32(1+8*9+96*(128+256*1)))
+	f.Add("day", "", 1793491200.0, 86400.0, 300.0, uint8(154), uint32(2+8*5))
+	f.Add("x", "", 1.7e9, 0.1, math.NaN(), uint8(132), uint32(1+8*11))
+	f.Add("x", "", 1e300, -1e299, 5e-324, uint8(174), uint32(3+8*7))
 	// Band tick options: wrapped labels at 366×220 (categories "10–20 ft
 	// 0" and on), staggered one-word labels with blanked, wrapped and
 	// kept bands, and all three at a large tick size.
@@ -333,6 +345,50 @@ func FuzzRender(f *testing.F) {
 				}
 			}
 			marks = lines
+		}
+		// Bins, with nPts intervals from a, |b| wide, whose values are the
+		// series': one, or two when more series follow, with flags bit 8 a
+		// line at their centers too. Its condition is one no earlier seed
+		// meets.
+		if xKind != 2 && flags&128 != 0 && flags/3%7 == 2 {
+			var edges, mids Values
+			if xKind == 0 {
+				fs, ms := make(Floats, nPts+1), make(Floats, nPts)
+				for i := range fs {
+					fs[i] = a + math.Abs(b)*float64(i)
+				}
+				for i := range ms {
+					ms[i] = (fs[i] + fs[i+1]) / 2
+				}
+				edges, mids = fs, ms
+			} else {
+				ts, ms := make(Times, nPts+1), make(Times, nPts)
+				step := time.Duration(max(1, int64(math.Abs(b))%1e8)) * time.Second
+				for i := range ts {
+					ts[i] = time.Unix(int64(a)%1e11, 0).Add(time.Duration(i) * step)
+				}
+				for i := range ms {
+					ms[i] = ts[i].Add(step / 2)
+				}
+				edges, mids = ts, ms
+			}
+			for s := range min(2, len(marks)) {
+				y := make([]float64, nPts)
+				for i := range y {
+					y[i] = math.Mod(at(i+s+1), 1000) - float64(20*(i%3))
+				}
+				bn := Bins{Name: name, Edges: edges, Y: y}
+				if s > 0 {
+					bn.Name = cat
+				}
+				if opt&32 != 0 {
+					bn.Slot = 8 - s
+				}
+				marks[s] = bn
+			}
+			if flags&8 != 0 && len(marks) > 2 {
+				marks[2] = Line{Name: cat + " 2", X: mids, Y: make([]float64, nPts)}
+			}
 		}
 		// Annotations on the chart's x kind: a rule at every x value; a
 		// range from each x value to the next, so some are reversed, equal
@@ -865,6 +921,22 @@ func FuzzRender(f *testing.F) {
 			}
 			if v := checkSpec(out10, []byte(table10)); len(v) > 0 {
 				t.Fatalf("inputs %s: with Classes and Keys: spec violations:\n%s\n%s\n%s", inputs(), strings.Join(v, "\n"), out10, table10)
+			}
+			// Dot.Symbol and Symbols, on the Dots that shape picks (not the
+			// bubbles, where they are an error): the table is unchanged and
+			// the chart stays within the spec, the d of every symbol
+			// included.
+			symbols := withSymbols(keyed, int(shape>>20&15), func(i int) bool { return shape>>((i+12)%32)&1 == 1 })
+			out12, err := symbols.Render()
+			if err != nil {
+				t.Fatalf("inputs %s: with symbols: %v", inputs(), err)
+			}
+			table12, err := symbols.Table()
+			if err != nil || table12 != table {
+				t.Fatalf("inputs %s: symbols changed the table (%v):\n%s\n%s", inputs(), err, table, table12)
+			}
+			if v := checkSpec(out12, []byte(table12)); len(v) > 0 {
+				t.Fatalf("inputs %s: with symbols: spec violations:\n%s\n%s\n%s", inputs(), strings.Join(v, "\n"), out12, table12)
 			}
 			// Dot.XFormat, Chart.KeyOrder and Chart.NoEmptyText (v0.17.0).
 			// An identity XFormat changes no byte. One that writes the

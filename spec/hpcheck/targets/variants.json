@@ -1,6 +1,6 @@
 {
   "level": 3,
-  "pages": ["/", "/line", "/area", "/bar", "/waterfall", "/box", "/candle", "/pie", "/scatter", "/annotations", "/compact"],
+  "pages": ["/", "/line", "/area", "/bar", "/histogram", "/waterfall", "/box", "/candle", "/pie", "/scatter", "/annotations", "/compact"],
   "charts": [
     {"url": "/line/chart/line-poll", "ptag": true, "autosize": false, "table": true, "brush": null, "select": null},
     {"url": "/line/chart/line-autosize", "ptag": false, "autosize": true, "table": true, "brush": null, "select": null},
@@ -19,6 +19,13 @@
     {"url": "/bar/chart/bar-autosize-both", "ptag": false, "autosize": true, "table": false, "brush": null, "select": null},
     {"url": "/bar/chart/bar-select", "ptag": false, "autosize": false, "table": true, "brush": null, "select": "/bar/detail/bar-select"},
     {"url": "/bar/chart/bar-stacked", "ptag": false, "autosize": false, "table": true, "brush": null, "select": null},
+    {"url": "/histogram/chart/histogram-poll", "ptag": true, "autosize": false, "table": true, "brush": null, "select": null},
+    {"url": "/histogram/chart/histogram-autosize", "ptag": false, "autosize": true, "table": true, "brush": null, "select": null},
+    {"url": "/histogram/chart/histogram-autosize-both", "ptag": false, "autosize": true, "table": false, "brush": null, "select": null},
+    {"url": "/histogram/chart/histogram-brush", "ptag": false, "autosize": false, "table": true, "brush": "/histogram/chart/histogram-brush", "select": null},
+    {"url": "/histogram/chart/histogram-select", "ptag": false, "autosize": false, "table": true, "brush": null, "select": "/histogram/detail/histogram-select"},
+    {"url": "/histogram/chart/histogram-missing", "ptag": false, "autosize": false, "table": true, "brush": null, "select": null},
+    {"url": "/histogram/live/histogram-stream", "ptag": false, "autosize": true, "table": true, "brush": null, "select": null},
     {"url": "/waterfall/chart/waterfall-poll", "ptag": true, "autosize": false, "table": true, "brush": null, "select": null},
     {"url": "/waterfall/chart/waterfall-autosize", "ptag": false, "autosize": true, "table": true, "brush": null, "select": null},
     {"url": "/waterfall/chart/waterfall-autosize-both", "ptag": false, "autosize": true, "table": false, "brush": null, "select": null},
@@ -63,6 +70,7 @@
   "sse": [
     {"url": "/line/stream/line-stream", "frames": 2, "timeout": 10},
     {"url": "/area/stream/area-stream", "frames": 2, "timeout": 10},
+    {"url": "/histogram/stream/histogram-stream", "frames": 2, "timeout": 10},
     {"url": "/candle/stream/candle-stream", "frames": 2, "timeout": 10},
     {"url": "/scatter/stream/scatter-stream", "frames": 2, "timeout": 10},
     {"url": "/scatter/stream/scatter-bubble-stream", "frames": 2, "timeout": 10},

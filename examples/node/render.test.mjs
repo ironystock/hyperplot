@@ -11,7 +11,8 @@ import { elements, fixture, fixtureProblems, parseXml, select, text } from './te
 const NUMBER = /^-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$/
 
 // Every fixture of spec 1 but markers-time, above-time, dot-keys-xy,
-// keyorder-xy, bar-keys-band, dot-keys-x and pie-el: the fifteen this example
+// dot-symbols-xy, keyorder-xy, bar-keys-band, dot-keys-x, log-y, log-x,
+// bins-linear, bins-time and pie-el: the fifteen this example
 // must pass (the Makefile's HPREQUIRE), and slide.
 test('fixture markers-time is skipped: a dot\'s valueTexts and omitMissing are not read', () => {
   assert.equal(supported(JSON.parse(fixture('markers-time/input.json')).chart), false)
@@ -69,6 +70,26 @@ test('fixture dot-keys-xy is skipped: a dot\'s classes and keys are not read', (
   for (const p of problems) assert.match(p, /on-goal|missed|data-hp-key|tips p/)
 })
 
+test('fixture dot-symbols-xy is skipped: a dot\'s symbol and symbols are not read', () => {
+  const chart = JSON.parse(fixture('dot-symbols-xy/input.json')).chart
+  assert.equal(supported(chart), false)
+  // Either field alone is enough, whatever else the mark sets.
+  for (const { classes, keys, ...m } of chart.marks) assert.equal(supported({ ...chart, marks: [m] }), false)
+  // The checker still reads its assertions: the reference passes, and a
+  // chart that draws every dot as a circle, as this renderer would, fails
+  // only shoulds about the symbols.
+  const docs = { chart: fixture('dot-symbols-xy/chart.svg'), table: fixture('dot-symbols-xy/table.html') }
+  assert.deepEqual(fixtureProblems('dot-symbols-xy', docs), [])
+  const plain = docs.chart
+    .replace(/<path (class="hp-dot[^"]*") d="M([^,]*),([^H]*)H[^"]*"([^>]*)>(.*?)<\/path>/g, '<circle $1 cx="$2" cy="$3" r="4"$4>$5</circle>')
+    .replace(/<path (class="hp-key[^"]*") d="[^"]*"/, '<circle $1 cx="66.91" cy="9" r="4"')
+    .replace(/ (data-hp-symbol|paint-order|stroke-linejoin)="[^"]*"/g, '')
+  assert.doesNotMatch(plain, /<path class="hp-(dot|key)|symbol/)
+  const problems = fixtureProblems('dot-symbols-xy', { ...docs, chart: plain })
+  assert.ok(problems.length > 0)
+  for (const p of problems) assert.match(p, /data-hp-symbol|(path|circle)\.hp-dot/)
+})
+
 for (const [name, keyed] of [
   ['bar-keys-band', /data-hp-key|tips entryKeys/],
   ['dot-keys-x', /data-hp-key|tips entryKeys/],
@@ -106,6 +127,30 @@ test('fixture keyorder-xy is skipped: the chart\'s keyOrder is not read', () => 
   const problems = fixtureProblems('keyorder-xy', { ...docs, chart: plain })
   assert.equal(problems.length, 1, problems.join('\n'))
   assert.match(problems[0], /tips ko/)
+})
+
+for (const name of ['log-y', 'log-x']) {
+  test(`fixture ${name} is skipped: an axis's log is not read`, () => {
+    assert.equal(supported(JSON.parse(fixture(`${name}/input.json`)).chart), false)
+    // The checker still reads its assertions: the reference passes.
+    const docs = { chart: fixture(`${name}/chart.svg`), table: fixture(`${name}/table.html`) }
+    assert.deepEqual(fixtureProblems(name, docs), [])
+  })
+}
+
+test('fixtures bins-linear and bins-time are skipped: bins are not drawn', () => {
+  const linear = JSON.parse(fixture('bins-linear/input.json'))
+  const time = JSON.parse(fixture('bins-time/input.json'))
+  for (const c of [linear.chart, ...Object.values(time.frames)]) assert.equal(supported(c), false)
+  // The checker still reads their assertions: the reference passes, and
+  // rows keyed by the intervals' starts fail them.
+  const docs = { chart: fixture('bins-linear/chart.svg'), table: fixture('bins-linear/table.html') }
+  assert.deepEqual(fixtureProblems('bins-linear', docs), [])
+  const frames = { 'frame-a': fixture('bins-time/frame-a.svg'), 'frame-b': fixture('bins-time/frame-b.svg') }
+  assert.deepEqual(fixtureProblems('bins-time', frames), [])
+  const starts = frames['frame-b'].replace('"k":"2026-03-03T14:07:30Z"', '"k":"2026-03-03T14:05:00Z"')
+  assert.notEqual(starts, frames['frame-b'])
+  assert.ok(fixtureProblems('bins-time', { ...frames, 'frame-b': starts }).some((p) => /tips k/.test(p)))
 })
 
 for (const name of ['line-time', 'empty', 'bars-band', 'escaping', 'collisions', 'scatter-xy', 'slide', 'waterfall-band', 'box-band', 'candle-time', 'series-class', 'annotations-time', 'annotations-linear', 'bubble-xy', 'annotations-shape', 'cells-xy']) {

@@ -68,7 +68,9 @@ const (
 // DirectLabels, EqualScale, Bubble, every field of X except Label (the
 // heading of the table's first column, "Category" by default) and every
 // field of Y except Format, Unit and Label (which names the values when
-// Name is empty). Its labels use TypeSizes.DirectLabel.
+// Name is empty), Log included. Its labels use TypeSizes.DirectLabel. An
+// axis that is wrong in itself, such as one with Log and Zero, is still an
+// error.
 type Pie struct {
 	// Name is what the sizes measure, such as "Spend". It names the
 	// values in tooltips and the table, and the pie in the description.
@@ -360,7 +362,7 @@ func (m *pie) describe(e *elChart, name string, bad int) string {
 	}
 	n := len(m.slices)
 	if n > 0 {
-		b.WriteString(" with " + strconv.Itoa(n) + " " + plural(n, "slice"))
+		b.WriteString(" with " + plural(int64(n), "slice"))
 		for i, s := range m.slices {
 			b.WriteString([]string{": ", ", "}[min(i, 1)] + s.name)
 			if s.share != "" {
@@ -380,17 +382,10 @@ func (m *pie) describe(e *elChart, name string, bad int) string {
 			b.WriteString(" Total " + e.foot[0] + ".")
 		}
 		if bad > 0 {
-			b.WriteString(" " + strconv.Itoa(bad) + " " + plural(bad, "slice") + " with no data.")
+			b.WriteString(" " + plural(int64(bad), "slice") + " with no data.")
 		}
 	}
 	return b.String()
-}
-
-func plural(n int, s string) string {
-	if n == 1 {
-		return s
-	}
-	return s + "s"
 }
 
 // turn returns the unit vector at t turns clockwise from 12 o'clock, in

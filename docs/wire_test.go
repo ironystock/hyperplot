@@ -69,10 +69,12 @@ var geometryAttr = regexp.MustCompile(`\b(data-hp-plot|data-hp-x|data-hp-y)="([^
 func TestConformanceGeometryNumberForm(t *testing.T) {
 	num := strings.TrimSuffix(strings.TrimPrefix(specNumberPattern(t), "^"), "$")
 	two := num + " " + num
+	// Both ends of a log domain are positive, so its form has no sign.
+	pos := strings.TrimPrefix(num, "-?")
 	want := map[string][]string{
 		"data-hp-plot": {"^" + two + " " + two + "$"},
 		"data-hp-x":    {"^time " + two + "$", "^linear " + two + "$"},
-		"data-hp-y":    {"^linear " + two + "$"},
+		"data-hp-y":    {"^linear " + two + "$", "^log " + pos + " " + pos + "$"},
 	}
 	paths, err := filepath.Glob(filepath.Join(root, "spec", "conformance", "*", "checks.json"))
 	if err != nil {
@@ -146,7 +148,7 @@ func badGeometry(v string) []string {
 	fields := strings.Fields(v)
 	var out []string
 	for i, f := range fields {
-		if f == "time" || f == "linear" {
+		if f == "time" || f == "linear" || f == "log" {
 			continue
 		}
 		forms := []string{"..", "e+e+", "-", "0" + strings.TrimPrefix(f, "-")}

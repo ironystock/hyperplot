@@ -64,6 +64,11 @@ var tiles = []tile{
 	{"area", "Area", []string{"plot.Area"}, "Storage used, TB", areaChart},
 	{"bar", "Bar", []string{"plot.Bar"}, "Deploys per quarter", barChart},
 	{
+		"histogram", "Histogram",
+		[]string{"plot.Bins"},
+		"Requests by latency, ms", histogramChart,
+	},
+	{
 		"waterfall", "Waterfall",
 		[]string{"plot.Waterfall"},
 		"Revenue bridge, $k", waterfallChart,
@@ -375,6 +380,22 @@ func bubbleChart() *plot.Chart {
 				Size: []float64{28000, 12000, 5000},
 			},
 		},
+	}
+}
+
+// histogramChart counts requests by latency in intervals of 20 ms, from 0
+// to 320 ms: 16 counts need 17 edges. (From raw values, plot.BinEdges and
+// plot.BinCounts make both.)
+func histogramChart() *plot.Chart {
+	counts := []float64{4, 21, 58, 96, 118, 109, 87, 66, 47, 34, 23, 16, 10, 7, 4, 2}
+	edges := make(plot.Floats, len(counts)+1)
+	for i := range edges {
+		edges[i] = float64(i) * 20
+	}
+	return &plot.Chart{
+		X:     plot.Axis{Ticks: 4},
+		Y:     plot.Axis{Ticks: 3},
+		Marks: []plot.Mark{plot.Bins{Name: "Requests", Edges: edges, Y: counts}},
 	}
 }
 
