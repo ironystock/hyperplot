@@ -528,7 +528,8 @@ a **target** beside each value.
   range, as parts (§3.5): `"270 K; Target 250 K; Range Good"`. A value past
   the last range is in no range and says so (`"Range above Good"`); a
   value, a target or a range that is missing is left out, as every part is,
-  so a row with a target alone reads `"Target 200 K"`.
+  so a bullet with a target alone reads `"Target 200 K"`. A gauge without
+  a value reads `"–"` alone (§3.5.1).
 
 The legend, when it shows ranges, has a key per range
 (`rect.hp-key.hp-range`, outlined, as the tints are faint) and one for the
