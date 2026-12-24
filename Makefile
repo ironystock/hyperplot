@@ -126,8 +126,8 @@ size: ## Check the client scripts' minified and gzipped sizes against their budg
 # The real-browser tests build and run the Go examples, start the Python
 # and Node examples (with $(PYTHON) and node), and drive an installed
 # Chrome (CHROME_PATH) through playwright-core, a dev-only dependency: run
-# `npm ci` in client/ first. client/browser/examples.browser.mjs opens
-# every example. Not part of `make test`.
+# `npm ci` in client/ first. client/browser/examples.browser.mjs and
+# variants*.browser.mjs open every example. Not part of `make test`.
 .PHONY: browser
 browser: ## Run the real-browser tests, every example included (needs Chrome, and npm ci in client/).
 	cd client && PYTHON=$(PYTHON) npm run test:browser

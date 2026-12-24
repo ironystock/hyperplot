@@ -301,7 +301,8 @@ budget").
   sparkline-table, standalone-svg and shot-map, each with preview SVGs
   its test keeps current and `make golden` rewrites). `examples/README.md` and
   `examples/recipes/README.md` index them (`docs/examples_test.go` fails
-  when one is missing), and `client/browser/examples.browser.mjs` opens
+  when one is missing), and `client/browser/examples.browser.mjs`
+  (`variants*.browser.mjs` for the variants' pages) opens
   every example in Chrome.
 - **Example clocks.** Every Go server that draws times (dashboard,
   sensors, builds, variants and the thirteen recipes other than
@@ -4604,7 +4605,11 @@ Python.
   server logs the timed-out client leaving, and a stopped server keeps the
   frame. It fails on a page error or a CSP violation, but not on console
   errors, since Chrome logs every 5xx.
-  `examples.browser.mjs` opens every example in one Chrome, one at a time:
+  `examples.browser.mjs` opens every example but the variants, and
+  `variants.browser.mjs` and `variants-shapes.browser.mjs` the pages of
+  those, each file in one Chrome, one page at a time, through
+  `openExamples` in `examples.mjs` (three files since 2026-12-24: one had
+  grown to within 20 s of the 180 s limit per file):
   `harness.buildGo` builds all the Go examples with one `go build`, and
   `harness.startServer` runs each (or the Python and Node servers, with
   `PYTHON` and `node`) on `127.0.0.1:0` and reads the port from its
@@ -6216,8 +6221,8 @@ open" below.
 
 **Other examples**
 
-- Browser coverage is a smoke test. `examples.browser.mjs` opens every
-  example but `basic` (fixed port) and checks one update or gesture each;
+- Browser coverage is a smoke test. `examples.browser.mjs` and
+  `variants*.browser.mjs` open every example but `basic` (fixed port) and check one update or gesture each;
   only the dashboard has gesture-by-gesture browser tests, and only the
   sse-events and errors-noswap recipes have browser tests of their own.
   The sensors' select and brush, the builds' brush and filters, and the
@@ -6239,8 +6244,8 @@ open" below.
   element's `hx-get`).
 - variants: some allowed combinations have unit tests but no browser
   test: Poll with Autosize or AutosizeBoth, Slide with Select, Brush with
-  Select. `examples.browser.mjs` opens every page and the index, watches
-  every live card update, follows every matrix link, and drives a select
+  Select. `variants*.browser.mjs` open every page and the index, watch
+  every live card update, follow every matrix link, and drive a select
   on line, area, bar and scatter and a brush on line, scatter and
   annotations; the deeper checks each page's author ran once in Chrome (a
   click inside a stacked layer, the band axis refusing a brush, the live
@@ -6399,9 +6404,8 @@ open" below.
   what is shown, but leaves a value under 1 on a log y three significant
   digits, so that 0.004 never reads 0. Pies: the chart's SVG for
   `pie-el` is Go's byte for byte, sizes take `Pie.format` rather than an
-  axis's, no label or type size can be set, there is no standalone form,
-  and a pie without slices keeps its rim inside a chart that is taller
-  than wide, where Go's passes the sides. `textwidth.py` takes the
+  axis's, no label or type size can be set, and there is no standalone
+  form. `textwidth.py` takes the
   wide characters from Unicode's width data where Go lists scripts, so
   wide punctuation, Bopomofo and emoji below U+1F300 (U+3001, U+231A)
   count as 1 em (Go: 0.6), and halfwidth katakana and hangul as 0.6
