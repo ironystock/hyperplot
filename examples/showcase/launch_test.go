@@ -349,6 +349,35 @@ func TestPlotsLineUp(t *testing.T) {
 	}
 }
 
+// TestTicksDiffer checks that no value axis of the flight repeats a label,
+// however short the stretch shown: before liftoff, when nothing has moved,
+// and in its first seconds, when the rocket is meters up.
+func TestTicksDiffer(t *testing.T) {
+	axis := regexp.MustCompile(`(?s)<g class="hp-axis hp-axis-y".*?</g>`)
+	label := regexp.MustCompile(`>([^<]*)</text>`)
+	for from := countFrom; from <= 60; from++ {
+		for _, long := range []int{minZoom, 20, 60} {
+			m := view{From: from, To: from + long}.moment(time.Unix(cycle*1e6+600, 0))
+			for _, c := range append([]*plot.Chart{altitudeChart(m, 795, 440)}, stripCharts(m, 795)...) {
+				b, err := c.Render()
+				if err != nil {
+					t.Fatal(err)
+				}
+				seen := map[string]bool{}
+				for _, l := range label.FindAllSubmatch(axis.Find(b), -1) {
+					if seen[string(l[1])] {
+						t.Errorf("%s, %s to %s: two ticks read %s", c.ID, count(m.From), count(m.To), l[1])
+					}
+					seen[string(l[1])] = true
+				}
+				if len(seen) < 2 {
+					t.Errorf("%s, %s to %s: %d ticks", c.ID, count(m.From), count(m.To), len(seen))
+				}
+			}
+		}
+	}
+}
+
 // stream reads n messages of the launch stream at target.
 func stream(t *testing.T, s *server, target string, header http.Header, n int) (ids, data []string, retry bool) {
 	t.Helper()

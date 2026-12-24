@@ -165,7 +165,7 @@ func altitudeChart(m moment, width, height float64) *plot.Chart {
 		Width: width, Height: height, Animate: true, MinMargins: timeMargins,
 		Legend: plot.LegendHide, DirectLabels: plot.DirectLabelsHide,
 		X:     m.axis(false),
-		Y:     plot.Axis{Unit: " km", Domain: [2]float64{0, roundUp(top)}, Ticks: 4, Format: short},
+		Y:     plot.Axis{Unit: " km", Domain: [2]float64{0, roundUp(top)}, Ticks: 4, Format: fine},
 		Marks: marks,
 	}
 }
@@ -209,7 +209,7 @@ func stripCharts(m moment, width float64) []*plot.Chart {
 	deep := roundUp(-low)
 	return []*plot.Chart{
 		strip(m, "speed", "Speed, with the plan", width, 160, false,
-			plot.Axis{Unit: " km/h", Domain: [2]float64{0, roundUp(topSpeed)}, Format: short},
+			plot.Axis{Unit: " km/h", Domain: [2]float64{0, max(10, roundUp(topSpeed))}, Format: short},
 			plot.Line{Name: "Planned speed", X: planX, Y: planY, Slot: 2, Class: "plan"},
 			plot.Line{Name: "Speed", X: x, Y: y, Slot: 1, EndRadius: 5}),
 		strip(m, "gap", "Altitude compared with the plan", width, 140, false,
@@ -277,6 +277,16 @@ func thousands(v float64) string {
 		s = "−" + s
 	}
 	return s
+}
+
+// fine writes a value as short does, but one below 1 with two decimals: in
+// the first seconds of the flight the altitude's ticks are 20 or 50 meters
+// apart.
+func fine(v float64) string {
+	if math.Abs(v) >= 1 {
+		return short(v)
+	}
+	return strconv.FormatFloat(math.Round(v*100)/100, 'f', -1, 64)
 }
 
 // short writes a value with at most one decimal, such as "68.9" or "9,180".

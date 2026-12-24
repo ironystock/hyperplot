@@ -7242,9 +7242,6 @@ open" below.
   Launch night swaps its live part with `settle:0`: htmx gives a new element the `width` and `height` of the
   old one with its id until an `innerHTML` swap settles, so a chart drawn
   for the new width would be stretched to the old one for a frame.
-- Launch night writes its values with one decimal, ticks too, so the
-  altitude axis repeats labels (0, 0.1, 0.1, 0.2, 0.2) when it is zoomed to
-  the first seconds of the flight.
 - The recipes are longer than one pattern needs: the live recipes'
   `main.go` files run 273 to 502 lines and the static ones 153 to 398,
   mostly the deliberately repeated server setup (now with the clock
