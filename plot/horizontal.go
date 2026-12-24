@@ -189,7 +189,8 @@ func (p *plan) layoutTurned() {
 		row = p.fRule
 	}
 	budget := math.Inf(1)
-	if c.Height != 0 {
+	p.autoH = c.Height == 0
+	if !p.autoH {
 		budget = (p.h-p.pad-axis-p.ct)/2 - plotPadTop
 		if row > budget {
 			row = 0
@@ -198,21 +199,24 @@ func (p *plan) layoutTurned() {
 	}
 	p.t = p.layoutHeader(budget) + row + plotPadTop
 	p.topRow = row > 0
-	if c.Height == 0 {
-		p.h = autoHeight(p.t + float64(float64(max(len(p.cats), 1))*p.rowHeight()) + axis + p.pad)
+	least, below := p.upDown()
+	p.lowerPlot(least)
+	below = math.Max(axis+p.pad, below)
+	if p.autoH {
+		p.h = autoHeight(p.t + float64(float64(max(len(p.cats), 1))*p.rowHeight()) + below)
 	}
 	p.cb = p.h - p.pad
-	p.b = math.Max(p.cb-axis, p.t+1)
+	p.b = math.Max(p.h-below, p.t+1)
 	p.xTickY += p.b
 	p.xLabelY += p.b
 
 	// The categories, whose labels fix the left margin.
 	p.x = xScale{kind: xBand}
-	p.l = p.cl + p.layoutRows()
+	p.l = math.Max(p.cl+p.layoutRows(), p.margins.Left)
 
 	// The value scale. As on a horizontal x axis, a second pass reserves
 	// room for a last tick label that spills past the plot.
-	right := float64(minRight)
+	right := math.Max(minRight, p.margins.Right-p.pad)
 	for pass := range 2 {
 		p.r = math.Max(p.cr-right, p.l+1)
 		p.yTicks = p.valueTicksTurned()

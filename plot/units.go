@@ -288,8 +288,11 @@ func (m *units) layout(p *plan, e *elChart, top float64) {
 	for {
 		p.t = top + plotPadTop
 		p.b = math.Max(p.cb, p.t+1)
+		p.l, p.r = p.cl, p.cr
+		p.holdBox()
 		p.l = p.cl + p.layoutRows()
 		p.r = math.Max(p.cr, p.l+1)
+		p.holdBox()
 		if rows == 0 {
 			break
 		}

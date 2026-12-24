@@ -102,6 +102,24 @@ func (m *funnel) build(p *plan, marks []markView) (*elChart, error) {
 	if p.c.Y.Log {
 		return nil, fmt.Errorf("%sa Funnel needs a linear Y axis; a log axis has no zero", pre)
 	}
+	list, err := p.c.catList()
+	if err != nil {
+		return nil, err
+	}
+	if list != nil {
+		at := make(map[string]int, len(list))
+		for i, c := range list {
+			at[c] = i
+		}
+		if err := inOrder(x, at); err != nil {
+			return nil, fmt.Errorf("%s%w", pre, err)
+		}
+		y := slices.Repeat([]float64{math.NaN()}, len(list))
+		for i, c := range x {
+			y[at[c]] = m.Y[i]
+		}
+		x, m.Y = list, y
+	}
 	p.cats = x
 	p.tickOptions()
 
@@ -229,6 +247,8 @@ func (m *funnel) describe(e *elChart, name string, first, last int) string {
 func (m *funnel) layout(p *plan, e *elChart, top float64) {
 	p.t = top + plotPadTop
 	p.b = math.Max(p.cb, p.t+1)
+	p.l, p.r = p.cl, p.cr
+	p.holdBox()
 	p.l = p.cl + p.layoutRows()
 	f := p.fDot
 	widest := 0.0
@@ -240,6 +260,7 @@ func (m *funnel) layout(p *plan, e *elChart, top float64) {
 		right, m.values = 0, nil
 	}
 	p.r = math.Max(p.cr-right, p.l+1)
+	p.holdBox()
 
 	unnamed := map[int]bool{} // the rows whose name was thinned
 	for i, c := range p.cats {

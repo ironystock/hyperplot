@@ -38,10 +38,18 @@ func shareError(marks []markView, i, j int, why string) error {
 }
 
 // catSeries checks ms, which are the data of marks, and returns them as
-// series over the chart's categories, which become p.cats in the order in
-// which they first appear, with the group and the table column of each.
+// series over the chart's categories, X.Categories or those of the marks in
+// the order in which they first appear, which become p.cats, with the group and the table column of each.
 func (p *plan) catSeries(marks []markView, ms []catMark) ([]catSeries, []elGroup, []headCol, error) {
 	idx := map[string]int{}
+	list, err := p.c.catList()
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	for i, c := range list {
+		idx[c] = i
+	}
+	p.cats = append(p.cats, list...)
 	xs := make([]Categories, len(ms))
 	slots := make([]int, len(ms))
 	groups := make([]elGroup, len(ms))
@@ -65,7 +73,7 @@ func (p *plan) catSeries(marks []markView, ms []catMark) ([]catSeries, []elGroup
 				return nil, nil, nil, fmt.Errorf("%scategory %q appears more than once", pre, c)
 			}
 			seen[c] = true
-			if _, ok := idx[c]; !ok {
+			if _, ok := idx[c]; !ok && list == nil {
 				idx[c] = len(p.cats)
 				p.cats = append(p.cats, c)
 			}
@@ -86,7 +94,9 @@ func (p *plan) catSeries(marks []markView, ms []catMark) ([]catSeries, []elGroup
 		groups[i].slot = slots[i]
 		ss[i] = catSeries{name: m.name, y: slices.Repeat([]float64{math.NaN()}, len(p.cats))}
 		for j, c := range xs[i] {
-			ss[i].y[idx[c]] = m.y[j]
+			if k, ok := idx[c]; ok {
+				ss[i].y[k] = m.y[j]
+			}
 		}
 	}
 	return ss, groups, cols, nil

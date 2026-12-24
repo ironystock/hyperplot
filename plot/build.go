@@ -65,7 +65,8 @@ type plan struct {
 	// on axes. A plan has series or el, never both.
 	el *elChart
 
-	// Categories of a band x axis, in order of first appearance.
+	// Categories of a band x axis: X.Categories, or those of the marks in
+	// order of first appearance.
 	cats   []string
 	catIdx map[string]int
 	catKey []string
@@ -136,6 +137,11 @@ type plan struct {
 	yLin, xLin linearAxis
 	yLog, xLog logAxis
 
+	// margins is Chart.MinMargins, as planMargins returns it, and autoH
+	// whether the chart's height follows from its rows, not from Height.
+	margins Margins
+	autoH   bool
+
 	// Layout: content box (inside the standalone margin) and plot box.
 	cl, cr, ct, cb float64
 	l, r, t, b     float64
@@ -184,6 +190,9 @@ func newPlan(c *Chart) (*plan, error) {
 		return nil, err
 	}
 	if p.h, err = dimension("Height", c.Height, defaultHeight); err != nil {
+		return nil, err
+	}
+	if p.margins, err = c.planMargins(p.w); err != nil {
 		return nil, err
 	}
 	switch f := c.FontSize; {
@@ -643,6 +652,18 @@ func (p *plan) buildSeries(views []markView) error {
 		p.series = append(p.series, s)
 		p.kinds = p.kinds.with(s.kind)
 	}
+	list, err := p.c.catList()
+	if err != nil {
+		return err
+	}
+	if list != nil {
+		if err := p.checkCatList(); err != nil {
+			return err
+		}
+		p.xk = xBand
+	} else if p.xk == xNone {
+		p.xk = p.c.X.shared // the axis of the charts it is aligned with
+	}
 	if err := p.checkAnnotKinds(); err != nil {
 		return err
 	}
@@ -671,8 +692,7 @@ func (p *plan) buildSeries(views []markView) error {
 	if p.xk == xBand {
 		p.catIdx = make(map[string]int)
 		seenCat := make(map[string]bool)
-		for _, s := range p.series {
-			cats, _ := s.x.(Categories)
+		add := func(cats Categories) {
 			for _, c := range cats {
 				if _, ok := p.catIdx[c]; !ok {
 					p.catIdx[c] = len(p.cats)
@@ -680,6 +700,16 @@ func (p *plan) buildSeries(views []markView) error {
 					p.catKey = append(p.catKey, uniqueKey(c, seenCat))
 				}
 			}
+		}
+		if list != nil {
+			if err := p.useCatList(list); err != nil {
+				return err
+			}
+			add(list)
+		}
+		for _, s := range p.series {
+			cats, _ := s.x.(Categories)
+			add(cats) // none but those of a list
 		}
 		p.tickOptions()
 	}

@@ -103,7 +103,9 @@ func (p *plan) layout() {
 
 	// Top: title row, legend rows, Y label row, padding.
 	p.t = p.layoutHeader((bottom-p.ct)/2-plotPadTop) + plotPadTop
-	p.b = math.Max(bottom, p.t+1)
+	least, below := p.upDown()
+	p.lowerPlot(least)
+	p.b = math.Max(math.Min(bottom, p.h-below), p.t+1)
 	if p.eqInset > 0 {
 		// EqualScale's y pass (see equalScale): the plot shorter by the
 		// inset at each end, after the header kept its budget, and the
@@ -162,11 +164,11 @@ func (p *plan) layout() {
 	}
 	// EqualScale's y passes never let the left margin narrow (see
 	// equalScale); eqMinLeft is 0 otherwise.
-	left = math.Max(left, p.eqMinLeft)
+	left = math.Max(math.Max(left, p.eqMinLeft), p.margins.Left-p.cl)
 	p.l = p.cl + left
 
 	// Direct labels fix the right margin; they depend only on Y.
-	right := float64(minRight)
+	right := math.Max(minRight, p.margins.Right-p.pad)
 	if w := p.planDirectLabels(); w > 0 {
 		right = math.Max(right, math.Min(w+14, cw/3))
 	}
