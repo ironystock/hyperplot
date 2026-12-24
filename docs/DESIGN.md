@@ -4209,6 +4209,19 @@ Python.
   hoverable-tooltip case checks that `elementFromPoint` in the tooltip's
   box is the chart, not the tooltip, while the hold keeps the point, and
   that a click there selects what lies under it.
+  `symbols.browser.mjs` (dot symbols, no Go) checks on the
+  `dot-symbols-xy` reference that the pointer, the keyboard and select
+  find every symbol, that a symbol the page's CSS hides is skipped, and
+  that the tooltip key's painted pixels are the symbol's outline, in light
+  and in forced colours. On charts it writes with the reference's
+  outlines: a filter drops a point and the y scale follows, so the morph
+  gives kept elements another symbol, and no frame draws a shape between
+  two symbols while a point that only moves glides (dots that change
+  nothing are matched to themselves, so without the new scale no element
+  would change symbol); a slide from the window [0, 60] to [3, 66] scales
+  the line and only translates the symbols; and with `hx-plot-marks.js`,
+  `data-hp-active` and select land on a `path` in mode `x`, also 15 px
+  off the centre of a triangle of r 12.
   `tutorial-stream.browser.mjs` builds the server guide's Python from its
   Markdown (Appendix B as `hp_wire.py`, the five `server.py` parts,
   `static/` from `node_modules` and `client/`), runs the guide's Handler

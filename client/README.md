@@ -543,6 +543,11 @@ dot selects at its centre, a touch tap 20 px off selects, a click up the
 column selects the row with no key, `data-hp-active` follows the pointer
 and the keyboard and survives a morph but not a history-cache copy, and
 the tooltip does not catch a click;
+`symbols.browser.mjs` checks dots drawn as symbols: the pointer, the
+keyboard, select and a CSS filter treat them as circles, the tooltip key is
+painted as the symbol (in forced colours too), a morph that changes symbols
+draws nothing half way, a slide never scales one, and `hx-plot-marks.js`
+marks and selects one in mode `x`;
 `tables.browser.mjs`, `slide.browser.mjs`, `dashboard.browser.mjs` and
 `dashboard-a11y.browser.mjs` build and run the Go dashboard.
 `recipe-sse-events.browser.mjs` runs the sse-events recipe (a named SSE event
