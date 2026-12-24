@@ -39,7 +39,7 @@ from typing import Optional, Sequence, Union
 from hp_wire import join_parts, number, reading, tips_json, wire_text, xml_attr, xml_text
 from render import (CLIP_PAD, DASH, ELEMENTS, LEGEND_ROW, MAX_SERIES, MISSING_CELL, Bullet, Chart, Funnel, Gauge, Pie, Rule,
                     Treemap, _check_css, _check_id, _desc, _plural, _round_half_up, _svg_head, _table, author_classes,
-                    coord, finite, keys, num, value_form)
+                    coord, dash_text, finite, keys, num, value_form)
 from textwidth import truncate, width
 
 # The most slices, Other included. They sit in a ring, so the last coloured
@@ -177,7 +177,7 @@ def size_text(c: Chart, m: Union[Pie, Funnel, Treemap, Gauge], v: float) -> Opti
     the format gives no text, or the dash: a part without a value is left
     out, never written as a dash (spec §3.5)."""
     s = m.format(v) if m.format else value_form(v)
-    return None if s.strip() in ('', DASH) else wire_text(s + c.unit)
+    return None if not s.strip() or dash_text(s) == DASH else wire_text(s + c.unit)
 
 
 def check_share(c: Chart, why: str) -> None:

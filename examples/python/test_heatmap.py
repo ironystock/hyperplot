@@ -270,7 +270,7 @@ class Heatmaps(Checks):
         """A format whose text is a dash with spaces around it gives no
         value: the table writes the missing form, never a bare dash (spec
         §3.8), as Go's TestFormatterDash has it."""
-        dash, ys, cats = lambda v: f' {DASH} ', [1, 2], ['a', 'b']
+        dash, ys, cats = lambda v: f' {DASH}\x01', [1, 2], ['a', 'b']
         cells = dict(x0=0, y0=0, size=1, cols=2, values=ys, thresholds=[1])
         for mark, more in ((Heatmap('n', cats, ['r', 'r'], ys, show_values=True, format=dash), {}),
                            (Pie('n', cats, ys, format=dash), {}),

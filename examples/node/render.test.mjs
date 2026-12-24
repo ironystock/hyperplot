@@ -2499,7 +2499,7 @@ test('shapes over the data: g.hp-overlay straight after g.hp-marks, g.hp-annot o
 
 test('a label or a series name that is itself a dash is written as a missing value is (spec §3.8)', () => { // as Go's TestDashNames
   const x = { floats: [1, 2] }
-  for (const t of ['–', ' – ']) {
+  for (const t of ['–', ' – ', '–\x01', '\ufffe –']) {
     const a = { type: 'dot', name: t, x, y: [1, 2], labels: [t, ''] }
     for (const more of [[], [{ type: 'dot', name: 'b', x, y: [2, 3] }], [{ type: 'line', name: 'l', x, y: [2, 3] }]]) {
       const { table } = render({ id: 'd', title: 'D', width: 400, height: 200, marks: [a, ...more] })

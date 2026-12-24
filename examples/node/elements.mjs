@@ -3,7 +3,7 @@
 // axis: a row's reading as its target's title, a legend that wraps, and
 // the whole document of a funnel, a treemap, a gauge or a heatmap
 // (elementChart). A pie writes its own, and a horizontal chart (horizontal.mjs) keeps its axes.
-import { cell, DASH, FONT, num, round2, th, valueNumber } from './common.mjs'
+import { cell, DASH, dashText, FONT, num, round2, th, valueNumber } from './common.mjs'
 import { symbolKeyPath } from './symbols.mjs'
 import { textWidth, truncate } from './textwidth.mjs'
 import { joinParts, keys, number, tipsJson, xmlAttr, xmlText } from './wire.mjs'
@@ -161,7 +161,7 @@ function matrix(i0, { cols }, rows) {
 }
 
 /** textPart is a value's part, or null, no value, for a text that a formatter has made a dash of: a table would read it as missing. */
-export const textPart = (t) => ([DASH, ''].includes(t.trim()) ? null : t)
+export const textPart = (t) => ([DASH, ''].includes(dashText(t).trim()) ? null : t)
 
 /**
  * valueWriter returns how a bullet, a gauge and a heatmap write their values:

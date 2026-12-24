@@ -3890,6 +3890,9 @@ Rules:
   An empty value (`Dot.ValueFormat`'s `""`, a marker with no value worth
   reading) is not missing: its cell is empty and the announcement reads
   the entry's name alone (`"Keller · 10: Goals"`), never "no data".
+  A caller's own text may be a dash too: a formatter's, a `Dot`'s label or
+  a series' name, with or without spaces around it. The table then writes
+  the same cell, since the dash would be skipped whoever wrote it.
 - **Screen-reader browse mode.** NVDA and JAWS stay in browse mode on a focused
   `role="img"`, where the arrow keys move their virtual cursor and never reach
   the page, so keyboard reading works for screen-reader users only after they

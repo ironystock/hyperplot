@@ -101,7 +101,7 @@ test('the description of a heatmap, and one without data', () => {
 })
 
 test('a format whose text is a dash with spaces around it gives no value, in any chart: the table never writes a bare dash (spec §3.8)', () => { // as Go's TestFormatterDash
-  const format = () => ' – '
+  const format = () => ' –\x01'
   const [y, x, floats] = [[1, 2], { categories: ['a', 'b'] }, { floats: [1, 2] }]
   const cells = { type: 'cells', name: 'n', x0: 0, y0: 0, cellSize: 1, cols: 2, values: y, thresholds: [1] }
   for (const [mark, chart] of [

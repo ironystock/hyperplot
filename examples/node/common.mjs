@@ -1,6 +1,6 @@
 // common.mjs: the small helpers that render.mjs and pie.mjs share: the
 // number and text forms, class names, colour slots and table cells.
-import { number, xmlText } from './wire.mjs'
+import { number, xmlChars, xmlText } from './wire.mjs'
 
 export const DASH = '–' // U+2013: a missing value (spec §3.5)
 export const FONT = "system-ui, -apple-system, 'Segoe UI', sans-serif"
@@ -147,8 +147,8 @@ export function assignSlots(series) {
   })
 }
 
-/** dashText is a value's text, or the missing form for a dash with spaces around it, which a table must not write bare (spec §3.8). */
-export const dashText = (t) => (String(t).trim() === DASH ? DASH : t)
+/** dashText is a value's text, or the missing form for a dash with spaces or characters XML drops around it, which a table must not write bare (spec §3.8). */
+export const dashText = (t) => (xmlChars(String(t)).trim() === DASH ? DASH : t)
 
 export const cell = (v) => (v === DASH
   ? `<td><span aria-hidden="true">${DASH}</span><span class="hp-sr"> no data</span></td>` // screen readers skip a bare dash

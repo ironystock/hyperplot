@@ -118,11 +118,11 @@ func (p *plan) yValue(v float64) string {
 }
 
 // bareDash reports whether a text reads as a missing value: a dash, with
-// or without spaces around it (or controls, which the markup drops), which
-// the table must spell out for screen readers (spec §3.8).
+// or without spaces around it (or characters the markup drops: controls,
+// U+FFFE and U+FFFF), which the table must spell out for screen readers (spec §3.8).
 func bareDash(s string) bool {
 	return strings.Contains(s, missing) && strings.TrimFunc(s, func(r rune) bool {
-		return unicode.IsSpace(r) || unicode.IsControl(r)
+		return unicode.IsSpace(r) || unicode.IsControl(r) || r == 0xFFFE || r == 0xFFFF
 	}) == missing
 }
 

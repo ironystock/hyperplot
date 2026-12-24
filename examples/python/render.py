@@ -3016,9 +3016,9 @@ def compact(v: float) -> str:
 
 
 def dash_text(s: str) -> str:
-    """A value's text, or the missing form for a dash with spaces around it,
-    which a table must not write bare (spec §3.8)."""
-    return DASH if s.strip() == DASH else s
+    """A value's text, or the missing form for a dash with spaces or characters
+    XML drops around it, which a table must not write bare (spec §3.8)."""
+    return DASH if _xml_chars(s).strip() == DASH else s
 
 
 def size_text(p: Plan, v: float, unit: bool = True) -> str:

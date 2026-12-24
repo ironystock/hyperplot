@@ -30,7 +30,7 @@ from typing import Optional, Sequence
 
 from hp_wire import reading, wire_text, xml_text
 from render import (DASH, MAX_CELLS, MAX_CELLS_NAMED, RAMP_OPACITY, Chart, Grid, Heatmap, _check_id, _desc, _plural, _table,
-                    coord, finite, keys, nice_thresholds)
+                    coord, dash_text, finite, keys, nice_thresholds)
 from render_el import (FONT_SIZE, MIN_SIZE, Box, LegendItem, cell, check_share, check_size, group_tag, legend_items, px, r2,
                        size_text, svg_el)
 from render_rows import AXIS_ROW, MAX_HEIGHT, MIN_ROW, PLOT_PAD, bands, names_svg, row_names, thin
@@ -208,7 +208,7 @@ def value_labels(p: HeatmapPlan) -> list[str]:
         return []
     left, top, right, bottom = p.box
     w, h = (right - left) / len(p.cols), (bottom - top) / len(p.rows)
-    texts = ['' if v is None or (s := p.steps.number(v)).strip() == DASH else s for v in p.vals]
+    texts = ['' if v is None or dash_text(s := p.steps.number(v)) == DASH else s for v in p.vals]
     if FONT_SIZE + 2 > h or any(width(s, FONT_SIZE) + 2 * CELL_PAD > w for s in texts):
         return []
     out = []

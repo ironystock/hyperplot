@@ -26,7 +26,7 @@ from typing import Callable, Optional, Sequence, Union
 
 from hp_wire import join_parts, reading, wire_text, xml_text
 from render import (DASH, Bullet, Chart, Gauge, Mark, Pen, Plan, Point, Range, Series, _check_css, _check_id, _clamp_px, _desc,
-                    _describe_y, _plural, _round_half_up, _show, _table, author_classes, finite, keys, num, value, value_form,
+                    _describe_y, _plural, _round_half_up, _show, _table, author_classes, dash_text, finite, keys, num, value, value_form,
                     wf_number)
 from render_el import (FONT_SIZE, Box, LegendItem, Ring, cell, check_share, check_size, check_slot, group_tag, legend_items,
                        r2, sector, size_text, svg_el)
@@ -91,7 +91,7 @@ def range_text(rs: Sequence[Range], v: float, start: Optional[float], number: Te
     if j == len(rs):
         return f'above {rs[-1].label or text(rs[-1].to)}'
     s = rs[j].label or bounds_text(rs[j - 1].to if j else start, rs[j].to, number, text)
-    return None if s.strip() == DASH else s
+    return None if dash_text(s) == DASH else s
 
 
 def range_keys(rs: Sequence[Range]) -> list[LegendItem]:
@@ -285,7 +285,7 @@ class GaugePlan:
         """v as a part, None when the mark's format gives it no text, or a
         dash with spaces around it, which would read as missing too."""
         s = size_text(self.c, self.mark, v)
-        return None if s is None or s.strip() == DASH else s
+        return None if s is None or dash_text(s) == DASH else s
 
     @property
     def scale(self) -> str:
