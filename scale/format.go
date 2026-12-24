@@ -114,11 +114,17 @@ func FormatExponent(v float64, decimals int) string {
 	}
 	decimals = max(0, min(decimals, 12))
 	exp := int(math.Floor(log10(math.Abs(v))))
-	m := v / math.Pow10(exp)
+	mantissa := func() float64 {
+		if exp < -300 { // 10^exp has too few digits there, or none
+			return v * 1e100 / math.Pow10(exp+100)
+		}
+		return v / math.Pow10(exp)
+	}
+	m := mantissa()
 	// Rounding the mantissa can carry it to 10 (9.99 → "10.0").
 	if strings.HasPrefix(fixed(math.Abs(m), decimals), "10") {
 		exp++
-		m = v / math.Pow10(exp)
+		m = mantissa()
 	}
 	return FormatNumber(m, decimals) + powerOfTen(exp)
 }

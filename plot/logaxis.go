@@ -189,7 +189,7 @@ func (s *series) dropX() {
 			xs = slices.Clone(x)
 		}
 		xs[i] = math.NaN()
-		if valid(s.y[i]) && !s.missingSize(i) && (s.base == nil || valid(s.base[i])) {
+		if valid(s.y[i]) && !s.missingSize(i) && (i >= len(s.base) || valid(s.base[i])) {
 			s.dropped.x++
 		}
 	}
