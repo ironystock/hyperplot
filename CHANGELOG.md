@@ -298,6 +298,11 @@ under **Changed** and marked **Breaking**.
 - hpcheck asks a server for everything over one connection for as long as
   the server keeps it open. A long run opened thousands, which on Windows
   could use up the ports and fail with WinError 10048.
+- The Node example draws an upright chart whose `y.domain` has its ends
+  reversed (as if in order) or equal (an automatic domain), as Go does. The
+  first threw a `TypeError`, and the second could loop forever, as could
+  values that differ by float noise. A `y.domain` with an end that is no
+  number is an error that says so.
 
 ## [0.20.0] - 2026-12-23
 

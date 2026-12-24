@@ -308,7 +308,7 @@ import { rampClass, rampKeys, RAMP_OPACITY } from './ramp.mjs'
 import { BAND_PAINT, bands, rowAxis, rowBand } from './rows.mjs'
 import { checkSymbols, dotSvg, symbolKeyPath, symbolReach } from './symbols.mjs'
 import { textWidth as fontWidth } from './textwidth.mjs'
-import { nice, steps, thinSteps } from './ticks.mjs'
+import { fixedDomain, nice, steps, thinSteps } from './ticks.mjs'
 import { renderTreemap } from './treemap.mjs'
 import { renderUnits } from './units.mjs'
 import { joinParts, keys, number, timeValue, tipsJson, wireText, xmlAttr, xmlChars, xmlText } from './wire.mjs'
@@ -1807,7 +1807,8 @@ function tickLabel(t, ticks) {
 // ---- Stage 2: y mappers ---------------------------------------------------------
 
 const yMappers = {
-  // linear is the y scale: the given domain, or the extent of every
+  // linear is the y scale: the given domain, its ends in either order
+  // (equal ends are an automatic one's: fixedDomain), or the extent of every
   // drawn edge and rule on nice ticks, with zero in it for bars, bins,
   // areas, waterfalls, bullets and y.zero, and as far on both sides of it for
   // diverging bars, whose labels are magnitudes. A waterfall's edges are its running totals, so
@@ -1823,11 +1824,12 @@ const yMappers = {
     if (levels) [lo, hi] = divergingDomain([lo, hi])
     if (lo > hi) [lo, hi] = [0, 1]
     if (axis.zero || series.some((s) => ['bar', 'bins', 'area', 'waterfall', 'bullet'].includes(s.type))) [lo, hi] = [Math.min(lo, 0), Math.max(hi, 0)]
-    if (lo === hi) [lo, hi] = [lo - 1, hi + 1] // a degenerate domain is widened (spec §4.2)
+    if (lo === hi) [lo, hi] = lo - 1 === lo ? widen(lo, hi) : [lo - 1, hi + 1] // a degenerate domain is widened (spec §4.2)
     const count = Math.max(2, Math.floor((B - T) / 32))
     let y0, y1, step
-    if (axis.domain) {
-      [y0, y1] = axis.domain
+    const fixed = fixedDomain(axis, 'y')
+    if (fixed) {
+      [y0, y1] = fixed
       step = nice(y1 - y0, count)
     } else if (over) {
       [y0, y1] = over
@@ -1836,11 +1838,12 @@ const yMappers = {
       step = nice(hi - lo, count)
       y0 = clean(Math.floor(lo / step) * step)
       y1 = clean(Math.ceil(hi / step) * step)
+      if (y0 === y1) [y0, y1] = [lo, hi] // values too close together for clean
     }
     let ticks = []
-    if (over && !axis.domain) ticks = over[3] ? thinSteps(y0, y1, step, B - T, TICK_GAP_Y) : steps(y0, y1, step)
-    else for (let v = y0; v <= y1 + step / 1e6; v = clean(v + step)) ticks.push(v)
-    return { y0, y1, step, ticks, label: levels ? (v) => number(Math.abs(v)) : number, fixed: Boolean(axis.domain), map: (v) => B - ((v - y0) / (y1 - y0)) * (B - T) }
+    if (over && !fixed) ticks = over[3] ? thinSteps(y0, y1, step, B - T, TICK_GAP_Y) : steps(y0, y1, step)
+    else for (let v = y0; v <= y1 + step / 1e6 && !(v <= ticks.at(-1)); v = clean(v + step)) ticks.push(v)
+    return { y0, y1, step, ticks, label: levels ? (v) => number(Math.abs(v)) : number, fixed: Boolean(fixed), map: (v) => B - ((v - y0) / (y1 - y0)) * (B - T) }
   },
 
   // log is the y scale of an axis with log, as xMappers.log is x's. Its

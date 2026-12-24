@@ -7373,6 +7373,10 @@ open" below.
   `size` on another mark (Node ignores it; Go's types have no such
   field) and treats a `bubble.max` or `bubble.radius` beyond 1e300 as
   invalid, where Go accepts such a `Max`.
+- The Node example takes a fixed `y.domain` as Go does, upright or
+  `horizontal`: its ends in either order, equal ends for an automatic
+  domain, and an error for an end that is no number within ±1e300. A linear
+  `x.domain` with such an end is automatic there, where Go returns an error.
 - Where the Node example's dot symbols, log axes, bins and pies (`pie.mjs`,
   `symbols.mjs`, `log.mjs`, `bins.mjs`) differ from Go's. Symbols: the paths are
   Go's; a scatter's legend keys are circles only beside a series with a

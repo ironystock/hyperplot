@@ -20,7 +20,7 @@ import { fixedLogDomain, logDomain, logMap, logTicks, niceLog, withinDecade } fr
 import { autoHeight, bands, BAR_GAP, BAR_WIDTH, MIN_ROW, rowLabels, ROW_PAD, ROW_TEXT, sideBySide, thin } from './rows.mjs'
 import { symbolReach } from './symbols.mjs'
 import { textWidth, truncate } from './textwidth.mjs'
-import { roundDomain, roundTicks, thinSteps } from './ticks.mjs'
+import { fixedDomain, roundDomain, roundTicks, thinSteps } from './ticks.mjs'
 import { keys, number, xmlAttr, xmlText } from './wire.mjs'
 
 const F = 12 // the font size
@@ -126,8 +126,7 @@ export function layoutTurned(chart, { cats, series, rules, annots, bubble, legen
 function valueScale(axis, [lo, hi], zero, L, R, width, fit, magnitudes) {
   const log = Boolean(axis.log)
   const count = Math.max(2, Math.round((R - L) / VALUE_SPACING))
-  const d = axis.domain
-  const given = log ? fixedLogDomain(axis) : d && d[0] !== d[1] ? [Math.min(...d), Math.max(...d)] : null
+  const given = log ? fixedLogDomain(axis) : fixedDomain(axis, 'y')
   const [y0, y1] = given ?? fit ?? (log ? niceLog(...logDomain(lo, hi)) : roundDomain(lo, hi, zero, count))
   const map = log ? logMap(y0, y1, L, R) : (v) => L + ((v - y0) / (y1 - y0)) * (R - L)
   // Over a decade or more a log axis's ticks each have their own form.

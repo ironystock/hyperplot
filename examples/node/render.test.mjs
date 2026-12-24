@@ -539,6 +539,29 @@ test('values never cause an error; structure does', () => {
   assert.throws(bad(Array.from({ length: 9 }, (_, j) => ({ type: 'dot', name: `${j}`, x: { floats: [1] }, y: [1] }))), /at most 8/)
 })
 
+test('y.domain: ends in either order, equal ends for none, and an error for no numbers, as Go has them', () => {
+  const dot = { type: 'dot', name: 'a', x: { categories: ['p', 'q'] }, y: [2, 7] }
+  const draw = (y, over = {}) => render({ id: 'd', title: 'Domain', width: 320, height: 200, y, ...over, marks: [dot] }).svg
+  for (const over of [{}, { horizontal: true }]) {
+    assert.equal(draw({ domain: [9, 0] }, over), draw({ domain: [0, 9] }, over))
+    assert.equal(draw({ domain: [9, 1], log: true }, over), draw({ domain: [1, 9], log: true }, over))
+    for (const domain of [[5, 5], [0, 0], []]) assert.equal(draw({ domain }, over), draw(undefined, over))
+    for (const domain of [[0, NaN], [Infinity, 1], [3], [null, 5], [-1e308, 1e308]]) {
+      assert.throws(() => draw({ domain }, over), /render: y\.domain \[.*\] must be two finite numbers within ±1e300/)
+    }
+  }
+  assert.match(draw({ domain: [9, 0] }), / data-hp-y="linear 0 9" /)
+  assert.equal(draw({ domain: [5, 5], zero: true }), draw({ zero: true }))
+  // A bubble chart's equal ends are automatic too, and so fitted to them.
+  const bubbles = (y) => render({ id: 'b', title: '', y, marks: [{ ...dot, size: [4, 9] }] }).svg
+  assert.equal(bubbles({ domain: [5, 5] }), bubbles({}))
+  // Ends, or values, that differ by float noise have ticks that would never
+  // move on: they end.
+  assert.match(draw({ domain: [5, 5.000000000000001] }), / data-hp-y="linear 5 5\.000000000000001" /)
+  assert.match(render({ id: 'n', title: '', marks: [{ ...dot, y: [1e15, 1e15 + 1] }] }).svg, / data-hp-y="linear 1000000000000000 1000000000000001" /)
+  assert.match(render({ id: 'n', title: '', marks: [{ ...dot, y: [1e17, 1e17] }] }).svg, / data-hp-y="linear 90000000000000000 110000000000000000" /)
+})
+
 // ---- Waterfalls: running totals, step classes, links and parts ----------------
 
 // joinedCells joins each table row's part cells under their data-hp-part
