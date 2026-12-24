@@ -12,7 +12,9 @@ import (
 // drawn on an x and a y axis (a Pie's slices), read in hover mode el
 // (spec/spec.md §3.5.1). It shares the chart's sizes, header, legend,
 // tooltip rows and table head with charts on axes, and nothing else, so a
-// chart on axes never runs any of it.
+// chart on axes never runs any of it: a horizontal chart, which is read in
+// mode el too, keeps its axes and borrows only the payload, the reading and
+// the target of a row (see horizontal.go).
 //
 // A new element mark plugs in with an entry in markTypes (build.go) whose
 // markView has el set, and a type that implements elMark: build turns the
@@ -57,6 +59,9 @@ type elChart struct {
 	cols    []headCol
 	foot    []string
 
+	// autoHeight is the height below the header of a chart without a Height;
+	// 0 for a mark that takes the default height, as every chart does.
+	autoHeight float64
 	// minHeight is the least height below the header the mark can be drawn
 	// in; the header drops rows (see layoutHeader) to leave it.
 	minHeight float64
@@ -64,6 +69,9 @@ type elChart struct {
 	// targets hold arcs, which neither CSS nor the tween companion can
 	// interpolate (spec/spec.md §6.8.4).
 	snaps bool
+	// axes writes the axis groups (g.hp-axis), after g.hp-marks; nil for
+	// none.
+	axes func(w *svg.Writer)
 	// empty reports that the chart has nothing to draw: it says "No data".
 	empty bool
 }
@@ -147,7 +155,13 @@ func (p *plan) planEl(marks []markView) error {
 	p.cl, p.cr, p.ct, p.cb = p.pad, p.w-p.pad, p.pad, p.h-p.pad
 	p.clip = clipPad
 	h := p.cb - p.ct
-	e.mark.layout(p, e, p.layoutHeader(h-math.Max(h/2, e.minHeight)))
+	budget := h - math.Max(h/2, e.minHeight)
+	if p.c.Height == 0 && e.autoHeight > 0 {
+		budget = math.Inf(1)
+		p.h = autoHeight(p.layoutHeader(budget) + e.autoHeight + p.pad)
+		p.cb = p.h - p.pad
+	}
+	e.mark.layout(p, e, p.layoutHeader(budget))
 	return nil
 }
 
@@ -239,6 +253,9 @@ func (p *plan) writeEl(w *svg.Writer) {
 		w.Close("g")
 	}
 	w.Close("g")
+	if e.axes != nil {
+		e.axes(w)
+	}
 
 	// The labels let the pointer through, so that a target under one keeps
 	// its native title (§3.3).
@@ -265,13 +282,19 @@ func (p *plan) writeTargets(w *svg.Writer, group int) {
 		if r.group != group || r.d == "" {
 			continue
 		}
-		w.Open("path", append([]svg.Attr{
-			svg.A("id", p.id+"-e-"+r.key), svg.A("class", r.class),
-			svg.A("data-hp-i", strconv.Itoa(i)), svg.A("d", r.d),
-		}, r.paint...)...)
-		w.Elem("title", p.el.row(i).reading())
-		w.Close("path")
+		p.writeTarget(w, r.key, i, r.class, r.d, r.paint, p.el.row(i))
 	}
+}
+
+// writeTarget writes the target of metadata row i, whose key gives its id:
+// the path d, painted so, titled with what the row says.
+func (p *plan) writeTarget(w *svg.Writer, key string, i int, class, d string, paint []svg.Attr, row tipRow) {
+	w.Open("path", append([]svg.Attr{
+		svg.A("id", p.id+"-e-"+key), svg.A("class", class),
+		svg.A("data-hp-i", strconv.Itoa(i)), svg.A("d", d),
+	}, paint...)...)
+	w.Elem("title", row.reading())
+	w.Close("path")
 }
 
 // table writes the rows as a flat table (spec/spec.md §3.8): one body row

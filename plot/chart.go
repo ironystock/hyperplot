@@ -6,7 +6,7 @@
 //
 // A [Chart] is plain data: a size, two axes and a list of marks ([Line],
 // [Area], [Bar], [Bins] (a histogram), [Dot] (with Size, a bubble chart),
-// [Waterfall], [Box] and [Candle], or a [Pie] alone, and the annotations
+// [Waterfall], [Box] and [Candle], or a [Pie] or a [Funnel] alone, and the annotations
 // [RuleY], [RuleX], [SpanX], [SpanY] and [Shape]).
 // [Chart.Render] turns it into a self-describing, accessible SVG element
 // whose output is deterministic, so the same data always yields the same
@@ -70,7 +70,11 @@ type Chart struct {
 	// generated.
 	Description string
 	// Width and Height are the size in pixels, 640 × 320 by default. Each
-	// must be at least 50 and at most 32768.
+	// must be at least 50 and at most 32768. The default height of a chart
+	// with Horizontal, and of a [Funnel], follows from its number of
+	// categories instead: a row for each, as high as its bars at BarWidth
+	// (or its dots) plus 8 px, and at least 24 px and what its label needs.
+	// Set Height to keep a live chart's size as categories come and go.
 	Width, Height float64
 	// FontSize is the base font size in pixels, 12 by default, between 4
 	// and 96. It sizes every kind of chart text that TypeSizes leaves at
@@ -86,6 +90,25 @@ type Chart struct {
 	// Stack stacks Bars and Bins (and Areas) instead of grouping (or
 	// overlapping) them.
 	Stack bool
+	// Horizontal exchanges the places of the axes and not their roles: X
+	// still holds the categories, which run down the left in order of
+	// appearance, and Y the values, along the bottom. It suits long
+	// category names and many categories. It draws [Bar], [Box] and [Dot]
+	// over Categories; a [Funnel] is always horizontal. Any other mark, and
+	// x values of another kind, are errors.
+	//
+	// The marks keep all their options, and Stack stacks to the left and
+	// right of zero. A [RuleY] is a vertical line and a [SpanY] a vertical
+	// band, labeled above the plot; a [RuleX] and a [SpanX] mark a category
+	// and a run of categories, and SpanX.Height is the width of its band from
+	// the plot's left edge. Labels too wide for the left margin, at most a
+	// third of the chart, are cut, or split into two lines with
+	// X.WrapLabels.
+	//
+	// The chart is read in hover mode "el": the pointer reads the category
+	// whose row it is over, and the arrow keys step down the rows. A window
+	// of categories does not slide, and there is nothing to brush.
+	Horizontal bool
 	// Legend controls the legend; see [LegendMode].
 	Legend LegendMode
 	// Animate adds the "hp-anim" class, so that the stylesheet's CSS

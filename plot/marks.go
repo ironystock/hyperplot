@@ -713,10 +713,14 @@ type series struct {
 	// lo and hi are the lower and upper edges in data units, owned by
 	// the renderer. Missing points are NaN.
 	lo, hi []float64
-	// px, pyLo and pyHi are pixel positions, NaN when missing.
+	// px, pyLo and pyHi are pixel positions, NaN when missing: px on the
+	// axis of the x values, pyLo and pyHi on that of the y values. turn is
+	// Chart.Horizontal, where px runs down the screen and pyLo and pyHi run
+	// across it: read a point's place on the screen with at.
 	px, pyLo, pyHi []float64
+	turn           bool
 	// snapY is how far snapDots moved each point of a kindDot onto a
-	// line in y (drawn minus mapped position), nil when it moved none.
+	// line along the y values' axis (drawn minus mapped position), nil when it moved none.
 	snapY []float64
 	round []bool // kindBar: whether a bar's data end is rounded
 	// total is kindWaterfall's running total after each step, owned by

@@ -249,22 +249,23 @@ func (p *plan) writeBox(w *svg.Writer, s *series, gi, n int) {
 		dx := math.Min(boxStroke/2, thick/2)
 		capW := thick / 4
 		yLow, yQ1, yMed, yQ3, yHigh := p.yPixel(b.low), p.yPixel(b.q1), p.yPixel(b.med), p.yPixel(b.q3), p.yPixel(b.high)
-		var d svg.Path
-		d.M(x0+dx, yQ3).V(yQ1).H(x1-dx).V(yQ3).Z().
-			M(cx, yQ1).V(yLow).M(cx-capW, yLow).H(cx+capW).
-			M(cx, yQ3).V(yHigh).M(cx-capW, yHigh).H(cx + capW)
+		d := axisPath{turn: p.turn}
+		d.move(x0+dx, yQ3).value(yQ1).key(x1-dx).value(yQ3).close().
+			move(cx, yQ1).value(yLow).move(cx-capW, yLow).key(cx+capW).
+			move(cx, yQ3).value(yHigh).move(cx-capW, yHigh).key(cx + capW)
 		key := s.key + "-" + p.catKey[ci]
 		w.Open("path", svg.A("id", p.id+"-b-"+key), svg.A("class", "hp-box"), svg.A("d", d.String()),
 			svg.A("fill", "currentColor"), svg.A("fill-opacity", "0.12"), svg.A("stroke", "currentColor"), svg.A("stroke-width", "1.5"))
 		w.Elem("title", p.pointTitle(s, i))
 		w.Close("path")
-		var m svg.Path
-		m.M(x0+dx, yMed).H(x1 - dx)
+		m := axisPath{turn: p.turn}
+		m.move(x0+dx, yMed).key(x1 - dx)
 		w.Void("path", svg.A("id", p.id+"-m-"+key), svg.A("class", "hp-median"), svg.A("d", m.String()),
 			svg.A("fill", "none"), svg.A("stroke", "currentColor"), svg.A("stroke-width", "2"))
 		for k, v := range b.out {
+			ox, oy := p.xy(cx, p.yPixel(v))
 			attrs := []svg.Attr{
-				svg.A("class", "hp-outlier"), svg.N("cx", cx), svg.N("cy", p.yPixel(v)), svg.A("r", strconv.Itoa(outlierRadius)),
+				svg.A("class", "hp-outlier"), svg.N("cx", ox), svg.N("cy", oy), svg.A("r", strconv.Itoa(outlierRadius)),
 				svg.A("fill", "none"), svg.A("stroke", "currentColor"), svg.A("stroke-width", "1.5"),
 			}
 			if k >= maxOutlierTitles {

@@ -15,6 +15,9 @@ import (
 // change.
 var tipsPayload = regexp.MustCompile(`<metadata class="hp-tips">.*?</metadata>`)
 
+// bandTitles matches the title of a row band, which says what its row does.
+var bandTitles = regexp.MustCompile(`pointer-events="all"><title>.*?</title>`)
+
 // withOmitMissing returns a copy of c whose Dots set OmitMissing to omit.
 func withOmitMissing(c *Chart, omit bool) *Chart {
 	out := *c
@@ -93,7 +96,8 @@ func TestDotOmitMissingGoldens(t *testing.T) {
 			if tb := mustTable(t, c); table != tb {
 				t.Errorf("OmitMissing changed the table:\n%s\n%s", tb, table)
 			}
-			if a, b := tipsPayload.ReplaceAll(base, nil), tipsPayload.ReplaceAll(out, nil); !bytes.Equal(a, b) {
+			data := func(b []byte) []byte { return bandTitles.ReplaceAll(tipsPayload.ReplaceAll(b, nil), nil) }
+			if a, b := data(base), data(out); !bytes.Equal(a, b) {
 				t.Errorf("OmitMissing changed the chart outside its tooltip payload:\n%s\n%s", a, b)
 			}
 			var want []tipRead

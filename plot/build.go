@@ -52,6 +52,7 @@ type plan struct {
 	series []*series
 	rules  []RuleY
 	xk     xKind
+	turn   bool    // Chart.Horizontal, on a chart with axes (see horizontal.go)
 	kinds  kindSet // the kinds of the series; see has
 
 	// annots are the RuleX, SpanX, SpanY and Shape marks, in mark order, and
@@ -150,6 +151,13 @@ type plan struct {
 	xLabelY    float64
 	xTickY     float64
 	direct     []directLabel
+
+	// Of a horizontal chart (see horizontal.go): whether the row for labels
+	// above the plot is there, the placed label of each visible rule, and
+	// the hover payload, once built.
+	topRow   bool
+	ruleText []placedText
+	rowTips  *tipsEl
 }
 
 // xScale is the chart's x scale, of whichever kind the data needs.
@@ -239,12 +247,16 @@ func newPlan(c *Chart) (*plan, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := c.checkHorizontal(views); err != nil {
+		return nil, err
+	}
 	if slices.ContainsFunc(views, func(v markView) bool { return v.el != nil }) {
 		if err := p.planEl(views); err != nil {
 			return nil, err
 		}
 		return p, nil
 	}
+	p.turn = c.Horizontal
 	if err := p.buildSeries(views); err != nil {
 		return nil, err
 	}
@@ -489,6 +501,7 @@ var markTypes = []func(Mark) (markView, bool){
 		return markView{s: &series{kind: kindBins, name: m.Name, y: m.Y, slot: m.Slot, css: m.Class, edges: m.Edges}}
 	}),
 	viewAs(func(m Pie) markView { return markView{kind: "Pie", el: &pie{Pie: m}} }),
+	viewAs(func(m Funnel) markView { return markView{kind: "Funnel", el: &funnel{Funnel: m}} }),
 	viewAs(func(m RuleY) markView { return markView{kind: "RuleY", rule: m} }),
 	viewAs(func(m RuleX) markView {
 		return markView{kind: "RuleX", ann: &annot{kind: annRuleX, x: m.X, labels: m.Labels, css: m.Class}}
@@ -588,7 +601,7 @@ func (p *plan) buildSeries(views []markView) error {
 			p.rules = append(p.rules, v.rule)
 			continue
 		}
-		s.mark, s.index = i, len(p.series)
+		s.mark, s.index, s.turn = i, len(p.series), p.turn
 		// Like categories, a name is keyed by the text the client sees
 		// (data-hp-series, the JSON, hp-series in a select), so that its
 		// id follows the spec's derivation (spec/spec.md §3.6, §4.1).
@@ -616,6 +629,9 @@ func (p *plan) buildSeries(views []markView) error {
 	}
 	if err := p.checkAnnotKinds(); err != nil {
 		return err
+	}
+	if p.turn {
+		p.xk = xBand // without categories yet too: their axis is the vertical one
 	}
 	if err := p.checkSharing(); err != nil {
 		return err

@@ -79,6 +79,10 @@ func tickCount(n int, length, per float64) int {
 func (p *plan) showTitle() bool { return p.c.Standalone || p.c.ShowTitle }
 
 func (p *plan) layout() {
+	if p.turn {
+		p.layoutTurned()
+		return
+	}
 	c, ft, fa := p.c, p.fTick, p.fAxis
 	if c.Standalone {
 		p.pad = standalonePad
@@ -211,7 +215,7 @@ func (p *plan) finishX() {
 	p.binHeadings()
 	switch {
 	case p.xStepped():
-		// Spaced by xStepTicks, at least two of them; thin would keep
+		// Spaced by thinSteps, at least two of them; thin would keep
 		// one of two that crowd, and would not keep zero.
 		p.xTicks = p.anchorTicks(p.xTicks)
 	case p.xSpaced:
@@ -248,10 +252,14 @@ func (p *plan) layoutHeader(budget float64) float64 {
 		titleH = math.Round(f*1.25) + 10
 	}
 	nSeries := len(p.series)
+	label := c.Y.Label // the vertical axis's
+	if p.turn {
+		label = c.X.Label
+	}
 	if p.el != nil {
 		nSeries = len(p.el.groups)
-	} else if c.Y.Label != "" {
-		yLabelH = p.fAxis + 6 // an element chart has no y axis to label
+	} else if label != "" {
+		yLabelH = p.fAxis + 6 // an element chart has no axis to label
 	}
 	switch c.Legend {
 	case LegendShow:
@@ -292,7 +300,7 @@ func (p *plan) layoutHeader(budget float64) float64 {
 		top += float64(p.layoutLegend(entries, top, maxName)) * legendRowH
 	}
 	if yLabelH > 0 {
-		p.yLabel = textwidth.Truncate(c.Y.Label, p.fAxis, cw)
+		p.yLabel = textwidth.Truncate(label, p.fAxis, cw)
 		p.yLabelY = top + yLabelH/2
 		top += yLabelH
 	}
@@ -455,7 +463,7 @@ func (p *plan) xTickLabels() []tickLabel {
 			// An extended axis: its multiples thinned here by width,
 			// formatted as all of them are; other ticks are thinned in
 			// layout.
-			ticks = p.xStepTicks(ticks, format)
+			ticks = p.thinSteps(p.xLin, p.x.count, p.stepX, ticks, format)
 		}
 		for _, t := range ticks {
 			add(p.x.lin.Map(t), format(t))

@@ -1545,7 +1545,7 @@ class ElementTest(unittest.TestCase):
              'has no pointer-events="all"'),
             ('another slot', '[[2,"Visits"', '[[3,"Visits"', '§3.5: row 1 has slot 3'),
             ('two entries', '"25; Share 25%"]]', '"25; Share 25%"],[3,"m","1"]]', '§3.5: row 1 lists 2 series, want 1'),
-            ('point key', '"25; Share 25%"]', '"25; Share 25%","k"]', 'point key in mode el'),
+            ('point key', '"25; Share 25%"]', '"25; Share 25%","k"]', 'has a point key, but its target is no row band'),
             ('row without a key', '"k":"Direct",', '', 'row 1 has no k'),
             ('anchor count', '"pts":[', '"pts":[[100,60],', '6 pts for 5 rows'),
             ('anchor outside', '"pts":[[137.6', '"pts":[[237.6', 'is outside data-hp-plot'),
