@@ -103,14 +103,6 @@
   // or a swap that made the chart unbrushable) still holds pointer capture,
   // so the release clicks the chart; that click must select nothing either.
   function stop(cancelled) {
-    if (drag) {
-      const { svg } = drag
-      svg.style.removeProperty?.('user-select')
-      // An emptied style attribute would stay in the page, and htmx copies
-      // it to a new chart, which a strict style-src refuses. (Chrome writes
-      // the attribute only when it is read, and removes none before that.)
-      if (!svg.getAttribute('style')) svg.removeAttribute('style')
-    }
     if (drag && cancelled) ended = drag.svg
     drag = null
   }
@@ -149,9 +141,13 @@
     } catch {
       // A synthetic press has no active pointer to capture.
     }
-    // No text selection during a drag.
-    svg.style.userSelect = 'none'
     e.preventDefault()
+  })
+  // No text selection during a drag. (Not by an inline user-select: htmx
+  // copies a chart's style attribute, even an empty one, to the chart that
+  // replaces it, which a strict style-src refuses.)
+  on('selectstart', (e) => {
+    if (drag) e.preventDefault()
   })
   on(
     'pointermove',

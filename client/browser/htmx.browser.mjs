@@ -111,10 +111,10 @@ before(async () => {
 
   // Gestures on a brushable chart, without requests.
   server.page('/brush', head(['htmx', 'hx-plot', 'hx-plot-brush']) + `<div hx-plot:brush>${LINE}</div></body></html>`)
-  // A click that replaces the chart, whose attributes htmx copies to the new one.
+  // A click, or go, replaces the chart, whose attributes htmx copies to the new one.
   server.page(
     '/press',
-    head(['htmx', 'hx-plot', 'hx-plot-brush']) + `<div hx-plot:brush hx-get="/pressed" hx-trigger="htmx:plot:select" hx-swap="innerHTML">${LINE}</div></body></html>`,
+    head(['htmx', 'hx-plot', 'hx-plot-brush']) + `<div id="press" hx-plot:brush hx-get="/pressed" hx-trigger="htmx:plot:select, go" hx-swap="innerHTML">${LINE}</div></body></html>`,
   )
   server.frames('/pressed', [LINE.replace('</title>', ', pressed</title>')])
 
@@ -432,32 +432,70 @@ test('a click on a line of a brushable chart names its series; Escape during a d
   noErrors()
 })
 
-test('a quick press on a brushable chart leaves no style attribute, for htmx to copy against the policy', async () => {
-  await page.goto(server.url + '/press')
-  await ready()
-  const [x, y] = await at('lt', 100, 50)
-  // No move and no other script between the press and the click: Chrome has
-  // not written the style the press sets as an attribute by the release.
-  await page.mouse.move(x, y)
-  await page.evaluate(() => {
-    window.__old = document.getElementById('lt')
-    window.__violations = 0
-    document.addEventListener('securitypolicyviolation', () => window.__violations++)
-  })
+test('a press or a drag puts no style on a brushable chart, for htmx to copy against the policy', async () => {
+  const styled = () => page.evaluate(() => [window.__old, document.getElementById('lt')].map((s) => s.getAttribute('style')))
+  const open = async () => {
+    await page.goto(server.url + '/press')
+    await ready()
+    const [x, y] = await at('lt', 100, 50)
+    await page.mouse.move(x, y)
+    await page.evaluate(() => {
+      window.__old = document.getElementById('lt')
+      window.__violations = 0
+      document.addEventListener('securitypolicyviolation', () => window.__violations++)
+    })
+    return [x, y]
+  }
+  const swapped = async () => {
+    await waitFor(page, () => /pressed/.test(document.querySelector('#lt title').textContent), null, { what: 'the new chart' })
+    await page.waitForTimeout(200) // past the settle delay
+    assert.deepEqual(await styled(), [null, null])
+    assert.equal(await page.evaluate(() => window.__violations), 0)
+    noErrors()
+  }
+  // A quick press, whose click replaces the chart. No move and no other
+  // script between the two: Chrome writes an inline style as an attribute
+  // only when something reads it, so a style taken away again would leave
+  // an empty one.
+  await open()
   await page.mouse.down()
   await page.mouse.up()
-  await waitFor(page, () => /pressed/.test(document.querySelector('#lt title').textContent), null, { what: 'the new chart' })
-  await page.waitForTimeout(200) // past the settle delay
-  assert.deepEqual(await page.evaluate(() => [window.__old, document.getElementById('lt')].map((s) => s.hasAttribute('style'))), [false, false])
-  assert.equal(await page.evaluate(() => window.__violations), 0)
-  noErrors()
+  await swapped()
+
+  // A swap that lands during a drag.
+  const [x, y] = await open()
+  await page.mouse.down()
+  await page.mouse.move(x + 30, y, { steps: 3 })
+  await waitFor(page, () => document.querySelector('#lt rect.hp-brush'), null, { what: 'the rectangle' })
+  await page.evaluate(() => window.htmx.trigger('#press', 'go'))
+  await swapped()
+  await page.mouse.up()
 
   // An author's own inline style stays.
   await page.evaluate(() => (document.getElementById('lt').style.color = 'red'))
   await page.locator('#lt').dispatchEvent('pointerdown', { clientX: x, clientY: y, pointerId: 7, pointerType: 'mouse', isPrimary: true })
-  assert.match(await page.evaluate(() => document.getElementById('lt').getAttribute('style')), /user-select: none/)
   await page.locator('#lt').dispatchEvent('pointercancel', { pointerId: 7, pointerType: 'mouse' })
-  assert.equal(await page.evaluate(() => document.getElementById('lt').getAttribute('style')), 'color: red;')
+  assert.equal((await styled())[1], 'color: red;')
+})
+
+test('a drag over the text of a brushable chart selects none of it', async () => {
+  await page.goto(server.url + '/brush')
+  await ready()
+  // From a tick label, beside the plot, down and across the page's text.
+  const [x, y] = await page.evaluate(() => {
+    const p = document.createElement('p')
+    p.textContent = 'text below the chart'
+    document.body.append(p)
+    const r = document.querySelector('#lt .hp-axis-y text').getBoundingClientRect()
+    return [r.left + 2, r.top + r.height / 2]
+  })
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 60, y, { steps: 5 })
+  await page.mouse.move(x + 120, y + 200, { steps: 5 })
+  await page.mouse.up()
+  assert.equal(await page.evaluate(() => String(getSelection())), '')
+  noErrors()
 })
 
 test('elements named or with the id "hyperplot" do not stop the extension', async () => {

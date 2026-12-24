@@ -298,9 +298,10 @@ under **Changed** and marked **Breaking**.
 - hpcheck asks a server for everything over one connection for as long as
   the server keeps it open. A long run opened thousands, which on Windows
   could use up the ports and fail with WinError 10048.
-- `hx-plot-brush.js` leaves no empty `style` attribute on a chart after a
-  quick press in Chrome. When the click replaced the chart, htmx copied it
-  to the new one, an error in the console under a strict `style-src`.
+- `hx-plot-brush.js` puts no inline style on a chart during a drag. Chrome
+  could leave an empty `style` attribute after a quick press, and when a swap
+  replaced the chart then or during a drag, htmx copied the attribute to the
+  new one, an error in the console under a strict `style-src`.
 - A fixed `TimeDomain` whose ends are one time (Go) draws what lies at other
   times at its own place, a second on each side of that time, as `data-hp-x`
   says. It drew all of it in the middle of the plot. Points in those two

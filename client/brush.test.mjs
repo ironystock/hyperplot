@@ -45,7 +45,9 @@ test('a press captures the pointer, blocks text selection and draws as it moves'
   const e = press(env, svg, 75)
   assert.ok(e.defaultPrevented, 'no text selection, no native drag')
   assert.ok(svg.hasPointerCapture(3))
-  assert.equal(svg.style.userSelect, 'none')
+  const select = () => env.fire('selectstart', { target: svg }).defaultPrevented
+  assert.ok(select(), 'a selection that starts anyway')
+  assert.equal(svg.getAttribute('style'), null, 'no inline style, which htmx would copy to a new chart')
   moveTo(env, svg, 177)
   const r = rect(svg)
   assert.deepEqual(['x', 'y', 'width', 'height', 'fill', 'fill-opacity', 'pointer-events', 'aria-hidden'].map((a) => r.getAttribute(a)), [
@@ -60,7 +62,7 @@ test('a press captures the pointer, blocks text selection and draws as it moves'
   ])
   assert.equal(r.parentNode, svg.querySelector('g.hp-hover'))
   env.fire('pointerup', { target: svg, clientX: 177, clientY: 50, pointerId: 3 })
-  assert.equal(svg.style.userSelect, undefined, 'restored')
+  assert.ok(!select(), 'text can be selected again')
   assert.equal(brushes(env).length, 1)
 })
 

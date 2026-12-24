@@ -4274,7 +4274,7 @@ below the table):
 | `hx-plot.js` with the keys of a grid (W10, 2026-12-24) | 70,041 | 22,304 | 9,448 |
 | `hx-plot-brush.js` 0.2.0 | 9,663 | 3,161 | 1,631 |
 | `hx-plot-brush.js` 0.2.0 after the second review's fixes | 10,684 | 3,360 | 1,735 |
-| `hx-plot-brush.js` leaving no empty `style` attribute (2026-12-24) | 10,845 | 3,373 | 1,740 |
+| `hx-plot-brush.js` without an inline style (2026-12-24) | 10,648 | 3,280 | 1,692 |
 | `hx-plot-tween.js` 0.2.0 | 4,717 | 1,674 | 923 |
 | `hx-plot-tween.js` 0.2.0 after the second review's fixes | 5,514 | 1,842 | 1,014 |
 | `hx-plot-tween.js` leaving dot symbols out (2026-12-23) | 5,743 | 1,856 | 1,023 |
@@ -5034,17 +5034,16 @@ while building:
   false).
 - **Brush.** `pointerdown` (mouse or pen, primary button, inside
   `data-hp-plot`, chart inside an `hx-plot:brush` element, x kind time or
-  linear) stores the press as a data value, sets pointer capture and an
-  inline `user-select: none` on the chart, and calls `preventDefault`;
+  linear) stores the press as a data value, sets pointer capture and calls
+  `preventDefault`, as it does for a `selectstart` during the drag;
   `rect.hp-brush` is created in `g.hp-hover` like `hp-focus`; `pointerup`
   after ≥ 4 CSS px dispatches. After a swap, the client re-projects the
   stored value through the new geometry and redraws the rectangle (a slide
   does not translate a rectangle being dragged: its dragged edge stays under
-  the pointer); releasing removes the inline `user-select` and an emptied
-  `style` attribute, which it reads first: Chrome writes the attribute only
-  when something reads it, and `removeAttribute` before that leaves an
-  empty one to be written later, which htmx's settle would copy to a new
-  chart against a strict `style-src`; the drag
+  the pointer). The chart gets no inline `user-select`: htmx's settle
+  copies a `style` attribute to the chart that replaces it, against a strict
+  `style-src`, also during a drag, and Chrome can leave an empty one behind
+  when the style is taken away again. The drag
   ends on `lostpointercapture`, `pointercancel`, or a frame whose x kind
   cannot be brushed. Keyboard: Shift+Arrow and Shift+Home/End set
   `cur.anchor` (by key) and extend, the rectangle spans the two rows' x;
@@ -5416,8 +5415,9 @@ Python.
   starts shorter than its box, a chart in a modal `<dialog>` (tooltip
   painted, status region in the accessibility tree), a click on a line
   of a brushable chart (its series), Escape during a drag (no select),
-  a quick press whose click replaces the chart (no `style` attribute left
-  or copied, no policy violation),
+  a quick press whose click replaces the chart and a swap during a drag (no
+  `style` attribute left or copied, no policy violation), a drag over a
+  chart's text (nothing selected),
   and elements named `hyperplot`. `harness.startStatic()` also serves
   htmx's own extensions at `/ext/hx-*.js`.
   `dashboard.browser.mjs` drives the dashboard's gestures: a real drag
@@ -7170,11 +7170,6 @@ open" below.
   check that htmx processes `hx-*` attributes inside inline SVG.
 - Brushing on band axes and two-dimensional brushing in scatter plots (spec
   1 brushes time and linear x axes only), and touch brushing (a long press).
-- An `innerHTML` swap that replaces a chart while it is being dragged
-  copies the drag's inline `user-select: none` to the new chart until the
-  swap settles, which a strict `style-src` refuses: one console error and no
-  other harm, since the drag ends with its chart. A morph does not do it,
-  nor `settle:0`.
 - Gesture access beyond spec 1 (spec.md §8): touch brushing, and select
   and brush for mobile screen readers (an actionable role or a companion
   control). Pages use the plain HTML equivalents of spec.md §5.5 meanwhile.
