@@ -7228,7 +7228,8 @@ open" below.
   `Times`. A `Heatmap` takes no annotation, so the chosen day is outlined
   by a generated stylesheet that matches `data-hp-i`. The left margin
   follows the widest tick label, so charts stacked on one time axis pad
-  their labels to line up. After a quick press on a brushable chart, Chrome
+  their labels to line up; `Chart.MinMargins` (W15) now does this, and the
+  showcase has yet to use it. After a quick press on a brushable chart, Chrome
   leaves an empty `style` attribute on the `<svg>` (`removeAttribute` on a
   style it has not serialized yet, in `hx-plot-brush.js`), which htmx's
   settle copies on an `innerHTML` swap: a console error under a strict
