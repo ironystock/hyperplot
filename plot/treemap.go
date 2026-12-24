@@ -67,7 +67,8 @@ const (
 // missing, drawn as nothing, read as "no data" and counted in the
 // description.
 //
-// With [Chart.Animate] tiles glide to their new places. For a live grouped
+// With [Chart.Animate] tiles glide to their new places (their names, like
+// all text, move at once). For a live grouped
 // treemap keep every group's mark, an empty one too: whether a chart has
 // groups is whether it has several marks, and a select names a leaf by its
 // group as well (see [github.com/ironystock/hyperplot/hx.Selection]).

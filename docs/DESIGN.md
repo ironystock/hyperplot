@@ -1610,7 +1610,9 @@ the Go renderer's exact output, which meets Level 3.
   With several marks each group ends with its border over its tiles,
   `<path class="hp-group" … fill="none" stroke="#fff" stroke-width="3" pointer-events="none"/>`.
   All tiles have the same commands, in absolute coordinates, so they
-  glide under `hp-anim`. `squarify` lays the groups out in the content
+  glide under `hp-anim` by the stylesheet's `.hp-anim path` rule, and
+  shared edges stay shared on the way; the names, being text, move at
+  once. `squarify` lays the groups out in the content
   box by their sums, then each group's leaves in its box, in the caller's
   order: sorting would move a live chart's tiles about whenever two sizes
   cross. Each row runs along the shorter side of what is left, down its
@@ -3740,7 +3742,8 @@ from its `d`, +126 / +87, and now calls the core's visibility check
 instead of its own: 1,733 and 972, leaving 315 and 52. The tween
 companion leaves symbols out, +13 / +8: 1,856 and 1,023, 1 byte gzipped
 under its budget, so its next change needs a trim or a decision.
-W9's second key takes +93 / +44 (estimated +90 / +45): `ky` in
+W9's second key takes +93 / +44 (estimated +90 / +45; the same run gzips
+W5's core to 9,261, a byte less than above): `ky` in
 `parseTips`, in the row key the keyboard carry-over compares and in the
 select detail, and `hp-y`. The core measures 22,026 and 9,305, leaving
 502 and 423 for W10.
@@ -4482,8 +4485,9 @@ Python.
   the cap, 500 leaves in 8 groups, takes about 1.6 ms, over the 1 ms the
   typical charts keep under, and is 183 KB, its table 72 KB
   (`BenchmarkRenderTreemap500`, `TestTreemapSize`); 30 leaves take about
-  0.13 ms. `browser/el.browser.mjs` hits and selects its tiles and measures
-  the names on them in Chrome, in both schemes and under forced colours.
+  0.13 ms. `browser/el.browser.mjs` hits and selects its tiles, measures
+  the names on them in Chrome, in both schemes and under forced colours,
+  and checks that they glide after a morph and don't under reduced motion.
 - Benchmarks: render 1 line × 1,000 points, 8 series × 200 points, 50 bars,
   a 50-step waterfall, and (W3) box plots (2 series × 8 categories × 200
   samples; 10⁶ samples in 4 categories, whose cost is one sort per

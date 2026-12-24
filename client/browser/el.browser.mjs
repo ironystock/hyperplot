@@ -110,6 +110,11 @@ before(async () => {
   for (const [path, attrs] of [['/treemap', ''], ['/treemap-dark', 'data-theme="dark"']]) {
     server.page(path, html(`<div class="row">${fixture('treemap-el/chart.svg')}${golden('treemap')}</div>`, attrs))
   }
+  // The fixture, and a frame whose Compute has shrunk from x 180 to 120.
+  const tm = fixture('treemap-el/chart.svg')
+  const moved = tm.replace('M0,18H180V200H0Z', 'M0,18H120V200H0Z').replace('M180,18H300V139.33H180Z', 'M120,18H300V139.33H120Z').replace('M180,139.33H300V200H180Z', 'M120,139.33H300V200H120Z')
+  server.page('/glide', html(`<div class="row"><div id="w" hx-get="/glide-next" hx-trigger="go" hx-swap="innerMorph">${tm}</div></div>`))
+  server.frames('/glide-next', [moved])
   server.page('/poll', html(`<div class="row"><div hx-get="/poll-next" hx-trigger="every 200ms" hx-swap="innerMorph">${golden('pie')}</div></div>`))
   server.frames('/poll-next', [golden('pie')])
   browser = await launch(server.url)
@@ -510,6 +515,44 @@ for (const name of ['snap', 'anim', 'vt', 'vt-anim']) {
     const d = await page.evaluate(() => document.querySelector('#tl path.hp-focus').getAttribute('d'))
     assert.equal(d, rect(0, 0, 200, 200), 'the outline is the new frame’s')
     noErrors()
+  })
+}
+
+for (const motion of ['no-preference', 'reduce']) {
+  test(`a treemap's tiles glide to their new places, unless motion is reduced (${motion})`, async () => {
+    await page.emulateMedia({ reducedMotion: motion })
+    try {
+      await open('/glide')
+      // The x of the edge Compute and Storage share, from each, per frame.
+      const r = await page.evaluate(
+        () =>
+          new Promise((done) => {
+            const [a, b] = document.querySelectorAll('#tm .hp-tile')
+            const nums = (e) => getComputedStyle(e).d.match(/-?[\d.]+/g).map(Number)
+            const seen = []
+            let end = 0
+            document.addEventListener('htmx:after:swap', () => (end ||= performance.now() + 700))
+            const tick = (now) => {
+              // Compute's right edge is its largest x, Storage's left its first.
+              seen.push([nums(a)[2], nums(b)[0]])
+              if (end && now > end) done({ seen, same: a.isConnected && b.isConnected })
+              else requestAnimationFrame(tick)
+            }
+            tick(0) // before the trigger: the swap can be done by the next frame
+            htmx.trigger('#w', 'go')
+          }),
+      )
+      assert.ok(r.same, 'the morph keeps the tiles')
+      assert.deepEqual(r.seen.at(0), [180, 180])
+      assert.deepEqual(r.seen.at(-1), [120, 120])
+      const between = r.seen.filter(([x]) => x > 121 && x < 179)
+      if (motion === 'reduce') assert.equal(between.length, 0, 'a tile moved under reduced motion')
+      else assert.ok(between.length > 0, 'no frame between the two places')
+      for (const [x, y] of r.seen) assert.ok(Math.abs(x - y) < 0.01, `the shared edge parted: ${x} and ${y}`)
+      noErrors()
+    } finally {
+      await page.emulateMedia({ reducedMotion: 'no-preference' })
+    }
   })
 }
 

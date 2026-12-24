@@ -76,7 +76,7 @@
       { "at": [20, 190], "over": ["#tm-e-93dd26dc"], "index": 0 },
       { "at": [290, 30], "over": ["#tm-e-fc96d780"], "index": 1, "note": "the tile under the pointer, though another tile's anchor is as near" },
       { "at": [320, 43], "over": ["text.hp-tile-label", "#tm-e-0c649c77"], "index": 3, "note": "past whatever lies over the tile" },
-      { "at": [350, 199], "over": [], "index": 4, "note": "off every tile, the anchor of the leaf too small to draw" }
+      { "at": [350, 199.97], "over": [], "index": 4, "note": "off every tile, the anchor of the leaf too small to draw" }
     ],
     "tooltip": [
       { "at": [240, 170], "over": ["#tm-e-0aa9617b"], "heading": "Cloud, Other", "rows": [[1, "Spend", "100K; Share 10%; Of group 13.3%"]], "keys": ["hp-key hp-s1"] },
