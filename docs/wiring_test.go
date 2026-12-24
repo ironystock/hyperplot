@@ -29,7 +29,7 @@ const fixtureRequire = "line-time,empty,bars-band,escaping,collisions,scatter-xy
 // because the others do not draw it (the Makefile's HPREQUIRE_NODE).
 // A fixture that every renderer draws belongs in fixtureRequire.
 var fixtureRequireMore = map[string]string{
-	"examples/node/render-fixtures.mjs": "dot-keys-xy,dot-keys-x",
+	"examples/node/render-fixtures.mjs": "dot-keys-xy,dot-keys-x,radar-el,units-el,dumbbell-band,slope-band,diverging-band",
 }
 
 // requiredOf returns the whole list the renderer at path must pass.

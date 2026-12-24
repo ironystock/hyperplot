@@ -181,7 +181,7 @@ export function checkLog(chart) {
     // does not fail on its first point.
     const kind = NOT_FLOATS.find((k) => m.x?.[k] || m.edges?.[k])
     if (xLog && kind) throw fail(`x: log needs floats x values; ${desc} has ${kind}`)
-    if (yLog && !['line', 'dot', 'box', 'candle'].includes(m.type)) throw fail(`${desc} needs a linear y axis; ${m.type === 'cells' ? 'a log axis would not draw it evenly' : 'a log axis has no zero'}`)
+    if (yLog && !['line', 'dot', 'box', 'candle', 'dumbbell'].includes(m.type)) throw fail(`${desc} needs a linear y axis; ${m.type === 'cells' ? 'a log axis would not draw it evenly' : 'a log axis has no zero'}`)
     if (xLog && !['line', 'area', 'dot'].includes(m.type)) throw fail(`${desc} needs a linear x axis; a log axis would not draw it evenly`)
   }
 }
