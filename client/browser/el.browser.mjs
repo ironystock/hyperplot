@@ -144,6 +144,13 @@ const heading = () =>
     const tip = document.querySelector('.hp-tip')
     return tip?.style.display === '' ? tip.querySelector('.hp-tip-t').textContent : ''
   })
+// leave takes the pointer off the charts and waits for the tooltip to go. A
+// pointer that rested 400 ms, as a busy machine makes it do, may otherwise
+// hold the tooltip on its way to the next point (§6.5).
+async function leave() {
+  await page.mouse.move(...OFF)
+  await waitFor(page, () => document.querySelector('.hp-tip')?.style.display !== '', null, { what: 'the tooltip to hide' })
+}
 async function hover(id, p) {
   await page.mouse.move(...(await client(id, p)))
   await settle()
@@ -219,6 +226,7 @@ test('a tile is hit under its labels, beside its borders and in its corners, and
       for (const p of [pts[i], [x + 10, y + 11], [x + 1, y + 1], [x + w - 1, y + 1], [x + 1, y + h - 1], [x + w - 1, y + h - 1]]) {
         const [cx, cy] = await client(id, p)
         assert.equal(await page.evaluate(([x, y]) => document.elementFromPoint(x, y).getAttribute('data-hp-i'), [cx, cy]), String(i), `${id} row ${i} at ${p}: its native title`)
+        await leave()
         assert.equal(await hover(id, p), rows[i].t, `${id} row ${i} at ${p}`)
       }
     }
