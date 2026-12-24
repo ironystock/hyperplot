@@ -203,8 +203,9 @@ var previewRef = regexp.MustCompile(`examples/charttypes/preview/([^"'\s)]+)`)
 
 // TestReadme checks the repository README's "What it draws" grid against
 // the tiles: it sits after the intro and before the status note, the
-// Contents list links it, its rows hold gridCols cells each (a last row
-// with one tile holds one cell spanning them all), and its cells, in tile
+// Contents list links it, its rows hold gridCols cells each (a shorter
+// last row holds its tiles from the left, or one tile in a cell spanning
+// them all), and its cells, in tile
 // order, show each tile's dark and light files in a <picture>, with the
 // alt text, a caption linking the live chart, and the constructors. The
 // README references no other file in preview/, and each file once.
@@ -270,8 +271,10 @@ func TestReadme(t *testing.T) {
 				t.Errorf("README.md: row %d, the last, must be one cell %s", i+1, span)
 			}
 		default:
-			t.Errorf("README.md: row %d holds %d tiles, fewer than %d but more "+
-				"than one; lay the short row out and teach this test it", i+1, last, gridCols)
+			if n != last || strings.Contains(row, "colspan") {
+				t.Errorf("README.md: row %d, the last, has %d cells, want %d with no colspan",
+					i+1, n, last)
+			}
 		}
 	}
 	const pre = "examples/charttypes/preview/"

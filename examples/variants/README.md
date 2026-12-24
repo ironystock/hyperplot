@@ -38,7 +38,7 @@ with the assets under `static/`:
 out/variants/
   index.html  index-light.html  index-dark.html  index-trace.html  …
   line.html   line-light.html   line-dark.html   line-trace.html   line-trace-light.html  line-trace-dark.html
-  area.html … bar.html … waterfall.html … box.html … candle.html … scatter.html … annotations.html … compact.html …
+  area.html … bar.html … histogram.html … waterfall.html … box.html … candle.html … scatter.html … annotations.html … compact.html …
   static/hx-plot.js  static/hx-plot.css  static/trace.css  static/app.css
 ```
 
@@ -56,6 +56,7 @@ writes the same bytes. URLs are relative and the policy is a `<meta>` tag.
 | `/line` | the model page: direct labels, legend only, gaps, curves, categorical x, linear x, fixed domains, custom formats; a sliding window over SSE; polling with content tags; select to a detail panel; brush to zoom; autosize width and both; themes |
 | `/area` | one area, overlapping areas, stacked (`Chart.Stack`), a band across zero (`Area.Base`, with a `Line` along its base so the low has a row), steps; stacked areas sliding over SSE; a polled area with content tags; select by stacked layer (a click inside a layer sends it as `hp-series`); brush to zoom; autosize width and both; themes |
 | `/bar` | single, grouped, negative, stacked with negatives, long category names; a card on the band axis (no brush, no slide); polling with content tags (stacked bars whose heights morph in place); select to a detail panel (the clicked service and class, by hour); autosize width and both; themes |
+| `/histogram` | a distribution from raw values (`BinEdges`, `BinCounts`) with a `RuleX` at its 95th percentile, two series side by side, stacked counts per hour, intervals and values below zero, days with a seven-day average (a `Line` whose points sit at the intervals' centers), a bucket of 0 beside one without data; a bucket a second sliding over SSE; polled 10-second buckets, stacked; select an interval to its requests by endpoint (the server finds the interval that holds `hp-x`); brush to zoom, the range widened to whole intervals and counted again in finer ones; autosize width (more intervals when wide) and both; themes. Every mode: bins on a number or time axis slide and brush like a line |
 | `/waterfall` | cash flow (an opening balance, hollow rises, filled falls, a closing subtotal), a skipped step whose total carries over, subtotals, a running total below zero, the legend's three keys with a `RuleY` target, all changes missing ("No data"); a polled ledger whose steps move in place; select a step to its quarters, which add up to it; autosize width and both; themes. No slide or brush: a waterfall sits on a band axis |
 | `/box` | latency by region from raw samples (R-7 quartiles, Tukey's whiskers, outliers), two series side by side, precomputed summaries (`BoxStats`, one missing and one out of order), Tukey against `MinMax` on the same samples, few samples (one, two, all equal, none), a `RuleY` objective; polled boxes that morph in place; select a box to a histogram of its samples; autosize width and both; themes. No slide or brush: a box plot sits on a band axis |
 | `/candle` | daily candles (hollow rises, filled falls) with a moving average, trading days as `Categories` (a band axis) with a stop `RuleY`, half a year drawn as OHLC bars, a missing and an out-of-order candle beside an average; one candle a second sliding over SSE; polled 10-second candles; select a day to its hours, which the candle summarizes; brush half a year to zoom from OHLC bars back to candles; autosize width (OHLC bars when narrow) and both; themes. Every mode: a candle on a time axis slides and brushes like a line |
@@ -149,7 +150,7 @@ page's name (`lineRegions`, `TestLineBrush`); shared helpers live in
 
 ```sh
 go test ./examples/variants
-cd out/variants && python3 ../../spec/hpcheck/hpcheck.py file line.html area.html bar.html waterfall.html box.html candle.html scatter.html annotations.html compact.html   # after -out out/variants
+cd out/variants && python3 ../../spec/hpcheck/hpcheck.py file line.html area.html bar.html histogram.html waterfall.html box.html candle.html scatter.html annotations.html compact.html   # after -out out/variants
 ```
 
 `main_test.go` is driven by `pages`: every card draws at many frames
@@ -160,7 +161,7 @@ renders in every theme with its cards, every fragment endpoint answers,
 the matrix's links resolve, and `TestClock`, `TestUTCFlag` and
 `TestExport` (twice with the same `-now`, the same bytes; a second later,
 other bytes). Each page's own test file (`line_test.go`, `area_test.go`,
-`bar_test.go`, `waterfall_test.go`, `box_test.go`, `candle_test.go`,
+`bar_test.go`, `histogram_test.go`, `waterfall_test.go`, `box_test.go`, `candle_test.go`,
 `scatter_test.go`, `annotations_test.go`, `compact_test.go`) drives its stream, polls (`304` on an unchanged tag),
 select, brush and autosize endpoints, and checks what its static cards
 claim. `make conformance` runs hpcheck on the export and on the server

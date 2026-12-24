@@ -115,6 +115,22 @@ var sections = []section{
 		},
 	},
 	{
+		ID:    "histograms", // not "histogram": that is a chart's id
+		Title: "Histogram",
+		Entries: []entry{
+			{
+				Title: "A distribution",
+				Chart: histogram,
+				Note:  "BinEdges and BinCounts turn 1,000 raw latencies into even intervals and their counts. The tooltip and the table name an interval by its range, and the pointer reads the interval it is over, bar or not.",
+			},
+			{
+				Title: "Counts per time bucket",
+				Chart: timeBuckets,
+				Note:  "The same mark on a time axis, stacked. Unlike bars over categories it can slide in a live window and be brushed.",
+			},
+		},
+	},
+	{
 		ID:    "waterfalls", // not "waterfall": that is a chart's id
 		Title: "Waterfall",
 		Entries: []entry{
