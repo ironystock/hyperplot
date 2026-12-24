@@ -7411,8 +7411,10 @@ open" below.
   slope chart's take a hyphen, as other lines'. Dumbbells and diverging
   bars take no color slot of their own, as this renderer's bars, dots and
   lines do not, and a line no radius for its points. A line is drawn in the
-  order of the axis, Go's in the order of its data, and its end dot is
-  drawn even outside a fixed domain, where Go leaves it out. The center line of
+  order of the axis, Go's in the order of its data; its end dot is drawn
+  even outside a fixed domain, where Go leaves it out; and a value between
+  two missing ones shows only with `points`, or as the end dot, where Go
+  marks it with the line's round cap. The center line of
   diverging bars is the baseline. A diverging bar that passes a fixed
   domain ends at the plot's edge, as a bullet's does, and in a horizontal
   row with nothing but the neutral level the anchor may stand at the other
