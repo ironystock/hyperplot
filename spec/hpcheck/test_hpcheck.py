@@ -1138,6 +1138,7 @@ class BinsTest(unittest.TestCase):
             ('off its row', b'M20.5,90V40H69.5', b'M20.5,90V40H89.5', '§4.2: no row at the centre 55 of bin bn-b-r0-k1'),
             ('keyed by the start', b'"k":"5"', b'"k":"0"', "§4.2: row 0 key '0' maps through data-hp-x to x 20.0 but is drawn at 45"),
             ('no hp-bar', b'class="hp-bar hp-bin"', b'class="hp-bin"', 'is an hp-bin without hp-bar'),
+            ('on a log axis', b'data-hp-x="linear 0 40"', b'data-hp-x="log 1 40"', "§4.2: bins in mode 'x' on a 'log' x axis"),
             ('on a band axis', b'data-hp-x="linear 0 40"', b'data-hp-x="band"', "§4.2: bins in mode 'x' on a 'band' x axis"),
         ]:
             with self.subTest(name=name):

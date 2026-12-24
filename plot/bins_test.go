@@ -332,6 +332,35 @@ func TestBinsBesideMarks(t *testing.T) {
 	}
 }
 
+// TestBinsBesideSymbols checks dots drawn as symbols over a histogram: each
+// shares the row of the interval it stands on, a symbol at another x has a
+// row that reads the interval there, and the legend tells a swatch from a
+// symbol.
+func TestBinsBesideSymbols(t *testing.T) {
+	c := &Chart{ID: "m", Marks: []Mark{
+		Bins{Name: "n", Edges: Floats{0, 10, 20, 30}, Y: []float64{1, 5, 2}},
+		Dot{Name: "goal", X: Floats{5, 12, 25}, Y: []float64{2, 4, 3}, Symbol: "x", Symbols: []string{"", "diamond", "circle"}, Keys: []string{"a", "b", "c"}},
+	}}
+	if n := len(binRects(t, c)); n != 3 { // the spec checks too
+		t.Fatalf("%d bins, want 3", n)
+	}
+	out := mustRender(t, c)
+	if got, want := symbolTags(out), []string{"x", "diamond", "circle"}; !slices.Equal(got, want) {
+		t.Errorf("dots %q, want %q", got, want)
+	}
+	for _, w := range []string{
+		`{"t":"0–10","k":"5","v":[[1,"n","1"],[2,"goal","2","a"]]}`,
+		`{"t":"12","k":"12","v":[[1,"n","5"],[2,"goal","4","b"]]}`,
+		`{"t":"20–30","k":"25","v":[[1,"n","2"],[2,"goal","3","c"]]}`,
+		`data-hp-series="goal" data-hp-symbol="x"`,
+		`<rect class="hp-key hp-s1"`, `<path class="hp-key hp-s2"`,
+	} {
+		if !bytes.Contains(out, []byte(w)) {
+			t.Errorf("output lacks %s\n%s", w, out)
+		}
+	}
+}
+
 // TestBinsOffCenter checks the rows of a line's points away from the
 // intervals' centers: the Bins read the interval that holds the x, on an
 // edge the one it starts, as BinCounts counts, in the tooltip and the
@@ -388,6 +417,9 @@ func TestBinsClip(t *testing.T) {
 		{"no data yet", []Mark{Bins{}}, 1},
 		{"line and rule", []Mark{bins, Line{X: at, Y: []float64{1, 2}}, RuleX{X: Floats{20}}}, 1},
 		{"dots", []Mark{bins, Dot{X: at, Y: []float64{1, 2}}}, clipPad},
+		{"square dots", []Mark{bins, Dot{X: at, Y: []float64{1, 2}, Symbol: "square"}}, 4*1.253314 + ringReach},
+		{"one triangle", []Mark{bins, Dot{X: at, Y: []float64{1, 2}, Symbols: []string{"", "triangle"}}}, 4*1.55512 + ringReach},
+		{"bubbles", []Mark{bins, Dot{X: at, Y: []float64{1, 2}, Size: []float64{1, 2}}}, 1},
 		{"line with points", []Mark{bins, Line{X: at, Y: []float64{1, 2}, Points: true, PointRadius: 9}}, 11},
 		{"no bins", []Mark{Line{X: at, Y: []float64{1, 2}}}, clipPad},
 	} {
@@ -395,7 +427,7 @@ func TestBinsClip(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if p.clip != tt.want {
+		if math.Abs(p.clip-tt.want) > 1e-9 {
 			t.Errorf("%s: overhang %v, want %v", tt.name, p.clip, tt.want)
 		}
 	}
@@ -555,6 +587,7 @@ func TestSpecCheckBins(t *testing.T) {
 		{"start key", bytes.Replace(good, []byte(`"k":"5"`), []byte(`"k":"0"`), 1), "§4.2"},
 		{"class", bytes.Replace(good, []byte(`class="hp-bar hp-bin"`), []byte(`class="hp-bin"`), 1), "hp-bar"},
 		{"off center", d, "center"},
+		{"log axis", bytes.Replace(good, []byte(`data-hp-x="linear 0 20"`), []byte(`data-hp-x="log 1 20"`), 1), `§4.2: bins in mode "x" on a "log" x axis`},
 	} {
 		if bytes.Equal(m.svg, good) {
 			t.Fatalf("%s: nothing replaced", m.name)
