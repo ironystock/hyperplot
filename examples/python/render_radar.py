@@ -29,7 +29,7 @@ from hp_wire import reading, xml_text
 from render import (_SUPERSCRIPTS, COMPACT, DOT_RADIUS, MINUS, Chart, _check_id, _desc, _plural, _pow10, _round_half_up,
                     coord, finite, keys)
 from render_el import (FONT_SIZE, Box, CatSeries, LegendItem, Ring, cat_rows, cat_series, cat_table, cat_title, check_size,
-                       describe_values, group_tag, legend_items, px, r2, sector, series_phrase, share_error, svg_el, turn,
+                       describe_values, group_tag, legend_items, px, sector, series_phrase, share_error, svg_el, turn,
                        value_text)
 from render_frame import hold_round
 from render_rows import thin
@@ -150,12 +150,6 @@ class RadarPlan(Ring):
     @property
     def box(self) -> Box:
         return self.cx - self.ro, self.cy - self.ro, self.cx + self.ro, self.cy + self.ro
-
-    def point(self, t: float, r: float) -> tuple[float, float]:
-        """Ring.point, rounded as Go rounds: with the centre on a whole number
-        a ring's corner is often half a hundredth."""
-        dx, dy = turn(t)
-        return r2(self.cx + r * dx), r2(self.cy + r * dy)
 
     def turn_of(self, i: int) -> float:
         """The place of spoke i, in turns from 12 o'clock."""

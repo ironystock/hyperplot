@@ -5058,10 +5058,10 @@ def legend_entries(series: list[Series]) -> list[tuple[str, str, str, str]]:
 
 
 def _svg_head(c: Chart, box: tuple[float, float, float, float], clip: float, scales: str, desc: str,
-              animate: bool) -> list[str]:
+              animate: bool, num: Callable[[float], str] = num) -> list[str]:
     """The root's start tag, with its geometry (box is the plot; scales the
     data-hp-x and data-hp-y attributes, or ''), <title>, <desc> and the
-    clip."""
+    clip. num writes a coordinate."""
     L, T, R, B = box
     W, H = c.width, c.height
     i = c.id  # checked by _check_id: safe in attributes and url(#...)

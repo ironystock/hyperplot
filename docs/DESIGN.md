@@ -7585,8 +7585,8 @@ open" below.
   the zero end of a domain cuts, which no domain makes whole, does not widen
   it again, where Go's `Align` widens it a little further. One chart alone
   gets its slots and symbols and keeps the rest of itself unset, so that its
-  bytes stay; Go writes its scales out too. A round plot may stand 0.01 px
-  from Go's. `share` is `'xy'`, `'x'`, `'y'` or `'none'`.
+  bytes stay; Go writes its scales out too. `share` is `'xy'`, `'x'`, `'y'`
+  or `'none'`.
 - The Node example's zoom URL (`HX-Push-Url: /?from=…&to=…`) drops the
   `theme` parameter, so reloading a zoomed page returns to the system
   theme.

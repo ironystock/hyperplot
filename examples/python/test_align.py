@@ -9,7 +9,6 @@ from __future__ import annotations
 import copy
 import math
 import random
-import re
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
@@ -19,8 +18,8 @@ from datetime import timedelta
 from io import StringIO
 
 import render_fixtures
-from render import (Bins, Bubble, Bullet, Cells, Chart, Funnel, Gauge, Heatmap, Margins, Mark, Pie, Radar, Range, Rule, RuleX,
-                    Shape, Treemap, Units, plan, render)
+from render import (Bins, Bullet, Cells, Chart, Funnel, Gauge, Heatmap, Margins, Mark, Pie, Radar, Range, Rule, RuleX,
+                    Shape, Treemap, Units, render)
 from render_align import SHARES, align, merge_order
 from test_render import T0, corpus, hpcheck, tips
 from test_rows import description, drawn, plot, texts, with_class
@@ -592,6 +591,19 @@ class MinMargins(Figures):
                         continue  # no room for them
                     for got, least in zip((top, w - right, h - bottom, left), m):
                         self.assertGreaterEqual(got, least - 0.011)
+
+    def test_halves(self):
+        """The margins align sets put a round plot's centre on half a
+        hundredth, which is written as Go writes it: up, in data-hp-plot
+        and in the arcs alike."""
+        for mark, box, d in (
+                (Pie('p', ['a', 'b'], [1, 2], hole=0.6), '52.4 83 76.4 107', 'M64.4,91A4,4,0,0,1,67.86,97L66.47,96.2A2.4,2.4,0,0,0,64.4,92.6Z'),
+                (Radar('r', ['a', 'b', 'c'], [1, 2, 3]), '52.4 83 76.4 107', 'M64.4,93L66.13,96L62.66,96Z'),
+                (Gauge('g', 3, 0, 10), '52.4 89 76.39 101',
+                 'M52.4,101A11.99,11.99,0,0,1,76.39,101L73.39,101A8.99,8.99,0,0,0,55.4,101Z')):
+            svg, _ = render(of(mark, width=240, height=200, min_margins=Margins(83, 163.61, 93, 52.4)))
+            self.assertIn(f' data-hp-plot="{box}"', svg)
+            self.assertIn(f' d="{d}"', svg)
 
     def test_errors(self):
         for m in (Margins(top=-1), Margins(right=NAN), Margins(bottom=math.inf), Margins(left=16384)):

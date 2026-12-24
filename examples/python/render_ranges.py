@@ -26,10 +26,10 @@ from typing import Callable, Optional, Sequence, Union
 
 from hp_wire import join_parts, reading, wire_text, xml_text
 from render import (DASH, Bullet, Chart, Gauge, Mark, Pen, Plan, Point, Range, Series, _check_css, _check_id, _desc,
-                    _describe_y, _plural, _round_half_up, _show, _table, author_classes, dash_text, finite, keys, num, value, value_form,
-                    wf_number)
+                    _describe_y, _plural, _round_half_up, _show, _table, author_classes, coord, dash_text, finite, keys, value,
+                    value_form, wf_number)
 from render_el import (FONT_SIZE, Box, LegendItem, Ring, cell, check_share, check_size, check_slot, group_tag, legend_items,
-                       r2, sector, size_text, svg_el)
+                       px, r2, sector, size_text, svg_el)
 from render_frame import hold_round
 from textwidth import truncate, width
 
@@ -310,7 +310,7 @@ class GaugePlan:
     def line(self, v: float, reach: float) -> str:
         """A line across the ring at v, reach px past both its edges."""
         (x0, y0), (x1, y1) = (self.arc.point(self.turn_of(v), r) for r in (self.arc.ri - reach, self.arc.ro + reach))
-        return f'M{num(x0)},{num(y0)}L{num(x1)},{num(y1)}'
+        return f'M{px(x0)},{px(y0)}L{px(x1)},{px(y1)}'
 
 
 def plan_gauge(c: Chart) -> GaugePlan:
@@ -385,7 +385,7 @@ def _gauge_labels(p: GaugePlan) -> list[str]:
     """The ends of the scale under the ends of the arc, the name of the
     value's range between them, and the value in the hole."""
     a, W, f, out = p.arc, p.c.width, FONT_SIZE, []
-    y, middle = num(a.cy + 4 + f / 2), 'dy="0.32em" text-anchor="middle"'
+    y, middle = px(a.cy + 4 + f / 2), 'dy="0.32em" text-anchor="middle"'
     free = math.inf  # from the centre to the nearer of the two ends' labels
     for v, side in ((p.lo, -1), (p.hi, 1)):
         if (s := p.part(v)) is None:
@@ -393,11 +393,11 @@ def _gauge_labels(p: GaugePlan) -> list[str]:
         s = truncate(s, f, W / 2 - 2)
         half = width(s, f) / 2
         x = max(half, min(W - half, a.cx + side * max((a.ro + a.ri) / 2, half + 1)))
-        out.append(f'<text class="hp-label" x="{num(x)}" y="{y}" {middle} fill="currentColor" fill-opacity="0.7">'
+        out.append(f'<text class="hp-label" x="{px(x)}" y="{y}" {middle} fill="currentColor" fill-opacity="0.7">'
                    f'{xml_text(s)}</text>')
         free = min(free, abs(x - a.cx) - half)
     if p.where and (room := 2 * (min(free, W / 2) - 6)) >= 2 * f:
-        out.append(f'<text class="hp-label hp-gauge-label" x="{num(a.cx)}" y="{y}" fill="currentColor" {middle}>'
+        out.append(f'<text class="hp-label hp-gauge-label" x="{px(a.cx)}" y="{y}" fill="currentColor" {middle}>'
                    f'{xml_text(truncate(p.where, f, room))}</text>')
     if p.text is not None:
         # Twice the text's size, or what fits in the hole, but never less
@@ -407,7 +407,7 @@ def _gauge_labels(p: GaugePlan) -> list[str]:
         if (w := width(p.text, size * BOLD)) > hole:
             size = max(math.floor(size * hole / w), f)
         big = f' font-size="{size}"' if size != f else ''
-        out.append(f'<text class="hp-label hp-gauge-label" x="{num(a.cx)}" y="{num(a.cy - _round_half_up(size * 0.6))}" '
+        out.append(f'<text class="hp-label hp-gauge-label" x="{px(a.cx)}" y="{px(a.cy - _round_half_up(size * 0.6))}" '
                    f'fill="currentColor" {middle} font-weight="600"{big}>{xml_text(truncate(p.text, size * BOLD, W))}</text>')
     return out
 
@@ -441,7 +441,7 @@ def render_gauge(c: Chart) -> tuple[str, str]:
              f'<path id="{c.id}-e-{row_key}" class="hp-hit" data-hp-i="0" d="{sector(a, GAUGE_FROM, GAUGE_FROM + 0.5)}" '
              f'fill="none" pointer-events="all"><title>{xml_text(reading(row))}</title></path>', *_draw_gauge(p), '</g>']
     left, top, right, bottom = p.box
-    svg = svg_el(c, p.box, describe_gauge(p), False, {'mode': 'el', 'pts': [list(at)], 'rows': [row]}, marks,
+    svg = svg_el(c, p.box, describe_gauge(p), False, {'mode': 'el', 'pts': [[coord(v) for v in at]], 'rows': [row]}, marks,
                  legend=p.legend, labels=_gauge_labels(p),
                  empty=((left + right) / 2, (top + bottom) / 2) if p.value is None else None)
     head = '<th scope="col">Name</th>' + ''.join(

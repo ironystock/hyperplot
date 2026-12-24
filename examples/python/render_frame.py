@@ -10,7 +10,6 @@ render_rows.layout) and the element charts all come here for them.
 
 from __future__ import annotations
 
-import math
 from dataclasses import replace
 from typing import Optional, Sequence
 
