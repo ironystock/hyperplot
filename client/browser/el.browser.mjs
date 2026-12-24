@@ -370,6 +370,41 @@ test('keys step through the slices, and past the last one the page scrolls', asy
   noErrors()
 })
 
+test('slices the page hides are passed over by the pointer, the keys and the tab stop', async () => {
+  await open('/')
+  const tabindex = () => page.getAttribute('#spend-pie', 'tabindex')
+  /** hide applies css to the page (none: takes it back), and clicks beside the charts, after which the client reads the page again. */
+  const hide = async (css) => {
+    // (A constructed sheet, which the page's strict style-src allows.)
+    await page.evaluate((css) => {
+      const sheet = new CSSStyleSheet()
+      sheet.replaceSync(css)
+      document.adoptedStyleSheets = [sheet]
+    }, css)
+    await page.mouse.click(...OFF)
+    await settle()
+  }
+  const { pts, rows } = await tipsOf('spend-pie')
+  // By its group, and by the target alone.
+  for (const css of ['#spend-pie g.hp-s2{display:none}', '#spend-pie [data-hp-i="1"]{visibility:hidden}']) {
+    await hide(css)
+    assert.equal(await hover('spend-pie', pts[1]), '', css)
+    await page.focus('#spend-pie')
+    const read = []
+    for (const key of ['Home', 'ArrowRight', 'ArrowUp']) {
+      await page.keyboard.press(key)
+      read.push(await page.evaluate(() => document.querySelector('.hp-live').textContent.split(':')[0]))
+    }
+    assert.deepEqual(read, [rows[0].t, rows[2].t, rows[0].t], css)
+    assert.equal(await tabindex(), '0')
+  }
+  await hide('#spend-pie g.hp-series{display:none}')
+  assert.equal(await tabindex(), '-1', 'nothing left to step through')
+  await hide('')
+  assert.equal(await tabindex(), '0')
+  noErrors()
+})
+
 // ---- Swaps under a resting pointer: the tiles' border passes it. ----
 
 /** swap rests the pointer on tile B, swaps in a frame where tile A is there, and samples the tooltip's heading every frame for ms. */
@@ -388,8 +423,8 @@ async function swap(path, ms) {
           if (performance.now() < end) requestAnimationFrame(tick)
           else done(seen)
         }
+        tick() // before the trigger: the swap can be done by the next frame
         htmx.trigger('#w', 'go')
-        requestAnimationFrame(tick)
       }),
     ms,
   )

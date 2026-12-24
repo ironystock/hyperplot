@@ -39,8 +39,17 @@ under **Changed** and marked **Breaking**.
 
 - The core client's size budget is 22,528 bytes minified and 9,728
   gzipped (it was 20,480 and 8,704), for mode `el`, dot symbols and the
-  modes planned after them. The core is 21,611 and 9,156
+  modes planned after them. The core is 21,727 and 9,190
   ([DESIGN.md, "Size budget"](docs/DESIGN.md#size-budget)).
+
+### Fixed
+
+- A series the page hides with `display: none` on its group (`.hp-s2 {
+  display: none }`) is passed over in Chrome too, by the pointer, the
+  keys, the tooltip, select and the tab stop, as spec.md §6.5 has it.
+  Chrome's `checkVisibility` is true for such a group and all it holds, so
+  the client and `hx-plot-marks.js` (now 1,778 bytes minified and 959
+  gzipped) also ask the group's computed `display`.
 
 ## [0.19.0] - 2026-12-21
 

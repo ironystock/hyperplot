@@ -32,7 +32,11 @@
   let marked = null // the element that carries data-hp-active
 
   // shows reports whether el is rendered (as hx-plot.js reads it).
-  const shows = (el) => !el?.checkVisibility || el.checkVisibility({ visibilityProperty: true })
+  function shows(el) {
+    if (!el?.checkVisibility) return true
+    for (let g = el; (g = g.closest('g')); g = g.parentNode) if (getComputedStyle(g).display === 'none') return false
+    return el.checkVisibility({ visibilityProperty: true })
+  }
   // group returns chart svg's series group with slot s, or null.
   const group = (svg, s) => svg.querySelector('g.hp-series.hp-s' + s)
   // rowOf returns the row whose x is the dot el's (cx, within 0.03 units:

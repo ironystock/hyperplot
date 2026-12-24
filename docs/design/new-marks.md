@@ -3452,8 +3452,9 @@ above differ, they are superseded. The differences:
   `el` never calls for it and marks nothing with `data-hp-active`.
 * **The budget**: the maintainer raised the core to 22,528 / 9,728 bytes
   on 2026-12-23, so §4.12's gate of 8,429 is void. Mode `el` cost
-  +1,155 / +468 (G1's prototype: +1,174 / +463), and the core measures
-  21,611 / 9,156.
+  +1,155 / +468 (G1's prototype: +1,174 / +463), and the core measured
+  21,611 / 9,156 with it (21,727 / 9,190 after its review, which made a
+  group hidden by `display: none` count as hidden in Chrome).
 
 **Decided while building** (the first four are for the maintainer to
 confirm)

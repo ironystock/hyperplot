@@ -597,7 +597,13 @@
   // shows reports whether el is rendered: neither it nor an ancestor has
   // display: none, and its visibility is not hidden or collapse. Without
   // checkVisibility (an older browser), or without an element, it shows.
-  const shows = (el) => !el?.checkVisibility || el.checkVisibility({ visibilityProperty: true })
+  // The groups at and above it are asked themselves: Chrome keeps a box for
+  // an SVG g with display: none, so checkVisibility is true there and below.
+  function shows(el) {
+    if (!el?.checkVisibility) return true
+    for (let g = el; (g = g.closest('g')); g = g.parentNode) if (G.getComputedStyle(g).display === 'none') return false
+    return el.checkVisibility({ visibilityProperty: true })
+  }
 
   // elOf returns the element that draws row i of chart svg's payload t in
   // modes xy and el, if any (see pointEls). The elements are found once per

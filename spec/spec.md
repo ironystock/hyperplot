@@ -1478,7 +1478,8 @@ malformed JSON (the chart is then inert) and MUST NOT throw.
   hidden when it, or an ancestor up to the root `svg`, is not rendered:
   computed `display: none`, or `visibility` `hidden` or `collapse` (the
   reference client asks `Element.checkVisibility({visibilityProperty:
-  true})`). In mode `xy` a point is hidden when its element is. The client
+  true})`, and the computed `display` of each `g` at or above the element,
+  since Chrome's answer is true inside a `g` with `display: none`). In mode `xy` a point is hidden when its element is. The client
   finds point i's element from the payload: it walks the children of the
   series group whose class is `hp-s{slot}` for the row's first entry (for
   slot 0, the `path.hp-cell` elements) in document order to the next

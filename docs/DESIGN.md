@@ -3302,12 +3302,14 @@ below the table):
 | `hx-plot.js` with the v0.19.0 trims (2026-12-20) | | 20,210 | 8,592 |
 | `hx-plot.js` with Ctrl/Meta+Enter, the geometric tooltip hold and the marks hooks (2026-12-20) | 63,815 | 20,456 | 8,688 |
 | `hx-plot.js` with hover mode `el` (W5, 2026-12-23) | 67,297 | 21,611 | 9,156 |
+| `hx-plot.js` with groups under `display: none` hidden in Chrome (2026-12-23) | 67,604 | 21,727 | 9,190 |
 | `hx-plot-brush.js` 0.2.0 | 9,663 | 3,161 | 1,631 |
 | `hx-plot-brush.js` 0.2.0 after the second review's fixes | 10,684 | 3,360 | 1,735 |
 | `hx-plot-tween.js` 0.2.0 | 4,717 | 1,674 | 923 |
 | `hx-plot-tween.js` 0.2.0 after the second review's fixes | 5,514 | 1,842 | 1,014 |
 | `hx-plot-marks.js` (v0.19.0, 2026-12-20) | 5,570 | 1,575 | 860 |
 | `hx-plot-marks.js` with a large dot's reach (its r plus half its stroke) | 6,064 | 1,658 | 903 |
+| `hx-plot-marks.js` with groups under `display: none` hidden in Chrome (2026-12-23) | 6,214 | 1,778 | 959 |
 | htmx 4.0.2 `htmx.js` | | 37,541 | 13,414 |
 | htmx 4.0.2 `hx-sse.js` | 17,482 | 5,918 | 2,363 |
 | htmx 4.0.2 `hx-live.js` | 35,656 | 15,011 | 5,775 |
@@ -3453,9 +3455,10 @@ and grids (W9 and W10), which belong in the core: they are how a chart is
 read, not a gesture a page opts in to. The companions' budgets are
 unchanged. Mode `el` added 1,155 / 468, more than gate G1's prototype
 because v0.16.0 to v0.19.0 gave hovering more to do (hidden points, exact
-ties, the tooltip's hold, history copies). The core measures 21,611 and
-9,156, leaving 917 and 572; the plan's estimates for dot symbols
-(149 / 57) and for W9 and W10 (260 / 125) would leave about 508 and 390.
+ties, the tooltip's hold, history copies). With hidden groups read
+right in Chrome (116 / 34) the core measures 21,727 and
+9,190, leaving 801 and 538; the plan's estimates for dot symbols
+(149 / 57) and for W9 and W10 (260 / 125) would leave about 392 and 356.
 
 **Enforcement.** `client/build.mjs` (Node built-ins only) backs two
 scripts: `npm run size` minifies and gzips the four files, counts each
@@ -3537,7 +3540,10 @@ readable, vendorable files.
   Points the page's CSS hides are passed over (spec.md §6.5; v0.16.0,
   for filters such as Puckdelta's, whose rink hides events by team, kind,
   period and player). `shows(el)` asks `el.checkVisibility({visibilityProperty:
-  true})` (true without the method, so older browsers behave as before),
+  true})` and the computed `display` of every `g` at and above `el` (Chrome
+  keeps a box for a `g` with `display: none`, and `checkVisibility` is true
+  for it and all it holds); it is true without the method, so older
+  browsers behave as before,
   and `seen(svg, t, i)` returns row i as the reader sees it, or null when
   hidden. In mode xy, `pointEls(svg, t)` maps each point to its element
   by walking its slot's `g.hp-series.hp-s{slot} > *` (slot 0: the
