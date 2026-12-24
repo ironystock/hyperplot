@@ -1,0 +1,80 @@
+// common.mjs: the small helpers that render.mjs and pie.mjs share: the
+// number and text forms, class names, colour slots and table cells.
+import { number, xmlText } from './wire.mjs'
+
+export const DASH = '–' // U+2013: a missing value (spec §3.5)
+export const FONT = "system-ui, -apple-system, 'Segoe UI', sans-serif"
+export const MAX_SERIES = 8 // the stylesheet has eight colour slots (spec §3.3)
+export const MINUS = '−' // U+2212: a waterfall writes negative values with the minus sign, as Go does
+
+// num writes a coordinate: rounded to 2 decimals, in the number form (spec §3.5).
+export const num = (v) => number(Math.round(v * 100) / 100)
+export const round2 = (v) => Math.round(v * 100) / 100
+// finite reports whether v can be drawn: a number within ±1e300, as in the
+// Go renderer, so that spans and stacked totals stay finite.
+export const finite = (v) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 1e300
+// validSize reports whether a bubble's size can be drawn: a number from 0
+// to 1e300. Any other size (null, NaN, the infinities, a negative one)
+// makes its point missing.
+export const validSize = (v) => finite(v) && v >= 0
+
+// plainNumber writes a number with about four significant digits (3 −
+// ⌊log10 |v|⌋ decimals, from 0 to 8; whole numbers from 1000) and the
+// minus sign U+2212, as Go's formatValue does below 100,000.
+export function plainNumber(v) {
+  const a = Math.abs(v)
+  const d = a === 0 ? 0 : Math.max(0, Math.min(3 - Math.floor(Math.log10(a)), 8))
+  const t = number(Math.round(a * 10 ** d) / 10 ** d)
+  return (v < 0 && t !== '0' ? MINUS : '') + t
+}
+
+const CLASS_NAME = /^[A-Za-z][A-Za-z0-9_-]*$/
+const MAX_CLASS_NAME = 64 // bytes; a valid name is ASCII, so its length is its bytes
+
+// authorClass returns a data mark's class, normalised as Go's Class is:
+// split on spaces, empty names dropped, rejoined with single spaces ('' for
+// none). Each name must be an ASCII letter followed by letters, digits, '-'
+// and '_', at most 64 bytes, and neither hp nor hp-* in any letter case:
+// those are hyperplot's (spec §9.1), and a second hp-sN would give the
+// group two slots. A bad name throws, naming the mark as Go does.
+export const authorClass = (m, mi) => classNames(m.class, markName(m, mi), 'class')
+
+export const markName = (m, mi) => (m.name ? `mark ${mi} (${m.type} ${JSON.stringify(m.name)})` : `mark ${mi} (${m.type})`)
+
+// classNames checks and normalises the class names in value, the mark
+// desc's field (class, or a point's classes[i]).
+export function classNames(value, desc, field) {
+  if (value == null) return ''
+  if (typeof value !== 'string') throw new RangeError(`render: ${desc}: ${field} must be a string`)
+  const names = value.split(' ').filter(Boolean)
+  for (const n of names) {
+    if (!CLASS_NAME.test(n)) {
+      throw new RangeError(`render: ${desc}: ${field} ${JSON.stringify(value)} has an invalid name ${JSON.stringify(n)}: use ASCII letters, digits, '-' and '_', starting with a letter`)
+    }
+    if (n.length > MAX_CLASS_NAME) throw new RangeError(`render: ${desc}: ${field} name ${JSON.stringify(n)} is longer than ${MAX_CLASS_NAME} bytes`)
+    if (/^hp(-|$)/i.test(n)) throw new RangeError(`render: ${desc}: ${field} name ${JSON.stringify(n)} is reserved (hp and hp-* are hyperplot's)`)
+  }
+  return names.join(' ')
+}
+
+// assignSlots gives each series its colour slot, 1 to 8: the one a mark
+// pins (slot), else the next free one in series order (spec §3.3).
+// Pinning keeps a series' colour when other series come and go.
+export function assignSlots(series) {
+  const pinned = new Set(series.map((s) => s.pin).filter(Boolean))
+  if (pinned.size !== series.filter((s) => s.pin).length || [...pinned].some((n) => !(n >= 1 && n <= 8))) {
+    throw new RangeError('render: pinned slots must be distinct, from 1 to 8')
+  }
+  let next = 1
+  return series.map((s) => {
+    if (s.pin) return s.pin
+    while (pinned.has(next)) next++
+    return next++
+  })
+}
+
+export const cell = (v) => (v === DASH
+  ? `<td><span aria-hidden="true">${DASH}</span><span class="hp-sr"> no data</span></td>` // screen readers skip a bare dash
+  : `<td>${xmlText(v)}</td>`)
+
+export const th = (s) => `<th scope="col">${xmlText(s)}</th>`

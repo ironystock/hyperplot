@@ -4,8 +4,8 @@
 // (spec/conformance/*/input.json), with times as epoch ms:
 //
 //   { id, title, width, height, animate, stack, equalScale,
-//     x: { timeDomain: [t0, t1], domain: [x0, x1], label, noLine },  // optional: the exact x window
-//     y: { unit: ' ms', domain: [lo, hi], zero: true, label },
+//     x: { timeDomain: [t0, t1], domain: [x0, x1], label, noLine, log },  // optional: the exact x window
+//     y: { unit: ' ms', domain: [lo, hi], zero: true, label, log },
 //     bubble: { max: 5000, radius: 16, label: 'Requests', unit: '' },  // optional: the bubbles' scale
 //     marks: [{ type: 'line', name: 'p50', x: { times: [...] }, y: [42, null, ...] },
 //             { type: 'bar', name: '2026', x: { categories: ['Q1', ...] }, y: [...], slot: 2 },
@@ -19,7 +19,11 @@
 //               samples: [[1, 2, ...], [...]] },   // or stats: [[low, q1, median, q3, high], ...]
 //             { type: 'box', name: 'B', x: { categories: ['eu', 'us'] }, samples: [...], minMax: true },
 //             { type: 'candle', name: 'ACME', x: { times: [...] },   // or floats, or categories
-//               open: [...], high: [...], low: [...], close: [...] }] }
+//               open: [...], high: [...], low: [...], close: [...] },
+//             { type: 'bins', name: 'Requests', edges: { floats: [0, 10, 20] },   // or times
+//               y: [3, 8] }] }
+//
+// A pie (type 'pie') is drawn alone, by pie.mjs, which describes it.
 //
 // slot optionally pins a series' colour (hp-s1 to hp-s8). class optionally
 // gives a data mark author classes (spec §3.3), space-separated names a
@@ -81,6 +85,32 @@
 // k-th where they would crowd the plot (thinSteps); a time x is padded on
 // each end by span·R/(P − 2R), floored to whole ms. A fixed domain is kept
 // and the clip cuts.
+//
+// A dot's symbol draws its points as a "square", "x", "triangle",
+// "triangle-down" or "diamond" of the area of its circle (symbols.mjs), a
+// path.hp-dot with data-hp-symbol; symbols does for single points ('' takes
+// the series', "circle" a circle). The series' own is its legend key too,
+// and goes on its group for the tooltip. Bubbles stay circles. classes
+// gives single points, and their labels, author classes, and keys gives
+// them keys: data-hp-key on the point and p (mode xy) or an entry's fourth
+// element (modes x and band) in the hover data, which a select sends back.
+//
+// x.log and y.log draw an axis on a log scale (log.mjs): equal ratios,
+// equal distances. An automatic domain is rounded outward to 1, 2 or 5
+// times a power of ten. A value at or below zero has no place there and is
+// missing, and the description counts them; a range that starts there runs
+// from the plot's edge. A log y takes lines, dots, boxes and candles, a
+// log x lines, areas and dots over floats; another mark, a shape,
+// equalScale, zero and a domain that is not positive throw.
+//
+// Bins are a histogram on a time or linear x: y holds one value per
+// interval between the edges, which increase evenly and are one more than
+// y (bins.mjs). A bar fills its interval, less a small gap; several bins
+// must share their edges and stand side by side, or stack. An interval is
+// keyed by its centre and headed by its range ("10–20 ms", "Mar 3,
+// 14:05–14:10"), and has a row even when its value is missing. An
+// automatic linear x runs from the first edge to the last, not rounded.
+// Bins share a chart with lines, areas, dots, rules and annotations.
 //
 // Three marks annotate the plot without being data (no slot, legend, tips
 // or table), as Go's RuleX, SpanX and SpanY do:
@@ -192,11 +222,11 @@
 // The renderer is a pipeline with the stages of the Python example
 // (examples/python/render.py), numbered and named as there, in camel case:
 //
-//   1. x mappers (xMappers): time, linear, band;
-//   2. y mappers (yMappers): linear;
+//   1. x mappers (xMappers): time, linear, log, band;
+//   2. y mappers (yMappers): linear, log;
 //   3. the mark list (3a, markList, with annotMarks) with one drawer per
 //      kind (3b, drawers): line, area, bar, dot, waterfall, box, candle,
-//      cells, rule, and the annotation layer (3c, annotations), which
+//      cells, bins, rule, and the annotation layer (3c, annotations), which
 //      also draws the shapes over the data;
 //   4. the mode chooser (chooseMode, spec §3.5) and one tips writer per
 //      mode (tipsWriters): x, band, xy; a waterfall step's, a box's, a
@@ -213,7 +243,8 @@
 //      (waterfallEdges), a box's summaries (boxEdges), a candle's
 //      extents (candleEdges) and the edges of drawn cells (cellEdges).
 //
-// render() runs markList, stack, chooseMode, the y mapper, the x mapper
+// render() hands a pie to pie.mjs. Otherwise it runs markList, on a log
+// axis dropNonPositive (log.mjs), stack, chooseMode, the y mapper, the x mapper
 // (whose plot width depends on the y tick labels), the bubbles' radii
 // (bubbleRadii; with bubbles, the two mappers again on the domains
 // bubbleFit widens and a time x bubblePad pads, then the radii again), the
@@ -223,16 +254,25 @@
 // (spec §3.2, §4.2), stable ids (§4.1), the hover JSON (§3.5) and the table
 // equivalent (§3.8). The visual layout is this file's own choice; the spec
 // only fixes what the client reads.
+import { binAt, checkBins, intervals, numberRange, sameEdges, spanWords, timeRange } from './bins.mjs'
+import { authorClass, assignSlots, cell, classNames, DASH, finite, FONT, markName, MAX_SERIES, MINUS, num, plainNumber, round2, th, validSize } from './common.mjs'
+import { checkLog, describeDropped, dropNonPositive, fixedLogDomain, logDomain, logFit, logMap, logTicks, niceLog, spacedTicks, withinDecade } from './log.mjs'
+import { renderPie } from './pie.mjs'
+import { checkSymbols, ringOutside, symbolKeyPath, symbolPath, symbolReach } from './symbols.mjs'
+import { textWidth as fontWidth } from './textwidth.mjs'
 import { joinParts, keys, number, timeValue, tipsJson, wireText, xmlAttr, xmlChars, xmlText } from './wire.mjs'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-const DASH = '–' // U+2013: a missing value (spec §3.5)
-const FONT = "system-ui, -apple-system, 'Segoe UI', sans-serif"
-const MAX_SERIES = 8 // the stylesheet has eight colour slots (spec §3.3)
 const DOT_R = 4
+const CLIP_PAD = 6 // px the clip reaches past the plot, so that marks at its edge are whole
+const MAX_CLIP_PAD = 12
+const BIN_CLIP_PAD = 1 // bars that meet the plot's edges need no more
+const BIN_GAP = 1 // px between intervals, half of it on each side
+const BIN_GROUP_GAP = 0.2 // between intervals with several bars side by side: a share of the interval
+const MAX_BIN_GROUP_GAP = 8
+const MIN_GAP_BIN = 3 // the narrowest interval, in px, that keeps its gap
 const STACK_GAP = 2 // the surface-coloured gap between stacked bar segments
 const UP_STROKE = 1.5 // a hollow (increase) waterfall bar's stroke; the bar is inset by half of it
-const MINUS = '−' // U+2212: a waterfall writes negative values with the minus sign, as Go does
 const BOX_STROKE = 1.5 // a box's outline and whiskers; the box is inset by half of it
 const OUTLIER_R = 3
 const MAX_OUTLIER_TITLES = 50 // outliers per box with a native title, so a huge sample cannot write a title each
@@ -261,21 +301,10 @@ export function heading(ms) {
   return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${clock(ms)}`
 }
 
-// num writes a coordinate: rounded to 2 decimals, in the number form (spec §3.5).
-const num = (v) => number(Math.round(v * 100) / 100)
-const round2 = (v) => Math.round(v * 100) / 100
 // clean drops float noise such as 0.30000000000000004 from tick values.
 const clean = (v) => Number(v.toPrecision(12))
 // textWidth estimates a label's width at 12 px; good enough for margins.
 const textWidth = (s) => [...s].length * 6.6
-// finite reports whether v can be drawn: a number within ±1e300, as in the
-// Go renderer, so that spans and stacked totals stay finite.
-const finite = (v) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 1e300
-// validSize reports whether a bubble's size can be drawn: a number from 0
-// to 1e300. Any other size (null, NaN, the infinities, a negative one)
-// makes its point missing.
-const validSize = (v) => finite(v) && v >= 0
-
 // nice returns a 1, 2 or 5 step that cuts span into about count intervals.
 function nice(span, count) {
   const p = 10 ** Math.floor(Math.log10(span / count))
@@ -341,13 +370,23 @@ const TIME_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 720
  * <table class="hp-table"> equivalent; show it next to the chart (spec §3.8).
  */
 export function render(chart) {
+  // A pie has no axes: its slices are elements (mode el), drawn alone by
+  // pie.mjs, and none of the pipeline below applies.
+  if (chart.marks?.some((m) => m.type === 'pie')) return renderPie(chart)
   const { id, title = '', width = 640, height = 320, animate = false } = chart
   const unit = chart.y?.unit ?? ''
-  const fmt = chart.y?.format ?? ((v) => number(Math.round(v * 10) / 10) + unit)
+  // On a log axis values lie decades apart, so they keep about four
+  // significant digits, as Go's do, and not one decimal.
+  const fmt = chart.y?.format ?? (chart.y?.log ? (v) => plainNumber(v) + unit : (v) => number(Math.round(v * 10) / 10) + unit)
 
   const bubble = bubbleScale(chart)
   const { series, rules, annots, hasUnder, hasOver, xKind, valueKind } = markList(chart)
+  checkLog(chart)
   checkEqualScale(chart, valueKind)
+  dropNonPositive(chart, series, rules, annots, {
+    missing: (s, i) => (s.size && !validSize(s.size[i])) || Boolean(s.base && !finite(s.base[i])),
+    drawn: (s, i) => candleState(s, i) === 'drawn',
+  })
   stack(series, Boolean(chart.stack))
   bubble.top = bubbleTop(series, bubble)
   for (const s of series) if (s.size) s.parts = ['', bubble.label]
@@ -355,8 +394,9 @@ export function render(chart) {
 
   // The values that join the automatic domains beside the series' own:
   // the annotations' (annotExtent) and a cells grid's outer edges
-  // (cellExtent), empty cells included, so the axes stay put as cells fill.
-  const extra = (axis) => [...annotExtent(annots, axis), ...cellExtent(series, axis)]
+  // (cellExtent), empty cells included, so the axes stay put as cells fill;
+  // on x, the ends of a bins' intervals.
+  const extra = (axis) => [...annotExtent(annots, axis, Boolean(chart[axis]?.log)), ...cellExtent(series, axis), ...(axis === 'x' ? series.flatMap((s) => s.edges ?? []) : [])]
 
   // Layout: a legend row when there are several series or cells (whose
   // ramp keys are the legend), one row of x ticks under the plot, and a
@@ -365,13 +405,17 @@ export function render(chart) {
   let T = legend ? 26 : 8
   let B = height - 22
   let R = width - 12
+  // A bins' bars meet the plot's edges, so its left margin is as tight as
+  // its labels allow, from the font's own widths (textwidth.mjs).
+  const labelRoom = series.some((s) => s.type === 'bins') ? (t) => fontWidth(t, 12) + 10 : (t) => textWidth(t) + 14
   let minL = 0 // the narrowest left margin: equalScale's y passes never narrow it
+  const xMapper = xMappers[xKind === 'linear' && chart.x?.log ? 'log' : xKind]
   const layout = (fit) => {
-    const y = yMappers.linear(series, rules, chart.y ?? {}, T, B, extra('y'), fit?.y)
+    const y = yMappers[chart.y?.log ? 'log' : 'linear'](series, rules, chart.y ?? {}, T, B, extra('y'), fit?.y)
     // At most 40% of the width, so the plot stays a real rectangle (spec
     // §4.2: left < right) even at the smallest hp-w, 50 px (spec §4.6).
-    const L = Math.max(round2(Math.min(Math.max(24, Math.max(...y.ticks.map((v) => textWidth(number(v)))) + 14), width * 0.4)), minL)
-    return { y, L, x: xMappers[xKind](series, chart, L, R, extra('x'), fit?.x) }
+    const L = Math.max(round2(Math.min(Math.max(24, ...y.ticks.map((v) => labelRoom(y.label(v)))), width * 0.4)), minL)
+    return { y, L, x: xMapper(series, chart, L, R, extra('x'), fit?.x) }
   }
   let { y, L, x } = layout(null)
   // Bubbles: the radii on the first layout's plot. An automatic linear
@@ -383,12 +427,16 @@ export function render(chart) {
   // keeps the first layout's tick step: its ticks are the multiples of
   // that step inside [lo, hi], every first-layout tick among them (a nice
   // step for the wider span could have no multiple inside it), thinned
-  // to every k-th when they would crowd the plot (thinSteps).
+  // to every k-th when they would crowd the plot (thinSteps). A log axis is
+  // fitted in decades (logFit), without a zero to stop at.
   const first = bubbleRadii(series, bubble, L, R, T, B)
   if (first.rMax > 0) {
     const held = (fit, step) => (fit ? [...fit, step, true] : null)
-    const fy = y.fixed ? null : held(bubbleFit(bubblePoints(series, 'y'), y.y0, y.y1, B - T), y.step)
-    const fx = x.kind === 'linear' && x.auto ? held(bubbleFit(bubblePoints(series, 'x'), x.d0, x.d1, R - L), x.step) : null
+    const fitted = (axis, d0, d1, len, log) => (log
+      ? logFit(bubbleFit(bubblePoints(series, axis).map(([v, r]) => [Math.log10(v), r]), Math.log10(d0), Math.log10(d1), len, false), d0, d1)
+      : bubbleFit(bubblePoints(series, axis), d0, d1, len))
+    const fy = y.fixed ? null : held(fitted('y', y.y0, y.y1, B - T, y.log), y.step)
+    const fx = x.kind === 'linear' && x.auto ? held(fitted('x', x.d0, x.d1, R - L, x.log), x.step) : null
     if (x.kind === 'time') ({ y, L, x } = layout({ y: fy, x: { r: first.rMax, len: R - L } }))
     else if (fy || fx) ({ y, L, x } = layout({ y: fy, x: fx ?? (x.kind === 'linear' && x.auto ? [x.d0, x.d1, x.step] : null) }))
   }
@@ -426,16 +474,19 @@ export function render(chart) {
       if (kx > ky * (1 + EQUAL_TOL)) {
         const [w, mid] = [Math.min(Math.max(ky * xSpan, 1), R - L), (L + R) / 2]
         ;[L, R] = [mid - w / 2, mid + w / 2]
-        x = xMappers[xKind](series, chart, L, R, extra('x'))
+        x = xMapper(series, chart, L, R, extra('x'))
       }
     }
   }
   bubbleRadii(series, bubble, L, R, T, B)
   for (const s of series) project(s, x, y)
 
+  const clip = clipPad(series)
   const ctx = { id, chart, series, rules, annots, mode, x, y, T, B, L, R, fmt, bubble, stacked: Boolean(chart.stack) }
   ctx.bars = series.filter((s) => s.type === 'bar')
   ctx.boxes = series.filter((s) => s.type === 'box')
+  ctx.bins = series.filter((s) => s.type === 'bins')
+  ctx.binHeads = binHeads(ctx)
   ctx.columns = mode === 'band' ? x.cats : mode === 'x' ? xColumns(ctx) : []
   ctx.annot = annotations(ctx)
   const tips = tipsWriters[mode](ctx)
@@ -445,12 +496,12 @@ export function render(chart) {
     `<svg xmlns="http://www.w3.org/2000/svg" id="${i}" class="hp${animate ? ' hp-anim' : ''}" viewBox="0 0 ${number(width)} ${number(height)}" ` +
       `width="${number(width)}" height="${number(height)}" role="img" aria-labelledby="${i}-title" aria-describedby="${i}-desc" tabindex="0" ` +
       `data-hp="1" data-hp-plot="${num(L)} ${num(T)} ${num(R)} ${num(B)}"${x.attr ? ` data-hp-x="${x.attr}"` : ''} ` +
-      `data-hp-y="linear ${number(y.y0)} ${number(y.y1)}" font-family="${FONT}" font-size="12">`,
+      `data-hp-y="${y.log ? 'log' : 'linear'} ${number(y.y0)} ${number(y.y1)}" font-family="${FONT}" font-size="12">`,
     `<title id="${i}-title">${xmlText(title)}</title>`,
     `<desc id="${i}-desc">${xmlText(describe(ctx, tips.rows, unit))}</desc>`,
     // The clip sits on g.hp-marks, not on a series: a slide moves series
     // groups, and their own clip would move with them (spec §3.3).
-    `<defs><clipPath id="${i}-clip"><rect x="${num(L - 6)}" y="${num(T - 6)}" width="${num(R - L + 12)}" height="${num(B - T + 12)}"/></clipPath></defs>`,
+    `<defs><clipPath id="${i}-clip"><rect x="${num(L - clip)}" y="${num(T - clip)}" width="${num(R - L + 2 * clip)}" height="${num(B - T + 2 * clip)}"/></clipPath></defs>`,
   ]
   if (legend) out.push(legendSvg(series))
   out.push('<g class="hp-grid" aria-hidden="true" stroke="currentColor" stroke-opacity="0.12">' +
@@ -478,7 +529,7 @@ export function render(chart) {
     x.ticks.map(([px, label]) => `<text class="hp-tick" x="${num(px)}" y="${num(B + 16)}" text-anchor="middle" fill="currentColor" fill-opacity="0.7">${xmlText(label)}</text>`).join('') +
     '</g>')
   out.push('<g class="hp-axis hp-axis-y" aria-hidden="true">' +
-    y.ticks.map((v) => `<text class="hp-tick" x="${num(L - 8)}" y="${num(y.map(v))}" dy="0.32em" text-anchor="end" fill="currentColor" fill-opacity="0.7">${number(v)}</text>`).join('') +
+    y.ticks.map((v) => `<text class="hp-tick" x="${num(L - 8)}" y="${num(y.map(v))}" dy="0.32em" text-anchor="end" fill="currentColor" fill-opacity="0.7">${y.label(v)}</text>`).join('') +
     '</g>')
   const ruleSvg = rules.map((r) => drawers.rule(ctx, r)).join('')
   if (ruleSvg) out.push(`<g class="hp-rules" aria-hidden="true">${ruleSvg}</g>`)
@@ -493,9 +544,20 @@ export function render(chart) {
   return { svg: out.join(''), table: tableWriters[mode === 'xy' ? 'point' : 'flat'](ctx, tips.rows) }
 }
 
+// clipPad returns how far the clip reaches past the plot: CLIP_PAD, or as
+// far as the widest symbol and its 1 px of ring and air need, at most
+// MAX_CLIP_PAD, as Go's setClip does. A symbol counts whether its point is
+// drawn or not, so the clip holds still while points come and go. Bars of
+// a bins meet the plot's edges and need only BIN_CLIP_PAD, without dots.
+function clipPad(series) {
+  if (series.some((s) => s.type === 'bins') && !series.some((s) => s.type === 'dot' && !s.size)) return BIN_CLIP_PAD
+  const reach = Math.max(0, ...series.flatMap((s) => (s.symbols ?? []).map((y) => symbolReach(y, DOT_R))))
+  return Math.max(CLIP_PAD, Math.min(reach + 2, MAX_CLIP_PAD))
+}
+
 // ---- Stage 3a: the mark list ---------------------------------------------------
 
-const DATA_KINDS = new Set(['line', 'area', 'bar', 'dot', 'waterfall', 'box', 'candle', 'cells'])
+const DATA_KINDS = new Set(['line', 'area', 'bar', 'dot', 'waterfall', 'box', 'candle', 'cells', 'bins'])
 // BAND_KINDS are the marks keyed by category bands (spec §3.5 mode band).
 // A candle is too on categories, but it may use times or floats instead.
 const BAND_KINDS = new Set(['bar', 'waterfall', 'box'])
@@ -536,10 +598,13 @@ function markList(chart) {
       series.push(s)
       continue
     }
-    const kind =m.x?.times ? 'time' : m.x?.floats ? 'linear' : m.x?.categories ? 'band' : null
+    // Bins have edges, whose intervals' centres are their x values. Without
+    // any column (a live chart with no data yet) they are on the chart's x.
+    const bins = m.type === 'bins' ? checkBins(m, (msg) => new RangeError(`render: mark ${mi} (bins): ${msg}`)) : null
+    const kind = bins ? bins.kind ?? firstKind ?? 'linear' : m.x?.times ? 'time' : m.x?.floats ? 'linear' : m.x?.categories ? 'band' : null
     if (kind === null) throw new RangeError(`render: mark ${mi} (${m.type}) needs x times, floats or categories`)
     if (BAND_KINDS.has(m.type) && kind !== 'band') throw new RangeError(`render: mark ${mi} (${m.type}) needs x categories`)
-    const raw = m.x.times ?? m.x.floats ?? m.x.categories
+    const raw = bins ? bins.xs : m.x.times ?? m.x.floats ?? m.x.categories
     // A box has no y: its values are its summaries (boxEdges sets ys to
     // the medians). A candle's ys are its closes, beside open, high and low.
     const ys = m.type === 'box' ? checkBox(m, mi, raw.length) : m.type === 'candle' ? checkCandle(m, mi, raw.length) : m.y ?? []
@@ -547,7 +612,7 @@ function markList(chart) {
     if (m.base && m.base.length !== ys.length) throw new RangeError(`render: mark ${mi} (area) has ${m.base.length} base values but ${ys.length} y values`)
     const totals = m.type === 'waterfall' ? m.totals : undefined
     if (totals && totals.length !== ys.length) throw new RangeError(`render: mark ${mi} (waterfall) has ${totals.length} totals but ${ys.length} y values`)
-    firstKind ??= kind
+    if (!bins || bins.kind) firstKind ??= kind
     // A bar, a waterfall, a box or a candle on categories sets the kind
     // even with no categories: mode band needs a band axis.
     const banded = BAND_KINDS.has(m.type) || (m.type === 'candle' && kind === 'band')
@@ -565,6 +630,10 @@ function markList(chart) {
       }
       s.size = m.size
     }
+    if (m.type === 'dot') Object.assign(s, pointFields(m, mi, ys.length))
+    // A bin's id is keyed by its centre, over every interval, so that it
+    // does not depend on which others are drawn (spec §4.1).
+    if (bins) Object.assign(s, { edges: bins.edges, idKeys: keys(xs.map(ROW_KEY[kind])) })
     if (m.type === 'box') Object.assign(s, { samples: m.samples ?? undefined, stats: m.stats ?? undefined, minMax: Boolean(m.minMax) })
     if (m.type === 'candle') {
       Object.assign(s, { xKind: kind, open: m.open ?? [], high: m.high ?? [], low: m.low ?? [] })
@@ -606,6 +675,16 @@ function markList(chart) {
     const [a, b] = s.mark > cl.mark ? [s, cl] : [cl, s]
     throw new RangeError(`render: mark ${a.mark} (${a.type}) cannot share a chart with mark ${b.mark} (${b.type}): cells share a chart only with dots, rules and annotations`)
   }
+  // Bins share a chart with other bins on the same edges, lines, areas,
+  // dots, rules and annotations, as in Go.
+  const bn = series.find((s) => s.type === 'bins')
+  const drawnBins = series.find((s) => s.edges)
+  for (const s of bn ? series : []) {
+    if (s.edges && !sameEdges(s.edges, drawnBins.edges)) throw new RangeError(`render: mark ${s.mark} (bins): edges differ from mark ${drawnBins.mark}'s; bins in one chart share their edges`)
+    if (['bins', 'line', 'area', 'dot'].includes(s.type)) continue
+    const [a, b] = s.mark > bn.mark ? [s, bn] : [bn, s]
+    throw new RangeError(`render: mark ${a.mark} (${a.type}) cannot share a chart with mark ${b.mark} (${b.type}): bins share a chart only with other bins, lines, areas, dots, rules and annotations`)
+  }
   if (series.length > MAX_SERIES) throw new RangeError('render: at most 8 series per chart')
   const slots = assignSlots(series)
   const seriesKeys = keys(series.map((s) => s.keyInput))
@@ -632,6 +711,21 @@ function markList(chart) {
     xKind: xKind ?? (linear ? 'linear' : firstKind ?? 'time'),
     valueKind: xKind,
   }
+}
+
+// pointFields checks a dot's fields that hold one entry per point, as Go
+// checks Dot.Classes, Dot.Keys and Dot.Symbols, and returns those set:
+// classes (each point's author classes, normalised as class is), keys and
+// symbols, with symbol, the series' own.
+function pointFields(m, mi, n) {
+  const fail = (msg) => new RangeError(`render: mark ${mi} (dot): ${msg}`)
+  const out = checkSymbols(m, n, fail)
+  for (const f of ['classes', 'keys']) {
+    if (m[f] == null) continue
+    if (!Array.isArray(m[f]) || m[f].length !== n) throw fail(`${f} has ${Array.isArray(m[f]) ? m[f].length : 0} values but y has ${n}`)
+    out[f] = f === 'keys' ? m.keys : m.classes.map((c, i) => classNames(c, markName(m, mi), `classes[${i}]`))
+  }
+  return out
 }
 
 // checkEqualScale validates chart.equalScale as Go's checkEqualScale
@@ -734,8 +828,9 @@ function annotMarks(list, kind) {
 // domain (axis 'x': each rulex's x and both ends of each spanx not
 // reversed, on times or floats; categories add no band) or y domain
 // (axis 'y': both ends of each spany not reversed), as RuleY joins it,
-// and both: the bounding box of every figure a shape draws.
-function annotExtent(annots, axis) {
+// and both: the bounding box of every figure a shape draws. On a log axis
+// a range's start at or below zero does not join.
+function annotExtent(annots, axis, log) {
   const out = []
   for (const a of annots) {
     if (axis === 'x' && a.type === 'rulex' && typeof a.x === 'number') out.push(a.x)
@@ -747,7 +842,7 @@ function annotExtent(annots, axis) {
       out.push(...(axis === 'x' ? [x0, x1] : [y0, y1]))
     }
   }
-  return out
+  return log ? out.filter((v) => v > 0) : out
 }
 
 // ---- Stage 3a: a shape's figures --------------------------------------------------
@@ -939,58 +1034,18 @@ function candleRowKeys(s, kind, mi) {
   s.idKeys = s.rowKeys.map((k) => (k === null ? null : ids[j++]))
 }
 
-const CLASS_NAME = /^[A-Za-z][A-Za-z0-9_-]*$/
-const MAX_CLASS_NAME = 64 // bytes; a valid name is ASCII, so its length is its bytes
-
-// authorClass returns a data mark's class, normalised as Go's Class is:
-// split on spaces, empty names dropped, rejoined with single spaces ('' for
-// none). Each name must be an ASCII letter followed by letters, digits, '-'
-// and '_', at most 64 bytes, and neither hp nor hp-* in any letter case:
-// those are hyperplot's (spec §9.1), and a second hp-sN would give the
-// group two slots. A bad name throws, naming the mark as Go does.
-export function authorClass(m, mi) {
-  if (m.class == null) return ''
-  const desc = m.name ? `mark ${mi} (${m.type} ${JSON.stringify(m.name)})` : `mark ${mi} (${m.type})`
-  if (typeof m.class !== 'string') throw new RangeError(`render: ${desc}: class must be a string`)
-  const names = m.class.split(' ').filter(Boolean)
-  for (const n of names) {
-    if (!CLASS_NAME.test(n)) {
-      throw new RangeError(`render: ${desc}: class ${JSON.stringify(m.class)} has an invalid name ${JSON.stringify(n)}: use ASCII letters, digits, '-' and '_', starting with a letter`)
-    }
-    if (n.length > MAX_CLASS_NAME) throw new RangeError(`render: ${desc}: class name ${JSON.stringify(n)} is longer than ${MAX_CLASS_NAME} bytes`)
-    if (/^hp(-|$)/i.test(n)) throw new RangeError(`render: ${desc}: class name ${JSON.stringify(n)} is reserved (hp and hp-* are hyperplot's)`)
-  }
-  return names.join(' ')
-}
-
 // slotClass is the classes of every element a series' hp-sN marks (its
 // group, legend keys and end dot): hp-sN, any further hp-* classes (more),
 // then its author classes.
 const slotClass = (s, more = '') => [`hp-s${s.slot}`, more, s.css].filter(Boolean).join(' ')
-
-// assignSlots gives each series its colour slot, 1 to 8: the one a mark
-// pins (slot), else the next free one in series order (spec §3.3).
-// Pinning keeps a series' colour when other series come and go.
-function assignSlots(series) {
-  const pinned = new Set(series.map((s) => s.pin).filter(Boolean))
-  if (pinned.size !== series.filter((s) => s.pin).length || [...pinned].some((n) => !(n >= 1 && n <= 8))) {
-    throw new RangeError('render: pinned slots must be distinct, from 1 to 8')
-  }
-  let next = 1
-  return series.map((s) => {
-    if (s.pin) return s.pin
-    while (pinned.has(next)) next++
-    return next++
-  })
-}
 
 // ---- Stage 7: stacking --------------------------------------------------------
 
 /**
  * stack fills each series' lo and hi edges in data units, NaN where a
  * point is missing. Lines and dots have only hi (their value). Unstacked
- * bars and areas start at zero (an area at its base when it has one).
- * Stacked bars stack by category, positive values upward from the
+ * bars, bins and areas start at zero (an area at its base when it has one).
+ * Stacked bars stack by category (bins by interval), positive values upward from the
  * category's positive total and negative values downward from its negative
  * one, so the two never cancel. Stacked areas stack on the earlier areas
  * at the same x, in mark order, ignoring base; within one series a
@@ -1041,7 +1096,7 @@ export function stack(series, stacked) {
         if (finite(hi)) own.set(xv, hi)
       } else if (s.type === 'area' && s.base) {
         if (finite(s.base[i])) [lo, hi] = [s.base[i], v]
-      } else if (s.type === 'bar' && stacked) {
+      } else if ((s.type === 'bar' || s.type === 'bins') && stacked) {
         const pile = v >= 0 ? piles.pos : piles.neg
         lo = pile.get(xv) ?? 0
         hi = lo + v
@@ -1321,16 +1376,6 @@ function cellExtent(series, axis) {
   return out
 }
 
-// plainNumber writes a number with about four significant digits (3 −
-// ⌊log10 |v|⌋ decimals, from 0 to 8; whole numbers from 1000) and the
-// minus sign U+2212, as Go's formatValue does below 100,000.
-function plainNumber(v) {
-  const a = Math.abs(v)
-  const d = a === 0 ? 0 : Math.max(0, Math.min(3 - Math.floor(Math.log10(a)), 8))
-  const t = number(Math.round(a * 10 ** d) / 10 ** d)
-  return (v < 0 && t !== '0' ? MINUS : '') + t
-}
-
 // cellNumber formats a cell's value, or a threshold, with the mark's
 // format, or as a plain number: never through y.format or y.unit, whose
 // units are the grid's (feet on a rink).
@@ -1468,7 +1513,9 @@ const xMappers = {
   // rounded, not widened for candles again, its ticks the multiples of
   // step (the first layout's) inside it, thinned on one they extended
   // (thinSteps) so that every label clears the next by TICK_GAP_X, with
-  // room for the widest. auto is false on a fixed domain.
+  // room for the widest. auto is false on a fixed domain. With bins an
+  // automatic domain is not rounded, so that their bars meet the plot's
+  // edges.
   linear(series, chart, L, R, extra = [], over = null) {
     const count = Math.max(2, Math.floor((R - L) / 70))
     const fixed = chart.x?.domain
@@ -1487,8 +1534,9 @@ const xMappers = {
       if (lo !== null) {
         const [a, b] = widen(lo, hi)
         step = nice(b - a, count)
-        d0 = Math.min(clean(Math.floor(a / step) * step), a)
-        d1 = Math.max(clean(Math.ceil(b / step) * step), b)
+        const round = !series.some((s) => s.edges)
+        d0 = round ? Math.min(clean(Math.floor(a / step) * step), a) : a
+        d1 = round ? Math.max(clean(Math.ceil(b / step) * step), b) : b
         // A candle's padding widens the nice domain only where it falls
         // short of candlePad past the extent, and is not rounded again:
         // rounding the padded extent would often add a whole step a side.
@@ -1512,6 +1560,37 @@ const xMappers = {
       order: (a, b) => a - b,
       ticks: d0 === null ? [] : linearTicks(d0, d1, step, R - L, over?.[3]).map((v) => [map(v), number(v)]),
       describe: () => (d0 === null ? 'No x values.' : `X axis ${number(d0)} to ${number(d1)}${xUnit}.`),
+    }
+  },
+
+  // log is linear's over floats on a log axis (x.log), of kind linear too:
+  // an automatic domain is rounded outward to 1, 2 or 5 times a power of
+  // ten (niceLog), its ticks are 1, 2 and 5 times powers of ten or those
+  // powers (logTicks), as many as clear each other. over ([d0, d1]) is
+  // linear's: used as given.
+  log(series, chart, L, R, extra = [], over = null) {
+    const fixed = fixedLogDomain(chart.x)
+    const [lo, hi] = extent([...series.flatMap((s) => s.xs), ...extra])
+    const [d0, d1] = fixed ?? over ?? (lo === null ? [null, null] : niceLog(...logDomain(lo, hi)))
+    const map = d0 === null ? () => NaN : logMap(d0, d1, L, R)
+    const label = logLabel(d0, d1)
+    const clear = (a, b) => map(b) - map(a) >= (textWidth(label(a)) + textWidth(label(b))) / 2 + TICK_GAP_X
+    const ticks = d0 === null ? [] : logAxisTicks(d0, d1, Math.max(2, Math.floor((R - L) / 70)), clear)
+    const xUnit = chart.x.unit ?? ''
+    return {
+      kind: 'linear',
+      log: true,
+      attr: d0 === null ? null : `log ${number(d0)} ${number(d1)}`,
+      d0,
+      d1,
+      auto: !fixed,
+      map,
+      inDomain: (v) => v >= d0 && v <= d1,
+      key: number,
+      text: chart.x.format ?? ((v) => number(Number(v.toPrecision(6))) + xUnit),
+      order: (a, b) => a - b,
+      ticks: ticks.map((v) => [map(v), label(v)]),
+      describe: () => (d0 === null ? 'No x values.' : `X axis ${number(d0)} to ${number(d1)}${xUnit}, log scale.`),
     }
   },
 
@@ -1549,6 +1628,16 @@ const xMappers = {
   },
 }
 
+// logAxisTicks are a log axis's ticks for about count of them, thinned
+// until neighbours are clear (spacedTicks): over less than a decade a
+// linear axis's, on its nice step.
+const logAxisTicks = (d0, d1, count, clear) => spacedTicks(
+  (n) => (withinDecade(d0, d1) ? steps(d0, d1, nice(d1 - d0, n)) : logTicks(d0, d1, n)), count, clear)
+
+// logLabel labels a log axis's ticks: over a decade or more each in its own
+// compact form (1, 10, 1K), since no one suffix suits them all.
+const logLabel = (d0, d1) => (d0 === null || withinDecade(d0, d1) ? number : compact)
+
 // extent returns [min, max] of the non-null numbers in values, or [null, null].
 function extent(values) {
   let lo = Infinity
@@ -1582,8 +1671,8 @@ function tickLabel(t, ticks) {
 
 const yMappers = {
   // linear is the y scale: the given domain, or the extent of every
-  // drawn edge and rule on nice ticks, with zero in it for bars, areas,
-  // waterfalls and y.zero. A waterfall's edges are its running totals, so
+  // drawn edge and rule on nice ticks, with zero in it for bars, bins,
+  // areas, waterfalls and y.zero. A waterfall's edges are its running totals, so
   // every one is in the domain.
   // extra holds the ends of the y spans (annotExtent), which join as rules do.
   // over ([y0, y1, step, extended], or none) is an automatic domain the
@@ -1591,21 +1680,9 @@ const yMappers = {
   // multiples of step (the first layout's) inside it, thinned (thinSteps)
   // so that they sit TICK_GAP_Y apart or more.
   linear(series, rules, axis, T, B, extra = [], over = null) {
-    let lo = Infinity
-    let hi = -Infinity
-    const take = (v) => {
-      if (!finite(v)) return
-      if (v < lo) lo = v
-      if (v > hi) hi = v
-    }
-    for (const s of series) {
-      s.lo.forEach(take)
-      s.hi.forEach(take)
-    }
-    rules.forEach((r) => take(r.y))
-    extra.forEach(take)
+    let [lo, hi] = yExtent(series, rules, extra)
     if (lo > hi) [lo, hi] = [0, 1]
-    if (axis.zero || series.some((s) => s.type === 'bar' || s.type === 'area' || s.type === 'waterfall')) [lo, hi] = [Math.min(lo, 0), Math.max(hi, 0)]
+    if (axis.zero || series.some((s) => ['bar', 'bins', 'area', 'waterfall'].includes(s.type))) [lo, hi] = [Math.min(lo, 0), Math.max(hi, 0)]
     if (lo === hi) [lo, hi] = [lo - 1, hi + 1] // a degenerate domain is widened (spec §4.2)
     const count = Math.max(2, Math.floor((B - T) / 32))
     let y0, y1, step
@@ -1623,8 +1700,37 @@ const yMappers = {
     let ticks = []
     if (over && !axis.domain) ticks = over[3] ? thinSteps(y0, y1, step, B - T, TICK_GAP_Y) : steps(y0, y1, step)
     else for (let v = y0; v <= y1 + step / 1e6; v = clean(v + step)) ticks.push(v)
-    return { y0, y1, step, ticks, fixed: Boolean(axis.domain), map: (v) => B - ((v - y0) / (y1 - y0)) * (B - T) }
+    return { y0, y1, step, ticks, label: number, fixed: Boolean(axis.domain), map: (v) => B - ((v - y0) / (y1 - y0)) * (B - T) }
   },
+
+  // log is the y scale of an axis with log, as xMappers.log is x's. Its
+  // ticks sit TICK_GAP_Y apart or more. Zero is not on it.
+  log(series, rules, axis, T, B, extra = [], over = null) {
+    const fixed = fixedLogDomain(axis)
+    const [y0, y1] = fixed ?? over ?? niceLog(...logDomain(...yExtent(series, rules, extra)))
+    const map = logMap(y0, y1, B, T)
+    const ticks = logAxisTicks(y0, y1, Math.max(2, Math.floor((B - T) / 32)), (a, b) => Math.abs(map(a) - map(b)) >= TICK_GAP_Y)
+    return { y0, y1, ticks, label: logLabel(y0, y1), log: true, fixed: Boolean(fixed), map }
+  },
+}
+
+// yExtent returns the least and the greatest of every drawn edge, rule and
+// extra value (annotExtent), or [Infinity, -Infinity] for none.
+function yExtent(series, rules, extra) {
+  let lo = Infinity
+  let hi = -Infinity
+  const take = (v) => {
+    if (!finite(v)) return
+    if (v < lo) lo = v
+    if (v > hi) hi = v
+  }
+  for (const s of series) {
+    s.lo.forEach(take)
+    s.hi.forEach(take)
+  }
+  rules.forEach((r) => take(r.y))
+  extra.forEach(take)
+  return [lo, hi]
 }
 
 // project maps a series' edges to viewBox units (NaN where missing) and
@@ -1762,9 +1868,10 @@ function bubblePoints(series, axis) {
  * rounded again; with the second layout's margins a bubble may sit a pixel
  * or two past the plot's edge, inside the clip's 6 px. null too when
  * [lo, hi] is [n0, n1] or its span is not finite. r is at most a quarter
- * of the shorter side, so P − 2R ≥ P/2.
+ * of the shorter side, so P − 2R ≥ P/2. zero is false on a log axis,
+ * whose values and domain come as logarithms: they have no zero to stop at.
  */
-export function bubbleFit(points, n0, n1, length) {
+export function bubbleFit(points, n0, n1, length, zero = true) {
   const S = n1 - n0
   if (points.every(([v, r]) => v - (r * S) / length >= n0 && v + (r * S) / length <= n1)) return null
   const R = Math.max(...points.map(([, r]) => r))
@@ -1774,8 +1881,8 @@ export function bubbleFit(points, n0, n1, length) {
     lo = Math.min(lo, v - (r * S) / (length - 2 * R))
     hi = Math.max(hi, v + (r * S) / (length - 2 * R))
   }
-  if (n0 >= 0) lo = Math.max(lo, 0)
-  if (n1 <= 0) hi = Math.min(hi, 0)
+  if (zero && n0 >= 0) lo = Math.max(lo, 0)
+  if (zero && n1 <= 0) hi = Math.min(hi, 0)
   if ((lo === n0 && hi === n1) || !Number.isFinite(hi - lo)) return null
   return [lo, hi]
 }
@@ -1859,9 +1966,10 @@ function sizeValue(ctx, v) {
 // seriesGroup is one g.hp-series: id {id}-s-{key}, colour slot hp-sN, and
 // the full name in data-hp-series, which a select sends back as hp-series.
 // Author classes follow hp-sN; the id key leaves them out, so restyling a
-// series does not change its id.
+// series does not change its id. A dot's own symbol goes on the group too,
+// for the tooltip's key; single points' symbols do not (spec §3.3).
 function seriesGroup(id, s, content) {
-  return `<g id="${xmlAttr(id)}-s-${s.key}" class="hp-series ${slotClass(s)}" data-hp-series="${xmlAttr(s.name)}">${content}</g>`
+  return `<g id="${xmlAttr(id)}-s-${s.key}" class="hp-series ${slotClass(s)}" data-hp-series="${xmlAttr(s.name)}"${s.symbol ? ` data-hp-symbol="${s.symbol}"` : ''}>${content}</g>`
 }
 
 // linePath joins (xs[i], ys[i]), broken at missing points. A point alone
@@ -2104,6 +2212,36 @@ const drawers = {
     }).join('')
   },
 
+  // bins draws one bar per interval with a value (path.hp-bar.hp-bin, a
+  // count of zero with no height), as wide as its interval less a gap, or
+  // its equal share of that when several bins stand side by side; stacked
+  // ones share it. Each edge is mapped once for both of its intervals, so
+  // bars meet exactly. Ids are {id}-b-{seriesKey}-{xKey} of the centre.
+  bins(ctx, s) {
+    if (!s.edges) return ''
+    const n = ctx.stacked ? 1 : ctx.bins.length
+    const gi = ctx.stacked ? 0 : ctx.bins.indexOf(s)
+    const px = s.edges.map((e) => clampPx(ctx.x.map(e)))
+    const wide = ctx.x.map(s.edges[1]) - ctx.x.map(s.edges[0]) // one gap for the whole chart: the intervals are equally wide
+    let [gap, inner] = [0, 0]
+    if (wide >= MIN_GAP_BIN) {
+      gap = n > 1 ? Math.max(BIN_GAP, Math.min(wide * BIN_GROUP_GAP, MAX_BIN_GROUP_GAP)) : BIN_GAP
+      if (n > 1 && (wide - gap) / n >= MIN_GAP_BIN) inner = BIN_GAP
+    }
+    return s.ys.map((_, i) => {
+      if (!plotted(s, i)) return ''
+      const left = px[i] + gap / 2
+      const each = (Math.max(px[i + 1] - gap / 2, left) - left + inner) / n
+      const x0 = left + each * gi
+      let base = s.pyLo[i]
+      const end = s.pyHi[i]
+      if (ctx.stacked && s.lo[i] !== 0) base = end <= base ? Math.max(base - STACK_GAP, end) : Math.min(base + STACK_GAP, end)
+      return `<path id="${xmlAttr(ctx.id)}-b-${s.key}-${s.idKeys[i]}" class="hp-bar hp-bin" ` +
+        `d="M${num(x0)},${num(base)}V${num(end)}H${num(x0 + each - inner)}V${num(base)}Z" fill="currentColor">` +
+        `<title>${xmlText(`${s.name} · ${ctx.binHeads.get(s.xs[i])}: ${pointValue(ctx, s, i)}`)}</title></path>`
+    }).join('')
+  },
+
   // waterfall draws one floating bar per drawn step, at the width of a
   // single bar, after a 1 px link between each two drawn neighbours at the
   // running total. A link leaves the left step's bar and reaches the right
@@ -2227,15 +2365,25 @@ const drawers = {
   // dot draws a circle per plotted point, in data order, with a native
   // title. A bubble (a series with size) is circle.hp-dot.hp-bubble, its
   // radius from bubbleRadii, translucent so overlaps show, and outlined
-  // thinner than a dot.
+  // thinner than a dot. A point drawn as a symbol is a path.hp-dot with
+  // data-hp-symbol. A point's classes (classes) follow hp-dot, and its key
+  // (keys), which a select sends back, is data-hp-key.
   dot(ctx, s) {
     return s.xs.map((xv, i) => {
       if (!plotted(s, i)) return ''
       const at = `cx="${num(s.px[i])}" cy="${num(s.pyHi[i])}"`
+      const cls = s.classes?.[i] ? ` ${s.classes[i]}` : ''
+      const key = s.keys?.[i] ? ` data-hp-key="${xmlAttr(s.keys[i])}"` : ''
+      const title = `<title>${xmlText(pointTitle(ctx, s, i))}</title>`
+      const symbol = s.symbols?.[i]
+      if (symbol) {
+        return `<path class="hp-dot${cls}" d="${symbolPath(symbol, s.px[i], s.pyHi[i], DOT_R)}" fill="currentColor" stroke="#fff" stroke-width="2" stroke-linejoin="round"` +
+          `${ringOutside(symbol) ? ' paint-order="stroke"' : ''} data-hp-symbol="${symbol}"${key}>${title}</path>`
+      }
       const circle = s.size
-        ? `<circle class="hp-dot hp-bubble" ${at} r="${num(s.r[i])}" fill="currentColor" fill-opacity="${BUBBLE_OPACITY}" stroke="#fff" stroke-width="1">`
-        : `<circle class="hp-dot" ${at} r="${DOT_R}" fill="currentColor" stroke="#fff" stroke-width="2">`
-      return `${circle}<title>${xmlText(pointTitle(ctx, s, i))}</title></circle>`
+        ? `<circle class="hp-dot hp-bubble${cls}" ${at} r="${num(s.r[i])}" fill="currentColor" fill-opacity="${BUBBLE_OPACITY}" stroke="#fff" stroke-width="1"${key}>`
+        : `<circle class="hp-dot${cls}" ${at} r="${DOT_R}" fill="currentColor" stroke="#fff" stroke-width="2"${key}>`
+      return `${circle}${title}</circle>`
     }).join('')
   },
 
@@ -2439,7 +2587,7 @@ function labelsSvg(ctx) {
     if (j >= 0) out.push(`<circle class="hp-end ${slotClass(s)}" cx="${num(s.px[j])}" cy="${num(s.pyHi[j])}" r="${DOT_R}" fill="currentColor" stroke="#fff" stroke-width="2"/>`)
   }
   for (const l of placeDotLabels(ctx)) {
-    out.push(`<text class="hp-label hp-dot-label" x="${num(l.x)}" y="${num(l.y)}" dy="0.32em" text-anchor="${l.anchor}" fill="currentColor" fill-opacity="0.7">${xmlText(l.text)}</text>`)
+    out.push(`<text class="hp-label hp-dot-label${l.cls}" x="${num(l.x)}" y="${num(l.y)}" dy="0.32em" text-anchor="${l.anchor}" fill="currentColor" fill-opacity="0.7">${xmlText(l.text)}</text>`)
   }
   out.push(ctx.annot.labels)
   if (!ctx.series.some((s) => s.at.size)) {
@@ -2451,12 +2599,13 @@ function labelsSvg(ctx) {
 // placeDotLabels puts each dot label beside its point: right, else left,
 // above or below, skipping one that would leave the plot or cover a dot
 // or a label already placed. A bubble's own radius takes the dot's in
-// both the obstacle and the label's offsets.
+// both the obstacle and the label's offsets, and so does a symbol's reach.
+// A label takes its point's classes, so a page can hide both with one rule.
 function placeDotLabels(ctx) {
   const { L, R, T, B } = ctx
   const dots = ctx.series.filter((s) => s.type === 'dot')
   if (!dots.some((s) => s.labels)) return []
-  const radius = (s, i) => (s.size ? s.r[i] : DOT_R)
+  const radius = (s, i) => (s.size ? s.r[i] : symbolReach(s.symbols?.[i], DOT_R))
   const boxes = []
   for (const s of dots) {
     s.px.forEach((px, i) => {
@@ -2484,7 +2633,7 @@ function placeDotLabels(ctx) {
         const b = [x0, ly - 6, x1, ly + 6]
         if (b[0] < L || b[2] > R || b[1] < T - 6 || b[3] > B + 6 || hits(b)) continue
         boxes.push(b)
-        out.push({ text, x: lx, y: ly, anchor })
+        out.push({ text, x: lx, y: ly, anchor, cls: s.classes?.[i] ? ` ${s.classes[i]}` : '' })
         break
       }
     }
@@ -2500,12 +2649,17 @@ function placeDotLabels(ctx) {
 // its range and fallback fill-opacity (cellLegend), without the slot. A
 // key carries its series' author classes last. A waterfall, the only
 // series of its chart, has no legend, so no Total key to leave them off.
+// A dot series with a symbol of its own has it as its key, and beside one
+// the other dots' keys are circles: a square would read as a symbol.
 function legendSvg(series) {
   let x = 0
   const items = []
-  const add = (cls, label, hollow, opacity) => {
+  const shaped = series.some((s) => s.symbol)
+  const add = (cls, label, hollow, opacity, shape) => {
     // A hollow key is inset by half its stroke, so its outer size is the swatch's.
-    const key = hollow
+    const key = shape === 'circle' ? `<circle class="hp-key ${cls}" cx="${num(x + 5)}" cy="9" r="${DOT_R}" fill="currentColor"/>`
+      : shape ? `<path class="hp-key ${cls}" d="${symbolKeyPath(shape, x + 5, 9, DOT_R)}" fill="currentColor" data-hp-symbol="${shape}"/>`
+      : hollow
       ? `<rect class="hp-key ${cls}" x="${num(x + UP_STROKE / 2)}" y="${num(4 + UP_STROKE / 2)}" width="${num(10 - UP_STROKE)}" height="${num(10 - UP_STROKE)}" rx="1.5" fill="none" stroke="currentColor" stroke-width="${num(UP_STROKE)}"/>`
       : `<rect class="hp-key ${cls}" x="${num(x)}" y="4" width="10" height="10" rx="2" fill="currentColor"${opacity ? ` fill-opacity="${opacity}"` : ''}/>`
     items.push(`<g class="hp-legend-item">${key}` +
@@ -2519,7 +2673,7 @@ function legendSvg(series) {
     } else if (s.type === 'cells') {
       for (const [cls, label, opacity] of cellLegend(s)) add(cls, label, false, opacity)
     } else {
-      add(slotClass(s), s.name, false)
+      add(slotClass(s), s.name, false, '', shaped && s.type === 'dot' ? s.symbol ?? 'circle' : null)
     }
   }
   return `<g class="hp-legend" aria-hidden="true">${items.join('')}</g>`
@@ -2530,26 +2684,56 @@ function legendSvg(series) {
 /**
  * chooseMode returns the hover mode of spec §3.5: "band" if any series is
  * a bar, a waterfall, a box or a candle on categories; otherwise "x" if any
- * is a line, an area or a candle (on times or floats), or there are none;
+ * is a line, an area, bins or a candle (on times or floats), or there are none;
  * otherwise (only dots and cells) "xy". Rules are not series and do not
  * count.
  */
 export function chooseMode(series) {
   if (series.some((s) => BAND_KINDS.has(s.type) || (s.type === 'candle' && s.xKind === 'band'))) return 'band'
-  if (!series.length || series.some((s) => s.type === 'line' || s.type === 'area' || s.type === 'candle')) return 'x'
+  if (!series.length || series.some((s) => ['line', 'area', 'candle', 'bins'].includes(s.type))) return 'x'
   return 'xy'
 }
 
 // xColumns returns the distinct x values that some series has a plotted
 // point at, in axis order. A point outside the domain (the overscan point
 // of a sliding window) is drawn but has no column and no row (spec §3.5,
-// §4.4).
+// §4.4). An interval of a bins has a column even where every value is
+// missing, so that the pointer over it does not read its neighbour's.
 function xColumns(ctx) {
-  const seen = new Set()
+  const seen = new Set([...ctx.binHeads.keys()].filter(ctx.x.inDomain))
   for (const s of ctx.series) {
     for (const xv of s.at.keys()) if (ctx.x.inDomain(xv)) seen.add(xv)
   }
   return [...seen].sort(ctx.x.order)
+}
+
+// binHeads maps the centre of each interval of the chart's bins to its
+// heading, its range ("10–20 ms", "Mar 3, 14:05–14:10"); empty without bins.
+function binHeads(ctx) {
+  const e = ctx.series.find((s) => s.edges)
+  const { x, chart } = ctx
+  return new Map((e?.xs ?? []).map((xv, i) => [xv, x.kind === 'time'
+    ? timeRange(e.edges[i], e.edges[i + 1], e.edges, heading, chart.heading)
+    : numberRange(e.edges[i], e.edges[i + 1], chart.x?.unit ?? '', chart.x?.format)]))
+}
+
+// columnHeading heads the row of an x value: an interval's range at its
+// centre, whatever other mark has a point there, or the x value.
+const columnHeading = (ctx, xv) => ctx.binHeads.get(xv) ?? ctx.x.text(xv)
+
+// binPoint is the plotted interval of the bins s that holds xv, as the one
+// index a row lists, or undefined: a row at another mark's x value reads
+// the interval it falls in.
+function binPoint(s, xv) {
+  const i = s.edges ? binAt(s.edges, xv) : -1
+  return i >= 0 && plotted(s, i) ? [i] : undefined
+}
+
+// pointKey is the one key (keys) of the points at of s, each point's own,
+// empty ones left out: '' when they have none, or differ.
+function pointKey(s, at) {
+  const own = new Set(at.map((i) => s.keys?.[i]).filter(Boolean))
+  return own.size === 1 ? [...own][0] : ''
 }
 
 // entries is one [slot, name, value] per series at x value xv, "–" where
@@ -2557,14 +2741,16 @@ function xColumns(ctx) {
 // value, joined by ", "; a dot's labels there follow the series name. A
 // value with parts (a waterfall step, a bubble) is its parts joined, each
 // part listing every point's (partsAt), so the table's cells join back.
+// The points' key, when they share one (pointKey), is a fourth element.
 function entries(ctx, xv) {
   return ctx.series.map((s) => {
-    const at = s.at.get(xv)
+    const at = s.at.get(xv) ?? binPoint(s, xv)
     if (!at) return [s.slot, s.name, DASH]
     const labels = at.map((i) => s.labels?.[i]).filter(Boolean)
     const pl = partLabels(s)
     const value = pl ? joinParts(partsAt(ctx, s, at).map((v, j) => [pl[j], v])) : at.map((i) => pointValue(ctx, s, i)).join(', ')
-    return [s.slot, labels.length ? `${s.name} · ${labels.join(', ')}` : s.name, value]
+    const key = pointKey(s, at)
+    return [s.slot, labels.length ? `${s.name} · ${labels.join(', ')}` : s.name, value, ...(key ? [key] : [])]
   })
 }
 
@@ -2573,7 +2759,7 @@ const tipsWriters = {
   x(ctx) {
     const { x } = ctx
     const xs = ctx.columns.map((xv) => round2(x.map(xv)))
-    const rows = ctx.columns.map((xv) => ({ t: x.text(xv), k: x.key(xv), v: entries(ctx, xv) }))
+    const rows = ctx.columns.map((xv) => ({ t: columnHeading(ctx, xv), k: x.key(xv), v: entries(ctx, xv) }))
     return { mode: 'x', xs, bw: 0, top: ctx.T, bottom: ctx.B, rows }
   },
 
@@ -2589,7 +2775,7 @@ const tipsWriters = {
   // series by series in mark order, data order within a series. A label
   // heads the row, ahead of the x value. A cell is a point at its centre,
   // headed by its heading, keyed by its centre's x, with slot 0: the
-  // ramp, not the slot, colours it (spec §3.5).
+  // ramp, not the slot, colours it (spec §3.5). p is the point's key.
   xy(ctx) {
     const pts = []
     const rows = []
@@ -2598,7 +2784,7 @@ const tipsWriters = {
         const label = s.labels?.[i]
         const xText = pointHeading(ctx, s, i)
         pts.push([round2(s.px[i]), round2(s.pyHi[i])])
-        rows.push({ t: label ? `${label} · ${xText}` : xText, k: ctx.x.key(s.xs[i]), v: [[s.type === 'cells' ? 0 : s.slot, s.name, pointValue(ctx, s, i)]] })
+        rows.push({ t: label ? `${label} · ${xText}` : xText, k: ctx.x.key(s.xs[i]), ...(s.keys?.[i] ? { p: String(s.keys[i]) } : {}), v: [[s.type === 'cells' ? 0 : s.slot, s.name, pointValue(ctx, s, i)]] })
       }
     }
     return { mode: 'xy', pts, rows }
@@ -2618,26 +2804,57 @@ function describe(ctx, rows, unit) {
   return describeData(ctx, rows, unit) + describeAnnotations(ctx)
 }
 
+// describeY is the description's sentence on the y axis, then the values a
+// log axis left out (describeDropped).
+function describeY(ctx, unit) {
+  const { y } = ctx
+  return `Y axis ${number(y.y0)} to ${number(y.y1)}${unit}${y.log ? ', log scale' : ''}.` +
+    describeDropped(ctx.series, (s, i) => ctx.x.inDomain(s.xs[i]))
+}
+
 // describeData is the description of a chart with data marks, without its
 // annotations.
 function describeData(ctx, rows, unit) {
-  const { series, mode, x, y } = ctx
+  const { series, mode, x } = ctx
   if (series[0].type === 'waterfall') return describeWaterfall(ctx, series[0], unit) // drawn alone
   if (series[0].type === 'box') return describeBoxes(ctx, unit) // drawn only with boxes
   const list = series.map((s) => s.name).join(', ')
   const candle = series.find((s) => s.type === 'candle') // drawn only with lines, which may come first
-  if (candle) return `Candlestick chart of ${list}. ${x.describe(rows)} Y axis ${number(y.y0)} to ${number(y.y1)}${unit}.${describeCandles(ctx, candle)}`
+  if (candle) return `Candlestick chart of ${list}. ${x.describe(rows)} ${describeY(ctx, unit)}${describeCandles(ctx, candle)}`
   const types = new Set(series.map((s) => s.type))
   // Cells share a chart only with dots.
   const kind = types.has('cells') ? (types.size > 1 ? 'Heatmap and scatter plot' : 'Heatmap')
-    : types.size > 1 ? 'Chart' : { line: 'Line chart', area: 'Area chart', bar: 'Bar chart', dot: 'Scatter plot' }[series[0].type]
+    : types.size > 1 ? 'Chart' : { bins: 'Histogram', line: 'Line chart', area: 'Area chart', bar: 'Bar chart', dot: 'Scatter plot' }[series[0].type]
   // A chart of only bubbles is a bubble chart; one where bubbles join other
   // marks keeps its opening, and both say what the sizes are.
   const opening = !series.every((s) => s.size) ? `${kind} of ${list}.`
     : series.length === 1 ? `Bubble chart of ${list}.` : `Bubble chart with ${series.length} series: ${list}.`
+  const bins = describeBins(ctx)
+  if (bins) {
+    const lead = series.length > 1 ? opening : `${opening.slice(0, -1)}:` // a histogram alone: its intervals follow at once
+    return `${lead} ${bins} ${describeY(ctx, unit)}${describeBubbles(ctx)}`
+  }
   const axis = x.describe(mode === 'xy' ? [] : rows)
   const cells = series.filter((s) => s.type === 'cells').map((s) => describeCells(ctx, s)).join('')
-  return `${opening} ${axis} Y axis ${number(y.y0)} to ${number(y.y1)}${unit}.${describeBubbles(ctx)}${cells}`
+  return `${opening} ${axis} ${describeY(ctx, unit)}${describeBubbles(ctx)}${cells}`
+}
+
+// describeBins says how many intervals of the chart's bins lie in the x
+// domain, and from where to where, as Go's describeBins does, then the x
+// axis when they do not span the whole of it. '' without bins, or data.
+function describeBins(ctx) {
+  const { x, chart } = ctx
+  const s = ctx.bins.find((b) => b.edges)
+  if (!s || !ctx.series.some((m) => m.at.size)) return ''
+  const inside = s.xs.flatMap((xv, i) => (x.inDomain(xv) ? [i] : []))
+  if (!inside.length) return ''
+  const [a, b] = [s.edges[inside[0]], s.edges[inside.at(-1) + 1]]
+  const time = x.kind === 'time'
+  const range = (from, to) => (time ? `${x.text(from)} to ${x.text(to)}`
+    : `${number(clean(from))} to ${number(clean(to))}${chart.x?.unit ?? ''}`)
+  const out = `${intervals(inside.length)}${time ? ` of ${spanWords(s.edges[1] - s.edges[0])}` : ''} from ${range(a, b)}.`
+  if (x.d0 === a && x.d1 === b) return out
+  return `${out} X axis ${time ? 'time (UTC) from ' : ''}${range(x.d0, x.d1)}.`
 }
 
 // describeBubbles says, as Go's describeBubbles does, what the sizes of
@@ -2700,15 +2917,15 @@ function describeWaterfall(ctx, s, unit) {
 // how many outliers Tukey's rule found (nothing when every series gives
 // stats), and how many stats entries are out of order and not shown.
 function describeBoxes(ctx, unit) {
-  const { series, x, y } = ctx
+  const { series, x } = ctx
   const n = x.cats.length
   let out = 'Box plot'
   out += series.length === 1 ? ` of ${series[0].name}` : ` with ${series.length} series: ${series.map((s) => s.name).join(', ')}${n ? ',' : ''}`
   if (n === 1) out += ` over 1 category, ${x.cats[0]}`
   else if (n > 1) out += ` over ${n} categories, from ${x.cats[0]} to ${x.cats[n - 1]}`
   out += '.'
-  if (!series.some((s) => s.at.size)) out += ' No data.'
-  else out += ` Y axis ${number(y.y0)} to ${number(y.y1)}${unit}.${describeWhiskers(series)}`
+  if (!series.some((s) => s.at.size)) out += ` No data.${describeDropped(series, () => true)}`
+  else out += ` ${describeY(ctx, unit)}${describeWhiskers(series)}`
   const disorder = series.reduce((a, s) => a + s.disorder, 0)
   if (disorder === 1) out += ' 1 summary is out of order and not shown.'
   else if (disorder > 1) out += ` ${disorder} summaries are out of order and not shown.`
@@ -2750,11 +2967,6 @@ function describeCandles(ctx, s) {
 
 // ---- Stage 5: table writers -----------------------------------------------------
 
-const cell = (v) => (v === DASH
-  ? `<td><span aria-hidden="true">${DASH}</span><span class="hp-sr"> no data</span></td>` // screen readers skip a bare dash
-  : `<td>${xmlText(v)}</td>`)
-
-const th = (s) => `<th scope="col">${xmlText(s)}</th>`
 const xHead = (ctx) => ctx.chart.x?.label ??
   (ctx.series.some((s) => s.type === 'waterfall') ? 'Step' : { time: 'Time', band: 'Category', linear: 'X' }[ctx.x.kind])
 const tableStart = (ctx) => `<table class="hp-table" id="${xmlAttr(ctx.id)}-table"><caption>${xmlText(ctx.chart.title ?? '')}</caption>`
