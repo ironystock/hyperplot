@@ -88,7 +88,10 @@ type Line struct {
 	// height. The lines give up room for them, up to a third of the plot
 	// on each side; a longer name is cut, or left out where three of its
 	// letters do not fit, before its value is. A line with one valid point
-	// has one label. X must be Categories. The labels have the size
+	// has one label. A line that starts or ends at a category between the
+	// first and the last has its label there, and where the categories are
+	// closer than the label is wide it may cover what stands beside it. X
+	// must be Categories. The labels have the size
 	// TypeSizes.DirectLabel, and stand in place of the chart's direct
 	// labels. Pin the order of the categories with the first Line: the axis
 	// follows it.

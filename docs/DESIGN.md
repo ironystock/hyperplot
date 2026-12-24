@@ -378,7 +378,7 @@ type Chart struct {
     Marks       []Mark
     Stack       bool    // stack Bars (and Areas) instead of grouping/overlapping
     Horizontal  bool    // exchange the axes' places, not their roles (W6): categories down the left, values along the
-                        // bottom; Bar, Box and Dot over Categories, with any annotation but Shape (see "Output structure")
+                        // bottom; Bar, Box, Bullet, Diverging, Dot and Dumbbell over Categories, with any annotation but Shape (see "Output structure")
     Legend      LegendMode // LegendAuto (default: shown for ≥2 series), LegendShow, LegendHide
     Animate     bool    // add the "hp-anim" class so CSS transitions animate morph updates
     Class       string  // author classes on the root <svg>, after hp and hp-anim; hp and hp-* are errors (see "Output structure")
@@ -2651,6 +2651,10 @@ top and the bottom of the plot, and never dropped: in a plot too low for
 all of them they share what there is, and may touch. One that moved more
 than 2 px gets a leader. The room depends on the values' text, so the
 categories of a live chart can move by a few px when a label gets longer.
+Two things are not kept clear of: a label at a category between the outer
+ones, where a line starts late or ends early, may cover a point or a label
+of the other side when the categories are closer than it is wide, and the
+label of a `RuleY`, at the right end of the plot, may meet the labels there.
 
 ## Visual spec (from data-viz practice; non-negotiable defaults)
 
