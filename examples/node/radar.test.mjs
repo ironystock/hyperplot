@@ -38,6 +38,15 @@ test('an outline is closed over whole data, and open where a value is missing', 
   assert.equal(desc(f), 'Radar chart of 2025, over 4 spokes: Speed, Power, Range, Cost. Values 2 to 30, on one scale from 0 to 10 for every spoke. 1 value past the rim. 1 value missing.')
 })
 
+test('a scale fixed by y.domain has two numbers', () => {
+  const marks = [radar([1, 2, 3, 4])]
+  assert.equal(render(chartOf(marks, { y: { domain: [5, 0] } })).svg, render(chartOf(marks, { y: { domain: [0, 5] } })).svg)
+  for (const domain of [['0', '5'], [0, '5'], [NaN, 5], [0, Infinity], [0]]) {
+    assert.throws(() => render(chartOf(marks, { y: { domain } })), /^RangeError: render: y\.domain \[.*\] must be two finite numbers within ±1e300/)
+  }
+  assert.throws(() => render(chartOf(marks, { y: { domain: ['0', 5] } })), /y\.domain \["0", 5\]/) // it shows which is text
+})
+
 test('the spokes are the categories of every series, in their first order', () => {
   const f = draw([radar([1, 2, 3], { x: { categories: ['a', 'b', 'c'] } }), radar([4, 5, 6], { name: '', x: { categories: ['d', 'c', 'a'] } })])
   assert.deepEqual(f.tips.rows.map((r) => [r.t, ...r.v.map((v) => v[2])]), [['a', '1', '6'], ['b', '2', '–'], ['c', '3', '5'], ['d', '–', '4']])

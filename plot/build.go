@@ -149,6 +149,8 @@ type plan struct {
 	// frame holds the margins the first layout gave the plot, before
 	// EqualScale shrank it, for Align.
 	frame Margins
+	// round is what the plot asks for when it is a round one, for Align.
+	round roundPlot
 
 	// Layout: content box (inside the standalone margin) and plot box.
 	cl, cr, ct, cb float64

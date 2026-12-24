@@ -421,6 +421,112 @@ class Align(Figures):
         self.assertEqual(out[0].marks[0].per, out[1].marks[0].per)
         self.assertEqual([c.marks[0].per for c in align([a, b], 'x')], [0, 0])
 
+    def settled(self, share: str, *charts: Chart) -> tuple[list[Chart], list[ET.Element]]:
+        """Align the charts, and again, which changes nothing."""
+        out, docs = self.aligned(share, *charts)
+        for i, (once, twice) in enumerate(zip(out, align(out, share))):
+            self.assertEqual(render(twice), render(once), f'chart {i} is drawn differently when aligned twice')
+        return out, docs
+
+    def test_sizes(self):
+        """Panels of every kind in four sizes settle."""
+        sizes = (640, 320), (320, 200), (240, 140), (200, 300)
+        for name, pair in alignable().items():
+            for share in SHARES:
+                with self.subTest(kind=name, share=share):
+                    charts = [replace(pair[(i + k) % 2], width=w, height=h) for i, (w, h) in enumerate(sizes) for k in (0, 1)]
+                    _, docs = self.settled(share, *charts)
+                    for i in range(0, len(docs), 2):
+                        self.same(docs[i:i + 2], 'plot')
+
+    def test_round(self):
+        """Pies, gauges and radars line up with those of their size, and are
+        no smaller than that takes."""
+        marks = (Gauge('a', 3, 0, 10), Pie('', ['Search', 'Direct', 'A category with a long name'], [5, 3, 2]),
+                 Radar('a', ['Speed', 'Power', 'Range', 'Cost', 'Comfort'], [5, 3, 2, 4, 1]))
+
+        def wide(root):
+            return plot(root)[2] - plot(root)[0]
+        # The width of the first two panels' plots, None for that of each alone.
+        for name, mark, charts, want in (
+                *(('one large', m, [{'width': w, 'height': h} for w, h in ((320, 200), (240, 140), (240, 140))], None) for m in marks),
+                ('one tall', marks[0], [{'width': 320, 'height': 200}, {'width': 320, 'height': 400}], None),
+                ('two with their own margins', marks[0], [{'width': 320, 'height': 200, 'min_margins': Margins(left=100)},
+                                                          {'width': 320, 'height': 200, 'min_margins': Margins(right=100)}], 120),
+                ('margins of one', marks[0], [{'width': 320, 'height': 200, 'min_margins': Margins(left=100)},
+                                              {'width': 320, 'height': 200}], 217),
+                # The middle of the room is farther from the edge than a margin may be.
+                ('the widest', marks[0], [{'width': 32768, 'height': 200, 'min_margins': Margins(left=16000)},
+                                          {'width': 32768, 'height': 200}], None)):
+            with self.subTest(name, kind=mark.kind):
+                given = [of(mark, **kw) for kw in charts]
+                out, docs = self.settled('xy', *given)
+                for c, d, doc in zip(out, given, docs):
+                    self.assertAlmostEqual(wide(doc), want or wide(drawn(d)), delta=0.02)
+                at = {}
+                for c, doc in zip(out, docs):
+                    self.assertEqual(at.setdefault((c.width, c.height), plot(doc)), plot(doc))
+
+    def test_signs(self):
+        """The ticks beside diverging bars have no sign, in a chart that has
+        no marks too; its axis line stays at the bottom."""
+        def level(name):
+            return Mark('diverging', name, ['a', 'b'], [80, 60])
+        full, values = of(level('no'), level('yes')), of(Mark('line', 'no', ['a', 'b'], [-80, 80]))
+        sizes, signed = ['100', '50', '0', '50', '100'], ['-100', '-50', '0', '50', '100']
+        for name, share, charts, want in (
+                ('no marks', 'xy', [full, of()], sizes),
+                ('y alone', 'y', [of(), full, of()], sizes),
+                ('a rule', 'xy', [full, of(Rule(-40))], sizes),
+                ('bars without values', 'xy', [full, of(Mark('bar', 'no', ['a', 'b'], [None, NAN]))], signed),
+                ('beside values too', 'xy', [full, values, of()], signed),
+                ('y not shared', 'x', [full, of(y_domain=(-100, 100))], signed)):
+            with self.subTest(name):
+                _, docs = self.settled(share, *charts)
+                self.assertEqual(ticks(docs[-1], 'y'), want)
+                base = with_class(docs[-1], 'hp-baseline')[0].get('y1')
+                self.assertEqual(float(base), plot(docs[-1])[3] + 0.5)
+        # In other company a chart takes the ticks of that.
+        out, _ = self.aligned('xy', full, of())
+        _, docs = self.settled('xy', values, out[1])
+        self.assertEqual(ticks(docs[1], 'y'), signed)
+        _, docs = self.settled('xy', replace(full, horizontal=True), of(horizontal=True))
+        self.assertEqual(ticks(docs[1], 'x'), ticks(docs[0], 'x'))
+        self.assertFalse([t for t in ticks(docs[1], 'x') if t[0] == '-'])
+
+    def test_lone(self):
+        """The only chart on axes, or the only one of its kind, is drawn as
+        it was beside others."""
+        x = ['a', 'b', 'c']
+        pie, bubble = of(Pie('', x, [1, 2, 3])), of(Mark('dot', 'z', [0, 90], [0.1, 400], size=[100, 3]))
+        units = of(Units('u', x, [4000, 2000, 9000], per=10))  # which it raises, and says so
+        self.assertIn('raised from 10', description(drawn(units)))
+        self.assertEqual(description(self.settled('y', pie, units)[1][1]), description(drawn(units)))
+        for c in (line(1, 2, 3), bubble, of(Gauge('g', 3, 0, 10)), of(Treemap('', x, [1, 2, 3])), of(Radar('r', x, [1, 2, 3]))):
+            with self.subTest(kind=c.marks[0].kind):
+                out, _ = self.settled('y', pie, c)
+                self.assertEqual(plot(drawn(out[1])), plot(drawn(c)))
+                self.assertEqual(tuple(out[1].min_margins), (0, 0, 0, 0))
+                if isinstance(c.marks[0], Mark):
+                    self.assertEqual((out[1].x_domain, out[1].y_domain), (None, None))
+                self.assertEqual([drawn(out[1]).get(f'data-hp-{a}') for a in 'xy'], [drawn(c).get(f'data-hp-{a}') for a in 'xy'])
+
+    def test_empty_cells(self):
+        """A grid that waits for its values asks for no room, so a domain
+        that align gives may cut through it. A caller's may not."""
+        grid = Cells('g', -5, 5, 5, 5, [], [1])
+        c = of(grid, Mark('dot', 's', [18, 18], [3, 20]), width=240, height=140)
+        for other in (of(grid), line(1, 2, name='s', x_domain=(0, 32))):
+            out, docs = self.settled('xy', c, other)
+            self.same(docs, 'x', 'y')
+            with self.assertRaisesRegex(ValueError, 'edge 12 cuts through a column of cells'):
+                render(replace(out[0], x_domain=(12, 32)))
+        # Nor may align's own once the grid has values.
+        out = align([c, line(1, 2, name='s', x_domain=(0, 32))])
+        render(replace(out[0], marks=[replace(grid, x0=0, values=[1, 2, 3, 4, 5])]))
+        with self.assertRaisesRegex(ValueError, 'edge 0 cuts through a column of cells'):
+            render(replace(out[0], marks=[replace(grid, x0=-2, values=[1, 2, 3, 4, 5])]))
+
     def test_many_and_small(self):
         """The most panels there may be, at the least size, and beside a large
         one."""

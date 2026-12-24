@@ -17,14 +17,18 @@
 //     as y. Radars share the scale of their rings, heatmaps their thresholds
 //     and rows, and units what an icon stands for, all three as y. Bubbles
 //     have one size scale where either is shared. A chart without x values
-//     yet is drawn on the axis of the others.
+//     yet is drawn on the axis of the others. The only chart on axes keeps
+//     its own.
 //   - The slot of each series name, or of each category of a pie, and the
 //     shape of each dumbbell's name: a name has one colour in every chart,
 //     and a series without one that of its place. At most 8 names in all.
 //   - The margins around the plot (minMargins), those of the chart that needs
-//     the most, so that plots of charts of one size stand at one place: among
-//     charts on axes, funnels, heatmaps and units, and among treemaps, pies,
-//     gauges and radars, each with their own.
+//     the most, so that plots of charts of one size stand at one place, and
+//     those of others start and end as far from the charts' edges: among
+//     charts on axes, funnels, heatmaps and units, and among treemaps. A pie,
+//     a gauge or a radar has no edge to read along, so those of one kind line
+//     up where the charts have one width and height: in one box, the largest
+//     that every one of them has room for.
 //
 // The charts and their marks are not changed; the copies share the data
 // columns with them. Align all charts of a figure on every render: when a
@@ -37,12 +41,12 @@
 // or two to one, thresholds that differ, and categories out of the order of a
 // waterfall's or a funnel's steps.
 import { mergeOrder } from './categories.mjs'
-import { finite, markName, MAX_SERIES, SHARED } from './common.mjs'
+import { aligned, finite, markName, MAX_SERIES, SHARED } from './common.mjs'
 import { fillShapes } from './dumbbell.mjs'
 import { MAX_CELLS, steps } from './heatmap.mjs'
 import { fixedLogDomain } from './log.mjs'
-import { sameMargins, widest } from './margins.mjs'
-import { fitBubbles, KIND_NAMES, layOut, prepare } from './render.mjs'
+import { commonRound, minMargins, sameMargins, widest } from './margins.mjs'
+import { cutsBubble, fitBubbles, KIND_NAMES, layOut, prepare } from './render.mjs'
 import { fixedDomain } from './ticks.mjs'
 import { wireText } from './wire.mjs'
 
@@ -287,12 +291,12 @@ const withAxes = (p, given) => {
 }
 
 // shareDomains gives the charts on axes one y domain, one x domain and one
-// size scale of bubbles, each where it is shared. kind is that of their x
-// values.
+// size scale of bubbles, each where it is shared. One alone keeps its own.
+// kind is that of their x values.
 function shareDomains(a, kind) {
   const is = onAxes(a)
   const plans = is.map((i) => a.plans[i])
-  if (!is.length || !(a.x || a.y)) return
+  if (is.length < 2 || !(a.x || a.y)) return
   const most = Math.max(0, ...plans.map((p) => (p.sized ? p.bubble.top : 0)))
   plans.forEach((p, k) => {
     if (!p.sized || most === 0) return
@@ -310,6 +314,10 @@ function shareDomains(a, kind) {
     }
   })
   if (!axes.length) return
+  if (a.y) {
+    const signless = drawsSignless(a, is)
+    for (const i of is) a.out[i].y = { ...a.out[i].y, [SHARED]: { ...a.out[i].y?.[SHARED], signless } }
+  }
 
   // Each chart is laid out as if the data of all were its own.
   const shared = axes.map(([axis, of]) => {
@@ -331,6 +339,15 @@ function shareDomains(a, kind) {
   }
 }
 
+// drawsSignless reports whether the charts at is that draw series all draw
+// diverging bars, whose ticks have no sign, or, aligned before, one without
+// any draws an axis for them.
+function drawsSignless({ plans }, is) {
+  const drawn = is.filter((i) => plans[i].series.length)
+  if (drawn.length) return drawn.every((i) => plans[i].series[0].type === 'diverging') // which are drawn alone
+  return is.some((i) => plans[i].chart.y?.[SHARED]?.signless)
+}
+
 // scaleOf returns what a chart laid out draws on an axis: { domain (null for
 // none), step (its ticks'), extended (whether its bubbles widened it) }.
 function scaleOf(box, axis, { chart }) {
@@ -341,28 +358,26 @@ function scaleOf(box, axis, { chart }) {
 
 // unite gives the charts at is the union of the domains they drew on an
 // axis. An automatic one ends on the step of the ticks it was rounded to,
-// which upright charts keep (sharedTicks): those of one size have one plot
+// which upright charts keep (sharedStep): those of one size have one plot
 // (lineUp), and so the largest step among them, though a legend or a label
 // left one more room alone. A horizontal one picks its ticks from the domain,
 // as Go does, but where bubbles widened it: then they share the largest.
 function unite(a, is, drawn, { axis, field, fixed }) {
   const domain = union(drawn.map((d) => d[axis].domain))
   if (!domain) return
-  const extended = drawn.some((d) => d[axis].extended)
   const largest = new Map() // step of the charts of a size
   const own = drawn.map((d, k) => {
     const { horizontal, width = 640, height = 320, [axis]: given } = a.out[is[k]]
-    const before = fixed && equal(given?.[SHARED]?.of, domain) ? given[SHARED] : null // aligned before
-    const step = (fixed ? before?.step : !horizontal || d[axis].extended ? d[axis].step : 0) ?? 0
+    const before = fixed && equal(aligned(given)?.of, domain) ? given[SHARED].step : 0 // aligned before
+    const step = (fixed ? before : !horizontal || d[axis].extended ? d[axis].step : 0) ?? 0
     const size = horizontal ? 'horizontal' : axis === 'x' ? width : height
     largest.set(size, Math.max(largest.get(size) ?? 0, step))
-    return { size, thin: Boolean(before?.thin) }
+    return size
   })
   drawn.forEach((d, k) => {
     d[axis].domain = domain
     const chart = a.out[is[k]]
-    const { size, thin } = own[k]
-    chart[axis] = { ...chart[axis], [field]: [...domain], [SHARED]: { ...chart[axis]?.[SHARED], of: domain, step: largest.get(size), thin: thin || extended || is.length > 1 } }
+    chart[axis] = { ...chart[axis], [field]: [...domain], [SHARED]: { ...chart[axis]?.[SHARED], of: domain, step: largest.get(own[k]) } }
   })
 }
 
@@ -379,7 +394,8 @@ function refit(a, is, joint, drawn, shared) {
       if (fixed || of === 'time' || (axis === 'x' && out.horizontal)) continue
       const now = scaleOf(box, axis, q)
       const across = axis === 'x' || out.horizontal
-      const domain = fitBubbles(q.series, axis, ...now.domain, across ? box.R - box.L : box.B - box.T, out[axis]?.log)
+      const at = [q.series, axis, ...now.domain, across ? box.R - box.L : box.B - box.T, out[axis]?.log]
+      const domain = cutsBubble(...at) ? fitBubbles(...at) : null
       if (!domain) continue
       drawn[k][axis] = { domain, step: now.step, extended: true }
       widened = true
@@ -411,8 +427,7 @@ function shareHeatmaps({ out, plans }) {
   const values = []
   for (const i of is) {
     const { m, values: own } = plans[i].grid
-    const d = out[i].y?.domain
-    if (!m.thresholds?.length) values.push(...(d && d[0] !== d[1] ? d : own))
+    if (!m.thresholds?.length) values.push(...(fixedDomain(out[i].y, 'y') ?? own))
     else if (!edges) [edges, from] = [m.thresholds, i]
     else if (edges.length !== m.thresholds.length || edges.some((v, k) => v !== m.thresholds[k])) {
       throw problem(i, `${markName(m, 0)}: thresholds differ from chart ${from}'s; charts that share y colour by one set`)
@@ -438,36 +453,59 @@ function shareHeatmaps({ out, plans }) {
 
 // ---- Margins -------------------------------------------------------------------
 
-// BOXES are the marks whose plots line up only with those of their own kind;
-// the plots of all others stand between rows or columns and their labels.
-const BOXES = ['treemap', 'pie', 'gauge', 'radar']
-const boxOf = (p) => (BOXES.includes(p.type) ? p.type : 'axes')
+// boxOf returns the kind of a chart's plot, which lines up with those of its
+// kind: a treemap's, a round one's, which has nothing to line up with in a
+// chart of another size, and all others', between rows or columns and their
+// labels.
+function boxOf({ el, type, round }, { width = 640, height = 320 }) {
+  if (round) return `${type} ${width} ${height}`
+  return el && type === 'treemap' ? type : 'axes'
+}
 
 // lineUp gives the charts whose plots are of one kind the widest margins any
 // of them needs, and units one value per icon. Either may take room from a
 // plot, and with it change the labels beside it, so it goes on until nothing
-// grows.
+// grows. Round plots, which stand in the middle of the room they have, have
+// more around them than they need: those get one box instead (lineUpRound).
 function lineUp(a) {
   for (let pass = 0; ; pass++) {
-    const margins = {}
     const plans = a.out.map((chart, i) => within(i, () => {
       const p = prepare(chart)
-      const kind = boxOf(p)
-      margins[kind] = widest(margins[kind] ?? { top: 0, right: 0, bottom: 0, left: 0 }, p.el ? p.frame : layOut(p).frame)
-      return p
+      return p.el ? p : { ...p, frame: layOut(p).frame }
     }))
+    const kinds = plans.map((p, i) => boxOf(p, a.out[i]))
+    const margins = {}
+    plans.forEach((p, i) => {
+      if (p.round || kinds.filter((k) => k === kinds[i]).length < 2) return // one alone keeps its own
+      margins[kinds[i]] = widest(margins[kinds[i]] ?? { top: 0, right: 0, bottom: 0, left: 0 }, p.frame)
+    })
+    if (pass === 0) lineUpRound(a, kinds, plans)
     if (pass === MAX_PASSES) return
-    const per = Math.max(0, ...plans.map((p) => p.per ?? 0))
+    const pers = a.y ? plans.flatMap((p) => p.per ?? []) : []
+    const per = Math.max(0, ...pers)
     let done = true
     plans.forEach((p, i) => {
       const chart = a.out[i]
-      const m = margins[boxOf(p)]
-      if (!sameMargins(chart.minMargins, m)) [chart.minMargins, done] = [{ ...m }, false]
-      if (a.y && p.type === 'units' && p.asked !== per) {
+      const m = margins[kinds[i]]
+      if (m && !sameMargins(chart.minMargins, m)) [chart.minMargins, done] = [{ ...m }, false]
+      if (pers.length > 1 && p.type === 'units' && p.asked !== per) {
         chart.marks.forEach((_, k) => setMark(chart, k, { per })) // all of them units
         done = false
       }
     })
     if (done) return
+  }
+}
+
+// lineUpRound gives the round plots of one kind in charts of one size one box.
+function lineUpRound({ out }, kinds, plans) {
+  for (const kind of new Set(kinds)) {
+    const alike = kinds.flatMap((k, i) => (k === kind && plans[i].round ? [i] : []))
+    if (alike.length < 2) continue
+    const m = commonRound(alike.map((i) => {
+      const { width = 640, height = 320 } = out[i]
+      return { margins: minMargins(out[i]), width, height, round: plans[i].round, box: plans[i].box }
+    }))
+    for (const i of alike) out[i].minMargins = { ...m }
   }
 }

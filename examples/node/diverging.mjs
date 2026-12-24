@@ -18,7 +18,7 @@
 // A diverging bar is a data mark on category bands, and render.mjs runs its
 // stages for it, upright or, with the chart's horizontal, in rows.
 import { acrossCats, checkGroup } from './compare.mjs'
-import { finite, num } from './common.mjs'
+import { finite, num, SHARED } from './common.mjs'
 import { BAR_GAP, sideBySide } from './rows.mjs'
 import { xmlAttr, xmlText } from './wire.mjs'
 
@@ -36,6 +36,9 @@ export function checkDivergings(series) {
   }
   if (middle && !middle.neutral) throw fail(middle, `${n} diverging marks without a neutral middle; an odd count needs one`)
 }
+
+/** signless reports whether the ticks of a chart's values are magnitudes, on both sides of zero: those of diverging bars, and of a chart without series that align() (align.mjs) gave the axis of some. */
+export const signless = (series, axis) => (series.length ? series.some((s) => s.type === 'diverging') : Boolean(axis?.[SHARED]?.signless))
 
 /**
  * divergingEdges fills the edges of a chart's levels, which share their

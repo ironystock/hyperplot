@@ -137,13 +137,14 @@ func divergingDomain(lo, hi float64) (float64, float64) {
 
 // yTickFormat returns the formatter of the Y axis's tick labels: Y.Format,
 // or one for the ticks as they are spaced. The axis of Diverging marks is
-// labeled with magnitudes on both sides.
+// labeled with magnitudes on both sides, also in a chart that waits for its
+// series beside others of them (see Align).
 func (p *plan) yTickFormat(ticks []float64, count int) func(float64) string {
 	format := p.c.Y.Format
 	if format == nil {
 		format = p.y.TickFormat(ticks, count)
 	}
-	if !p.has(kindDiverging) {
+	if !p.has(kindDiverging) && (len(p.series) > 0 || !p.c.Y.shared.sizes) {
 		return format
 	}
 	return func(v float64) string { return format(math.Abs(v)) }

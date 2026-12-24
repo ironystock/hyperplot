@@ -36,13 +36,18 @@ export function holdBox(m, width, height, [L, T, R, B]) {
 }
 
 /**
- * holdRound holds a round plot, of radius r about cx with its top at t, to
- * the least margins m: [cx, t, r]. Where it lies outside them it is the
- * largest that fits, no larger than it was and no smaller than least, in the
- * middle of the room they leave. ratio is its height over its width: 1 for a
- * circle, half for the upper half of one.
+ * holdRound holds a round plot about cx with its top at t to the least
+ * margins m: [cx, t, r]. Where it lies outside them it is the largest that
+ * fits, no larger than it was, in the middle of the room they leave. round is
+ * what the plot of a pie, a gauge or a radar asks of its chart: { r (the
+ * radius of its box, the largest the chart has room for), least (the smallest
+ * there is, whatever the room), ratio (the height of the box over its width:
+ * 1 for a circle, half for the upper half of one), room(r) (where in the
+ * chart, [x0, y0, x1, y1], the box may stand when it has radius r, what is
+ * written around it having its own room: a smaller radar's names do not come
+ * in as far as its rim does) }.
  */
-export function holdRound(m, width, height, [cx, t, r], ratio, least) {
+export function holdRound(m, width, height, { r, least, ratio }, cx, t) {
   if (!m) return [cx, t, r]
   const [x0, x1, y0, y1] = [m.left, width - m.right, m.top, height - m.bottom]
   if (cx - r >= x0 && cx + r <= x1 && t >= y0 && t + 2 * r * ratio <= y1) return [cx, t, r]
@@ -55,6 +60,51 @@ export function holdRound(m, width, height, [cx, t, r], ratio, least) {
   ]
 }
 
+// roomOf returns where the box of a chart's round plot may stand when it has
+// radius r: its room between the least margins, or, along an axis on which
+// that does not hold the least box there is, where it is, box.
+function roomOf({ margins: m, width, height, round, box }, r) {
+  let [x0, y0, x1, y1] = round.room(r)
+  if (m) [x0, y0, x1, y1] = [Math.max(x0, m.left), Math.max(y0, m.top), Math.min(x1, width - m.right), Math.min(y1, height - m.bottom)]
+  if (x1 - x0 < 2 * round.least) [x0, x1] = [box[0], box[2]]
+  if (y1 - y0 < 2 * round.least * round.ratio) [y0, y1] = [box[1], box[3]]
+  return [x0, y0, x1, y1]
+}
+
+// up and down round to the two decimals that data-hp-plot is written with.
+const up = (v) => Math.ceil(v * 100 - 1e-6) / 100
+const down = (v) => Math.floor(v * 100 + 1e-6) / 100
+
+/**
+ * commonRound returns the least margins that give round plots, of one kind in
+ * charts of one size, one box: the largest that every chart has room for, as
+ * near the middle of that as whole pixels go. Its radius and place are
+ * rounded to two decimals, so that charts that have it already keep it. plots
+ * are the charts' { margins (minMargins'), width, height, round (holdRound's),
+ * box ([L, T, R, B], where the plot is) }.
+ */
+export function commonRound(plots) {
+  const { width, height, round: { least, ratio } } = plots[0]
+  let r = Math.max(down(Math.min(...plots.map(({ box: [L, , R] }) => (R - L) / 2))), least)
+  let x0, y0, x1, y1
+  for (;;) { // r only falls, by a hundredth or more
+    const rooms = plots.map((p) => roomOf(p, r))
+    ;[x0, y0] = [0, 1].map((k) => up(Math.max(...rooms.map((b) => b[k]))))
+    ;[x1, y1] = [2, 3].map((k) => down(Math.min(...rooms.map((b) => b[k]))))
+    const fits = Math.max(down(Math.min(r, (x1 - x0) / 2, (y1 - y0) / (2 * ratio))), least)
+    if (fits >= r) break
+    r = fits
+  }
+  // within returns the start of the box, size long, in lo to hi and in a chart full px long, no farther from an edge than a margin may be.
+  const within = (lo, hi, size, full) => {
+    const v = Math.max(lo, Math.min(hi - size, Math.round((lo + hi - size) / 2)))
+    return Math.max(0, Math.min(full - size, Math.max(full - size - MAX_MARGIN, Math.min(MAX_MARGIN, v))))
+  }
+  const [wide, high] = [2 * r, 2 * r * ratio]
+  const [x, y] = [within(x0, x1, wide, width), within(y0, y1, high, height)]
+  return { top: y, right: Math.max(width - (x + wide), 0), bottom: Math.max(height - (y + high), 0), left: x }
+}
+
 /** frameOf returns the margins around a plot, [L, T, R, B]. */
 export const frameOf = ([L, T, R, B], width, height) => ({ top: T, right: width - R, bottom: height - B, left: L })
 
@@ -64,8 +114,7 @@ export const frameOf = ([L, T, R, B], width, height) => ({ top: T, right: width 
  * then has it exactly, whatever it needs itself.
  */
 export function widest(a, b) {
-  const up = (side) => Math.min(Math.max(a[side], Math.ceil(b[side] * 100 - 1e-6) / 100), MAX_MARGIN)
-  return Object.fromEntries(SIDES.map((side) => [side, up(side)]))
+  return Object.fromEntries(SIDES.map((side) => [side, Math.min(Math.max(a[side], up(b[side])), MAX_MARGIN)]))
 }
 
 /** sameMargins reports whether m, a chart's minMargins or none, are the margins want. */

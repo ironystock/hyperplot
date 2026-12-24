@@ -60,7 +60,8 @@ export function planGauge(chart) {
   const h = height - legend.height
   const most = Math.max(Math.floor(Math.min(h - (F + 8), width / 2) - REACH), 4)
   const middle = Math.round(legend.height + (h - (F + 8) - most + REACH) / 2 + most)
-  const [cx, top, ro] = holdRound(minMargins(chart), width, height, [Math.round(width / 2), middle - most, most], 0.5, 4)
+  const round = { r: most, least: 4, ratio: 0.5, room: () => [REACH, legend.height + REACH, width - REACH, height - (F + 8)] }
+  const [cx, top, ro] = holdRound(minMargins(chart), width, height, round, Math.round(width / 2), middle - most)
   const ring = { cx, cy: top + ro, ro, ri: ro - Math.max(Math.round(ro / 4), 3) }
   const turnOf = (v) => FROM + Math.max(0, Math.min(1, (v - min) / (max - min))) / 2
   const [x, y] = at(ring, turnOf(known ? value : min), (ro + ring.ri) / 2)
@@ -70,6 +71,7 @@ export function planGauge(chart) {
     width,
     height,
     box,
+    round,
     desc: describe({ m, name, text, known, targeted, range, ranges, scale, write }),
     legend: legend.svg,
     groups: [{ name, keyInput: own || '#0', cls: keys[0].cls, over: (key, rowKeys) => draw(ring, turnOf, m, ranges, { known, targetDrawn }, `${xmlAttr(id)}-t-${key}-${rowKeys[0]}`) }],

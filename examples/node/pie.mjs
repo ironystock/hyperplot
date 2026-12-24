@@ -91,7 +91,7 @@ export function planPie(chart) {
     `<thead><tr>${th(chart.x?.label || 'Category')}${partHeads}</tr></thead><tbody>` +
     slices.map((s, i) => `<tr id="${i0}-r-${ids[i]}"><th scope="row">${xmlText(s.name)}</th>${s.parts.map((v) => cell(v ?? DASH)).join('')}</tr>`).join('') +
     '</tbody>' + (foot ? `<tfoot><tr><th scope="row">Total</th>${foot.map((v) => cell(v ?? DASH)).join('')}</tr></tfoot>` : '') + '</table>'
-  return elementPlan('pie', { width, height, box: [L, T, R, B] }, () => ({ svg: out.join(''), table }))
+  return elementPlan('pie', { width, height, box: [L, T, R, B], round: box.round }, () => ({ svg: out.join(''), table }))
 }
 
 // check checks the chart's one mark, as Go's pie.build does, and returns
@@ -195,27 +195,31 @@ const roomFor = (label, shareW) => Math.max(label - shareW, 0)
 
 // layout fits the pie between its labels below top, sets each slice's
 // path (d, '' when too thin to draw) and anchor, and returns { cx, cy, ro,
-// ri, top, width }. The radius depends on the chart's size and on the
+// ri, top, width, round (holdRound's) }. The radius depends on the chart's size and on the
 // categories' names, never on the sizes, so a live pie keeps its place. An
 // anchor is the middle of its slice, or, for one that is not drawn, past
 // the rim, off every slice, so that the pointer can reach its row.
 function layout(slices, m, width, height, top, labelled, margins) {
   const h = height - top
   let r = h / 2 - REACH
+  let [side, over] = [0, 0] // what the labels take beside the pie and above it
   if (!labelled || !slices.length) {
     r = Math.min(r, width / 2 - REACH)
   } else {
-    r -= F // half a label above the rim, and room to breathe
+    over = F // half a label above the rim, and room to breathe
+    r -= over
     // Room for names only down to two fifths of the width.
     const labelW = Math.min(MAX_LABEL, Math.max(width / 2 - COLUMN - Math.min(r, width / 5), 40))
     const shareW = textWidth(' >99.9%', F) // the widest a share can be
     const widest = Math.max(...slices.map((s) => shareW + textWidth(truncate(s.name, F, roomFor(labelW, shareW)), F)))
     r = Math.min(r, width / 2 - COLUMN - widest)
+    side = COLUMN + widest - REACH
   }
   const most = Math.max(Math.floor(r), 4) + REACH
-  const [cx, y0, reach] = holdRound(margins, width, height, [Math.round(width / 2), Math.round((top + height) / 2) - most, most], 1, 4 + REACH)
+  const round = { r: most, least: 4 + REACH, ratio: 1, room: () => [side, top + over, width - side, height - over] }
+  const [cx, y0, reach] = holdRound(margins, width, height, round, Math.round(width / 2), Math.round((top + height) / 2) - most)
   const ro = reach - REACH
-  const box = { cx, cy: y0 + reach, ro, ri: round2(ro * m.hole), top, width }
+  const box = { cx, cy: y0 + reach, ro, ri: round2(ro * m.hole), top, width, round }
   for (const s of slices) {
     s.d = sector(box, s.from, s.to)
     s.anchor = at(box, (s.from + s.to) / 2, s.d ? (ro + box.ri) / 2 : ro + REACH)

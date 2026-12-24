@@ -4016,7 +4016,15 @@ plan left open, all for the maintainer to confirm:
   round charts stay round.
 * **Plots line up by kind.** A pie's plot and a line chart's have different
   reasons for their margins, so pies line up with pies. Charts of unequal
-  sizes get equal margins.
+  sizes get equal margins, but for pies, gauges and radars: their plots have
+  no edge to read along, so those line up only with charts of their size, in
+  the largest box that all of them have room for.
+* **What nothing shares stays.** One chart, the only one on axes, and the
+  only one of its kind (and size, for a round one) keep their own scales and
+  margins.
+* **A chart without marks beside diverging bars** has their ticks without a
+  sign. It cannot know that by itself, so `Align` notes it on the axis, as it
+  does the kind of the x values.
 * **`same` compares every match in every panel**, passes over a panel without
   one and needs two with one. Panels are the documents `panel-1`, `panel-2`
   and so on; the tables are `in: "table"` with that `frame`.

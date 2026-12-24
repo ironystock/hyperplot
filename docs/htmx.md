@@ -1164,6 +1164,10 @@ if !hx.CheckPTag(w, r, hx.Tag(b.Bytes())) {
 - **Name each panel.** Give each chart an id, a `Title` ("Spend, EU") and a
   `Description` that says where it stands: "Panel 2 of 4; the same axes in
   all 4 panels." Each is a stop for Tab, and has its own table.
+- **Panels may differ in size**, a large one over a row of small ones, say.
+  They keep the shared axes, and plots on axes the same margins, so that the
+  small ones line up. Pies, gauges and radars line up with those of their
+  own size.
 - **Say it when the heights don't compare.** With `plot.ShareX` each panel
   fits its own y axis. That shows shapes, and readers take heights for equal
   unless the page says otherwise.

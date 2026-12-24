@@ -46,6 +46,12 @@ test('the steps of the ramp: thresholds, else five over y.domain, else over the 
   const y = { unit: ' ms' }
   assert.deepEqual(steps(grid([[1, 5, 99]], { thresholds: [10, 20] }), { y }), ['Load', '< 10 ms', '10–20 ms', '≥ 20 ms'])
   assert.deepEqual(steps(grid([[1, 5]]), { y: { domain: [0, 100] } }), ['Load', '< 20', '20–40', '40–60', '60–80', '≥ 80'])
+  assert.deepEqual(steps(grid([[1, 5]]), { y: { domain: [100, 0] } }), ['Load', '< 20', '20–40', '40–60', '60–80', '≥ 80'])
+  for (const domain of [['0', '5'], [0, '5'], [NaN, 5], [0], [0, 1e301]]) {
+    for (const extra of [{}, { thresholds: [2] }]) {
+      assert.throws(() => render(chartOf([grid([[1, 5]], extra)], { y: { domain } })), /^RangeError: render: y\.domain \[.*\] must be two finite numbers within ±1e300/)
+    }
+  }
   assert.deepEqual(steps(grid([[0, 50]])), ['Load', '< 10', '10–20', '20–30', '30–40', '≥ 40'])
   assert.deepEqual(steps(grid([[1, null]], { name: '', thresholds: [2] })), ['< 2', '≥ 2', 'No data'])
   assert.deepEqual(steps(grid([[null, null]], { name: '' })), ['No data']) // one key is enough

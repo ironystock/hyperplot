@@ -2,11 +2,16 @@
 // the domain rounded out to them. A log axis's are log.mjs's.
 import { clean, finite, pow10 } from './common.mjs'
 
-// nice returns a 1, 2 or 5 step that cuts span into about count intervals.
+// nice returns a 1, 2 or 5 step that cuts span into about count intervals,
+// or NaN where there is none: for a span of 0, and for one so small, such as
+// 5e-324, that no number is a step of it.
 export function nice(span, count) {
   const p = 10 ** Math.floor(Math.log10(span / count))
-  return clean([1, 2, 5, 10].map((m) => m * p).find((s) => s >= span / count))
+  return clean([1, 2, 5, 10].map((m) => m * p).find((s) => s >= span / count) ?? NaN)
 }
+
+// cuts reports whether nice can cut span into about count intervals.
+export const cuts = (span, count) => nice(span, count) > 0
 
 /**
  * fixedDomain returns an axis's fixed linear domain, ascending, or null for an
@@ -15,7 +20,7 @@ export function nice(span, count) {
 export function fixedDomain(axis, name) {
   const d = axis?.domain
   if (!Array.isArray(d) || d[0] === d[1]) return null
-  if (!finite(d[0]) || !finite(d[1])) throw new RangeError(`render: ${name}.domain [${d.map(String).join(', ')}] must be two finite numbers within ±1e300`)
+  if (!finite(d[0]) || !finite(d[1])) throw new RangeError(`render: ${name}.domain [${d.map((v) => (typeof v === 'string' ? JSON.stringify(v) : String(v))).join(', ')}] must be two finite numbers within ±1e300`)
   return [Math.min(d[0], d[1]), Math.max(d[0], d[1])]
 }
 

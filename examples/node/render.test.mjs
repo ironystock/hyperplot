@@ -539,6 +539,20 @@ test('values never cause an error; structure does', () => {
   assert.throws(bad(Array.from({ length: 9 }, (_, j) => ({ type: 'dot', name: `${j}`, x: { floats: [1] }, y: [1] }))), /at most 8/)
 })
 
+test('values too close for a step between them are drawn as one', () => {
+  const tiny = [0, 5e-324, -5e-324, 1e-323, 2e-322, 5e-321]
+  for (const a of tiny) {
+    for (const b of tiny) {
+      for (const height of [40, 320]) {
+        const draw = (x, y, type = 'line') => render({ id: 't', title: '', height, marks: [{ type, name: 'a', x, y }] }).svg
+        assert.doesNotMatch(draw({ floats: [1, 2] }, [a, b]) + draw({ floats: [a, b] }, [1, 2], 'dot') + draw({ categories: ['p', 'q'] }, [a, b], 'bar'), /NaN|undefined|Infinity/)
+      }
+    }
+  }
+  const { svg } = render({ id: 't', title: '', marks: [{ type: 'line', name: 'a', x: { floats: [1, 2] }, y: [5e-324, 0] }] })
+  assert.match(svg, / data-hp-y="linear -1 1" /) // as Go draws them
+})
+
 test('y.domain: ends in either order, equal ends for none, and an error for no numbers, as Go has them', () => {
   const dot = { type: 'dot', name: 'a', x: { categories: ['p', 'q'] }, y: [2, 7] }
   const draw = (y, over = {}) => render({ id: 'd', title: 'Domain', width: 320, height: 200, y, ...over, marks: [dot] }).svg

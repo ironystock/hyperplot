@@ -115,7 +115,7 @@ from npm or loads it from a CDN.
 | [ranges.mjs](ranges.mjs) | the ranges of a bullet and a gauge: their checks, shades and legend keys, and what a value in one reads |
 | [ramp.mjs](ramp.mjs) | the steps of the ramp that colour cells and heatmaps, their legend keys, and round thresholds |
 | [ring.mjs](ring.mjs) | arcs of a ring, for a pie and a gauge, and the places around a radar |
-| [align.mjs](align.mjs) | small multiples, as `plot.Align` makes them: `align(charts, share)` returns copies of 1 to 64 charts on the same axes (`'xy'`, the default, `'x'`, `'y'` or `'none'`), with one colour (and one shape, for dumbbells) per series name and plots of one size at one place; `align([eu, us]).map(render)` draws them |
+| [align.mjs](align.mjs) | small multiples, as `plot.Align` makes them: `align(charts, share)` returns copies of 1 to 64 charts on the same axes (`'xy'`, the default, `'x'`, `'y'` or `'none'`), with one colour (and one shape, for dumbbells) per series name and plots of one size at one place (in panels of different sizes, equal margins, but pies, gauges and radars line up with those of their size); `align([eu, us]).map(render)` draws them |
 | [categories.mjs](categories.mjs) | `x: { categories }` on a chart, the list of its categories and their order: one without data keeps its place, and a value in another is left out; and the one list `align()` makes of several |
 | [margins.mjs](margins.mjs) | `minMargins: { top, right, bottom, left }` on a chart: the least room around its plot |
 | [elements.mjs](elements.mjs) | what the charts in mode `el` share: the root, the targets, the legend, the hover data and the table |
@@ -276,7 +276,7 @@ do the charts of `dumbbell.test.mjs`, `diverging.test.mjs` and
 the centre line, and labels moved apart.
 `align.test.mjs` holds panels of every kind of mark, frozen, to what they
 share: domains, categories, colours, shapes, thresholds, icons and plots,
-empty panels and pins that conflict included; `categories.test.mjs` covers
+panels of several sizes, empty ones and pins that conflict included; `categories.test.mjs` covers
 `x.categories` and `minMargins`.
 `server.test.mjs` starts the server on a free port with a clock the tests
 control, and checks the page's CSP, that every chart in every response

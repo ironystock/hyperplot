@@ -386,7 +386,8 @@ a single chart could not hold. `align` (Go's `plot.Align`, in
 [`render_align.py`](render_align.py)) takes them and returns copies with
 one x and one y domain, one list of categories, one colour per series name
 and plots of one size in one place; each is then rendered as any chart, and
-the page lays them out:
+the page lays them out. Panels may differ in size: those on axes then have
+equal margins, and pies, gauges and radars line up with those of their size.
 
 ```python
 panels = align([
@@ -524,7 +525,9 @@ python3 -m unittest discover examples/python
 - `test_align.py`: small multiples: the `multiples` fixture, and Go's
   tables: the shared domains, the merged categories, colours and shapes by
   name, empty panels, the errors, two charts of every kind of mark aligned
-  each way and again, a chart aligned with itself alone (the same bytes),
+  each way and again, in one size and in four, round plots no smaller than
+  they need be, the ticks of a panel without marks beside diverging bars, a
+  chart aligned with itself alone (the same bytes),
   and a chart's own `categories` and `min_margins`.
 - `test_server.py`: a server on a free port with a fixed clock: CSP, XML
   well-formedness, 304s, `hp-w`, brush, select, the stream, and that no

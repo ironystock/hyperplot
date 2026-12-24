@@ -40,7 +40,7 @@ from hp_wire import join_parts, number, reading, tips_json, wire_text, xml_attr,
 from render import (CLIP_PAD, DASH, ELEMENTS, LEGEND_ROW, MAX_SERIES, MISSING_CELL, Bullet, Chart, Funnel, Gauge, Pie, Rule,
                     Treemap, _check_css, _check_id, _desc, _plural, _round_half_up, _svg_head, _table, author_classes,
                     coord, dash_text, finite, key_svg, keys, num, value_form)
-from render_frame import cat_list, hold_round
+from render_frame import Round, cat_list, hold_round
 from textwidth import truncate, width
 
 # The most slices, Other included. They sit in a ring, so the last coloured
@@ -127,6 +127,7 @@ class PiePlan(Ring):
     cy: float = 0.0
     ro: float = 0.0  # the outer and the inner radius
     ri: float = 0.0
+    round: Optional[Round] = None
 
     @property
     def box(self) -> tuple[float, float, float, float]:
@@ -597,19 +598,23 @@ def layout(p: PiePlan) -> None:
     W, H, f = p.c.width, p.c.height, FONT_SIZE
     p.cx, p.cy = _round_half_up(W / 2), _round_half_up((p.top + H) / 2)
     r = (H - p.top) / 2 - SLICE_REACH
+    side = over = 0.0  # what the labels take beside the pie and above it
     if p.mark.no_labels or not p.slices:
         r = min(r, W / 2 - SLICE_REACH)
     else:
-        r -= f  # half a label above the rim, and room to breathe
+        over = f  # half a label above the rim, and room to breathe
+        r -= over
         # The pie makes room for names only down to two fifths of the
         # width. (A name then has what its place leaves it: label_text.)
         label = min(MAX_LABEL, max(W / 2 - COLUMN_REACH - min(r, W / 5), 40))
         share = width(' >99.9%', f)  # the widest a share can be
         widest = max(share + width(truncate(s.name, f, max(label - share, 0)), f) for s in p.slices)
         r = min(r, W / 2 - COLUMN_REACH - widest)
+        side = COLUMN_REACH + widest - SLICE_REACH
     p.ro = float(max(math.floor(r), 4))
     reach = p.ro + SLICE_REACH
-    p.cx, top, reach = hold_round(p.c, p.cx, p.cy - reach, reach, 1, 4 + SLICE_REACH)
+    p.round = Round(reach, 4 + SLICE_REACH, 1, lambda _: (side, p.top + over, W - side, H - over))
+    p.cx, top, reach = hold_round(p.c, p.round, p.cx, p.cy - reach)
     p.cy, p.ro = top + reach, reach - SLICE_REACH
     p.ri = r2(p.ro * finite(p.mark.hole))
     for s in p.slices:
