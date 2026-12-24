@@ -59,7 +59,8 @@ const (
 //     chart lacks keeps an empty place there.
 //   - Colors. A series name has one slot in every chart: the one a chart
 //     pins it to, or the lowest free one in order of appearance. A slice of
-//     a [Pie] and a group of a [Treemap] are named the same way.
+//     a [Pie] and a group of a [Treemap] are named the same way. The dots of
+//     [Dumbbell] marks have one shape per name too.
 //   - The place of the plot. MinMargins are the widest any chart needs, so
 //     that the plots of charts of one Width and Height have one size and
 //     position. Charts on axes line up with each other, and so do pies,
@@ -84,7 +85,8 @@ const (
 // Bubble.Radius too.
 //
 // A chart without data takes part: it draws the shared axes, says "No data"
-// and has no effect on the domains. With one chart there is nothing to line
+// and adds no values to the domains, though its marks still ask for zero, as
+// bars do, or for zero in the middle, as [Diverging] does. With one chart there is nothing to line
 // up, and only its colors and scales are written out.
 //
 // Give each chart an ID, and a Title that names its panel ("Spend, EU"),
@@ -126,6 +128,7 @@ func Align(charts []Chart, share Share) ([]Chart, error) {
 	if err := a.slots(); err != nil {
 		return nil, err
 	}
+	a.shapes()
 	if a.x {
 		if err := a.xKinds(); err != nil {
 			return nil, err
@@ -261,6 +264,45 @@ func (a *aligner) slots() error {
 		u.set(slots[at[u.colorName]])
 	}
 	return nil
+}
+
+// shapes gives the Dumbbells of one name one shape in all charts, as slots
+// gives them one color: the Symbol the first chart that sets one has, or the
+// first shape free in order of appearance. A chart that sets another keeps it.
+func (a *aligner) shapes() {
+	type use struct{ chart, mark, name int }
+	var uses []use
+	var names []string // the symbol of each name
+	at := map[colorName]int{}
+	for i := range a.out {
+		seen := map[string]int{}
+		for k, mark := range a.out[i].Marks {
+			m, ok := mark.(Dumbbell) // slots has replaced pointers
+			if !ok {
+				continue
+			}
+			c := colorName{name: validText(m.Name)}
+			c.n = seen[c.name]
+			seen[c.name]++
+			j, ok := at[c]
+			if !ok {
+				j = len(names)
+				at[c], names = j, append(names, "")
+			}
+			if names[j] == "" {
+				names[j] = m.Symbol
+			}
+			if m.Symbol == "" {
+				uses = append(uses, use{i, k, j})
+			}
+		}
+	}
+	fillShapes(names)
+	for _, u := range uses {
+		m := a.out[u.chart].Marks[u.mark].(Dumbbell)
+		m.Symbol = names[u.name]
+		a.out[u.chart].Marks[u.mark] = m
+	}
 }
 
 // colorUses returns the colors of chart i, c, whose marks are valid and c's

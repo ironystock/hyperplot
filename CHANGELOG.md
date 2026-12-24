@@ -12,8 +12,8 @@ under **Changed** and marked **Breaking**.
 ### Added
 
 - Small multiples (Go): `plot.Align` takes up to 64 charts and returns copies
-  with the same axes (`plot.Share` says which), one color per series name
-  and plots of one size at one place, for a page to lay out side by side. It
+  with the same axes (`plot.Share` says which), one color (and one shape,
+  for dumbbells) per series name and plots of one size at one place, for a page to lay out side by side. It
   works for every chart type, as far as each has axes to share. The new
   [small-multiples recipe](examples/recipes/small-multiples/) shows four live
   panels with one legend, zoomed together by a brush of any of them.

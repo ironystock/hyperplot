@@ -321,9 +321,10 @@ type Axis struct {
 	// first to last, in place of the order in which the marks first have
 	// them. Values in categories that are not listed are not drawn and have
 	// no row, and do not count toward the Y domain; a listed category
-	// without a value keeps its place, with "–" in tooltips and tables. List
-	// every weekday, say, so that a day without data stays, or give several
-	// charts one list, as [Align] does. Each may be listed once.
+	// without a value keeps its place on the axis, and among bars and other
+	// marks read by category its row, with "–". List every weekday, say, so
+	// that a day without data stays, or give several charts one list, as
+	// [Align] does. Each may be listed once.
 	//
 	// It applies to X, and so to the rows of a chart with Horizontal, the
 	// columns of a [Heatmap], the spokes of a [Radar] and the rows of

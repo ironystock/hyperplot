@@ -108,13 +108,30 @@ func (p *plan) checkDumbbells(cannot func(s, other *series, why string) error) e
 	if len(group) == 2 {
 		group[1].from = group[0]
 	}
-	taken := make(map[string]bool, len(group))
-	for _, s := range group {
-		taken[s.symName] = true
+	names := make([]string, len(group))
+	for i, s := range group {
+		names[i] = s.symName
+	}
+	fillShapes(names)
+	for i, s := range group {
+		if s.symName == "" {
+			s.symName = names[i]
+			s.sym, _ = findSymbol(s.symName)
+		}
+	}
+	return nil
+}
+
+// fillShapes gives each "" in names the first of dumbbellShapes that no
+// other entry has, and starts over when there are more entries than shapes.
+func fillShapes(names []string) {
+	taken := make(map[string]bool, len(names))
+	for _, n := range names {
+		taken[n] = true
 	}
 	next := 0
-	for _, s := range group {
-		if s.symName != "" {
+	for i, n := range names {
+		if n != "" {
 			continue
 		}
 		for next < len(dumbbellShapes) && taken[dumbbellShapes[next]] {
@@ -123,11 +140,9 @@ func (p *plan) checkDumbbells(cannot func(s, other *series, why string) error) e
 		if next == len(dumbbellShapes) {
 			next, taken = 0, nil // more marks than shapes
 		}
-		s.symName = dumbbellShapes[next]
-		s.sym, _ = findSymbol(s.symName)
+		names[i] = dumbbellShapes[next]
 		next++
 	}
-	return nil
 }
 
 // dumbbellPartsAt fills out with the parts of point i of the second of two

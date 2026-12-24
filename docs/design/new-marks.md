@@ -3997,6 +3997,9 @@ plan left open, all for the maintainer to confirm:
   the others' axis.
 * **Two names pinned to one slot are an error** beside one name pinned to
   two: two series would look the same across the panels.
+* **A `Dumbbell`'s name keeps its shape** as it keeps its color: the shapes
+  go by place in a chart, so a panel without one of three series would have
+  drawn the next in its shape.
 * **More than eight names** is `ErrTooManySeries` with its own text. The
   usual cause is a name that carries the panel ("CPU, EU"), so the message
   says to name a series for what it measures.

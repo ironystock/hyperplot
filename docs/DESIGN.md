@@ -2783,6 +2783,9 @@ answer is written into fields a caller could set:
   names as a series' is, so "Compute" is one color in a pie and in a line; a
   `Diverging`'s neutral level takes its slot after the others. A `Heatmap`,
   whose colors are its values', takes no slot.
+- **Shapes.** A `Dumbbell`'s name has one `Symbol` in every chart too, found
+  the same way, since the shape tells the ends of a dumbbell apart without
+  color. A chart that sets a `Symbol` keeps it.
 - **Domains** (`Domain`, `TimeDomain`). The union of the charts' extents as
   they stand before rounding (stacking, zero and symmetry included), rounded
   once. A domain a chart fixes counts as its extent; when the fixed ones hold
@@ -2816,7 +2819,8 @@ What the axes are for each mark, `share` naming them by role, so that a
 | Pie, Treemap, Gauge | nothing | nothing |
 
 `Bubble.Max` is shared unless `share` is `ShareNone`. An empty chart takes
-part: it draws the shared axes and changes no domain.
+part: it draws the shared axes and adds no values to a domain, but its bars
+still ask for zero and its `Diverging` marks for zero in the middle.
 
 Two fields it sets are of use without it:
 

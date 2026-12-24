@@ -394,6 +394,41 @@ func TestAlignColors(t *testing.T) {
 	}
 }
 
+// TestAlignShapes checks that a Dumbbell's name has one shape as it has one
+// color, whatever its place in a chart and whether others are missing.
+func TestAlignShapes(t *testing.T) {
+	d := func(name, symbol string) Dumbbell {
+		return Dumbbell{Name: name, X: Categories{"x"}, Y: []float64{1}, Symbol: symbol}
+	}
+	chart := func(ms ...Mark) Chart { return Chart{Marks: ms} }
+	for _, tt := range []struct {
+		name   string
+		charts []Chart
+		want   []string // per chart, "name=symbol" in mark order
+	}{
+		{"a chart lacks one", []Chart{chart(d("a", ""), d("b", ""), d("c", "")), chart(d("a", ""), d("c", ""))}, []string{"a=circle b=diamond c=square", "a=circle c=square"}},
+		{"another order", []Chart{chart(d("a", ""), d("b", "")), chart(&Dumbbell{Name: "b"}, d("a", ""))}, []string{"a=circle b=diamond", "b=diamond a=circle"}},
+		{"set in a later chart", []Chart{chart(d("a", ""), d("b", "")), chart(d("b", "circle"), d("a", ""))}, []string{"a=diamond b=circle", "b=circle a=diamond"}},
+		{"set in both", []Chart{chart(d("a", "x"), d("b", "")), chart(d("a", "square"), d("b", ""))}, []string{"a=x b=circle", "a=square b=circle"}},
+		{"color alone", []Chart{chart(d("a", "circle"), d("b", "circle")), chart(d("b", ""), d("a", ""))}, []string{"a=circle b=circle", "b=circle a=circle"}},
+		{"no names", []Chart{chart(d("", ""), d("", "")), chart(d("", ""), d("", ""))}, []string{"=circle =diamond", "=circle =diamond"}},
+	} {
+		if b, ok := tt.charts[1].Marks[0].(*Dumbbell); ok {
+			b.X, b.Y = Categories{"x"}, []float64{2}
+		}
+		out, _ := aligned(t, ShareNone, tt.charts...)
+		for i := range out {
+			var got []string
+			for _, m := range out[i].Marks {
+				got = append(got, m.(Dumbbell).Name+"="+m.(Dumbbell).Symbol)
+			}
+			if s := strings.Join(got, " "); s != tt.want[i] {
+				t.Errorf("%s: chart %d has %q, want %q", tt.name, i, s, tt.want[i])
+			}
+		}
+	}
+}
+
 func TestAlignErrors(t *testing.T) {
 	x := Floats{1, 2}
 	ys := []float64{1, 2}
