@@ -1219,7 +1219,9 @@ element-chart cells add a `<title>`, `data-hp-i`, an id and a JSON row
 with an anchor, so they cost more. Each wave adds benchmarks and states
 the result in DESIGN.md: `BenchmarkRenderPie8`, `Heatmap168` (7 × 24, the
 typical case) and `Heatmap2000` (the cap), `Treemap500`, `Radar6x3`,
-`Box` over 10⁶ samples (W3: `BenchmarkRenderBox1e6`), `Units1000`.
+`Box` over 4 × 1,000 samples (W3: `BenchmarkRenderBox4x1000`), `Units1000`.
+No benchmark or work test goes past what a page would show (about 1,000
+points) or a mark's own cap (decided 2026-12-24).
 Target: under 1 ms for the typical
 sizes, and a documented time and size at each cap; a cap that misses a
 reasonable figure is lowered before its wave lands. W3 measured
@@ -1356,7 +1358,7 @@ type BoxStats struct{ Low, Q1, Median, Q3, High float64 }
 * **Live**: box and median tween; outliers matched by position, count
   changes snap. Select (band); no brush.
 * **Edge cases**: an empty sample `"–"`; n = 1 is a flat box without
-  whiskers; all equal is flat; 10⁶ samples cost one sort per category
+  whiskers; all equal is flat; many samples cost one sort per category
   (benchmark); on a log axis (W12) values ≤ 0 are left out and counted.
 * **Fixture `box-band`**: two series × two categories; A from samples
   (`[1,2,3,4,5,6,7,8,9,40]`, whose R-7 quartiles are Q1 3.25, median 5.5
