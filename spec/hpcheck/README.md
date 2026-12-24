@@ -193,7 +193,8 @@ among rows of two, swapped or of another group; for grids, on the
 `heatmap-el` reference, a `cols` that is no whole number above 0, does not
 divide the rows or stands in another mode, cells out of their row or
 column, and a table with a head, a row, a heading or a value that is not
-the grid's; for ranges and targets, on
+the grid's; on the `radar-el` reference, an outline with a fill, a wedge
+the pointer misses and a series left out of a row; for ranges and targets, on
 the bullet and gauge references, a `g.hp-ranges` out of place, doubled or
 carrying a transform, and a target without its id; for the keyboard order, on
 the `keyorder-xy` reference, a `ko` other than `"y"` or `"y-desc"` and a

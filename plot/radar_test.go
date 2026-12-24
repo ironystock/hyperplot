@@ -137,7 +137,8 @@ func TestRadarReadings(t *testing.T) {
 		},
 		{
 			"nothing yet", radarChart([]float64{nan, nan, nan}),
-			[]string{"Speed: A no data", "Power: A no data", "Range: A no data"}, nil,
+			[]string{"Speed: A no data", "Power: A no data", "Range: A no data"},
+			nil,
 			"Radar chart of A, over 3 spokes: Speed, Power, Range. No data.",
 		},
 		{"no spokes", radarChart(nil), nil, nil, "Radar chart of A. No data."},

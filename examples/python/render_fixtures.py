@@ -10,8 +10,8 @@ input.json and writes OUT/<fixture>/chart.svg and table.html, or one
 OUT/slide/<frame>.svg per frame. A fixture whose input it cannot read is skipped, with a note:
 markers-time, whose dot sets valueTexts and omitMissing, above-time, whose dot sets above,
 dot-keys-xy, whose dots set classes and keys, bar-keys-band and dot-keys-x, whose bars
-and dots set keys, keyorder-xy, whose chart sets keyOrder, and bullet-band, bullet-el, gauge-el and
-heatmap-el, whose marks (a bullet, a gauge and a heatmap) render.py does not draw. dot-symbols-xy is rendered without
+and dots set keys, keyorder-xy, whose chart sets keyOrder, and bullet-band, bullet-el, gauge-el,
+heatmap-el, radar-el and units-el, whose marks (a bullet, a gauge, a heatmap, a radar and units) render.py does not draw. dot-symbols-xy is rendered without
 the classes and keys its points set too, which the note on it says.
 The language-neutral checker then runs each fixture's checks.json against
 them:

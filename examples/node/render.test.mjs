@@ -67,7 +67,7 @@ test('fixture bar-keys-band is skipped: a bar\'s keys are not read', () => {
   for (const p of problems) assert.match(p, /data-hp-key|tips entryKeys/)
 })
 
-for (const [name, what] of [['bullet-band', 'bullet'], ['bullet-el', 'bullet'], ['gauge-el', 'gauge']]) {
+for (const [name, what] of [['bullet-band', 'bullet'], ['bullet-el', 'bullet'], ['gauge-el', 'gauge'], ['radar-el', 'radar'], ['units-el', 'unit chart']]) {
   test(`fixture ${name} is skipped: this renderer draws no ${what} yet`, () => {
     assert.equal(supported(JSON.parse(fixture(`${name}/input.json`)).chart), false)
     // The checker still reads its assertions: the reference passes.
@@ -106,15 +106,15 @@ const LOG_Y_DESC = 'Line chart of p95, p50. X axis time (UTC) from Mar 3, 14:00:
 const KNOWN = { 'log-y': [`chart svg > desc: text ${JSON.stringify(LOG_Y_DESC)}, want `] }
 
 // Every fixture of spec 1 but markers-time, above-time, keyorder-xy,
-// bar-keys-band, bullet-band, bullet-el, gauge-el and heatmap-el: those this
-// example must pass (the Makefile's HPREQUIRE_NODE), and slide.
+// bar-keys-band, bullet-band, bullet-el, gauge-el, heatmap-el, radar-el and
+// units-el: those this example must pass (the Makefile's HPREQUIRE_NODE), and slide.
 const DRAWN = ['line-time', 'empty', 'bars-band', 'escaping', 'collisions', 'scatter-xy', 'slide', 'waterfall-band', 'box-band', 'candle-time', 'series-class', 'annotations-time', 'annotations-linear', 'bubble-xy', 'annotations-shape', 'cells-xy',
   'dot-keys-xy', 'dot-keys-x', 'dot-symbols-xy', 'log-y', 'log-x', 'bins-linear', 'bins-time', 'pie-el', 'hbar-el', 'funnel-el', 'treemap-el']
 
-test('every fixture is drawn but the eight with a skip test above', () => {
+test('every fixture is drawn but the ten with a skip test above', () => {
   const skipped = readdirSync(new URL('../../spec/conformance/', import.meta.url), { withFileTypes: true })
     .filter((d) => d.isDirectory() && !DRAWN.includes(d.name)).map((d) => d.name)
-  assert.deepEqual(skipped.sort(), ['above-time', 'bar-keys-band', 'bullet-band', 'bullet-el', 'gauge-el', 'heatmap-el', 'keyorder-xy', 'markers-time'])
+  assert.deepEqual(skipped.sort(), ['above-time', 'bar-keys-band', 'bullet-band', 'bullet-el', 'gauge-el', 'heatmap-el', 'keyorder-xy', 'markers-time', 'radar-el', 'units-el'])
 })
 
 for (const name of DRAWN) {
