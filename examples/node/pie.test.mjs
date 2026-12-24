@@ -117,6 +117,7 @@ test('structure errors, as in Go', () => {
   assert.throws(bad(pie([1, 1, 1, 1, 1, 1, 1])), /7 slices; at most 6/)
   assert.throws(bad(pie([1, 1, 1, 1], { noLabels: true })), /noLabels needs at most 3/)
   assert.throws(bad(pie([1, 2], { slots: [2, 2] })), /pinned slots/)
+  assert.throws(bad(pie([1, 2], { slots: [1.5, 0] })), /pinned slots/)
   assert.throws(bad(pie([1, 2], { slots: [1] })), /slots has 1 values/)
   assert.throws(bad(pie([1, 1, 1]), { height: 40 }), /too small for 3 slice labels/)
   assert.throws(bad({ type: 'pie', x: { floats: [1] }, y: [1] }), /needs x categories/)

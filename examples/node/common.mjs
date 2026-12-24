@@ -105,8 +105,8 @@ export function classNames(value, desc, field) {
 // Pinning keeps a series' colour when other series come and go.
 export function assignSlots(series) {
   const pinned = new Set(series.map((s) => s.pin).filter(Boolean))
-  if (pinned.size !== series.filter((s) => s.pin).length || [...pinned].some((n) => !(n >= 1 && n <= 8))) {
-    throw new RangeError('render: pinned slots must be distinct, from 1 to 8')
+  if (pinned.size !== series.filter((s) => s.pin).length || [...pinned].some((n) => !(Number.isInteger(n) && n >= 1 && n <= 8))) {
+    throw new RangeError('render: pinned slots must be distinct whole numbers from 1 to 8')
   }
   let next = 1
   return series.map((s) => {
