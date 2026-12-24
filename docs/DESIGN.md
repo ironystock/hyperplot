@@ -290,7 +290,8 @@ budget").
 - `examples/showcase/`: two whole pages designed before they were charted,
   drawn through the public API alone. `/launch` steps a two-stage rocket
   through the laws of motion at startup and tells its flight over one SSE
-  stream (seven charts, a clock, a log); a brush, an event or a new width
+  stream (seven charts, a clock, a log); the five on one time axis have
+  fixed `MinMargins`, so their plots line up and stay put. A brush, an event or a new width
   replaces the streaming element, so a page never has two streams.
   `/light` computes the sun and the moon (Meeus) with the standard
   library for 20 cities, any latitude and the years 1970 to 2100; its one
@@ -5286,7 +5287,7 @@ Python.
   `browser/radar.browser.mjs` checks both in Chrome: the pointer from the
   center to past the rim, the series a click names where outlines cross, on
   a wash and between icons, the keys, a morph, forced colours, names at a
-  phone's width in the browser's font, and the released v0.20.0 client,
+  phone's width in the font the server measures by, and the released v0.20.0 client,
   as for heatmaps.
 - Benchmarks: render 1 line × 1,000 points, 8 series × 200 points, 50 bars,
   a 50-step waterfall, and (W3) box plots (2 series × 8 categories × 200
@@ -5508,6 +5509,9 @@ Python.
   server logs the timed-out client leaving, and a stopped server keeps the
   frame. It fails on a page error or a CSP violation, but not on console
   errors, since Chrome logs every 5xx.
+  `recipe-small-multiples.browser.mjs` runs the small-multiples recipe: the
+  panels' plots have one size and line up, a poll moves the shared axis in
+  all of them, and a brush of one zooms every one.
   `examples.browser.mjs` opens every example but the variants, and
   `variants.browser.mjs`, `variants-shapes.browser.mjs`,
   `variants-parts.browser.mjs` and `variants-comparisons.browser.mjs` the pages of
@@ -7224,8 +7228,8 @@ open" below.
 - Browser coverage is a smoke test. `examples.browser.mjs` and
   `variants*.browser.mjs` open every example but `basic` (fixed port) and check one update or gesture each;
   only the dashboard and the showcase have gesture-by-gesture browser
-  tests, and only the sse-events and errors-noswap recipes have browser
-  tests of their own.
+  tests, and only the sse-events, errors-noswap and small-multiples recipes
+  have browser tests of their own.
   The sensors' select and brush, the builds' brush and filters, and the
   Python and Node gestures are tested over HTTP only.
 - What the showcase had to work around, each a gap in the renderer or the
@@ -7234,12 +7238,13 @@ open" below.
   and 12:00. Nothing but a `Shape` draws over opaque areas, and a `Shape`
   needs a linear x, so the year chart counts in months instead of using
   `Times`. A `Heatmap` takes no annotation, so the chosen day is outlined
-  by a generated stylesheet that matches `data-hp-i`. (The plots stacked on
-  one time axis line up by `Chart.MinMargins`, W15, fixed so that a live
-  chart does not move; `TestPlotsLineUp` checks them.) For a new width the live part is swapped
-  with `settle:0`: htmx gives a new element the `width` and `height` of the
+  by a generated stylesheet that matches `data-hp-i`. For a new width
+  Launch night swaps its live part with `settle:0`: htmx gives a new element the `width` and `height` of the
   old one with its id until an `innerHTML` swap settles, so a chart drawn
   for the new width would be stretched to the old one for a frame.
+- Launch night writes its values with one decimal, ticks too, so the
+  altitude axis repeats labels (0, 0.1, 0.1, 0.2, 0.2) when it is zoomed to
+  the first seconds of the flight.
 - The recipes are longer than one pattern needs: the live recipes'
   `main.go` files run 273 to 502 lines and the static ones 153 to 398,
   mostly the deliberately repeated server setup (now with the clock

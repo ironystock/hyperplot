@@ -4,7 +4,7 @@
 // which series a click names where outlines cross, on a wash, on an icon
 // and between icons; the arrow keys and the announcement, values that are
 // missing included; a morph with other values under the pointer; the marks
-// in forced colors; a phone's width with the browser's own fonts; and the
+// in forced colors; a phone's width in the font the server measures by; and the
 // released client that does not know hover mode el (spec §2.3).
 //
 // Run with `npm run test:browser` (see harness.mjs).
