@@ -297,7 +297,8 @@ export function elProblems({ root, table, tips }) {
     last = i
     if (el.attrs.id !== `${id}-e-${rowKeys[i]}`) out.push(`target ${i} has the id ${el.attrs.id}`)
     const { t, v } = tips.rows[i]
-    const want = `${t}: ${v.map(([, name, value]) => `${name}${name && ' '}${value === '–' ? 'no data' : value}`).join(', ')}`
+    const said = v.map(([, name, value]) => [name, value === '–' ? 'no data' : value].filter(Boolean).join(' ')).filter(Boolean).join(', ')
+    const want = [t, said].filter(Boolean).join(': ')
     const title = el.children.find((n) => n.name === 'title')
     if (!title || text(title) !== want) out.push(`target ${i} has the title ${title && text(title)}, want ${want}`)
   }

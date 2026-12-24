@@ -168,6 +168,12 @@ test('horizontal descriptions name the roles of the axes', () => {
   assert.equal(text(select(f.table, 'thead th')[0]), 'Region')
 })
 
+test('a category without a name is read by its values alone', () => {
+  // As the client announces the row (spec §3.7): no colon before the entries.
+  const f = draw([{ type: 'bar', name: 'b', x: { categories: ['', 'South'] }, y: [4, null] }])
+  assert.deepEqual(select(f.root, 'path.hp-hit > title').map(text), ['b 4', 'South: b no data'])
+})
+
 test('a horizontal chart leaves its input alone', () => {
   const c = chartOf([{ ...dot('d', 1, 2, 3), size: [1, 2, 3] }, { type: 'rule', y: 2 }])
   const before = structuredClone(c)
