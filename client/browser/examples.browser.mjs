@@ -46,7 +46,7 @@ const examples = [
   { name: 'dashboard', go: 'dashboard', args: ['-speed', SPEED], charts: 8, live: '#throughput' },
   { name: 'sensors', go: 'sensors', args: ['-speed', SPEED], charts: 14, live: '#tiles svg.hp-spark', shot: true },
   { name: 'builds', go: 'builds', args: ['-speed', SPEED], charts: 5, check: selectDay, shot: true },
-  { name: 'gallery', go: 'gallery', charts: 54, check: all(darkTheme, cellFocus), shot: true },
+  { name: 'gallery', go: 'gallery', charts: 58, check: all(darkTheme, cellFocus), shot: true },
   { name: 'polling-ptag', go: 'recipes/polling-ptag', charts: 1, live: '#connections', liveTimeout: 25000, check: notModified },
   { name: 'sse-stream', go: 'recipes/sse-stream', charts: 1, live: '#throughput' },
   { name: 'sse-events', go: 'recipes/sse-events', charts: 1, live: '#queue' },
@@ -74,7 +74,7 @@ test('charttypes', async () => {
   const run = spawnSync(bins.bin('./examples/charttypes'), ['-out', out], { encoding: 'utf8' })
   assert.equal(run.status, 0, run.stderr)
   const svgs = readdirSync(out).filter((f) => f.endsWith('.svg'))
-  assert.equal(svgs.length, 38, `expected a light and a dark file for nineteen types, got ${svgs}`)
+  assert.equal(svgs.length, 42, `expected a light and a dark file for twenty-one types, got ${svgs}`)
   const server = await startStatic()
   for (const f of svgs) {
     server.handle('/' + f, (req, res) => res.writeHead(200, { 'content-type': 'image/svg+xml' }).end(readFileSync(join(out, f))))

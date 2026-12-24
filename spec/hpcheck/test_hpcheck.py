@@ -1641,6 +1641,24 @@ class ElementTest(unittest.TestCase):
         tips = hpcheck.query(hpcheck.parse_xml(self.CHART), 'metadata.hp-tips')[0]
         self.assertEqual(hpcheck._check_tips_assert({'ky': [None] * 5}, tips), [])
 
+    def test_radar_and_units(self):
+        """The radar-el and units-el references, and a radar whose outline
+        has a fill, whose wedge lets the pointer through or whose row leaves
+        a series out (§3.5.1)."""
+        radar = read('radar-el', 'chart.svg')
+        self.assertEqual(hpcheck.check_spec(radar, read('radar-el', 'table.html')), [])
+        self.assertEqual(hpcheck.check_spec(read('units-el', 'chart.svg'), read('units-el', 'table.html')), [])
+        outline = 'L120.2,126.07Z" fill="none"'
+        for name, old, new, want in [
+            ('a filled outline', outline, 'L120.2,126.07Z" fill="currentColor"', "has fill 'currentColor'"),
+            ('an outline without fill', outline, 'L120.2,126.07Z"', "has fill ''"),
+            ('a wedge the pointer misses', 'fill="none" pointer-events="all"', 'fill="none"', 'has no pointer-events="all"'),
+            ('a series left out of a row', '[[1,"2025","80"],[2,"2026","65"]]', '[[1,"2025","80"]]', "but its row reads 'Speed: 2025 80'"),
+        ]:
+            with self.subTest(name=name):
+                v = hpcheck.check_spec(self.mutated(old, new, radar))
+                self.assertTrue(any(want in m for m in v), f'want {want!r} in {v}')
+
     HEATMAP = read('heatmap-el', 'chart.svg')
     HEATMAP_TABLE = read('heatmap-el', 'table.html')
 

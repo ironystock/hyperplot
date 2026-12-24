@@ -813,12 +813,15 @@ class Stages(unittest.TestCase):
         not read are skipped: markers-time (valueTexts, omitMissing),
         above-time (above, every frame), dot-keys-xy (classes, keys),
         bar-keys-band and dot-keys-x (keys) and keyorder-xy (the chart's
-        keyOrder)."""
+        keyOrder). So are radar-el and units-el, whose marks it does not
+        draw."""
         cases = [('markers-time', fixture('markers-time')[0]['chart'], 'valueTexts and omitMissing')]
         cases += [('above-time ' + n, c, 'above') for n, c in fixture('above-time')[0]['frames'].items()]
         cases += [(name, fixture(name)[0]['chart'], 'classes and keys') for name in ('dot-keys-xy', 'bar-keys-band', 'dot-keys-x')]
         cases += [('keyorder-xy', fixture('keyorder-xy')[0]['chart'], 'keyOrder')]
-        cases += [('a mark nobody draws', {'id': 'f', 'marks': [{'type': 'radar'}]}, 'a radar mark is not supported')]
+        cases += [('radar-el', fixture('radar-el')[0]['chart'], 'a radar mark')]
+        cases += [('units-el', fixture('units-el')[0]['chart'], 'a units mark')]
+        cases += [('a mark nobody draws', {'id': 'f', 'marks': [{'type': 'sunburst'}]}, 'a sunburst mark is not supported')]
         for name, c, want in cases:
             with self.subTest(name):
                 with self.assertRaisesRegex(ValueError, want):

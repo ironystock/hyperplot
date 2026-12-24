@@ -7,8 +7,8 @@
 // A [Chart] is plain data: a size, two axes and a list of marks ([Line],
 // [Area], [Bar], [Bins] (a histogram), [Dot] (with Size, a bubble chart),
 // [Waterfall], [Box] and [Candle], a [Bullet], or a [Pie], a [Funnel], a
-// [Gauge] or a [Heatmap] alone, or [Treemap]s alone, and the annotations
-// [RuleY], [RuleX], [SpanX], [SpanY] and [Shape]).
+// [Gauge] or a [Heatmap] alone, or [Treemap]s, [Radar]s or [Units] alone,
+// and the annotations [RuleY], [RuleX], [SpanX], [SpanY] and [Shape]).
 // [Chart.Render] turns it into a self-describing, accessible SVG element
 // whose output is deterministic, so the same data always yields the same
 // bytes. That makes charts cheap to cache, hash (for htmx's hx-ptag) and
@@ -75,7 +75,10 @@ type Chart struct {
 	// with Horizontal, and of a [Funnel], follows from its number of
 	// categories instead: a row for each, as high as its bars at BarWidth
 	// (or its dots) plus 8 px, and at least 24 px and what its label needs.
-	// Set Height to keep a live chart's size as categories come and go.
+	// So does that of [Units], with room for two lines of icons in a row, and
+	// for a legend once an icon stands for more than 1. Set Height to keep a
+	// live chart's size as categories come and go, or its icons' meaning
+	// changes.
 	Width, Height float64
 	// FontSize is the base font size in pixels, 12 by default, between 4
 	// and 96. It sizes every kind of chart text that TypeSizes leaves at
@@ -95,8 +98,8 @@ type Chart struct {
 	// still holds the categories, which run down the left in order of
 	// appearance, and Y the values, along the bottom. It suits long
 	// category names and many categories. It draws [Bar], [Box], [Bullet] and
-	// [Dot] over Categories; a [Funnel] is always horizontal. Any other mark, and
-	// x values of another kind, are errors.
+	// [Dot] over Categories; a [Funnel] and [Units] are always horizontal. Any
+	// other mark, and x values of another kind, are errors.
 	//
 	// The marks keep all their options, and Stack stacks to the left and
 	// right of zero. A [RuleY] is a vertical line and a [SpanY] a vertical
@@ -373,7 +376,8 @@ type Axis struct {
 	// statistics are those of the samples above zero) and [Candle].
 	// [Bar], [Bullet], [Bins], [Area] and [Waterfall] need a linear Y axis, since a
 	// log axis has no zero to draw them from. On X it needs [Floats], and
-	// takes Line, Area and Dot. [Cells], [Shape], Zero and
+	// takes Line, Area and Dot. A [Funnel] and a [Radar] need a linear Y
+	// axis too. [Cells], [Shape], Zero and
 	// Chart.EqualScale need linear axes. All of these are errors. A
 	// [RuleY] or [RuleX] at or below zero is not drawn, and a [SpanY] or
 	// [SpanX] that starts there runs from the edge of the plot.
@@ -384,7 +388,8 @@ type Axis struct {
 	Log bool
 	// Hide hides the axis's tick labels. Gridlines stay.
 	Hide bool
-	// NoGrid hides the horizontal gridlines. It applies to Y only.
+	// NoGrid hides the horizontal gridlines. It applies to Y only, except in
+	// a [Radar], whose rings are Y's and whose spokes are X's.
 	NoGrid bool
 	// NoLine hides the axis line (line.hp-baseline) along the bottom of
 	// the plot, for charts whose plot edge is drawn by the data, such as
@@ -399,8 +404,8 @@ const (
 	// LegendAuto shows the legend when the chart has two or more
 	// series, or [Cells], whose ramp keys are the only key to their
 	// colors, or a [Bullet] or a [Gauge] with a target or up to three
-	// ranges with a Label. Any other single series is named by the chart's
-	// title.
+	// ranges with a Label, or [Units] whose icons stand for more or less than
+	// 1. Any other single series is named by the chart's title.
 	LegendAuto LegendMode = iota
 	// LegendShow always shows the legend.
 	LegendShow
@@ -409,7 +414,8 @@ const (
 )
 
 // ErrTooManySeries is returned (wrapped) when a chart has more than eight
-// series, or a [Pie] more than six slices. Beyond that, colors can no
+// series, a [Pie] more than six slices, or a chart more than five
+// [Radar]s. Beyond that, colors can no
 // longer be told apart reliably: fold the smallest series into an "Other"
 // series (for a Pie, with [Fold]) or use small multiples.
 var ErrTooManySeries = errors.New("hyperplot: too many series; at most 8 can be told apart by color, so fold the rest into an \"Other\" series or use small multiples")
@@ -448,9 +454,13 @@ var errNilChart = errors.New("hyperplot: nil *Chart")
 // of them more than five Ranges, or Ranges whose ends do not ascend or, in a
 // Gauge, leave its scale, a Heatmap whose X or Rows
 // is not as long as Y or holds an empty name, with a cell given twice, more
-// than 2,000 cells or any other mark beside it, or with Horizontal a mark
-// other than a Bar, Box, Bullet, Dot, Funnel, RuleY, RuleX, SpanX or SpanY, or x
-// values other than Categories.
+// than 2,000 cells or any other mark beside it, a Radar or Units with a
+// repeated category, a Y of the wrong length or a mark of another kind
+// beside it, Radars over one, two or more than twelve spokes, more than five
+// of them or a log Y axis under them, Units with a Per that is negative or
+// not finite, an unknown Icon, or a Per or Icon unlike the first's, or with
+// Horizontal a mark other than a Bar, Box, Bullet, Dot, Funnel, Units, RuleY,
+// RuleX, SpanX or SpanY, or x values other than Categories.
 //
 // The output meets Level 3 of the hx-plot wire spec (spec/spec.md), which
 // the hx-plot htmx extension reads. The root carries data-hp="1" (the
@@ -459,8 +469,8 @@ var errNilChart = errors.New("hyperplot: nil *Chart")
 // rectangle in viewBox units), data-hp-x ("time ms0 ms1" in Unix
 // milliseconds, "linear d0 d1", "log d0 d1" or "band"; omitted when the
 // chart has no x values) and data-hp-y ("linear y0 y1" or "log y0 y1"), with domain numbers written in
-// full in the spec's number form; a Pie, a Funnel, a Treemap, a Gauge and a chart
-// with Horizontal have only data-hp-plot, and a Heatmap has data-hp-x too. Every row of the hover metadata carries
+// full in the spec's number form; a Pie, a Funnel, a Treemap, a Gauge, a
+// Radar, Units and a chart with Horizontal have only data-hp-plot, and a Heatmap has data-hp-x too. Every row of the hover metadata carries
 // its x value's key "k" (an RFC 3339 time in UTC, a number, or the
 // category), which the extension sends back as hp-x on a select (a grouped
 // Treemap's leaf also its group's, and a Heatmap's cell its row's, "ky",

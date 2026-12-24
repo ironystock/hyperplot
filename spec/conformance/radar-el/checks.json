@@ -1,0 +1,110 @@
+{
+  "fixture": "radar-el",
+  "about": "A radar of two series over five spokes, clockwise from 12 o'clock, on one scale fixed from 0 to 100: hover mode el with one wedge per spoke as its target, outside the series groups and before them, so that a row reads both series. The second series has no value on one spoke, where its outline breaks, and a wash that lets the pointer through.",
+  "level": 3,
+  "input": "input.json",
+  "reference": { "chart": "chart.svg", "table": "table.html" },
+  "forbid": {
+    "elements": ["script", "foreignObject"], "attrs": ["style", "data-hp-y"], "attrPrefixes": ["on"],
+    "where": [
+      { "sel": "svg", "attrs": ["transform"] },
+      { "sel": "g.hp-marks", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-labels", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-axis-x", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-hover", "attrs": ["transform"], "deep": true }
+    ]
+  },
+  "raw": { "absent": ["\r"] },
+  "server": [
+    {
+      "sel": "svg", "count": 1, "classes": ["hp"],
+      "attrs": { "id": "ra", "role": "img", "tabindex": "0", "aria-labelledby": "ra-title", "aria-describedby": "ra-desc", "data-hp": "1" },
+      "match": {
+        "data-hp-plot": "^-?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$"
+      }
+    },
+    { "sel": "svg[data-hp-x]", "count": 0, "should": true, "note": "no x scale; the kind band is allowed (spec §4.2)" },
+    { "sel": "svg.hp-anim", "count": 1, "should": true, "note": "a value moves its corner along the spoke, so d interpolates exactly" },
+    { "sel": "g.hp-grid > line.hp-spoke", "count": 5, "should": true },
+    { "sel": "g.hp-marks [data-hp-i]", "count": 5, "attrs": { "pointer-events": "all" }, "match": { "id": "^ra-e-.+$", "data-hp-i": "^[0-4]$" }, "note": "one target per spoke" },
+    { "sel": "g.hp-marks > path.hp-hit[data-hp-i]", "count": 5, "attrs": { "fill": "none" }, "should": true, "note": "wedges, outside the series groups" },
+    { "sel": "g.hp-series [data-hp-i]", "count": 0, "note": "neither an outline nor a dot is a target" },
+    { "sel": "path.hp-hit#ra-e-0a6b8020", "count": 1, "attrs": { "data-hp-i": "0" }, "should": true },
+    { "sel": "path.hp-hit#ra-e-dd3ec7ca", "count": 1, "attrs": { "data-hp-i": "4" }, "should": true },
+    { "sel": "[data-hp-i] > title", "count": 5 },
+    { "sel": "[data-hp-i=\"0\"] > title", "count": 1, "text": "Speed: 2025 80, 2026 65" },
+    { "sel": "[data-hp-i=\"2\"] > title", "count": 1, "text": "Range: 2025 72, 2026 no data" },
+    { "sel": "g.hp-marks > g.hp-series", "count": 2 },
+    { "sel": "g.hp-series[data-hp-series=\"2025\"]", "count": 1, "classes": ["hp-s1"] },
+    { "sel": "g.hp-series[data-hp-series=\"2026\"]", "count": 1, "classes": ["hp-s2"] },
+    { "sel": "g.hp-series > path.hp-radar", "count": 2, "attrs": { "fill": "none" }, "should": true },
+    { "sel": "g#ra-s-41293f26 > path.hp-radar", "count": 1, "match": { "d": "^M[^MZ]+Z$" }, "should": true, "note": "closed" },
+    { "sel": "g#ra-s-40293d93 > path.hp-radar", "count": 1, "match": { "d": "^M[^MZ]+$" }, "should": true, "note": "open at the spoke without a value" },
+    { "sel": "g.hp-series > path.hp-area", "count": 1, "attrs": { "pointer-events": "none" }, "should": true, "note": "or a wash would take the click from an outline under it" },
+    { "sel": "g#ra-s-41293f26 > circle.hp-dot", "count": 5, "should": true },
+    { "sel": "g#ra-s-40293d93 > circle.hp-dot", "count": 4, "should": true },
+    { "sel": "circle.hp-dot > title", "count": 9, "should": true },
+    { "sel": "g.hp-axis-x > text.hp-tick", "count": 5, "should": true, "note": "a name at each spoke" },
+    { "sel": "rect.hp-band-hl", "count": 0, "should": true },
+    { "sel": "line.hp-crosshair", "count": 0, "should": true },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1,
+      "tips": { "mode": "el", "count": 5, "k": ["Speed", "Power", "Range", "Comfort", "Price"], "names": ["2025", "2026"] }
+    },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1, "should": true,
+      "tips": {
+        "slots": [[1, "2025"], [2, "2026"]],
+        "entries": [
+          [["2025", "80"], ["2026", "65"]], [["2025", "55"], ["2026", "70"]], [["2025", "72"], ["2026", "–"]],
+          [["2025", "60"], ["2026", "82"]], [["2025", "45"], ["2026", "75"]]
+        ]
+      }
+    },
+    { "in": "table", "sel": "table.hp-table", "count": 1, "attrs": { "id": "ra-table" } },
+    { "in": "table", "sel": "thead th", "count": 3, "attrs": { "scope": "col" } },
+    { "in": "table", "sel": "tbody > tr", "count": 5 },
+    { "in": "table", "sel": "tr#ra-r-a311e772 > td", "count": 2, "should": true },
+    { "in": "table", "sel": "td > span.hp-sr", "count": 1, "should": true }
+  ],
+  "client": {
+    "geometry": { "plot": [59, 38, 261, 240] },
+    "tips": { "mode": "el", "n": 5, "ord": [0, 1, 2, 3, 4], "k": ["Speed", "Power", "Range", "Comfort", "Price"] },
+    "hover": [
+      { "at": [160, 55], "over": ["#ra-e-0a6b8020"], "index": 0, "note": "in a wedge, off every outline" },
+      { "at": [221.91, 118.88], "over": ["#ra-s-40293d93 circle.hp-dot", "#ra-e-c749a5e6"], "index": 1, "note": "a dot lies over the wedge of its spoke" },
+      { "at": [203.62, 189.79], "over": ["#ra-s-41293f26 path.hp-radar", "#ra-e-a311e772"], "index": 2 }
+    ],
+    "tooltip": [
+      { "at": [160, 55], "over": ["#ra-e-0a6b8020"], "heading": "Speed", "rows": [[1, "2025", "80"], [2, "2026", "65"]] },
+      { "at": [180, 200], "over": ["#ra-e-a311e772"], "heading": "Range", "rows": [[1, "2025", "72"], [2, "2026", "–"]] }
+    ],
+    "keyboard": [
+      { "keys": ["Home"], "live": "Speed: 2025 80, 2026 65", "consumed": true },
+      { "keys": ["Home", "ArrowRight", "ArrowRight"], "live": "Range: 2025 72, 2026 no data", "consumed": true, "note": "clockwise" },
+      { "keys": ["End"], "live": "Price: 2025 45, 2026 75", "consumed": true }
+    ],
+    "select": [
+      {
+        "click": [160, 64.6], "target": "#ra-s-41293f26 circle.hp-dot", "over": ["#ra-s-41293f26 circle.hp-dot", "#ra-e-0a6b8020"],
+        "detail": { "chart": "ra", "x": "Speed", "series": "2025", "index": 0 },
+        "params": { "hp-chart": "ra", "hp-x": "Speed", "hp-series": "2025" },
+        "note": "a dot names its series"
+      },
+      {
+        "click": [104.42, 159.08], "target": "#ra-s-40293d93 path.hp-radar", "over": ["#ra-s-40293d93 path.hp-radar", "#ra-e-af5c9dd3"],
+        "detail": { "chart": "ra", "x": "Comfort", "series": "2026", "index": 3 },
+        "note": "and so does an outline"
+      },
+      {
+        "click": [160, 55], "target": "#ra-e-0a6b8020",
+        "detail": { "chart": "ra", "x": "Speed", "series": "", "index": 0 },
+        "params": { "hp-chart": "ra", "hp-x": "Speed" },
+        "note": "an empty part of a wedge names its spoke alone"
+      }
+    ],
+    "brush": [
+      { "from": 100, "to": 200, "detail": null, "note": "a chart in mode el is not brushable" }
+    ]
+  }
+}

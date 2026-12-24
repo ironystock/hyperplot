@@ -1,0 +1,91 @@
+{
+  "fixture": "units-el",
+  "about": "A unit chart of two series over three categories, each icon a person that stands for 10 people: hover mode el with one row band per category as its target, no x or y scale. Values are drawn as the nearest whole number of icons, so 37 is four icons and 3 is none, while every text keeps the value; one value is missing. The legend says what an icon stands for.",
+  "level": 3,
+  "input": "input.json",
+  "reference": { "chart": "chart.svg", "table": "table.html" },
+  "forbid": {
+    "elements": ["script", "foreignObject"], "attrs": ["style", "data-hp-y"], "attrPrefixes": ["on"],
+    "where": [
+      { "sel": "svg", "attrs": ["transform"] },
+      { "sel": "g.hp-marks", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-labels", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-axis-x", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-hover", "attrs": ["transform"], "deep": true }
+    ]
+  },
+  "raw": { "absent": ["\r"] },
+  "server": [
+    {
+      "sel": "svg", "count": 1, "classes": ["hp"],
+      "attrs": { "id": "un", "role": "img", "tabindex": "0", "aria-labelledby": "un-title", "aria-describedby": "un-desc", "data-hp": "1" },
+      "match": {
+        "data-hp-plot": "^-?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$"
+      }
+    },
+    { "sel": "svg[data-hp-x]", "count": 0, "should": true, "note": "no x scale; the kind band is allowed (spec §4.2)" },
+    { "sel": "g.hp-marks [data-hp-i]", "count": 3, "attrs": { "pointer-events": "all" }, "match": { "id": "^un-e-.+$", "data-hp-i": "^[0-2]$" }, "note": "one target per category" },
+    { "sel": "g.hp-marks > path.hp-hit[data-hp-i]", "count": 3, "attrs": { "fill": "none" }, "should": true, "note": "row bands, outside the series groups" },
+    { "sel": "g.hp-series [data-hp-i]", "count": 0, "note": "an icon is no target" },
+    { "sel": "path.hp-hit#un-e-7f535550", "count": 1, "attrs": { "data-hp-i": "0" }, "should": true },
+    { "sel": "[data-hp-i] > title", "count": 3 },
+    { "sel": "[data-hp-i=\"0\"] > title", "count": 1, "text": "Engineering: Women 37 people, Men 52 people", "note": "the values, not the 40 and 50 its icons add up to" },
+    { "sel": "[data-hp-i=\"2\"] > title", "count": 1, "text": "Support: Women no data, Men 12 people" },
+    { "sel": "g.hp-marks > g.hp-series", "count": 2 },
+    { "sel": "g.hp-series[data-hp-series=\"Women\"]", "count": 1, "classes": ["hp-s1"] },
+    { "sel": "g.hp-series[data-hp-series=\"Men\"]", "count": 1, "classes": ["hp-s2"] },
+    { "sel": "g.hp-series > path.hp-units", "count": 6, "should": true, "note": "one per series and category, also where it draws nothing, so that a morph finds each in its place" },
+    { "sel": "path.hp-units > title", "count": 6, "should": true },
+    { "sel": "g#un-s-6f2e6571 > path.hp-units[d]", "count": 1, "match": { "d": "^(M[^M]+Z){4}$" }, "should": true, "note": "37 is four icons, a closed subpath each; 3 rounds to none, and the missing value has none" },
+    { "sel": "g#un-s-2eb25b0b > path.hp-units[d]", "count": 3, "match": { "d": "^(M[^M]+Z){1,5}$" }, "should": true, "note": "52, 35 and 12: five, four and one, halves up" },
+    { "sel": "path.hp-key.hp-neutral", "count": 1, "should": true, "note": "= 10 people" },
+    { "sel": "rect.hp-band-hl", "count": 0, "should": true },
+    { "sel": "line.hp-crosshair", "count": 0, "should": true },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1,
+      "tips": { "mode": "el", "count": 3, "k": ["Engineering", "Design", "Support"], "names": ["Women", "Men"] }
+    },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1, "should": true,
+      "tips": {
+        "slots": [[1, "Women"], [2, "Men"]],
+        "entries": [
+          [["Women", "37 people"], ["Men", "52 people"]], [["Women", "3 people"], ["Men", "35 people"]], [["Women", "–"], ["Men", "12 people"]]
+        ]
+      }
+    },
+    { "in": "table", "sel": "table.hp-table", "count": 1, "attrs": { "id": "un-table" } },
+    { "in": "table", "sel": "thead th", "count": 3, "attrs": { "scope": "col" } },
+    { "in": "table", "sel": "tbody > tr", "count": 3 },
+    { "in": "table", "sel": "tr#un-r-7f535550 > td", "count": 2, "should": true },
+    { "in": "table", "sel": "td > span.hp-sr", "count": 1, "should": true }
+  ],
+  "client": {
+    "geometry": { "plot": [74.59, 26, 320, 180] },
+    "tips": { "mode": "el", "n": 3, "ord": [0, 1, 2], "k": ["Engineering", "Design", "Support"] },
+    "hover": [
+      { "at": [100, 51], "over": ["#un-s-6f2e6571 path.hp-units", "#un-e-7f535550"], "index": 0, "note": "an icon lies over its row" },
+      { "at": [300, 100], "over": ["#un-e-e88d02ef"], "index": 1, "note": "past the icons, in their row" },
+      { "at": [300, 170], "over": ["#un-e-6be6f488"], "index": 2 }
+    ],
+    "tooltip": [
+      { "at": [300, 100], "over": ["#un-e-e88d02ef"], "heading": "Design", "rows": [[1, "Women", "3 people"], [2, "Men", "35 people"]] }
+    ],
+    "keyboard": [
+      { "keys": ["Home"], "live": "Engineering: Women 37 people, Men 52 people", "consumed": true },
+      { "keys": ["Home", "ArrowDown", "ArrowDown"], "live": "Support: Women no data, Men 12 people", "consumed": true, "note": "one stop per category, none per icon" }
+    ],
+    "select": [
+      {
+        "click": [100, 51], "target": "#un-s-6f2e6571 path.hp-units", "over": ["#un-s-6f2e6571 path.hp-units", "#un-e-7f535550"],
+        "detail": { "chart": "un", "x": "Engineering", "series": "Women", "index": 0 },
+        "params": { "hp-chart": "un", "hp-x": "Engineering", "hp-series": "Women" },
+        "note": "an icon names its series"
+      },
+      { "click": [300, 170], "target": "#un-e-6be6f488", "detail": { "chart": "un", "x": "Support", "series": "", "index": 2 } }
+    ],
+    "brush": [
+      { "from": 100, "to": 200, "detail": null, "note": "a chart in mode el is not brushable" }
+    ]
+  }
+}

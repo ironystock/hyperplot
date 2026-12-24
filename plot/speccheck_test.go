@@ -633,6 +633,12 @@ func checkEl(r *specReport, root *xnode, id string, tips wireTipsPayload, geo wi
 			r.addf("§3.7: %s is titled %q, but its row reads %q", n.path(), got, want)
 		}
 	}
+	// A radar's outlines lie over each other: a fill would take the click.
+	for _, n := range query(root, "path.hp-radar") {
+		if n.get("fill") != "none" {
+			r.addf(`§3.5.1: %s has fill %q, want "none"`, n.path(), n.get("fill"))
+		}
+	}
 	// grouped holds the elements after the first series group's start.
 	grouped := map[*xnode]bool{}
 	started := false

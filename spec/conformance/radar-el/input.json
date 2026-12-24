@@ -1,0 +1,27 @@
+{
+  "spec": 1,
+  "chart": {
+    "id": "ra",
+    "title": "Two model years, scored",
+    "width": 320,
+    "height": 240,
+    "animate": true,
+    "y": { "domain": [0, 100] },
+    "marks": [
+      {
+        "type": "radar",
+        "name": "2025",
+        "x": { "categories": ["Speed", "Power", "Range", "Comfort", "Price"] },
+        "y": [80, 55, 72, 60, 45]
+      },
+      {
+        "type": "radar",
+        "name": "2026",
+        "x": { "categories": ["Speed", "Power", "Range", "Comfort", "Price"] },
+        "y": [65, 70, null, 82, 75],
+        "fill": true
+      }
+    ]
+  },
+  "table": true
+}

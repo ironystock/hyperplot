@@ -11,6 +11,29 @@ under **Changed** and marked **Breaking**.
 
 ### Added
 
+- Radars (Go): `plot.Radar` draws a series as a closed outline over 3 to 12
+  spokes, up to five on the same spokes and one scale. The pointer reads
+  every series on the nearest spoke (`"Speed: 2025 80, 2026 65"`), and a
+  click on an outline or a dot names its series. A missing value breaks the
+  outline; one past a fixed `Domain` is drawn on the rim and read as it is.
+  `Fill` washes the inside. Outlines change shape in place with
+  `Chart.Animate`.
+- Unit charts (Go): `plot.Units` draws small counts as rows of icons (dots,
+  squares or people, `plot.Icon`), one for each `Per`, in lines of tens,
+  one series after another. Icons are the count rounded to the nearest
+  whole icon; the legend and the description say what one stands for, and
+  the tooltip, the titles and the table give the count itself. Past 1,000
+  icons, or where they would get too small, each stands for more, and the
+  chart says so.
+- Wire, additive within spec version 1: radars and unit charts in mode `el`
+  (spec.md §3.5.1) and the class names `hp-radar`, `hp-spoke` and
+  `hp-units`; `checkSpec` and hpcheck check that a radar's outline has no
+  fill. The client's scripts and the stylesheet are unchanged, and other
+  charts' markup is byte-identical.
+- Conformance: the `radar-el` and `units-el` fixtures. The Python and Node
+  examples do not draw them yet and skip them.
+- Radar and Units pages in the variants, cards in the gallery and
+  thumbnails in the README.
 - The Python example draws bullets, upright and horizontal (`Bullet`),
   gauges (`Gauge`) and heatmaps over two sets of categories (`Heatmap`),
   and must pass `bullet-band`, `bullet-el`, `gauge-el` and `heatmap-el`.

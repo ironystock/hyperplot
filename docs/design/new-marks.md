@@ -13,8 +13,9 @@ built on 2026-12-23, against v0.19.0; §15 records where they differ from
 the text below, §16 where W6 (horizontal charts and the funnel, built on
 2026-12-24) does, §17 where W9's PR A (the treemap and `ky`, built on
 2026-12-24) does, §18 where W7's PR A (the bullet and the gauge, built
-on 2026-12-24) does, and §19 where W10's PR A (the heatmap and `cols`, built
-on 2026-12-24) does.
+on 2026-12-24) does, §19 where W10's PR A (the heatmap and `cols`, built
+on 2026-12-24) does, and §20 where W8's PR A (radars and units, built on
+2026-12-24) does.
 
 This is the detailed design behind ADR 0007: one hover mode for every chart
 that x, band and xy cannot hit, one convention for readings with several
@@ -58,6 +59,7 @@ field, starting with its name).
 17. [What W9 changed](#17-what-w9-changed)
 18. [What W7 changed](#18-what-w7-changed)
 19. [What W10 changed](#19-what-w10-changed)
+20. [What W8 changed](#20-what-w8-changed)
 
 ## 1. Scope and coverage
 
@@ -2012,6 +2014,8 @@ type Gauge struct {
 
 ### 6.3 Radar / spider (W8)
 
+Built; §20 lists what differs from this section.
+
 ```go
 // Radar draws one series as a closed outline over spokes, one per
 // category, clockwise from 12 o'clock. Several Radar marks share the spokes
@@ -2121,6 +2125,8 @@ type Treemap struct {
 * **Effort**: Go M; `hx` S.
 
 ### 6.5 Icon / unit chart (W8)
+
+Built; §20 lists what differs from this section.
 
 ```go
 // Units draws each value as a row of icons, one per Per units, rounded to
@@ -3047,7 +3053,7 @@ both validators, the conformance README and the documents of §4.9 item 8.
 | **W5** mode `el` + pie and donut | **done** (2026-12-23, with the ports, W5c, 2026-12-24; §15): the element pipeline, `Pie`, `Fold`; mode `el` in the core (without `cols` and `ky`); text-width ports; the slice-ring colour check | §1, §1.1, §2.2 mode, §2.3, §3.2, §3.3, §3.5 `el`, §3.5.1, §3.7, §3.8 flat and `tfoot`, §4.1 `-e-` and series, §4.2, §4.3, §6.5, §6.6, §6.8.4, §6.8.8, §8, Appendix B row keys | `pie-el` | 2 | 1.4 | 1.4 | 1.4 | 1.4 | 7.6 |
 | **W6** horizontal + funnel | **done** (2026-12-24, with the ports; §16): `Chart.Horizontal` (Bar, Box, Dot), row bands, `Funnel` | §3.5.1 row bands | `hbar-el`, `funnel-el` | 2.7 | | 0.4 | 1.4 | 1.4 | 5.9 |
 | **W7** bullet + gauge | **done** (2026-12-24, with the ports; §18): `Bullet`, `Range`, `Gauge`; `g.hp-ranges` | §3.3 order, §4.1 `-t-` | `bullet-band`, `bullet-el`, `gauge-el` | 1.4 | | 0.4 | 1.4 | 1.4 | 4.6 |
-| **W8** radar + units | `Radar`, `Units`, `Icon` | none beyond W5 and W6 | `radar-el`, `units-el` | 2 | | 0.4 | 1.7 | 1.7 | 5.8 |
+| **W8** radar + units | **PR A done** (2026-12-24; §20), PR B (the ports) open: `Radar`, `Units`, `Icon` | none beyond W5 and W6 | `radar-el`, `units-el` | 2 | | 0.4 | 1.7 | 1.7 | 5.8 |
 | **W9** treemap + `ky` | **done** (2026-12-24, with the ports; §17): `Treemap`; `ky`, `hp-y`, `y`; `hx.Selection.Y`, `hx.ParamY` | §3.5 `ky`, §3.8 two row headers, §4.3, §5.1, §5.2, §6.6, §6.7, §6.8.6, §6.9, §9.1, Appendix B `hp-y` | `treemap-el`, `params.json` `hp-y` cases | 1.4 | 0.4 | 0.8 | 1 | 1 | 4.6 |
 | **W10** heatmap + `cols` | **done** (2026-12-24, with the ports; §19): `Heatmap` over categories, the ink tokens (the ramp and `TestRampTokens` came with `Cells`), matrix table, grid keys | §3.5 `cols`, §3.8 matrix, §4.1 matrix rows, §6.5 grid keys, §6.8.2 `fill` | `heatmap-el` | 2 | 0.4 | 0.8 | 1 | 1 | 5.2 |
 | **W11** dumbbell, slope, diverging | `Dumbbell`, `Line.EndLabels`, `Diverging` | §3.5 mode rule (dumbbells, diverging, lines on band), §4.1 `-d-` | `dumbbell-band`, `slope-band`, `diverging-band` | 2.4 | | 0.4 | 2.4 | 2.4 | 7.6 |
@@ -3824,3 +3830,61 @@ maintainer to confirm:
 **Left open**: none of §11's open questions is about the heatmap. The
 Python and Node ports are done (2026-12-24). Open:
 columns over `Times`; a diverging ramp; Firefox and WebKit.
+
+## 20. What W8 changed
+
+W8's PR A (Go, both checkers, the fixtures and the documents) was built on
+2026-12-24 on W10. [spec.md](../../spec/spec.md) and
+[DESIGN.md](../DESIGN.md) hold what was built; where §6.3, §6.5 and §8
+above differ, they are superseded. The client's scripts and the stylesheet
+are unchanged. The differences, all for the maintainer to confirm:
+
+* **A radar without spokes says "No data"**; one or two are the planned
+  error. A live chart may start before its first category.
+* **A log Y is an error on a radar**, which needs a zero at its center, and
+  ignored by units, which have no axis, as by a pie.
+* **The wash lets the pointer through.** §6.3 lets a click on the polygon
+  name a series. The outline and its dots do; a wash does not, or the last
+  series would claim every click inside it, over outlines that show
+  through. A click there names the spoke and no series.
+* **Icons are animated though they hold arcs**: they only move and change
+  size, which the `d` transition does exactly (tested in Chrome). spec.md
+  §3.5.1 now says so, beside the same exception for a bar's corners.
+* **An outline must have no fill** (spec.md §3.5.1), for the same reason.
+  `checkSpec` and hpcheck check it on `path.hp-radar`.
+* **Names have a budget.** A spoke's name asks for a quarter of the width
+  at most, is cut to the room it has, and goes where it meets another; a
+  radar with less than 24 units of radius left has neither names nor ring
+  values. `X.NoGrid` leaves out the spokes and `Y.NoGrid` all rings but the
+  rim.
+* **The description** gives the range of the data and then the scale:
+  "Values 45 to 90, on one scale from 0 to 100 for every spoke." It counts
+  the values past the rim, which are drawn on it.
+* **Icons are counted in one place**, halves up, with a tolerance for the
+  last bits of a float. A raised `Per` reads "Each icon is 20, raised from
+  1 so that the icons fit"; the rounding is mentioned only when a value was
+  rounded, and values too small for an icon are counted.
+* **The key of an icon** shows whenever one is not 1, also with a single
+  series, which otherwise has no legend. It is in the neutral ink, since it
+  holds for every series.
+* **`Per` is never raised for a row's only icon**, so a chart of more than
+  1,000 rows draws more than 1,000 icons rather than none.
+* **Automatic height** has room for two lines of icons in every row. It
+  depends on the number of rows and not on the values, so that a live chart
+  does not jump, but for the legend row that a raised `Per` can add; a
+  `Height` or a larger `Per` avoids that.
+* **`path.hp-units` has no id**, as planned: a morph matches the paths by
+  their place, one per category.
+* **No icon comes from the caller.** `Icon` is one of three constants and
+  anything else is an error, so there is no path to validate.
+* **Colours**: any two of the first three slots differ enough in every
+  palette (ΔE00 9.6), as §6.3 says, and four or five do not (2.5 and 1.4).
+* **Cost**: a radar of 3 series over 6 spokes takes 0.14 ms, one of 2 is
+  7.7 KB; 1,000 icons take 1.5 ms and 63 KB as dots, 148 KB as squares or
+  people.
+* **Older clients**: v0.20.0 leaves both alone; tested in Chrome with that
+  release, every title is right.
+
+**Left open**: none of §11's open questions is about these marks. PR B, the
+Python and Node ports (both skip the two fixtures); part icons; Firefox and
+WebKit.

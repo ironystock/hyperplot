@@ -79,8 +79,11 @@ type elChart struct {
 	// minHeight is the least height below the header the mark can be drawn
 	// in; the header drops rows (see layoutHeader) to leave it.
 	minHeight float64
+	// budget is what the header may take of the chart's height (see
+	// layoutHeader), set by planEl.
+	budget float64
 	// snaps leaves hp-anim off the chart, whatever Chart.Animate says: its
-	// targets hold arcs, which neither CSS nor the tween companion can
+	// drawn targets hold arcs, which neither CSS nor the tween companion can
 	// interpolate (spec/spec.md §6.8.4).
 	snaps bool
 	// axes writes the axis groups (g.hp-axis), after g.hp-marks; nil for
@@ -96,6 +99,10 @@ type elGroup struct {
 	id    string // what the group's key is hashed from (spec/spec.md §4.1)
 	slot  int
 	class string // classes after hp-s{slot}: hp-neutral, then author classes
+	// legendKey is the shape of the group's key in the legend, a swatch by
+	// default, and icon the icon of a keyIcon.
+	legendKey keyShape
+	icon      Icon
 	// draw writes the group's marks that are no row's target, under its
 	// targets (a bar over the row band that is the target); nil for none.
 	draw func(w *svg.Writer)
@@ -189,14 +196,24 @@ func (p *plan) planEl(marks []markView) error {
 	p.cl, p.cr, p.ct, p.cb = p.pad, p.w-p.pad, p.pad, p.h-p.pad
 	p.clip = clipPad
 	h := p.cb - p.ct
-	budget := h - math.Max(h/2, e.minHeight)
+	e.budget = h - math.Max(h/2, e.minHeight)
 	if p.c.Height == 0 && e.autoHeight > 0 {
-		budget = math.Inf(1)
-		p.h = autoHeight(p.layoutHeader(budget) + e.autoHeight + p.pad)
+		e.budget = math.Inf(1)
+	}
+	e.mark.layout(p, e, p.layoutElHeader(e))
+	return nil
+}
+
+// layoutElHeader lays out the header of e and returns its bottom edge. A
+// chart of automatic height gets its height here. A mark whose layout
+// changes its keys calls it again.
+func (p *plan) layoutElHeader(e *elChart) float64 {
+	top := p.layoutHeader(e.budget)
+	if p.c.Height == 0 && e.autoHeight > 0 {
+		p.h = autoHeight(top + e.autoHeight + p.pad)
 		p.cb = p.h - p.pad
 	}
-	e.mark.layout(p, e, p.layoutHeader(budget))
-	return nil
+	return top
 }
 
 // legend returns one entry per series group, in the groups' order, then
@@ -207,7 +224,7 @@ func (e *elChart) legend() []legendEntry {
 	}
 	es := make([]legendEntry, len(e.groups))
 	for i, g := range e.groups {
-		es[i] = legendEntry{slot: g.slot, extra: g.class, label: g.name, key: keySwatch}
+		es[i] = legendEntry{slot: g.slot, extra: g.class, label: g.name, key: g.legendKey, icon: g.icon}
 	}
 	return append(es, e.keys...)
 }

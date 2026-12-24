@@ -527,6 +527,7 @@ func crossCorpus(t *testing.T) map[string]crossInput {
 	for name, c := range map[string]*Chart{
 		"pie": pieMutationChart(), "bands": bandsChart(), "horizontal": rowsChart(), "funnel": funnelChart(1200, 480, 0, 31),
 		"treemap": treemapMutationChart(), "heatmap": heatmapMutationChart(),
+		"radar": radarChart([]float64{3, nan, 5}, []float64{1, 2, 3}), "units": unitsChart(10, []float64{37, 3}, []float64{nan, 52}),
 	} {
 		table, err := c.Table()
 		if err != nil {

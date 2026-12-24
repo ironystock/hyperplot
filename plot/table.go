@@ -13,7 +13,7 @@ import (
 // chart's data, the equivalent of the chart for screen readers, keyboard
 // users and anyone who wants exact numbers. Its caption is the chart's
 // title, and the x column is headed by X.Label ("Time", "Step" for a
-// [Waterfall], "Category" for a [Pie] and with Horizontal, "Stage" for a
+// [Waterfall], "Category" for a [Pie], [Radar]s and [Units] and with Horizontal, "Stage" for a
 // [Funnel], "Item" for a [Treemap], "Name" for a [Gauge], or "X" when it is empty). There is one row per x value and
 // one column per series, with values formatted like the tooltips
 // (Y.Format plus Y.Unit, or a Dot's ValueFormat, whose "" leaves the cell

@@ -277,8 +277,8 @@ mux.HandleFunc("GET /charts/latency", func(w http.ResponseWriter, r *http.Reques
 |---|---|---|
 | [hyperplot](https://github.com/ironystock/hyperplot) (the reference) | Go | 3 |
 | [the server guide's example](../docs/implementing-a-server.md) (line charts on a time axis) | Python, standard library | 3 |
-| [`examples/python`](../examples/python/) (every fixture but `markers-time`, whose forms are optional, `above-time`, whose `g.hp-marks.hp-above` is optional, `dot-keys-xy`, whose point classes, `data-hp-key` and row `p` are optional, `keyorder-xy`, whose payload field `ko` is optional, and `bar-keys-band` and `dot-keys-x`, whose `data-hp-key` and entry keys are optional; pages with lines, grouped bars, SSE) | Python, standard library | 3 |
-| [`examples/node`](../examples/node/) (every fixture but `markers-time`, whose forms are optional, `above-time`, whose `g.hp-marks.hp-above` is optional, `keyorder-xy`, whose payload field `ko` is optional, and `bar-keys-band`, whose `data-hp-key` and entry keys are optional; pages with lines, grouped bars, SSE) | Node, `node:` built-ins | 3 |
+| [`examples/python`](../examples/python/) (every fixture but `markers-time`, whose forms are optional, `above-time`, whose `g.hp-marks.hp-above` is optional, `dot-keys-xy`, whose point classes, `data-hp-key` and row `p` are optional, `keyorder-xy`, whose payload field `ko` is optional, `bar-keys-band` and `dot-keys-x`, whose `data-hp-key` and entry keys are optional, and `radar-el` and `units-el`, as it draws no radars or unit charts yet; pages with lines, grouped bars, SSE) | Python, standard library | 3 |
+| [`examples/node`](../examples/node/) (every fixture but `markers-time`, whose forms are optional, `above-time`, whose `g.hp-marks.hp-above` is optional, `keyorder-xy`, whose payload field `ko` is optional, `bar-keys-band`, whose `data-hp-key` and entry keys are optional, and `radar-el` and `units-el`, as it draws no radars or unit charts yet; pages with lines, grouped bars, SSE) | Node, `node:` built-ins | 3 |
 
 To add yours, check it against the
 [conformance fixtures](../spec/conformance/README.md) with
@@ -567,6 +567,10 @@ marks and selects one in mode `x`;
 the grid's keys, a morph that adds a column, a phone's width, the contrast
 of values printed on each step, and the released v0.20.0 client on the same
 chart (skipped where the git tag is not there);
+`radar.browser.mjs` checks radars and unit charts: the spokes and rows by
+pointer and keys, the series a click names where outlines cross, on a wash
+and between icons, a morph, forced colours, a phone's width, and the
+released v0.20.0 client on the same charts (skipped as above);
 `tables.browser.mjs`, `slide.browser.mjs`, `dashboard.browser.mjs` and
 `dashboard-a11y.browser.mjs` build and run the Go dashboard.
 `recipe-sse-events.browser.mjs` runs the sse-events recipe (a named SSE event
