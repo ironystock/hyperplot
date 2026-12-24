@@ -95,8 +95,11 @@ export function commonRound(plots) {
     if (fits >= r) break
     r = fits
   }
-  // within returns the start of the box, size long, in lo to hi and in a chart full px long.
-  const within = (lo, hi, size, full) => Math.max(0, Math.min(full - size, Math.max(lo, Math.min(hi - size, Math.round((lo + hi - size) / 2)))))
+  // within returns the start of the box, size long, in lo to hi and in a chart full px long, no farther from an edge than a margin may be.
+  const within = (lo, hi, size, full) => {
+    const v = Math.max(lo, Math.min(hi - size, Math.round((lo + hi - size) / 2)))
+    return Math.max(0, Math.min(full - size, Math.max(full - size - MAX_MARGIN, Math.min(MAX_MARGIN, v))))
+  }
   const [wide, high] = [2 * r, 2 * r * ratio]
   const [x, y] = [within(x0, x1, wide, width), within(y0, y1, high, height)]
   return { top: y, right: Math.max(width - (x + wide), 0), bottom: Math.max(height - (y + high), 0), left: x }

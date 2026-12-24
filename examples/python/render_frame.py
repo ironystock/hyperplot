@@ -199,8 +199,9 @@ def common_round(plots: Sequence[tuple[Chart, Round, Box]]) -> Margins:
 
     def within(lo: float, hi: float, size: float, full: float) -> float:
         """The start of the box, size long, in lo to hi and in a chart full
-        px long."""
+        px long, no farther from an edge than a margin may be."""
         v = max(lo, min(hi - size, _round_half_up((lo + hi - size) / 2)))
+        v = max(full - size - MAX_MARGIN, min(MAX_MARGIN, v))
         return max(0.0, min(full - size, v))
     wide, high = 2 * r, 2 * r * ratio
     x, y = within(x0, x1, wide, c.width), within(y0, y1, high, c.height)

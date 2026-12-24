@@ -434,6 +434,8 @@ test('pies, gauges and radars line up with those of their size, and are no small
     [gauge, [large, { width: 320, height: 400 }], null],
     [gauge, [{ ...large, minMargins: { left: 100 } }, { ...large, minMargins: { right: 100 } }], 120],
     [gauge, [{ ...large, minMargins: { left: 100 } }, large], 217],
+    // The middle of the room is farther from the edge than a margin may be.
+    [gauge, [{ width: 32768, height: 200, minMargins: { left: 16000 } }, { width: 32768, height: 200 }], null],
   ]) {
     const given = charts.map((c) => ({ ...c, ...of(mark) }))
     const { docs } = settled('xy', ...given)

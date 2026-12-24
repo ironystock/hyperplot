@@ -454,7 +454,10 @@ class Align(Figures):
                 ('two with their own margins', marks[0], [{'width': 320, 'height': 200, 'min_margins': Margins(left=100)},
                                                           {'width': 320, 'height': 200, 'min_margins': Margins(right=100)}], 120),
                 ('margins of one', marks[0], [{'width': 320, 'height': 200, 'min_margins': Margins(left=100)},
-                                              {'width': 320, 'height': 200}], 217)):
+                                              {'width': 320, 'height': 200}], 217),
+                # The middle of the room is farther from the edge than a margin may be.
+                ('the widest', marks[0], [{'width': 32768, 'height': 200, 'min_margins': Margins(left=16000)},
+                                          {'width': 32768, 'height': 200}], None)):
             with self.subTest(name, kind=mark.kind):
                 given = [of(mark, **kw) for kw in charts]
                 out, docs = self.settled('xy', *given)

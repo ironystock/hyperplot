@@ -807,6 +807,8 @@ func TestAlignRound(t *testing.T) {
 		{"a title over room", radar, []Chart{size(200, 300), titled(200, 300)}, []float64{0, 0}},
 		{"two with their own margins", gauge, []Chart{in(Margins{Left: 100}), in(Margins{Right: 100})}, []float64{120, 120}},
 		{"margins of one", gauge, []Chart{in(Margins{Left: 100}), size(320, 200)}, []float64{217, 217}},
+		// The middle of the room is farther from the edge than a margin may be.
+		{"the widest", gauge, []Chart{{Width: 32768, Height: 200, MinMargins: Margins{Left: 16000}}, size(32768, 200)}, []float64{0, 0}},
 	} {
 		alone := make([]float64, len(tt.charts))
 		for i := range tt.charts {

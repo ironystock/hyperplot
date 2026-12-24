@@ -155,9 +155,10 @@ func commonRound(ps []*plan) Margins {
 		r = fits
 	}
 	// within returns the start of the box, size long, in lo to hi and in a
-	// chart full px long.
+	// chart full px long, no farther from an edge than a margin may be.
 	within := func(lo, hi, size, full float64) float64 {
 		v := math.Max(lo, math.Min(hi-size, math.Round((lo+hi-size)/2)))
+		v = math.Max(full-size-maxMargin, math.Min(maxMargin, v))
 		return math.Max(0, math.Min(full-size, v))
 	}
 	wide, high := float64(2*r), float64(2*r*ratio)
