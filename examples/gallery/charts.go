@@ -407,6 +407,44 @@ func scatterLabels() *plot.Chart {
 	}
 }
 
+// scatterSymbols draws single points as symbols (Dot.Symbols), here by how
+// each build ended: a failed one is an x, a canceled one a square, and ""
+// keeps the circle. The legend knows only series, so the title says what
+// the symbols mean, and ValueFormat says it in the tooltip and the table.
+func scatterSymbols() *plot.Chart {
+	symbols := map[string]string{"failed": "x", "canceled": "square"}
+	const n = 36
+	queue, run := make(plot.Floats, n), make([]float64, n)
+	outcome, symbol := make([]string, n), make([]string, n)
+	for i := range n {
+		queue[i] = round1(0.2 + 5.6*noise("build/queue", i))
+		run[i] = round1(5 + 9*noise("build/run", i))
+		switch p := noise("build/outcome", i); {
+		case p < 0.2:
+			outcome[i], run[i] = "failed", round1(run[i]*0.6)
+		case p < 0.32:
+			outcome[i], run[i] = "canceled", round1(run[i]*0.4)
+		default:
+			outcome[i] = "passed"
+		}
+		symbol[i] = symbols[outcome[i]]
+	}
+	return &plot.Chart{
+		ID:    "scatter-symbols",
+		Title: "Builds: passed (●), failed (✕) and canceled (■)",
+		X:     plot.Axis{Label: "minutes in the queue", Unit: " min", Zero: true},
+		Y:     plot.Axis{Label: "minutes to run", Unit: " min", Zero: true},
+		Marks: []plot.Mark{
+			plot.Dot{
+				Name: "builds", X: queue, Y: run, Symbols: symbol, Radius: 5,
+				ValueFormat: func(i int, v float64) string {
+					return strconv.FormatFloat(v, 'f', 1, 64) + " min, " + outcome[i]
+				},
+			},
+		},
+	}
+}
+
 // bubbles sizes each point (Dot.Size). A bubble's area, not its radius,
 // grows with its size, on one scale for every Dot (Chart.Bubble), so the
 // two tiers compare. With no Max, the largest bubble is drawn at Radius

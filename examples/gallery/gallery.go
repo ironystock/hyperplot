@@ -162,6 +162,11 @@ var sections = []section{
 				Note:  "Labels go where they fit. In the crowd at the lower right there is no room for \"catalog\", so it is only in the tooltip and the table.",
 			},
 			{
+				Title: "Symbols",
+				Chart: scatterSymbols,
+				Note:  "One series whose points differ by form: a failed build is an x, a canceled one a square. Every symbol has the area of the circle, so none looks heavier, and the tooltip's key is drawn as the point's symbol. Say what the symbols mean on the page, as the title does here.",
+			},
+			{
 				Title: "Bubbles",
 				Chart: bubbles,
 				Note:  "Each bubble's area is a service's traffic: four times the requests, twice the radius. The tooltip, the table and the description read the size as its own part, \"Requests 48K/min\", and labels keep clear of the bubbles.",
