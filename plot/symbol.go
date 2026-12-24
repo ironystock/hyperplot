@@ -15,7 +15,11 @@ type dotSymbol struct {
 	name string // the author's name for it, and its data-hp-symbol
 	// pts holds the outline's corners, in drawing order, as offsets from
 	// the dot's center for a dot of radius 1. The outline then has the
-	// area of a circle of radius 1, π, and its centroid at the center.
+	// area of a circle of radius 1, π, and its centroid at the center. No
+	// two symbols have as many corners, so that their paths' commands
+	// differ and the stylesheet's transition of d (Chart.Animate) never
+	// turns one symbol into another when a morph gives an element another
+	// point: the diamond and the triangle-down list middles of edges too.
 	pts [][2]float64
 	// reach is the distance from the center to the farthest corner.
 	reach float64
@@ -64,11 +68,14 @@ var dotSymbols = []*dotSymbol{
 	},
 	{
 		name: "triangle-down", reach: symTriApex, mid: symTriShift,
-		pts: [][2]float64{{0, symTriApex}, {-symTriHalf, -symTriBase}, {symTriHalf, -symTriBase}},
+		pts: [][2]float64{
+			{0, symTriApex}, {-symTriHalf / 2, symTriBase / 2}, {-symTriHalf, -symTriBase},
+			{0, -symTriBase}, {symTriHalf, -symTriBase}, {symTriHalf / 2, symTriBase / 2},
+		},
 	},
 	{
 		name: "diamond", reach: symDiamond,
-		pts: [][2]float64{{0, -symDiamond}, {symDiamond, 0}, {0, symDiamond}, {-symDiamond, 0}},
+		pts: [][2]float64{{0, -symDiamond}, {symDiamond, 0}, {0, symDiamond}, {-symDiamond, 0}, {-symDiamond / 2, -symDiamond / 2}},
 	},
 }
 

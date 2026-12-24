@@ -19,8 +19,14 @@ func TestSymbolOutlines(t *testing.T) {
 	const eps = 2e-5
 	want := []string{"square", "x", "triangle", "triangle-down", "diamond"}
 	var names []string
+	corners := map[int]string{}
 	for _, y := range dotSymbols {
 		names = append(names, y.name)
+		// Paths with the same commands would tween into each other.
+		if other := corners[len(y.pts)]; other != "" {
+			t.Errorf("%s and %s both have %d corners", y.name, other, len(y.pts))
+		}
+		corners[len(y.pts)] = y.name
 		var area, cx, cy, reach float64
 		top, bottom := math.Inf(1), math.Inf(-1)
 		for i, a := range y.pts {
