@@ -1,8 +1,9 @@
 package plot
 
 // Mark is one layer of a chart: a [Line], [Area], [Bar], [Bins], [Dot],
-// [Waterfall], [Box], [Candle], [Cells], [Pie], [Funnel], [Treemap] or
-// [Heatmap], or an annotation: [RuleY], [RuleX], [SpanX], [SpanY] or [Shape].
+// [Waterfall], [Box], [Candle], [Cells], [Pie], [Funnel], [Treemap], [Bullet],
+// [Gauge] or [Heatmap], or an annotation: [RuleY], [RuleX], [SpanX], [SpanY]
+// or [Shape].
 // Marks share the chart's scales, so several marks can be combined in a
 // single plot. Pointers to marks (*Line and so on) are accepted too.
 //
@@ -742,6 +743,10 @@ type series struct {
 	// edges is a kindBins' Bins.Edges, nil when it has no intervals, whose
 	// centers are x (see checkBins).
 	edges Values
+	// target and ranges are a kindBullet's Target, or nil, and its Ranges
+	// as checkRanges returns them, nil for none.
+	target []float64
+	ranges []Range
 }
 
 type seriesKind int
@@ -756,6 +761,7 @@ const (
 	kindCandle
 	kindCells
 	kindBins
+	kindBullet
 )
 
 // kindSet is a set of series kinds, one bit per kind.
@@ -792,6 +798,8 @@ func (k seriesKind) String() string {
 		return "Cells"
 	case kindBins:
 		return "Bins"
+	case kindBullet:
+		return "Bullet"
 	default:
 		return "Dot"
 	}

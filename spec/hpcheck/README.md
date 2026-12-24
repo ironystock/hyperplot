@@ -20,7 +20,7 @@ python3 spec/hpcheck/hpcheck.py fixtures
 
 # Your renderer's output for the fixtures: OUT/<fixture>/chart.svg,
 # table.html, or frame-a.svg and frame-b.svg for slide, annotations-time and above-time.
-python3 spec/hpcheck/hpcheck.py fixtures --out OUT --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el
+python3 spec/hpcheck/hpcheck.py fixtures --out OUT --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el,hbar-el,funnel-el,treemap-el
 
 # Charts saved as files, or HTML pages and fragments that hold charts.
 # A .svg file, or a file that is one <svg> element, is one chart; anything
@@ -193,7 +193,9 @@ among rows of two, swapped or of another group; for grids, on the
 `heatmap-el` reference, a `cols` that is no whole number above 0, does not
 divide the rows or stands in another mode, cells out of their row or
 column, and a table with a head, a row, a heading or a value that is not
-the grid's; for the keyboard order, on
+the grid's; for ranges and targets, on
+the bullet and gauge references, a `g.hp-ranges` out of place, doubled or
+carrying a transform, and a target without its id; for the keyboard order, on
 the `keyorder-xy` reference, a `ko` other than `"y"` or `"y-desc"` and a
 `ko` in mode `x`; for log axes, on the `log-y` and `log-x` references, a
 domain that is not positive and ascending, and a key that is outside it or

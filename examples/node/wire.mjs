@@ -252,10 +252,14 @@ export function readSize(params, defW, defH) {
   return [sizeParam(params.get('hp-w'), defW), sizeParam(params.get('hp-h'), defH)]
 }
 
-/** readSelect returns a select's raw values (spec §5.2); ok is false when hp-x is missing or empty. */
+/**
+ * readSelect returns a select's raw values (spec §5.2); ok is false when
+ * hp-x is missing or empty. y is hp-y, the second key of a row named by two
+ * (a treemap's group), or ''.
+ */
 export function readSelect(params) {
   const x = params.get('hp-x') ?? ''
-  return { ok: x !== '', chart: params.get('hp-chart') ?? '', x, series: params.get('hp-series') ?? '' }
+  return { ok: x !== '', chart: params.get('hp-chart') ?? '', x, y: params.get('hp-y') ?? '', series: params.get('hp-series') ?? '' }
 }
 
 /** readBrush returns a brush's raw values (spec §5.3); ok is false unless both hp-x0 and hp-x1 are present. */

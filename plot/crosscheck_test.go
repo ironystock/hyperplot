@@ -543,6 +543,11 @@ func crossCorpus(t *testing.T) map[string]crossInput {
 		add("el/"+m.name, chart, table, m.want != "")
 	}
 
+	// A bullet's ranges and the ids of targets.
+	for _, tc := range rangeCases(t) {
+		add("ranges/"+tc.name, tc.b, nil, tc.want != "")
+	}
+
 	if dir := os.Getenv("HP_CROSSCHECK_DIR"); dir != "" {
 		files, err := filepath.Glob(filepath.Join(dir, "*.svg"))
 		if err != nil {

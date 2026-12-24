@@ -1,0 +1,22 @@
+{
+  "spec": 1,
+  "chart": {
+    "id": "bu",
+    "title": "Revenue against target",
+    "width": 320,
+    "height": 200,
+    "animate": true,
+    "y": { "domain": [0, 400], "unit": " K" },
+    "marks": [
+      {
+        "type": "bullet",
+        "name": "Revenue",
+        "x": { "categories": ["North", "South", "West"] },
+        "y": [310, null, 140],
+        "target": [250, 200, null],
+        "ranges": [{ "to": 150, "label": "Poor" }, { "to": 225, "label": "Satisfactory" }, { "to": 300, "label": "Good" }]
+      }
+    ]
+  },
+  "table": true
+}

@@ -79,7 +79,7 @@ nodeex: ## Run the Node example tests (node --test in examples/node).
 # HPREQUIRE is what both renderers must draw (docs/wiring_test.go holds it
 # and HPREQUIRE_NODE too).
 HPCHECK   = $(PYTHON) spec/hpcheck/hpcheck.py
-HPREQUIRE = line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el
+HPREQUIRE = line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el,hbar-el,funnel-el,treemap-el
 # What the Node renderer draws beyond the shared list.
 HPREQUIRE_NODE = $(HPREQUIRE),dot-keys-xy,dot-keys-x
 
@@ -98,7 +98,7 @@ conformance: ## Check the Python and Node fixture output, the gallery and varian
 	$(GO) run ./examples/variants -out "$$out/variants" -now 2026-03-03T14:20:30Z -utc; \
 	$(HPCHECK) file "$$out/variants/line.html" "$$out/variants/area.html" "$$out/variants/bar.html" "$$out/variants/horizontal.html" \
 		"$$out/variants/histogram.html" "$$out/variants/waterfall.html" "$$out/variants/box.html" "$$out/variants/candle.html" \
-		"$$out/variants/pie.html" "$$out/variants/funnel.html" "$$out/variants/treemap.html" "$$out/variants/heatmap.html" "$$out/variants/scatter.html" "$$out/variants/annotations.html" "$$out/variants/compact.html"; \
+		"$$out/variants/pie.html" "$$out/variants/funnel.html" "$$out/variants/treemap.html" "$$out/variants/bullet.html" "$$out/variants/gauge.html" "$$out/variants/heatmap.html" "$$out/variants/scatter.html" "$$out/variants/annotations.html" "$$out/variants/compact.html"; \
 	$(GO) build -o "$$out/dashboard.exe" ./examples/dashboard; \
 	$(HPCHECK) server http://127.0.0.1:8080 --config spec/hpcheck/targets/dashboard.json \
 		--spawn "$$out/dashboard.exe -addr 127.0.0.1:{port}"; \

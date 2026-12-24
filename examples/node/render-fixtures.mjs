@@ -6,8 +6,8 @@
 //
 // writes OUT/<fixture>/chart.svg and table.html (or frame-*.svg for the
 // slide fixture). Every fixture of spec 1 but markers-time, above-time,
-// keyorder-xy, bar-keys-band, hbar-el, funnel-el, treemap-el and heatmap-el is supported: line-time, empty,
-// bars-band, escaping, collisions, scatter-xy, slide, waterfall-band (a
+// keyorder-xy, bar-keys-band, bullet-band, bullet-el, gauge-el and heatmap-el is
+// supported: line-time, empty, bars-band, escaping, collisions, scatter-xy, slide, waterfall-band (a
 // waterfall's type "waterfall" and its "totals"), box-band (a box's
 // type "box" with "samples" or "stats", and "minMax"), candle-time (a
 // candle's type "candle" with "open", "high", "low" and "close") and
@@ -22,8 +22,10 @@
 // a shape with "over" in g.hp-overlay), dot-keys-xy, dot-keys-x and
 // dot-symbols-xy (a dot's "classes", "keys", "symbol" and "symbols"), log-y
 // and log-x (an axis's "log"), bins-linear and bins-time (the data mark
-// "bins", with "edges") and pie-el (the mark "pie", with "hole", "other",
-// "slots" and "noLabels"). A fixture that sets a field this renderer does
+// "bins", with "edges"), pie-el (the mark "pie", with "hole", "other",
+// "slots" and "noLabels"), hbar-el (the chart's "horizontal"), funnel-el
+// (the mark "funnel") and treemap-el (the mark "treemap", one per group).
+// A fixture that sets a field this renderer does
 // not read is skipped: markers-time, whose dot
 // sets "valueTexts" and "omitMissing": this renderer lists every series
 // in every row and formats every value, as spec §3.5 allows. So is
@@ -33,9 +35,8 @@
 // optional.
 // So is keyorder-xy, whose chart sets "keyOrder": this renderer writes no
 // "ko", so the client steps left to right, which spec §3.5 allows.
-// And so are hbar-el (whose chart sets "horizontal"), funnel-el,
-// treemap-el and heatmap-el: this renderer draws no horizontal chart, funnel, treemap or heatmap
-// yet.
+// And so are bullet-band, bullet-el, gauge-el and heatmap-el: this renderer
+// draws no bullet, gauge or heatmap yet.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -67,7 +68,8 @@ export function chartFromInput(c) {
 /**
  * supported reports whether render() can draw a fixture's chart: lines,
  * areas, dots (with or without size: bubble-xy) and candles on times,
- * floats or categories, bars, waterfalls, boxes and pies on categories,
+ * floats or categories, bars, waterfalls, boxes, pies, funnels and
+ * treemaps on categories,
  * bins (which have edges in place of x), cells
  * (which have no x: their grid's centres are linear), rules, and the
  * annotations rulex, spanx, spany and shape (under the data, or over it).
@@ -75,14 +77,14 @@ export function chartFromInput(c) {
  * validates it, a shape's figures, a cells grid, and a dot's size and the
  * chart's bubble scale. A dot's valueTexts and omitMissing (markers-time)
  * and above (above-time), a bar's keys (bar-keys-band) and the chart's
- * keyOrder (keyorder-xy) and horizontal (hbar-el) are not read, so a chart with any of them is not
+ * keyOrder (keyorder-xy) are not read, so a chart with any of them is not
  * supported.
  */
 export function supported(c) {
-  return !('keyOrder' in c || c.horizontal) && (c.marks ?? []).every((m) => !('valueTexts' in m || 'omitMissing' in m || 'above' in m || (m.type !== 'dot' && 'keys' in m))) &&
+  return !('keyOrder' in c) && (c.marks ?? []).every((m) => !('valueTexts' in m || 'omitMissing' in m || 'above' in m || (m.type !== 'dot' && 'keys' in m))) &&
     (c.marks ?? []).every((m) => ['rule', 'rulex', 'spanx', 'spany', 'shape', 'cells', 'bins'].includes(m.type) ||
     (['line', 'area', 'dot', 'candle'].includes(m.type) && Boolean(m.x?.times ?? m.x?.floats ?? m.x?.categories)) ||
-    (['bar', 'waterfall', 'box', 'pie'].includes(m.type) && Boolean(m.x?.categories)))
+    (['bar', 'waterfall', 'box', 'pie', 'funnel', 'treemap'].includes(m.type) && Boolean(m.x?.categories)))
 }
 
 /** renderFixtures writes every supported fixture under out and returns their names. */

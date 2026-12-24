@@ -1,0 +1,110 @@
+{
+  "fixture": "bullet-band",
+  "about": "A bullet chart of one measure over three categories, with ranges that end at 150, 225 and 300 on a scale of 0 to 400: a value above the last range, a target without a value, and a value without a target. The ranges are decoration under the marks, in a group of their own; a target is a mark with an id of its own, so it slides beside its bar; the row's text gives the value, the target and the range the value falls in, and the table has a column for each.",
+  "level": 3,
+  "input": "input.json",
+  "reference": { "chart": "chart.svg", "table": "table.html" },
+  "forbid": {
+    "elements": ["script", "foreignObject"], "attrs": ["style"], "attrPrefixes": ["on"],
+    "where": [
+      { "sel": "svg", "attrs": ["transform"] },
+      { "sel": "g.hp-marks", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-ranges", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-labels", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-hover", "attrs": ["transform"], "deep": true }
+    ]
+  },
+  "raw": { "absent": ["\r"] },
+  "server": [
+    {
+      "sel": "svg", "count": 1, "classes": ["hp"],
+      "attrs": { "id": "bu", "role": "img", "tabindex": "0", "aria-labelledby": "bu-title", "aria-describedby": "bu-desc", "data-hp": "1", "data-hp-x": "band" },
+      "match": {
+        "data-hp-plot": "^-?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$",
+        "data-hp-y": "^linear -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$"
+      }
+    },
+    { "sel": "svg.hp-anim", "count": 1, "should": true },
+    { "sel": "svg > g.hp-ranges", "count": 1, "attrs": { "aria-hidden": "true" }, "should": true, "note": "the ranges lie outside g.hp-marks (the universal checks hold where the group may stand)" },
+    { "sel": "g.hp-ranges > path.hp-range", "count": 3, "should": true, "note": "one path per range, over every category" },
+    { "sel": "path.hp-range.hp-range1", "count": 1, "should": true },
+    { "sel": "path.hp-range.hp-range3", "count": 1, "should": true },
+    { "sel": "g.hp-ranges > path.hp-range-edge", "count": 1, "should": true, "note": "a line at each range's end: the shades alone are too close to tell apart" },
+    { "sel": "g.hp-marks .hp-range", "count": 0, "note": "no range is a mark" },
+    { "sel": "g.hp-marks > g.hp-series", "count": 1 },
+    { "sel": "g.hp-series[data-hp-series=\"Revenue\"] > path.hp-bar", "count": 2, "match": { "id": "^bu-b-.+$" }, "should": true, "note": "the missing value has no bar" },
+    { "sel": "path.hp-bar#bu-b-0004fb3b-675e4fa4", "count": 1 },
+    { "sel": "path.hp-bar#bu-b-0004fb3b-b3e29f1a", "count": 0 },
+    { "sel": "path.hp-bar#bu-b-0004fb3b-6b1595ce", "count": 1 },
+    { "sel": "g.hp-series > path.hp-target", "count": 2, "match": { "id": "^bu-t-.+-.+$" }, "should": true, "note": "the class is the reference's (Appendix C); the id form is MUST (spec §4.1)" },
+    { "sel": "path.hp-target#bu-t-0004fb3b-675e4fa4", "count": 1, "should": true },
+    { "sel": "path.hp-target#bu-t-0004fb3b-b3e29f1a", "count": 1, "should": true, "note": "a target without a value is drawn" },
+    { "sel": "path.hp-target#bu-t-0004fb3b-6b1595ce", "count": 0, "note": "West has no target" },
+    { "sel": "path.hp-bar#bu-b-0004fb3b-675e4fa4 > title", "count": 1, "text": "Revenue · North: 310 K; Target 250 K; Range above Good", "should": true },
+    { "sel": "path.hp-target#bu-t-0004fb3b-b3e29f1a > title", "count": 1, "text": "Revenue · South: Target 200 K", "should": true },
+    { "sel": "path.hp-bar#bu-b-0004fb3b-6b1595ce > title", "count": 1, "text": "Revenue · West: 140 K; Range Poor", "should": true },
+    { "sel": "rect.hp-band-hl", "count": 1, "attrs": { "visibility": "hidden" } },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1,
+      "tips": { "mode": "band", "count": 3, "k": ["North", "South", "West"], "names": ["Revenue"] }
+    },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1, "should": true,
+      "tips": {
+        "slots": [[1, "Revenue"]],
+        "entries": [[["Revenue", "310 K; Target 250 K; Range above Good"]], [["Revenue", "Target 200 K"]], [["Revenue", "140 K; Range Poor"]]]
+      },
+      "note": "a value above the last range says so; a value, a target or a range that is missing is left out of the text"
+    },
+    { "in": "table", "sel": "table.hp-table", "count": 1, "attrs": { "id": "bu-table" } },
+    { "in": "table", "sel": "tbody > tr", "count": 3 },
+    { "in": "table", "sel": "thead th[data-hp-part]", "count": 3, "attrs": { "scope": "col" }, "should": true, "note": "part columns are a MAY (spec §3.8)" },
+    { "in": "table", "sel": "th[data-hp-part=\"\"]", "count": 1, "text": "Revenue", "should": true, "note": "the unnamed part: the value" },
+    { "in": "table", "sel": "th[data-hp-part=\"Target\"]", "count": 1, "text": "Target", "should": true },
+    { "in": "table", "sel": "th[data-hp-part=\"Range\"]", "count": 1, "text": "Range", "should": true },
+    { "in": "table", "sel": "tr#bu-r-675e4fa4 > td", "count": 3, "should": true },
+    { "in": "table", "sel": "td > span.hp-sr", "count": 3, "should": true, "note": "a value and its range, and a target, that are missing" }
+  ],
+  "client": {
+    "geometry": { "plot": [28.82, 44, 308, 178], "x": ["band"], "y": ["linear", 0, 400] },
+    "tips": { "mode": "band", "n": 3, "ord": [0, 1, 2], "k": ["North", "South", "West"] },
+    "hover": [
+      { "at": [75, 100], "index": 0, "note": "over the bar" },
+      { "at": [66, 85], "over": ["#bu .hp-ranges .hp-range3"], "index": 0, "note": "over a range: the category it lies in" },
+      { "at": [168, 60], "index": 1, "note": "any y inside the band, of a category without a value" },
+      { "at": [20, 60], "index": -1, "note": "left of the outer band edge" }
+    ],
+    "tooltip": [
+      { "at": [75, 100], "heading": "North", "rows": [[1, "Revenue", "310 K; Target 250 K; Range above Good"]] },
+      { "at": [168, 150], "heading": "South", "rows": [[1, "Revenue", "Target 200 K"]] },
+      { "at": [262, 150], "heading": "West", "rows": [[1, "Revenue", "140 K; Range Poor"]] }
+    ],
+    "keyboard": [
+      { "keys": ["Home"], "live": "North: Revenue 310 K; Target 250 K; Range above Good", "consumed": true },
+      { "keys": ["Home", "ArrowRight"], "live": "South: Revenue Target 200 K", "consumed": true },
+      { "keys": ["End"], "live": "West: Revenue 140 K; Range Poor", "consumed": true }
+    ],
+    "select": [
+      {
+        "click": [75, 120], "target": "#bu-b-0004fb3b-675e4fa4",
+        "detail": { "chart": "bu", "x": "North", "series": "Revenue", "index": 0 },
+        "params": { "hp-chart": "bu", "hp-x": "North", "hp-series": "Revenue" }
+      },
+      {
+        "click": [168, 111], "target": "#bu-t-0004fb3b-b3e29f1a",
+        "detail": { "chart": "bu", "x": "South", "series": "Revenue", "index": 1 },
+        "params": { "hp-chart": "bu", "hp-x": "South", "hp-series": "Revenue" },
+        "note": "a target is part of its series: a click on it names the series"
+      },
+      {
+        "click": [66, 140], "target": "#bu .hp-ranges .hp-range1",
+        "detail": { "chart": "bu", "x": "North", "series": "", "index": 0 },
+        "params": { "hp-chart": "bu", "hp-x": "North" },
+        "note": "a range is of no series: a click on it names the category alone"
+      }
+    ],
+    "brush": [
+      { "from": 60, "to": 200, "detail": null, "note": "band x axes are not brushable in spec 1" }
+    ]
+  }
+}

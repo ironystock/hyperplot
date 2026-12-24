@@ -38,7 +38,7 @@ with the assets under `static/`:
 out/variants/
   index.html  index-light.html  index-dark.html  index-trace.html  …
   line.html   line-light.html   line-dark.html   line-trace.html   line-trace-light.html  line-trace-dark.html
-  area.html … bar.html … horizontal.html … histogram.html … waterfall.html … box.html … candle.html … pie.html … funnel.html … treemap.html … heatmap.html … scatter.html … annotations.html … compact.html …
+  area.html … bar.html … horizontal.html … histogram.html … waterfall.html … box.html … candle.html … pie.html … funnel.html … treemap.html … bullet.html … gauge.html … heatmap.html … scatter.html … annotations.html … compact.html …
   static/hx-plot.js  static/hx-plot.css  static/trace.css  static/app.css
 ```
 
@@ -52,7 +52,7 @@ writes the same bytes. URLs are relative and the policy is a `<meta>` tag.
 
 | Route | Contents |
 |---|---|
-| `/` | the chart-type × mode matrix: a check mark links to the first card that shows the mode, a dash gives the first sentence of the reason a type has none and links to the page's "Not on this page" list, which gives all of it (bars, waterfalls and box plots: no slide or brush on a band axis; pies, funnels, treemaps and horizontal bars: no x scale to slide or brush; heatmaps: their columns are categories; compact: no slide, select or brush) |
+| `/` | the chart-type × mode matrix: a check mark links to the first card that shows the mode, a dash gives the first sentence of the reason a type has none and links to the page's "Not on this page" list, which gives all of it (bars, waterfalls and box plots: no slide or brush on a band axis; pies, funnels, treemaps, bullets, gauges and horizontal bars: no x scale to slide or brush; heatmaps: their columns are categories; compact: no slide, select or brush) |
 | `/line` | the model page: direct labels, legend only, gaps, curves, a log y axis (`Axis.Log`), categorical x, linear x, fixed domains, custom formats; a sliding window over SSE; polling with content tags; select to a detail panel; brush to zoom; autosize width and both; themes |
 | `/area` | one area, overlapping areas, stacked (`Chart.Stack`), a band across zero (`Area.Base`, with a `Line` along its base so the low has a row), steps; stacked areas sliding over SSE; a polled area with content tags; select by stacked layer (a click inside a layer sends it as `hp-series`); brush to zoom; autosize width and both; themes |
 | `/bar` | single, grouped, negative, stacked with negatives, long category names; a card on the band axis (no brush, no slide); polling with content tags (stacked bars whose heights morph in place); select to a detail panel (the clicked service and class, by hour); autosize width and both; themes |
@@ -64,6 +64,8 @@ writes the same bytes. URLs are relative and the policy is a `<meta>` tag.
 | `/pie` | shares of a whole, a donut without labels (three slices), eleven parts folded into six (`Fold`, `Other`), crowded labels in columns with leader lines, a slice of 0 and one with no data, nothing to draw ("No data"); a polled donut whose slices keep their places and colors; select a slice to its months, which add up to it; autosize width and both; themes. No slide or brush: a pie has no x axis |
 | `/funnel` | a signup in five stages with values and conversions, a stage without data and one larger than the stage before, all zero ("No data"); a polled checkout whose bars change width in place; select a stage to its devices, which add up to it; autosize width (the height follows from the stages) and both; themes. No slide or brush: a funnel has no x scale |
 | `/treemap` | a budget in three groups, one flat treemap, very uneven sizes with leaves too small to draw, a leaf of 0 and one with no data, nothing to draw ("No data"); a polled treemap whose tiles glide; select a tile to its months, found by service and region (`hp-x` and `hp-y`); autosize width and both; themes with all eight groups. No slide or brush: a treemap has no x axis |
+| `/bullet` | revenue against targets over three ranges, on its side (`Chart.Horizontal`) and upright, a value past the last range; missing values and targets, and a negative value; targets without ranges; all missing ("No data"); polled bars and targets that glide in place; select a row to its months, which add up to it; autosize width (the height follows from the rows) and both; themes with five ranges. No slide or brush: a bullet chart has categories, not a time axis |
+| `/gauge` | a load with ranges and a target, a value on a plain scale that starts below zero, a value past the end of its scale, no value yet; a polled gauge, whose arc jumps in place; select it to the hours behind the number; autosize width and both; themes. No slide or brush: a gauge has no x axis |
 | `/heatmap` | a week by day and hour, values printed in the cells, losses and gains with a cell that has no value and one that is not in the data, long names of rows and columns, a single row, no cells yet ("No data"); a polled heatmap whose cells change color in place; select a cell to its weeks, found by weekday and team (`hp-x` and `hp-y`); autosize width and both; themes with all seven steps. No slide or brush: its columns are categories |
 | `/scatter` | two series over a linear x, labeled points, dots with a fitted line (mode x), both axes on a log scale, bubbles (`Dot.Size`: an automatic domain keeps its round ends while the bubbles fit, else widens just past them), two dot sizes (`Dot.Radius`, with a `Class` ring rule); slow requests sliding over SSE, and bubbles sliding over SSE with a fixed `Bubble.Max`, so each keeps its size; polled queries that move every 10 s; select a service to its panel (mode xy); brush to zoom a linear x; autosize width and both; themes |
 | `/annotations` | `RuleY` thresholds over a line (a fitted y stretches to a rule), a target over bars, a mean computed from the data over an area, fixed domains (a rule outside one is not drawn), `Axis.Format` shared with a rule's label; `RuleX` deploys (labels flipped or left to the description), `SpanX` maintenance windows (overlapping, a 1 px minimum, a reversed range not drawn), whole bands on a category axis, a `SpanY` target zone under stacked bars beside a `RuleY`, a basketball half court drawn with `Shape` under shots, kept round by `EqualScale`, and over a season's shots binned into 5 ft `Cells` (`BinXY`, `NiceThresholds`, `Shape.Over`); a threshold under a sliding window (the rule stays still, §6.8.3), and deploys and maintenance windows that slide with it (`hp-xa`); polled bars under a fixed capacity rule; select and brush with the rules kept, and a brush that cuts incidents at the zoom's edge; autosize width and both; themes, and a hockey game whose period rules and power plays carry `Class` and take team colors from `app.css` |
@@ -155,7 +157,7 @@ page's name (`lineRegions`, `TestLineBrush`); shared helpers live in
 
 ```sh
 go test ./examples/variants
-cd out/variants && python3 ../../spec/hpcheck/hpcheck.py file line.html area.html bar.html horizontal.html histogram.html waterfall.html box.html candle.html pie.html funnel.html treemap.html heatmap.html scatter.html annotations.html compact.html   # after -out out/variants
+cd out/variants && python3 ../../spec/hpcheck/hpcheck.py file line.html area.html bar.html horizontal.html histogram.html waterfall.html box.html candle.html pie.html funnel.html treemap.html bullet.html gauge.html heatmap.html scatter.html annotations.html compact.html   # after -out out/variants
 ```
 
 `main_test.go` is driven by `pages`: every card draws at many frames
@@ -167,7 +169,8 @@ the matrix's links resolve, and `TestClock`, `TestUTCFlag` and
 `TestExport` (twice with the same `-now`, the same bytes; a second later,
 other bytes). Each page's own test file (`line_test.go`, `area_test.go`,
 `bar_test.go`, `horizontal_test.go` (the horizontal and the funnel page),
-`histogram_test.go`, `waterfall_test.go`, `box_test.go`, `candle_test.go`, `pie_test.go`, `treemap_test.go`, `heatmap_test.go`,
+`histogram_test.go`, `waterfall_test.go`, `box_test.go`, `candle_test.go`, `pie_test.go`, `treemap_test.go`,
+`bullet_test.go` (the bullet and the gauge page), `heatmap_test.go`,
 `scatter_test.go`, `annotations_test.go`, `compact_test.go`) drives its stream, polls (`304` on an unchanged tag),
 select, brush and autosize endpoints, and checks what its static cards
 claim. `make conformance` runs hpcheck on the export and on the server

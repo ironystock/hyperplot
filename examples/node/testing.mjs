@@ -8,6 +8,7 @@
 // need neither Go nor the Python checker.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { keys } from './wire.mjs'
 
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
 const NAME = /^[A-Za-z_:][-A-Za-z0-9_:.]*/
@@ -267,4 +268,41 @@ export function parseChart({ svg, table }) {
     tips: JSON.parse(text(select(root, 'metadata.hp-tips')[0])),
     desc: text(select(root, 'svg > desc')[0]),
   }
+}
+
+/**
+ * elProblems checks a parsed chart (parseChart) against the rules the wire
+ * spec has for hover mode "el" (§3.5.1): no scale the client could read, no
+ * crosshair or band highlight, one anchor per row inside the root, and
+ * targets in row order, each with its row's key and, as its native title,
+ * the row's reading. It returns the problems it found.
+ */
+export function elProblems({ root, table, tips }) {
+  const out = []
+  const { id, width, height } = root.attrs
+  const all = elements(root)
+  const ids = [...all, ...elements(table)].map((el) => el.attrs.id).filter(Boolean)
+  if (new Set(ids).size !== ids.length) out.push('ids repeat')
+  if (all.some((el) => 'style' in el.attrs || 'transform' in el.attrs)) out.push('style or transform')
+  if (tips.mode !== 'el') out.push(`mode ${tips.mode}`)
+  if ('data-hp-x' in root.attrs || 'data-hp-y' in root.attrs) out.push('a scale on the root')
+  if (select(root, 'line.hp-crosshair').length || select(root, 'rect.hp-band-hl').length) out.push('a crosshair or a band highlight')
+  if (tips.pts.length !== tips.rows.length) out.push(`${tips.pts.length} anchors for ${tips.rows.length} rows`)
+  if (tips.pts.some(([x, y]) => !(x >= 0 && x <= Number(width) && y >= 0 && y <= Number(height)))) out.push('an anchor outside the chart')
+  const rowKeys = keys(tips.rows.map((r) => (r.ky ? `${r.k}\u001f${r.ky}` : r.k)))
+  const rows = select(table, 'tbody > tr').map((tr) => tr.attrs.id)
+  if (JSON.stringify(rows) !== JSON.stringify(rowKeys.map((k) => `${id}-r-${k}`))) out.push('table row ids')
+  let last = -1
+  for (const el of select(root, 'g.hp-marks [data-hp-i]')) {
+    const i = Number(el.attrs['data-hp-i'])
+    if (!(i > last && i < tips.rows.length)) out.push(`target ${i} after ${last}`)
+    last = i
+    if (el.attrs.id !== `${id}-e-${rowKeys[i]}`) out.push(`target ${i} has the id ${el.attrs.id}`)
+    const { t, v } = tips.rows[i]
+    const said = v.map(([, name, value]) => [name, value === '–' ? 'no data' : value].filter(Boolean).join(' ')).filter(Boolean).join(', ')
+    const want = [t, said].filter(Boolean).join(': ')
+    const title = el.children.find((n) => n.name === 'title')
+    if (!title || text(title) !== want) out.push(`target ${i} has the title ${title && text(title)}, want ${want}`)
+  }
+  return out
 }

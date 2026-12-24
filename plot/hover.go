@@ -65,16 +65,16 @@ func r2(v float64) float64 {
 }
 
 // tipMode returns the hover mode (spec/spec.md §3.5): "band" for charts
-// with bars, a waterfall, boxes or a candle over Categories, "xy" for
+// with bars, a waterfall, boxes, bullets or a candle over Categories, "xy" for
 // charts with only dots and cells, "el" for marks drawn without scales (a
-// Pie, a Funnel, Treemaps, a Heatmap) and for a horizontal chart, whose rows run down
+// Pie, a Funnel, Treemaps, a Gauge, a Heatmap) and for a horizontal chart, whose rows run down
 // it, and "x" otherwise (lines, areas, bins, and a candle over time or
 // linear x).
 func (p *plan) tipMode() string {
 	if p.el != nil || p.turn {
 		return "el"
 	}
-	if p.has(kindBar, kindWaterfall, kindBox) || p.has(kindCandle) && p.xk == xBand {
+	if p.has(kindBar, kindWaterfall, kindBox, kindBullet) || p.has(kindCandle) && p.xk == xBand {
 		return "band"
 	}
 	if len(p.series) > 0 && !p.has(kindLine, kindArea, kindCandle, kindBins) {
@@ -256,8 +256,8 @@ func (p *plan) pointIndex() []pointIdx {
 		var next []int
 		var tail map[xkey]int // the last point seen at each repeated key
 		for i := range s.y {
-			if math.IsNaN(s.hi[i]) {
-				continue
+			if math.IsNaN(s.hi[i]) && !s.hasTarget(i) {
+				continue // a Bullet's target reads without a value
 			}
 			k, ok := keyOf(s.x, i)
 			if !ok {

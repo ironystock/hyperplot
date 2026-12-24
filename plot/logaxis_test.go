@@ -64,6 +64,8 @@ func TestLogMarks(t *testing.T) {
 		{"Bins, times", []Mark{Bins{Name: "n", Edges: minutes(4, 10), Y: ys}}, false, noCats + `(Bins "n") has Times`, `hyperplot: mark 0 (Bins "n"): bins ` + noZero},
 		{"Bins, none yet", []Mark{Bins{Name: "n"}}, false, `hyperplot: mark 0 (Bins "n"): ` + evenBins, `hyperplot: mark 0 (Bins "n"): bins ` + noZero},
 		{"Bins after a line", []Mark{line, Bins{Name: "n", Edges: Floats{1, 2, 3, 4}, Y: ys}}, false, `hyperplot: mark 1 (Bins "n"): ` + evenBins, `hyperplot: mark 1 (Bins "n"): bins ` + noZero},
+		{"Bullet", []Mark{Bullet{Name: "b", X: cats, Y: ys, Target: ys}}, false, noCats + `(Bullet "b") has Categories`, `hyperplot: mark 0 (Bullet "b"): bullets ` + noZero},
+		{"Gauge", []Mark{Gauge{Name: "g", Value: 2, Max: 3}}, false, "", ""},
 		{"Pie", []Mark{Pie{Name: "p", X: cats, Y: ys}}, false, "", ""},
 		{"Funnel", []Mark{Funnel{Name: "f", X: cats, Y: ys}}, false, "", `hyperplot: mark 0 (Funnel "f"): a Funnel needs a linear Y axis; a log axis has no zero`},
 		{"Treemap", []Mark{Treemap{Name: "m", X: cats, Y: ys}}, false, "", ""},

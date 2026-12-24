@@ -247,6 +247,11 @@ budget").
   `horizontal.go` with the rest of the exchanged axes. `Treemap` (W9) is in
   `treemap.go` and `Heatmap` (W10) in `heatmap.go`, on the element pipeline
   too; a heatmap takes its steps, ramp classes and legend from `cells.go`.
+  `Bullet` (W7) is a series
+  kind, in `bullet.go`, and `Gauge` an element mark, in `gauge.go`; what
+  they share, `Range` and its shades, texts and legend keys, is in
+  `ranges.go`, and the arcs a gauge shares with a pie are `annulus`
+  (`annulus.go`).
 - `hx/`: done and tested (see "htmx 4 integration"). The SSE framing tests
   parse `Stream` output with `sseparse_test.go`, a Go port of `parseSSE` from
   hx-sse 4.0.2 made by hand; it has not been checked mechanically against the
@@ -278,12 +283,12 @@ budget").
   alerts table) and `examples/builds/` (polling with `hx-ptag`, a scatter
   with brush, stacked bars with select, a filter form): done, each with a
   `main_test.go` in the dashboard's style. `examples/gallery/` shows every
-  mark and variant (46 cards) beside the source of the function that drew
+  mark and variant (52 cards) beside the source of the function that drew
   it, parsed from the embedded `charts.go` with `go/parser` at startup and
   looked up by the function actually called, so code and chart cannot
   drift; `-out DIR` writes it as static files with a `<meta>` CSP.
   `examples/variants/` is the live counterpart: one page per chart type
-  (line, area, bar, horizontal, histogram, waterfall, box, candle, pie, funnel, treemap, heatmap, scatter, annotations, compact), each a file declaring
+  (line, area, bar, horizontal, histogram, waterfall, box, candle, pie, funnel, treemap, bullet, gauge, heatmap, scatter, annotations, compact), each a file declaring
   its cards in a `Page` value listed in `variants.go`, with the gallery's
   source technique. A card names its chart func and its modes; the
   framework wires each mode (SSE slide, polling with tags, select, brush,
@@ -449,7 +454,7 @@ func (s Sparkline) HTML() (template.HTML, error)        // for html/template, so
 func (s Sparkline) Component() Component
 var ErrTooManySeries error  // >8 series: fold into "Other" or use small multiples
 
-type Mark interface{ /* sealed */ }    // Line, Area, Bar, Dot, Waterfall, Box, Candle, Cells, Bins, Pie, Funnel, Treemap, Heatmap, RuleY, RuleX, SpanX, SpanY, Shape, or pointers to them
+type Mark interface{ /* sealed */ }    // Line, Area, Bar, Dot, Waterfall, Box, Candle, Cells, Bins, Pie, Funnel, Treemap, Bullet, Gauge, Heatmap, RuleY, RuleX, SpanX, SpanY, Shape, or pointers to them
 type Line struct { Name string; X Values; Y []float64; Curve Curve; Slot int; Points bool
     PointRadius float64      // px of the Points dots; 0 = 4, otherwise in [0.5, 100]; validated without Points too
     Class string
@@ -606,6 +611,25 @@ type Treemap struct {        // the parts of a whole as tiles; several marks are
     Slot  int                  // the group's color slot; 0 = the lowest free one
     Class string
 }                            // Y.Label names the sizes, X.Label ("Item") heads the leaves' names
+type Range struct { To float64; Label string } // a qualitative range of a Bullet or a Gauge (W7): from the To before it, up to and including its own
+type Bullet struct {         // one measure per category against a target, over ranges (W7); at most one, with annotations only
+    Name   string
+    X      Categories        // each at most once
+    Y      []float64         // NaN, ±Inf and beyond ±1e300 = missing: no bar, its target stays
+    Target []float64         // nil = no targets; NaN = none for that category
+    Ranges []Range           // To strictly ascending, at most 5; the first starts where the axis does
+    Slot   int
+    Class  string
+}
+type Gauge struct {          // one value on a scale over half a circle (W7); drawn alone
+    Name     string          // "" takes Y.Label
+    Value    float64         // NaN = missing: the scale, the target and "–"
+    Min, Max float64         // the ends of the scale, Min < Max
+    Ranges   []Range         // each To above Min and at most Max
+    Target   float64         // NaN = none; the zero value is a target of 0, as Value's is a value of 0
+    Slot     int
+    Class    string
+}                            // of Chart.Y only Format, Unit and Label apply
 type Heatmap struct {        // a grid of cells over two sets of categories, coloured by steps (W10); alone in its chart
     Name       string        // what the values measure; "" = Y.Label
     X, Rows    Categories    // the column and the row of each value, in the order they first appear; no empty names, no cell twice, at most 2,000 cells
@@ -675,8 +699,8 @@ with more than 3, or a `Height` too small for one column of all its
 labels (a rule on the count and the font size, never on the sizes),
 with `Horizontal` (W6) a mark that has no horizontal form (`hyperplot:
 mark 0 (Line "p50"): a Horizontal chart cannot draw a Line; it draws Bar,
-Box, Dot and Funnel`; so too `Area`, `Bins`, `Waterfall`, `Candle`,
-`Cells`, `Pie`, `Treemap`, `Heatmap` and `Shape`) or a mark, `RuleX` or `SpanX` over anything
+Box, Bullet, Dot and Funnel`; so too `Area`, `Bins`, `Waterfall`, `Candle`,
+`Cells`, `Pie`, `Treemap`, `Gauge`, `Heatmap` and `Shape`) or a mark, `RuleX` or `SpanX` over anything
 but categories (`a Horizontal chart needs Categories x values`, by the
 column's type, so an empty live chart fails or passes as a full one
 does), a `Funnel` (W6) beside any other mark or annotation, whose `X` and
@@ -688,6 +712,14 @@ shares one only with other Treemaps`), whose `Y` does not match `X` in
 length, with a repeated leaf, a `Slot` outside 0–8 or pinned twice, or,
 among several, without a `Name` or with another's, and more than 500
 leaves in all,
+a `Bullet` (W7) beside another data mark, whose `Y` or `Target` does not
+match `X` in length, with a repeated category or with `Y.Log`, a `Gauge`
+(W7) beside any other mark or annotation, or whose `Min` or `Max` is not
+finite or whose `Min` is not below its `Max`, and in either, more than 5
+`Ranges`, a range whose `To` is not finite or not above the one before it
+(`hyperplot: mark 0 (Bullet "Revenue"): range 2 ends at 150, not above
+range 1's 225`: ranges touch by construction, and cannot overlap), and in
+a `Gauge` one that ends outside its scale,
 a `Heatmap` (W10) beside any other mark or annotation (`hyperplot: mark 1
 (RuleY) cannot share a chart with mark 0 (Heatmap "p95"): a Heatmap is
 drawn alone`), whose `X` or `Rows` does not match `Y` in length, with an
@@ -744,7 +776,10 @@ missing or negative keeps its row, which reads `"–"`, and its legend
 entry, draws no slice, and is counted (W5), and so does a funnel's stage
 (W6); a treemap leaf's keeps its row and is counted too (W9), and a
 heatmap's cell, whether missing or not listed, keeps its place, drawn
-hollow (W10). `Horizontal`
+hollow (W10). So does a
+bullet's category without a value, which keeps its ranges and its target,
+and a gauge without one (W7). A value or a target past the last range, or
+past a gauge's scale, is data and never an error. `Horizontal`
 on a `Funnel`, which always is, is ignored. A `Chart` field that
 does not apply to a mark is ignored, not an error: `Stack` and the grouping of `BarWidth` on a
 `Waterfall`, whose steps take a single bar's width (at most `BarWidth`),
@@ -1747,6 +1782,48 @@ the Go renderer's exact output, which meets Level 3.
   55%, People 30%, Other 15%. Total $1.2M. 2 items are too small to draw;
   the table lists every item."`; a single Treemap names its largest leaf
   in place of the groups.
+- **Bullet (`Bullet`, W7).** A series kind over categories, on the band
+  pipeline upright and on the row bands of `Chart.Horizontal` turned. Its
+  ranges are one group for the chart, straight before `rect.hp-band-hl` and
+  `g.hp-marks`: `<g class="hp-ranges" aria-hidden="true">` with a
+  `path.hp-range.hp-range{N}` per range (one subpath per category,
+  `fill="currentColor"`, `fill-opacity` from `rangeOpacity`), then one
+  `path.hp-range-edge`, a line at the end of every range in every category
+  (`stroke-opacity="0.7"`). A range that a fixed `Domain` hides keeps its
+  path with an empty `d`, so that a morph, which matches these by position,
+  never takes one range for another. In the series group each category has
+  `<path id="{ID}-b-{serieskey}-{catkey}" class="hp-bar hp-bullet">` and,
+  straight after it, `<path id="{ID}-t-{serieskey}-{catkey}" class="hp-target">`,
+  both with the bar's `<title>`; a category without a value has its target
+  alone. Every `d` is a rectangle of the same commands, so bars, targets
+  and ranges glide under `hp-anim`. Values are parts: `"270 K; Target 250
+  K; Range Good"`; the range is its label, or its bounds (`"150–225 K"`),
+  and `"above Good"` past the last. `Target` and `Range` are parts, and
+  columns of the table, only when the mark has any. A category with a
+  target and no value reads `"Target 200 K"`; with neither, `"–"`. The Y
+  domain covers zero, every value, target and range. Description: `"Bullet
+  chart of Revenue with targets and 3 ranges (Poor up to 150 K,
+  Satisfactory up to 225 K, Good up to 300 K). 1 value missing. …"`.
+- **Gauge (`Gauge`, W7).** An element mark (`snaps`: it holds arcs, so no
+  `hp-anim`) with one group and one row. The target of the pointer is the
+  whole half ring, `path.hp-hit` with the id `{ID}-e-{rowKey}`, first in
+  the group; over it, all with `pointer-events="none"`, `hp-gauge-track`
+  (`fill-opacity="0.1"`; in a gauge with ranges only the part of the ring
+  past the last of them, at 0.04, and none when they reach `Max`, since a
+  wash under a range would darken its shade),
+  the ranges and their edges as in a bullet but as arcs, `hp-gauge-value`
+  from the start of the scale to the value, and the target,
+  `<path id="{ID}-t-{serieskey}-{rowKey}" class="hp-target">`, a line. A
+  value past an end of the scale draws up to the end and reads `"Range
+  above the scale"`; a target past one is read, not drawn, and has no
+  legend key; a value at `Min` draws no arc. The row: `t` and `k` the name,
+  one entry `[slot, "", "72%; Target 80%; Range Good; Scale 0% to 100%"]`,
+  its anchor the value's end on the ring (the scale's start without a
+  value). Table: Name | Value | Target | Range | Scale. `g.hp-labels` holds
+  the ends of the scale as `text.hp-label`, and the value (twice the text
+  size, semibold) and its range's name as `text.hp-label.hp-gauge-label`.
+  Description: `"Gauge: CPU 72% on a scale of 0% to 100%. Target 80%.
+  Range: Good (50–80%)."`
 - **Heatmap (`Heatmap`, W10).** One series group with the heatmap's name
   and slot 1's class, holding a target for every cell of the grid, in
   row-major order,
@@ -1997,7 +2074,7 @@ stays at f; neither has a role.
     axis; a log axis would not draw them evenly wide`). Buckets that grow
     by a factor go in a `Bar` over `Categories`.
   - `Cells`, `Shape` and `EqualScale` need linear axes, and `Log` with
-    `Zero` is an error. A `Pie`, a `Treemap` and a `Heatmap` have no numeric axes, so they ignore `Log` as they
+    `Zero` is an error. A `Pie`, a `Treemap`, a `Gauge` and a `Heatmap` have no numeric axes, so they ignore `Log` as they
     ignore the rest of `Axis`, but not an `Axis` that is wrong in itself
     (`Log` with `Zero`, a `Domain` from 0). `checkLog` lists the marks that may, so a new mark
     is refused until someone has worked it out (`TestLogMarks` counts its
@@ -2469,6 +2546,18 @@ Details settled during implementation:
   label plus 8; when that would take half the chart, no value labels are
   drawn. A row whose name is thinned has no value label either.
 
+**Bullets and gauges** (W7): a bullet's ranges are `BarWidth` (24 px)
+thick, or what the band leaves, its bar a third of that and its target two
+thirds, 3 px along the values; turned, a row is as high as a bar's. A
+gauge's arc is the largest that fits the chart's width and its height less
+one row of text, so it depends on the chart's size and never on the value;
+its ring is a quarter of the radius thick, the value's arc half of that,
+centred in it. The value's size shrinks from twice the text size to the
+text size to fit the hole; the ends of the scale stand under the ends of
+the ring, and the range's name between them, cut to the room there is.
+Both show the legend by themselves (`LegendAuto`) when they have a
+target or at most three labelled ranges to explain.
+
 ## Visual spec (from data-viz practice; non-negotiable defaults)
 
 - **Marks:** lines 2 px with round joins and caps. Bars are at most `BarWidth`
@@ -2750,7 +2839,7 @@ Details settled during implementation:
   start at zero for boxes: it covers the whiskers and outliers. Every
   outlier is drawn, with no cap (the maintainer's decision of
   2026-12-03): 10⁶ normal samples give about 7,000 outliers and 782 KB
-  of SVG (see "Testing standards"), so a page with that much data
+  of SVG, so a page with that much data
   should pass `Stats`, which has no outliers.
 - **Candle (W3): hollow up, filled down.** A candle that closed at or
   above its open is **hollow** and one that closed below is **filled**,
@@ -2891,6 +2980,18 @@ Details settled during implementation:
   measures every slot of both themes in both schemes, at 11.27:1 or more
   in the default light, 9.12:1 in the default dark, 9.53:1 in Trace light
   and 6.35:1 in Trace dark.
+- **Ranges are ink, and words.** The ranges of a bullet and a gauge (W7)
+  are tints of the text ink, the first the darkest (14%, 9% and 5% for
+  three), never red, amber and green: hue is for series, and a state told
+  by hue is lost on readers who cannot tell the hues apart. Tints faint enough for a bar to
+  stand on are too close to each other to tell apart (1.09:1 to 1.17:1 for
+  three), so a line in the muted ink ends each range, at 3:1 or more on
+  every tint, and the value names its range in words. A bar in slot 1 on
+  the darkest tint has 3.09:1 (default light), 3.47:1 (default dark),
+  2.32:1 (Trace light) and 9.37:1 (Trace dark); the palest slot of each has
+  1.54:1, 3.21:1, 2.29:1 and 2.12:1. The target is a short thick line across the bar, in the text
+  ink, at 4.5:1 or more on every tint: it differs from the bar by its shape
+  and its ink, not by hue. `TestRangeContrast` measures all of this.
 - **Typography:** system-ui stack, with no display or serif faces. Axis ticks use
   `font-variant-numeric: tabular-nums` (via CSS). One size (`FontSize`, 12) by
   default; `TypeSizes` sets each role's size apart (a design that reads at 16
@@ -3295,6 +3396,13 @@ Rules:
 - Horizontal charts and funnels (W6) add no rule. A row band (`hp-hit`)
   is `fill="none"` by its attribute, `path.hp-focus` outlines it like any
   target, and `hp-funnel` is a hook for pages, drawn as `hp-bar`.
+- Bullets and gauges (W7): `.hp-range,.hp-target,.hp-gauge-track{color:var(--hp-text)}`
+  puts them in the text ink inside a series group too,
+  `.hp-range-edge{stroke:var(--hp-text-muted);stroke-opacity:1}` and
+  `.hp .hp-gauge-label{fill:var(--hp-text)}`. `.hp-anim .hp-gauge-value`
+  has no transition, as a slice has none. Under forced colours the tints
+  are `GrayText`, and the edges and targets `CanvasText`. `hp-bullet` is a
+  hook for pages, drawn as `hp-bar`.
 - Treemaps (`Treemap`): `.hp .hp-tile,.hp .hp-group{stroke:var(--hp-surface)}`
   (`Canvas` under forced colours) and
   `.hp .hp-tile-label,.hp .hp-group-label{fill:var(--hp-text);stroke:none}`,
@@ -3396,7 +3504,10 @@ Rules:
   reads the row under it wherever in the row it lands, and a vertical
   swipe still scrolls the page (`browser/horizontal.browser.mjs`). A
   treemap's leaves (W9) are read group by group, each with its group's name
-  first, and its table heads each row by the group and the leaf.
+  first, and its table heads each row by the group and the leaf. A bullet
+  is read with its target and its range (`"North: Revenue 310 K; Target 250
+  K; Range above Good"`), a gauge with its scale too (W7); neither the
+  shade nor the place of a mark is the only sign of either.
   A heatmap (W10) is read cell by cell, `"Mon, 2 PM: Latency 45 ms"` or
   `"… no data"`, in the four directions of the grid, with Home and End for
   the ends of a row and Ctrl+Home and Ctrl+End for those of the chart. A key
@@ -3406,7 +3517,7 @@ Rules:
   title (or "Chart data"), with one row per x value and one column per series. The x
   column is headed by `X.Label`, or "Time" (time axes), "Step" (a waterfall),
   "Category" (a pie, a horizontal chart), "Stage" (a funnel), "Item" (a
-  treemap, after a "Group" column when it has groups) or "X" when
+  treemap, after a "Group" column when it has groups), "Name" (a gauge) or "X" when
   that is empty (a heatmap's table is a matrix, with an empty corner). Values
   use the same formatter plus unit. Dot labels become the first column when present.
   A chart of only dots lists one row per point instead (Label, Series when there
@@ -4754,6 +4865,20 @@ Python.
   0.13 ms. `browser/el.browser.mjs` hits and selects its tiles, measures
   the names on them in Chrome, in both schemes and under forced colours,
   and checks that they glide after a morph and don't under reduced motion.
+- **Bullets and gauges** (W7): `ranges_test.go` checks the ranges' errors,
+  their texts at and past every end, and their contrast in both themes and
+  schemes; `bullet_test.go` the readings (values and targets past the
+  ranges, missing, negative, all missing), the domain, the drawing upright
+  and turned, what a live update keeps, the description, the legend, and 12
+  long names at a phone's width; `gauge_test.go` the same for a gauge, at
+  every size from 50 × 50. `FuzzRanges` renders both from any numbers and
+  names through `checkSpec`. The rules on `g.hp-ranges` and on target ids
+  are broken one at a time for both checkers (`rangeCases`).
+  `browser/bullet.browser.mjs` hovers, taps, steps and selects both,
+  checks that bars and targets keep their nodes through a morph while the
+  values, the targets and the number of ranges change or a value comes or
+  goes, that the tween companion moves them where CSS cannot and leaves
+  ranges and a gauge alone, and measures long names at phone width.
 - **Heatmaps** (W10): `heatmap_test.go` checks validation, the rows and
   the step of values at zero, below it, on an edge, equal and missing; the
   markup and the order of cells without data; that cells meet and that the
@@ -4776,17 +4901,20 @@ Python.
   two tests are skipped.
 - Benchmarks: render 1 line × 1,000 points, 8 series × 200 points, 50 bars,
   a 50-step waterfall, and (W3) box plots (2 series × 8 categories × 200
-  samples; 10⁶ samples in 4 categories, whose cost is one sort per
+  samples; 4 categories × 1,000 samples, whose cost is one sort per
   category), 250 daily candles with a 20-day moving average, and (W14) two
-  stacked `Bins` of 60 intervals.
+  stacked `Bins` of 60 intervals; and the labels of 500 dots.
+  Benchmarks and work tests draw charts of the sizes that pages show: up to
+  about 1,000 points, or a mark's own cap (the maintainer's decision of
+  2026-12-24). Larger ones ran on every build and measured charts that
+  would stall the browser first.
   Target well under 1 ms for typical charts (up to a few hundred points),
   which they meet. Measured on a Ryzen 5 5600X, across runs and machine load:
   50 bars ≈ 0.10–0.14 ms, 2 × 60 stacked bins ≈ 0.38 ms, a 50-step waterfall ≈ 0.18 ms, 1 × 1,000 points ≈ 0.85–1.1 ms, 8 × 200 points
   ≈ 1.1–1.5 ms, box plots of 2 × 8 × 200 samples ≈ 0.14 ms (120 KB
-  allocated, 967 allocations) and of 10⁶ samples ≈ 77 ms (782 KB of
-  output with 6,949 outliers, every one drawn; the sorts dominate), 250
-  candles ≈ 1.08 ms (1.03 MB allocated, 8,943 allocations), and 50,000
-  labeled dots on a 4096 × 4096 chart ≈ 0.16 s. Since W3's follow-ups
+  allocated, 967 allocations) and of 4 × 1,000 samples ≈ 0.22 ms, 250
+  candles ≈ 1.08 ms (1.03 MB allocated, 8,943 allocations), and 500
+  labeled dots on a 960 × 540 chart ≈ 1.6 ms. Since W3's follow-ups
   (2026-12-03), each value with parts (a candle's, a box's, a waterfall
   step's) is formatted once per render and kept in the plan
   (`series.vals`, never the `Chart`); the native title, the tooltip row
@@ -4825,7 +4953,7 @@ Python.
   `make conformance` (in `make test`, `make check` and a CI job) runs the
   checker on what those tests never read: the files the Python and Node
   fixture renderers write (`hpcheck fixtures --out DIR --require
-  line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el`,
+  line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el,hbar-el,funnel-el,treemap-el`,
   the Makefile's `HPREQUIRE`, and for Node's files also `dot-keys-xy` and
   `dot-keys-x`: `HPREQUIRE_NODE`), the
   gallery's and the variants' `-out` exports (`hpcheck file`, every chart
@@ -5275,7 +5403,8 @@ open" below.
    `checks.json` and the universal checks of `checkSpec` on any renderer's
    output, and checks a running server over HTTP. Both examples also draw
    dot symbols, bins, log axes and, with Go's text widths ported
-   (`textwidth.py`, `textwidth.mjs`), pies in mode `el` (2026-12-24), so
+   (`textwidth.py`, `textwidth.mjs`), pies, horizontal charts, funnels and
+   treemaps in mode `el` (2026-12-24), so
    both must pass every fixture of `HPREQUIRE`: `line-time`, `empty`,
    `bars-band`, `escaping`, `collisions`, `scatter-xy` (required since the
    pipelines, wave W1 of ADR 0007's plan, drew dots on a linear axis),
@@ -5283,13 +5412,14 @@ open" below.
    `series-class` (author classes, v0.4.0), `annotations-time` and
    `annotations-linear` (W13), `bubble-xy` (W4), `annotations-shape` (shot
    map, Phase 1), `cells-xy` (Phase 2), `dot-symbols-xy` (v0.20.0),
-   `log-y` and `log-x` (W12), `bins-linear` and `bins-time` (W14) and
-   `pie-el` (W5). Both skip `markers-time` (v0.14.0), whose short rows and
+   `log-y` and `log-x` (W12), `bins-linear` and `bins-time` (W14),
+   `pie-el` (W5), `hbar-el` and `funnel-el` (W6) and `treemap-el` (W9).
+   Both skip `markers-time` (v0.14.0), whose short rows and
    empty value are MAYs they do not use, `above-time` (v0.15.0), whose
    second `g.hp-marks` is a MAY they do not use, `keyorder-xy` (v0.17.0),
    whose payload field `ko` is optional, `bar-keys-band` (v0.18.0),
-   whose `data-hp-key` and entry keys are optional too, and `hbar-el`,
-   `funnel-el` (W6), `treemap-el` (W9) and `heatmap-el` (W10), until those
+   whose `data-hp-key` and entry keys are optional too, and `bullet-band`,
+   `bullet-el` and `gauge-el` (W7) and `heatmap-el` (W10), until those
    waves' ports. Python also skips
    `dot-keys-xy` (v0.16.0) and `dot-keys-x` (v0.18.0), whose point
    classes, keys and row `p` are optional; Node draws both
@@ -5589,8 +5719,9 @@ open" below.
   step in mode `el` that scrolls its row into view: rows that
   read several series, and their point keys, already worked in mode `el`.
   All additive, so the spec stays version 1. What the build changed from
-  the plan is in its §16. Open: the Python and Node ports (both skip the
-  two fixtures), and the automatic height (the plan's question 19), which
+  the plan is in its §16. The Python and Node examples draw all of it but
+  `Bar.Keys` (2026-12-24; both fixtures are in `HPREQUIRE`). Open: the
+  automatic height (the plan's question 19), which
   is built as proposed. **W9 (the treemap, and the second row
   key): done in Go and the client** (2026-12-24). `Treemap` in two levels
   (see "Treemap" under "Output structure", "Visual spec", "CSS" and
@@ -5599,8 +5730,20 @@ open" below.
   §4.1, §4.3, §5.1, §5.2, §6.6, §6.7); the classes `hp-tile`, `hp-group`,
   `hp-tile-label` and `hp-group-label`; and the `treemap-el` fixture. All
   additive, so the spec stays version 1. What the build changed from the
-  plan is in its §17. Open: the Python and Node ports (both skip
-  `treemap-el`), deeper trees (the plan's question 13), and Firefox and
+  plan is in its §17. The Python and Node examples draw it and read `hp-y`
+  (2026-12-24; `treemap-el` is in `HPREQUIRE`). Open:
+  deeper trees (the plan's question 13), and Firefox and
+  Safari. **W7 (bullets and gauges): PR A done** (2026-12-24): `Bullet`,
+  upright and horizontal, `Gauge`, and the `Range`s they share (see
+  "Bullet" and "Gauge" under "Output structure", "Layout", "Visual spec"
+  and "CSS"); `g.hp-ranges` and the target ids `-t-` (spec.md §3.3, §3.5.1,
+  §4.1); the classes `hp-bullet`, `hp-target`, `hp-ranges`, `hp-range`,
+  `hp-range1` … `hp-range5`, `hp-range-edge`, `hp-gauge-track`,
+  `hp-gauge-value` and `hp-gauge-label`; and the `bullet-band`, `bullet-el`
+  and `gauge-el` fixtures. The client's scripts are unchanged. All
+  additive, so the spec stays version 1. What the build changed from the
+  plan is in its §18. Open: the Python and Node ports (both skip the three
+  fixtures), and Firefox and
   Safari. **W10 (the heatmap, and grid keys): done in Go and the client**
   (2026-12-24). `Heatmap` over two sets of categories (see "Heatmap" under
   "Output structure", "Visual spec", "CSS" and "Size budget"), on the ramp
@@ -5609,7 +5752,7 @@ open" below.
   §8); the classes `hp-nodata` and `hp-cell-label`, the tokens
   `--hp-on-seq-1..7`; and the `heatmap-el` fixture. All additive, so the
   spec stays version 1. What the build changed from the plan is in its
-  §18. Open: the Python and Node ports (both skip `heatmap-el`), columns
+  §19. Open: the Python and Node ports (both skip `heatmap-el`), columns
   over `Times`, and Firefox and Safari. **W2 (parts and the waterfall)**:
   `Waterfall` (see "Public API", "Visual spec" and the Waterfall entry
   under "Output structure"); values with parts in the payload, the native
@@ -6044,8 +6187,9 @@ open" below.
   `TestDotLabelPlacementWork` with four 1,000-point lines,
   `ExampleDot_labelsAvoidLines`, and `FuzzRender`, which renders every
   input with labeled dots again with `LabelsAvoidLines` set (well-formed,
-  spec checks, as many dot labels). `BenchmarkDotLabels50kAt4096` (none
-  of its 16,000 dropped labels fits a far ring) went from about 131 to
+  spec checks, as many dot labels). A benchmark of 50,000 labeled
+  dots, since replaced by `BenchmarkDotLabels500` (none
+  of its 16,000 dropped labels fits a far ring), went from about 131 to
   162 ms per render, 182 to 195 MB, and 1.77 to 1.89 million
   allocations (the dots-only grid). Known gaps: Puckdelta's real flow
   data was not tried, only its minimal repros; and a far label is
@@ -6121,7 +6265,7 @@ open" below.
   the minimal repro at 640 × 168 with r 4 dots no longer moves
   "Trocheck P1 1:05" (19.8 against 21.4 px) and drops "Barron P2 15:44"
   (its spot above at three times is across the P2 rule).
-  `BenchmarkDotLabels50kAt4096` is unchanged (same bytes and
+  The benchmark of 50,000 labeled dots is unchanged (same bytes and
   allocations, time within noise; none of its labels reaches the new
   tests). Tests: `TestDotLabelFarRingsNearestDot` (a lone dot nearer,
   farther by less than the margin, farther by more),
@@ -6494,11 +6638,15 @@ open" below.
   says focus on light grounds uses ink, not gold. Found by the trace-theme
   recipe; to decide between a per-theme focus color and a clarification
   in the brand doc.
-- Horizontal charts and funnels (W6) are done in the Go server. Open: the
-  Python and Node ports (`hbar-el` and `funnel-el` join `HPREQUIRE` with
-  them), and turning a waterfall or candles, which are errors today.
-- Treemaps (W9) are done in the Go server and the client. Open: the Python
-  and Node ports (`treemap-el` joins `HPREQUIRE` with them).
+- Horizontal charts and funnels (W6) are done in the Go server and the
+  Python and Node examples. Open: turning a waterfall or candles, which are
+  errors today.
+- Treemaps (W9) are done in the Go server, the client and the Python and
+  Node examples. Open: deeper trees and a check in Firefox and Safari (see
+  "Status").
+- Bullets and gauges (W7) are done in the Go server; the client needed
+  nothing. Open: the Python and Node ports (`bullet-band`, `bullet-el` and
+  `gauge-el` join `HPREQUIRE` with them).
 - Heatmaps (W10) are done in the Go server and the client. Open: the
   Python and Node ports (`heatmap-el` joins `HPREQUIRE` with them);
   columns over `Times` in buckets, which would need the payload to say how
@@ -6808,6 +6956,35 @@ open" below.
   data and the table differ there, and nothing drawn does; and there is
   no `Fold`. A value under 1e-4 on a log y axis, or in a pie, is written
   as Go writes it ("1.5×10⁻⁹"), so that it does not read as 0.
+- Where the Node example's horizontal charts, funnels and treemaps
+  (`horizontal.mjs`, `rows.mjs`, `funnel.mjs`, `treemap.mjs`) differ from
+  Go's. `hbar-el` and `funnel-el` are Go's byte for byte, chart and table,
+  and `treemap-el` but for the total's separator ("1000K" for "1,000K").
+  Rows, bars, boxes, tiles, targets, rules and ranges stand where Go's do,
+  with Go's automatic height, label widths and value ticks (one per 90 px;
+  the example's upright charts have their own domains). As in its other
+  charts, values have no thousands separators, K or M, "-" stands for "−",
+  and bars and dots without `y.format` have one decimal; tick labels have
+  no trailing zeros ("1" for "1.0"), so that where the last one widens the
+  right margin the plot ends elsewhere, and like the upright charts' they
+  do not take `y.format`; the description writes a domain widened for
+  bubbles to more digits. No axis titles are drawn (`x.label`
+  and `y.label` name the columns and the description's axes), dots do not
+  snap onto a rule or the zero line, dot labels are placed by the example's
+  own rule, and a legend's dots are swatches unless a series has a symbol, 2 px
+  wider than Go's dots, so that its rows can break earlier and the plot
+  start a row lower. The clip of a chart whose series with a symbol have no
+  point yet is a plain dot's.
+  A rulex lies on its row's half pixel; Go draws it 1 px higher in the
+  rare chart where the row's place down equals the plot's right edge
+  (`annot.go` holds it to `p.r`, meant for upright rules). Under about 100 px of width, value ticks that a
+  bubble's domain leaves too close are thinned where Go lets them touch,
+  so the plot's right edge can differ there too. A value tick of 10000 is
+  wider than Go's "10K", so a crowded axis can keep fewer ticks than Go's.
+  `Hide`, `CategoryFormat`, `KeepTick`, `WrapLabels` and a bar's `keys`
+  are not read. A mark that
+  cannot be turned is the same error as Go's, with the marks named as the
+  example names them ("bar, box, dot and funnel").
 - The Python example's symbols, bins, log axes and pies follow Go but for
   this. Symbols: `classes` and `keys` are read past beside them, not
   drawn. Bins: values, ticks and domains are the example's own (so
@@ -6829,6 +7006,31 @@ open" below.
   wide punctuation, Bopomofo and emoji below U+1F300 (U+3001, U+231A)
   count as 1 em (Go: 0.6), and halfwidth katakana and hangul as 0.6
   (Go: 1).
+- Where the Python example's horizontal charts, funnels and treemaps
+  (`render_rows.py`, `render_treemap.py`) differ from Go's. A series' name
+  is whole in tooltips and native titles, where Go cuts it at 100
+  characters, and the widths of `textwidth.py` differ as above; with
+  neither, funnels and treemaps are Go's byte for byte, chart and table
+  (`funnel-el`, `treemap-el` and every random one compared), but that a
+  table escapes no `"` or line break in text and leaves the caption of an
+  untitled chart empty (Go: "Chart data"). A horizontal
+  chart has Go's rows, ids, order, titles, table, description, names and
+  automatic height, on linear and log values, but for this. Its bars are
+  square. It has one legend row, always drawn, where Go wraps a long one
+  (so that the plot is lower and the automatic height larger) and drops it
+  from a low chart; fewer names may then fit. Its linear ticks are its own,
+  thinned where their labels would crowd, and values have no thousands
+  separators, K or M and, outside a box's parts, a hyphen for a minus
+  sign, so that where the last label widens the right margin
+  the plot ends elsewhere. No axis titles are drawn (`y_label` names the
+  values in the description), a dot's label dodges only the chart's right edge
+  (it then stands left of its dot, or is left out), not another label, and
+  an anchor may lie under 1 px from Go's, which snaps its baselines. A bar
+  mark with no values at all is an empty one, not an error. The height is
+  automatic when `Chart.height` is 0, not when it is left out (that is
+  320, as before), and 0 is an error on any other chart, a treemap too.
+  `Hide`, `CategoryFormat`, `KeepTick`, `WrapLabels` and a bar's `keys`
+  are not read.
 - The Node example's zoom URL (`HX-Push-Url: /?from=…&to=…`) drops the
   `theme` parameter, so reloading a zoomed page returns to the system
   theme.

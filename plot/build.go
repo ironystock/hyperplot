@@ -491,6 +491,9 @@ var markTypes = []func(Mark) (markView, bool){
 	viewAs(func(m Candle) markView {
 		return markView{s: &series{kind: kindCandle, name: m.Name, x: m.X, y: m.Close, slot: m.Slot, open: m.Open, high: m.High, low: m.Low, css: m.Class}}
 	}),
+	viewAs(func(m Bullet) markView {
+		return markView{s: &series{kind: kindBullet, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, target: m.Target, ranges: m.Ranges, css: m.Class}}
+	}),
 	viewAs(func(m Cells) markView {
 		return markView{s: &series{kind: kindCells, name: m.Name, slot: m.Slot, css: m.Class, cells: &cellGrid{
 			x0: m.X0, y0: m.Y0, size: m.Size, cols: m.Cols, vals: m.Values, edges: m.Thresholds,
@@ -503,6 +506,7 @@ var markTypes = []func(Mark) (markView, bool){
 	viewAs(func(m Pie) markView { return markView{kind: "Pie", el: &pie{Pie: m}} }),
 	viewAs(func(m Funnel) markView { return markView{kind: "Funnel", el: &funnel{Funnel: m}} }),
 	viewAs(func(m Treemap) markView { return markView{kind: "Treemap", el: &treemap{Treemap: m}} }),
+	viewAs(func(m Gauge) markView { return markView{kind: "Gauge", el: &gauge{Gauge: m}} }),
 	viewAs(func(m Heatmap) markView { return markView{kind: "Heatmap", el: &heatmap{Heatmap: m}} }),
 	viewAs(func(m RuleY) markView { return markView{kind: "RuleY", rule: m} }),
 	viewAs(func(m RuleX) markView {
@@ -864,7 +868,12 @@ func (p *plan) checkSeries(s *series) error {
 	if s.totals != nil && len(s.totals) != n {
 		return fmt.Errorf("hyperplot: %s: Totals has %d values but X has %d", desc(), len(s.totals), n)
 	}
-	if s.kind == kindBar || s.kind == kindWaterfall || s.kind == kindBox {
+	if s.kind == kindBullet {
+		if err := s.checkBullet(n, desc); err != nil {
+			return err
+		}
+	}
+	if s.kind == kindBar || s.kind == kindWaterfall || s.kind == kindBox || s.kind == kindBullet {
 		cats, _ := s.x.(Categories)
 		if len(cats) == 0 && s.kind == kindBar {
 			return fmt.Errorf("hyperplot: %s: X must list at least one category", desc())
@@ -895,7 +904,7 @@ func markRadius(r float64, field string, desc func() string) (float64, error) {
 
 // checkSharing checks which marks share a chart (docs/design/new-marks.md
 // §3.5): a Waterfall is the only data mark of its chart, so at most one,
-// with annotations only; a Box shares a chart only with other Box marks
+// with annotations only, and so is a Bullet; a Box shares a chart only with other Box marks
 // and annotations; a chart holds at most one Candle, with lines and
 // annotations only; a chart holds at most one Cells, with dots and
 // annotations only (ADR 0008); a Bins shares a chart with other Bins on
@@ -928,6 +937,18 @@ func (p *plan) checkSharing() error {
 					markDesc(s.mark, s.kind.String(), s.name))
 			}
 			return cannot(s, wf, "a Waterfall shares a chart only with annotations")
+		}
+	}
+	if bl := first(kindBullet); bl != nil {
+		for _, s := range p.series {
+			if s == bl {
+				continue
+			}
+			if s.kind == kindBullet {
+				return fmt.Errorf("hyperplot: %s: a chart holds at most one Bullet; use small multiples",
+					markDesc(s.mark, s.kind.String(), s.name))
+			}
+			return cannot(s, bl, "a Bullet shares a chart only with annotations")
 		}
 	}
 	if bx := first(kindBox); bx != nil {
@@ -1230,6 +1251,8 @@ func (p *plan) computeEdges() {
 					default:
 						lo, hi = 0, y
 					}
+				case kindBullet:
+					lo, hi = 0, y
 				case kindBar:
 					switch {
 					case stack && y >= 0:
@@ -1344,6 +1367,9 @@ func (p *plan) extents() {
 		if s.edges != nil {
 			p.binExtents(s)
 		}
+		if s.kind == kindBullet {
+			p.bulletExtents(s)
+		}
 		for i := range s.y {
 			switch x := s.x.(type) {
 			case Floats:
@@ -1396,7 +1422,7 @@ func (p *plan) yDomain() (lo, hi float64, fixed bool) {
 	if lo > hi { // no data
 		lo, hi = 0, 1
 	}
-	if p.has(kindBar, kindArea, kindWaterfall, kindBins) || p.c.Y.Zero {
+	if p.has(kindBar, kindArea, kindWaterfall, kindBins, kindBullet) || p.c.Y.Zero {
 		lo, hi = math.Min(lo, 0), math.Max(hi, 0)
 		if lo == 0 && hi == 0 {
 			// All zeros: keep the baseline at the bottom.

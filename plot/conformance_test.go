@@ -174,6 +174,61 @@ type confMark struct {
 	// values. (Its thresholds are Thresholds.)
 	Rows       *confX `json:"rows"`
 	ShowValues bool   `json:"showValues"`
+	// A bullet's targets, one per category (null for none), or a gauge's one
+	// number; the ranges of either; and a gauge's value (null for a missing
+	// one) and the ends of its scale.
+	Target json.RawMessage `json:"target"`
+	Ranges []confRange     `json:"ranges"`
+	Value  *float64        `json:"value"`
+	Min    float64         `json:"min"`
+	Max    float64         `json:"max"`
+}
+
+// confRange is a range of a bullet or a gauge.
+type confRange struct {
+	To    float64 `json:"to"`
+	Label string  `json:"label"`
+}
+
+// ranges maps the ranges of a bullet or a gauge.
+func (m *confMark) ranges() []Range {
+	var out []Range
+	for _, r := range m.Ranges {
+		out = append(out, Range(r))
+	}
+	return out
+}
+
+// bullet maps a fixture's bullet mark (spec/conformance README).
+func (m *confMark) bullet(mi int, name string, x Values, y []float64) (Bullet, error) {
+	cats, ok := x.(Categories)
+	if !ok {
+		return Bullet{}, fmt.Errorf("mark %d: a bullet needs categories", mi)
+	}
+	b := Bullet{Name: name, X: cats, Y: y, Ranges: m.ranges(), Class: m.Class}
+	if m.Target != nil {
+		var ts []*float64
+		if err := decodeRaw(m.Target, &ts); err != nil {
+			return Bullet{}, fmt.Errorf("mark %d: target: %w", mi, err)
+		}
+		b.Target = numbers(ts)
+	}
+	return b, nil
+}
+
+// gauge maps a fixture's gauge mark (spec/conformance README), which has no
+// x and no y.
+func (m *confMark) gauge(mi int, name string) (Gauge, error) {
+	if m.Y != nil || m.X.Times != nil || m.X.Floats != nil || m.X.Categories != nil {
+		return Gauge{}, fmt.Errorf("mark %d: a gauge has a value, not x and y", mi)
+	}
+	g := Gauge{Name: name, Value: numbers([]*float64{m.Value})[0], Min: m.Min, Max: m.Max, Ranges: m.ranges(), Target: math.NaN(), Class: m.Class}
+	if m.Target != nil {
+		if err := decodeRaw(m.Target, &g.Target); err != nil {
+			return Gauge{}, fmt.Errorf("mark %d: target: %w", mi, err)
+		}
+	}
+	return g, nil
 }
 
 // heatmap maps a fixture's heatmap mark (spec/conformance README): name, x
@@ -479,6 +534,20 @@ func (in *confChart) chart() (*Chart, error) {
 		if m.cellsFields() {
 			return nil, fmt.Errorf("mark %d: x0, y0, cellSize, cols, values, thresholds, headings and texts belong to a cells mark, not a %s", mi, m.Type)
 		}
+		if (m.Target != nil || m.Ranges != nil) && m.Type != "bullet" && m.Type != "gauge" {
+			return nil, fmt.Errorf("mark %d: target and ranges belong to a bullet or a gauge, not a %s", mi, m.Type)
+		}
+		if (m.Value != nil || m.Min != 0 || m.Max != 0) && m.Type != "gauge" {
+			return nil, fmt.Errorf("mark %d: value, min and max belong to a gauge, not a %s", mi, m.Type)
+		}
+		if m.Type == "gauge" {
+			g, err := m.gauge(mi, name)
+			if err != nil {
+				return nil, err
+			}
+			c.Marks = append(c.Marks, g)
+			continue
+		}
 		x, err := m.X.values()
 		if err != nil {
 			return nil, err
@@ -556,6 +625,12 @@ func (in *confChart) chart() (*Chart, error) {
 				return nil, fmt.Errorf("mark %d: a treemap needs categories", mi)
 			}
 			c.Marks = append(c.Marks, Treemap{Name: name, X: cats, Y: y, Class: m.Class})
+		case "bullet":
+			b, err := m.bullet(mi, name, x, y)
+			if err != nil {
+				return nil, err
+			}
+			c.Marks = append(c.Marks, b)
 		case "box":
 			cats, ok := x.(Categories)
 			if !ok {

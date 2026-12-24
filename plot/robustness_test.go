@@ -252,8 +252,8 @@ func TestBoxGridMatchesLinearScan(t *testing.T) {
 // time. It runs the placement the renderer uses and counts the box
 // comparisons its collision grid makes, so it does not depend on the
 // machine's speed: per labeled dot the count must stay small whether the
-// dots are spread over a large chart or piled on one spot (80,000 dots at
-// one point took 15 s when every label scanned the whole pile).
+// dots are spread over a large chart or piled on one spot. The count grows
+// with the dots when a label scans them all, so 2,000 are enough to see it.
 func TestDotLabelPlacementWork(t *testing.T) {
 	piled := func(n int, jitter float64) *Chart {
 		xs, ys, labels := make(Floats, n+2), make([]float64, n+2), make([]string, n+2)
@@ -292,11 +292,11 @@ func TestDotLabelPlacementWork(t *testing.T) {
 		c    *Chart
 		n    int
 	}{
-		{"sparse on a large chart", sparseLabeledDots(20_000), 20_000},
-		{"piled on one point", piled(80_000, 0), 80_000},
-		{"piled within a pixel", piled(80_000, 1e-7), 80_000},
-		{"sparse, avoiding dense lines", avoiding(sparseLabeledDots(20_000), 0, 996, 0, 1008), 20_000},
-		{"piled, avoiding dense lines", avoiding(piled(80_000, 0), 0, 2, 0, 2), 80_000},
+		{"sparse on a large chart", sparseLabeledDots(2000), 2000},
+		{"piled on one point", piled(2000, 0), 2000},
+		{"piled within a pixel", piled(2000, 1e-7), 2000},
+		{"sparse, avoiding dense lines", avoiding(sparseLabeledDots(2000), 0, 996, 0, 1008), 2000},
+		{"piled, avoiding dense lines", avoiding(piled(2000, 0), 0, 2, 0, 2), 2000},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -323,7 +323,7 @@ func TestDotLabelPlacementWork(t *testing.T) {
 			}
 		})
 	}
-	checkSVG(t, mustRender(t, sparseLabeledDots(20_000)))
+	checkSVG(t, mustRender(t, sparseLabeledDots(2000)))
 }
 
 func sparseLabeledDots(n int) *Chart {
@@ -334,8 +334,11 @@ func sparseLabeledDots(n int) *Chart {
 	return &Chart{ID: "dots", Width: 4096, Height: 4096, Marks: []Mark{Dot{X: xs, Y: ys, Labels: labels}}}
 }
 
-func BenchmarkDotLabels50kAt4096(b *testing.B) {
-	c := sparseLabeledDots(50_000)
+// BenchmarkDotLabels500 places the labels of 500 dots on a wide chart.
+func BenchmarkDotLabels500(b *testing.B) {
+	c := sparseLabeledDots(500)
+	c.Width, c.Height = 960, 540
+	b.ReportAllocs()
 	for b.Loop() {
 		if _, err := c.Render(); err != nil {
 			b.Fatal(err)
@@ -592,6 +595,11 @@ func TestForcedColorsKeepSeriesAndTooltipText(t *testing.T) {
 		".hp .hp-slice,.hp .hp-halo{stroke:Canvas}",
 		".hp path.hp-focus{stroke:Highlight}",
 		".hp .hp-leader{stroke:CanvasText}",
+		// A bullet's and a gauge's ranges end in a line that shows, and
+		// their targets follow the system's ink, not the page's theme.
+		".hp .hp-range,.hp .hp-gauge-track{color:GrayText}",
+		".hp .hp-range-edge{stroke:CanvasText}",
+		".hp .hp-target{color:CanvasText}",
 	} {
 		if !strings.Contains(forced, want) {
 			t.Errorf("forced-colors block lacks %s", want)

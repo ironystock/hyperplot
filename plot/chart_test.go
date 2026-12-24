@@ -858,6 +858,12 @@ func TestMarkInfo(t *testing.T) {
 		{Treemap{Name: "m"}, true, "Treemap", "m"},
 		{&Treemap{Name: "m"}, true, "Treemap", "m"},
 		{(*Treemap)(nil), false, "", ""},
+		{Bullet{Name: "b"}, true, "Bullet", "b"},
+		{&Bullet{Name: "b"}, true, "Bullet", "b"},
+		{(*Bullet)(nil), false, "", ""},
+		{Gauge{Name: "g"}, true, "Gauge", "g"},
+		{&Gauge{Name: "g"}, true, "Gauge", "g"},
+		{(*Gauge)(nil), false, "", ""},
 		{Heatmap{Name: "h"}, true, "Heatmap", "h"},
 		{&Heatmap{Name: "h"}, true, "Heatmap", "h"},
 		{(*Heatmap)(nil), false, "", ""},
@@ -891,7 +897,7 @@ func TestMarkInfo(t *testing.T) {
 		if ann && (v.s != nil || v.ann == nil) {
 			t.Errorf("%d: annotation view %+v", i, v)
 		}
-		if tt.kind == "Pie" || tt.kind == "Funnel" || tt.kind == "Treemap" || tt.kind == "Heatmap" {
+		if tt.kind == "Pie" || tt.kind == "Funnel" || tt.kind == "Gauge" || tt.kind == "Treemap" || tt.kind == "Heatmap" {
 			if v.el == nil || v.s != nil || v.ann != nil {
 				t.Errorf("%d: element view %+v", i, v)
 			}

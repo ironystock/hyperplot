@@ -453,6 +453,12 @@ func (t Theme) CSS() string {
 	// other labels: the secondary ink falls under 4.5:1 on a wash.
 	w(".hp .hp-tile,.hp .hp-group{stroke:var(--hp-surface)}")
 	w(".hp .hp-tile-label,.hp .hp-group-label{fill:var(--hp-text);stroke:none}")
+	// Bullets and gauges: ranges are washes of the text ink, and never of a
+	// status color; the lines that end them and the targets, in the muted
+	// and the full ink, carry what a wash alone would not.
+	w(".hp-range,.hp-target,.hp-gauge-track{color:var(--hp-text)}")
+	w(".hp-range-edge{stroke:var(--hp-text-muted);stroke-opacity:1}")
+	w(".hp .hp-gauge-label{fill:var(--hp-text)}")
 
 	// Motion: animate morph updates only for readers who allow motion.
 	w("@media (prefers-reduced-motion:no-preference){",
@@ -462,9 +468,10 @@ func (t Theme) CSS() string {
 		// transition is a shorthand, so the rule lists everything a cell
 		// animates.
 		".hp-anim .hp-cell{transition:d .35s ease-out,fill .35s ease-out,opacity .35s ease-out}",
-		// A slice never animates, should a server write hp-anim on a pie:
-		// interpolating d would pull its arcs off the circle.
-		".hp-anim .hp-slice{transition:none}}")
+		// A slice and a gauge's arc never animate, should a server write
+		// hp-anim on their chart: interpolating d would pull the arcs off
+		// the circle.
+		".hp-anim .hp-slice{transition:none}.hp-anim .hp-gauge-value{transition:none}}")
 	// Keep the frame while a refetch is in flight, dimmed only once the
 	// request has taken half a second: htmx marks a polling wrapper (an
 	// element without hx-indicator) with htmx-request on every poll, and
@@ -554,6 +561,7 @@ func (t Theme) CSS() string {
 		".hp .hp-cell{stroke:Canvas}.hp circle.hp-focus{filter:", focusHalo("Canvas"), "}",
 		".hp .hp-slice,.hp .hp-halo{stroke:Canvas}.hp path.hp-focus{stroke:Highlight}.hp .hp-leader{stroke:CanvasText}",
 		".hp .hp-tile,.hp .hp-group{stroke:Canvas}",
+		".hp .hp-range,.hp .hp-gauge-track{color:GrayText}.hp .hp-range-edge{stroke:CanvasText}.hp .hp-target{color:CanvasText}",
 		".hp .hp-nodata{stroke:CanvasText}.hp .hp-cell-label{forced-color-adjust:none;stroke:none}",
 		".hp-tip{border:1px solid CanvasText;forced-color-adjust:none;background:Canvas;color:CanvasText}",
 		".hp-tip-t,.hp-tip-v,.hp-tip-n{color:CanvasText}}")

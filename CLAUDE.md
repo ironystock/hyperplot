@@ -50,7 +50,7 @@ servers read and write `hp` (classes, `data-hp*`, ids, parameters).
 | `examples/sensors/`, `examples/builds/` | two more live Go demos, shaped like the dashboard (`-addr`, `-speed`, `-now`, `-utc`, `main_test.go`) |
 | `examples/gallery/` | every mark and variant beside the Go code that drew it (`charts.go`, embedded and parsed at startup); `-out DIR` writes static files |
 | `examples/charttypes/` | the README's "What it draws" thumbnails: one standalone 320×160 SVG per chart type, light and dark, in `preview/` (rewritten by `make golden`; its test checks the README grid and order, which match hyperplot.vibehyper.media/charts/) |
-| `examples/variants/` | a live gallery, chart type × mode: one page per chart type (line, area, bar, horizontal, histogram, waterfall, box, candle, pie, funnel, treemap, heatmap, scatter, annotations, compact), each a file declaring its cards in a `Page` value listed in `variants.go`, each card beside its code; the recipes' clock flags plus `-out DIR` (static export) |
+| `examples/variants/` | a live gallery, chart type × mode: one page per chart type (line, area, bar, horizontal, histogram, waterfall, box, candle, pie, funnel, treemap, bullet, gauge, heatmap, scatter, annotations, compact), each a file declaring its cards in a `Page` value listed in `variants.go`, each card beside its code; the recipes' clock flags plus `-out DIR` (static export) |
 | `examples/recipes/` | fourteen one-file Go recipes: live (polling-ptag, sse-stream, sse-events, filters-form, select-drilldown, brush-zoom, errors-noswap) and static (static-page, sizing, theming, trace-theme, sparkline-table, shot-map, standalone-svg); the static ones' `preview/` SVGs are rewritten by `make golden`; the thirteen servers take the dashboard's clock flags (`-addr`, `-speed`, `-now`, `-utc`), and static-page, theming, trace-theme, sparkline-table and shot-map also `-out DIR`; sse-events and errors-noswap have their own browser tests (`client/browser/recipe-*.browser.mjs`); `README.md` indexes them |
 | `examples/python/`, `examples/node/` | Level 3 servers on Python's and Node's standard libraries (no dependencies, no `package.json`); not Go packages, so `make py` / `make nodeex` test them |
 | `examples/README.md` | the index of every example (`docs/examples_test.go` fails when one is missing) |
@@ -170,7 +170,8 @@ is a change to the wire and needs the spec change described above.
 Table-driven tests; `Example*` functions for public API; a well-formedness
 fuzz test over chart inputs that also runs the spec checks; benchmarks
 (1 line × 1,000 points, 8 series × 200 points, 50 bars; target well under
-1 ms for typical charts). The client is tested with `node --test` in
+1 ms for typical charts). Benchmarks and work tests stay at sizes a page
+would show: about 1,000 points at most, or a mark's own cap. The client is tested with `node --test` in
 `client/` (no dependencies; `dom.test.mjs`, `swap.test.mjs`,
 `brush.test.mjs`, `tween.test.mjs` and `marks.test.mjs` run the scripts against
 `fakedom.mjs`, and `conformance.test.mjs` runs the fixtures' client

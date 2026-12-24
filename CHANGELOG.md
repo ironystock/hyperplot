@@ -38,6 +38,29 @@ under **Changed** and marked **Breaking**.
   skip the fixture.
 - A Heatmap page in the variants, two heatmap cards in the gallery and a
   Heatmap thumbnail in the README.
+- Bullet charts (Go): `plot.Bullet` draws one thin bar per category over
+  the qualitative ranges of the scale (`plot.Range`: poor, satisfactory,
+  good) with a target line across each, upright or with
+  `Chart.Horizontal`. Tooltips, native titles, the table and the keyboard
+  reading say the value, its target and the range it is in (`"Revenue 310
+  K; Target 250 K; Range above Good"`), as the ranges are tints of the text
+  color and never carry a state by hue. A category with a target and no
+  value keeps both its ranges and its target. Bars, targets and ranges
+  glide with `Chart.Animate`.
+- Gauges (Go): `plot.Gauge` draws one value on a scale over half a circle,
+  with ranges and a target, and writes the value, the name of its range and
+  the ends of the scale in the chart. Alone in its chart, in hover mode
+  `el`; it does not animate. For none, set `Gauge.Target` to `math.NaN()`:
+  its zero value is a target of 0.
+- Wire, additive within spec version 1: `g.hp-ranges` (spec.md §3.3), the
+  ids `{id}-t-{seriesKey}-{xKey}` of targets (§4.1), and the gauge (§3.5.1);
+  `checkSpec` and hpcheck check them. The client's scripts are unchanged.
+  Other charts' markup is byte-identical; the stylesheet gains the rules
+  for ranges, targets and a gauge.
+- Conformance: the `bullet-band`, `bullet-el` and `gauge-el` fixtures. The
+  Python and Node examples do not draw them yet and skip them.
+- Bullet and Gauge pages in the variants, cards in the gallery and
+  thumbnails in the README.
 - Treemaps (Go): `plot.Treemap` draws the parts of a whole as tiles whose
   areas are their shares. One is a flat treemap; several make a grouped
   one, each mark a group with a name, a color and a heavier border. Two
@@ -57,8 +80,7 @@ under **Changed** and marked **Breaking**.
   in its detail and sends it as **`hp-y`** (§5.1, §6.6), which `hx.Selected` reads
   into `Selection.Y` (`hx.ParamY`). `checkSpec` and hpcheck check them.
 - Conformance: the `treemap-el` fixture, the `ky` check on the metadata,
-  and `hp-y` cases in `params.json`. The Python and Node examples do not
-  draw treemaps yet and skip the fixture.
+  and `hp-y` cases in `params.json`.
 - A Treemap page in the variants, two treemap cards in the gallery and a
   Treemap thumbnail in the README.
 - `Chart.Horizontal` (Go): `Bar`, `Box` and `Dot` over `Categories` with
@@ -81,8 +103,7 @@ under **Changed** and marked **Breaking**.
   the classes `hp-hit` and `hp-funnel`. The client reads them as it does a
   pie; new is that in mode `el` a key step scrolls the row it lands on into
   view, since a chart of rows can be taller than the screen. The
-  fixtures `hbar-el` and `funnel-el` pin them; the Python and Node examples
-  skip both for now.
+  fixtures `hbar-el` and `funnel-el` pin them.
 - Horizontal bar and Funnel pages in the variants, four cards in the
   gallery and two thumbnails in the README.
 - Pie and donut charts (Go): `plot.Pie` draws the parts of a whole as
@@ -150,6 +171,17 @@ under **Changed** and marked **Breaking**.
   bins, and pies with hover mode `el`, and must pass the same six fixtures
   and `dot-keys-xy` and `dot-keys-x`. What it drew before is
   byte-identical.
+- The Node example draws horizontal charts (`horizontal`: bars, boxes,
+  dots and bubbles, with rules and ranges), funnels and treemaps in one or
+  two levels, reads `hp-y` (`readSelect`), and must pass `hbar-el`,
+  `funnel-el` and `treemap-el`. What it drew before is byte-identical, but
+  for a chart that set `horizontal`, which it ignored: such a chart is
+  now turned, or an error where a mark cannot be.
+- The Python example draws horizontal charts (`Chart.horizontal`: bars,
+  boxes, dots and bubbles, with rules and ranges), `Funnel`, and `Treemap`
+  in one or two levels, reads `hp-y` (`selected`), and must pass
+  `hbar-el`, `funnel-el` and `treemap-el`. What it drew before is
+  byte-identical, but for lone surrogates (see Fixed).
 
 ### Changed
 
@@ -164,6 +196,9 @@ under **Changed** and marked **Breaking**.
   text's colour.
 - `scale.FormatExponent` writes the right number for subnormal values: 1e-310
   was `0.0×10⁻³⁰⁸`.
+- The Python example writes a lone surrogate as U+FFFD in the table of a
+  chart with rows, and in a pie's sizes and titles, as in the metadata. It
+  dropped it there, so the two differed (spec §3.7, §3.8).
 
 ## [0.20.0] - 2026-12-23
 

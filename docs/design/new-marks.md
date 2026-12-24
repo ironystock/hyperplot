@@ -12,7 +12,8 @@ route (`Cells`, in mode `xy`) that lands W10's ramp and cell names early:
 built on 2026-12-23, against v0.19.0; §15 records where they differ from
 the text below, §16 where W6 (horizontal charts and the funnel, built on
 2026-12-24) does, §17 where W9's PR A (the treemap and `ky`, built on
-2026-12-24) does, and §18 where W10's PR A (the heatmap and `cols`, built
+2026-12-24) does, §18 where W7's PR A (the bullet and the gauge, built
+on 2026-12-24) does, and §19 where W10's PR A (the heatmap and `cols`, built
 on 2026-12-24) does.
 
 This is the detailed design behind ADR 0007: one hover mode for every chart
@@ -55,7 +56,8 @@ field, starting with its name).
 15. [What W5 changed](#15-what-w5-changed)
 16. [What W6 changed](#16-what-w6-changed)
 17. [What W9 changed](#17-what-w9-changed)
-18. [What W10 changed](#18-what-w10-changed)
+18. [What W7 changed](#18-what-w7-changed)
+19. [What W10 changed](#19-what-w10-changed)
 
 ## 1. Scope and coverage
 
@@ -1225,7 +1227,9 @@ element-chart cells add a `<title>`, `data-hp-i`, an id and a JSON row
 with an anchor, so they cost more. Each wave adds benchmarks and states
 the result in DESIGN.md: `BenchmarkRenderPie8`, `Heatmap168` (7 × 24, the
 typical case) and `Heatmap2000` (the cap), `Treemap500`, `Radar6x3`,
-`Box` over 10⁶ samples (W3: `BenchmarkRenderBox1e6`), `Units1000`.
+`Box` over 4 × 1,000 samples (W3: `BenchmarkRenderBox4x1000`), `Units1000`.
+No benchmark or work test goes past what a page would show (about 1,000
+points) or a mark's own cap (decided 2026-12-24).
 Target: under 1 ms for the typical
 sizes, and a documented time and size at each cap; a cap that misses a
 reasonable figure is lowered before its wave lands. W3 measured
@@ -1362,7 +1366,7 @@ type BoxStats struct{ Low, Q1, Median, Q3, High float64 }
 * **Live**: box and median tween; outliers matched by position, count
   changes snap. Select (band); no brush.
 * **Edge cases**: an empty sample `"–"`; n = 1 is a flat box without
-  whiskers; all equal is flat; 10⁶ samples cost one sort per category
+  whiskers; all equal is flat; many samples cost one sort per category
   (benchmark); on a log axis (W12) values ≤ 0 are left out and counted.
 * **Fixture `box-band`**: two series × two categories; A from samples
   (`[1,2,3,4,5,6,7,8,9,40]`, whose R-7 quartiles are Q1 3.25, median 5.5
@@ -1518,7 +1522,7 @@ type BubbleScale struct {
 
 ### 5.5 Horizontal bars, boxes and dot plots (W6)
 
-**Done** (2026-12-24, Go, PR A; the ports are left). §16 says what the
+**Done** (2026-12-24, with the Python and Node ports). §16 says what the
 build changed.
 
 `Chart.Horizontal` (§4.6) with `Bar`, `Box` and `Dot`; the marks are
@@ -1561,7 +1565,7 @@ unchanged.
 
 ### 5.6 Funnel (W6)
 
-**Done** (2026-12-24, Go, PR A; the ports are left). §16 says what the
+**Done** (2026-12-24, with the Python and Node ports). §16 says what the
 build changed.
 
 ```go
@@ -2175,7 +2179,7 @@ const (
 
 ### 6.6 Heatmap (W10, with `cols` and a ramp)
 
-Built; §18 lists what differs from this section.
+Built; §19 lists what differs from this section.
 
 `Cells` ([ADR 0008](../adr/0008-binned-cells-in-mode-xy.md)) lands the
 ramp, `hp-cell`, `hp-q1` … `hp-q7`, the step table and the threshold
@@ -3041,11 +3045,11 @@ both validators, the conformance README and the documents of §4.9 item 8.
 | **W3** box + candle | `Box`, `BoxStats`, `Candle` (with OHLC below 5 px); the bar rounding skips non-Categories x without an error (`TestBarOnNonCategoryX`), so this wave gives the candle its own rounding and writer, or a validation error | §3.5 mode rule (boxes, candles), §4.1 `-m-` | `box-band`, `candle-time` | 2 | | 0.4 | 2 | 2 | 6.4 |
 | **W4** bubble | **done** (2026-12-07, with the ports; §5.4, §11 item 18): `Dot.Size`, `BubbleScale`, `Chart.Bubble`, `circle.hp-bubble`, the point table's part columns; no client change | §3.7 bubbles | `bubble-xy` | 1 | | 0.4 | 1 | 1 | 3.4 |
 | **W5** mode `el` + pie and donut | **done** (2026-12-23, with the ports, W5c, 2026-12-24; §15): the element pipeline, `Pie`, `Fold`; mode `el` in the core (without `cols` and `ky`); text-width ports; the slice-ring colour check | §1, §1.1, §2.2 mode, §2.3, §3.2, §3.3, §3.5 `el`, §3.5.1, §3.7, §3.8 flat and `tfoot`, §4.1 `-e-` and series, §4.2, §4.3, §6.5, §6.6, §6.8.4, §6.8.8, §8, Appendix B row keys | `pie-el` | 2 | 1.4 | 1.4 | 1.4 | 1.4 | 7.6 |
-| **W6** horizontal + funnel | **PR A done** (2026-12-24; §16), the ports open: `Chart.Horizontal` (Bar, Box, Dot), row bands, `Funnel` | §3.5.1 row bands | `hbar-el`, `funnel-el` | 2.7 | | 0.4 | 1.4 | 1.4 | 5.9 |
-| **W7** bullet + gauge | `Bullet`, `Range`, `Gauge`; `g.hp-ranges` | §3.3 order, §4.1 `-t-` | `bullet-band`, `bullet-el`, `gauge-el` | 1.4 | | 0.4 | 1.4 | 1.4 | 4.6 |
+| **W6** horizontal + funnel | **done** (2026-12-24, with the ports; §16): `Chart.Horizontal` (Bar, Box, Dot), row bands, `Funnel` | §3.5.1 row bands | `hbar-el`, `funnel-el` | 2.7 | | 0.4 | 1.4 | 1.4 | 5.9 |
+| **W7** bullet + gauge | **PR A done** (2026-12-24; §18), PR B (the ports) open: `Bullet`, `Range`, `Gauge`; `g.hp-ranges` | §3.3 order, §4.1 `-t-` | `bullet-band`, `bullet-el`, `gauge-el` | 1.4 | | 0.4 | 1.4 | 1.4 | 4.6 |
 | **W8** radar + units | `Radar`, `Units`, `Icon` | none beyond W5 and W6 | `radar-el`, `units-el` | 2 | | 0.4 | 1.7 | 1.7 | 5.8 |
-| **W9** treemap + `ky` | **PR A done** (2026-12-24; §17), PR B (the ports) open: `Treemap`; `ky`, `hp-y`, `y`; `hx.Selection.Y`, `hx.ParamY` | §3.5 `ky`, §3.8 two row headers, §4.3, §5.1, §5.2, §6.6, §6.7, §6.8.6, §6.9, §9.1, Appendix B `hp-y` | `treemap-el`, `params.json` `hp-y` cases | 1.4 | 0.4 | 0.8 | 1 | 1 | 4.6 |
-| **W10** heatmap + `cols` | **PR A done** (2026-12-24; §18), PR B (the ports) open: `Heatmap` over categories, the ink tokens (the ramp and `TestRampTokens` came with `Cells`), matrix table, grid keys | §3.5 `cols`, §3.8 matrix, §4.1 matrix rows, §6.5 grid keys, §6.8.2 `fill` | `heatmap-el` | 2 | 0.4 | 0.8 | 1 | 1 | 5.2 |
+| **W9** treemap + `ky` | **done** (2026-12-24, with the ports; §17): `Treemap`; `ky`, `hp-y`, `y`; `hx.Selection.Y`, `hx.ParamY` | §3.5 `ky`, §3.8 two row headers, §4.3, §5.1, §5.2, §6.6, §6.7, §6.8.6, §6.9, §9.1, Appendix B `hp-y` | `treemap-el`, `params.json` `hp-y` cases | 1.4 | 0.4 | 0.8 | 1 | 1 | 4.6 |
+| **W10** heatmap + `cols` | **PR A done** (2026-12-24; §19), PR B (the ports) open: `Heatmap` over categories, the ink tokens (the ramp and `TestRampTokens` came with `Cells`), matrix table, grid keys | §3.5 `cols`, §3.8 matrix, §4.1 matrix rows, §6.5 grid keys, §6.8.2 `fill` | `heatmap-el` | 2 | 0.4 | 0.8 | 1 | 1 | 5.2 |
 | **W11** dumbbell, slope, diverging | `Dumbbell`, `Line.EndLabels`, `Diverging` | §3.5 mode rule (dumbbells, diverging, lines on band), §4.1 `-d-` | `dumbbell-band`, `slope-band`, `diverging-band` | 2.4 | | 0.4 | 2.4 | 2.4 | 7.6 |
 | **W12** log scale | **done** (2026-12-23, with the ports 2026-12-24; §5.7): `scale.Log`, `Axis.Log`, `log` kinds | §2.2 y kinds, §3.2, §4.2 grammar | `log-y`, `log-x` | 1.5 | | 0.4 | 1 | 1 | 3.9 |
 | **W13** annotations | **done** (2026-12-04, ahead of order, with `Class`; §5.8): `RuleX`, `SpanX`, `SpanY`, `g.hp-annot` | §3.3 order, transforms and author classes, §4.1 `-a-`, Appendix C | `annotations-time`, `annotations-linear` | 0.7 | | 0.8 | 0.4 | 0.4 | 2.3 |
@@ -3154,7 +3158,7 @@ DESIGN.md, "Bubble padding".)
    core with the W5 gate (8,429, with the halo never movable), or decide
    now to ship `hx-plot-shapes.js` with the grid keys and the re-hit?
    (W10 put the grid keys in the core, which measures 9,448 with them,
-   under the budget of 9,728 set on 2026-12-23; §18.)
+   under the budget of 9,728 set on 2026-12-23; §19.)
 4. **Decided: they snap.** **Pies and gauges snap** on live updates in this plan; arc animation is
    later work. Acceptable for the first release?
 5. **Decided: the standard model; pie select = the slice** (`hp-series`
@@ -3199,7 +3203,7 @@ DESIGN.md, "Bubble padding".)
     with `Cells`). **`Palette` gains a field**, which breaks unkeyed
     `Palette{…}` literals in users' code. Acceptable at 0.x with a
     changelog note (listed under Changed, marked Breaking). W10 adds no
-    field: the inks of the steps are worked out from the ramp (§18).
+    field: the inks of the steps are worked out from the ramp (§19).
 16. **Simplified slope and small multiples.** A slope chart is `Line`s with
     `EndLabels`, and small multiples are `Align` plus a recipe, not a
     figure type; both keep a fixture and the Python and Node work. Does
@@ -3214,8 +3218,8 @@ DESIGN.md, "Bubble padding".)
     lands. Acceptable?
 19. **Horizontal auto height** (`Height == 0` sizes the chart from its
     categories) changes a default for the new flag only. Keep or drop?
-    Built in W6 as proposed, with rows of at least 24 px (§16); still to
-    be confirmed.
+    Built in W6 as proposed, with rows of at least 24 px (§16), and W7's
+    horizontal bullets take it; still to be confirmed.
 
 ## 12. Risks
 
@@ -3617,8 +3621,7 @@ The differences:
   longer scrolls the page inside the chart, stepped to rows nobody could
   see: no outline and no tooltip.
 
-**Left open**: the ports (both skip `hbar-el` and `funnel-el`); Firefox and
-WebKit, as for W5.
+**Left open**: Firefox and WebKit, as for W5.
 
 **For the waves that follow**: a mark over categories turns by itself if it
 draws through `series.at`, `plan.xy` or an `axisPath` and is added to
@@ -3683,15 +3686,80 @@ maintainer to confirm:
 * **Appendix B** gained no helper: Appendix A gives the key of a row with
   `ky` as an example, which `docs/wire_test.go` checks.
 
-**Left open**: PR B, the Python and Node ports (both skip `treemap-el`);
-Firefox and WebKit; and trees deeper than two levels (question 13).
+**Left open**: Firefox and WebKit; and trees deeper than two levels
+(question 13).
 
 **For W10**: a heatmap's rows carry `ky` (the grid row) and select with
 `hp-y` with no more work in the client, `hx` or the keys. `elGroup.over`
 draws over a group's targets, and `elRow.heads` gives two row headers; the
 matrix table and `cols` are still to come.
 
-## 18. What W10 changed
+## 18. What W7 changed
+
+W7's PR A (Go, both checkers, the three fixtures and the documents) was
+built on 2026-12-24 on W5, W6 and W9. [spec.md](../../spec/spec.md) and
+[DESIGN.md](../DESIGN.md) hold what was built; where §4.11, §6.2, §7.1 and
+§8 above differ, they are superseded. The differences, all for the
+maintainer to confirm:
+
+* **Contrast, measured** (`TestRangeContrast`). On the darkest of three
+  shades a bar in slot 1 has 3.09:1 in light and 3.47:1 in dark, a little under 3.2:1
+  and about the 3.4:1 of the review; the Trace theme has 2.32:1 in light
+  and 9.37:1 in dark. The palest slot of each palette has less: 1.54:1,
+  3.21:1, 2.29:1 and 2.12:1. Neighbouring shades have 1.09:1 to 1.17:1,
+  not 1.05:1. Targets keep 4.5:1 and the edges 3:1 on every shade. A 1 px
+  outline of the bar in the surface colour would lift the pale slots; it
+  was not added, because no other bar has one.
+* **Range ends are lines across the whole range**, in place of a 1 px gap
+  in the surface colour beside a tick: one sign, at 3:1, where the gap is
+  as faint as the shades it parts.
+* **A gauge's track stops where its ranges are.** The plan drew it under
+  them too, which would darken every shade: the value's arc in slot 1 would
+  have 2.86:1 on the first of three in light, under the 3:1 that the 0.14
+  ceiling keeps.
+* **Ranges cannot overlap or leave a gap**: a `Range` has only its end, and
+  an end that is not above the one before it is an error, as planned. A
+  value equal to an end is in the range below it.
+* **Every target has a `<title>`**, its bar's, not only one without a value:
+  the target is drawn over the bar, and would hide the bar's title there.
+* **A category with a target and no value** reads `"Target 200 K"`, with no
+  "no data" beside it: parts that are missing are left out (§4.2), and only
+  a value whose parts are all missing is `"–"`. The table's cells say
+  "no data" for the value and for its range.
+* **A gauge without a value** reads "no data" alone; its target and scale
+  are drawn, and are in the description. Its anchor is the start of the
+  scale.
+* **A gauge's target has an id** (`-t-`) like a bullet's, so that one rule
+  covers `path.hp-target`.
+* **The range's name stands in the gauge**, under the value, so that the
+  shade is not the only visible sign of it.
+* **Values past a gauge's scale** read `"Range above the scale"` or `"Range
+  below the scale"`, only when the gauge has ranges; the text of the value
+  is exact either way. A value at `Min` draws no arc.
+* **The legend shows by itself** for a target or for up to three labelled
+  ranges: nothing else in the chart says what the line and the shades are.
+  The keys of ranges are outlined, as a 5% tint alone is hard to see.
+* **`Gauge.Target` is a plain number**, as §3.5 settled, so its zero value
+  is a target of 0 and "none" is `math.NaN()`. That is easy to forget: a
+  `Gauge` literal without `Target` on a scale from 0 draws a target at 0.
+* **Author classes** (`Class`) on both, as on every series since v0.4.0.
+* **`Y.Log` with a bullet is an error**, as for bars.
+* **A range that a fixed domain hides** keeps its path with an empty `d`,
+  as a morph matches the ranges by position.
+* **The client needed nothing**: a target is a mark of its series, a range
+  lies outside every one, and a gauge is a chart in mode `el` with one row.
+  The core is byte for byte what W9 left. The tween companion moves the
+  targets with the bars in engines that do not animate `d`; the ranges
+  snap there, as planned.
+
+**Left open**: PR B, the Python and Node ports (both skip the three
+fixtures); Firefox and WebKit.
+
+**For later waves**: `rangeText`, `checkRanges` and the shades serve any
+mark with ranges, `elChart.keys` adds legend keys to an element chart, and
+`annulus` draws the rings and wedges a radar needs.
+
+## 19. What W10 changed
 
 W10's PR A (Go, the client, both checkers, the fixture and the documents)
 was built on 2026-12-24 on W9. [spec.md](../../spec/spec.md) and

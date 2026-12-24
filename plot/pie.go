@@ -161,9 +161,8 @@ type pie struct {
 	// left and right are the chart's sides, which bound the labels (set by
 	// layout, like the rest).
 	left, right float64
-	cx, cy      float64
-	ro, ri      float64 // the outer and inner radius
-	top         float64 // the top of the room below the header
+	annulus
+	top float64 // the top of the room below the header
 }
 
 type slice struct {
@@ -396,33 +395,6 @@ func (m *pie) describe(e *elChart, name string, bad int) string {
 	return b.String()
 }
 
-// turn returns the unit vector at t turns clockwise from 12 o'clock, in
-// SVG's coordinates (y down). Quarter turns are exact, so that a half or a
-// quarter pie has clean edges on every platform.
-func turn(t float64) (dx, dy float64) {
-	if q := t * 4; q == math.Trunc(q) {
-		switch int(q) % 4 {
-		case 0:
-			return 0, -1
-		case 1:
-			return 1, 0
-		case 2:
-			return 0, 1
-		}
-		return -1, 0
-	}
-	s, c := math.Sincos(2 * math.Pi * t)
-	return s, -c
-}
-
-// at returns the point at t turns and radius r, to the two decimals it is
-// written with. (The conversions stop fused multiply-adds, which would
-// round differently on some platforms.)
-func (m *pie) at(t, r float64) (x, y float64) {
-	dx, dy := turn(t)
-	return r2(m.cx + float64(r*dx)), r2(m.cy + float64(r*dy))
-}
-
 // layout fits the pie between the labels. Its radius depends on the
 // chart's size and on the categories' names, never on the sizes, so a live
 // pie keeps its place as they change.
@@ -474,45 +446,6 @@ func (m *pie) label(s slice, x, side, f float64) string {
 	// (Half a unit more: the pie's center is rounded to a whole one.)
 	room = math.Min(room+0.5, maxLabel) - textwidth.Width(share, f)
 	return textwidth.Truncate(s.name, f, math.Max(room, 0)) + share
-}
-
-// sector returns the path of the slice from a to b turns, or "" when it is
-// too thin to draw: its ends, as written, coincide.
-func (m *pie) sector(a, b float64) string {
-	x0, y0 := m.at(a, m.ro)
-	x1, y1 := m.at(b, m.ro)
-	var d svg.Path
-	// An arc that ends where it starts is not drawn, so a whole circle is
-	// two halves, and a donut's hole the same the other way round.
-	hole := func() string {
-		if m.ri > 0 {
-			top, bottom := m.cy-m.ri, m.cy+m.ri
-			d.M(m.cx, top).A(m.ri, m.ri, 0, false, false, m.cx, bottom).A(m.ri, m.ri, 0, false, false, m.cx, top).Z()
-		}
-		return d.String()
-	}
-	if x0 == x1 && y0 == y1 {
-		if b-a < 0.5 {
-			return ""
-		}
-		top, bottom := m.cy-m.ro, m.cy+m.ro
-		d.M(m.cx, top).A(m.ro, m.ro, 0, false, true, m.cx, bottom).A(m.ro, m.ro, 0, false, true, m.cx, top).Z()
-		return hole()
-	}
-	large := b-a > 0.5
-	if m.ri == 0 {
-		return d.M(m.cx, m.cy).L(x0, y0).A(m.ro, m.ro, 0, large, true, x1, y1).Z().String()
-	}
-	x2, y2 := m.at(b, m.ri)
-	x3, y3 := m.at(a, m.ri)
-	if large && x2 == x3 && y2 == y3 {
-		// All but a sliver, whose ends coincide on the hole's smaller circle
-		// though not on the rim.
-		d.M(x0, y0).A(m.ro, m.ro, 0, large, true, x1, y1).Z()
-		return hole()
-	}
-	return d.M(x0, y0).A(m.ro, m.ro, 0, large, true, x1, y1).
-		L(x2, y2).A(m.ri, m.ri, 0, large, false, x3, y3).Z().String()
 }
 
 func (m *pie) decorate(p *plan, e *elChart, grid, labels *svg.Writer) {

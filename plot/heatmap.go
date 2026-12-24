@@ -195,6 +195,7 @@ func (m *heatmap) build(p *plan, marks []markView) (*elChart, error) {
 		r.values = []elValue{{name: name, parts: []string{text}}}
 	}
 	e.keys = m.legend(p, e, name)
+	e.keysOnly = len(e.keys) > 0
 	e.autoHeight = plotPadTop + m.axisHeight(p) +
 		float64(float64(max(len(m.rows), 1))*math.Max(math.Max(minRow, p.rowTextHeight()), p.fDot+rowTextPad))
 	e.desc = m.describe(p, name)

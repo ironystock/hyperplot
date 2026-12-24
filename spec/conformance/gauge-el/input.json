@@ -1,0 +1,23 @@
+{
+  "spec": 1,
+  "chart": {
+    "id": "ga",
+    "title": "CPU load",
+    "width": 240,
+    "height": 160,
+    "animate": true,
+    "y": { "unit": "%" },
+    "marks": [
+      {
+        "type": "gauge",
+        "name": "CPU",
+        "value": 72,
+        "min": 0,
+        "max": 100,
+        "ranges": [{ "to": 50, "label": "Low" }, { "to": 80, "label": "Good" }, { "to": 100, "label": "High" }],
+        "target": 80
+      }
+    ]
+  },
+  "table": true
+}

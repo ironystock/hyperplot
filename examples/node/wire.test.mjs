@@ -79,7 +79,7 @@ test('params.json: every server case', () => {
       const s = readSelect(q)
       assert.equal(s.ok, c.select.ok, at)
       if (c.select.ok) {
-        assert.deepEqual({ chart: s.chart, x: s.x, series: s.series }, { chart: c.select.chart, x: c.select.x, series: c.select.series }, at)
+        assert.deepEqual({ chart: s.chart, x: s.x, y: s.y, series: s.series }, { chart: c.select.chart, x: c.select.x, y: c.select.y ?? '', series: c.select.series }, at)
         if (c.select.time) assert.equal(timeValue(parseTimeValue(s.x)), c.select.time, at)
       }
     }

@@ -66,8 +66,12 @@ type elChart struct {
 	// each grid row with a ky of its own. The keyboard steps through them
 	// four ways, and the table is a matrix (spec/spec.md §3.5, §3.8).
 	grid int
-	// keys is the legend, nil for one entry per group.
+	// keys are the legend's entries after the groups', for what else the
+	// chart draws (a target, ranges).
 	keys []legendEntry
+	// keysOnly leaves the groups out of the legend: a heatmap's one group
+	// has no color of its own, and its keys (the steps) say it all.
+	keysOnly bool
 
 	// autoHeight is the height below the header of a chart without a Height;
 	// 0 for a mark that takes the default height, as every chart does.
@@ -195,17 +199,17 @@ func (p *plan) planEl(marks []markView) error {
 	return nil
 }
 
-// legend returns one entry per series group, in the groups' order, or
-// the chart's own.
+// legend returns one entry per series group, in the groups' order, then
+// the chart's other keys; or, with keysOnly, those alone.
 func (e *elChart) legend() []legendEntry {
-	if e.keys != nil {
+	if e.keysOnly {
 		return e.keys
 	}
 	es := make([]legendEntry, len(e.groups))
 	for i, g := range e.groups {
 		es[i] = legendEntry{slot: g.slot, extra: g.class, label: g.name, key: keySwatch}
 	}
-	return es
+	return append(es, e.keys...)
 }
 
 // row returns row i as the tooltip payload has it.

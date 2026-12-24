@@ -1,0 +1,125 @@
+// elements.mjs: what the charts in hover mode "el" (spec §3.5.1) share.
+// Their targets are elements, path[data-hp-i], rather than places on an
+// axis: a row's reading as its target's title, a legend that wraps, and
+// the whole document of a funnel or a treemap (elementChart). A pie writes
+// its own, and a horizontal chart (horizontal.mjs) keeps its axes.
+import { cell, DASH, FONT, num, round2, th } from './common.mjs'
+import { symbolKeyPath } from './symbols.mjs'
+import { textWidth, truncate } from './textwidth.mjs'
+import { joinParts, keys, number, tipsJson, xmlAttr, xmlText } from './wire.mjs'
+
+const F = 12 // the font size
+const CLIP_PAD = 6
+const DOT_R = 4
+const LEGEND_ROW = F + 6 // the height of a legend row
+
+/**
+ * reading is what a row says, as the client announces it and a target's
+ * title must (spec §3.7): "North: 2025 4, 2026 no data".
+ */
+export function reading({ t, v }) {
+  const said = v.map(([, name, value]) => [name, value === DASH ? 'no data' : value].filter(Boolean).join(' ')).filter(Boolean).join(', ')
+  return t && said ? `${t}: ${said}` : t + said
+}
+
+/** target writes the target of row i, whose key gives its id: the path d with classes cls and the attributes paint, titled with the row's reading. */
+export function target(id, key, i, cls, d, paint, row) {
+  return `<path id="${xmlAttr(id)}-e-${key}" class="${cls}" data-hp-i="${i}" d="${d}" ${paint}><title>${xmlText(reading(row))}</title></path>`
+}
+
+// legendRows lays the legend's items out in rows of the chart's width,
+// each name at most max px wide.
+function legendRows(items, width, max) {
+  let [x, row] = [0, 0]
+  const svg = items.map(({ name, cls, shape }) => {
+    const label = truncate(name, F, max)
+    const w = 16 + textWidth(label, F)
+    if (x > 0 && x + w > width) [x, row] = [0, row + 1]
+    const y = row * LEGEND_ROW + LEGEND_ROW / 2
+    const key = shape === 'circle' ? `<circle class="hp-key ${cls}" cx="${num(x + 5)}" cy="${num(y)}" r="${DOT_R}" fill="currentColor"/>`
+      : shape ? `<path class="hp-key ${cls}" d="${symbolKeyPath(shape, x + 5, y, DOT_R)}" fill="currentColor" data-hp-symbol="${shape}"/>`
+      : `<rect class="hp-key ${cls}" x="${num(x)}" y="${num(y - 5)}" width="10" height="10" rx="2" fill="currentColor"/>`
+    const item = '<g class="hp-legend-item">' + (label === name ? '' : `<title>${xmlText(name)}</title>`) + key +
+      `<text class="hp-legend-label" x="${num(x + 16)}" y="${num(y)}" dy="0.32em" fill="currentColor" fill-opacity="0.7">${xmlText(label)}</text></g>`
+    x += w + 16
+    return item
+  }).join('')
+  return { svg: `<g class="hp-legend" aria-hidden="true">${svg}</g>`, height: (row + 1) * LEGEND_ROW }
+}
+
+/**
+ * wrapLegend returns a chart's legend and its height: one { name, cls (the
+ * key's classes after hp-key), shape (a dot's symbol, or none for a
+ * swatch) } per item. Where its rows would take more than budget px, the
+ * names are cut short, and where they still would it is left out.
+ */
+export function wrapLegend(items, width, budget) {
+  const longest = Math.max(40, Math.min(200, width - 24))
+  if (items.length < 2) return { svg: '', height: 0 }
+  return [longest, Math.min(longest, 60)].map((max) => legendRows(items, width, max)).find((l) => l.height <= budget) ?? { svg: '', height: 0 }
+}
+
+/** svgHead opens a chart's root, up to and with its defs: a root of mode el has data-hp-plot, the box [L, T, R, B], and no data-hp-x or data-hp-y. clip is how far the marks may pass the box. */
+export function svgHead({ id, title = '', animate }, width, height, [L, T, R, B], desc, clip = CLIP_PAD) {
+  const i0 = xmlAttr(id)
+  return `<svg xmlns="http://www.w3.org/2000/svg" id="${i0}" class="hp${animate ? ' hp-anim' : ''}" viewBox="0 0 ${number(width)} ${number(height)}" ` +
+    `width="${number(width)}" height="${number(height)}" role="img" aria-labelledby="${i0}-title" aria-describedby="${i0}-desc" tabindex="0" ` +
+    `data-hp="1" data-hp-plot="${[L, T, R, B].map(num).join(' ')}" font-family="${FONT}" font-size="${F}">` +
+    `<title id="${i0}-title">${xmlText(title)}</title><desc id="${i0}-desc">${xmlText(desc)}</desc>` +
+    `<defs><clipPath id="${i0}-clip"><rect x="${num(L - clip)}" y="${num(T - clip)}" width="${num(R - L + 2 * clip)}" height="${num(B - T + 2 * clip)}"/></clipPath></defs>`
+}
+
+/** noData is the message of a chart with nothing to draw, in the middle of its box. */
+export const noData = ([L, T, R, B]) => `<text class="hp-label hp-empty" x="${num((L + R) / 2)}" y="${num((T + B) / 2)}" dy="0.32em" text-anchor="middle" fill="currentColor" fill-opacity="0.7">No data</text>`
+
+/**
+ * elementChart writes a chart of elements and its table, as Go's writeEl
+ * does: { svg, table } from
+ *
+ *   width, height, box ([L, T, R, B]), desc, legend (wrapLegend's svg);
+ *   groups: [{ name, keyInput, cls (after hp-series), draw(key, rowKeys)
+ *     and over(), what it draws under and over its targets }];
+ *   rows, in reading order: [{ t, k, ky and heads (the texts of the two row
+ *     headers) for rows with two keys, slot, name, parts (null where
+ *     missing), x, y (the anchor), group (the index of the group its target
+ *     is in, -1 for outside and under them all), d ('' for no target), cls,
+ *     paint }];
+ *   partLabels, valueHead, rowHeads and foot (the parts of a total row,
+ *     undefined for one that takes no total, or null for no row);
+ *   grid, axes, labels: their svg.
+ */
+export function elementChart(chart, e) {
+  const { id, title = '' } = chart
+  const i0 = xmlAttr(id)
+  const rows = e.rows.map((r) => ({ t: r.t, k: r.k, ...(r.ky ? { ky: r.ky } : {}), v: [[r.slot, r.name, joinParts(r.parts.map((v, j) => [e.partLabels[j], v]))]] }))
+  // A row's key is hashed from its k, and with a ky from k, U+001F and ky
+  // (spec §4.1); its target and its table row share it.
+  const rowKeys = keys(e.rows.map((r) => (r.ky ? `${r.k}\u001f${r.ky}` : r.k)))
+  const groupKeys = keys(e.groups.map((g) => g.keyInput))
+  const targets = (gi) => e.rows.map((r, i) => (r.group === gi && r.d ? target(id, rowKeys[i], i, r.cls, r.d, r.paint, rows[i]) : '')).join('')
+  const tips = { mode: 'el', pts: e.rows.map((r) => [round2(r.x), round2(r.y)]), rows }
+  const svg = svgHead(chart, e.width, e.height, e.box, e.desc) + (e.legend ?? '') +
+    `<g class="hp-grid" aria-hidden="true" stroke="currentColor" stroke-opacity="0.12">${e.grid ?? ''}</g>` +
+    `<g class="hp-marks" clip-path="url(#${i0}-clip)">${targets(-1)}` +
+    e.groups.map((g, gi) => `<g id="${i0}-s-${groupKeys[gi]}" class="hp-series ${g.cls}" data-hp-series="${xmlAttr(g.name)}">` +
+      `${g.draw?.(groupKeys[gi], rowKeys, rows) ?? ''}${targets(gi)}${g.over?.() ?? ''}</g>`).join('') + '</g>' +
+    (e.axes ?? '') +
+    // The labels let the pointer through to a target under one.
+    `<g class="hp-labels" pointer-events="none" aria-hidden="true">${e.labels}</g>` +
+    `<g class="hp-hover" aria-hidden="true"><metadata class="hp-tips">${tipsJson(tips)}</metadata></g></svg>`
+
+  const partHeads = e.partLabels.map((l) => `<th scope="col" data-hp-part="${xmlAttr(l)}">${xmlText(l || e.valueHead)}</th>`).join('')
+  const rowHead = (s) => `<th scope="row">${xmlText(s)}</th>`
+  const span = e.rowHeads.length > 1 ? ` colspan="${e.rowHeads.length}"` : ''
+  const table = `<table class="hp-table" id="${i0}-table"><caption>${xmlText(title)}</caption>` +
+    `<thead><tr>${e.rowHeads.map(th).join('')}${partHeads}</tr></thead><tbody>` +
+    e.rows.map((r, i) => `<tr id="${i0}-r-${rowKeys[i]}">${(r.heads ?? [r.t]).map(rowHead).join('')}${r.parts.map((v) => cell(v ?? DASH)).join('')}</tr>`).join('') +
+    '</tbody>' + (e.foot ? `<tfoot><tr><th scope="row"${span}>Total</th>${e.foot.map((v) => (v === undefined ? '<td></td>' : cell(v ?? DASH))).join('')}</tr></tfoot>` : '') + '</table>'
+  return { svg, table }
+}
+
+/** sizeText writes a funnel's or a treemap's value: y.format's text, or the number and y.unit; null, no value, for a formatter's dash. */
+export function sizeText(chart, v, write) {
+  const t = chart.y?.format ? chart.y.format(v) : write(v) + (chart.y?.unit ?? '')
+  return t === DASH || t === '' ? null : t
+}

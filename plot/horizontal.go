@@ -55,7 +55,7 @@ func (c *Chart) checkHorizontal(views []markView) error {
 		ok := true
 		switch {
 		case v.s != nil:
-			x, ok = v.s.x, slices.Contains([]seriesKind{kindBar, kindBox, kindDot}, v.s.kind)
+			x, ok = v.s.x, slices.Contains([]seriesKind{kindBar, kindBox, kindBullet, kindDot}, v.s.kind)
 		case v.el != nil:
 			_, ok = v.el.(*funnel)
 		case v.ann != nil:
@@ -69,7 +69,7 @@ func (c *Chart) checkHorizontal(views []markView) error {
 			case "Bins", "Cells":
 				kind = v.kind // plural
 			}
-			return fmt.Errorf("hyperplot: %s: a Horizontal chart cannot draw %s; it draws Bar, Box, Dot and Funnel", v.desc(), kind)
+			return fmt.Errorf("hyperplot: %s: a Horizontal chart cannot draw %s; it draws Bar, Box, Bullet, Dot and Funnel", v.desc(), kind)
 		}
 		if x != nil && x.kind() != xBand {
 			return fmt.Errorf("hyperplot: %s: a Horizontal chart needs Categories x values", v.desc())
@@ -240,7 +240,7 @@ func (p *plan) rowHeight() float64 {
 	bars, boxes, reach := 0, 0, 0.0
 	for _, s := range p.series {
 		switch {
-		case s.kind == kindBar && (!p.c.Stack || bars == 0):
+		case s.kind == kindBullet, s.kind == kindBar && (!p.c.Stack || bars == 0):
 			bars++
 		case s.kind == kindBox:
 			boxes++
@@ -442,7 +442,11 @@ func (p *plan) tipsRows() *tipsEl {
 	for _, s := range p.series {
 		cats, _ := s.x.(Categories)
 		for i, c := range cats {
-			for _, v := range [2]float64{s.pyLo[i], s.pyHi[i]} {
+			target := math.NaN()
+			if s.hasTarget(i) {
+				target = p.yPixel(s.target[i])
+			}
+			for _, v := range [3]float64{s.pyLo[i], s.pyHi[i], target} {
 				if e := &ends[p.catIdx[c]]; math.Abs(v-base) > math.Abs(*e-base) { // false for NaN
 					*e = v
 				}

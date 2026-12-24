@@ -1715,6 +1715,60 @@ class ElementTest(unittest.TestCase):
                 self.assertEqual(hpcheck.row_reading(row), want)
 
 
+class RangesTest(unittest.TestCase):
+    """W7: g.hp-ranges is at most one, a child of the root after g.hp-annot
+    and before rect.hp-band-hl and g.hp-marks, without transforms (spec
+    §3.3); a target (path.hp-target) has the id {id}-t-{seriesKey}-{xKey}
+    (§4.1). The cases of Go's rangeCases, on the fixtures' references."""
+
+    BAND = read('bullet-band', 'chart.svg')
+    BAND_TABLE = read('bullet-band', 'table.html')
+    EL = read('bullet-el', 'chart.svg')
+    GAUGE = read('gauge-el', 'chart.svg')
+    GROUP = re.compile(rb'<g class="hp-ranges".*?</g>', re.DOTALL)
+    ANNOT = (b'<g class="hp-annot" clip-path="url(#bu-clip)" aria-hidden="true"><path id="bu-a-1" class="hp-span" '
+             b'd="M28.82,60H308V80H28.82Z"/></g>')
+
+    def moved(self, doc: bytes, before: bytes) -> bytes:
+        """doc with its g.hp-ranges moved to straight before the text."""
+        group = self.GROUP.search(doc).group()
+        out = doc.replace(group, b'', 1)
+        self.assertIn(before, out)
+        return out.replace(before, group + before, 1)
+
+    def test_valid(self):
+        self.assertEqual(hpcheck.check_spec(self.BAND, self.BAND_TABLE), [])
+        self.assertEqual(hpcheck.check_spec(self.EL, read('bullet-el', 'table.html')), [])
+        self.assertEqual(hpcheck.check_spec(self.GAUGE, read('gauge-el', 'table.html')), [])
+        annotated = self.BAND.replace(b'<g class="hp-ranges"', self.ANNOT + b'<g class="hp-ranges"', 1)
+        self.assertEqual(hpcheck.check_spec(annotated), [])
+        none = self.GROUP.sub(b'', self.BAND)
+        self.assertNotEqual(none, self.BAND)
+        self.assertEqual(hpcheck.check_spec(none), [])
+
+    def test_mutations(self):
+        annotated = self.BAND.replace(b'<g class="hp-ranges"', self.ANNOT + b'<g class="hp-ranges"', 1)
+        for name, chart, want in [
+            ('before the annotations', self.moved(annotated, b'<g class="hp-annot"'), 'comes before svg#bu > g.hp-annot'),
+            ('after the highlight', self.moved(self.BAND, b'<g class="hp-marks"'), 'comes after rect.hp-band-hl'),
+            ('after the marks', self.moved(self.EL, b'<g class="hp-axis hp-axis-x"'), 'comes after g.hp-marks'),
+            ('in the grid', self.moved(self.EL, b'<line x1='), 'is not a child of the root'),
+            ('twice', self.EL.replace(b'<g class="hp-marks"', b'<g class="hp-ranges"></g><g class="hp-marks"', 1),
+             '2 g.hp-ranges groups, at most 1'),
+            ('a transform', self.BAND.replace(b'<g class="hp-ranges"', b'<g transform="scale(2)" class="hp-ranges"', 1),
+             'transform'),
+            ('a transform inside', self.BAND.replace(b'<path class="hp-range ',
+                                                     b'<path transform="scale(2)" class="hp-range ', 1), 'transform'),
+            ("a target's id", self.BAND.replace(b'<path id="bu-t-', b'<path id="bu-x-', 1), '§4.1: target id '),
+            ('no id', self.EL.replace(b'<path id="bh-t-', b'<path data-x="', 1), '§4.1: target id '),
+            ("a gauge's target", self.GAUGE.replace(b'id="ga-t-', b'id="ga-x-', 1), '§4.1: target id '),
+        ]:
+            with self.subTest(name=name):
+                v = hpcheck.check_spec(chart)
+                self.assertTrue(any(want in m for m in v), f'want {want!r} in {v}')
+                self.assertEqual([m for m in v if want not in m], [], v)
+
+
 class FixturesTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix='hpcheck-')

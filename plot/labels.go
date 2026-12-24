@@ -2,6 +2,7 @@ package plot
 
 import (
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 
@@ -73,9 +74,13 @@ func (p *plan) endDot(s *series) (x, y float64, ok bool) {
 	return s.px[i], s.pyHi[i], true
 }
 
-// hasData reports whether any series has at least one valid value.
+// hasData reports whether any series has at least one valid value. A
+// Bullet's targets and ranges count: they say something without a value.
 func (p *plan) hasData() bool {
 	for _, s := range p.series {
+		if s.ranges != nil && len(s.y) > 0 || slices.ContainsFunc(s.target, valid) {
+			return true
+		}
 		for _, y := range s.pyHi {
 			if !math.IsNaN(y) {
 				return true

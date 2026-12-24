@@ -54,6 +54,9 @@ with a handful of points, and the times are all on 2026-03-03 in UTC.
 | `hbar-el/` | 3 | two series of bars over three categories in a horizontal chart (`horizontal`), one value missing: mode `el` with one row band per category (`path.hp-hit`, a `should`), its target, outside every series group and before the marks, taking the pointer over the whole plot, titled with a row that lists the series as a band's does; no `data-hp-y` and no numeric x scale; bars with the ids and titles they have in an upright chart, which are no targets. The client reads a category anywhere in its band, steps down the rows, leaves a step past the last to the page, names a clicked bar's series, and never slides (`unsupported`) or brushes |
 | `funnel-el/` | 3 | a funnel of four stages, one of them 0: mode `el` with one row band per stage, one series whose values hold parts (the count, its conversion from the stage before, and from the first), a stage of 0 with a bar of no width, a stage after it with no conversion, and part columns that join back to each value, with missing cells for the parts a value lacks |
 | `treemap-el/` | 3 | a treemap (`treemap`) of two groups and five leaves, 400 × 200, with a leaf "Other" in both groups and one leaf too small to draw: mode `el` with one series group per group of leaves, one target per drawn leaf, a second row key `ky` on every row (spec §3.5), rows unique by the two keys, ids of targets and table rows from both (`should`: the hash of `k`, U+001F and `ky`), a row, an anchor and no target for the undrawn leaf, borders and labels that take no pointer events (`should`), and a table with two row headers per row (one is allowed too) and the total in a `<tfoot>`. The client hovers the tile under the pointer, steps through the leaves group by group, and selects by click, tap and Enter with `y` in the detail and `hp-y` in the parameters, the undrawn leaf naming its group too |
+| `bullet-band/` | 3 | a bullet chart (`bullet`) of one measure over three categories, with three ranges on a fixed y domain that goes past them, one value above the last range, one missing value that has a target and one value without a target: the ranges in `g.hp-ranges` under the marks, outside every series group (`should`; the universal checks hold the group's place), a line at each range's end, a target mark with an id of its own (`-t-`, spec §4.1) in its series, a row whose text gives the value, the target and the range, each left out when missing (`should`), and a table with a column for each. The client hovers a category over its ranges, and a click names the series on the bar and on the target, and the category alone on a range |
+| `bullet-el/` | 3 | the chart of `bullet-band` in a horizontal chart: mode `el` with one row band per category over the ranges, bars and targets with the ids and titles they have upright, the same rows, readings and table |
+| `gauge-el/` | 3 | a gauge (`gauge`) with three ranges and a target: mode `el` with one row, one target of the pointer (`path.hp-hit`, a `should`), an anchor at the value's end on the arc, everything drawn over the ring letting the pointer through (`should`), the value, the target, the range and the scale as parts of the row's text and as columns of the table (`should`), the ends of the scale, the value and the range's name written in the chart (`should`), and no `hp-anim` though the input asks for it (`should`) |
 | `heatmap-el/` | 3 | a heatmap (`heatmap`) of three rows by four columns, 400 × 160, with a value of zero, a negative one, three equal to a threshold, one `null` and one cell that is not in the input: mode `el` with `cols` in the payload (spec §3.5), so a row for every cell, `k` its column and `ky` its row; one target per cell in one series group, the ramp classes (`should`), the two cells without data hollow with a slash (`hp-nodata`, a `should`), values printed in the cells (`should`), the kind `band` and no `data-hp-y`, and a table that is a matrix: a table row per grid row, its id from `ky` alone (`should`: the hash). The client steps in four directions, takes Home and End as the ends of a row and Ctrl+Home and Ctrl+End as those of the chart, stays on its cell at an edge, reads a cell without data as "no data", and selects with the column as `hp-x` and the row as `hp-y` |
 | `params.json` | 2, 3 | what the extension adds to requests, and how servers read `hp-*` parameters |
 
@@ -90,7 +93,7 @@ fixtures use:
 | `y.unit` | a suffix on every formatted y value (`" ms"`) | none |
 | `y.label` | what the y values measure: in a `treemap` chart the name of every row's entry (`"Spend"`) and the head of the sizes' column | none |
 | `bubble` | the size scale shared by every `dot` with `size`: `{"max", "radius", "label", "unit"}`, each optional. A point of size s is drawn with radius `radius`·sqrt(s / `max`), so its area shows the size; `max` 0 or absent is the largest drawn size in the chart, and `radius` 0 or absent is 20. A radius is at most a quarter of the plot's shorter side. The size is the value's second part, `{label} {size}` (`label` defaults to `"Size"`, the size formatted as the server likes, then `unit` as `y.unit` is appended). With automatic domains the reference pads them so the largest bubble fits; a fixed `x.domain` or `y.domain` is kept exactly. Ignored when no `dot` has `size` | none |
-| `marks[].type` | `line`, `bar`, `dot`, `waterfall`, `box`, `candle`, `bins`, `pie`, `funnel`, `treemap`, `heatmap` or `cells` (below), or an annotation: `rulex`, `spanx`, `spany` or `shape` (below) | |
+| `marks[].type` | `line`, `bar`, `dot`, `waterfall`, `box`, `candle`, `bins`, `pie`, `funnel`, `treemap`, `bullet`, `gauge`, `heatmap` or `cells` (below), or an annotation: `rulex`, `spanx`, `spany` or `shape` (below) | |
 | `marks[].name` | the series name | an unnamed series |
 | `marks[].x` | `{"times": […]}` (RFC 3339), `{"floats": […]}` or `{"categories": […]}`; a `bins` has `edges` instead | |
 | `marks[].y` | numbers; `null` is a missing value (for a `waterfall`, the change at each step: `null` skips the step and the running total carries over); a `box` has no `y`, and a `candle` has none either (its prices are `open`, `high`, `low`, `close`) | |
@@ -118,6 +121,9 @@ fixtures use:
 | `marks[].other` | `pie` only: the category that is the rest of the whole. It is drawn last, after every other slice, wherever it stands in `x`, and in neutral ink (`hp-neutral`, spec §3.3) | none |
 | `marks[].slots` | `pie` only: one slot per category, 1 to 8, 0 for the lowest free one | every slice takes the lowest free slot, in drawing order |
 | `marks[].noLabels` | `pie` only: `true` leaves out the slices' labels, which a server SHOULD allow for three slices at most | `false` |
+| `marks[].target` | `bullet`: one number per category, its target, `null` for none. `gauge`: one number, or `null` for none | none |
+| `marks[].ranges` | `bullet` and `gauge`: the ranges of the scale, at most five, `[{"to", "label"}]`, `to` strictly ascending; `label` is optional. Each holds the values above the `to` before it, up to and including its own; the first starts where the axis does in a bullet, and at `min` in a gauge (whose every `to` is above `min` and at most `max`) | none |
+| `marks[].value`, `marks[].min`, `marks[].max` | `gauge` only: its value, `null` a missing one, and the ends of its scale, `min` < `max` | a missing value; 0 and 0 (an error) |
 | `marks[].x0`, `marks[].y0`, `marks[].cellSize`, `marks[].cols` | `cells` only: the grid's lower-left corner in data units, the width and height of a cell in data units (finite and positive), and the number of cells in a row (at least 1). Cell i covers [`x0` + c·`cellSize`, `x0` + (c+1)·`cellSize`) × [`y0` + r·`cellSize`, `y0` + (r+1)·`cellSize`), with c = i mod `cols` and r = ⌊i / `cols`⌋ | |
 | `marks[].values` | `cells` only: one number per cell, row-major with the bottom row first, a whole number of rows; `null` is an empty cell: not drawn, no row | |
 | `marks[].thresholds` | `cells` and `heatmap` only: 1 to 6 numbers, strictly ascending, splitting the values into 2 to 7 steps: a value is in step 1 below the first, in step i+1 at or above the i-th and below the next. Steps take the ramp classes of spec §3.3 | |
@@ -187,6 +193,22 @@ zero, and missing ones, join the open row and take no space. A group's name take
 space from its leaves either. A leaf whose tile would be under 4 px wide or high is
 not drawn: it has a row, and no target.
 
+A `bullet` (spec §3.3 "Ranges and targets") is drawn over categories, up or
+in a `horizontal` chart, and shares its chart with rules and other
+annotations, not with other data marks. A row's value has the parts value,
+`Target` and `Range`: `"270 K; Target 250 K; Range Good"`. The range is the
+label of the one the value is in, or its bounds when it has none; above the
+last one it is `above {label}`. A `null` value has no bar, and no range; a
+category with neither a value nor a target reads `"–"`. The automatic y
+domain holds zero and every value, target and range.
+
+A `gauge` (spec §3.5.1) is drawn alone and has no `x` and no `y`. It is one
+series with one row, whose key and heading are its `name` and whose entry's
+name is empty. The value has the parts value, `Target`, `Range` and `Scale`:
+`"72%; Target 80%; Range Good; Scale 0% to 100%"`; one past an end of the
+scale is in the range `above the scale` or `below the scale`. `y.unit` is
+the unit of the value, the target and the scale.
+
 A `heatmap` (spec §3.5.1) is drawn alone. Its `x`, `rows` and `y` hold one
 entry per cell, in any order: the column, the row and the value. Columns
 and rows stand in the order in which they first appear, the first row at
@@ -216,7 +238,8 @@ FNV-1a ids), the assertion is marked `should`. So are part labels
 (`"Change"`, `"Total"`; a box's `"Low"`, `"Q1"`, `"Median"`, `"Q3"`,
 `"High"`, `"Outliers"`, `"n"`; a candle's `"Open"`, `"High"`, `"Low"`,
 `"Close"`, `"Change"`; a bubble's size label, `bubble.label`; a pie's
-`"Share"`; a funnel's `"Conversion"` and `"Overall"`; a treemap's `"Share"` and `"Of group"`), text that quotes them (a native `<title>`), and
+`"Share"`; a funnel's `"Conversion"` and `"Overall"`; a treemap's `"Share"` and `"Of group"`; a bullet's and a gauge's `"Target"`
+and `"Range"`, and a gauge's `"Scale"`), text that quotes them (a native `<title>`), and
 part columns (`th[data-hp-part]`), since spec §3.8 makes part columns a
 MAY; the validators' join rule checks part columns wherever a table has
 them.

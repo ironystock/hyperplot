@@ -32,7 +32,7 @@ func TestHorizontalMarks(t *testing.T) {
 	fx := Floats{1, 2, 3}
 	sum := BoxStats{Low: 1, Q1: 2, Median: 3, Q3: 4, High: 9}
 	no := func(i int, m, kind string) string {
-		return fmt.Sprintf(`hyperplot: mark %d (%s): a Horizontal chart cannot draw %s; it draws Bar, Box, Dot and Funnel`, i, m, kind)
+		return fmt.Sprintf(`hyperplot: mark %d (%s): a Horizontal chart cannot draw %s; it draws Bar, Box, Bullet, Dot and Funnel`, i, m, kind)
 	}
 	cats := func(i int, m string) string {
 		return fmt.Sprintf(`hyperplot: mark %d (%s): a Horizontal chart needs Categories x values`, i, m)
@@ -53,6 +53,7 @@ func TestHorizontalMarks(t *testing.T) {
 		{"Cells", []Mark{Cells{Name: "h", Size: 1, Cols: 1}}, false, no(0, `Cells "h"`, "Cells")},
 		{"Pie", []Mark{Pie{Name: "p", X: regions, Y: ys}}, false, no(0, `Pie "p"`, "a Pie")},
 		{"Treemap", []Mark{Treemap{Name: "t", X: regions, Y: ys}}, false, no(0, `Treemap "t"`, "a Treemap")},
+		{"Gauge", []Mark{Gauge{Name: "g", Max: 1}}, false, no(0, `Gauge "g"`, "a Gauge")},
 		{"Heatmap", []Mark{Heatmap{Name: "h", X: regions, Rows: regions, Y: ys}}, false, no(0, `Heatmap "h"`, "a Heatmap")},
 		{"elBands", []Mark{elBands{}}, false, no(0, "elBands", "a elBands")},
 		{"Shape", []Mark{bar, Shape{Figures: []Figure{ShapeCircle(0, 0, 1)}}}, false, no(1, "Shape", "a Shape")},
@@ -80,6 +81,9 @@ func TestHorizontalMarks(t *testing.T) {
 		{"Dot, repeated", []Mark{Dot{Name: "d", X: Categories{"North", "South", "North"}, Y: []float64{1, 2, 3}}}, false, ""},
 		{"Dot, over bars", []Mark{bar, hdot("target", 2, 2, 2)}, false, ""},
 		{"Dot, over boxes", []Mark{Box{Name: "x", X: regions, Stats: []BoxStats{sum, sum, sum}}, hdot("today", 2, 2, 2)}, false, `hyperplot: mark 1 (Dot "today") cannot share a chart with mark 0 (Box "x"): a Box shares a chart only with other Box marks and annotations`},
+		{"Bullet", []Mark{Bullet{Name: "b", X: regions, Y: ys}}, false, ""},
+		{"Bullet, targets", []Mark{Bullet{Name: "b", X: regions, Y: ys, Target: []float64{nan, 2, 2}}}, false, ""},
+		{"Bullet, ranges", []Mark{Bullet{Name: "b", X: regions, Y: ys, Target: []float64{4, 2, nan}, Ranges: []Range{{-1, "low"}, {2, ""}, {5, "high"}}, Class: "team", Slot: 3}, RuleY{Y: 2, Label: "SLO"}}, false, ""},
 		{"RuleY", []Mark{bar, RuleY{Y: 2, Label: "SLO"}}, false, ""},
 		{"RuleX", []Mark{bar, RuleX{X: Categories{"South"}, Labels: []string{"HQ"}}}, false, ""},
 		{"SpanX", []Mark{bar, SpanX{From: Categories{"South"}, To: Categories{"West"}, Labels: []string{"new"}, Height: 12}}, false, ""},

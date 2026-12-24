@@ -585,6 +585,54 @@ func treemapGroups() *plot.Chart {
 	}
 }
 
+// bullet compares each region's revenue with its target, over three
+// ranges. Horizontal leaves room for the names; a missing value (NaN) keeps
+// its row and its target.
+func bullet() *plot.Chart {
+	return &plot.Chart{
+		ID:         "bullet",
+		Title:      "Revenue against target",
+		Horizontal: true,
+		Y:          plot.Axis{Unit: " K"},
+		Marks: []plot.Mark{
+			plot.Bullet{
+				Name: "Revenue",
+				X: plot.Categories{
+					"North America", "Europe", "South", "Asia Pacific",
+				},
+				Y:      []float64{318, 210, math.NaN(), 142},
+				Target: []float64{250, 240, 180, 130},
+				Ranges: []plot.Range{
+					{To: 150, Label: "Poor"},
+					{To: 225, Label: "Satisfactory"},
+					{To: 300, Label: "Good"},
+				},
+			},
+		},
+	}
+}
+
+// gauge shows one value between the ends of its scale. Target is a number
+// like Value, so a gauge without one sets it to math.NaN().
+func gauge() *plot.Chart {
+	return &plot.Chart{
+		ID:     "gauge",
+		Title:  "CPU load",
+		Height: 240,
+		Y:      plot.Axis{Unit: "%"},
+		Marks: []plot.Mark{
+			plot.Gauge{
+				Name: "CPU", Value: 72, Min: 0, Max: 100, Target: 80,
+				Ranges: []plot.Range{
+					{To: 50, Label: "Low"},
+					{To: 80, Label: "Normal"},
+					{To: 100, Label: "High"},
+				},
+			},
+		},
+	}
+}
+
 // heatmap draws the builds of a week by hour. Every cell is a pair of a
 // column (X) and a row (Rows); without Thresholds the values fall in five
 // round steps.
