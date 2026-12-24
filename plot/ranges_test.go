@@ -97,6 +97,11 @@ func TestRangeContrast(t *testing.T) {
 	floors := map[string][2]float64{
 		"default light": {3.08, 1.53}, "default dark": {3.46, 3.2}, "trace light": {2.31, 2.28}, "trace dark": {9.36, 2.11},
 	}
+	// The same against the outline in the surface color that a bullet's bar
+	// has, and a gauge's arc does not: slot 1 reaches 3:1 in every palette.
+	outlined := map[string][2]float64{
+		"default light": {4.12, 2.04}, "default dark": {5.11, 4.74}, "trace light": {3.1, 3.05}, "trace dark": {13.65, 3.08},
+	}
 	for _, pl := range palettes() {
 		name := pl.theme + " " + pl.mode
 		surface, text, muted := hexRGB(t, pl.p.Surface), hexRGB(t, pl.p.Text), hexRGB(t, pl.p.TextMuted)
@@ -124,7 +129,9 @@ func TestRangeContrast(t *testing.T) {
 		}
 		darkest := mix(text, surface, 0.14)
 		least, first := math.Inf(1), 0.0
+		edgeLeast, edgeFirst := math.Inf(1), contrastRatio(hexRGB(t, pl.p.Series[0]), surface)
 		for i, s := range pl.p.Series {
+			edgeLeast = math.Min(edgeLeast, contrastRatio(hexRGB(t, s), surface))
 			r := contrastRatio(hexRGB(t, s), darkest)
 			if i == 0 {
 				first = r
@@ -137,12 +144,18 @@ func TestRangeContrast(t *testing.T) {
 		if first < floors[name][0] || least < floors[name][1] {
 			t.Errorf("%s: slot 1 and the worst slot have %.2f:1 and %.2f:1 on the darkest shade, below the floors %v", name, first, least, floors[name])
 		}
+		t.Logf("%-13s bar on its outline: slot 1 %.2f:1, least %.2f:1", name, edgeFirst, edgeLeast)
+		if edgeFirst < outlined[name][0] || edgeLeast < outlined[name][1] {
+			t.Errorf("%s: slot 1 and the worst slot have %.2f:1 and %.2f:1 on the bar's outline, below the floors %v", name, edgeFirst, edgeLeast, outlined[name])
+		}
 	}
 	css := DefaultTheme().CSS()
 	for _, want := range []string{
 		".hp-range,.hp-target,.hp-gauge-track{color:var(--hp-text)}",
 		".hp-range-edge{stroke:var(--hp-text-muted);stroke-opacity:1}",
 		".hp .hp-gauge-label{fill:var(--hp-text)}",
+		".hp .hp-bullet{stroke:var(--hp-surface);stroke-width:2px;paint-order:stroke}",
+		".hp .hp-bullet{stroke:Canvas}",
 	} {
 		if !strings.Contains(css, want) {
 			t.Errorf("the stylesheet lacks %s", want)

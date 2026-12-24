@@ -55,7 +55,7 @@ func (c *Chart) checkHorizontal(views []markView) error {
 		ok := true
 		switch {
 		case v.s != nil:
-			x, ok = v.s.x, slices.Contains([]seriesKind{kindBar, kindBox, kindBullet, kindDot}, v.s.kind)
+			x, ok = v.s.x, slices.Contains([]seriesKind{kindBar, kindBox, kindBullet, kindDiverging, kindDot, kindDumbbell}, v.s.kind)
 		case v.el != nil:
 			switch v.el.(type) {
 			case *funnel, *units:
@@ -73,7 +73,7 @@ func (c *Chart) checkHorizontal(views []markView) error {
 			case "Bins", "Cells":
 				kind = v.kind // plural
 			}
-			return fmt.Errorf("hyperplot: %s: a Horizontal chart cannot draw %s; it draws Bar, Box, Bullet, Dot, Funnel and Units", v.desc(), kind)
+			return fmt.Errorf("hyperplot: %s: a Horizontal chart cannot draw %s; it draws Bar, Box, Bullet, Diverging, Dot, Dumbbell, Funnel and Units", v.desc(), kind)
 		}
 		if x != nil && x.kind() != xBand {
 			return fmt.Errorf("hyperplot: %s: a Horizontal chart needs Categories x values", v.desc())
@@ -244,13 +244,13 @@ func (p *plan) rowHeight() float64 {
 	bars, boxes, reach := 0, 0, 0.0
 	for _, s := range p.series {
 		switch {
-		case s.kind == kindBullet, s.kind == kindBar && (!p.c.Stack || bars == 0):
+		case s.kind == kindBullet, s.kind == kindBar && (!p.c.Stack || bars == 0), s.kind == kindDiverging && bars == 0:
 			bars++
 		case s.kind == kindBox:
 			boxes++
 		case s.kind == kindDot && s.size != nil:
 			reach = math.Max(reach, p.bubR)
-		case s.kind == kindDot:
+		case s.kind == kindDot, s.kind == kindDumbbell:
 			reach = math.Max(reach, s.dotReach())
 		}
 	}
@@ -351,10 +351,7 @@ func (p *plan) valueTicksTurned() []tickLabel {
 		p.y = &p.yLin
 		ticks = linearTicks(p.yLin, count, p.stepY, 0)
 	}
-	format := c.Y.Format
-	if format == nil {
-		format = p.y.TickFormat(ticks, count)
-	}
+	format := p.yTickFormat(ticks, count)
 	stepped := false
 	if !c.Y.Hide && p.stepY > 0 && !c.Y.Log {
 		d := p.yLin.Domain()

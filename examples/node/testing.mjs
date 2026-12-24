@@ -275,7 +275,10 @@ export function parseChart({ svg, table }) {
  * spec has for hover mode "el" (§3.5.1): no scale the client could read, no
  * crosshair or band highlight, one anchor per row inside the root, and
  * targets in row order, each with its row's key and, as its native title,
- * the row's reading. It returns the problems it found.
+ * the row's reading. A grid's (tips.cols) differ: its root has data-hp-x
+ * band, its rows are whole grid rows of the same columns with a target each,
+ * those without data last, and its table is a matrix. It returns the
+ * problems it found.
  */
 export function elProblems({ root, table, tips }) {
   const out = []
@@ -285,18 +288,28 @@ export function elProblems({ root, table, tips }) {
   if (new Set(ids).size !== ids.length) out.push('ids repeat')
   if (all.some((el) => 'style' in el.attrs || 'transform' in el.attrs)) out.push('style or transform')
   if (tips.mode !== 'el') out.push(`mode ${tips.mode}`)
-  if ('data-hp-x' in root.attrs || 'data-hp-y' in root.attrs) out.push('a scale on the root')
+  if ((root.attrs['data-hp-x'] ?? '') !== (tips.cols ? 'band' : '') || 'data-hp-y' in root.attrs) out.push('a scale on the root')
   if (select(root, 'line.hp-crosshair').length || select(root, 'rect.hp-band-hl').length) out.push('a crosshair or a band highlight')
   if (tips.pts.length !== tips.rows.length) out.push(`${tips.pts.length} anchors for ${tips.rows.length} rows`)
   if (tips.pts.some(([x, y]) => !(x >= 0 && x <= Number(width) && y >= 0 && y <= Number(height)))) out.push('an anchor outside the chart')
   const rowKeys = keys(tips.rows.map((r) => (r.ky ? `${r.k}\u001f${r.ky}` : r.k)))
-  const rows = select(table, 'tbody > tr').map((tr) => tr.attrs.id)
-  if (JSON.stringify(rows) !== JSON.stringify(rowKeys.map((k) => `${id}-r-${k}`))) out.push('table row ids')
+  const trs = select(table, 'tbody > tr')
+  const lines = tips.cols ? tips.rows.filter((_, i) => i % tips.cols === 0) : null // the first cell of each grid row
+  const tableKeys = lines ? keys(lines.map((r) => r.ky)) : rowKeys
+  if (JSON.stringify(trs.map((tr) => tr.attrs.id)) !== JSON.stringify(tableKeys.map((k) => `${id}-r-${k}`))) out.push('table row ids')
+  if (lines) {
+    if (tips.rows.length % tips.cols) out.push(`${tips.rows.length} rows in ${tips.cols} columns`)
+    if (tips.rows.some((r, i) => r.k !== tips.rows[i % tips.cols].k || r.ky !== lines[Math.floor(i / tips.cols)].ky)) out.push('rows out of the grid')
+    if (select(root, 'g.hp-marks [data-hp-i]').length !== tips.rows.length) out.push('a cell without a target')
+    const said = (n) => (select(n, 'span').length ? '–' : text(n))
+    if (JSON.stringify(trs.flatMap((tr) => select(tr, 'td').map(said))) !== JSON.stringify(tips.rows.map((r) => r.v[0][2]))) out.push('table cells')
+  }
   let last = -1
+  const order = (el) => Number(el.attrs['data-hp-i']) + (tips.cols && /\bhp-nodata\b/.test(el.attrs.class) ? tips.rows.length : 0)
   for (const el of select(root, 'g.hp-marks [data-hp-i]')) {
     const i = Number(el.attrs['data-hp-i'])
-    if (!(i > last && i < tips.rows.length)) out.push(`target ${i} after ${last}`)
-    last = i
+    if (!(order(el) > last && i < tips.rows.length)) out.push(`target ${i} after ${last}`)
+    last = order(el)
     if (el.attrs.id !== `${id}-e-${rowKeys[i]}`) out.push(`target ${i} has the id ${el.attrs.id}`)
     const { t, v } = tips.rows[i]
     const said = v.map(([, name, value]) => [name, value === '–' ? 'no data' : value].filter(Boolean).join(' ')).filter(Boolean).join(', ')

@@ -29,7 +29,7 @@ from typing import Optional
 import textwidth
 from hp_wire import parse_time_value, reading
 from hp_wire import epoch_ms, number, time_value
-from render import (DRAWERS, MINUS, MISSING_CELL, RAMP_CLASSES, RAMP_OPACITY, SYMBOLS, TICK_GAP_X, TICK_GAP_Y, Bins, Bubble, Cells, Chart, Figure,
+from render import (DRAWERS, MINUS, MISSING_CELL, RAMP_CLASSES, RAMP_OPACITY, SYMBOLS, TICK_GAP_X, TICK_GAP_Y, Bins, Bubble, Bullet, Cells, Chart, Figure,
                     Mark, Pie, Rule, RuleX, Shape, SpanX, SpanY, annot_list, bin_counts, bin_edges, bin_xy, bubble_fit, candle_prices, choose_mode,
                     compact, cos_sin_deg, draw_cells, draw_overlay, equal_scale, figure_extent, fnv1a, keys,
                     log10, log_domain, log_label, log_ticks, mark_list, nice_thresholds, num, plan, quantile7, ratio, render, shape_arc, shape_circle,
@@ -812,18 +812,18 @@ class Stages(unittest.TestCase):
         """The fixtures whose dot or chart sets what this renderer does
         not read are skipped: markers-time (valueTexts, omitMissing),
         above-time (above, every frame), dot-keys-xy (classes, keys),
-        bar-keys-band and dot-keys-x (keys) and keyorder-xy (the chart's
-        keyOrder). So are bullet-band, bullet-el, gauge-el, heatmap-el,
-        radar-el and units-el, whose marks it does not draw."""
+        bar-keys-band and dot-keys-x (keys), keyorder-xy (the chart's
+        keyOrder) and slope-band (a line's points and endLabels). So are
+        radar-el, units-el, dumbbell-band and diverging-band, whose marks
+        it does not draw."""
         cases = [('markers-time', fixture('markers-time')[0]['chart'], 'valueTexts and omitMissing')]
         cases += [('above-time ' + n, c, 'above') for n, c in fixture('above-time')[0]['frames'].items()]
         cases += [(name, fixture(name)[0]['chart'], 'classes and keys') for name in ('dot-keys-xy', 'bar-keys-band', 'dot-keys-x')]
         cases += [('keyorder-xy', fixture('keyorder-xy')[0]['chart'], 'keyOrder')]
-        cases += [(name, fixture(name)[0]['chart'], 'a bullet mark') for name in ('bullet-band', 'bullet-el')]
-        cases += [('gauge-el', fixture('gauge-el')[0]['chart'], 'a gauge mark')]
-        cases += [('heatmap-el', fixture('heatmap-el')[0]['chart'], 'a heatmap mark')]
         cases += [('radar-el', fixture('radar-el')[0]['chart'], 'a radar mark')]
         cases += [('units-el', fixture('units-el')[0]['chart'], 'a units mark')]
+        cases += [('slope-band', fixture('slope-band')[0]['chart'], 'points and endLabels')]
+        cases += [(f'{name}-band', fixture(f'{name}-band')[0]['chart'], f'a {name} mark') for name in ('dumbbell', 'diverging')]
         cases += [('a mark nobody draws', {'id': 'f', 'marks': [{'type': 'sunburst'}]}, 'a sunburst mark is not supported')]
         for name, c, want in cases:
             with self.subTest(name):
@@ -2127,7 +2127,7 @@ class Annotations(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r'^mark 2 \(rulex\)'):  # indexed among all marks, rules included
             render(Chart('r', 'x', [Rule(1), line, RuleX(['c'])]))
         with self.assertRaisesRegex(ValueError,
-                                    "^marks: draw Mark, Cells, Bins, Rule, RuleX, SpanX, SpanY and Shape values$"):
+                                    "^marks: draw Mark, Cells, Bins, Bullet, Rule, RuleX, SpanX, SpanY and Shape values$"):
             render(Chart('r', 'x', [line, 'rule']))
         # A chart whose data marks have no x values draws no x annotations,
         # and takes any kind for them, even with an x domain (as Go).
@@ -3878,6 +3878,7 @@ class Log(unittest.TestCase):
                        'candles need a linear x axis', ''),
             'cells': ([Cells('h', 1, 1, 1, 2, [1, 2, 3, 4], [2])], 'cells need a linear x axis',
                       'cells need a linear y axis'),
+            'bullet': ([Bullet('b', cats, ys, target=ys)], nums, 'bullets ' + no_zero),
             'bins': ([Bins('n', [1, 2, 3, 4], ys)], 'bins need a linear x axis', 'bins ' + no_zero),
             'rule': ([line, Rule(20, 'SLO')], '', ''),
             'rulex': ([line, RuleX([20], ['knee'])], '', ''),

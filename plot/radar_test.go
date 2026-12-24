@@ -62,7 +62,7 @@ func TestRadarValidation(t *testing.T) {
 		{"after a line", Chart{Marks: []Mark{line, &abc}}, `hyperplot: mark 1 (Radar "n") cannot share a chart with mark 0 (Line "l"): a Radar shares one only with other Radars`},
 		{"with a rule", Chart{Marks: []Mark{abc, RuleY{Y: 1}}}, `hyperplot: mark 1 (RuleY) cannot share a chart with mark 0 (Radar "n"): a Radar shares one only with other Radars`},
 		{"with a pie", Chart{Marks: []Mark{abc, Pie{Name: "p"}}}, `hyperplot: mark 1 (Pie "p") cannot share a chart with mark 0 (Radar "n"): a Radar shares one only with other Radars`},
-		{"Horizontal", Chart{Horizontal: true, Marks: []Mark{abc}}, pre + "a Horizontal chart cannot draw a Radar; it draws Bar, Box, Bullet, Dot, Funnel and Units"},
+		{"Horizontal", Chart{Horizontal: true, Marks: []Mark{abc}}, pre + "a Horizontal chart cannot draw a Radar; it draws Bar, Box, Bullet, Diverging, Dot, Dumbbell, Funnel and Units"},
 		{"log Y", Chart{Y: Axis{Log: true}, Marks: []Mark{abc}}, pre[:len(pre)-2] + ": a Radar needs a linear Y axis; a log axis has no zero for the center"},
 		{"log X", Chart{X: Axis{Log: true}, Marks: []Mark{abc}}, ""},
 		{"smallest", Chart{Width: 50, Height: 50, Marks: []Mark{abc}}, ""},

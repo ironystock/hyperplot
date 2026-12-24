@@ -14,8 +14,9 @@ the text below, §16 where W6 (horizontal charts and the funnel, built on
 2026-12-24) does, §17 where W9's PR A (the treemap and `ky`, built on
 2026-12-24) does, §18 where W7's PR A (the bullet and the gauge, built
 on 2026-12-24) does, §19 where W10's PR A (the heatmap and `cols`, built
-on 2026-12-24) does, and §20 where W8's PR A (radars and units, built on
-2026-12-24) does.
+on 2026-12-24) does, §20 where W8's PR A (radars and units, built on
+2026-12-24) does, and §21 where W11's PR A (dumbbells, slope charts and
+diverging bars, built on 2026-12-24) does.
 
 This is the detailed design behind ADR 0007: one hover mode for every chart
 that x, band and xy cannot hit, one convention for readings with several
@@ -60,6 +61,7 @@ field, starting with its name).
 18. [What W7 changed](#18-what-w7-changed)
 19. [What W10 changed](#19-what-w10-changed)
 20. [What W8 changed](#20-what-w8-changed)
+21. [What W11 changed](#21-what-w11-changed)
 
 ## 1. Scope and coverage
 
@@ -2349,6 +2351,8 @@ type Range struct {
 
 ### 7.2 Dumbbell and slope (W11)
 
+Built; [§21](#21-what-w11-changed) says what differs.
+
 ```go
 // Dumbbell is one series of a dumbbell chart: a dot per category in the
 // series' color. Two or more Dumbbell marks over the same categories make
@@ -2418,6 +2422,9 @@ type Dumbbell struct {
   version's M assumed a new mark).
 
 ### 7.3 Diverging bars (W11)
+
+Built; [§21](#21-what-w11-changed) says what differs, above all that the
+neutral level keeps its slot in the entries.
 
 **One signed series** needs nothing new: `Bar` already draws negative
 values down from the baseline. W11 adds a gallery entry and a godoc
@@ -3052,11 +3059,11 @@ both validators, the conformance README and the documents of §4.9 item 8.
 | **W4** bubble | **done** (2026-12-07, with the ports; §5.4, §11 item 18): `Dot.Size`, `BubbleScale`, `Chart.Bubble`, `circle.hp-bubble`, the point table's part columns; no client change | §3.7 bubbles | `bubble-xy` | 1 | | 0.4 | 1 | 1 | 3.4 |
 | **W5** mode `el` + pie and donut | **done** (2026-12-23, with the ports, W5c, 2026-12-24; §15): the element pipeline, `Pie`, `Fold`; mode `el` in the core (without `cols` and `ky`); text-width ports; the slice-ring colour check | §1, §1.1, §2.2 mode, §2.3, §3.2, §3.3, §3.5 `el`, §3.5.1, §3.7, §3.8 flat and `tfoot`, §4.1 `-e-` and series, §4.2, §4.3, §6.5, §6.6, §6.8.4, §6.8.8, §8, Appendix B row keys | `pie-el` | 2 | 1.4 | 1.4 | 1.4 | 1.4 | 7.6 |
 | **W6** horizontal + funnel | **done** (2026-12-24, with the ports; §16): `Chart.Horizontal` (Bar, Box, Dot), row bands, `Funnel` | §3.5.1 row bands | `hbar-el`, `funnel-el` | 2.7 | | 0.4 | 1.4 | 1.4 | 5.9 |
-| **W7** bullet + gauge | **PR A done** (2026-12-24; §18), PR B (the ports) open: `Bullet`, `Range`, `Gauge`; `g.hp-ranges` | §3.3 order, §4.1 `-t-` | `bullet-band`, `bullet-el`, `gauge-el` | 1.4 | | 0.4 | 1.4 | 1.4 | 4.6 |
+| **W7** bullet + gauge | **done** (2026-12-24, with the ports; §18): `Bullet`, `Range`, `Gauge`; `g.hp-ranges` | §3.3 order, §4.1 `-t-` | `bullet-band`, `bullet-el`, `gauge-el` | 1.4 | | 0.4 | 1.4 | 1.4 | 4.6 |
 | **W8** radar + units | **PR A done** (2026-12-24; §20), PR B (the ports) open: `Radar`, `Units`, `Icon` | none beyond W5 and W6 | `radar-el`, `units-el` | 2 | | 0.4 | 1.7 | 1.7 | 5.8 |
 | **W9** treemap + `ky` | **done** (2026-12-24, with the ports; §17): `Treemap`; `ky`, `hp-y`, `y`; `hx.Selection.Y`, `hx.ParamY` | §3.5 `ky`, §3.8 two row headers, §4.3, §5.1, §5.2, §6.6, §6.7, §6.8.6, §6.9, §9.1, Appendix B `hp-y` | `treemap-el`, `params.json` `hp-y` cases | 1.4 | 0.4 | 0.8 | 1 | 1 | 4.6 |
-| **W10** heatmap + `cols` | **PR A done** (2026-12-24; §19), PR B (the ports) open: `Heatmap` over categories, the ink tokens (the ramp and `TestRampTokens` came with `Cells`), matrix table, grid keys | §3.5 `cols`, §3.8 matrix, §4.1 matrix rows, §6.5 grid keys, §6.8.2 `fill` | `heatmap-el` | 2 | 0.4 | 0.8 | 1 | 1 | 5.2 |
-| **W11** dumbbell, slope, diverging | `Dumbbell`, `Line.EndLabels`, `Diverging` | §3.5 mode rule (dumbbells, diverging, lines on band), §4.1 `-d-` | `dumbbell-band`, `slope-band`, `diverging-band` | 2.4 | | 0.4 | 2.4 | 2.4 | 7.6 |
+| **W10** heatmap + `cols` | **done** (2026-12-24, with the ports; §19): `Heatmap` over categories, the ink tokens (the ramp and `TestRampTokens` came with `Cells`), matrix table, grid keys | §3.5 `cols`, §3.8 matrix, §4.1 matrix rows, §6.5 grid keys, §6.8.2 `fill` | `heatmap-el` | 2 | 0.4 | 0.8 | 1 | 1 | 5.2 |
+| **W11** dumbbell, slope, diverging | **PR A done** (2026-12-24; §21), PR B (the ports) open: `Dumbbell`, `Line.EndLabels`, `Diverging` | §3.5 mode rule (dumbbells, diverging, lines on band), §4.1 `-d-` | `dumbbell-band`, `slope-band`, `diverging-band` | 2.4 | | 0.4 | 2.4 | 2.4 | 7.6 |
 | **W12** log scale | **done** (2026-12-23, with the ports 2026-12-24; §5.7): `scale.Log`, `Axis.Log`, `log` kinds | §2.2 y kinds, §3.2, §4.2 grammar | `log-y`, `log-x` | 1.5 | | 0.4 | 1 | 1 | 3.9 |
 | **W13** annotations | **done** (2026-12-04, ahead of order, with `Class`; §5.8): `RuleX`, `SpanX`, `SpanY`, `g.hp-annot` | §3.3 order, transforms and author classes, §4.1 `-a-`, Appendix C | `annotations-time`, `annotations-linear` | 0.7 | | 0.8 | 0.4 | 0.4 | 2.3 |
 | **W14** bins | **done** (2026-12-23, with the ports 2026-12-24; §5.9): `Bins`, `BinEdges`, `BinCounts`; bar ids by row key; bins have their own geometry and writer, since the bar rounding skips non-Categories x without an error (`TestBarOnNonCategoryX`) | §4.1 bars, §4.2 bars on time and linear, §5.2, §5.3 | `bins-linear`, `bins-time` | 1 | | 0.4 | 0.7 | 0.7 | 2.8 |
@@ -3199,7 +3206,8 @@ DESIGN.md, "Bubble padding".)
     data. Keep one rule for all four, or stop all four from extending?
 12. **Diverging slot order.** Levels take slots in level order with the
     neutral level last, which departs from §3.3's SHOULD only for a slot
-    that is never seen. Accept, or require pins?
+    that is never seen. Accept, or require pins? Built so (§21); still open
+    for the maintainer.
 13. **Treemap depth.** Two levels (group and leaf) in this plan. Deeper
     trees need tree keys and navigation (the a11y draft's `p`). Built so
     (§17); still open for the maintainer.
@@ -3213,7 +3221,8 @@ DESIGN.md, "Bubble padding".)
 16. **Simplified slope and small multiples.** A slope chart is `Line`s with
     `EndLabels`, and small multiples are `Align` plus a recipe, not a
     figure type; both keep a fixture and the Python and Node work. Does
-    that meet the scope?
+    that meet the scope? The slope chart is built so (§21); still open for
+    the maintainer.
 17. **Public `Axis.Categories` and `Chart.MinMargins`**, which `Align` needs
     and filtered charts would like. Names and W15 timing?
 18. **Decided: ship without it** (2026-12-07; mode `xy` keeps the 12 CSS
@@ -3713,9 +3722,12 @@ maintainer to confirm:
   and about the 3.4:1 of the review; the Trace theme has 2.32:1 in light
   and 9.37:1 in dark. The palest slot of each palette has less: 1.54:1,
   3.21:1, 2.29:1 and 2.12:1. Neighbouring shades have 1.09:1 to 1.17:1,
-  not 1.05:1. Targets keep 4.5:1 and the edges 3:1 on every shade. A 1 px
-  outline of the bar in the surface colour would lift the pale slots; it
-  was not added, because no other bar has one.
+  not 1.05:1. Targets keep 4.5:1 and the edges 3:1 on every shade. The
+  bar was first built without an outline, as no other bar has one; the
+  maintainer then chose 1 px in the surface colour, among paler shades and
+  a gray outline (2026-12-24). Slot 1 has 4.13:1, 5.12:1, 3.11:1 and
+  13.66:1 against it, and the palest slots 2.05:1, 4.75:1, 3.06:1 and
+  3.09:1, as in a plain bar chart.
 * **Range ends are lines across the whole range**, in place of a 1 px gap
   in the surface colour beside a tick: one sign, at 3:1, where the gap is
   as faint as the shades it parts.
@@ -3758,8 +3770,8 @@ maintainer to confirm:
   targets with the bars in engines that do not animate `d`; the ranges
   snap there, as planned.
 
-**Left open**: PR B, the Python and Node ports (both skip the three
-fixtures); Firefox and WebKit.
+**Left open**: Firefox and WebKit. The Python and Node ports are done
+(2026-12-24).
 
 **For later waves**: `rangeText`, `checkRanges` and the shades serve any
 mark with ranges, `elChart.keys` adds legend keys to an element chart, and
@@ -3824,8 +3836,8 @@ maintainer to confirm:
   320 px are 11 to 16 px wide. A scrub, the keyboard and the table reach
   every cell.
 
-**Left open**: none of §11's open questions is about the heatmap. PR B,
-the Python and Node ports (both skip `heatmap-el`);
+**Left open**: none of §11's open questions is about the heatmap. The
+Python and Node ports are done (2026-12-24). Open:
 columns over `Times`; a diverging ramp; Firefox and WebKit.
 
 ## 20. What W8 changed
@@ -3885,3 +3897,74 @@ are unchanged. The differences, all for the maintainer to confirm:
 **Left open**: none of §11's open questions is about these marks. PR B, the
 Python and Node ports (both skip the two fixtures); part icons; Firefox and
 WebKit.
+
+## 21. What W11 changed
+
+W11's PR A (Go, both checkers, the three fixtures and the documents) was
+built on 2026-12-24 on W10. [spec.md](../../spec/spec.md) and
+[DESIGN.md](../DESIGN.md) hold what was built; where §4, §7.2, §7.3 and §8
+above differ, they are superseded. The differences, all for the maintainer
+to confirm:
+
+* **A dumbbell's dots have shapes.** The plan drew circles in the series'
+  colors, so which end was the newer one, and with it the direction of
+  every change, rested on color alone. Each mark without a `Symbol` takes
+  the first shape no other has: a circle, then a diamond, a square, two
+  triangles and an x. `Dumbbell.Symbol` picks one, and `"circle"` on every
+  mark brings the plan's drawing back. The dots' radius is 5, not 4, for the
+  shapes to be read.
+* **Equal and near dots stand side by side.** On one another, only the last
+  would show, and a tie would read as a missing value.
+* **The links are in a group of their own**, outside every series and
+  transparent to the pointer, so a click on one names the category. Both
+  checkers take a link outside the series groups as the sign of a dumbbell
+  chart, and then hold its dots to their ids (`-d-`, §4.1): plain dots,
+  whose ids are the server's own, look the same otherwise.
+* **The neutral level keeps its slot in the entries**, `[1, 2, 5, 3, 4]`,
+  where §7.3 has 0. W5 superseded the reason: the client finds a slot's
+  group and copies `hp-neutral` to the tooltip's key, so the key is in the
+  neutral ink and not misleading. Slot 0 would take the key away.
+* **The fixture does not check that the domain is symmetric**, as §7.3 has
+  it: the assertions read `data-hp-y` by the number pattern of §1.1 only, and
+  the Node example's selectors take no value with a space. spec.md has it as
+  a SHOULD, and `TestDivergingDomain` checks it in Go.
+* **The neutral bar has square ends**, as neither is an outer one.
+* **`Chart.Horizontal`** draws dumbbells and diverging bars, whose usual
+  form it is. A slope chart, or any `Line`, on its side is an error, as W6
+  has it: its lines would run down the page.
+* **`Y.Log`** works for dumbbells, whose dots are positions, and is an error
+  for diverging bars, as for all lengths.
+* **`EndLabels` over anything but categories is an error.** A time axis has
+  direct labels at one end.
+* **The end labels stay inside the plot**, and the categories move in, up to
+  a third of the plot on each side; past that a name is cut before its
+  value. The plan did not say where the room comes from. A side with a
+  leader leaves 14 px more for it. In a plot too low for all its labels they
+  share the height and may touch, as "never dropped" and "never overlap"
+  cannot both hold there.
+* **The leaders come after all the labels**, so that a morph, which matches
+  them by position, never turns one into the other.
+* **A line with one valid point** has one label, and "lacks a value" in the
+  description; it is counted in neither "rose" nor "fell".
+* **The descriptions** count the categories that lack a value, and name every
+  series when a dumbbell chart has more than two. They say "Horizontal" for
+  charts on their side, as W6's do.
+* **A tick label of a diverging chart carries no sign** is a MUST in spec.md
+  (§3.3): "−40%" would say that a share is below zero. `data-hp-y` keeps
+  the signed domain, and so do `RuleY`, `SpanY` and `Y.Domain`; the
+  description puts them left or right of the center line.
+* **Shares that do not add up to 100** are drawn as they are. Nothing scales
+  them, and nothing warns.
+* **Author classes** (`Class`) on both marks, as on every series since v0.4.0.
+* **Both checkers skip a table's first heading** when they look for the
+  series' columns. The fuzz test found that a chart whose x label is spelled
+  as a series with a part column was reported as out of order.
+* **The client and the stylesheet needed nothing.**
+
+**Left open**: PR B, the Python and Node ports (both refuse the three
+fixtures and skip them); Firefox and WebKit. A `RuleY` label at the right end
+of a slope chart may meet the labels there.
+
+**For later waves**: `checkGroup` holds marks to one set of categories,
+`yTickFormat` labels an axis by magnitude, and `spreadLabels` moves any
+column of labels apart.

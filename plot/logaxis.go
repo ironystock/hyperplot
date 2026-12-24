@@ -76,7 +76,7 @@ func (p *plan) checkLog() error {
 		}
 		if yLog {
 			switch s.kind {
-			case kindLine, kindDot, kindBox, kindCandle:
+			case kindLine, kindDot, kindBox, kindCandle, kindDumbbell:
 			case kindBar:
 				return fmt.Errorf("hyperplot: %s: bars need a linear Y axis; a log axis has no zero", desc())
 			case kindArea:
@@ -85,6 +85,8 @@ func (p *plan) checkLog() error {
 				return fmt.Errorf("hyperplot: %s: waterfalls need a linear Y axis; a log axis has no zero", desc())
 			case kindBullet:
 				return fmt.Errorf("hyperplot: %s: bullets need a linear Y axis; a log axis has no zero", desc())
+			case kindDiverging:
+				return fmt.Errorf("hyperplot: %s: diverging bars need a linear Y axis; a log axis has no zero", desc())
 			case kindBins:
 				return fmt.Errorf("hyperplot: %s: bins need a linear Y axis; a log axis has no zero", desc())
 			case kindCells:

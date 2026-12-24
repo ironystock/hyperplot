@@ -138,6 +138,12 @@ type confMark struct {
 	// it leaves its series out of rows where it has no point (spec §3.5).
 	ValueTexts  []string `json:"valueTexts"`
 	OmitMissing bool     `json:"omitMissing"`
+	// Points draws a dot at each point of a line, and EndLabels its name
+	// and value beside its first and last ones. Neutral centers a diverging
+	// level on the line.
+	Points    bool `json:"points"`
+	EndLabels bool `json:"endLabels"`
+	Neutral   bool `json:"neutral"`
 	// Above draws a dot's series over the axes and rules, in
 	// g.hp-marks.hp-above (spec §3.3).
 	Above bool `json:"above"`
@@ -147,7 +153,7 @@ type confMark struct {
 	Classes []string `json:"classes"`
 	Keys    []string `json:"keys"`
 	// A dot's symbols (spec §3.3): the series' and one per point ("" for
-	// the series').
+	// the series'); a dumbbell has the series' alone.
 	Symbol  string   `json:"symbol"`
 	Symbols []string `json:"symbols"`
 	// A shape's figures, each an object with one key, "line", "circle",
@@ -502,8 +508,8 @@ func (in *confChart) chart() (*Chart, error) {
 		if m.Classes != nil && m.Type != "dot" {
 			return nil, fmt.Errorf("mark %d: classes belong to a dot, not a %s", mi, m.Type)
 		}
-		if (m.Symbol != "" || m.Symbols != nil) && m.Type != "dot" {
-			return nil, fmt.Errorf("mark %d: symbol and symbols belong to a dot, not a %s", mi, m.Type)
+		if m.Symbol != "" && m.Type != "dot" && m.Type != "dumbbell" || m.Symbols != nil && m.Type != "dot" {
+			return nil, fmt.Errorf("mark %d: symbol belongs to a dot or a dumbbell and symbols to a dot, not to a %s", mi, m.Type)
 		}
 		if m.Keys != nil && m.Type != "dot" && m.Type != "bar" && m.Type != "waterfall" {
 			return nil, fmt.Errorf("mark %d: keys belong to a dot, a bar or a waterfall, not a %s", mi, m.Type)
@@ -613,12 +619,18 @@ func (in *confChart) chart() (*Chart, error) {
 		if (m.Hole != 0 || m.Other != "" || m.Slots != nil || m.NoLabels) && m.Type != "pie" {
 			return nil, fmt.Errorf("mark %d: hole, other, slots and noLabels belong to a pie, not a %s", mi, m.Type)
 		}
+		if (m.Points || m.EndLabels) && m.Type != "line" {
+			return nil, fmt.Errorf("mark %d: points and endLabels belong to a line, not a %s", mi, m.Type)
+		}
+		if m.Neutral && m.Type != "diverging" {
+			return nil, fmt.Errorf("mark %d: neutral belongs to a diverging level, not a %s", mi, m.Type)
+		}
 		if m.ValueTexts != nil && len(m.ValueTexts) != len(m.Y) {
 			return nil, fmt.Errorf("mark %d: %d valueTexts for %d points", mi, len(m.ValueTexts), len(m.Y))
 		}
 		switch m.Type {
 		case "line":
-			c.Marks = append(c.Marks, Line{Name: name, X: x, Y: y, Class: m.Class})
+			c.Marks = append(c.Marks, Line{Name: name, X: x, Y: y, Class: m.Class, Points: m.Points, EndLabels: m.EndLabels})
 		case "area":
 			c.Marks = append(c.Marks, Area{Name: name, X: x, Y: y, Class: m.Class})
 		case "dot":
@@ -668,6 +680,19 @@ func (in *confChart) chart() (*Chart, error) {
 				return nil, fmt.Errorf("mark %d: a treemap needs categories", mi)
 			}
 			c.Marks = append(c.Marks, Treemap{Name: name, X: cats, Y: y, Class: m.Class})
+		case "dumbbell", "diverging":
+			cats, ok := x.(Categories)
+			if !ok {
+				return nil, fmt.Errorf("mark %d: a %s mark needs categories", mi, m.Type)
+			}
+			if m.Labels != nil || m.Keys != nil {
+				return nil, fmt.Errorf("mark %d: a %s mark has no labels and no keys", mi, m.Type)
+			}
+			if m.Type == "dumbbell" {
+				c.Marks = append(c.Marks, Dumbbell{Name: name, X: cats, Y: y, Symbol: m.Symbol, Class: m.Class})
+			} else {
+				c.Marks = append(c.Marks, Diverging{Name: name, X: cats, Y: y, Neutral: m.Neutral, Class: m.Class})
+			}
 		case "bullet":
 			b, err := m.bullet(mi, name, x, y)
 			if err != nil {

@@ -37,6 +37,10 @@ func (s *series) partLabels() []string {
 		return s.sizeParts // nil for plain dots
 	case kindBullet:
 		return s.bulletPartLabels() // nil without targets and ranges
+	case kindDumbbell:
+		if s.from != nil {
+			return dumbbellParts
+		}
 	}
 	return nil
 }
@@ -67,6 +71,8 @@ func (p *plan) parts(s *series, i int) []string {
 		}
 	case kindBullet:
 		p.bulletPartsAt(s, i, out)
+	case kindDumbbell:
+		p.dumbbellPartsAt(s, i, out)
 	case kindWaterfall:
 		if !valid(s.total[i]) {
 			return out // a skipped step

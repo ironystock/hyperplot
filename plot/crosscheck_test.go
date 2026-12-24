@@ -549,6 +549,12 @@ func crossCorpus(t *testing.T) map[string]crossInput {
 		add("ranges/"+tc.name, tc.b, nil, tc.want != "")
 	}
 
+	// Dumbbells: the ids of their dots and links, and a table whose corner
+	// has the name of a series.
+	for _, tc := range dumbbellCases(t) {
+		add("dumbbell/"+tc.name, tc.b, tc.table, tc.want != "")
+	}
+
 	if dir := os.Getenv("HP_CROSSCHECK_DIR"); dir != "" {
 		files, err := filepath.Glob(filepath.Join(dir, "*.svg"))
 		if err != nil {

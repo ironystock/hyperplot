@@ -1,0 +1,80 @@
+{
+  "fixture": "slope-band",
+  "about": "A slope chart: three lines over two categories, with a dot at each end and the name and value written beside it. Lines over categories are read in mode x, a row per category that lists every line. On the right two values are so close that their labels would collide: one moves aside, with a line back to its point, and none is dropped, so that every line is named where it ends.",
+  "level": 3,
+  "input": "input.json",
+  "reference": { "chart": "chart.svg", "table": "table.html" },
+  "forbid": {
+    "elements": ["script", "foreignObject"], "attrs": ["style"], "attrPrefixes": ["on"],
+    "where": [
+      { "sel": "svg", "attrs": ["transform"] },
+      { "sel": "g.hp-marks", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-labels", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-hover", "attrs": ["transform"], "deep": true }
+    ]
+  },
+  "raw": { "absent": ["\r"] },
+  "server": [
+    {
+      "sel": "svg", "count": 1, "classes": ["hp"],
+      "attrs": { "id": "sl", "role": "img", "tabindex": "0", "aria-labelledby": "sl-title", "aria-describedby": "sl-desc", "data-hp": "1", "data-hp-x": "band" },
+      "match": {
+        "data-hp-plot": "^-?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$",
+        "data-hp-y": "^linear -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$"
+      }
+    },
+    { "sel": "svg.hp-anim", "count": 1, "should": true },
+    { "sel": "g.hp-marks > g.hp-series", "count": 3 },
+    { "sel": "g.hp-series > path.hp-line", "count": 3, "should": true },
+    { "sel": "g.hp-series > .hp-dot", "count": 6, "should": true },
+    { "sel": "g.hp-series[data-hp-series=\"Ohio\"] > .hp-dot > title", "count": 2, "should": true },
+    { "sel": "line.hp-crosshair", "count": 1, "attrs": { "visibility": "hidden" }, "note": "mode x, over categories too" },
+    { "sel": "rect.hp-band-hl", "count": 0 },
+    { "sel": "g.hp-labels > text.hp-end-label", "count": 6, "should": true, "note": "a label at each end of every line: labels are the server's own, but none that is wanted is dropped" },
+    { "sel": "g.hp-labels > path.hp-leader", "count": 1, "should": true, "note": "one label moved aside; where it stands is the server's choice" },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1,
+      "tips": { "mode": "x", "count": 2, "k": ["2020", "2025"], "names": ["Ohio", "Iowa", "Utah"] }
+    },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1, "should": true,
+      "tips": {
+        "slots": [[1, "Ohio"], [2, "Iowa"], [3, "Utah"]],
+        "entries": [[["Ohio", "46%"], ["Iowa", "58%"], ["Utah", "52%"]], [["Ohio", "58%"], ["Iowa", "47%"], ["Utah", "57%"]]]
+      }
+    },
+    { "in": "table", "sel": "table.hp-table", "count": 1, "attrs": { "id": "sl-table" } },
+    { "in": "table", "sel": "thead th", "count": 4, "attrs": { "scope": "col" } },
+    { "in": "table", "sel": "tbody > tr", "count": 2 },
+    { "in": "table", "sel": "tr#sl-r-46294705 > td", "count": 3, "should": true },
+    { "in": "table", "sel": "td > span.hp-sr", "count": 0 }
+  ],
+  "client": {
+    "geometry": { "plot": [24, 26, 308, 178], "x": ["band"], "y": ["linear", 40, 60] },
+    "tips": { "mode": "x", "n": 2, "ord": [0, 1], "k": ["2020", "2025"] },
+    "hover": [
+      { "at": [93, 100], "index": 0 },
+      { "at": [150, 100], "index": 0, "note": "nearer the first category" },
+      { "at": [180, 100], "index": 1 },
+      { "at": [30, 100], "index": 0, "note": "over the labels at the left" }
+    ],
+    "tooltip": [
+      { "at": [93, 100], "heading": "2020", "rows": [[1, "Ohio", "46%"], [2, "Iowa", "58%"], [3, "Utah", "52%"]] },
+      { "at": [231, 60], "heading": "2025", "rows": [[1, "Ohio", "58%"], [2, "Iowa", "47%"], [3, "Utah", "57%"]] }
+    ],
+    "keyboard": [
+      { "keys": ["Home"], "live": "2020: Ohio 46%, Iowa 58%, Utah 52%", "consumed": true },
+      { "keys": ["Home", "ArrowRight"], "live": "2025: Ohio 58%, Iowa 47%, Utah 57%", "consumed": true }
+    ],
+    "select": [
+      {
+        "click": [93, 100], "target": "svg",
+        "detail": { "chart": "sl", "x": "2020", "series": "", "index": 0 },
+        "params": { "hp-chart": "sl", "hp-x": "2020" }
+      }
+    ],
+    "brush": [
+      { "from": 60, "to": 200, "detail": null, "note": "band x axes are not brushable in spec 1" }
+    ]
+  }
+}

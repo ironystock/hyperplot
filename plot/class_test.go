@@ -40,6 +40,12 @@ func withClass(m Mark, class string) Mark {
 	case Candle:
 		m.Class = class
 		return m
+	case Dumbbell:
+		m.Class = class
+		return m
+	case Diverging:
+		m.Class = class
+		return m
 	}
 	return m
 }
@@ -76,6 +82,9 @@ func TestClass(t *testing.T) {
 		{"Waterfall", []Mark{Waterfall{Name: "Toronto", X: Categories{"a", "b", "c", "d"}, Y: []float64{120, 45, -30, nan}, Totals: []bool{true, false, false, true}, Slot: 3}}, 2, 0, 1, true},
 		{"Box", []Mark{Box{Name: "Toronto", X: cats, Samples: [][]float64{{1, 2, 3, 4}, {2, 3, 4, 9}, {1, 1, 2}}, Slot: 3}, Box{Name: "Boston", X: cats, Stats: []BoxStats{{1, 2, 3, 4, 5}, {1, 2, 3, 4, 5}, {1, 2, 3, 4, 5}}}}, 1, 0, 0, false},
 		{"Box pointer", []Mark{&Box{Name: "Toronto", X: cats, Samples: [][]float64{{1, 2, 3, 4}, {2, 3}, {1}}, Slot: 3}}, 1, 0, 0, false},
+		{"Dumbbell", []Mark{Dumbbell{Name: "Toronto", X: cats, Y: []float64{1, 2, 3}, Slot: 3}, Dumbbell{Name: "Boston", X: cats, Y: []float64{2, 1, 2}}}, 1, 0, 0, false},
+		{"Diverging", []Mark{Diverging{Name: "Toronto", X: cats, Y: []float64{1, 2, 3}, Slot: 3}, Diverging{Name: "Boston", X: cats, Y: []float64{2, 1, 2}}}, 1, 0, 0, false},
+		{"Line with end labels", []Mark{Line{Name: "Toronto", X: cats, Y: []float64{1, 2, 3}, Slot: 3, EndLabels: true}, Line{Name: "Boston", X: cats, Y: []float64{2, 1, 2}, Points: true, EndLabels: true}}, 1, 1, 0, true},
 		{"Candle", []Mark{Candle{Name: "Toronto", X: x, Open: o, High: h, Low: l, Close: c, Slot: 3}, other}, 2, 0, 0, false},
 	}
 	const cls = "team-tor rival"

@@ -1,14 +1,21 @@
 """render.py: draw hx-plot charts as SVG, and their data tables, in Python.
 
 This is the part of a server that the wire spec (spec/spec.md) is about. It
-draws lines, areas, bars, dots, waterfalls, box plots, candles and binned
-cells, horizontal rules, and vertical rules, shaded ranges and shapes
+draws lines, areas, bars, bullets, dots, waterfalls, box plots, candles and
+binned cells, horizontal rules, and vertical rules, shaded ranges and shapes
 (RuleX, SpanX, SpanY, Shape), on a time, linear, log or band (category) x
 axis and a linear or log y axis:
 
 - lines and areas are hovered by x (mode "x", spec §3.5), and on a time
   axis they can slide as their window moves (spec §4.4);
 - bars take a band axis, grouped or stacked (mode "band");
+- bullets (Bullet, Go's Bullet) take a band axis too: a thin bar per
+  category on its qualitative ranges, g.hp-ranges under the marks, with a
+  line across it at its target (path.hp-target, id {chart}-t-…, spec
+  §4.1). Their values are in parts, only those that the mark has ("270 K;
+  Target 250 K; Range Good"), and their legend, which wraps, says which
+  shade is which range. A chart holds one, with annotations only;
+  render_ranges.py checks and draws them;
 - a waterfall takes a band axis too (mode "band"), alone but for rules:
   floating bars of a running total, whose values are in parts (spec §3.5:
   "Change +30; Total 130"), with one table column per part (§3.8);
@@ -89,15 +96,17 @@ axis and a linear or log y axis:
   candles; a log x takes lines, areas and dots over numbers
   (_check_log);
 - Chart.horizontal (Go's Horizontal) exchanges the axes of a chart of
-  bars, boxes or dots over categories: the categories run down the left
+  bars, bullets, boxes or dots over categories: the categories run down the left
   and the values along the bottom. It is hovered in mode "el", row by row
   (spec §3.5.1). Everything keeps its position by role, px on the
   category's axis and y.py on the values', and Plan.at and Pen turn a
   position into x and y; render_rows.py lays it out and writes it;
-- a pie or donut (Pie, Go's Pie), a funnel (Funnel) and a treemap
-  (Treemap, one per group) have no axes and are hovered in mode "el",
-  element by element: render() hands their charts to render_el.py,
-  render_rows.py and render_treemap.py, and nothing below is about them.
+- a pie or donut (Pie, Go's Pie), a funnel (Funnel), a treemap (Treemap,
+  one per group), a gauge (Gauge) and a heatmap over two sets of
+  categories (Heatmap) have no axes and are hovered in mode "el", element
+  by element: render() hands their charts to render_el.py,
+  render_rows.py, render_treemap.py, render_ranges.py and
+  render_heatmap.py, and nothing below is about them.
 
 A chart with no data marks is drawn as an empty mode "x" chart. render()
 returns the <svg> and the <table> that goes with it (spec §3.8). Nothing in
@@ -114,7 +123,7 @@ render() is a pipeline with the stages of the Node example
 3. the mark list (3a, mark_list: one series per data mark, with keys and
    slots; rules are kept apart, since they are not series) with one
    drawer per kind (3b, DRAWERS): line, area, bar, dot, waterfall, box,
-   candle, cells, bins, rule;
+   candle, cells, bins, bullet, rule;
 4. the mode chooser (4a, choose_mode, spec §3.5, with what each mode
    hovers: rows_x, rows_band, points_xy) and one tips writer per mode (4b,
    TIPS_WRITERS): x, band, xy, el; a value with parts goes through parts() and
@@ -143,8 +152,8 @@ a missing or non-finite value, or one beyond ±1e300 (as in the Go and Node
 renderers), is a gap (in a waterfall, a skipped step; in a box's samples,
 ignored), and a box summary or a candle out of order is not drawn. Only a
 chart that cannot be drawn (a bad id, mismatched lengths, mixed x kinds, a
-category twice in one bar, waterfall, box or candle series, an x value
-twice in a candle series, a waterfall, a box, a candle or bins beside a
+category twice in one bar, bullet, waterfall, box or candle series, an x value
+twice in a candle series, a bullet, a waterfall, a box, a candle or bins beside a
 data mark they cannot share with, two candles, bins whose edges are not
 even or differ from another's, too small, an annotation of
 another x kind or whose labels or ends do not match its values in length,
@@ -152,7 +161,7 @@ a shape on a time or band x, equal_scale without both domains or on a
 time or band x, a log axis under a mark that needs a linear one or with a
 domain not above zero, a cells grid of the wrong shape, two cells marks, cells
 beside a mark other than dots, or on a time or band x, a horizontal chart of
-marks that are not bars, boxes or dots over categories)
+marks that are not bars, bullets, boxes or dots over categories)
 or that names an author class Go would reject (Mark.css, or an
 annotation's css) raises ValueError. An annotation range that ends before
 it starts, or has a missing end, is data: it is not drawn.
@@ -659,6 +668,117 @@ class Treemap:
     kind = 'treemap'
 
 
+@dataclass
+class Range:
+    """One qualitative range of a Bullet or a Gauge, such as "Poor", "Fair" or
+    "Good" (Go's Range). It starts where the one before it ends, so ranges
+    touch and leave no gap; the first starts at the end of the axis (a
+    Gauge's min)."""
+    to: float  # its upper end, which belongs to it: finite, and above the end of the range before
+    label: str = ''  # its name in values, the table, the description and the legend; '' reads as its bounds, "150–225 K"
+
+
+@dataclass
+class Bullet:
+    """One measure per category against a target, over qualitative ranges
+    (Go's Bullet): a thin bar from zero, a short line across it at the
+    target, and the ranges behind both. render_ranges.py draws it, in a
+    chart of its categories, upright (mode band) or, with
+    Chart.horizontal, one row per category (mode el).
+
+    xs holds the categories, each at most once, and ys their values. A
+    missing value draws no bar and still shows its category's ranges and
+    target. target holds one target per category (None or not finite for
+    none); without it the chart has no targets. ranges are at most 5, 3 is
+    usual; the first covers everything up to its end, values below zero
+    included. Values are in parts ("270 K; Target 250 K; Range Good"), so
+    that shade alone never says a range; one above the last range reads
+    "above Good".
+
+    A chart holds at most one Bullet, which shares it only with
+    annotations: measures on different scales take a chart each. The y
+    domain covers zero, every value, every target and every range's end."""
+    name: Optional[str]  # what the bars measure, such as "Revenue"
+    xs: Sequence[str]
+    ys: Sequence[Optional[float]] = ()
+    target: Optional[Sequence[Optional[float]]] = None
+    ranges: Sequence[Range] = ()
+    slot: int = 0  # its colour slot (1 to 8); 0 is 1
+    css: str = ''  # as Mark's
+    kind = 'bullet'
+
+
+@dataclass
+class Gauge:
+    """One value on a scale over the top half of a circle, with optional
+    ranges and a target (Go's Gauge). render_ranges.py draws it, in hover
+    mode el with one row. Prefer a Bullet for several values side by side:
+    lengths on one scale are easier to compare than angles.
+
+    The value is written in the middle, over the name of its range. A
+    missing one (None, not finite, beyond ±1e300) draws the scale alone and
+    reads "no data"; one past an end of the scale is drawn at that end,
+    written as it is, and with ranges reads "above the scale" or "below the
+    scale". A target off the scale is read, not drawn. Its values are in
+    parts: "72%; Target 80%; Range Good; Scale 0% to 100%".
+
+    A gauge is drawn alone. It has no axes: of the chart's options it uses
+    id, title, width, height, unit and y_label (what it measures when name
+    is empty). It never animates, as a Pie does not."""
+    name: Optional[str]  # what it measures, such as "CPU"
+    value: Optional[float]
+    min: float  # the ends of the scale: finite, min below max
+    max: float
+    ranges: Sequence[Range] = ()  # at most 5, each ending above min and not above max
+    target: Optional[float] = None  # None for none; 0 is a target of 0
+    slot: int = 0  # its colour slot (1 to 8); 0 is 1
+    css: str = ''  # as Mark's
+    format: Optional[Callable[[float], str]] = None  # a value's text, '' for none; None: value_form
+    kind = 'gauge'
+
+
+@dataclass
+class Heatmap:
+    """A grid of cells over two sets of categories, each coloured by its
+    value in steps of the sequential ramp (Go's Heatmap), such as load by
+    weekday and hour. render_heatmap.py draws it, in hover mode el, one row
+    per cell, which the keyboard steps through in four directions. For
+    cells over two axes of numbers use Cells.
+
+    The data are one entry per cell, in any order: ys[i] is the value in
+    column xs[i] and row rows[i]. Columns and rows stand in the order in
+    which they first appear. A cell that is not given, or whose value is
+    missing (None, not finite, beyond ±1e300), is drawn hollow with a
+    slash, which no step looks like, and reads "no data".
+
+    thresholds (1 to 6 edges, finite and strictly ascending) split the
+    values into steps as those of Cells do, and the legend gives the range
+    of each. Without them there are five steps of equal, round width over
+    the chart's y_domain or, without that, over the values
+    (nice_thresholds), which moves with the data: give a live chart
+    thresholds or a y_domain, so that a cell keeps its colour while its
+    value does. show_values prints every value in its cell, or none when
+    one does not fit.
+
+    A cell's row has two keys, k its column and ky its row, and a select
+    sends both, hp-x and hp-y. The table is a matrix of the same rows and
+    columns.
+
+    A heatmap is drawn alone, with at most 2,000 cells. Every column and row
+    needs a name, and a cell given twice is an error. Of the chart's options
+    it uses id, title, width, height (0: 24 px a row), animate, unit,
+    y_domain and y_label (what the values are called when name is empty)."""
+    name: Optional[str]  # what the values measure, such as "Latency"
+    xs: Sequence[str]  # the column of each value
+    rows: Sequence[str]  # and its row
+    ys: Sequence[Optional[float]] = ()
+    thresholds: Sequence[float] = ()
+    show_values: bool = False  # print the values, without the unit
+    format: Optional[Callable[[float], str]] = None  # a value's and a threshold's text; None: value_form
+    kind = 'heatmap'
+
+
+ELEMENTS = (Pie, Funnel, Treemap, Gauge, Heatmap)  # the marks that stand on no axes, each drawn by a module of its own
 ANNOTATIONS = (RuleX, SpanX, SpanY, Shape)
 LABEL_CHAR = 6.5  # the width estimate of one label character, as the legend's (no width table here)
 DOT_RADIUS = 4  # a plain dot's radius
@@ -690,13 +810,13 @@ class Chart:
     shows 1:1 as CSS px."""
     id: str  # unique on the page and stable across frames (spec §4.1)
     title: str
-    marks: list[Union[Mark, Cells, Bins, Pie, Funnel, Treemap, Rule, RuleX, SpanX, SpanY, Shape]] = field(
-        default_factory=list)
+    marks: list[Union[Mark, Cells, Bins, Bullet, Pie, Funnel, Treemap, Gauge, Heatmap, Rule, RuleX, SpanX, SpanY,
+                      Shape]] = field(default_factory=list)
     width: float = 640
-    height: float = 320  # 0: as high as the rows of a horizontal chart or a funnel need
+    height: float = 320  # 0: as high as the rows of a horizontal chart, a funnel or a heatmap need
     animate: bool = False  # class hp-anim: slide and tween updates (spec §6.8)
     x_domain: Optional[tuple] = None  # (t0, t1) datetimes or (x0, x1) numbers, used exactly
-    y_domain: Optional[tuple[float, float]] = None  # used exactly; else a nice extent
+    y_domain: Optional[tuple[float, float]] = None  # used exactly; else a nice extent (a heatmap: what its steps split)
     unit: str = ''  # appended to every formatted value
     decimals: int = 2  # values are rounded to this many decimals for display
     tz: tzinfo = timezone.utc  # the zone of tick labels and row headings
@@ -719,12 +839,12 @@ class Chart:
     y_log: bool = False
     # Exchange the axes (Go's Horizontal): the categories down the left,
     # the values along the bottom, read row by row in mode el. For names
-    # that are long or many. Bars, boxes and dots over categories, and
-    # their annotations; x_ and y_ options keep their roles.
+    # that are long or many. Bars, bullets, boxes and dots over categories,
+    # and their annotations; x_ and y_ options keep their roles.
     horizontal: bool = False
-    # What the values are called, in a treemap, a funnel without a name and
-    # the description of a horizontal chart. Not drawn, and no other chart
-    # reads it.
+    # What the values are called, in a treemap, a funnel, a gauge or a
+    # heatmap without a name and the description of a horizontal chart. Not
+    # drawn but there, and no other chart reads it.
     y_label: str = ''
 
 
@@ -794,6 +914,7 @@ def steps(lo: float, hi: float, step: float) -> list[float]:
     return [n * step for n in range(math.ceil(lo / step - 1e-9), math.floor(hi / step + 1e-9) + 1)]
 
 
+LEGEND_ROW = 18  # a row of the legend, in px
 TICK_GAP_Y = 12  # an extended y's ticks: at least the tick font size apart (as Go)
 TICK_GAP_X = 12  # an extended x's labels: at least the tick font size apart (as Go's x labels)
 
@@ -835,7 +956,7 @@ def finite(v) -> Optional[float]:
     return f if math.isfinite(f) and abs(f) <= MAX_VALUE else None
 
 
-NAMED = (Mark, Cells, Bins, Pie, Funnel, Treemap)
+NAMED = (Mark, Cells, Bins, Bullet, *ELEMENTS)
 
 
 def _desc(i: int, m) -> str:
@@ -1352,17 +1473,17 @@ def _annot_extent(a, kind: str) -> list:
 def data_x_kind(marks: list[Mark]) -> Optional[str]:
     """The kind of x the data marks need ('time', 'linear' or 'band'), or
     None when none has an x value: band for categories, and always when
-    the chart has a bar, a waterfall or a box. Raises ValueError for marks
+    the chart has a bar, a bullet, a waterfall or a box. Raises ValueError for marks
     of two kinds."""
     found = {}
     for i, m in enumerate(marks):
         if (k := _x_kind(i, m)) is not None:
             found.setdefault(k, i)
-    if any(m.kind in ('bar', 'waterfall', 'box') for m in marks):
+    if any(m.kind in ('bar', 'bullet', 'waterfall', 'box') for m in marks):
         found.setdefault('band', None)
     if len(found) > 1:
         raise ValueError(f'x kinds {sorted(found)}: all marks in a chart use one kind of x '
-                         '(bars, waterfalls and boxes take categories)')
+                         '(bars, bullets, waterfalls and boxes take categories)')
     return next(iter(found), None)
 
 
@@ -1489,7 +1610,8 @@ class Point:
     and hi. A bubble's point has its size (None: missing, so not plotted)
     and its radius in px, r, which plan() sets once the plot is laid out
     (capped: clamped). A cell's point is its centre, its value in v and
-    its index in the grid in cell."""
+    its index in the grid in cell. A bullet's point is its value, and has
+    its target in target (None: none), without a value too."""
     x: object
     v: Optional[float]
     k: Optional[str]
@@ -1507,6 +1629,7 @@ class Point:
     ohlc: Optional[tuple[float, float, float, float]] = None
     cell: int = -1
     symbol: str = ''  # the symbol a dot is drawn as (SYMBOLS), '' for a circle
+    target: Optional[float] = None
 
 
 @dataclass
@@ -1549,12 +1672,21 @@ class Series:
         """The plotted points, in data order."""
         return [p for p in self.points if p.hi is not None]
 
+    def has_data(self) -> bool:
+        """Whether the series shows anything: a plotted point, or a bullet's
+        target or ranges, which say something without a value."""
+        if self.kind == 'bullet' and any(p.k is not None and (self.mark.ranges or p.target is not None)
+                                         for p in self.points):
+            return True
+        return bool(self.plotted())
+
 
 def mark_list(marks: list[Mark], x) -> list[Series]:
     """The chart's series in mark order: display names, keys from the series
     key set, and slots 1, 2, ... An unnamed series (no name, or ''), as in
     the Go renderer, is shown as 'Series N' (N from 1) and keyed '#index'
-    (from 0) among data marks. Every point stays in the list, so lines can
+    (from 0) among data marks. A bullet, the only one of its chart, may name
+    its slot. Every point stays in the list, so lines can
     break at missing values. A box has one point per category, whose value
     box_edges fills in; a candle's points take its closes as values, and
     candle_edges checks its prices. A cells mark (check_cells has made
@@ -1585,8 +1717,10 @@ def mark_list(marks: list[Mark], x) -> list[Series]:
                 pt.is_total = bool(m.totals[j])
             if m.kind == 'cells':
                 pt.cell = j
+            if m.kind == 'bullet' and m.target is not None and ok:
+                pt.target = finite(m.target[j])
             pts.append(pt)
-        out.append(Series(m, m.kind, n, sk, i + 1, pts, before.get(m.kind, 0), css=author_classes(m.css),
+        out.append(Series(m, m.kind, n, sk, getattr(m, 'slot', 0) or i + 1, pts, before.get(m.kind, 0), css=author_classes(m.css),
                           grid=getattr(m, 'grid', None), edges=getattr(m, 'edges', ())))
         before[m.kind] = before.get(m.kind, 0) + 1
     return out
@@ -1598,7 +1732,7 @@ def stack(series: list[Series], on: bool) -> None:
     """Set each point's edges, lo and hi, in data units.
 
     Unstacked, a line or dot is its value, a bar (or an interval's, of
-    bins) spans zero to its value and
+    bins, or a bullet's) spans zero to its value and
     an area its base (or zero) to its value; an area point whose base value
     is missing is not plotted. Stacked (on), bars stack by category,
     positive values upward from zero and negative values downward from
@@ -1613,7 +1747,8 @@ def stack(series: list[Series], on: bool) -> None:
     candle its low and high (candle_edges) and a cell its centre
     (cell_edges), never stacked.
 
-    Then each series' at lists its plotted points by row key."""
+    Then each series' at lists its plotted points by row key, and a
+    bullet's points that have a target alone."""
     pile: dict = {}  # area totals by x key
     pos: dict = {}  # bar totals by category, upward
     neg: dict = {}  # and downward
@@ -1662,8 +1797,9 @@ def stack(series: list[Series], on: bool) -> None:
         pile.update(own)
     for s in series:
         s.at = {}
-        for pt in s.plotted():
-            s.at.setdefault(pt.k, []).append(pt)
+        for pt in s.points:
+            if pt.hi is not None or pt.target is not None:
+                s.at.setdefault(pt.k, []).append(pt)
 
 
 def running_total(s: Series) -> None:
@@ -2012,7 +2148,7 @@ def _describe_dropped(p: Plan) -> str:
     return out
 
 
-LOG_Y_REFUSES = {'bar': 'bars', 'area': 'areas', 'waterfall': 'waterfalls', 'bins': 'bins'}
+LOG_Y_REFUSES = {'bar': 'bars', 'bullet': 'bullets', 'area': 'areas', 'waterfall': 'waterfalls', 'bins': 'bins'}
 
 
 def _check_log(c: Chart, marks: list[Mark], annots: Sequence[tuple[int, object]], kind: Optional[str]) -> None:
@@ -2048,13 +2184,13 @@ def _check_log(c: Chart, marks: list[Mark], annots: Sequence[tuple[int, object]]
 
 def choose_mode(kinds: set[str], band: bool = False, horizontal: bool = False) -> str:
     """The hover mode of spec §3.5: el in a horizontal chart, whose rows run
-    down it; otherwise band if the chart has a bar, a
+    down it; otherwise band if the chart has a bar, a bullet, a
     waterfall or a box, or a candle on a band axis (band: the x axis is a
     band axis); otherwise x if it has a line, an area, bins or a candle, or no
     data marks; otherwise (only dots and cells) xy."""
     if horizontal:
         return 'el'
-    if 'bar' in kinds or 'waterfall' in kinds or 'box' in kinds or ('candle' in kinds and band):
+    if kinds & {'bar', 'bullet', 'waterfall', 'box'} or ('candle' in kinds and band):
         return 'band'
     if not kinds or kinds & {'line', 'area', 'candle', 'bins'}:
         return 'x'
@@ -2129,7 +2265,10 @@ class Plan:
     has_annots: bool = False
     has_overlay: bool = False  # the chart has a Shape with over: it writes g.hp-overlay
     bubble_max: float = 0.0  # the size drawn at the bubble radius (bubble_max): 0 when every size is 0
-    legend: bool = False  # the chart draws a legend: two or more series, or cells (show_legend)
+    # The height of the legend in px, 0 for none: one row for two or more
+    # series or for cells, and what a bullet's keys need.
+    legend: int = 0
+    keys: list = field(default_factory=list)  # a bullet's legend, placed (render_ranges.legend)
     clip: float = CLIP_PAD  # how far the clip rect overhangs the plot (_clip)
 
     @property
@@ -2278,26 +2417,26 @@ def _check_bubble(b: Bubble) -> None:
         raise ValueError('bubble.label and bubble.unit are strings')
 
 
-def _layout(c: Chart, x, y: y_linear, legend: bool) -> tuple[float, float, float, float]:
+def _layout(c: Chart, x, y: y_linear, legend: int) -> tuple[float, float, float, float]:
     """The plot rectangle (§4.2), as (left, top, right, bottom): room for
     the y tick labels on the left, the x tick labels below and, when it
-    draws one (legend: several series, or cells), a legend above. A time or
+    draws one (legend, its height), a legend above. A time or
     linear axis keeps room on the right for a tick label centred on the
     edge."""
     W, H = c.width, c.height
     L = min(max((len(s) for s in y.labels), default=0) * 7 + 12, W * 0.4)
     R = W - (x.room if x else 12)
-    T = 26 if legend else 8
+    T = 8 + legend
     B = H - 22  # T and B as _plot_height counts on
     if not (L < R and T < B):
         raise ValueError(f'{W} x {H} is too small to draw a plot')
     return L, T, R, B
 
 
-def _plot_height(c: Chart, legend: bool) -> float:
+def _plot_height(c: Chart, legend: int) -> float:
     """The plot's height in px, which depends on the chart's and the legend
     only, so that a log y axis can choose its ticks before _layout."""
-    return c.height - 22 - (26 if legend else 8)
+    return c.height - 22 - (8 + legend)
 
 
 def bubble_max(c: Chart, series: list[Series]) -> float:
@@ -2413,14 +2552,15 @@ def _check_id(c: Chart) -> None:
 
 def plan(c: Chart) -> Plan:
     """Validate c and lay it out: scales, series, plot rectangle and rows."""
-    import render_rows  # here, because it imports this module
+    import render_ranges  # here, because they import this module
+    import render_rows
     _check_id(c)
     render_rows.check_horizontal(c)
-    marks = [m for m in c.marks if isinstance(m, (Mark, Cells, Bins))]
+    marks = [m for m in c.marks if isinstance(m, (Mark, Cells, Bins, Bullet))]
     rules = [m for m in c.marks if isinstance(m, Rule)]
     annots = [(i, m) for i, m in enumerate(c.marks) if isinstance(m, ANNOTATIONS)]
     if len(marks) + len(rules) + len(annots) != len(c.marks):
-        raise ValueError('marks: draw Mark, Cells, Bins, Rule, RuleX, SpanX, SpanY and Shape values')
+        raise ValueError('marks: draw Mark, Cells, Bins, Bullet, Rule, RuleX, SpanX, SpanY and Shape values')
     for i, a in annots:
         _check_annot(i, a)
     if len(marks) > MAX_SERIES:
@@ -2433,6 +2573,9 @@ def plan(c: Chart) -> Plan:
         if isinstance(m, Bins):  # and a BinsMark: one point per interval, at its centre
             _check_css(i, m)
             marks[i] = check_bins(i, m)
+            continue
+        if isinstance(m, Bullet):  # and a BulletMark
+            marks[i] = render_ranges.check_bullet(i, m)
             continue
         if m.kind not in KINDS:
             raise ValueError(f'{_desc(i, m)}: the kind is one of {", ".join(KINDS)}')
@@ -2465,6 +2608,14 @@ def plan(c: Chart) -> Plan:
             a, b = max(i, wf), min(i, wf)
             raise ValueError(f'{_desc(a, marks[a])} cannot share a chart with {_desc(b, marks[b])}: '
                              'a waterfall shares a chart only with rules')
+    # And so is a bullet, whose ranges lie behind the whole chart.
+    if (bl := next((i for i, m in enumerate(marks) if m.kind == 'bullet'), None)) is not None and len(marks) > 1:
+        i = next(i for i in range(len(marks)) if i != bl)
+        if marks[i].kind == 'bullet':
+            raise ValueError(f'{_desc(i, marks[i])}: a chart holds at most one bullet; use small multiples')
+        a, b = max(i, bl), min(i, bl)
+        raise ValueError(f'{_desc(a, marks[a])} cannot share a chart with {_desc(b, marks[b])}: '
+                         'a bullet shares a chart only with annotations')
     # And a box shares a chart only with other boxes and rules.
     if (bx := next((i for i, m in enumerate(marks) if m.kind == 'box'), None)) is not None:
         for i, m in enumerate(marks):
@@ -2553,7 +2704,7 @@ def plan(c: Chart) -> Plan:
     band = x is not None and x.kind == 'band'
     mode = choose_mode({m.kind for m in marks}, band, c.horizontal)
     for i, m in enumerate(marks):  # as in the Go renderer: one bar (or step, box, candle) per category and series
-        if m.kind in ('bar', 'waterfall', 'box') or (m.kind == 'candle' and band):
+        if m.kind in ('bar', 'bullet', 'waterfall', 'box') or (m.kind == 'candle' and band):
             seen: set = set()
             for cat in m.xs:
                 if cat in seen:
@@ -2574,20 +2725,26 @@ def plan(c: Chart) -> Plan:
         s.dropped = drop
     stack(series, c.stack)
 
-    # The y mapper, over every edge, rule, drawn SpanY and drawn figure. Bars, bins, areas
-    # and waterfalls include zero; boxes and candles do not.
+    # The y mapper, over every edge, rule, drawn SpanY and drawn figure, and a bullet's
+    # targets and ranges. Bars, bullets, bins, areas and waterfalls include zero; boxes
+    # and candles do not.
     values = [v for s in series for p in s.points for v in (p.lo, p.hi) if v is not None]
     values += [y for r in rules if (y := finite(r.y)) is not None]
     values += [v for _, a in annots if isinstance(a, SpanY) and (ends := _span_y(a)) for v in ends
                if v > 0 or not c.y_log]  # on a log axis a range may start at or below zero
     values += shape_y
-    zero = any(s.kind in ('bar', 'area', 'waterfall', 'bins') for s in series)
-    legend = len(series) > 1 or cl is not None  # the ramp's keys are the only key to the cells' colours
+    if bl is not None:
+        values += [pt.target for pt in series[0].points if pt.target is not None] + [r.to for r in marks[bl].ranges]
+    zero = any(s.kind in ('bar', 'bullet', 'area', 'waterfall', 'bins') for s in series)
+    # The ramp's keys are the only key to the cells' colours, as a bullet's are to its targets and ranges.
+    legend, legend_keys = LEGEND_ROW * (len(series) > 1 or cl is not None), []
+    if bl is not None:
+        legend_keys, legend = render_ranges.legend(c, series[0], render_rows.legend_room(c))
     layout = _layout
     if c.horizontal:
         layout = partial(render_rows.layout, auto=c.height == 0)
         if c.height == 0:
-            c = replace(c, height=render_rows.auto_height(c, series, x.cats))
+            c = replace(c, height=render_rows.auto_height(c, series, x.cats, legend))
 
     def log_y(domain: Optional[tuple[float, float]]) -> y_log:
         return Y_MAPPERS['log'](domain, values, _plot_height(c, legend))
@@ -2666,7 +2823,7 @@ def plan(c: Chart) -> Plan:
     p.has_annots = any(not (isinstance(a, Shape) and a.over) for _, a in annots)
     p.has_overlay = any(isinstance(a, Shape) and a.over for _, a in annots)
     p.bubble_max = mx
-    p.legend = legend
+    p.legend, p.keys = legend, legend_keys
     p.clip = _clip(series)
     # As in Go, x annotations need data marks with x values; shapes and
     # y ranges do not.
@@ -2722,6 +2879,8 @@ def part_labels(s: Series) -> Optional[tuple[str, ...]]:
         return CANDLE_PARTS
     if s.sized:
         return ('', s.size_label)
+    if s.kind == 'bullet' and (s.mark.target is not None or s.mark.ranges):  # a part, and a column, only for what it has
+        return ('', *('Target',) * (s.mark.target is not None), *('Range',) * bool(s.mark.ranges))
     return None
 
 
@@ -2755,9 +2914,13 @@ def parts(p: Plan, s: Series, pt: Optional[Point]) -> list[tuple[str, Optional[s
     none when no candle is drawn. A change beyond ±1e300 (prices near the
     limit) is missing, and so left out, as in Go. A bubble's are its y
     value, unlabelled, and its size labelled with the bubble scale's label
-    ("40 ms; Requests 5000")."""
+    ("40 ms; Requests 5000"), and a bullet's its value, its target and the
+    range the value is in (render_ranges.bullet_parts)."""
     if s.kind == 'box':
         return list(zip(part_labels(s), box_parts(p, s, pt)))
+    if s.kind == 'bullet':
+        import render_ranges  # here, because it imports this module
+        return render_ranges.bullet_parts(p, s, pt)
     if s.kind == 'dot':  # a bubble: its y, unlabelled, then its size
         if pt is None or pt.hi is None:
             return [('', None), (s.size_label, None)]
@@ -2878,7 +3041,9 @@ def value(p: Plan, s: Series, pt: Point) -> str:
     value."""
     if s.kind == 'cells':
         return cell_value(s, pt)
-    return join_parts(parts(p, s, pt)) if part_labels(s) else p.fmt(pt.v)
+    if part_labels(s):
+        return join_parts(parts(p, s, pt))
+    return wf_number(p, pt.v) if s.kind == 'bullet' else p.fmt(pt.v)  # a bullet writes a value one way, in parts or not
 
 
 # ---- Stage 3b: drawers, one per kind -----------------------------------------
@@ -2946,6 +3111,12 @@ def draw_bar(p: Plan, s: Series) -> list[str]:
         out.append(f'<path id="{p.c.id}-b-{s.key}-{p.x.cat_keys[cat]}" class="hp-bar" d="{d}" fill="currentColor">'
                    f'<title>{xml_text(f"{s.name} · {cat}: {p.fmt(pt.v)}")}</title></path>')
     return out
+
+
+def draw_bullet(p: Plan, s: Series) -> list[str]:
+    """A bullet's bars and targets (render_ranges.draw_bullet)."""
+    import render_ranges  # here, because it imports this module
+    return render_ranges.draw_bullet(p, s)
 
 
 def draw_dot(p: Plan, s: Series) -> list[str]:
@@ -3634,6 +3805,14 @@ class Grid:
         """The ramp class of v, 1 to 7 (RAMP_CLASSES)."""
         return RAMP_CLASSES[len(self.edges) + 1][self.step(v) - 1]
 
+    def ramp_keys(self) -> list[tuple[int, str]]:
+        """The legend's keys to the steps, each its ramp class and its range
+        ("< 10%", "10%–20%", "≥ 40%"). They depend on the thresholds only,
+        so the legend stays put while values change."""
+        at = [self.number(t) for t in self.edges]
+        return list(zip(RAMP_CLASSES[len(at) + 1],
+                        [f'< {at[0]}', *(f'{a}–{b}' for a, b in zip(at, at[1:])), f'≥ {at[-1]}']))
+
     def number(self, v: float) -> str:
         """A value or a threshold as text: Cells.format's (the missing form
         when it writes nothing), or value_form's."""
@@ -3766,23 +3945,10 @@ def draw_cells(p: Plan, s: Series) -> list[str]:
 
 def cell_legend(s: Series) -> list[tuple[str, str, str, str]]:
     """The legend's ramp keys for a cells series, one per step with its
-    range ("< 10%", "10%–20%", "≥ 40%"), as _legend's entries: a swatch of
-    class hp-key hp-q{N} at the class's fallback opacity, without the
-    series' slot or author classes. They depend on the thresholds only,
-    so the legend stays put while values change."""
-    g = s.grid
-    n = len(g.edges) + 1
-    out = []
-    for k in range(n):
-        if k == 0:
-            label = f'< {g.number(g.edges[0])}'
-        elif k == n - 1:
-            label = f'≥ {g.number(g.edges[n - 2])}'
-        else:
-            label = f'{g.number(g.edges[k - 1])}–{g.number(g.edges[k])}'
-        q = RAMP_CLASSES[n][k]
-        out.append((f'hp-key hp-q{q}', 'swatch', label, RAMP_OPACITY[q]))
-    return out
+    range (Grid.ramp_keys), as _legend's entries: a swatch of class hp-key
+    hp-q{N} at the class's fallback opacity, without the series' slot or
+    author classes."""
+    return [(f'hp-key hp-q{q}', 'swatch', label, RAMP_OPACITY[q]) for q, label in s.grid.ramp_keys()]
 
 
 def describe_cells(p: Plan, s: Series) -> str:
@@ -4257,7 +4423,7 @@ def bin_counts(values: Iterable, edges: Optional[Sequence[float]]) -> Optional[l
     return out
 
 
-DRAWERS = {'line': draw_line, 'area': draw_area, 'bar': draw_bar, 'dot': draw_dot, 'waterfall': draw_waterfall,
+DRAWERS = {'line': draw_line, 'area': draw_area, 'bar': draw_bar, 'bullet': draw_bullet, 'dot': draw_dot, 'waterfall': draw_waterfall,
            'box': draw_box, 'candle': draw_candle, 'cells': draw_cells, 'bins': draw_bins, 'rule': draw_rule}
 
 
@@ -4450,16 +4616,19 @@ TABLE_WRITERS = {'flat': table_flat, 'point': table_point}
 # ---- The chart ----------------------------------------------------------------
 
 def render(c: Chart) -> tuple[str, str]:
-    """One frame of chart c: (svg, table). A chart with a Pie, a Funnel or a
-    Treemap goes to the module of the first of them, which shares no axes
-    with what follows."""
+    """One frame of chart c: (svg, table). A chart with an element mark
+    (ELEMENTS) goes to the module of the first of them, which shares no
+    axes with what follows."""
     import render_el  # here, because they import this module
+    import render_heatmap
+    import render_ranges
     import render_rows
     import render_treemap
-    el = next((m for m in c.marks if isinstance(m, (Pie, Funnel, Treemap))), None)
+    el = next((m for m in c.marks if isinstance(m, ELEMENTS)), None)
     if el is not None:
         render_rows.check_horizontal(c)
-        draw = {'pie': render_el.render, 'funnel': render_rows.render_funnel, 'treemap': render_treemap.render}
+        draw = {'pie': render_el.render, 'funnel': render_rows.render_funnel, 'treemap': render_treemap.render,
+                'gauge': render_ranges.render_gauge, 'heatmap': render_heatmap.render}
         return draw[el.kind](c)
     p = plan(c)
     return (render_rows.svg if p.turn else _svg)(p), TABLE_WRITERS['point' if p.mode == 'xy' else 'flat'](p)
@@ -4514,9 +4683,13 @@ def _svg_head(c: Chart, box: tuple[float, float, float, float], clip: float, sca
 
 
 def _legend_svg(p: Plan) -> list[str]:
-    """g.hp-legend with the entries of _legend, or nothing."""
+    """g.hp-legend with the entries of _legend, or a bullet's own (Plan.keys),
+    or nothing."""
     if not p.legend:
         return []
+    if p.keys:
+        import render_el  # here, because it imports this module
+        return render_el.legend_svg(p.keys)
     out = ['<g class="hp-legend" aria-hidden="true">']
     lx = 0.0
     for cls, shape, label, opacity in _legend(p):
@@ -4572,6 +4745,14 @@ def _dot_labels(p: Plan) -> list[str]:
     return out
 
 
+def draw_ranges(p: Plan) -> list[str]:
+    """g.hp-ranges with a bullet's ranges, or nothing."""
+    if not any(s.kind == 'bullet' and s.mark.ranges for s in p.series):
+        return []
+    import render_ranges  # here, because it imports this module
+    return render_ranges.draw_ranges(p, p.series[0])
+
+
 def _svg(p: Plan) -> str:
     c, x, y = p.c, p.x, p.y
     L, T, R, B = p.left, p.top, p.right, p.bottom
@@ -4585,6 +4766,7 @@ def _svg(p: Plan) -> str:
     out.append('</g>')
     if p.has_annots:  # under the band highlight and the marks
         out += draw_annots(p)
+    out += draw_ranges(p)
     if p.mode == 'band':  # spec §3.3: the band highlight sits under the bars, hidden
         out.append(f'<rect class="hp-band-hl" visibility="hidden" x="{num(L)}" y="{num(T)}" width="{num(x.bw)}" '
                    f'height="{num(B - T)}" fill="currentColor" fill-opacity="0.06"/>')
@@ -4651,9 +4833,9 @@ def _nothing_drawn(p: Plan) -> bool:
     no dot drawn, or one with bins and nothing drawn, which says "No data"
     as an empty chart does. (A waterfall or a box shares its chart only with its own kind, a candle
     only with lines and cells only with dots, so one such series
-    decides.)"""
-    return (any(s.kind in ('waterfall', 'box', 'candle', 'cells', 'bins') for s in p.series)
-            and not any(s.plotted() for s in p.series))
+    decides.) A bullet's targets and ranges are drawn without a value too."""
+    return (any(s.kind in ('waterfall', 'bullet', 'box', 'candle', 'cells', 'bins') for s in p.series)
+            and not any(s.has_data() for s in p.series))
 
 
 def _describe_candles(p: Plan) -> str:
@@ -4782,6 +4964,9 @@ def _describe_data(p: Plan) -> str:
     data marks."""
     if p.series[0].kind == 'waterfall':  # the only data mark (plan)
         return _describe_waterfall(p, p.series[0])
+    if p.series[0].kind == 'bullet':  # likewise
+        import render_ranges  # here, because it imports this module
+        return render_ranges.describe_bullet(p, p.series[0], f' {p.x.describe()}' if p.x and p.x.cats else '')
     if p.series[0].kind == 'box':  # with other boxes only (plan)
         return _describe_boxes(p)
     if any(s.kind == 'candle' for s in p.series):  # with lines only (plan)

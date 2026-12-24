@@ -65,7 +65,7 @@ func r2(v float64) float64 {
 }
 
 // tipMode returns the hover mode (spec/spec.md §3.5): "band" for charts
-// with bars, a waterfall, boxes, bullets or a candle over Categories, "xy" for
+// with bars, a waterfall, boxes, bullets, dumbbells, diverging bars or a candle over Categories, "xy" for
 // charts with only dots and cells, "el" for marks drawn without scales (a
 // Pie, a Funnel, Treemaps, a Gauge, a Heatmap, Radars, Units) and for a
 // horizontal chart, whose rows run down it, and "x" otherwise (lines, areas, bins, and a candle over time or
@@ -74,7 +74,7 @@ func (p *plan) tipMode() string {
 	if p.el != nil || p.turn {
 		return "el"
 	}
-	if p.has(kindBar, kindWaterfall, kindBox, kindBullet) || p.has(kindCandle) && p.xk == xBand {
+	if p.has(kindBar, kindWaterfall, kindBox, kindBullet, kindDumbbell, kindDiverging) || p.has(kindCandle) && p.xk == xBand {
 		return "band"
 	}
 	if len(p.series) > 0 && !p.has(kindLine, kindArea, kindCandle, kindBins) {
