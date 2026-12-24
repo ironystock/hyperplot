@@ -45,6 +45,7 @@ with a handful of points, and the times are all on 2026-03-03 in UTC.
 | `bar-keys-band/` | 3 | three grouped bar series on a band axis, two with keys of their own (`keys`) and one without: a bar that is not drawn (its key goes nowhere) and an empty key. `data-hp-key` on each drawn bar with a key (spec §3.3, a MAY, so `should`s), each entry's point key as its 4th element (spec §3.5, optional, so a `should`), no `p` in mode `band`, the table unchanged. The client sends the clicked bar's key as `hp-key`, none for the series without keys, and for a click off the bars, an assistive-technology click or Enter the key of the one keyed entry the reader sees, none for two, with a series the page's CSS hides left out (spec §6.6); a click's modifier keys go in the detail, never in the parameters |
 | `dot-keys-x/` | 3 | a line beside two dot series with keys (`keys`) on a linear x with both domains fixed, so mode `x`: each entry's point key (spec §3.5, a `should`), none for two points of a series at one x whose keys differ or for a point with no y, `data-hp-key` on each drawn dot with a key, no `p`. The client sends the clicked series' entry key, none for the line, and for a click off the series or Enter the one keyed entry's, none for two or none, with a series the page's CSS hides left out; Shift+Enter's `shiftKey`, Ctrl+Enter's `ctrlKey`, Meta+Enter's `metaKey` and a click's modifier keys in the detail, never in the parameters, and Alt+Enter no select. Its `marks` section: the reference client with `hx-plot-marks.js`, where a pointer on a keyed dot (within its reach, spec §6.5: at least 6 px for a mouse and 24 px for a touch, and the whole drawn dot; the later dot on an exact tie, a hidden dot none) hovers and selects that dot's row, series and key, a pointer select on no dot sends no key, Enter keeps the row rule, and `data-hp-active` marks the active dot |
 | `keyorder-xy/` | 3 | two dot series on a linear x with both domains fixed whose chart asks the keyboard to step top to bottom (`keyOrder` `"y-desc"`), with three points at one y from both series: `ko` `"y-desc"` in the mode `xy` payload (spec §3.5, optional, so a `should`), and nothing else changed (rows in the plotted points' order, the table as without it). The client steps through the points top to bottom, left to right at equal y, on the `pts` coordinates: Home, End, the arrows, the announcement and a select by keys |
+| `pie-el/` | 3 | a donut (`pie` with `hole`) with a slice of 0%, an `other` that is not last in the input and a category of markup characters: mode `el` with one target per drawn slice (`data-hp-i`, `-e-` ids, a first-child `<title>` equal to its row's reading), a row and an anchor but no target for the slice of 0%, one series group per slice, no `data-hp-y` and no numeric x scale, no `hp-anim` though the input asks for it (`should`), labels that take no pointer events (`should`), and a table whose part columns join back to each value, with the total in a `<tfoot>`. The client hovers the slice under the pointer whatever anchor is nearer, and the slice of 0% by its anchor, steps with all four arrows, leaves a step past an end to the page, and selects a slice by click, tap and Enter |
 | `params.json` | 2, 3 | what the extension adds to requests, and how servers read `hp-*` parameters |
 
 Each chart directory holds:
@@ -77,7 +78,7 @@ fixtures use:
 | `y.domain` | two numbers: the y domain, exactly (`data-hp-y="linear y0 y1"`) | the data's extent, widened as the server likes |
 | `y.unit` | a suffix on every formatted y value (`" ms"`) | none |
 | `bubble` | the size scale shared by every `dot` with `size`: `{"max", "radius", "label", "unit"}`, each optional. A point of size s is drawn with radius `radius`·sqrt(s / `max`), so its area shows the size; `max` 0 or absent is the largest drawn size in the chart, and `radius` 0 or absent is 20. A radius is at most a quarter of the plot's shorter side. The size is the value's second part, `{label} {size}` (`label` defaults to `"Size"`, the size formatted as the server likes, then `unit` as `y.unit` is appended). With automatic domains the reference pads them so the largest bubble fits; a fixed `x.domain` or `y.domain` is kept exactly. Ignored when no `dot` has `size` | none |
-| `marks[].type` | `line`, `bar`, `dot`, `waterfall`, `box`, `candle` or `cells` (below), or an annotation: `rulex`, `spanx`, `spany` or `shape` (below) | |
+| `marks[].type` | `line`, `bar`, `dot`, `waterfall`, `box`, `candle`, `pie` or `cells` (below), or an annotation: `rulex`, `spanx`, `spany` or `shape` (below) | |
 | `marks[].name` | the series name | an unnamed series |
 | `marks[].x` | `{"times": […]}` (RFC 3339), `{"floats": […]}` or `{"categories": […]}` | |
 | `marks[].y` | numbers; `null` is a missing value (for a `waterfall`, the change at each step: `null` skips the step and the running total carries over); a `box` has no `y`, and a `candle` has none either (its prices are `open`, `high`, `low`, `close`) | |
@@ -98,6 +99,10 @@ fixtures use:
 | `marks[].figures` | `shape` only: its figures, in data units, each an object with one key: `{"line": [x0, y0, x1, y1]}`, a straight line; `{"circle": [cx, cy, r]}`; `{"arc": [cx, cy, r, from, to]}`, the arc of that circle counter-clockwise (as drawn, y growing upward) from the angle `from` to the angle `to` in degrees, 0 along +x and 90 along +y, the whole circle when `to − from` ≥ 360; `{"rect": [x0, y0, x1, y1, r]}`, the rectangle with those opposite corners (in either order) and corners rounded with radius `r` (0 square), held to half of each side. Without equal scales a circle is drawn as the ellipse the two axes imply. A figure with a `null` or non-finite number, a radius under 0 (or 0, for a circle or an arc), or an arc whose `to` is not after its `from` is not drawn (and is not an error) | |
 | `marks[].fill` | `shape` only: `true` fills the figures with a faint wash (`hp-shape-fill`) instead of stroking them | `false` |
 | `marks[].over` | `shape` only: `true` draws the shape over the data, in `g.hp-overlay` straight after `g.hp-marks`, instead of under it in `g.hp-annot` | `false` |
+| `marks[].hole` | `pie` only: the inner radius as a fraction of the outer, 0 to 0.9; above 0 the pie is a donut | 0 |
+| `marks[].other` | `pie` only: the category that is the rest of the whole. It is drawn last, after every other slice, wherever it stands in `x`, and in neutral ink (`hp-neutral`, spec §3.3) | none |
+| `marks[].slots` | `pie` only: one slot per category, 1 to 8, 0 for the lowest free one | every slice takes the lowest free slot, in drawing order |
+| `marks[].noLabels` | `pie` only: `true` leaves out the slices' labels, which a server SHOULD allow for three slices at most | `false` |
 | `marks[].x0`, `marks[].y0`, `marks[].cellSize`, `marks[].cols` | `cells` only: the grid's lower-left corner in data units, the width and height of a cell in data units (finite and positive), and the number of cells in a row (at least 1). Cell i covers [`x0` + c·`cellSize`, `x0` + (c+1)·`cellSize`) × [`y0` + r·`cellSize`, `y0` + (r+1)·`cellSize`), with c = i mod `cols` and r = ⌊i / `cols`⌋ | |
 | `marks[].values` | `cells` only: one number per cell, row-major with the bottom row first, a whole number of rows; `null` is an empty cell: not drawn, no row | |
 | `marks[].thresholds` | `cells` only: 1 to 6 numbers, strictly ascending, splitting the values into 2 to 7 steps: a value is in step 1 below the first, in step i+1 at or above the i-th and below the next. Steps take the ramp classes of spec §3.3 | |
@@ -128,6 +133,14 @@ cells included. With a fixed `x.domain`, a cell whose centre is outside
 it is drawn, clipped, but has no metadata or table row. A cell's key
 input is `"{cx}/{cy}"`, its centre in the number form.
 
+A `pie` (spec §3.5.1) is drawn alone. Its `x` holds categories, each at
+most once, and its `y` their sizes; a `null` or negative size is missing.
+Slices run clockwise from 12 o'clock in the order of `x` (with `other`
+last), each a series of its own whose name is the category; the pie's
+`name` says what the sizes measure, and heads the entries. A row's value
+is the size and its share of the whole, `"50; Share 50%"`. A missing size
+has a row, with `"–"`, and no slice.
+
 A `shape` (spec §3.3 "Shapes") needs a linear x (`floats`, or no x values
 yet). Each `shape` mark is drawn as one path of its figures, one subpath
 each, in `g.hp-annot` before every rule and range; a shape none of whose
@@ -146,7 +159,8 @@ quotes the reference's description to show which annotations it names
 FNV-1a ids), the assertion is marked `should`. So are part labels
 (`"Change"`, `"Total"`; a box's `"Low"`, `"Q1"`, `"Median"`, `"Q3"`,
 `"High"`, `"Outliers"`, `"n"`; a candle's `"Open"`, `"High"`, `"Low"`,
-`"Close"`, `"Change"`; a bubble's size label, `bubble.label`), text that quotes them (a native `<title>`), and
+`"Close"`, `"Change"`; a bubble's size label, `bubble.label`; a pie's
+`"Share"`), text that quotes them (a native `<title>`), and
 part columns (`th[data-hp-part]`), since spec §3.8 makes part columns a
 MAY; the validators' join rule checks part columns wherever a table has
 them.
@@ -203,11 +217,18 @@ them.
   - `geometry`: the parsed `data-hp-plot`, `data-hp-x` and `data-hp-y`.
   - `tips`: the parsed payload (`mode`, `n` points, keyboard `ord`, row keys).
   - `hover`: a pointer at viewBox coordinates `at` activates `index` (-1: none);
-    `scale` and `active` as under `select`.
+    `scale` and `active` as under `select`. `over`, when given (here and under
+    `tooltip`), lists selectors of the elements that lie
+    at that position, topmost first (`[]`: none), for a test whose DOM
+    cannot hit-test: mode `el` reads what is under the pointer (spec §6.5).
+    Under `select`, the `target` of a click or tap, when it is not `svg`,
+    is what lies there.
   - `tooltip`: the heading and rows the tooltip shows at `at`; `keys`,
     when given, is the `class` of each row's key, in row order.
   - `keyboard`: after focusing the chart and pressing `keys`, the
-    `role="status"` region reads `live` (spec §6.5).
+    `role="status"` region reads `live` (spec §6.5). `consumed`, when
+    given, is whether the client called `preventDefault` on the last key:
+    one it leaves alone scrolls the page.
   - `select`: a click at viewBox coordinates `click` on `target` (`svg` or
     a selector), a key sequence `keys`, or both (the keys first), dispatches
     `htmx:plot:select` with `detail` (`null`: no event). `clickDetail` is the

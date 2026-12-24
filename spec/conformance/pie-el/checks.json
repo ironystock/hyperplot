@@ -39,7 +39,7 @@
     { "sel": "[data-hp-i] > title", "count": 4 },
     { "sel": "[data-hp-i=\"0\"] > title", "count": 1, "text": "Search: Visits 50; Share 50%", "should": true },
     { "sel": "[data-hp-i=\"2\"] > title", "count": 1, "text": "<b>&\": Visits 12.5; Share 12.5%", "should": true },
-    { "sel": "g.hp-labels", "count": 1, "attrs": { "pointer-events": "none" } },
+    { "sel": "g.hp-labels", "count": 1, "attrs": { "pointer-events": "none" }, "should": true },
     { "sel": "text.hp-slice-label", "count": 5, "should": true, "note": "every slice with a share is labelled" },
     { "sel": "rect.hp-band-hl", "count": 0, "should": true },
     { "sel": "line.hp-crosshair", "count": 0, "should": true },

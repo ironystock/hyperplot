@@ -275,6 +275,17 @@ for parts, want in [
     except Exception as e:
         check(False, 'join_parts(%r) raised %r' % (parts, e))
 
+# What a client announces for a row, and a mode el target's <title> (spec §3.7).
+for t, v, want in [
+    ('Search', [[1, 'Visits', '50; Share 50%']], 'Search: Visits 50; Share 50%'),
+    ('a', [[1, 'n', DASH], [2, '', '4', 'key'], [3, 'm', '']], 'a: n no data, 4, m'),
+    ('a', [[1, '', '']], 'a'),
+    ('', [[1, 'n', '3']], 'n 3'),
+    ('a', [], 'a'),
+]:
+    got = hp_wire.reading({'t': t, 'v': v})
+    check(got == want, 'reading(%r, %r) = %r, want %r' % (t, v, got, want))
+
 now = datetime.now(timezone.utc)
 try:
     svg, table = server.chart('c', 'T', [LONE, ESC], server.load(now - timedelta(minutes=5), now),
@@ -395,7 +406,8 @@ raise SystemExit(1 if fails else 0)
 // implementing-a-server.md, which the guide says to copy: lone surrogates
 // in a series name must not make them raise (spec §3.5); join_parts must
 // write values with parts by the rule of spec §3.5 (the unlabelled main
-// value first, missing parts left out, all missing giving "–"); a brush or
+// value first, missing parts left out, all missing giving "–"), and
+// reading must say a row as the client does (§3.7); a brush or
 // bookmark range, or a select key, that parses but lies outside the data
 // (year 1, 9999) must get a 204 rather than a request that ends with no
 // response; the SSE variant's page must hold a stream element, and the

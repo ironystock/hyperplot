@@ -3,8 +3,8 @@
 # Everything below the first blank line is the spec's Python block, byte for
 # byte (test_wire.py checks it), so a fix to the spec reaches this file by
 # copying the block again. The helpers write the value forms of spec §1.1,
-# escape text for spec §3.6, write the hp-tips JSON of spec §3.5 and split
-# SSE messages for spec §4.5. Standard library only.
+# escape text for spec §3.6, write the hp-tips JSON of spec §3.5, read a row
+# aloud for spec §3.7 and split SSE messages for spec §4.5. Standard library only.
 
 import json
 import math
@@ -149,3 +149,13 @@ def join_parts(parts) -> str:
     out; when every part is, the value is the missing form, an en dash."""
     out = [v if not label else label + ' ' + v for label, v in parts if v is not None]
     return '; '.join(out) if out else chr(0x2013)
+
+
+def reading(row: dict) -> str:
+    """What a client announces for a metadata row, and the <title> of its
+    target in mode el (§3.7): 't: name value, name value'."""
+    out = []
+    for _, name, value, *_ in row['v']:
+        value = 'no data' if value == chr(0x2013) else value
+        out.append(' '.join(s for s in (name, value) if s))
+    return ': '.join(s for s in (row['t'], ', '.join(s for s in out if s)) if s)
