@@ -10,11 +10,12 @@ render_rows.layout) and the element charts all come here for them.
 
 from __future__ import annotations
 
+import math
 from dataclasses import replace
-from typing import Optional, Sequence
+from typing import Callable, NamedTuple, Optional, Sequence
 
 from hp_wire import wire_text
-from render import _KIND_VALUES, Chart, Mark, Margins, _desc, _show, _x_kind, finite
+from render import _KIND_VALUES, Chart, Mark, Margins, _desc, _round_half_up, _show, _x_kind, finite
 
 MAX_MARGIN = 16383  # as in Go: two of them and a plot fit in the largest chart
 
@@ -131,12 +132,22 @@ def hold_box(c: Chart, box: Box, auto: bool = False) -> Box:
     return left, top, max(min(right, c.width - m.right), left + 1), max(min(bottom, c.height - down), top + 1)
 
 
-def hold_round(c: Chart, cx: float, top: float, r: float, ratio: float, least: float) -> tuple[float, float, float]:
-    """A round plot, of radius r about cx with its top edge at top, held to
-    the least margins: where it lies outside them, the largest that fits, no
-    larger than it was and no smaller than least, in the middle of the room
-    they leave. ratio is the height of its box over its width: 1 for a
-    circle, half for the upper half of one."""
+class Round(NamedTuple):
+    """What the plot of a pie, a gauge or a radar asks of its chart."""
+    r: float  # the radius of its box, the largest the chart has room for
+    least: float  # and the smallest there is, whatever the room
+    ratio: float  # the height of the box over its width: 1 for a circle, half for the upper half of one
+    # Where in the chart the box may stand when it has a radius, what is
+    # written around it having its own room: a smaller radar's names do not
+    # come in as far as its rim does.
+    room: Callable[[float], Box]
+
+
+def hold_round(c: Chart, o: Round, cx: float, top: float) -> tuple[float, float, float]:
+    """A round plot about cx with its top edge at top held to the least
+    margins, and its radius: where it lies outside them, the largest that
+    fits, no larger than it was, in the middle of the room they leave."""
+    r, least, ratio, _ = o
     if not any(c.min_margins):
         return cx, top, r
     m, W, H = margins(c), c.width, c.height
@@ -147,6 +158,53 @@ def hold_round(c: Chart, cx: float, top: float, r: float, ratio: float, least: f
     r = max(min(r, (x1 - x0) / 2, (y1 - y0) / (2 * ratio)), least)
     high = 2 * r * ratio
     return max(r, min(W - r, (x0 + x1) / 2)), max(0, min(H - high, (y0 + y1 - high) / 2)), r
+
+
+def round_room(c: Chart, o: Round, box: Box, r: float) -> Box:
+    """Where the box of chart c's round plot, which is laid out in box, may
+    stand when it has radius r: its room between the least margins, or,
+    along an axis on which that does not hold the least box there is, where
+    it is."""
+    m, (x0, y0, x1, y1) = margins(c), o.room(r)
+    up, down = _up_down(c, m, False)
+    x0, y0, x1, y1 = max(x0, m.left), max(y0, up), min(x1, c.width - m.right), min(y1, c.height - down)
+    if x1 - x0 < 2 * o.least:
+        x0, x1 = box[0], box[2]
+    if y1 - y0 < 2 * o.least * o.ratio:
+        y0, y1 = box[1], box[3]
+    return x0, y0, x1, y1
+
+
+def common_round(plots: Sequence[tuple[Chart, Round, Box]]) -> Margins:
+    """The least margins that give the round plots, of one kind in charts of
+    one size, one box: the largest that every chart has room for, as near
+    the middle of that as whole pixels go. Its radius and place are rounded
+    to the two decimals data-hp-plot is written with, so that charts that
+    have it already keep it."""
+    def up(v: float) -> float:
+        return math.ceil(v * 100 - 1e-6) / 100
+
+    def down(v: float) -> float:
+        return math.floor(v * 100 + 1e-6) / 100
+    c, (_, least, ratio, _), _ = plots[0]
+    r = max(down(min((box[2] - box[0]) / 2 for _, _, box in plots)), least)
+    while True:  # r only falls, by a hundredth or more
+        rooms = [round_room(*p, r) for p in plots]
+        x0, y0 = (up(max(b[k] for b in rooms)) for k in (0, 1))
+        x1, y1 = (down(min(b[k] for b in rooms)) for k in (2, 3))
+        fits = max(down(min(r, (x1 - x0) / 2, (y1 - y0) / (2 * ratio))), least)
+        if fits >= r:
+            break
+        r = fits
+
+    def within(lo: float, hi: float, size: float, full: float) -> float:
+        """The start of the box, size long, in lo to hi and in a chart full
+        px long."""
+        v = max(lo, min(hi - size, _round_half_up((lo + hi - size) / 2)))
+        return max(0.0, min(full - size, v))
+    wide, high = 2 * r, 2 * r * ratio
+    x, y = within(x0, x1, wide, c.width), within(y0, y1, high, c.height)
+    return Margins(y, max(c.width - (x + wide), 0.0), max(c.height - (y + high), 0.0), x)
 
 
 def grown(c: Chart, top: float, below: float = 0.0) -> tuple[float, float]:

@@ -36,7 +36,7 @@ from render import (_KIND_VALUES, _UNIX, ELEMENTS, MAX_CELLS, MAX_SERIES, NAMED,
                     SpanX, Chart, Draft, Heatmap, Margins, Mark, Pie, Shared, Ticks, Units, XExtent, _annot_xs,
                     _check_id, _desc, _shift, _x_kind, bubble_max, lay_out, plan, prepare, x_linear)
 from render_comparisons import fill_shapes
-from render_frame import MAX_MARGIN, Box
+from render_frame import MAX_MARGIN, Box, common_round
 
 SHARES = ('xy', 'x', 'y', 'none')
 MAX_PANELS = 64  # the most charts align takes, as in Go
@@ -52,8 +52,10 @@ def align(charts: Sequence[Chart], share: str = 'xy') -> list[Chart]:
     both, 'x' or 'y' one of them (say so on the page: a reader takes equal
     heights for equal), 'none' neither. Whatever it says, a series name has
     one colour in every chart, dumbbells of one name have one shape, and
-    the plots line up, those of charts on axes with each other and those of
-    pies, gauges, radars and treemaps each with their own kind.
+    the plots line up: those of charts on axes with each other, and so those
+    of treemaps, all with the same margins; and those of pies, gauges and
+    radars with those of their kind and of their width and height, since one
+    of another size has nothing to line up with them.
 
     A numeric or time axis gets the least domain that holds every chart's
     own: its data, zero where a chart draws bars or areas, room for
@@ -69,9 +71,10 @@ def align(charts: Sequence[Chart], share: str = 'xy') -> list[Chart]:
     bubble.max unless share is 'none'.
 
     A chart without data takes part: it draws the shared axes and adds no
-    values. One chart alone gets its slots and symbols and is drawn as it
-    was. Give each chart an id and a title that names its panel. For a
-    live figure align all its charts on every render, or fix the domains.
+    values. One chart alone, or the only one of its kind, has nothing to
+    share but its slots and symbols, and is drawn as it was. Give each chart
+    an id and a title that names its panel. For a live figure align all its
+    charts on every render, or fix the domains.
 
     Neither the charts nor their marks are changed; the copies share the
     data columns with them. Raises ValueError for no charts or more than
@@ -320,8 +323,8 @@ class _Figure:
 
     def domains(self) -> None:
         """One x domain, one y domain and one largest bubble for the charts on
-        axes, each where it is shared."""
-        if not self.axes or not (self.x or self.y):
+        axes, each where it is shared. One alone keeps its own."""
+        if len(self.axes) < 2 or not (self.x or self.y):
             return
         drafts = {i: replace(self.given[i]) for i in self.axes}
         sized = [i for i, d in drafts.items() if any(s.sized for s in d.series)]
@@ -347,7 +350,7 @@ class _Figure:
         for n in range(MAX_PASSES + 1):
             for axis, own in ticks.items():
                 self.unite(axis, own)
-            if n == MAX_PASSES or not sized or len(self.axes) == 1:
+            if n == MAX_PASSES or not sized:
                 break
             for i in sized:
                 c = self.out[i]
@@ -358,6 +361,20 @@ class _Figure:
             self.draw(drafts, ticks, sized)
             if all(t.domain == getattr(self.out[i], f'{axis}_domain') for axis, own in ticks.items() for i, t in own.items()):
                 break
+        if self.y and self.signless():
+            for i in self.axes:
+                self.set(i, shared=replace(self.out[i].shared or Shared(), signless=True))
+
+    def signless(self) -> bool:
+        """Whether the charts on axes that draw series all draw diverging
+        bars, or, aligned before, one without any draws an axis for them."""
+        some = False
+        for i in self.axes:
+            c, series = self.given[i].c, self.given[i].series
+            if series and series[0].kind != 'diverging':  # which are drawn alone
+                return False
+            some = some or bool(series) or c.shared is not None and c.shared.signless
+        return some
 
     def join(self, drafts: dict[int, Draft]) -> None:
         """Make each of the charts on axes ask what all of them ask of the axes
@@ -424,7 +441,6 @@ class _Figure:
             if i in own:
                 own[i] = replace(own[i], domain=domain)
             t = Ticks(domain, step or drawn.get(self.out[i].width, 0.0), bool(step))
-            t = t if t.step else None
             shared = replace(self.out[i].shared or Shared(), **{axis: t})
             self.set(i, shared=shared, **{f'{axis}_domain': domain})
 
@@ -484,7 +500,10 @@ class _Figure:
         """Give the charts whose plots are of one kind the widest margins any
         of them needs, and units one value per icon. Either may take room
         from a plot, and with it change the labels beside it, so it goes on
-        until nothing grows."""
+        until nothing grows. Round plots, which stand in the middle of the
+        room they have, have more around them than they need: those get one
+        box instead."""
+        kinds = [_box_kind(c) for c in self.out]
         for n in range(MAX_PASSES + 1):
             plans, margins = [], {}
             for i, c in enumerate(self.out):
@@ -493,14 +512,17 @@ class _Figure:
                 except ValueError as e:
                     raise _in_chart(i, e) from e
                 plans.append(p)
-                kind = _box_kind(c)
-                margins[kind] = _widest(margins.get(kind, Margins()), p.c, p.frame if i in self.axes else p.box)
-            if len(self.out) == 1 or n == MAX_PASSES:
+                if not kinds[i].size and kinds.count(kinds[i]) > 1:
+                    m = margins.get(kinds[i], Margins())
+                    margins[kinds[i]] = _widest(m, p.c, p.frame if i in self.axes else p.box)
+            if n == 0:
+                self.line_up_round(kinds, plans)
+            if n == MAX_PASSES:
                 return
             per = max((p.per for p in plans if isinstance(p, render_units.UnitsPlan)), default=0)
             done = True
             for i, (c, p) in enumerate(zip(self.out, plans)):
-                if tuple(c.min_margins) != (m := margins[_box_kind(c)]):
+                if (m := margins.get(kinds[i])) is not None and tuple(c.min_margins) != m:
                     self.set(i, min_margins=m)
                     done = False
                 if isinstance(p, render_units.UnitsPlan) and self.y and p.asked != per:
@@ -508,6 +530,15 @@ class _Figure:
                     done = False
             if done:
                 return
+
+    def line_up_round(self, kinds: list[BoxKind], plans: list) -> None:
+        """One box for the round plots of one kind in charts of one size."""
+        for kind in dict.fromkeys(kinds):
+            alike = [i for i, k in enumerate(kinds) if k == kind]
+            if kind.size and len(alike) > 1:
+                m = common_round([(plans[i].c, plans[i].round, plans[i].box) for i in alike])
+                for i in alike:
+                    self.set(i, min_margins=m)
 
 
 def _x_domain(c: Chart) -> Optional[tuple]:
@@ -519,10 +550,17 @@ def _x_domain(c: Chart) -> Optional[tuple]:
     return x_linear(d).domain
 
 
-def _box_kind(c: Chart) -> str:
-    """The kind of chart c's plot: align lines up those of one kind."""
+class BoxKind(NamedTuple):
+    """A kind of plot: align lines up those of one kind."""
+    mark: str  # '' on axes, or with the rows and columns of one
+    size: Optional[tuple] = None  # of a chart with a round plot, which has nothing to line up with in one of another size
+
+
+def _box_kind(c: Chart) -> BoxKind:
     kind = getattr(next((m for m in c.marks if isinstance(m, ELEMENTS)), None), 'kind', '')
-    return kind if kind in ('treemap', 'pie', 'gauge', 'radar') else ''  # on axes, or with the rows and columns of one
+    if kind in ('pie', 'gauge', 'radar'):
+        return BoxKind(kind, (c.width, c.height))
+    return BoxKind(kind if kind == 'treemap' else '')
 
 
 def _widest(m: Margins, c: Chart, box: Box) -> Margins:

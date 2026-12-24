@@ -31,7 +31,7 @@ from render import (_SUPERSCRIPTS, COMPACT, DOT_RADIUS, MINUS, Chart, _check_id,
 from render_el import (FONT_SIZE, Box, CatSeries, LegendItem, Ring, cat_rows, cat_series, cat_table, cat_title, check_size,
                        describe_values, group_tag, legend_items, px, sector, series_phrase, share_error, svg_el, turn,
                        value_text)
-from render_frame import hold_round
+from render_frame import Round, hold_round
 from render_rows import thin
 from textwidth import truncate, width
 
@@ -140,6 +140,7 @@ class RadarPlan(Ring):
     ro: float = 0.0
     ri: float = 0.0
     rim: float = 0.0
+    round: Optional[Round] = None
     rings: list[tuple[float, str]] = field(default_factory=list)  # (radius, value)
     names: list[Name] = field(default_factory=list)
 
@@ -206,11 +207,10 @@ def layout(p: RadarPlan) -> None:
     top += 4
     h = max(H - top, 1)
 
-    def reach(r: float, named: bool) -> tuple[float, float, bool]:
-        """How far a radar of radius r reaches above and below its centre, and
-        whether it fits with its names."""
-        up = down = r + REACH
-        ok = up <= W / 2
+    def reach(r: float, named: bool) -> tuple[float, float, float, bool]:
+        """How far a radar of radius r reaches from its centre with its names,
+        up, down and to either side, and whether it fits."""
+        up = down = side = r + REACH
         for i, name in enumerate(p.cats):
             if not named or not name:
                 continue
@@ -221,24 +221,29 @@ def layout(p: RadarPlan) -> None:
             else:
                 down = max(down, v + f / 12)  # a descender reaches below the box
             if abs(dx) > 1e-9:
-                ok = ok and abs(dx) * (r + NAME_GAP) + min(width(name, f), W / 4) <= W / 2
-        return up, down, ok and up + down <= h
+                side = max(side, abs(dx) * (r + NAME_GAP) + min(width(name, f), W / 4))
+        return up, down, side, side <= W / 2 and up + down <= h
 
     def fit(named: bool) -> float:
         lo, hi = 0, int(min(W, h) / 2) + 1  # lo fits, or is the least; hi does not
         while hi - lo > 1:
             mid = (lo + hi) // 2
-            lo, hi = (mid, hi) if reach(mid, named)[2] else (lo, mid)
+            lo, hi = (mid, hi) if reach(mid, named)[3] else (lo, mid)
         return float(lo)
     p.rim = fit(True)
     named = p.rim >= MIN_NAMED
     if not named:
         p.rim = max(fit(False), 4.0)
-    up, down, _ = reach(p.rim, named)
+    up, down, _, _ = reach(p.rim, named)
     p.cx, p.cy = _round_half_up(W / 2), _round_half_up(top + up + max(h - up - down, 0) / 2)
     p.ro = p.rim + REACH
-    p.cx, top, p.ro = hold_round(c, p.cx, p.cy - p.ro, p.ro, 1, 4 + REACH)
-    p.cy, p.rim = top + p.ro, p.ro - REACH
+
+    def room(ro: float) -> Box:
+        up, down, side, _ = reach(ro - REACH, named and ro - REACH >= MIN_NAMED)
+        return side - ro, top + (up - ro), W - (side - ro), H - (down - ro)
+    p.round = Round(p.ro, 4 + REACH, 1, room)
+    p.cx, y, p.ro = hold_round(c, p.round, p.cx, p.cy - p.ro)
+    p.cy, p.rim = y + p.ro, p.ro - REACH
     named = named and p.rim >= MIN_NAMED
     place_rings(p, named)
     if named:

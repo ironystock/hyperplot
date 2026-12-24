@@ -927,10 +927,10 @@ class Bubble:
 @dataclass(frozen=True)
 class Ticks:
     """The ticks of a linear axis whose domain align set: their step, which
-    another domain, rounded already, could round to another one, and
-    whether bubbles extended the domain, so that the ticks need thinning
-    (bubble_fit). They hold for that domain alone: a caller may give the
-    chart another."""
+    another domain, rounded already, could round to another one (0 where
+    the chart picks its own), and whether bubbles extended the domain, so
+    that the ticks need thinning (bubble_fit). They hold for that domain
+    alone: a caller may give the chart another."""
     domain: tuple[float, float]
     step: float
     extended: bool
@@ -940,16 +940,24 @@ class Ticks:
 class Shared:
     """What a chart has from the others of its figure beyond its public
     fields (render_align.align): the kind of its x axis, which a chart
-    without x values draws none of itself, and the ticks of its domains."""
+    without x values draws none of itself, the ticks of its domains, and
+    whether the others draw diverging bars, whose axis has no signs, which
+    a chart without series cannot know."""
     kind: Optional[str] = None
     x: Optional[Ticks] = None
     y: Optional[Ticks] = None
+    signless: bool = False
 
     def ticks(self, axis: str, domain: tuple[float, float]) -> Optional[Ticks]:
         """The ticks of the 'x' or the 'y' axis over domain, None when align
         gave it another or none."""
         t = getattr(self, axis)
-        return t if t is not None and tuple(domain) == t.domain else None
+        return t if t is not None and t.step and tuple(domain) == t.domain else None
+
+    def holds(self, domain: tuple[float, float]) -> bool:
+        """Whether align gave the x axis domain, which then holds the whole
+        of every grid of the chart that has cells."""
+        return self.x is not None and tuple(domain) == self.x.domain
 
 
 class Margins(NamedTuple):
@@ -3067,7 +3075,7 @@ def lay_out(d: Draft) -> Plan:
     import render_rows
     c, series, annots, mode = d.c, d.series, d.annots, d.mode
     x, zero = x_mapper(c, d.x), d.zero
-    signless = any(s.kind == 'diverging' for s in series)
+    signless = any(s.kind == 'diverging' for s in series) or not series and c.shared is not None and c.shared.signless
     values = [] if d.lo is None else [d.lo, d.hi]
     if d.centered:  # as far on one side of the center line as on the other
         most = max(map(abs, values), default=0) or 1
@@ -4257,7 +4265,7 @@ def check_cells(i: int, m: Cells, c: Chart) -> CellsMark:
             fail(f'{what} has {len(got)} values but values has {n}')
     d = c.x_domain
     if d is not None and not isinstance(d[0], datetime) and (lo := finite(d[0])) is not None \
-            and (hi := finite(d[1])) is not None and lo != hi:
+            and (hi := finite(d[1])) is not None and lo != hi and not (c.shared and c.shared.holds(d)):
         for e in (min(lo, hi), max(lo, hi)):
             if e <= g.edge_x(0) or e >= g.edge_x(cols):
                 continue
@@ -5168,7 +5176,8 @@ def _svg(p: Plan) -> str:
     out += _legend_svg(p)
     # The axis line, which no gridline doubles, stands at the bottom, or for
     # diverging bars at the line they part from.
-    base = 0 if y.signless and y.inside(0) else y.y0
+    centered = p.series and y.signless
+    base = 0 if centered and y.inside(0) else y.y0
     out.append('<g class="hp-grid" aria-hidden="true" stroke="currentColor" stroke-opacity="0.12">')
     out += [f'<line x1="{num(L)}" x2="{num(R)}" y1="{num(y.py(v))}" y2="{num(y.py(v))}"/>' for v in y.ticks if v != base]
     out.append('</g>')
@@ -5191,7 +5200,7 @@ def _svg(p: Plan) -> str:
     # can lift the plot's bottom), and x_no_line drops the axis line.
     out.append('<g class="hp-axis hp-axis-x" aria-hidden="true">')
     if not c.x_no_line:
-        at = num((B if base else math.floor(y.py(0) + 0.5)) + 0.5) if y.signless else num(B + 0.5)
+        at = num((B if base else math.floor(y.py(0) + 0.5)) + 0.5) if centered else num(B + 0.5)
         out.append(f'<line class="hp-baseline" x1="{num(L)}" x2="{num(R)}" y1="{at}" y2="{at}" '
                    'stroke="currentColor" stroke-opacity="0.3"/>')
     tick = ('<text class="hp-tick" x="{}" y="' + num(B + 16) + '" text-anchor="middle" fill="currentColor" '
