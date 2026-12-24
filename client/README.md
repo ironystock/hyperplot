@@ -95,8 +95,8 @@ draws data itself.
   pointer, the one painted on top wins, so a series drawn above (a Go
   `Dot`'s `Above`) wins over the dot it covers.
   A chart without axes, such as a pie, uses hover mode `el`: the tooltip
-  shows for the element under the pointer (`data-hp-i`) and for none
-  beside it, the element is outlined, and the arrow keys step through the
+  shows for the element under the pointer (`data-hp-i`), or beside them
+  all for the nearest anchor within reach, the element is outlined, and the arrow keys step through the
   elements in the payload's order.
   Each tooltip key is coloured by its series slot (`hp-key hp-s{N}`) and
   also gets that series group's author classes, such as a Go mark's

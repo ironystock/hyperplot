@@ -1400,7 +1400,8 @@ malformed JSON (the chart is then inert) and MUST NOT throw.
   `span.hp-key.hp-s{slot}`, `b.hp-tip-v` (value) and `span.hp-tip-n` (name).
   The key's `hp-s{slot}` is followed by the author classes (§3.3) of the
   series group whose classes include `hp-s{slot}`: a client SHOULD copy them and
-  MUST NOT copy `hp` or `hp-*`.
+  MUST NOT copy `hp` or `hp-*`, `hp-neutral` (§3.3) excepted, which it
+  SHOULD copy too.
   All text MUST be inserted with `textContent`. The tooltip and the status
   region (below) go in the open `<dialog>` or popover that holds the active
   chart, else in `<body>`: a modal dialog or a popover is in the top layer
@@ -1445,8 +1446,6 @@ malformed JSON (the chart is then inert) and MUST NOT throw.
   point at once, with no CSS transition. In mode `el`, whose targets can be
   large, a mouse or pen tooltip sits by the pointer on both axes; one for
   touch, for the keyboard or under reduced motion sits by the row's anchor.
-  A tooltip key also takes `hp-neutral` (§3.3) from its series group, the
-  one `hp-*` class a client copies.
 - **Keyboard.** A focused chart steps through its points with ArrowLeft and
   ArrowRight, Home and End; Escape hides. A key pressed with Alt held, or
   with Ctrl or Meta held, is the browser's, and the reference client
