@@ -7348,7 +7348,8 @@ open" below.
   untitled chart empty (Go: "Chart data"). A horizontal
   chart has Go's rows, ids, order, titles, table, description, names and
   automatic height, on linear and log values, but for this. Its bars are
-  square. It has one legend row, always drawn, where Go wraps a long one
+  square. But for a bullet, dumbbells and diverging bars (below), it has one
+  legend row, always drawn, where Go wraps a long one
   (so that the plot is lower and the automatic height larger) and drops it
   from a low chart; fewer names may then fit. Its linear ticks are its own,
   thinned where their labels would crowd, and values have no thousands
