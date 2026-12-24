@@ -25,6 +25,10 @@ var makeEntryPoints = []string{"test", "check"}
 // docs/implementing-a-server.md, requires only the two its renderer fits.
 const fixtureRequire = "line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy"
 
+// fixtureRequireNode is what the Node renderer must pass: the shared list
+// and the fixtures it draws beyond it (the Makefile's HPREQUIRE_NODE).
+const fixtureRequireNode = fixtureRequire + ",dot-keys-xy,dot-keys-x,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el"
+
 // TestNonGoSuitesAreWired checks that `make test`, `make check` and CI run
 // everything go test ./... cannot see:
 //
@@ -83,6 +87,7 @@ func TestWiringMatchesCommandsOnly(t *testing.T) {
 	py := suiteRequirement("examples/python", false)
 	node := suiteRequirement("examples/node", true)
 	renderer := rendererRequirement("examples/python/render_fixtures.py")
+	nodeRenderer := rendererRequirement("examples/node/render-fixtures.mjs")
 	config := configRequirement("examples/python/hpcheck.json")
 
 	const pyRule = "py: ## Run unittest discover examples/python.\n\t$(PYTHON) -m unittest discover examples/python\n"
@@ -151,6 +156,19 @@ func TestWiringMatchesCommandsOnly(t *testing.T) {
 			makefile: "test:\n\tpython examples/python/render_fixtures.py out\n" +
 				"\tpython spec/hpcheck/hpcheck.py fixtures --out out\n",
 			req: renderer, want: false,
+		},
+		{
+			name: "make: Node renderer checked with its own list",
+			makefile: "REQ = " + fixtureRequire + "\nREQ_NODE = $(REQ)" + strings.TrimPrefix(fixtureRequireNode, fixtureRequire) + "\n" +
+				"test:\n\tnode examples/node/render-fixtures.mjs out\n" +
+				"\tpython spec/hpcheck/hpcheck.py fixtures --out out --require $(REQ_NODE)\n",
+			req: nodeRenderer, want: true,
+		},
+		{
+			name: "make: Node renderer checked with the shared list only",
+			makefile: "test:\n\tnode examples/node/render-fixtures.mjs out\n" +
+				"\tpython spec/hpcheck/hpcheck.py fixtures --out out --require " + fixtureRequire + "\n",
+			req: nodeRenderer, want: false,
 		},
 		{
 			name:     "make: server config",
@@ -292,8 +310,13 @@ func suiteRequirement(dir string, node bool) requirement {
 
 // rendererRequirement: the renderer runs with an output directory, and
 // hpcheck fixtures checks that directory with --require naming at least
-// the required fixtures.
+// the required fixtures: fixtureRequire, and for the Node renderer
+// fixtureRequireNode.
 func rendererRequirement(path string) requirement {
+	required := fixtureRequire
+	if strings.HasSuffix(path, ".mjs") {
+		required = fixtureRequireNode
+	}
 	run := regexp.MustCompile(`(?:python\S*|node)\s+(?:\./)?` + regexp.QuoteMeta(path) + `\s+("[^"]+"|'[^']+'|[^\s;&|]+)`)
 	return requirement{what: path, met: func(cmds []string) bool {
 		var outs []string
@@ -307,7 +330,7 @@ func rendererRequirement(path string) requirement {
 				`\s+--require\s+["']?([a-z,-]+)`)
 			for _, c := range cmds {
 				for _, m := range check.FindAllStringSubmatch(c, -1) {
-					if requiresAll(m[1]) {
+					if requiresAll(m[1], required) {
 						return true
 					}
 				}
@@ -317,10 +340,11 @@ func rendererRequirement(path string) requirement {
 	}}
 }
 
-// requiresAll reports whether a --require list names every required fixture.
-func requiresAll(list string) bool {
+// requiresAll reports whether a --require list names every fixture of
+// required.
+func requiresAll(list, required string) bool {
 	have := strings.Split(list, ",")
-	for _, f := range strings.Split(fixtureRequire, ",") {
+	for _, f := range strings.Split(required, ",") {
 		if !slices.Contains(have, f) {
 			return false
 		}

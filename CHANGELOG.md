@@ -33,7 +33,7 @@ under **Changed** and marked **Breaking**.
   native titles and its table. `checkSpec` and hpcheck check it.
 - Conformance: the `pie-el` fixture; client expectations gain `over`
   (what lies under the pointer) and `consumed` (whether a key was). The
-  Python and Node examples do not draw pies yet and skip it.
+  Python example does not draw pies yet and skips it.
 - `plot.Bins`, one bar per interval of a linear or time x axis: histograms
   and counts per time bucket, side by side or stacked, beside lines, areas,
   dots and annotations. `Edges` (`Floats` or `Times`) are evenly spaced
@@ -50,8 +50,8 @@ under **Changed** and marked **Breaking**.
   value (spec.md §3.3, §3.5, §4.1, §4.2); on such a chart a server matches
   the interval that contains `hp-x` (§5.2) and SHOULD widen a brush to
   whole intervals (§5.3). `checkSpec` and hpcheck check them, and the
-  `bins-linear` and `bins-time` fixtures pin them; the Python and Node
-  examples skip both for now.
+  `bins-linear` and `bins-time` fixtures pin them; the Python
+  example skips both for now.
 - A Histogram page in the variants, two histogram cards in the gallery and
   a Histogram thumbnail in the README.
 - `Axis.Log` (Go): a base-10 log scale on either axis, for latency
@@ -67,7 +67,11 @@ under **Changed** and marked **Breaking**.
   §4.2), with the fixtures `log-y` and `log-x`; `checkSpec` and hpcheck
   accept it. The client is unchanged: hover, the keyboard and select work
   on log axes, a log-y chart slides and brushes, and a log-x chart does
-  neither. The Python and Node examples skip both fixtures for now.
+  neither. The Python example skips both fixtures for now.
+- The Node example draws dot symbols, point classes and keys, log axes,
+  bins, and pies with hover mode `el`, and `make conformance` requires
+  their eight fixtures of it (`HPREQUIRE_NODE`). What it drew before is
+  byte-identical.
 
 ### Changed
 

@@ -4444,7 +4444,9 @@ Python.
   `make conformance` (in `make test`, `make check` and a CI job) runs the
   checker on what those tests never read: the files the Python and Node
   fixture renderers write (`hpcheck fixtures --out DIR --require
-  line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy`), the
+  line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy`,
+  and for Node's files also the eight fixtures it draws beyond those,
+  the Makefile's `HPREQUIRE_NODE`), the
   gallery's and the variants' `-out` exports (`hpcheck file`, every chart
   kind against the universal rules), and the dashboard, variants, Python
   and Node servers through their configs (`spec/hpcheck/targets/` and
@@ -4885,25 +4887,28 @@ open" below.
    `spec/hpcheck/` (one standard-library Python file), rather than a
    script in the example's directory: it runs every fixture's
    `checks.json` and the universal checks of `checkSpec` on any renderer's
-   output, and checks a running server over HTTP. Both examples' fixture
+   output, and checks a running server over HTTP. The Python example's fixture
    output passes every fixture but `markers-time`, `above-time`, `dot-keys-xy`, `dot-symbols-xy`, `keyorder-xy`, `bar-keys-band`, `dot-keys-x`, `log-y`, `log-x`, `bins-linear`, `bins-time` and `pie-el`: `line-time`, `empty`, `bars-band`,
    `escaping`, `collisions`, `scatter-xy` (required since the
    pipelines, wave W1 of ADR 0007's plan, drew dots on a linear axis),
    `waterfall-band` (W2), `box-band` and `candle-time` (W3),
    `series-class` (author classes, v0.4.0), `annotations-time` and
    `annotations-linear` (W13), `bubble-xy` (W4), `annotations-shape` (shot map, Phase 1) and `cells-xy`
-   (Phase 2); both skip `markers-time` (v0.14.0), whose short rows and
-   empty value are MAYs they do not use, `above-time` (v0.15.0),
-   whose second `g.hp-marks` is a MAY they do not use, and `dot-keys-xy`
+   (Phase 2); it skips `markers-time` (v0.14.0), whose short rows and
+   empty value are MAYs it does not use, `above-time` (v0.15.0),
+   whose second `g.hp-marks` is a MAY it does not use, and `dot-keys-xy`
    (v0.16.0), whose point classes, `data-hp-key` and row `p` are optional
-   too (their readers reject `classes` and `keys`), and `keyorder-xy`
-   (v0.17.0), whose payload field `ko` is optional (their readers reject
-   `keyOrder`), and `dot-symbols-xy`, whose symbols are optional (their
-   readers reject `symbol` and `symbols`), and `bar-keys-band` and `dot-keys-x` (v0.18.0), whose
-   `data-hp-key` and entry keys are optional too (their readers reject
-   `keys`), and `log-y` and `log-x` (W12), until the ports have a log
-   mapper (their readers reject `log`), and `bins-linear` and `bins-time`
-   (W14), whose port is open, and `pie-el`, until W5c ports the pie;
+   too (its reader rejects `classes` and `keys`), and `keyorder-xy`
+   (v0.17.0), whose payload field `ko` is optional (its reader rejects
+   `keyOrder`), and `dot-symbols-xy`, whose symbols are optional (its
+   reader rejects `symbol` and `symbols`), and `bar-keys-band` and `dot-keys-x` (v0.18.0), whose
+   `data-hp-key` and entry keys are optional too (its reader rejects
+   `keys`), and `log-y` and `log-x` (W12), until it has a log
+   mapper (its reader rejects `log`), and `bins-linear` and `bins-time`
+   (W14), whose port is open, and `pie-el`, until W5c ports the pie.
+   The Node example draws dot symbols, point classes and keys, log axes,
+   bins and pies, and skips only `markers-time`, `above-time`,
+   `keyorder-xy` and `bar-keys-band`, for the same reasons;
    and both servers, like the dashboard, pass the server checks (`make
    conformance`, also a CI job that has not run on GitHub yet). ADR 0005's
    confirmation names this item.
@@ -5130,7 +5135,8 @@ open" below.
   `Dot.Symbols` draw dots as squares, x's, triangles and diamonds, with the
   legend and tooltip keys to match (see "Output structure", "Visual spec").
   Additive within spec 1 (spec.md §2.3), with the fixture `dot-symbols-xy`,
-  which the Python and Node examples skip; their ports are open. The core
+  which the Node example draws and the Python example skips; its port is
+  open. The core
   budget was raised with it (see "Size budget").
 - **A fixture for the exact-tie rule** (spec.md §6.5, v0.17.0): two
   coincident dots, one series `Above` and earlier in mark order, with a
@@ -5185,8 +5191,9 @@ open" below.
   the spec stays version 1: the released 0.19.0 client, run once against
   a pie in Chrome, shows no tooltip and selects nothing there, without an
   error, and the native titles and the table read it. What the build
-  changed from the plan is in its §15. Open: W5c, the Python and Node
-  ports (both skip `pie-el`); the slice cap (the plan's question 6), where
+  changed from the plan is in its §15. Of W5c, the ports, Node's is
+  done (`examples/node/pie.mjs`). Open: Python's
+  (it skips `pie-el`); the slice cap (the plan's question 6), where
   slots 1, 2, 7, 5 for four slices would pass every simulation, at the
   price of a slot rule of its own; and a check in Firefox and Safari, as
   the browser tests run Chrome only. **W2 (parts and the waterfall)**:
@@ -5270,8 +5277,9 @@ open" below.
   proposes and still to confirm (ADR 0007's plan, §11 items 9 and 10): keys
   at the intervals' centres, not their starts, and even edges only, so
   calendar months, and local days across a clock change, need a `Bar` over
-  `Categories`. The Python and Node examples do not draw bins yet (they
-  skip both fixtures, which are not in `HPREQUIRE`). Left open: a `Bins`
+  `Categories`. The Node example draws bins
+  (`examples/node/bins.mjs`); the Python example does not yet (it
+  skips both fixtures, which are not in `HPREQUIRE`). Left open: a `Bins`
   has no `Keys`, a threshold (`RuleX`) is drawn under the bars like every
   annotation, so it shows only above them, and the newest bucket of a live
   window has no row while the window ends before its middle.
@@ -6075,9 +6083,10 @@ open" below.
   in the brand doc.
 - Horizontal bars. `Bar` draws vertical columns only, and `Box` vertical
   boxes.
-- Log axes (W12: `Axis.Log`, `scale.Log`) are done in the Go server. Open:
-  the Python and Node ports (`log-y` and `log-x` join `HPREQUIRE` with
-  them), and a brush on a log x axis in `hx-plot-brush.js`.
+- Log axes (W12: `Axis.Log`, `scale.Log`) are done in the Go server
+  and the Node example. Open:
+  the Python port (`log-y` and `log-x` join `HPREQUIRE` with
+  it), and a brush on a log x axis in `hx-plot-brush.js`.
 - Small multiples: a helper that lays out one chart per group with shared
   scales, which `ErrTooManySeries` already recommends.
 - Labeled points: an annotation at one (x, y) with a note, beyond
@@ -6357,6 +6366,24 @@ open" below.
   `size` on another mark (Node ignores it; Go's types have no such
   field) and treats a `bubble.max` or `bubble.radius` beyond 1e300 as
   invalid, where Go accepts such a `Max`.
+- Where the Node example's dot symbols, log axes, bins and pies (the
+  fixtures of `HPREQUIRE_NODE`) differ from Go's. Symbols: the paths are
+  Go's; a scatter's legend keys are circles only beside a series with a
+  symbol, and squares otherwise. `keys` is read on dots only, not on
+  bars or waterfalls, and `keyOrder`, `valueTexts`, `omitMissing` and
+  `above` are not read. Log axes: domains, ticks and coordinates follow
+  `scale.Log`; the description uses the example's own words ("X axis time
+  (UTC) from …", "Line chart of p95, p50."), so `log-y`'s `svg > desc`
+  `should` fails (hpcheck warns; `render.test.mjs` pins it as the only
+  one). Bins: a time interval is headed in UTC and the example's 24-hour
+  style ("Mar 3, 14:05–14:10"), edges have no thousands separators, and
+  "-" stands for Go's "−"; the left margin comes from the ported
+  `textwidth` table, so that the bars stand where the reference's do,
+  while the other cartesian charts keep the 6.6 px estimate; there are no
+  helpers like `BinEdges` and `BinCounts`. Pies: `pie-el`'s SVG is Go's
+  byte for byte, but values have no thousands separators, K or M, or
+  exponent form ("1103" for "1,103"), which also moves the labels that
+  hold them, and there is no `Fold`.
 - The Node example's zoom URL (`HX-Push-Url: /?from=…&to=…`) drops the
   `theme` parameter, so reloading a zoomed page returns to the system
   theme.

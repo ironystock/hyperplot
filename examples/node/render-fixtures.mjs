@@ -44,8 +44,9 @@ const fixtures = fileURLToPath(new URL('../../spec/conformance/', import.meta.ur
 /**
  * chartFromInput turns a fixture's chart description into render()'s
  * input: RFC 3339 times become epoch ms, in a mark's x, in a bins' edges
- * and in a spanx's from and to. Everything else, a dot's size, the chart's bubble, a cells
- * mark and a shape's over included, is render()'s input as it is.
+ * and in a spanx's from and to. Everything else, a dot's size, the
+ * chart's bubble, a cells mark and a shape's over included, is render()'s
+ * input as it is.
  */
 export function chartFromInput(c) {
   const ms = (list) => list.map((s) => parseTimeValue(s))

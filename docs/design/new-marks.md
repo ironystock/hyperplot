@@ -1589,7 +1589,7 @@ type Funnel struct {
 
 ### 5.7 Log scale (W12)
 
-**Done** (2026-12-23, Go, PR A; the ports are left). [DESIGN.md](../DESIGN.md)
+**Done** (2026-12-23, Go, PR A; Node's port 2026-12-24, Python's is left). [DESIGN.md](../DESIGN.md)
 "Log axes" is what was built. Beyond this plan: shapes, cells,
 `EqualScale`, and candles on a log x are errors too; powers of ten are
 thinned to at most one and a half times the tick count, not to
@@ -1806,7 +1806,7 @@ func BinCounts(values []float64, edges Floats) []float64
 * **Python and Node**: edges, centre keys, range headings. S–M each.
 * **Effort**: Go M.
 
-**W14 status: PR A done**; the Python and Node ports are open. Built as
+**W14 status: PR A done**, and Node's port; the Python port is open. Built as
 above, with these differences and additions:
 
 * `Bins` has `Class`, as every series does, and no `Keys`.
@@ -3024,16 +3024,16 @@ both validators, the conformance README and the documents of §4.9 item 8.
 | **W2** parts + waterfall | §4.2 parts; part columns; `hp-up`/`hp-down`/`hp-total`; `-l-` ids | §1, §2.1, §3.5 parts, §3.7, §3.8 parts, §4.1 links, Appendix B join | `waterfall-band` | 1 | | 1 | 0.4 | 0.4 | 2.8 |
 | **W3** box + candle | `Box`, `BoxStats`, `Candle` (with OHLC below 5 px); the bar rounding skips non-Categories x without an error (`TestBarOnNonCategoryX`), so this wave gives the candle its own rounding and writer, or a validation error | §3.5 mode rule (boxes, candles), §4.1 `-m-` | `box-band`, `candle-time` | 2 | | 0.4 | 2 | 2 | 6.4 |
 | **W4** bubble | **done** (2026-12-07, with the ports; §5.4, §11 item 18): `Dot.Size`, `BubbleScale`, `Chart.Bubble`, `circle.hp-bubble`, the point table's part columns; no client change | §3.7 bubbles | `bubble-xy` | 1 | | 0.4 | 1 | 1 | 3.4 |
-| **W5** mode `el` + pie and donut | **W5a and W5b done** (2026-12-23; §15), W5c (the ports) open: the element pipeline, `Pie`, `Fold`; mode `el` in the core (without `cols` and `ky`); text-width ports; the slice-ring colour check | §1, §1.1, §2.2 mode, §2.3, §3.2, §3.3, §3.5 `el`, §3.5.1, §3.7, §3.8 flat and `tfoot`, §4.1 `-e-` and series, §4.2, §4.3, §6.5, §6.6, §6.8.4, §6.8.8, §8, Appendix B row keys | `pie-el` | 2 | 1.4 | 1.4 | 1.4 | 1.4 | 7.6 |
+| **W5** mode `el` + pie and donut | **W5a and W5b done** (2026-12-23; §15), W5c (the ports) done for Node, open for Python: the element pipeline, `Pie`, `Fold`; mode `el` in the core (without `cols` and `ky`); text-width ports; the slice-ring colour check | §1, §1.1, §2.2 mode, §2.3, §3.2, §3.3, §3.5 `el`, §3.5.1, §3.7, §3.8 flat and `tfoot`, §4.1 `-e-` and series, §4.2, §4.3, §6.5, §6.6, §6.8.4, §6.8.8, §8, Appendix B row keys | `pie-el` | 2 | 1.4 | 1.4 | 1.4 | 1.4 | 7.6 |
 | **W6** horizontal + funnel | `Chart.Horizontal` (Bar, Box, Dot), row bands, `Funnel` | §3.5.1 row bands | `hbar-el`, `funnel-el` | 2.7 | | 0.4 | 1.4 | 1.4 | 5.9 |
 | **W7** bullet + gauge | `Bullet`, `Range`, `Gauge`; `g.hp-ranges` | §3.3 order, §4.1 `-t-` | `bullet-band`, `bullet-el`, `gauge-el` | 1.4 | | 0.4 | 1.4 | 1.4 | 4.6 |
 | **W8** radar + units | `Radar`, `Units`, `Icon` | none beyond W5 and W6 | `radar-el`, `units-el` | 2 | | 0.4 | 1.7 | 1.7 | 5.8 |
 | **W9** treemap + `ky` | `Treemap`; `ky`, `hp-y`, `y`; `hx.Selection.Y`, `hx.ParamY` | §3.5 `ky`, §3.8 two row headers, §4.3, §5.1, §5.2, §6.6, §6.7, §6.8.6, §6.9, §9.1, Appendix B `hp-y` | `treemap-el`, `params.json` `hp-y` cases | 1.4 | 0.4 | 0.8 | 1 | 1 | 4.6 |
 | **W10** heatmap + `cols` | `Heatmap`, ramp tokens, `TestRampTokens`, matrix table, grid keys | §3.5 `cols`, §3.8 matrix, §4.1 matrix rows, §6.5 grid keys, §6.8.2 `fill` | `heatmap-el` | 2 | 0.4 | 0.8 | 1 | 1 | 5.2 |
 | **W11** dumbbell, slope, diverging | `Dumbbell`, `Line.EndLabels`, `Diverging` | §3.5 mode rule (dumbbells, diverging, lines on band), §4.1 `-d-` | `dumbbell-band`, `slope-band`, `diverging-band` | 2.4 | | 0.4 | 2.4 | 2.4 | 7.6 |
-| **W12** log scale | **Go done** (2026-12-23; §5.7), ports left: `scale.Log`, `Axis.Log`, `log` kinds | §2.2 y kinds, §3.2, §4.2 grammar | `log-y`, `log-x` | 1.5 | | 0.4 | 1 | 1 | 3.9 |
+| **W12** log scale | **Go done** (2026-12-23; §5.7), and Node; Python's port left: `scale.Log`, `Axis.Log`, `log` kinds | §2.2 y kinds, §3.2, §4.2 grammar | `log-y`, `log-x` | 1.5 | | 0.4 | 1 | 1 | 3.9 |
 | **W13** annotations | **done** (2026-12-04, ahead of order, with `Class`; §5.8): `RuleX`, `SpanX`, `SpanY`, `g.hp-annot` | §3.3 order, transforms and author classes, §4.1 `-a-`, Appendix C | `annotations-time`, `annotations-linear` | 0.7 | | 0.8 | 0.4 | 0.4 | 2.3 |
-| **W14** bins | **PR A done** (§5.9; the Python and Node ports are open): `Bins`, `BinEdges`, `BinCounts`; bar ids by row key; bins have their own geometry and writer, since the bar rounding skips non-Categories x without an error (`TestBarOnNonCategoryX`) | §4.1 bars, §4.2 bars on time and linear, §5.2, §5.3 | `bins-linear`, `bins-time` | 1 | | 0.4 | 0.7 | 0.7 | 2.8 |
+| **W14** bins | **PR A done** (§5.9), and Node's port; the Python port is open: `Bins`, `BinEdges`, `BinCounts`; bar ids by row key; bins have their own geometry and writer, since the bar rounding skips non-Categories x without an error (`TestBarOnNonCategoryX`) | §4.1 bars, §4.2 bars on time and linear, §5.2, §5.3 | `bins-linear`, `bins-time` | 1 | | 0.4 | 0.7 | 0.7 | 2.8 |
 | **W15** small multiples | `Align`, `Share`, `Axis.Categories`, `Chart.MinMargins`; the recipe | none | `multiples` (`panels` input, `same` assertion) | 1 | | 0.4 | 0.4 | 0.4 | 2.2 |
 | **total** | | | | **23.5** | **3.2** | **8.4** | **18.2** | **18.2** | **71.5** |
 
@@ -3527,7 +3527,7 @@ confirm)
   `BenchmarkRenderPie6`, at the cap. A test-only mark, `elBands`, covers
   what the spec allows and a pie does not use.
 
-**Left open**: W5c; Firefox and WebKit (hit testing, the outline and the
+**Left open**: W5c's Python half; Firefox and WebKit (hit testing, the outline and the
 arcs were tested in Chrome only); a manual look at the native tooltip
 beside the client's (§4.5) and the `graphics-symbol` question; and
 `-e-` ids of charts whose rows have `ky` (W9).
