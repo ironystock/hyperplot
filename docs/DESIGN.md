@@ -162,12 +162,13 @@ budget").
     `band` (spec.md §3.5), not "when the chart has bars"; since W3 that is
     charts with bars, boxes, a waterfall or candles over categories.
   - The y scale and a linear x scale are an `axisScale` (`axisscale.go`:
-    `Map`, `Invert`, `Ticks`, `Domain`, `Kind`), so another scale kind (a
-    log scale) can take an axis without changing what draws it; `Kind`
-    is the word `data-hp-x` and `data-hp-y` write. `linearAxis` wraps
-    `scale.Linear`, which cannot implement the interface itself because
-    its `Domain` is a field. Time and band x axes keep `scale.Time` and
-    `scale.Band` in `xScale`.
+    `Map`, `Invert`, `Ticks`, `TickFormat`, `Domain`, `Kind`), so one of
+    another kind takes an axis without changing what draws it, as the log
+    scale does (W12, see "Log axes"); `Kind`
+    is the word `data-hp-x` and `data-hp-y` write. `linearAxis` and
+    `logAxis` wrap `scale.Linear` and `scale.Log`, which cannot implement
+    the interface themselves because their `Domain` is a field. Time and
+    band x axes keep `scale.Time` and `scale.Band` in `xScale`.
   - The legend lays out and writes `legendEntry` values (a color slot or
     a key class, the full label, and a key shape: swatch, line or dot)
     rather than series, so legends of other things (pie slices, ramp
@@ -180,7 +181,8 @@ budget").
     fields nothing reads fail `unused` in `make lint`, so each wave adds
     the ones it reads (W2 totals, W3 box statistics and prices, W4
     sizes).
-- `scale/`: done and tested. `Linear` (Map/Invert/Ticks/TickStep/Nice), `Ticks`,
+- `scale/`: done and tested. `Linear` (Map/Invert/Ticks/TickStep/Nice),
+  `Log` (Map/Invert/Ticks/TickFormat/Nice, base 10; W12, see "Log axes"), `Ticks`,
   `TickStep`, `Time` (Map/Invert/Ticks/TickFormat/TickFormatFor/Format/Formatter/FormatterFor,
   US calendar: Sunday weeks, 12-hour clock), `Band` (Map/MapIndex/Index/Bandwidth/Step), `FormatNumber`,
   `FormatCompact`, `FormatExponent`, `TickFormat`, and `Minus` (U+2212). Negative numbers use the
@@ -408,6 +410,8 @@ type Axis struct {
     Domain [2]float64             // fixed numeric domain; used when Domain[0] != Domain[1]
     TimeDomain [2]time.Time       // fixed time domain; used when both are non-zero
     Zero   bool                   // always include 0 (bars and areas always do)
+    Log    bool                   // base-10 log scale (W12, see "Log axes"): Y with Line, Dot, Box and Candle, X with Floats and Line, Area
+                                  // and Dot; values at or below zero are missing and counted in the description; not with Zero
     Hide   bool                   // hide labels (gridlines stay)
     NoGrid bool                   // Y only: hide the horizontal gridlines
     NoLine bool                   // X only: hide the axis line (line.hp-baseline)
@@ -600,7 +604,8 @@ mark other than `Dot` (`Cells share a chart only with dots and
 annotations`), or on `Times` or `Categories` x, `EqualScale` without both `X.Domain` and
 `Y.Domain` (`hyperplot: EqualScale needs X.Domain and Y.Domain`) or on
 such a chart (`hyperplot: EqualScale needs Floats x values, but the
-chart's x values are Categories`),
+chart's x values are Categories`), what an axis with `Log` cannot take
+(marks, options and domains, listed under "Log axes"),
 more than 8 series (wrapping `ErrTooManySeries`), a non-finite fixed `Domain`, a
 time in `Times` or a used `TimeDomain` outside years 1 to 9999 in UTC (its row key
 or `data-hp-x` end could not be an RFC 3339 time value, spec.md §1.1, nor parsed
@@ -741,7 +746,7 @@ the Go renderer's exact output, which meets Level 3.
 <svg xmlns="http://www.w3.org/2000/svg" id="{ID}" class="hp [hp-anim] [{Class}]"
      viewBox="0 0 W H" width="W" height="H" role="img"
      aria-labelledby="{ID}-title" aria-describedby="{ID}-desc" tabindex="0" data-hp="1"
-     data-hp-plot="L T R B" [data-hp-x="{kind} [d0 d1]"] data-hp-y="linear y0 y1"
+     data-hp-plot="L T R B" [data-hp-x="{kind} [d0 d1]"] data-hp-y="{linear|log} y0 y1"
      font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12">
   <title id="{ID}-title">…</title>
   <desc id="{ID}-desc">…</desc>
@@ -912,8 +917,10 @@ the Go renderer's exact output, which meets Level 3.
   unpadded plot, the same numbers as the grid's `x1`/`x2` and the payload's
   `top`/`bottom`). `data-hp-x` is `time {ms0} {ms1}` (Unix milliseconds of
   the time scale's domain), `linear {d0} {d1}` (the linear scale's domain,
-  after `Nice`) or `band`; it is omitted when the chart has no x values
-  (`xNone`). `data-hp-y` is `linear {y0} {y1}`, the y scale's domain. Domain
+  after `Nice`), `log {d0} {d1}` (W12, both positive) or `band`; it is
+  omitted when the chart has no x values
+  (`xNone`). `data-hp-y` is `linear {y0} {y1}` or `log {y0} {y1}`, the y
+  scale's domain. Domain
   numbers are written in full, not through `svg.Num`, with
   `strconv.AppendFloat(b, v, 'f', -1, 64)` when `1e-6 ≤ |v| < 1e21` and the
   `encoding/json` exponent form otherwise (spec.md §1.1 "number"; zero is
@@ -1628,6 +1635,62 @@ stays at f; neither has a role.
   joins both automatic extents by the bounding boxes of the figures it
   draws, so shapes alone set the domains of a chart without data; a shot
   map fixes both anyway, as `EqualScale` requires.
+- **Log axes (`Axis.Log`, W12; `logaxis.go`, `scale.Log`).** Either
+  numeric axis can be base-10 logarithmic. What that means for each part:
+  - *Values at or below zero* have no place. `dropNonPositive` makes them
+    NaN in copies of the columns before edges, extents and layout look at
+    them, so they are missing everywhere, never an error and never drawn
+    at the plot's edge. The description says how many: points, candles
+    with such a price, box samples and box summaries each in their own
+    words. It counts only points a linear axis would have drawn: a point
+    left out for its y counts when its x lies inside the x domain, one
+    left out for its x always does. A caller's own `Description` replaces
+    it.
+  - *Marks on log Y:* `Line`, `Dot` (bubbles and symbols too), `Box` and `Candle`,
+    whose marks are positions. A `Box` takes its quartiles, whiskers and
+    count from its samples above zero, as values (not of their
+    logarithms). `Bar`, `Area` (with a `Base` or stacked too) and
+    `Waterfall` are lengths from zero, which a log axis does not have, so
+    they are errors: `hyperplot: mark 0 (Bar "x"): bars need a linear Y
+    axis; a log axis has no zero`.
+  - *Marks on log X:* `Line`, `Area` (stacking runs along the linear y)
+    and `Dot`, over `Floats`; `Times` and `Categories` are errors, judged
+    on the column's type so that a live chart does not fail on its first
+    point. `Candle` is an error: a body has one width in data units, which
+    a log axis would draw uneven.
+  - `Cells`, `Shape` and `EqualScale` need linear axes, and `Log` with
+    `Zero` is an error. `checkLog` lists the marks that may, so a new mark
+    is refused until someone has worked it out (`TestLogMarks` counts its
+    table against `markTypes`).
+  - *Annotations:* a `RuleY` or `RuleX` at or below zero is not drawn; a
+    `SpanY` or `SpanX` that starts there is drawn from the plot's edge,
+    and only its other end joins the extent; one wholly there is not
+    drawn.
+  - *Domain:* a fixed one must be positive (`hyperplot: Y axis: a log
+    scale needs a positive Domain, got [0, 100]`) and wider than one part
+    in a million (`minLogRatio`), since the logarithms of closer ends keep
+    too few digits for `data-hp-*` to describe the drawing. An automatic
+    one is rounded outward to 1, 2 or 5 times a power of ten (120 to 480
+    becomes 100 to 500); values that close together, or one value, first
+    get half a decade each way; none gives 1 to 10.
+  - *Ticks* (`scale.Log.Ticks(count)`): within a decade, the linear
+    ticks; up to three decades, 1, 2 and 5 per decade while they number at
+    most 2·count; otherwise powers of ten, every k-th for the smallest k
+    leaving at most 1.5·count steps, so that 1 to 1,000 on a 72 px plot
+    keeps 1, 10, 100 and 1K. Labels use the compact format. On y the count
+    is lowered until the labels are their height apart (`logYTicks`), as
+    ticks crowd toward the top of a decade, and then every k-th is drawn;
+    neither leaves fewer than two of them.
+  - *Bubble padding* works in decades (`bubbleFitLog`), with no zero to
+    stop at, and an end it moves is rounded outward to three significant
+    digits, so the domain does not hang on the last bit of a power.
+  - *Client:* nothing changed. It reads positions from the payload, so
+    hover, keyboard and select work on both axes, and it never reads
+    `data-hp-y`, so a log-y chart slides and brushes. A `log` x is
+    outcome `none` (`unsupported`) and cannot be brushed, by pointer or
+    keyboard. A live chart that moves a log x window with `Animate` gets
+    the stylesheet's transitions, which move dots to their places but can
+    make a line wobble (spec.md §6.8.2): leave `Animate` unset there.
 - **Equal scale (`Chart.EqualScale`).** One x unit spans as many pixels
   as one y unit, for data in physical units (a rink, a court, a floor
   plan). It needs `X.Domain` and `Y.Domain` (so `Nice` cannot round them
@@ -2779,7 +2842,10 @@ Rules:
   Latency, 0 to 120 ms." It names the chart type(s), the series, and the range of
   each axis. A chart whose series hold no valid value says "No data." in place of
   the ranges (keeping the X range only when x values exist), matching the visible
-  "No data". A waterfall's description names its steps and both ranges
+  "No data". A log axis (W12) adds ", log scale" to its range, and what it
+  left out follows the axes: "Y axis 1 to 1,000 ms, log scale. 2 values at
+  or below zero are not shown." A waterfall's description names its steps
+  and both ranges
   (the running total from the lowest to the highest drawn total):
   "Waterfall chart of Cash over 5 steps, from Opening to Closing. Running
   total from 100 to 130; changes from −20 to +30. Y axis 0 to 200."
@@ -4050,6 +4116,10 @@ Python.
   failing inputs as an artifact.
 - `scale.FuzzTimeTicks` checks that time ticks are strictly increasing, inside
   the domain and bounded in number, over arbitrary domains in DST zones.
+- `scale.FuzzLog` checks `Log`'s ticks (ascending, inside the domain,
+  bounded in number), `Nice` (never inward) and `Map` with `Invert`, and
+  `FuzzRenderLog` renders lines, areas, dots, bubbles and annotations on
+  log axes and runs the spec checks on the result.
 - Tests that need zones with clock changes import `time/tzdata` (test files
   only, so the library stays small), so they run everywhere instead of
   skipping where the OS has no zoneinfo.
@@ -4229,6 +4299,11 @@ Python.
   hoverable-tooltip case checks that `elementFromPoint` in the tooltip's
   box is the chart, not the tooltip, while the hold keeps the point, and
   that a click there selects what lies under it.
+  `log.browser.mjs` (W12, no Go) runs the client, which has no log code,
+  on the `log-y` and `log-x` references: hover, keyboard and select on
+  both, a slide and a brush on the log-y chart's time x, and on log x a
+  moved window that never slides and a drag and Shift+Arrow that never
+  brush.
   `symbols.browser.mjs` (dot symbols, no Go) checks on the
   `dot-symbols-xy` reference that the pointer, the keyboard and select
   find every symbol, that a symbol the page's CSS hides is skipped, and
@@ -4552,7 +4627,7 @@ open" below.
    script in the example's directory: it runs every fixture's
    `checks.json` and the universal checks of `checkSpec` on any renderer's
    output, and checks a running server over HTTP. Both examples' fixture
-   output passes every fixture but `markers-time`, `above-time`, `dot-keys-xy`, `dot-symbols-xy`, `keyorder-xy`, `bar-keys-band` and `dot-keys-x`: `line-time`, `empty`, `bars-band`,
+   output passes every fixture but `markers-time`, `above-time`, `dot-keys-xy`, `dot-symbols-xy`, `keyorder-xy`, `bar-keys-band`, `dot-keys-x`, `log-y` and `log-x`: `line-time`, `empty`, `bars-band`,
    `escaping`, `collisions`, `scatter-xy` (required since the
    pipelines, wave W1 of ADR 0007's plan, drew dots on a linear axis),
    `waterfall-band` (W2), `box-band` and `candle-time` (W3),
@@ -4567,7 +4642,8 @@ open" below.
    `keyOrder`), and `dot-symbols-xy`, whose symbols are optional (their
    readers reject `symbol` and `symbols`), and `bar-keys-band` and `dot-keys-x` (v0.18.0), whose
    `data-hp-key` and entry keys are optional too (their readers reject
-   `keys`), and both servers, like the dashboard, pass the server checks (`make
+   `keys`), and `log-y` and `log-x` (W12), until the ports have a log
+   mapper (their readers reject `log`), and both servers, like the dashboard, pass the server checks (`make
    conformance`, also a CI job that has not run on GitHub yet). ADR 0005's
    confirmation names this item.
 3. **Stable right margin.** Reserve half the widest x tick label on time
@@ -4836,7 +4912,7 @@ open" below.
   golden, conformance reference or fuzz corpus output, and the
   color-vision helper with the palettes' measured floors (see "Measured
   floors"). Left to the waves that read them: the series' channel
-  fields, and `scale.Log` behind `axisScale` (W12). Measured for W5: the
+  fields, and `scale.Log` behind `axisScale` (W12, done). Measured for W5: the
   pair a pie adds, slots 8 and 1, falls to ΔE00 6.2 in Trace light under
   protanopia, below `cvdFloorDeltaE`. **W2 (parts and the waterfall)**:
   `Waterfall` (see "Public API", "Visual spec" and the Waterfall entry
@@ -5712,8 +5788,9 @@ open" below.
   boxes.
 - Bars on a time or numeric x axis (histograms, time-bucketed counts).
   `Bar.X` is `Categories` only today (W14).
-- A log scale in `scale` and an `Axis` option to use it (for latency
-  percentiles and other heavy-tailed data).
+- Log axes (W12: `Axis.Log`, `scale.Log`) are done in the Go server. Open:
+  the Python and Node ports (`log-y` and `log-x` join `HPREQUIRE` with
+  them), and a brush on a log x axis in `hx-plot-brush.js`.
 - Small multiples: a helper that lays out one chart per group with shared
   scales, which `ErrTooManySeries` already recommends.
 - Labeled points: an annotation at one (x, y) with a note, beyond

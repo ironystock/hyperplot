@@ -889,8 +889,8 @@ from/to form that zooms without a pointer.
 With `hx-plot-brush.js` loaded, a drag across a chart inside an
 `hx-plot:brush` element (or Shift+Arrow keys from a keyboard point, then
 Enter) dispatches `htmx:plot:brush`, and the extension adds `hp-chart`,
-`hp-x0` and `hp-x1`. Only time and linear x axes can be brushed, and touch
-drags keep scrubbing the tooltip. Zooming a live chart takes three pieces:
+`hp-x0` and `hp-x1`. Only time and linear x axes can be brushed (not log
+ones), and touch drags keep scrubbing the tooltip. Zooming a live chart takes three pieces:
 
 ```html
 <div class="zoom" hx-get="/charts/latency" hx-trigger="htmx:plot:brush"

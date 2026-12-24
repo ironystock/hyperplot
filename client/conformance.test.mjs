@@ -40,11 +40,15 @@ const CHARTS = [
   'keyorder-xy',
   'bar-keys-band',
   'dot-keys-x',
+  'log-y',
+  'log-x',
 ]
 
 // SLIDES are the fixtures drawn as frames of a sliding window: their client
-// sections hold slide decisions and the anchored elements of a slide.
-const SLIDES = ['slide', 'annotations-time', 'above-time']
+// sections hold slide decisions and the anchored elements of a slide. The log
+// fixtures are charts too, whose decisions are between their reference and
+// frames given by their attributes.
+const SLIDES = ['slide', 'annotations-time', 'above-time', 'log-y', 'log-x']
 
 // page loads the client and a fixture's chart (or the chart xml), inside an
 // element with hx-plot:brush that is also the swap target, with the

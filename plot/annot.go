@@ -262,9 +262,13 @@ func spanYDrawn(a *annot) bool {
 // join the y extent: RuleX values and SpanX ranges that are drawn join
 // the x extent (Floats and Times; Categories have no extent), SpanY
 // ranges the y extent, and the bounding box of every figure a Shape
-// draws both (a Shape is only ever on a linear x axis, or none).
+// draws both (a Shape is only ever on a linear x axis, or none). The start
+// of a range at or below zero does not join a log axis's extent.
 func (p *plan) annotExtents() {
 	joinF := func(v float64) {
+		if p.c.X.Log && v <= 0 {
+			return // the start of a SpanX: off a log axis
+		}
 		p.xMin, p.xMax = math.Min(p.xMin, v), math.Max(p.xMax, v)
 		p.hasX = true
 	}
@@ -280,7 +284,12 @@ func (p *plan) annotExtents() {
 	for _, a := range p.annots {
 		if a.kind == annSpanY {
 			if spanYDrawn(a) {
-				p.yLo, p.yHi = math.Min(p.yLo, a.yFrom), math.Max(p.yHi, a.yTo)
+				if from := a.yFrom; !p.c.Y.Log || from > 0 {
+					p.yLo = math.Min(p.yLo, from)
+				} else {
+					p.yLo = math.Min(p.yLo, a.yTo)
+				}
+				p.yHi = math.Max(p.yHi, a.yTo)
 			}
 			continue
 		}
@@ -446,7 +455,10 @@ func (p *plan) annotLayout() {
 			if !spanYDrawn(a) {
 				continue
 			}
-			y0 := clampPx(p.y.Map(a.yFrom))
+			y0 := maxPixel
+			if !p.c.Y.Log || a.yFrom > 0 { // otherwise below everything
+				y0 = clampPx(p.y.Map(a.yFrom))
+			}
 			y1 := clampPx(p.y.Map(a.yTo))
 			y1 = math.Min(y1, y0-1) // at least 1 px high
 			fp = svg.Path{}
@@ -472,6 +484,9 @@ func (p *plan) annotX(v Values, i int) (float64, bool) {
 		f, ok := annotFloat(v, i)
 		if !ok {
 			return 0, false
+		}
+		if p.c.X.Log && f <= 0 {
+			return -maxPixel, true // the start of a SpanX, left of everything
 		}
 		return clampPx(p.x.lin.Map(f)), true
 	case Times:

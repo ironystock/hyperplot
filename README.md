@@ -543,8 +543,11 @@ a `RuleY` target; a `Waterfall` is drawn alone, with annotations only,
 chart) with lines, such as a moving average, and annotations, and a `Cells`
 (one per chart) with dots and annotations on `Floats` x. The x
 values pick the scale: `Floats` (linear), `Times`
-(time) or `Categories` (band). `Chart.Table()` renders the accessible
-`<table>` equivalent of any chart. The defaults follow data-visualization
+(time) or `Categories` (band). `Log: true` on an `Axis` makes a numeric
+axis logarithmic, for heavy-tailed data in lines and dots: values at or
+below zero are left out and counted in the description, and bars and
+areas, which need a zero, are refused on a log Y. `Chart.Table()` renders
+the accessible `<table>` equivalent of any chart. The defaults follow data-visualization
 practice: a colourblind-aware 8-colour palette in a fixed order (and a
 7-step sequential ramp for cells), each with its own dark mode, recessive
 gridlines, direct labels when they fit, and a legend only when it is
@@ -730,7 +733,7 @@ Known gaps, all on the [roadmap](docs/DESIGN.md#roadmap):
   planned; its budget has been raised twice, to 22 KiB and 9.5 KiB now.
 - Touch readers can't brush, and mobile screen-reader users can't select or
   brush, in spec 1; pages should offer the plain HTML equivalents.
-- The Go renderer has no horizontal bars, bars on a time axis, log scale,
+- The Go renderer has no horizontal bars, bars on a time axis,
   small multiples, labeled-point annotations, or locale option
   (labels follow US conventions).
 

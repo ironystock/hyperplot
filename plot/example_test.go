@@ -1069,6 +1069,37 @@ func ExampleTraceTheme() {
 	// Output: true
 }
 
+func ExampleAxis_log() {
+	// Latency percentiles spread over decades: a log Y axis gives each
+	// the same room. A value at or below zero has no place on it, so it
+	// is left out and counted.
+	start := time.Date(2026, 3, 3, 14, 0, 0, 0, time.UTC)
+	x := plot.Times{start, start.Add(time.Minute), start.Add(2 * time.Minute)}
+	chart := &plot.Chart{
+		Title: "Latency",
+		Y:     plot.Axis{Log: true, Unit: " ms"},
+		Marks: []plot.Mark{
+			plot.Line{Name: "p50", X: x, Y: []float64{3.2, 0, 4.1}},
+			plot.Line{Name: "p99", X: x, Y: []float64{120, 1900, 260}},
+		},
+	}
+	svg, err := chart.Render()
+	if err != nil {
+		log.Fatal(err)
+	}
+	_, desc, _ := strings.Cut(string(svg), "Y axis")
+	desc, _, _ = strings.Cut(desc, "</desc>")
+	fmt.Println("Y axis" + desc)
+
+	// Bars are lengths from zero, which a log axis does not have.
+	chart.Marks = []plot.Mark{plot.Bar{Name: "Errors", X: plot.Categories{"eu"}, Y: []float64{3}}}
+	_, err = chart.Render()
+	fmt.Println(err)
+	// Output:
+	// Y axis 2 to 2,000 ms, log scale. 1 value at or below zero is not shown.
+	// hyperplot: mark 0 (Bar "Errors"): bars need a linear Y axis; a log axis has no zero
+}
+
 func ExampleMap() {
 	type row struct {
 		Day   string

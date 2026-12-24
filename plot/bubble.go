@@ -174,8 +174,13 @@ func (p *plan) layoutAll() {
 	changed := false
 	if d := p.c.Y.Domain; d[0] == d[1] {
 		var moved bool
-		fitY, moved = p.bubbleFit(p.y.Domain(), p.b-p.t, R, func(s *series, i int) float64 { return s.hi[i] })
-		if moved {
+		value := func(s *series, i int) float64 { return s.hi[i] }
+		if p.c.Y.Log {
+			fitY, moved = p.bubbleFitLog(p.y.Domain(), p.b-p.t, R, value)
+		} else {
+			fitY, moved = p.bubbleFit(p.y.Domain(), p.b-p.t, R, true, value)
+		}
+		if moved && !p.c.Y.Log {
 			stepY = p.yLin.s.TickStep(p.yCount)
 		}
 		changed = changed || moved
@@ -184,13 +189,18 @@ func (p *plan) layoutAll() {
 	case xLinear:
 		if d := p.c.X.Domain; d[0] == d[1] {
 			var moved bool
-			fitX, moved = p.bubbleFit(p.x.lin.Domain(), p.r-p.l, R, func(s *series, i int) float64 {
+			value := func(s *series, i int) float64 {
 				if x, ok := s.x.(Floats); ok {
 					return x[i]
 				}
 				return math.NaN()
-			})
-			if moved {
+			}
+			if p.c.X.Log {
+				fitX, moved = p.bubbleFitLog(p.x.lin.Domain(), p.r-p.l, R, value)
+			} else {
+				fitX, moved = p.bubbleFit(p.x.lin.Domain(), p.r-p.l, R, true, value)
+			}
+			if moved && !p.c.X.Log {
 				stepX = p.xLin.s.TickStep(p.x.count)
 			}
 			changed = changed || moved
@@ -413,7 +423,9 @@ func stepTicks(lo, hi, step float64, every int) []float64 {
 // bubbleFit returns the automatic linear domain an axis is drawn with so
 // that its bubbles fit, and whether it differs from n, the domain the
 // first layout drew (rounded to whole ticks). plotLen (P) is the plot's
-// length along the axis in that layout, rMax (R) the largest radius, and
+// length along the axis in that layout, rMax (R) the largest radius, zero
+// whether the axis has a zero its domain must not cross (a log axis, whose
+// values and domain come as logarithms, has none; see bubbleFitLog), and
 // value a bubble's value on the axis (NaN for none). Each drawn bubble i
 // of radius r_i > 0 at a finite value v_i takes part; with S = n1 − n0:
 //
@@ -429,7 +441,7 @@ func stepTicks(lo, hi, step float64, every int) []float64 {
 // shorter side. A result with an end that is not valid (NaN, ±Inf or
 // beyond ±1e300) keeps n. The returned domain is
 // never empty, so that [0 0] means none (see yDomain).
-func (p *plan) bubbleFit(n [2]float64, plotLen, rMax float64, value func(s *series, i int) float64) ([2]float64, bool) {
+func (p *plan) bubbleFit(n [2]float64, plotLen, rMax float64, zero bool, value func(s *series, i int) float64) ([2]float64, bool) {
 	n0, n1 := n[0], n[1]
 	S := n1 - n0
 	inner := plotLen - 2*rMax // P−2R
@@ -457,10 +469,10 @@ func (p *plan) bubbleFit(n [2]float64, plotLen, rMax float64, value func(s *seri
 	if fits {
 		return n, false
 	}
-	if n0 >= 0 {
+	if zero && n0 >= 0 {
 		lo = math.Max(lo, 0)
 	}
-	if n1 <= 0 {
+	if zero && n1 <= 0 {
 		hi = math.Min(hi, 0)
 	}
 	if !valid(lo) || !valid(hi) || !(lo < hi) {

@@ -727,6 +727,8 @@ type series struct {
 	// order.
 	box      []boxSummary
 	disorder int
+	// dropped counts what a log axis left out (see dropNonPositive).
+	dropped logDrop
 	// vals caches the value of each point of a series whose values have
 	// parts (see pointValue), owned by the renderer: "" until formatted.
 	vals []string

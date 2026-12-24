@@ -124,8 +124,9 @@ type plan struct {
 
 	// yLin and xLin hold the linear scales p.y and p.x.lin point at, so
 	// that storing them in the interface allocates nothing beyond the
-	// plan itself.
+	// plan itself; yLog and xLog the scales of an axis with Axis.Log.
 	yLin, xLin linearAxis
+	yLog, xLog logAxis
 
 	// Layout: content box (inside the standalone margin) and plot box.
 	cl, cr, ct, cb float64
@@ -147,7 +148,7 @@ type plan struct {
 // xScale is the chart's x scale, of whichever kind the data needs.
 type xScale struct {
 	kind xKind
-	lin  axisScale // linear x, and a chart without x values; nil otherwise
+	lin  axisScale // linear or log x, and a chart without x values; nil otherwise
 	tim  scale.Time
 	band scale.Band
 	// ms is the drawn time domain in epoch milliseconds, as data-hp-x
@@ -233,6 +234,10 @@ func newPlan(c *Chart) (*plan, error) {
 	if err := p.checkEqualScale(); err != nil {
 		return nil, err
 	}
+	if err := p.checkLog(); err != nil {
+		return nil, err
+	}
+	p.dropNonPositive()
 	p.setClip()
 	if p.id == "" {
 		p.id = defaultID(p.defaultIDKey())
@@ -351,6 +356,9 @@ func defaultID(key string) string {
 
 func checkDomain(name string, a Axis) error {
 	d := a.Domain
+	if a.Log {
+		return checkLogDomain(name, a)
+	}
 	if d[0] != d[1] && !(valid(d[0]) && valid(d[1])) {
 		return fmt.Errorf("hyperplot: %s.Domain %v must be finite and within ±1e300", name, d)
 	}
@@ -1272,6 +1280,10 @@ func (p *plan) yDomain() (lo, hi float64, fixed bool) {
 		return d[0], d[1], true
 	}
 	lo, hi = p.yLo, p.yHi
+	if p.c.Y.Log {
+		lo, hi = logDomain(lo, hi)
+		return lo, hi, false
+	}
 	if lo > hi { // no data
 		lo, hi = 0, 1
 	}
@@ -1286,7 +1298,7 @@ func (p *plan) yDomain() (lo, hi float64, fixed bool) {
 	return lo, hi, false
 }
 
-// xDomain returns the linear X domain before Nice, and whether it is
+// xDomain returns the numeric X domain before Nice, and whether it is
 // drawn as it is: a fixed Domain, or the domain the bubbles fit in
 // (fitX, see layoutAll).
 func (p *plan) xDomain() (lo, hi float64, fixed bool) {
@@ -1297,6 +1309,10 @@ func (p *plan) xDomain() (lo, hi float64, fixed bool) {
 		return d[0], d[1], true
 	}
 	lo, hi = p.xMin, p.xMax
+	if p.c.X.Log {
+		lo, hi = logDomain(lo, hi)
+		return lo, hi, false
+	}
 	if lo > hi {
 		lo, hi = 0, 1
 	}

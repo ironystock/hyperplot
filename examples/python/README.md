@@ -298,5 +298,6 @@ circle, as spec §3.3 allows), and `keyorder-xy`, whose chart sets
 steps left to right, as spec §3.5 allows), and `bar-keys-band` and
 `dot-keys-x`, whose bars and dots set `keys`, which it does not read
 (it writes no `data-hp-key` and no entry keys, which spec §3.3 and §3.5
-make optional, so a select there sends no `hp-key`).
+make optional, so a select there sends no `hp-key`), and `log-y` and
+`log-x`, whose axes set `log`: it draws linear, time and band axes only.
 [`hpcheck.json`](hpcheck.json) tells the checker which URLs to exercise.

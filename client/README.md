@@ -269,8 +269,8 @@ mux.HandleFunc("GET /charts/latency", func(w http.ResponseWriter, r *http.Reques
 |---|---|---|
 | [hyperplot](https://github.com/ironystock/hyperplot) (the reference) | Go | 3 |
 | [the server guide's example](../docs/implementing-a-server.md) (line charts on a time axis) | Python, standard library | 3 |
-| [`examples/python`](../examples/python/) (every fixture but `markers-time`, whose forms are optional, `above-time`, whose `g.hp-marks.hp-above` is optional, `dot-keys-xy`, whose point classes, `data-hp-key` and row `p` are optional, `dot-symbols-xy`, whose symbols are optional, `keyorder-xy`, whose payload field `ko` is optional, and `bar-keys-band` and `dot-keys-x`, whose `data-hp-key` and entry keys are optional; pages with lines, grouped bars, SSE) | Python, standard library | 3 |
-| [`examples/node`](../examples/node/) (every fixture but `markers-time`, whose forms are optional, `above-time`, whose `g.hp-marks.hp-above` is optional, `dot-keys-xy`, whose point classes, `data-hp-key` and row `p` are optional, `dot-symbols-xy`, whose symbols are optional, `keyorder-xy`, whose payload field `ko` is optional, and `bar-keys-band` and `dot-keys-x`, whose `data-hp-key` and entry keys are optional; pages with lines, grouped bars, SSE) | Node, `node:` built-ins | 3 |
+| [`examples/python`](../examples/python/) (every fixture but `markers-time`, whose forms are optional, `above-time`, whose `g.hp-marks.hp-above` is optional, `dot-keys-xy`, whose point classes, `data-hp-key` and row `p` are optional, `dot-symbols-xy`, whose symbols are optional, `keyorder-xy`, whose payload field `ko` is optional, `bar-keys-band` and `dot-keys-x`, whose `data-hp-key` and entry keys are optional, and `log-y` and `log-x`, whose log axes it does not draw; pages with lines, grouped bars, SSE) | Python, standard library | 3 |
+| [`examples/node`](../examples/node/) (every fixture but `markers-time`, whose forms are optional, `above-time`, whose `g.hp-marks.hp-above` is optional, `dot-keys-xy`, whose point classes, `data-hp-key` and row `p` are optional, `dot-symbols-xy`, whose symbols are optional, `keyorder-xy`, whose payload field `ko` is optional, `bar-keys-band` and `dot-keys-x`, whose `data-hp-key` and entry keys are optional, and `log-y` and `log-x`, whose log axes it does not draw; pages with lines, grouped bars, SSE) | Node, `node:` built-ins | 3 |
 
 To add yours, check it against the
 [conformance fixtures](../spec/conformance/README.md) with
@@ -296,7 +296,8 @@ because a wrapper as tall as its chart would grow on every request.
 ### `hx-plot:brush`
 
 On an ancestor of the charts that may be brushed (needs `hx-plot-brush.js`).
-Only charts whose x axis is a time or linear scale can be brushed. A mouse or
+Only charts whose x axis is a time or linear scale can be brushed, not a
+log one. A mouse or
 pen drag of at least 4 px across the plot, or Shift+ArrowLeft/ArrowRight and
 Shift+Home/End from a keyboard point followed by Enter, dispatches
 `htmx:plot:brush`. Escape cancels. Touch drags keep scrubbing the tooltip.

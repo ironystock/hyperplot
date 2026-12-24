@@ -799,13 +799,15 @@ def _check_geometry(r: list[str], root: Node) -> Geometry:
         d0, d1 = _canonical(r, attr, f[1]), _canonical(r, attr, f[2])
         if not d0 < d1:
             r.append(f'§4.2: {attr} {root.get(attr)!r} has d0 >= d1')
+        if f[0] == 'log' and not d0 > 0:
+            r.append(f'§4.2: {attr} {root.get(attr)!r} starts at or below zero')
         return d0, d1
 
     x = root.attr('data-hp-x')
     if x is not None:
         f = x.split(' ')
         g.x_kind = f[0]
-        if g.x_kind in ('time', 'linear'):
+        if g.x_kind in ('time', 'linear', 'log'):
             g.x0, g.x1 = domain('data-hp-x', f)
         elif g.x_kind == 'band':
             if len(f) != 1:
@@ -813,8 +815,8 @@ def _check_geometry(r: list[str], root: Node) -> Geometry:
         else:
             r.append(f'§4.2: data-hp-x {x!r} has an unknown kind')
     y = root.get('data-hp-y').split(' ')
-    if y[0] != 'linear':
-        r.append(f'§4.2: data-hp-y {root.get("data-hp-y")!r} is not linear')
+    if y[0] not in ('linear', 'log'):
+        r.append(f'§4.2: data-hp-y {root.get("data-hp-y")!r} is not linear or log')
     domain('data-hp-y', y)
     g.ok = True
     return g
@@ -825,7 +827,11 @@ GEOMETRY_TOLERANCE = 0.05  # viewBox units: coordinates and plot are rounded to 
 
 def _key_x(k: str, geo: Geometry):
     """A row key mapped through data-hp-x and data-hp-plot (§4.2), exactly,
-    so the check measures the renderer and not its own rounding."""
+    so the check measures the renderer and not its own rounding; on a log
+    axis in floats, whose rounding is far below GEOMETRY_TOLERANCE over a
+    domain wider than a millionth. None for a narrower one, which §4.2 only
+    advises against: its logarithms are too close to tell where a key lies,
+    or equal."""
     if not geo.ok or not geo.x0 < geo.x1:
         return None
     if geo.x_kind == 'time':
@@ -836,6 +842,15 @@ def _key_x(k: str, geo: Geometry):
         except ValueError:
             return None
         v = Fraction(f) if math.isfinite(f) else None
+    elif geo.x_kind == 'log':
+        try:
+            f = float(k)
+        except ValueError:
+            return None
+        if not (math.isfinite(f) and f > 0 and geo.x0 > 0) or geo.x1 - geo.x0 <= 1e-6 * geo.x0:
+            return None
+        l0 = math.log10(geo.x0)
+        return geo.l + (math.log10(f) - l0) / (math.log10(geo.x1) - l0) * (geo.r - geo.l)
     else:
         return None
     if v is None:
@@ -852,7 +867,7 @@ def _check_key(r: list[str], k: str, geo: Geometry):
             r.append(f'§1.1: row key {k!r} is not a time value')
         elif ms < Fraction(geo.x0) or ms > Fraction(geo.x1):
             r.append(f'§3.5: row key {k!r} is outside the x domain')
-    elif geo.x_kind == 'linear':
+    elif geo.x_kind in ('linear', 'log'):  # a log domain is positive, so a key inside it is
         try:
             v = float(k)
             ok = math.isfinite(v) and number(v) == k

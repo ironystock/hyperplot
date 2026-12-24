@@ -60,7 +60,7 @@ them exactly; consumers MUST accept the wider input stated.
 | **number** | a finite JSON number (RFC 8259 §6) in its shortest round-trip form, formatted like ECMAScript `Number.prototype.toString`: `1`, `2.5`, `0.001`, `1e+21`, `1e-7` | any finite JSON number |
 | **epoch ms** | a number: milliseconds since 1970-01-01T00:00:00Z, fractional when needed | the same |
 | **time value** | an RFC 3339 `date-time` in UTC with `Z`, in years 0001 to 9999; fractional seconds only when non-zero, without trailing zeros, at most 9 digits: `2026-03-03T14:05:00Z`, `2026-03-03T14:05:00.25Z` | any RFC 3339 `date-time` (any offset, any number of fraction digits) |
-| **linear value** | a number | a number |
+| **linear value** (an x value on a linear or a log axis) | a number | a number |
 | **category** | the category string itself | the same |
 | **key** (of an x value) | the time value, linear value or category of that x, by axis kind | the same; clients treat keys as opaque strings |
 
@@ -110,7 +110,8 @@ The reference client implements every level. Another client claiming spec 1
 MUST implement §6 for each level it claims and MUST ignore attributes,
 classes, JSON fields, entry elements (§3.5) and parameters it does not
 know (apart from copying a series' author classes onto its tooltip keys,
-§6.5).
+§6.5). It MUST treat an x kind it does not know like `band`, and a y kind
+it does not know as no y geometry (§4.2).
 
 ### 2.3 Versions
 
@@ -151,8 +152,13 @@ chart as before. Since v0.19.0 too, a mode `band` row's heading `t` MAY
 be the server's words for the band in place of its category, the table's
 row header, the native titles and `k` keeping the category (§3.5, §3.8):
 a version-1 client shows `t` as any heading, and a server that writes
-the category, as before, is unchanged. Any change that would make a
-version-1 client misread a chart increments it. A client that meets a chart
+the category, as before, is unchanged. The `log` kinds of `data-hp-x`
+and `data-hp-y` (§4.2) were added within version 1 as well: a version-1
+client already had to treat an x kind it does not know like `band`, so it
+hovers, steps and selects on a log x axis, whose positions it reads from
+the metadata, and neither slides nor brushes it; and it has no use for
+the y kind, no behaviour in §6 reading `data-hp-y`. Any change that
+would make a version-1 client misread a chart increments it. A client that meets a chart
 whose `data-hp` is a version it does not know MUST NOT use that chart's
 geometry (§4.2) and MAY still offer Level 1 behaviour if the metadata
 parses. A chart whose `data-hp` is empty or missing is pre-spec output
@@ -361,7 +367,7 @@ label of an annotation outside the plot, and MAY name the annotations
 inside it in the description. Their ids are in §4.1.
 
 **Shapes** are annotations too: lines, arcs, circles and rectangles placed
-in data units on a linear x axis, such as the markings of a rink, a court
+in data units on linear axes, such as the markings of a rink, a court
 or a floor plan drawn under the data. A server SHOULD draw them in
 `g.hp-annot`, before its rules and ranges so that they paint under them,
 each as a `path.hp-shape` with `hp-xa` (so that, on a sliding linear x,
@@ -416,7 +422,7 @@ these series as it does the others. A client that moved only the first
 ends, a cosmetic difference, not a misreading.
 
 **Cells** are a data mark for binned positions (a shot map's counts or
-rates): a grid of square cells in data units on a linear x axis, each
+rates): a grid of square cells in data units on linear axes, each
 coloured by the step its value falls in. A series of cells is drawn as
 one `path.hp-cell` per cell with a value, in its series group, in
 row-major order with the bottom row first, each a rectangle
@@ -892,12 +898,15 @@ draw the frame.
 data-hp-plot = left SP top SP right SP bottom        ; viewBox units, left < right, top < bottom
 data-hp-x    = "time" SP d0 SP d1                    ; epoch ms, d0 < d1
              / "linear" SP d0 SP d1                  ; linear values, d0 < d1
+             / "log" SP d0 SP d1                     ; linear values, 0 < d0 < d1
              / "band"                                ; categories; no numeric domain
 data-hp-y    = "linear" SP y0 SP y1                  ; y0 < y1
+             / "log" SP y0 SP y1                     ; 0 < y0 < y1
 ```
 
 All numbers are in the **number** form. `d0` maps to `left` and `d1` to
-`right`, `y0` to `bottom` and `y1` to `top`; values between map linearly. A
+`right`, `y0` to `bottom` and `y1` to `top`; values between map linearly
+(on a `log` scale, linearly in their logarithm, below). A
 degenerate domain (one point, or all values equal) MUST be widened, in any
 way, so that `d0 < d1` and `y0 < y1`. Plot coordinates SHOULD be rounded to
 2 decimals like other coordinates; domain values MUST NOT be rounded (a
@@ -911,8 +920,26 @@ writes (the reference server rounds the ends outward to representable
 numbers). For example, the reference `line-time` fixture has
 `data-hp-plot="24 8 228 98" data-hp-x="time 1772546400000 1772547600000" data-hp-y="linear 40 46"`.
 
-New kinds (`log`, for example) will be new keywords; a client MUST treat an
-unknown kind like `band` (no slide, no brush). Spec 1 defines mode `band`
+On a `log` scale both ends are above zero and values map linearly in
+their base-10 logarithm: `x = left + (log10 v − log10 d0) / (log10 d1 −
+log10 d0) × (right − left)`, and the same for y. The ends SHOULD differ
+by more than one part in a million, as the difference of two logarithms
+keeps too few digits below that to describe the scale. A value at or below
+zero has no place on it: it is missing, in the metadata, the table and the
+marks alike (§3.5, §3.8), never drawn at an edge, and a server SHOULD say
+in the description how many it left out, and that the scale is
+logarithmic. Marks that are lengths from zero (bars, areas and waterfall
+steps over a log y axis) are not defined on a log scale, which has no
+zero, nor are candles over a log x axis; cells and shapes need linear axes
+(§3.3). Log x values are linear values (§1.1) wherever they are sent or
+compared. See the [`log-y`](../spec/conformance/log-y/checks.json) and
+[`log-x`](../spec/conformance/log-x/checks.json) fixtures.
+
+A client treats a `log` x axis like `band`, with no slide (§6.8.3) and
+no brush (§6.6), and MUST NOT map positions on a log axis as if it were
+linear. Later kinds will be new keywords; a client MUST treat an x
+kind it does not know the same way, and a y kind it does not know as no y
+geometry. Spec 1 defines mode `band`
 only with `data-hp-x="band"`. Bars on a time or linear axis (a histogram,
 time-bucketed counts) are not defined in spec 1; a server that draws them
 SHOULD use mode `x`, which gives them a crosshair.
@@ -1057,9 +1084,9 @@ in the body otherwise). An author's own `hp-*` values always win (§6.7).
 A select means "the reader chose this x (and maybe this series)". A Level 3
 server:
 
-- MUST parse `hp-x` by the chart's x kind (a time value, a linear value or
-  a category) and MAY match it against its data exactly, because the value
-  is a key the server itself wrote;
+- MUST parse `hp-x` by the chart's x kind (a time value, a linear value, on a
+  log axis too, or a category) and MAY match it against its data exactly,
+  because the value is a key the server itself wrote;
 - SHOULD treat a missing or unknown value as no selection, not an error.
 - MAY use `hp-key`, when its charts write point keys (§3.3), to find the
   one point selected among several at that x (or the bar of the series
@@ -1239,7 +1266,7 @@ value is a value: the client tests for presence, not truthiness.
 | Attribute | On | Values | Meaning |
 |---|---|---|---|
 | `hx-plot:autosize` | the element whose content box sizes the chart (usually the swap target) | empty or `width`; `both` | watch the element's size: dispatch `htmx:plot:resize` when it changes, and add `hp-w` (and for `both`, `hp-h`) to requests whose target is this element or inside it |
-| `hx-plot:brush` | a chart's ancestor | empty or `x` | allow brushing the x axis of the charts inside (time and linear axes only) |
+| `hx-plot:brush` | a chart's ancestor | empty or `x` | allow brushing the x axis of the charts inside (time and linear axes only, not log) |
 
 Unknown values MUST be treated as the default. Changing any `hx-*`
 attribute in a morph makes htmx re-initialize the element; servers that
@@ -1642,9 +1669,12 @@ For each pair the client chooses one outcome:
   transitions (on `d`, `x`, `y`, `cx`, `cy`, `r`, `opacity`) animate value
   changes in browsers that support them.
 
-A frame whose x window changed never gets **none**: interpolating a path's
-`d` across a moved window moves every vertex toward its neighbour's value,
-so the line wobbles in place.
+A frame whose time or linear x window changed never gets **none**:
+interpolating a path's `d` across a moved window moves every vertex
+toward its neighbour's value, so the line wobbles in place. On a log x
+axis it does get **none**, as in any chart rule 1 below calls unsupported,
+so a server that moves the window of one live SHOULD leave out `hp-anim`,
+which makes its frames appear at once.
 
 #### 6.8.3 Sliding windows
 

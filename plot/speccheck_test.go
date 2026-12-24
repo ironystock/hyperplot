@@ -452,7 +452,7 @@ func checkAbove(r *specReport, root *xnode, id string) {
 type wireGeometry struct {
 	ok         bool
 	l, t, r, b float64
-	xKind      string // "", "time", "linear", "band" or unknown
+	xKind      string // "", "time", "linear", "log", "band" or unknown
 	x0, x1     float64
 }
 
@@ -490,13 +490,16 @@ func checkGeometry(r *specReport, root *xnode) wireGeometry {
 		if !(d0 < d1) {
 			r.addf("§4.2: %s %q has d0 >= d1", attr, root.get(attr))
 		}
+		if f[0] == "log" && !(d0 > 0) {
+			r.addf("§4.2: %s %q starts at or below zero", attr, root.get(attr))
+		}
 		return d0, d1
 	}
 	if x, ok := root.attr("data-hp-x"); ok {
 		f := strings.Split(x, " ")
 		g.xKind = f[0]
 		switch g.xKind {
-		case "time", "linear":
+		case "time", "linear", "log":
 			g.x0, g.x1 = domain("data-hp-x", f)
 		case "band":
 			if len(f) != 1 {
@@ -507,8 +510,8 @@ func checkGeometry(r *specReport, root *xnode) wireGeometry {
 		}
 	}
 	y := strings.Split(root.get("data-hp-y"), " ")
-	if y[0] != "linear" {
-		r.addf("§4.2: data-hp-y %q is not linear", root.get("data-hp-y"))
+	if y[0] != "linear" && y[0] != "log" {
+		r.addf("§4.2: data-hp-y %q is not linear or log", root.get("data-hp-y"))
 	}
 	domain("data-hp-y", y)
 	g.ok = true
@@ -711,8 +714,11 @@ const geometryTolerance = 0.05
 
 // keyX maps a row key through data-hp-x and data-hp-plot (§4.2) as a
 // client would, but in extended precision, so the check measures the
-// renderer and not its own rounding. ok is false for band axes and keys
-// that do not parse.
+// renderer and not its own rounding (on a log axis in float64, whose
+// rounding is far below geometryTolerance over a domain wider than a
+// millionth). ok is false for band axes, keys that do not parse, and a log
+// domain narrower than that, which §4.2 only advises against and whose
+// logarithms are too close to tell where a key lies.
 func keyX(k string, geo wireGeometry) (x float64, ok bool) {
 	if !geo.ok || !(geo.x0 < geo.x1) {
 		return 0, false
@@ -720,6 +726,20 @@ func keyX(k string, geo wireGeometry) (x float64, ok bool) {
 	const prec = 256
 	v := new(big.Float).SetPrec(prec)
 	switch geo.xKind {
+	case "log":
+		f, err := strconv.ParseFloat(k, 64)
+		if err != nil || math.IsInf(f, 0) || !(f > 0 && geo.x0 > 0) || geo.x1-geo.x0 <= 1e-6*geo.x0 {
+			return 0, false
+		}
+		// math.Log misreads subnormal numbers on some platforms.
+		log := func(v float64) float64 {
+			if v < 1e-290 {
+				return math.Log10(v*1e100) - 100
+			}
+			return math.Log10(v)
+		}
+		l0 := log(geo.x0)
+		return geo.l + (log(f)-l0)/(log(geo.x1)-l0)*(geo.r-geo.l), true
 	case "time":
 		t, err := time.Parse(time.RFC3339Nano, k)
 		if err != nil {
@@ -760,7 +780,7 @@ func checkKey(r *specReport, k string, geo wireGeometry) {
 		if ms := epochMS(t); ms < geo.x0 || ms > geo.x1 {
 			r.addf("§3.5: row key %q is outside the x domain", k)
 		}
-	case "linear":
+	case "linear", "log": // a log domain is positive, so a key inside it is
 		v, err := strconv.ParseFloat(k, 64)
 		if err != nil || wireNumber(v) != k {
 			r.addf("§1.1: row key %q is not in the number form", k)

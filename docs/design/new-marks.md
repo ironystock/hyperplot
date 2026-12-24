@@ -1586,6 +1586,13 @@ type Funnel struct {
 
 ### 5.7 Log scale (W12)
 
+**Done** (2026-12-23, Go, PR A; the ports are left). [DESIGN.md](../DESIGN.md)
+"Log axes" is what was built. Beyond this plan: shapes, cells,
+`EqualScale`, and candles on a log x are errors too; powers of ten are
+thinned to at most one and a half times the tick count, not to
+`plotH/50`; and a fixed domain narrower than one part in a million is an
+error.
+
 ```go
 // Axis gains:
 	// Log draws the axis on a base-10 logarithmic scale, for heavy-tailed data
@@ -2993,7 +3000,7 @@ both validators, the conformance README and the documents of §4.9 item 8.
 | **W9** treemap + `ky` | `Treemap`; `ky`, `hp-y`, `y`; `hx.Selection.Y`, `hx.ParamY` | §3.5 `ky`, §3.8 two row headers, §4.3, §5.1, §5.2, §6.6, §6.7, §6.8.6, §6.9, §9.1, Appendix B `hp-y` | `treemap-el`, `params.json` `hp-y` cases | 1.4 | 0.4 | 0.8 | 1 | 1 | 4.6 |
 | **W10** heatmap + `cols` | `Heatmap`, ramp tokens, `TestRampTokens`, matrix table, grid keys | §3.5 `cols`, §3.8 matrix, §4.1 matrix rows, §6.5 grid keys, §6.8.2 `fill` | `heatmap-el` | 2 | 0.4 | 0.8 | 1 | 1 | 5.2 |
 | **W11** dumbbell, slope, diverging | `Dumbbell`, `Line.EndLabels`, `Diverging` | §3.5 mode rule (dumbbells, diverging, lines on band), §4.1 `-d-` | `dumbbell-band`, `slope-band`, `diverging-band` | 2.4 | | 0.4 | 2.4 | 2.4 | 7.6 |
-| **W12** log scale | `scale.Log`, `Axis.Log`, `log` kinds | §2.2 y kinds, §3.2, §4.2 grammar | `log-y`, `log-x` | 1.5 | | 0.4 | 1 | 1 | 3.9 |
+| **W12** log scale | **Go done** (2026-12-23; §5.7), ports left: `scale.Log`, `Axis.Log`, `log` kinds | §2.2 y kinds, §3.2, §4.2 grammar | `log-y`, `log-x` | 1.5 | | 0.4 | 1 | 1 | 3.9 |
 | **W13** annotations | **done** (2026-12-04, ahead of order, with `Class`; §5.8): `RuleX`, `SpanX`, `SpanY`, `g.hp-annot` | §3.3 order, transforms and author classes, §4.1 `-a-`, Appendix C | `annotations-time`, `annotations-linear` | 0.7 | | 0.8 | 0.4 | 0.4 | 2.3 |
 | **W14** bins | `Bins`, `BinEdges`, `BinCounts`; bar ids by row key; the bar rounding skips non-Categories x without an error (`TestBarOnNonCategoryX`), so this wave gives bins their own rounding and writer, or a validation error | §4.1 bars, §4.2 bars on time and linear, §5.2, §5.3 | `bins-linear`, `bins-time` | 1 | | 0.4 | 0.7 | 0.7 | 2.8 |
 | **W15** small multiples | `Align`, `Share`, `Axis.Categories`, `Chart.MinMargins`; the recipe | none | `multiples` (`panels` input, `same` assertion) | 1 | | 0.4 | 0.4 | 0.4 | 2.2 |
