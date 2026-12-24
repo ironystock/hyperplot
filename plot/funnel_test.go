@@ -152,6 +152,27 @@ func TestFunnelLabelsWithoutValues(t *testing.T) {
 	}
 }
 
+// TestFunnelLowRows checks that in a chart too low for every name no value
+// stands beside a row without one, where it would be read as a neighbor's.
+func TestFunnelLowRows(t *testing.T) {
+	c := &Chart{ID: "f", Height: 70, Marks: []Mark{Funnel{Name: "n", X: Categories{"a", "b", "c", "d", ""}, Y: []float64{nan, 4, 3, 2, 1}}}}
+	ys := func(sel string) (out []string) {
+		root, _, _ := bubbleDOM(t, c)
+		for _, n := range query(root, sel) {
+			out = append(out, n.get("y"))
+		}
+		return out
+	}
+	names, values := ys("g.hp-axis-y > text"), ys("g.hp-labels > text")
+	if len(names) != 2 || len(values) != 2 || values[0] != names[1] {
+		t.Errorf("names at %q, values at %q: want a and c, and the values of c and the stage without a name", names, values)
+	}
+	c.X.Hide = true
+	if got := ys("g.hp-labels > text"); len(got) != 2 {
+		t.Errorf("values at %q without names, want every other one", got)
+	}
+}
+
 // TestFunnelBars checks that bars are centered, that width alone carries
 // the value, and that the labels stay in the chart.
 func TestFunnelBars(t *testing.T) {

@@ -2367,7 +2367,7 @@ Details settled during implementation:
   so the plot stays put as the data moves.
 - *A funnel* has no axis below it. Its right margin is the widest value
   label plus 8; when that would take half the chart, no value labels are
-  drawn.
+  drawn. A row whose name is thinned has no value label either.
 
 ## Visual spec (from data-viz practice; non-negotiable defaults)
 

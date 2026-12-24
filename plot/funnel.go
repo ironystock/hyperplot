@@ -224,7 +224,8 @@ func (m *funnel) describe(e *elChart, name string, first, last int) string {
 // horizontal chart, and their values in a margin right of it that is as
 // wide as the widest, so that no value is ever cut or in the way of a bar.
 // A chart too narrow for them, whose values would take half of it, draws
-// none.
+// none, and a row whose name is left out for want of height draws no value
+// either: it would seem to belong to the name above or below.
 func (m *funnel) layout(p *plan, e *elChart, top float64) {
 	p.t = top + plotPadTop
 	p.b = math.Max(p.cb, p.t+1)
@@ -240,6 +241,19 @@ func (m *funnel) layout(p *plan, e *elChart, top float64) {
 	}
 	p.r = math.Max(p.cr-right, p.l+1)
 
+	unnamed := map[int]bool{} // the rows whose name was thinned
+	for i, c := range p.cats {
+		if p.catLabels != nil {
+			c = p.catLabels[i]
+		}
+		if c != "" && !p.c.X.Hide {
+			unnamed[i] = true
+		}
+	}
+	for _, t := range p.xTicks {
+		delete(unnamed, t.i)
+	}
+
 	offset, thick := p.groupGeometry(0, 1)
 	mid := (p.l + p.r) / 2
 	m.bars = make([]string, len(e.rows))
@@ -247,7 +261,7 @@ func (m *funnel) layout(p *plan, e *elChart, top float64) {
 		r := &e.rows[i]
 		r.d, r.y = p.rowBand(i), p.bandCenter(i)
 		r.x = mid
-		if i < len(m.values) && m.values[i] != "" {
+		if i < len(m.values) && m.values[i] != "" && !unnamed[i] {
 			m.labels = append(m.labels, tickLabel{v: r.y, text: m.values[i], w: f, anchor: "middle"})
 		}
 		if y := m.Y[i]; validSize(y) && m.max > 0 {
