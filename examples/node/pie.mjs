@@ -21,6 +21,7 @@
 // category twice, an other that is not one, columns that disagree and a
 // hole out of range throw, as in Go.
 import { assignSlots, authorClass, cell, DASH, finite, FONT, markName, num, plainNumber, round2, th, validSize, valueNumber } from './common.mjs'
+import { reading, wrapLegend } from './elements.mjs'
 import { textWidth, truncate } from './textwidth.mjs'
 import { joinParts, keys, number, tipsJson, wireText, xmlAttr, xmlText } from './wire.mjs'
 
@@ -33,7 +34,6 @@ const COLUMN = 16 // px from the rim to a column of labels
 const LEADER_GAP = 3 // between a leader and its label
 const MAX_LABEL = 160 // the widest a label is drawn
 const CLIP_PAD = 6
-const ROW = F + 6 // the height of a legend row
 const PART_LABELS = ['', 'Share'] // a value's parts: the size, then its share
 
 /** renderPie returns {svg, table} for a chart with a pie, as render() does. */
@@ -42,15 +42,12 @@ export function renderPie(chart) {
   const { slices, name, foot, bad, m } = plan(chart, height)
   const i0 = xmlAttr(id)
 
-  // The legend, one key per slice, wraps. Where its rows would take the
-  // room the labels need, or half the chart, its names are cut short, and
-  // where they still would it is left out.
+  // The legend, one key per slice, leaves the labels the room they need,
+  // and the pie half the chart.
   const labelled = !m.noLabels
   const minHeight = labelled ? slices.length * (F + 2) : 0
-  const longest = Math.max(40, Math.min(200, width - 24))
-  const legend = slices.length > 1 && [longest, Math.min(longest, 60)].map((max) => layoutLegend(slices, width, max))
-    .find((l) => l.rows * ROW <= height - Math.max(height / 2, minHeight))
-  const box = layout(slices, m, width, height, legend ? legend.rows * ROW : 0, labelled)
+  const legend = wrapLegend(slices.map((s) => ({ name: s.name, cls: `hp-s${s.slot}${s.cls}` })), width, height - Math.max(height / 2, minHeight))
+  const box = layout(slices, m, width, height, legend.height, labelled)
   const { cx, cy, ro, ri } = box
   const reach = ro + REACH
   const [L, T, R, B] = [cx - reach, cy - reach, cx + reach, cy + reach]
@@ -69,7 +66,7 @@ export function renderPie(chart) {
     `<desc id="${i0}-desc">${xmlText(describe(slices, m, name, foot, bad))}</desc>`,
     `<defs><clipPath id="${i0}-clip"><rect x="${num(L - CLIP_PAD)}" y="${num(T - CLIP_PAD)}" width="${num(R - L + 2 * CLIP_PAD)}" height="${num(B - T + 2 * CLIP_PAD)}"/></clipPath></defs>`,
   ]
-  if (legend) out.push(`<g class="hp-legend" aria-hidden="true">${legend.svg}</g>`)
+  out.push(legend.svg)
   // Without data, the rims the slices would have.
   const rims = empty ? [ro, ri].filter((r) => r > 0).map((r) => `<circle cx="${num(cx)}" cy="${num(cy)}" r="${num(r)}" fill="none"/>`) : []
   out.push(`<g class="hp-grid" aria-hidden="true" stroke="currentColor" stroke-opacity="0.12">${rims.join('')}</g>`)
@@ -179,13 +176,6 @@ export function shareText(v) {
   return `${plainNumber(pct)}%`
 }
 
-// reading is what a row says, as the client announces it and a target's
-// title must (spec §3.7): "Search: Visits 50; Share 50%".
-function reading({ t, v: [[, name, value]] }) {
-  const said = value === DASH ? 'no data' : value
-  return `${t}: ${name ? `${name} ` : ''}${said}`
-}
-
 // describe names the slices with their shares and sizes, the total, and
 // how many slices have no data, as Go's does.
 function describe(slices, m, name, foot, bad) {
@@ -197,24 +187,6 @@ function describe(slices, m, name, foot, bad) {
   if (!foot) return `${out} No data.`
   if (foot[0]) out += ` Total ${foot[0]}.`
   return bad ? `${out} ${count(bad)} with no data.` : out
-}
-
-// layoutLegend returns the legend's items and how many rows they take:
-// they wrap to the chart's width, each name at most max px wide.
-function layoutLegend(slices, width, max) {
-  let [x, row] = [0, 0]
-  const svg = slices.map((s) => {
-    const label = truncate(s.name, F, max)
-    const w = 16 + textWidth(label, F)
-    if (x > 0 && x + w > width) [x, row] = [0, row + 1]
-    const y = row * ROW + ROW / 2
-    const item = '<g class="hp-legend-item">' + (label === s.name ? '' : `<title>${xmlText(s.name)}</title>`) +
-      `<rect class="hp-key hp-s${s.slot}${s.cls}" x="${num(x)}" y="${num(y - 5)}" width="10" height="10" rx="2" fill="currentColor"/>` +
-      `<text class="hp-legend-label" x="${num(x + 16)}" y="${num(y)}" dy="0.32em" fill="currentColor" fill-opacity="0.7">${xmlText(label)}</text></g>`
-    x += w + 16
-    return item
-  }).join('')
-  return { svg, rows: row + 1 }
 }
 
 // turn returns the unit vector at t turns clockwise from 12 o'clock, y

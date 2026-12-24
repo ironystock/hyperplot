@@ -3,7 +3,7 @@
 // A chart is described the way the conformance fixtures describe one
 // (spec/conformance/*/input.json), with times as epoch ms:
 //
-//   { id, title, width, height, animate, stack, equalScale,
+//   { id, title, width, height, animate, stack, equalScale, horizontal,
 //     x: { timeDomain: [t0, t1], domain: [x0, x1], label, noLine, log },  // optional: the exact x window
 //     y: { unit: ' ms', domain: [lo, hi], zero: true, label, log },
 //     bubble: { max: 5000, radius: 16, label: 'Requests', unit: '' },  // optional: the bubbles' scale
@@ -23,7 +23,16 @@
 //             { type: 'bins', name: 'Requests', edges: { floats: [0, 10, 20] },   // or times
 //               y: [3, 8] }] }
 //
-// A pie (type 'pie') is drawn alone, by pie.mjs, which describes it.
+// A pie (type 'pie') is drawn alone, by pie.mjs, which describes it, as is a
+// funnel (type 'funnel') by funnel.mjs, and one or more treemaps (type
+// 'treemap', a group each) by treemap.mjs.
+//
+// horizontal: true exchanges the axes of a chart of bars, boxes or dots on
+// categories: the categories run down the left, the values along the
+// bottom, a rule or a spany stands upright, a rulex or a spanx lies across,
+// and without a height the chart is as high as its rows need. x still means
+// the categories and y the values. Any other mark, and any other kind of x,
+// is an error (horizontal.mjs). A funnel always runs down, so it ignores it.
 //
 // slot optionally pins a series' colour (hp-s1 to hp-s8). class optionally
 // gives a data mark author classes (spec §3.3), space-separated names a
@@ -243,23 +252,33 @@
 //      (waterfallEdges), a box's summaries (boxEdges), a candle's
 //      extents (candleEdges) and the edges of drawn cells (cellEdges).
 //
-// render() hands a pie to pie.mjs. Otherwise it runs markList, on a log
+// render() hands a pie, a funnel and a treemap to their own modules.
+// Otherwise it runs markList, on a log
 // axis dropNonPositive (log.mjs), stack, chooseMode, the y mapper, the x mapper
 // (whose plot width depends on the y tick labels), the bubbles' radii
 // (bubbleRadii; with bubbles, the two mappers again on the domains
 // bubbleFit widens and a time x bubblePad pads, then the radii again), the
-// drawers, the tips writer and the table writer, in that order.
+// drawers, the tips writer and the table writer, in that order. A
+// horizontal chart goes to renderTurned after stack: the band x mapper gives
+// its categories, horizontal.mjs its layout, scale and shapes, and it is
+// read in mode "el", with a target per category (spec §3.5.1).
 //
 // Everything the extension reads is here: the root attributes and geometry
 // (spec §3.2, §4.2), stable ids (§4.1), the hover JSON (§3.5) and the table
 // equivalent (§3.8). The visual layout is this file's own choice; the spec
 // only fixes what the client reads.
 import { binAt, checkBins, intervals, numberRange, sameEdges, spanWords, timeRange } from './bins.mjs'
-import { authorClass, assignSlots, cell, classNames, DASH, exponent, finite, FONT, markName, MAX_SERIES, MINUS, num, plainNumber, pow10, round2, th, validSize, valueNumber } from './common.mjs'
+import { authorClass, assignSlots, cell, classNames, clean, compact, DASH, finite, FONT, markName, MAX_SERIES, MINUS, num, plainNumber, round2, th, validSize, valueNumber } from './common.mjs'
+import { svgHead, target } from './elements.mjs'
+import { renderFunnel } from './funnel.mjs'
+import * as turned from './horizontal.mjs'
 import { checkLog, describeDropped, dropNonPositive, fixedLogDomain, logDomain, logFit, logMap, logTicks, niceLog, spacedTicks, withinDecade } from './log.mjs'
 import { renderPie } from './pie.mjs'
+import { BAND_PAINT, rowAxis, rowBand } from './rows.mjs'
 import { checkSymbols, ringOutside, symbolKeyPath, symbolPath, symbolReach } from './symbols.mjs'
 import { textWidth as fontWidth } from './textwidth.mjs'
+import { nice, steps, thinSteps } from './ticks.mjs'
+import { renderTreemap } from './treemap.mjs'
 import { joinParts, keys, number, timeValue, tipsJson, wireText, xmlAttr, xmlChars, xmlText } from './wire.mjs'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -301,28 +320,14 @@ export function heading(ms) {
   return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${clock(ms)}`
 }
 
-// clean drops float noise such as 0.30000000000000004 from tick values.
-const clean = (v) => Number(v.toPrecision(12))
 // textWidth estimates a label's width at 12 px; good enough for margins.
 const textWidth = (s) => [...s].length * 6.6
-// nice returns a 1, 2 or 5 step that cuts span into about count intervals.
-function nice(span, count) {
-  const p = 10 ** Math.floor(Math.log10(span / count))
-  return clean([1, 2, 5, 10].map((m) => m * p).find((s) => s >= span / count))
-}
 
 // widen opens a degenerate interval around its one value (spec §4.2).
 function widen(lo, hi) {
   if (lo !== hi) return [lo, hi]
   const d = Math.abs(lo) * 0.1
   return d > 0 && lo - d !== lo ? [lo - d, hi + d] : [lo - 1, hi + 1]
-}
-
-// steps returns the multiples of step from lo to hi, cleaned of float noise.
-function steps(lo, hi, step) {
-  const out = []
-  for (let v = clean(Math.ceil(lo / step - 1e-9) * step); v <= hi + step / 1e6 && out.length < 200; v = clean(v + step)) out.push(v)
-  return out
 }
 
 // An extended axis's ticks keep the first layout's step, so a wider
@@ -341,27 +346,8 @@ function linearTicks(d0, d1, step, len, extended) {
   return thinSteps(d0, d1, step, len, Math.max(...all.map((v) => textWidth(number(v)))) + TICK_GAP_X)
 }
 
-// thinSteps returns steps(lo, hi, step) on an axis len px long, thinned
-// when neighbouring multiples would sit less than room px apart, as Go
-// thins an extended y: with m multiples, k is the smallest whole number
-// that puts every k-th one room px apart or more, but at most m − 1, and
-// the ticks are the multiples of k·step (every k-th in the phase of
-// zero's index) when they are as many as every k-th from the lowest,
-// ⌈m/k⌉, or when zero is one of the m multiples and they are at least two
-// (so zero stays one); otherwise every k-th multiple from the lowest. The
-// ticks kept are steps' own.
-export function thinSteps(lo, hi, step, len, room) {
-  const all = steps(lo, hi, step)
-  if (all.length <= 2) return all
-  const n0 = Math.ceil(lo / step - 1e-9) // the index of all[0]: all[j] is (n0 + j)·step
-  const gap = (len * step) / (hi - lo)
-  let k = 1
-  while (k * gap < room && k < all.length - 1) k++
-  const kept = all.filter((_, j) => (n0 + j) % k === 0)
-  const zero = n0 <= 0 && n0 + all.length - 1 >= 0 // 0·step is one of all
-  if (kept.length === Math.floor((all.length - 1) / k) + 1 || (zero && kept.length >= 2)) return kept
-  return all.filter((_, j) => j % k === 0)
-}
+// The marks drawn as elements, and what draws a chart that has one.
+const ELEMENT_CHARTS = { pie: renderPie, funnel: renderFunnel, treemap: renderTreemap }
 
 const TIME_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400].map((s) => s * 1000)
 
@@ -370,9 +356,12 @@ const TIME_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 720
  * <table class="hp-table"> equivalent; show it next to the chart (spec §3.8).
  */
 export function render(chart) {
-  // A pie has no axes: its slices are elements (mode el), drawn alone by
-  // pie.mjs, and none of the pipeline below applies.
-  if (chart.marks?.some((m) => m.type === 'pie')) return renderPie(chart)
+  if (chart.horizontal) turned.checkHorizontal(chart)
+  // A pie, a funnel and a treemap have no axes: their parts are elements
+  // (mode el), drawn by modules of their own, and none of the pipeline
+  // below applies.
+  const elements = chart.marks?.find((m) => Object.hasOwn(ELEMENT_CHARTS, m.type))
+  if (elements) return ELEMENT_CHARTS[elements.type](chart)
   const { id, title = '', width = 640, height = 320, animate = false } = chart
   const unit = chart.y?.unit ?? ''
   // On a log axis values lie decades apart, so they keep about four
@@ -390,6 +379,7 @@ export function render(chart) {
   stack(series, Boolean(chart.stack))
   bubble.top = bubbleTop(series, bubble)
   for (const s of series) if (s.size) s.parts = ['', bubble.label]
+  if (chart.horizontal) return renderTurned(chart, { series, rules, annots, hasUnder, bubble, fmt, unit })
   const mode = chooseMode(series)
 
   // The values that join the automatic domains beside the series' own:
@@ -432,11 +422,8 @@ export function render(chart) {
   const first = bubbleRadii(series, bubble, L, R, T, B)
   if (first.rMax > 0) {
     const held = (fit, step) => (fit ? [...fit, step, true] : null)
-    const fitted = (axis, d0, d1, len, log) => (log
-      ? logFit(bubbleFit(bubblePoints(series, axis).map(([v, r]) => [Math.log10(v), r]), Math.log10(d0), Math.log10(d1), len, false), d0, d1)
-      : bubbleFit(bubblePoints(series, axis), d0, d1, len))
-    const fy = y.fixed ? null : held(fitted('y', y.y0, y.y1, B - T, y.log), y.step)
-    const fx = x.kind === 'linear' && x.auto ? held(fitted('x', x.d0, x.d1, R - L, x.log), x.step) : null
+    const fy = y.fixed ? null : held(fitBubbles(series, 'y', y.y0, y.y1, B - T, y.log), y.step)
+    const fx = x.kind === 'linear' && x.auto ? held(fitBubbles(series, 'x', x.d0, x.d1, R - L, x.log), x.step) : null
     if (x.kind === 'time') ({ y, L, x } = layout({ y: fy, x: { r: first.rMax, len: R - L } }))
     else if (fy || fx) ({ y, L, x } = layout({ y: fy, x: fx ?? (x.kind === 'linear' && x.auto ? [x.d0, x.d1, x.step] : null) }))
   }
@@ -542,6 +529,58 @@ export function render(chart) {
     `<metadata class="hp-tips">${tipsJson(tips)}</metadata></g></svg>`)
 
   return { svg: out.join(''), table: tableWriters[mode === 'xy' ? 'point' : 'flat'](ctx, tips.rows) }
+}
+
+// renderTurned draws a horizontal chart (chart.horizontal) from the series,
+// rules and annotations render() made: the same rows and table in hover
+// mode el, laid out and drawn by horizontal.mjs. There a series' px is its
+// place down the plot and its pyLo and pyHi are places across it, and what
+// this file draws by x and y on the screen, a dot and its label, takes the
+// series with the two exchanged (screen).
+function renderTurned(chart, { series, rules, annots, hasUnder, bubble, fmt, unit }) {
+  const { id, width = 640 } = chart
+  const x = xMappers.band(series, chart, 0, 1) // the categories; their places are the rows' (band)
+  const shaped = series.some((s) => s.symbol)
+  const legend = series.map((s) => ({ name: s.name, cls: slotClass(s), shape: shaped && s.type === 'dot' ? s.symbol ?? 'circle' : null }))
+  const values = yExtent(series, rules, annotExtent(annots, 'y', Boolean(chart.y?.log)))
+  const layout = (fit) => turned.layoutTurned(chart, { cats: x.cats, series, rules, annots, bubble, legend, values, fit })
+  const radii = ({ L, R, T, B }) => bubbleRadii(series, bubble, L, R, T, B).rMax
+  let box = layout(null)
+  if (radii(box) > 0 && !box.y.fixed) { // as render() widens a y domain for its bubbles
+    const fit = fitBubbles(series, 'y', box.y.y0, box.y.y1, box.R - box.L, box.y.log)
+    if (fit) radii(box = layout([...fit, box.y.step]))
+  }
+  const { height, L, T, R, B, band, y } = box
+  x.centre = band.centre
+  x.map = (c) => band.centre(x.index.get(c))
+  for (const s of series) project(s, x, y)
+
+  const ctx = { ...box, id, chart, width, series, rules, annots, mode: 'el', turned: true, x, fmt, bubble, stacked: Boolean(chart.stack), columns: x.cats, binHeads: new Map() }
+  ctx.annot = turned.annotations(ctx)
+  const rows = x.cats.map((c) => ({ t: c, k: c, v: entries(ctx, c) }))
+  const tips = { mode: 'el', pts: turned.rowAnchors(ctx).map((p) => p.map(round2)), rows }
+
+  const screen = (s) => ({ ...s, px: s.pyHi, pyHi: s.px })
+  const title = (s, i) => `${s.name} · ${s.xs[i]}: ${pointValue(ctx, s, i)}`
+  const draw = {
+    bar: (s) => turned.bars(ctx, s, title),
+    box: (s) => turned.boxes(ctx, s, title, (v) => fineValue(ctx, v)),
+    dot: (s) => drawers.dot(ctx, screen(s)),
+  }
+  const clip = `clip-path="url(#${xmlAttr(id)}-clip)"`
+  const targets = rows.map((r, i) => target(id, x.catKeys[i], i, 'hp-hit', rowBand(band, i, L, R), BAND_PAINT, r)).join('')
+  const svg = svgHead(chart, width, height, [L, T, R, B], describe(ctx, rows, unit), clipPad(series)) + box.legend +
+    `<g class="hp-grid" aria-hidden="true" stroke="currentColor" stroke-opacity="0.12">${turned.valueGrid(ctx)}</g>` +
+    (hasUnder ? `<g class="hp-annot" ${clip} aria-hidden="true">${ctx.annot.svg}</g>` : '') +
+    // The row bands come first, under the marks, which so keep their own
+    // titles and name their series in a click.
+    `<g class="hp-marks" ${clip}>${targets}${series.map((s) => seriesGroup(id, s, draw[s.type](s))).join('')}</g>` +
+    turned.valueAxis(ctx) + rowAxis(box.names.labels, L) +
+    (ctx.annot.rules && `<g class="hp-rules" aria-hidden="true">${ctx.annot.rules}</g>`) +
+    // The labels let the pointer through to the row band under them.
+    `<g class="hp-labels" aria-hidden="true" pointer-events="none">${labelsSvg({ ...ctx, series: series.map(screen) })}</g>` +
+    `<g class="hp-hover" aria-hidden="true"><metadata class="hp-tips">${tipsJson(tips)}</metadata></g></svg>`
+  return { svg, table: tableWriters.flat(ctx, rows) }
 }
 
 // clipPad returns how far the clip reaches past the plot: CLIP_PAD, or as
@@ -1888,32 +1927,12 @@ export function bubbleFit(points, n0, n1, length, zero = true) {
   return [lo, hi]
 }
 
-const COMPACT = [[1e12, 'T'], [1e9, 'B'], [1e6, 'M'], [1e3, 'K']]
-
-/**
- * compact formats a size without a unit as Go's formatSize does: under
- * 1,000 (after rounding to four significant digits) the value form ("12",
- * "0.25", "200", "999.9"; under 1e-4 scientific with three significant
- * digits, "1.5×10⁻⁹"), from 1,000 four significant digits with a K, M, B
- * or T suffix chosen after the rounding ("1.25K", "5K", "12.35K", "4.8M";
- * 999.96 is "1K"), and from 1e15 scientific with four ("1.234×10¹⁵";
- * 9.9996e14 is "1×10¹⁵"). Sizes are never negative.
- */
-export function compact(v) {
-  const a = Math.abs(v)
-  if (a === 0) return '0'
-  if (a >= 1e15) return exponent(a, 3)
-  if (a < 1e-4) return exponent(a, 2) // Go's value form, as it rounds below 1,000
-  const p = pow10(Math.floor(Math.log10(a)) - 3)
-  const r = Math.round(a / p) * p // 999,960 is "1M", not "1000K"
-  if (r >= 1e15) return exponent(r, 3)
-  if (r < 1000) {
-    const d = Math.max(0, Math.min(3 - Math.floor(Math.log10(a)), 8))
-    const t = Math.round(a * 10 ** d) / 10 ** d
-    return t < 1000 ? number(t) : '1,000' // 999.9499999999999 rounds up here only, as in Go
-  }
-  const [div, suffix] = COMPACT.find(([d]) => r >= d) ?? [1, '']
-  return number(clean(r / div)) + suffix
+// fitBubbles is bubbleFit for one axis of the chart ('x' or 'y'), drawn
+// from d0 to d1 over len px; a log axis is fitted in decades (logFit).
+function fitBubbles(series, axis, d0, d1, len, log) {
+  const points = bubblePoints(series, axis)
+  if (!log) return bubbleFit(points, d0, d1, len)
+  return logFit(bubbleFit(points.map(([v, r]) => [Math.log10(v), r]), Math.log10(d0), Math.log10(d1), len, false), d0, d1)
 }
 
 // sizeValue formats a bubble's size as its part reads it: bubble.format,
@@ -2528,7 +2547,7 @@ function describeAnnotations(ctx) {
     const s = a.label.trim()
     if (s) out += ` ${s}${/[.!?]$/.test(s) ? '' : '.'}`
   }
-  for (const [type, lead, noun] of [['rulex', 'Marked', 'mark'], ['spanx', 'Shaded', 'range'], ['spany', 'Shaded on the y axis', 'range']]) {
+  for (const [type, lead, noun] of [['rulex', 'Marked', 'mark'], ['spanx', 'Shaded', 'range'], ['spany', `Shaded on the ${ctx.turned ? 'value' : 'y'} axis`, 'range']]) {
     const items = ctx.annot.inside.filter((a) => a.type === type).map(say)
     if (!items.length) continue
     const more = items.length - MAX_DESCRIBED
@@ -2765,14 +2784,37 @@ function pointList(ctx) {
 // "Empty chart." alone, as in Go.
 function describe(ctx, rows, unit) {
   if (!ctx.series.length) return 'Empty chart.'
-  return describeData(ctx, rows, unit) + describeAnnotations(ctx)
+  return describeData(ctx, rows, unit) + describeRules(ctx) + describeAnnotations(ctx)
+}
+
+// describeRules names the rules of a horizontal chart, whose labels are not
+// all drawn (horizontal.mjs), as Go names every chart's.
+const describeRules = (ctx) => (ctx.turned ? ctx.annot.visible : [])
+  .map((r) => ` Reference line ${r.label ? `${r.label} ` : ''}at ${ctx.fmt(r.y)}.`).join('')
+
+// role names what an axis of a horizontal chart shows, which a reader would
+// not call x or y, and its label: "Values (Revenue)".
+const role = (name, axis) => (axis?.label ? `${name} (${axis.label})` : name)
+
+// describeTurned describes a horizontal chart of bars and dots.
+function describeTurned(ctx, unit) {
+  const { series, x } = ctx
+  const has = (type) => series.some((s) => s.type === type)
+  const kind = series.every((s) => s.size) ? 'bubble'
+    : [has('bar') && (ctx.stacked ? 'stacked bar' : 'bar'), has('dot') && 'dot'].filter(Boolean).join(' and ')
+  const names = series.map((s) => s.name).join(', ')
+  const out = `Horizontal ${kind} chart ${series.length === 1 ? 'of' : `with ${series.length} series:`} ${names}.`
+  const n = x.cats.length
+  const cats = n && ` ${role('Categories', ctx.chart.x)}: ${n}, ${n === 1 ? x.cats[0] : `from ${x.cats[0]} to ${x.cats[n - 1]}`}.`
+  if (!series.some((s) => s.at.size)) return `${out} No data.${cats || ''}${describeDropped(series, () => true)}`
+  return `${out}${cats} ${describeY(ctx, unit)}${describeBubbles(ctx)}`
 }
 
 // describeY is the description's sentence on the y axis, then the values a
 // log axis left out (describeDropped).
 function describeY(ctx, unit) {
   const { y } = ctx
-  return `Y axis ${number(y.y0)} to ${number(y.y1)}${unit}${y.log ? ', log scale' : ''}.` +
+  return `${ctx.turned ? role('Values', ctx.chart.y) : 'Y axis'} ${number(y.y0)} to ${number(y.y1)}${unit}${y.log ? ', log scale' : ''}.` +
     describeDropped(ctx.series, (s, i) => ctx.x.inDomain(s.xs[i]))
 }
 
@@ -2782,6 +2824,7 @@ function describeData(ctx, rows, unit) {
   const { series, mode, x } = ctx
   if (series[0].type === 'waterfall') return describeWaterfall(ctx, series[0], unit) // drawn alone
   if (series[0].type === 'box') return describeBoxes(ctx, unit) // drawn only with boxes
+  if (ctx.turned) return describeTurned(ctx, unit)
   const list = series.map((s) => s.name).join(', ')
   const candle = series.find((s) => s.type === 'candle') // drawn only with lines, which may come first
   if (candle) return `Candlestick chart of ${list}. ${x.describe(rows)} ${describeY(ctx, unit)}${describeCandles(ctx, candle)}`
@@ -2885,7 +2928,7 @@ function describeWaterfall(ctx, s, unit) {
 function describeBoxes(ctx, unit) {
   const { series, x } = ctx
   const n = x.cats.length
-  let out = 'Box plot'
+  let out = ctx.turned ? 'Horizontal box plot' : 'Box plot'
   out += series.length === 1 ? ` of ${series[0].name}` : ` with ${series.length} series: ${series.map((s) => s.name).join(', ')}${n ? ',' : ''}`
   if (n === 1) out += ` over 1 category, ${x.cats[0]}`
   else if (n > 1) out += ` over ${n} categories, from ${x.cats[0]} to ${x.cats[n - 1]}`

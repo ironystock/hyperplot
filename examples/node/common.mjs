@@ -66,6 +66,37 @@ export function exponent(a, d) {
   return `${trim(fixedEven(a / pow10(e), d))}×10${superscript(e)}`
 }
 
+// clean drops float noise such as 0.30000000000000004 from tick values.
+export const clean = (v) => Number(v.toPrecision(12))
+
+const COMPACT = [[1e12, 'T'], [1e9, 'B'], [1e6, 'M'], [1e3, 'K']]
+
+/**
+ * compact formats a size without a unit as Go's formatSize does: under
+ * 1,000 (after rounding to four significant digits) the value form ("12",
+ * "0.25", "200", "999.9"; under 1e-4 scientific with three significant
+ * digits, "1.5×10⁻⁹"), from 1,000 four significant digits with a K, M, B
+ * or T suffix chosen after the rounding ("1.25K", "5K", "12.35K", "4.8M";
+ * 999.96 is "1K"), and from 1e15 scientific with four ("1.234×10¹⁵";
+ * 9.9996e14 is "1×10¹⁵"). Sizes are never negative.
+ */
+export function compact(v) {
+  const a = Math.abs(v)
+  if (a === 0) return '0'
+  if (a >= 1e15) return exponent(a, 3)
+  if (a < 1e-4) return exponent(a, 2) // Go's value form, as it rounds below 1,000
+  const p = pow10(Math.floor(Math.log10(a)) - 3)
+  const r = Math.round(a / p) * p // 999,960 is "1M", not "1000K"
+  if (r >= 1e15) return exponent(r, 3)
+  if (r < 1000) {
+    const d = Math.max(0, Math.min(3 - Math.floor(Math.log10(a)), 8))
+    const t = Math.round(a * 10 ** d) / 10 ** d
+    return t < 1000 ? number(t) : '1,000' // 999.9499999999999 rounds up here only, as in Go
+  }
+  const [div, suffix] = COMPACT.find(([d]) => r >= d) ?? [1, '']
+  return number(clean(r / div)) + suffix
+}
+
 // valueNumber is plainNumber, but writes a value under 1e-4 as Go does, in
 // scientific notation ("1.5×10⁻⁹"): on a log axis, or as a pie's share of a
 // whole, a value that small is drawn, and must not read as "0".
