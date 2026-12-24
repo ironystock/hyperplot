@@ -172,13 +172,22 @@ func (p *plan) addLineSegments(g *segGrid) {
 	}
 	for i := range p.annItems {
 		if it := &p.annItems[i]; it.a.kind == annRuleX {
-			g.add(seg{it.x, p.t, it.x, p.b})
+			g.add(p.ruleSeg(it.x, !p.turn))
 		}
 	}
 	_, ys := p.visibleRules()
 	for _, y := range ys {
-		g.add(seg{p.l, y, p.r, y})
+		g.add(p.ruleSeg(y, p.turn))
 	}
+}
+
+// ruleSeg returns a rule line across the whole plot: at x = v when it is
+// vertical, and at y = v otherwise.
+func (p *plan) ruleSeg(v float64, vertical bool) seg {
+	if vertical {
+		return seg{v, p.t, v, p.b}
+	}
+	return seg{p.l, v, p.r, v}
 }
 
 // cubicAt returns the point at t of the cubic Bézier curve a, c1, c2, b,

@@ -15,7 +15,8 @@ import (
 // tests check the encoding against encoding/json byte for byte.
 
 // tipEntry is one series' [slot, name, value] entry in a tooltip row, or
-// [slot, name, value, key] in modes x and band when key, the point key of
+// [slot, name, value, key] in modes x and band (and in the rows of a
+// horizontal chart, which are a band's) when key, the point key of
 // the series' plotted point at the row's x (Bar.Keys, Waterfall.Keys,
 // Dot.Keys), is not "" (spec/spec.md §3.5).
 type tipEntry struct {
@@ -65,10 +66,10 @@ func r2(v float64) float64 {
 // tipMode returns the hover mode (spec/spec.md §3.5): "band" for charts
 // with bars, a waterfall, boxes or a candle over Categories, "xy" for
 // charts with only dots and cells, "el" for marks drawn without axes (a
-// Pie), and "x" otherwise (lines, areas, bins, and a candle over time or
+// Pie) and for a horizontal chart, whose rows run down it, and "x" otherwise (lines, areas, bins, and a candle over time or
 // linear x).
 func (p *plan) tipMode() string {
-	if p.el != nil {
+	if p.el != nil || p.turn {
 		return "el"
 	}
 	if p.has(kindBar, kindWaterfall, kindBox) || p.has(kindCandle) && p.xk == xBand {
@@ -82,9 +83,11 @@ func (p *plan) tipMode() string {
 
 func (p *plan) writeHover(w *svg.Writer) {
 	w.Open("g", svg.A("class", "hp-hover"), svg.A("aria-hidden", "true"))
-	w.Void("line", svg.A("class", "hp-crosshair"), svg.A("visibility", "hidden"),
-		svg.N("x1", p.l), svg.N("x2", p.l), svg.N("y1", p.t), svg.N("y2", p.b),
-		svg.A("stroke", "currentColor"), svg.A("stroke-opacity", "0.4"))
+	if !p.turn { // mode el has no x to draw one at
+		w.Void("line", svg.A("class", "hp-crosshair"), svg.A("visibility", "hidden"),
+			svg.N("x1", p.l), svg.N("x2", p.l), svg.N("y1", p.t), svg.N("y2", p.b),
+			svg.A("stroke", "currentColor"), svg.A("stroke-opacity", "0.4"))
+	}
 	w.Open("metadata", svg.A("class", "hp-tips"))
 	// The JSON escapes <, > and &, and holds no other characters that
 	// XML text must escape, so it can be written raw.
@@ -100,6 +103,8 @@ func (p *plan) tipsJSON(dst []byte) []byte {
 		return p.tipsBand().appendJSON(dst)
 	case "xy":
 		return p.tipsXY().appendJSON(dst)
+	case "el":
+		return p.tipsRows().appendJSON(dst)
 	}
 	return p.tipsX().appendJSON(dst)
 }

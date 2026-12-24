@@ -38,7 +38,7 @@ with the assets under `static/`:
 out/variants/
   index.html  index-light.html  index-dark.html  index-trace.html  …
   line.html   line-light.html   line-dark.html   line-trace.html   line-trace-light.html  line-trace-dark.html
-  area.html … bar.html … histogram.html … waterfall.html … box.html … candle.html … pie.html … scatter.html … annotations.html … compact.html …
+  area.html … bar.html … horizontal.html … histogram.html … waterfall.html … box.html … candle.html … pie.html … funnel.html … scatter.html … annotations.html … compact.html …
   static/hx-plot.js  static/hx-plot.css  static/trace.css  static/app.css
 ```
 
@@ -52,15 +52,17 @@ writes the same bytes. URLs are relative and the policy is a `<meta>` tag.
 
 | Route | Contents |
 |---|---|
-| `/` | the chart-type × mode matrix: a check mark links to the first card that shows the mode, a dash gives the first sentence of the reason a type has none and links to the page's "Not on this page" list, which gives all of it (bars, waterfalls and box plots: no slide or brush on a band axis; pies: no axis to slide or brush; compact: no slide, select or brush) |
+| `/` | the chart-type × mode matrix: a check mark links to the first card that shows the mode, a dash gives the first sentence of the reason a type has none and links to the page's "Not on this page" list, which gives all of it (bars, waterfalls and box plots: no slide or brush on a band axis; pies, funnels and horizontal bars: no x scale to slide or brush; compact: no slide, select or brush) |
 | `/line` | the model page: direct labels, legend only, gaps, curves, a log y axis (`Axis.Log`), categorical x, linear x, fixed domains, custom formats; a sliding window over SSE; polling with content tags; select to a detail panel; brush to zoom; autosize width and both; themes |
 | `/area` | one area, overlapping areas, stacked (`Chart.Stack`), a band across zero (`Area.Base`, with a `Line` along its base so the low has a row), steps; stacked areas sliding over SSE; a polled area with content tags; select by stacked layer (a click inside a layer sends it as `hp-series`); brush to zoom; autosize width and both; themes |
 | `/bar` | single, grouped, negative, stacked with negatives, long category names; a card on the band axis (no brush, no slide); polling with content tags (stacked bars whose heights morph in place); select to a detail panel (the clicked service and class, by hour); autosize width and both; themes |
+| `/horizontal` | `Chart.Horizontal`: long names ranked by value, two series side by side with negatives, a `RuleY` target and a `SpanY` range (both upright here), stacked to both sides of zero, names on two lines (`X.WrapLabels`), a dot plot on a log axis, box plots; polled bars whose ends move in place; select a row, or one bar of it, to its week; autosize width (the height follows from the rows) and both; themes. No slide or brush: such a chart is read by its rows and declares no x scale |
 | `/histogram` | a distribution from raw values (`BinEdges`, `BinCounts`) with a `RuleX` at its 95th percentile, two series side by side, stacked counts per hour, intervals and values below zero, days with a seven-day average (a `Line` whose points sit at the intervals' centers), a bucket of 0 beside one without data; a bucket a second sliding over SSE; polled 10-second buckets, stacked; select an interval to its requests by endpoint (the server finds the interval that holds `hp-x`); brush to zoom, the range widened to whole intervals and counted again in finer ones; autosize width (more intervals when wide) and both; themes. Every mode: bins on a number or time axis slide and brush like a line |
 | `/waterfall` | cash flow (an opening balance, hollow rises, filled falls, a closing subtotal), a skipped step whose total carries over, subtotals, a running total below zero, the legend's three keys with a `RuleY` target, all changes missing ("No data"); a polled ledger whose steps move in place; select a step to its quarters, which add up to it; autosize width and both; themes. No slide or brush: a waterfall sits on a band axis |
 | `/box` | latency by region from raw samples (R-7 quartiles, Tukey's whiskers, outliers), two series side by side, precomputed summaries (`BoxStats`, one missing and one out of order), Tukey against `MinMax` on the same samples, few samples (one, two, all equal, none), a `RuleY` objective; polled boxes that morph in place; select a box to a histogram of its samples; autosize width and both; themes. No slide or brush: a box plot sits on a band axis |
 | `/candle` | daily candles (hollow rises, filled falls) with a moving average, trading days as `Categories` (a band axis) with a stop `RuleY`, half a year drawn as OHLC bars, a missing and an out-of-order candle beside an average; one candle a second sliding over SSE; polled 10-second candles; select a day to its hours, which the candle summarizes; brush half a year to zoom from OHLC bars back to candles; autosize width (OHLC bars when narrow) and both; themes. Every mode: a candle on a time axis slides and brushes like a line |
 | `/pie` | shares of a whole, a donut without labels (three slices), eleven parts folded into six (`Fold`, `Other`), crowded labels in columns with leader lines, a slice of 0 and one with no data, nothing to draw ("No data"); a polled donut whose slices keep their places and colors; select a slice to its months, which add up to it; autosize width and both; themes. No slide or brush: a pie has no x axis |
+| `/funnel` | a signup in five stages with values and conversions, a stage without data and one larger than the stage before, all zero ("No data"); a polled checkout whose bars change width in place; select a stage to its devices, which add up to it; autosize width (the height follows from the stages) and both; themes. No slide or brush: a funnel has no x scale |
 | `/scatter` | two series over a linear x, labeled points, dots with a fitted line (mode x), both axes on a log scale, bubbles (`Dot.Size`: an automatic domain keeps its round ends while the bubbles fit, else widens just past them), two dot sizes (`Dot.Radius`, with a `Class` ring rule); slow requests sliding over SSE, and bubbles sliding over SSE with a fixed `Bubble.Max`, so each keeps its size; polled queries that move every 10 s; select a service to its panel (mode xy); brush to zoom a linear x; autosize width and both; themes |
 | `/annotations` | `RuleY` thresholds over a line (a fitted y stretches to a rule), a target over bars, a mean computed from the data over an area, fixed domains (a rule outside one is not drawn), `Axis.Format` shared with a rule's label; `RuleX` deploys (labels flipped or left to the description), `SpanX` maintenance windows (overlapping, a 1 px minimum, a reversed range not drawn), whole bands on a category axis, a `SpanY` target zone under stacked bars beside a `RuleY`, a basketball half court drawn with `Shape` under shots, kept round by `EqualScale`, and over a season's shots binned into 5 ft `Cells` (`BinXY`, `NiceThresholds`, `Shape.Over`); a threshold under a sliding window (the rule stays still, §6.8.3), and deploys and maintenance windows that slide with it (`hp-xa`); polled bars under a fixed capacity rule; select and brush with the rules kept, and a brush that cuts incidents at the zoom's edge; autosize width and both; themes, and a hockey game whose period rules and power plays carry `Class` and take team colors from `app.css` |
 | `/compact` | sparklines with Label and Unit, gaps and no data; an empty chart; untrusted text in a chart and its table; a live table the client keeps open and at its end as rows arrive; live sparklines with content tags; sparklines sized to their box (width, and both); themes. No slide, select or brush: sparklines are not charts, and the page's charts are there for their tables |
@@ -151,7 +153,7 @@ page's name (`lineRegions`, `TestLineBrush`); shared helpers live in
 
 ```sh
 go test ./examples/variants
-cd out/variants && python3 ../../spec/hpcheck/hpcheck.py file line.html area.html bar.html histogram.html waterfall.html box.html candle.html pie.html scatter.html annotations.html compact.html   # after -out out/variants
+cd out/variants && python3 ../../spec/hpcheck/hpcheck.py file line.html area.html bar.html horizontal.html histogram.html waterfall.html box.html candle.html pie.html funnel.html scatter.html annotations.html compact.html   # after -out out/variants
 ```
 
 `main_test.go` is driven by `pages`: every card draws at many frames
@@ -162,7 +164,8 @@ renders in every theme with its cards, every fragment endpoint answers,
 the matrix's links resolve, and `TestClock`, `TestUTCFlag` and
 `TestExport` (twice with the same `-now`, the same bytes; a second later,
 other bytes). Each page's own test file (`line_test.go`, `area_test.go`,
-`bar_test.go`, `histogram_test.go`, `waterfall_test.go`, `box_test.go`, `candle_test.go`, `pie_test.go`,
+`bar_test.go`, `horizontal_test.go` (the horizontal and the funnel page),
+`histogram_test.go`, `waterfall_test.go`, `box_test.go`, `candle_test.go`, `pie_test.go`,
 `scatter_test.go`, `annotations_test.go`, `compact_test.go`) drives its stream, polls (`304` on an unchanged tag),
 select, brush and autosize endpoints, and checks what its static cards
 claim. `make conformance` runs hpcheck on the export and on the server

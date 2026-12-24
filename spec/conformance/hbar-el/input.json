@@ -1,0 +1,27 @@
+{
+  "spec": 1,
+  "chart": {
+    "id": "hb",
+    "title": "Orders by region",
+    "width": 240,
+    "height": 120,
+    "animate": true,
+    "horizontal": true,
+    "y": { "domain": [0, 8] },
+    "marks": [
+      {
+        "type": "bar",
+        "name": "2025",
+        "x": { "categories": ["North", "South", "West"] },
+        "y": [4, 2, null]
+      },
+      {
+        "type": "bar",
+        "name": "2026",
+        "x": { "categories": ["North", "South", "West"] },
+        "y": [6, 3, 5]
+      }
+    ]
+  },
+  "table": true
+}

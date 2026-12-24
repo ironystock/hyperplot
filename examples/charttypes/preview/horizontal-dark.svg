@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="ct-horizontal-dark" class="hp" viewBox="0 0 320 160" width="320" height="160" role="img" aria-labelledby="ct-horizontal-dark-title" aria-describedby="ct-horizontal-dark-desc" tabindex="0" data-hp="1" data-hp-plot="94.75 49 292 122" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12"><title id="ct-horizontal-dark-title">First response by queue, hours</title><desc id="ct-horizontal-dark-desc">Horizontal bar chart of First response. Categories: 4, from Integrations to Sign-in. Values 0 to 8.</desc><style>.hp,.hp-spark,.hp-tip,.hp-table{--hp-surface:#191919;--hp-text:#efefef;--hp-text-muted:#9c9c9c;--hp-grid:#303030;--hp-axis:#474747;--hp-series-1:#338ced;--hp-series-2:#e76624;--hp-series-3:#00a888;--hp-series-4:#d28e05;--hp-series-5:#e24d8b;--hp-series-6:#0aac23;--hp-series-7:#9887ef;--hp-series-8:#eb6263;--hp-seq-1:#08306b;--hp-seq-2:#08519c;--hp-seq-3:#2171b5;--hp-seq-4:#4292c6;--hp-seq-5:#6baed6;--hp-seq-6:#9ecae1;--hp-seq-7:#deebf7;}
+@media (prefers-color-scheme:dark){:root:where(:not([data-theme="light"])) .hp,:root:where(:not([data-theme="light"])) .hp-spark,:root:where(:not([data-theme="light"])) .hp-tip,:root:where(:not([data-theme="light"])) .hp-table,svg.hp:root:not([data-theme="light"]){--hp-surface:#191919;--hp-text:#efefef;--hp-text-muted:#9c9c9c;--hp-grid:#303030;--hp-axis:#474747;--hp-series-1:#338ced;--hp-series-2:#e76624;--hp-series-3:#00a888;--hp-series-4:#d28e05;--hp-series-5:#e24d8b;--hp-series-6:#0aac23;--hp-series-7:#9887ef;--hp-series-8:#eb6263;--hp-seq-1:#08306b;--hp-seq-2:#08519c;--hp-seq-3:#2171b5;--hp-seq-4:#4292c6;--hp-seq-5:#6baed6;--hp-seq-6:#9ecae1;--hp-seq-7:#deebf7;}}
+:root[data-theme="dark"] .hp,:root[data-theme="dark"] .hp-spark,:root[data-theme="dark"] .hp-tip,:root[data-theme="dark"] .hp-table,svg.hp:root[data-theme="dark"]{--hp-surface:#191919;--hp-text:#efefef;--hp-text-muted:#9c9c9c;--hp-grid:#303030;--hp-axis:#474747;--hp-series-1:#338ced;--hp-series-2:#e76624;--hp-series-3:#00a888;--hp-series-4:#d28e05;--hp-series-5:#e24d8b;--hp-series-6:#0aac23;--hp-series-7:#9887ef;--hp-series-8:#eb6263;--hp-seq-1:#08306b;--hp-seq-2:#08519c;--hp-seq-3:#2171b5;--hp-seq-4:#4292c6;--hp-seq-5:#6baed6;--hp-seq-6:#9ecae1;--hp-seq-7:#deebf7;}
+.hp{color:var(--hp-text);max-width:100%;height:auto;overflow:visible;touch-action:pan-y pinch-zoom}
+.hp-spark{color:var(--hp-text);max-width:100%;height:auto;overflow:visible}
+.hp:focus{outline:none}
+.hp:focus-visible{outline:2px solid var(--hp-series-1);outline-offset:2px;border-radius:2px}
+.hp text{fill:var(--hp-text);fill-opacity:1}
+.hp .hp-tick,.hp .hp-axis-label,.hp .hp-legend-label,.hp .hp-label,.hp .hp-rule-label{fill:var(--hp-text-muted)}
+.hp .hp-tick{font-variant-numeric:tabular-nums}
+.hp .hp-label,.hp .hp-rule-label{paint-order:stroke;stroke:var(--hp-surface);stroke-width:3px;stroke-linejoin:round}
+.hp .hp-bg{fill:var(--hp-surface)}
+.hp .hp-grid{stroke:var(--hp-grid);stroke-opacity:1}
+.hp .hp-baseline{stroke:var(--hp-axis);stroke-opacity:1}
+.hp .hp-rule{stroke:var(--hp-text);stroke-opacity:.5}
+.hp .hp-span{fill:var(--hp-text);fill-opacity:.06;pointer-events:none}
+.hp .hp-shape{fill:none;stroke:var(--hp-axis);stroke-opacity:1;pointer-events:none}
+.hp .hp-shape-fill{fill:var(--hp-text);fill-opacity:.04;stroke:none}
+.hp .hp-dot,.hp .hp-end,.hp-spark .hp-end{stroke:var(--hp-surface)}
+.hp .hp-crosshair{stroke:var(--hp-text-muted);stroke-opacity:1;stroke-width:1.5px;vector-effect:non-scaling-stroke;pointer-events:none}
+.hp .hp-band-hl{fill:var(--hp-text);fill-opacity:.06;stroke:var(--hp-text-muted);stroke-opacity:1;stroke-width:1.5px;vector-effect:non-scaling-stroke;pointer-events:none}
+.hp .hp-brush{fill:currentColor;fill-opacity:.1;stroke:var(--hp-text-muted);stroke-opacity:1;stroke-width:1.5px;vector-effect:non-scaling-stroke;pointer-events:none}
+.hp circle.hp-focus{filter:drop-shadow(1px 0 var(--hp-surface)) drop-shadow(-1px 0 var(--hp-surface)) drop-shadow(0 1px var(--hp-surface)) drop-shadow(0 -1px var(--hp-surface))}
+.hp .hp-halo{stroke:var(--hp-surface)}
+:is([hx-plot\:brush],[data-hx-plot\:brush]) .hp{cursor:crosshair}
+.hp-s1{color:var(--hp-series-1)}
+.hp-s2{color:var(--hp-series-2)}
+.hp-s3{color:var(--hp-series-3)}
+.hp-s4{color:var(--hp-series-4)}
+.hp-s5{color:var(--hp-series-5)}
+.hp-s6{color:var(--hp-series-6)}
+.hp-s7{color:var(--hp-series-7)}
+.hp-s8{color:var(--hp-series-8)}
+.hp-up{fill:var(--hp-surface);stroke:currentColor;stroke-width:1.5px}
+.hp-down{fill:currentColor}
+.hp-total{color:var(--hp-text-muted)}
+.hp-link{stroke:var(--hp-text-muted);stroke-width:1px}
+.hp-box{fill:currentColor;fill-opacity:.12;stroke:currentColor;stroke-width:1.5px}
+.hp-median{stroke:currentColor;stroke-width:2px}
+.hp-outlier{fill:var(--hp-surface);stroke:currentColor;stroke-width:1.5px}
+.hp-candle{stroke:currentColor;stroke-width:1px}
+.hp-ohlc{fill:none;stroke-width:1.5px}
+.hp .hp-bubble{fill-opacity:.55;stroke-width:1px}
+.hp-q1{fill:var(--hp-seq-1);fill-opacity:1}
+.hp-q2{fill:var(--hp-seq-2);fill-opacity:1}
+.hp-q3{fill:var(--hp-seq-3);fill-opacity:1}
+.hp-q4{fill:var(--hp-seq-4);fill-opacity:1}
+.hp-q5{fill:var(--hp-seq-5);fill-opacity:1}
+.hp-q6{fill:var(--hp-seq-6);fill-opacity:1}
+.hp-q7{fill:var(--hp-seq-7);fill-opacity:1}
+.hp .hp-cell{stroke:var(--hp-surface)}
+.hp .hp-slice{stroke:var(--hp-surface)}
+.hp-series.hp-neutral,.hp-key.hp-neutral{color:var(--hp-text-muted)}
+.hp .hp-leader{stroke:var(--hp-text-muted);stroke-opacity:1}
+@media (prefers-reduced-motion:no-preference){.hp-anim path,.hp-anim circle,.hp-anim rect,.hp-anim text{transition:d .35s ease-out,x .35s ease-out,y .35s ease-out,cx .35s ease-out,cy .35s ease-out,r .35s ease-out,opacity .35s ease-out}.hp-anim .hp-cell{transition:d .35s ease-out,fill .35s ease-out,opacity .35s ease-out}.hp-anim .hp-slice{transition:none}}
+.htmx-request .hp,.hp.htmx-request{opacity:.6;transition:opacity .2s .5s}
+.hp-tip{z-index:1000;box-sizing:border-box;max-width:min(320px,calc(100vw - 16px));padding:8px 10px;border-radius:6px;background:var(--hp-surface);color:var(--hp-text);box-shadow:0 0 0 1px color-mix(in srgb,var(--hp-text) 14%,transparent),0 4px 16px rgb(0 0 0/.14);font:12px/1.4 system-ui,-apple-system,'Segoe UI',sans-serif;font-variant-numeric:tabular-nums;pointer-events:none}
+.hp-tip-t{color:var(--hp-text-muted);margin-bottom:4px;overflow-wrap:anywhere}
+.hp-tip-row{display:flex;align-items:center;gap:6px}
+.hp-tip-v{font-weight:600;color:var(--hp-text);min-width:0;overflow-wrap:anywhere}
+.hp-tip-v:empty{display:none}
+.hp-tip-n{flex:none;max-width:60%;color:var(--hp-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hp-tip-v:empty+.hp-tip-n{max-width:none;flex:0 1 auto;min-width:0}
+.hp-tip .hp-key{flex:none;width:12px;height:2px;border-radius:1px;background:currentColor}
+.hp-tip .hp-key[data-hp-symbol=square]{height:12px;clip-path:polygon(2.46px 2.46px,9.54px 2.46px,9.54px 9.54px,2.46px 9.54px)}
+.hp-tip .hp-key[data-hp-symbol=x]{height:12px;clip-path:polygon(3.76px 1.52px,6px 3.76px,8.24px 1.52px,10.48px 3.76px,8.24px 6px,10.48px 8.24px,8.24px 10.48px,6px 8.24px,3.76px 10.48px,1.52px 8.24px,3.76px 6px,1.52px 3.76px)}
+.hp-tip .hp-key[data-hp-symbol=triangle]{height:12px;clip-path:polygon(6px 1.33px,11.39px 10.67px,0.61px 10.67px)}
+.hp-tip .hp-key[data-hp-symbol=triangle-down]{height:12px;clip-path:polygon(6px 10.67px,3.31px 6px,0.61px 1.33px,6px 1.33px,11.39px 1.33px,8.69px 6px)}
+.hp-tip .hp-key[data-hp-symbol=diamond]{height:12px;clip-path:polygon(6px 0.99px,11.01px 6px,6px 11.01px,0.99px 6px,3.49px 3.49px)}
+.hp-table{border-collapse:collapse;font-variant-numeric:tabular-nums;color:var(--hp-text);background:var(--hp-surface);font-size:.875em}
+.hp-table caption{text-align:left;font-weight:600;padding:0 0 6px}
+.hp-table th,.hp-table td{padding:4px 12px;text-align:right;border-bottom:1px solid var(--hp-grid)}
+.hp-table thead th{color:var(--hp-text-muted);font-weight:600;border-bottom-color:var(--hp-axis)}
+.hp-table th:first-child,.hp-table td:first-child{text-align:left;padding-left:0}
+.hp-table tbody th{font-weight:400}
+.hp-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media (forced-colors:active){.hp,.hp-spark{color:CanvasText}.hp .hp-marks,.hp .hp-key,.hp .hp-end,.hp-spark .hp-end{forced-color-adjust:none}.hp text,.hp .hp-tick,.hp .hp-axis-label,.hp .hp-legend-label,.hp .hp-label,.hp .hp-rule-label{fill:CanvasText}.hp .hp-grid{stroke:GrayText}.hp .hp-baseline,.hp .hp-rule,.hp .hp-crosshair{stroke:CanvasText}.hp .hp-dot,.hp .hp-end,.hp-spark .hp-end,.hp .hp-label,.hp .hp-rule-label{stroke:Canvas}.hp .hp-bg{fill:Canvas}.hp .hp-band-hl{fill:Highlight;fill-opacity:.25;stroke:Highlight;stroke-width:2px}.hp .hp-up{fill:Canvas}.hp .hp-outlier{fill:Canvas}.hp .hp-brush{fill:Highlight;fill-opacity:.25;stroke:Highlight}.hp .hp-span{fill:Highlight;fill-opacity:.25}.hp .hp-shape{stroke:CanvasText}.hp .hp-shape-fill{fill:CanvasText;stroke:none}.hp .hp-cell{stroke:Canvas}.hp circle.hp-focus{filter:drop-shadow(1px 0 Canvas) drop-shadow(-1px 0 Canvas) drop-shadow(0 1px Canvas) drop-shadow(0 -1px Canvas)}.hp .hp-slice,.hp .hp-halo{stroke:Canvas}.hp path.hp-focus{stroke:Highlight}.hp .hp-leader{stroke:CanvasText}.hp-tip{border:1px solid CanvasText;forced-color-adjust:none;background:Canvas;color:CanvasText}.hp-tip-t,.hp-tip-v,.hp-tip-n{color:CanvasText}}
+</style><rect class="hp-bg" width="320" height="160" fill="#fff"/><text class="hp-title" x="16" y="31" font-size="15" font-weight="600" fill="currentColor">First response by queue, hours</text><defs><clipPath id="ct-horizontal-dark-clip"><rect x="88.75" y="43" width="209.25" height="85"/></clipPath></defs><g class="hp-grid" aria-hidden="true" stroke="currentColor" stroke-opacity="0.12"><line x1="144.5" x2="144.5" y1="49" y2="122"/><line x1="193.5" x2="193.5" y1="49" y2="122"/><line x1="243.5" x2="243.5" y1="49" y2="122"/><line x1="292.5" x2="292.5" y1="49" y2="122"/></g><g class="hp-marks" clip-path="url(#ct-horizontal-dark-clip)"><path id="ct-horizontal-dark-e-e7fbaffa" class="hp-hit" data-hp-i="0" d="M94.75,49H292V67.25H94.75Z" fill="none" pointer-events="all"><title>Integrations: First response 6.8</title></path><path id="ct-horizontal-dark-e-29a754da" class="hp-hit" data-hp-i="1" d="M94.75,67.25H292V85.5H94.75Z" fill="none" pointer-events="all"><title>Data exports: First response 4.1</title></path><path id="ct-horizontal-dark-e-6f58987c" class="hp-hit" data-hp-i="2" d="M94.75,85.5H292V103.75H94.75Z" fill="none" pointer-events="all"><title>Billing: First response 3.5</title></path><path id="ct-horizontal-dark-e-7367eeb8" class="hp-hit" data-hp-i="3" d="M94.75,103.75H292V122H94.75Z" fill="none" pointer-events="all"><title>Sign-in: First response 1.2</title></path><g id="ct-horizontal-dark-s-907e5460" class="hp-series hp-s1" data-hp-series="First response"><path id="ct-horizontal-dark-b-907e5460-e7fbaffa" class="hp-bar" d="M94.75,50.83H258.41A4,4,0,0,1,262.41,54.83V61.43A4,4,0,0,1,258.41,65.43H94.75Z" fill="currentColor"><title>First response · Integrations: 6.8</title></path><path id="ct-horizontal-dark-b-907e5460-29a754da" class="hp-bar" d="M94.75,69.08H191.84A4,4,0,0,1,195.84,73.08V79.68A4,4,0,0,1,191.84,83.68H94.75Z" fill="currentColor"><title>First response · Data exports: 4.1</title></path><path id="ct-horizontal-dark-b-907e5460-6f58987c" class="hp-bar" d="M94.75,87.33H177.05A4,4,0,0,1,181.05,91.33V97.93A4,4,0,0,1,177.05,101.93H94.75Z" fill="currentColor"><title>First response · Billing: 3.5</title></path><path id="ct-horizontal-dark-b-907e5460-7367eeb8" class="hp-bar" d="M94.75,105.58H120.34A4,4,0,0,1,124.34,109.58V116.18A4,4,0,0,1,120.34,120.18H94.75Z" fill="currentColor"><title>First response · Sign-in: 1.2</title></path></g></g><g class="hp-axis hp-axis-x" aria-hidden="true"><line class="hp-baseline" x1="95.5" x2="95.5" y1="49" y2="122" stroke="currentColor" stroke-opacity="0.3"/><text class="hp-tick" x="94.75" y="138" text-anchor="middle" fill="currentColor" fill-opacity="0.7">0</text><text class="hp-tick" x="144.06" y="138" text-anchor="middle" fill="currentColor" fill-opacity="0.7">2</text><text class="hp-tick" x="193.37" y="138" text-anchor="middle" fill="currentColor" fill-opacity="0.7">4</text><text class="hp-tick" x="242.69" y="138" text-anchor="middle" fill="currentColor" fill-opacity="0.7">6</text><text class="hp-tick" x="292" y="138" text-anchor="middle" fill="currentColor" fill-opacity="0.7">8</text></g><g class="hp-axis hp-axis-y" aria-hidden="true"><text class="hp-tick" x="86.75" y="58.13" dy="0.32em" text-anchor="end" fill="currentColor" fill-opacity="0.7">Integrations</text><text class="hp-tick" x="86.75" y="76.38" dy="0.32em" text-anchor="end" fill="currentColor" fill-opacity="0.7">Data exports</text><text class="hp-tick" x="86.75" y="94.63" dy="0.32em" text-anchor="end" fill="currentColor" fill-opacity="0.7">Billing</text><text class="hp-tick" x="86.75" y="112.88" dy="0.32em" text-anchor="end" fill="currentColor" fill-opacity="0.7">Sign-in</text></g><g class="hp-labels" aria-hidden="true" pointer-events="none"></g><g class="hp-hover" aria-hidden="true"><metadata class="hp-tips">{"mode":"el","pts":[[262.41,58.13],[195.84,76.38],[181.05,94.63],[124.34,112.88]],"rows":[{"t":"Integrations","k":"Integrations","v":[[1,"First response","6.8"]]},{"t":"Data exports","k":"Data exports","v":[[1,"First response","4.1"]]},{"t":"Billing","k":"Billing","v":[[1,"First response","3.5"]]},{"t":"Sign-in","k":"Sign-in","v":[[1,"First response","1.2"]]}]}</metadata></g></svg>

@@ -10,9 +10,9 @@ import { elements, fixture, fixtureProblems, parseXml, select, text } from './te
 
 const NUMBER = /^-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$/
 
-// Every fixture of spec 1 but markers-time, above-time, keyorder-xy and
-// bar-keys-band: those this example must pass (the Makefile's
-// HPREQUIRE_NODE), and slide.
+// Every fixture of spec 1 but markers-time, above-time, keyorder-xy,
+// bar-keys-band, hbar-el and funnel-el: those this example must pass (the
+// Makefile's HPREQUIRE_NODE), and slide.
 test('fixture markers-time is skipped: a dot\'s valueTexts and omitMissing are not read', () => {
   assert.equal(supported(JSON.parse(fixture('markers-time/input.json')).chart), false)
   // The checker still reads its assertions, tips entries included: the
@@ -67,6 +67,14 @@ test('fixture bar-keys-band is skipped: a bar\'s keys are not read', () => {
   assert.ok(problems.length > 0)
   for (const p of problems) assert.match(p, /data-hp-key|tips entryKeys/)
 })
+
+for (const [name, what] of [['hbar-el', 'horizontal chart'], ['funnel-el', 'funnel']]) {
+  test(`fixture ${name} is skipped: this renderer draws no ${what} yet`, () => {
+    assert.equal(supported(JSON.parse(fixture(`${name}/input.json`)).chart), false)
+    // The checker still reads its assertions: the reference passes.
+    assert.deepEqual(fixtureProblems(name, { chart: fixture(`${name}/chart.svg`), table: fixture(`${name}/table.html`) }), [])
+  })
+}
 
 test('fixture keyorder-xy is skipped: the chart\'s keyOrder is not read', () => {
   assert.equal(supported(JSON.parse(fixture('keyorder-xy/input.json')).chart), false)

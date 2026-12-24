@@ -988,6 +988,9 @@
     e.preventDefault()
     const prev = k && { i: k.i, key: k.key }
     cur = { svg, id: svg.id, src: 'k', i: ord[q] }
+    // A chart whose rows run down it can be taller than the screen: the row
+    // stepped to comes into view.
+    if (el) elOf(svg, t, ord[q])?.scrollIntoView?.({ block: 'nearest' })
     render()
     // With Shift on a brushable chart the brush companion extends a range
     // and announces it instead.

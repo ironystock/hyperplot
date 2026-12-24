@@ -512,7 +512,7 @@ def check_spec(chart: bytes, table: bytes | None = None) -> list[str]:
     tips = _check_tips(r, root, chart, geo, len(series), slots)
     _check_bins(r, root, series, geo, tips)
     if tips['mode'] == 'el':
-        _check_el(r, root, cid, tips, geo, len(series))
+        _check_el(r, root, cid, tips, geo)
     else:
         _check_y(r, root)
     if table is not None:
@@ -875,10 +875,11 @@ def _check_y(r: list[str], root: Node):
 _INDEX = re.compile(r'0|[1-9][0-9]{0,8}')
 
 
-def _check_el(r: list[str], root: Node, cid: str, tips: dict, geo: Geometry, n_series: int):
+def _check_el(r: list[str], root: Node, cid: str, tips: dict, geo: Geometry):
     """What mode el adds to §3.5 (_check_tips has checked the payload's
     shape): no x or y scale (§4.2), and the targets of §3.5.1 with their
-    rows' entries, ids (§4.1) and titles (§3.7)."""
+    rows' entries, ids (§4.1) and titles (§3.7). It marks the rows of row
+    bands, whose targets lie outside every series group ('band')."""
     if geo.x_kind not in ('', 'band'):
         r.append(f'§3.2: mode el with data-hp-x kind {geo.x_kind!r}, want none or band')
     if root.attr('data-hp-y') is not None:
@@ -920,15 +921,22 @@ def _check_el(r: list[str], root: Node, cid: str, tips: dict, geo: Geometry, n_s
             r.append(f'§3.7: {n.path()} has no <title> as its first child')
         elif kids[0].text() != want:
             r.append(f'§3.7: {n.path()} is titled {kids[0].text()!r}, but its row reads {want!r}')
+    # The elements from the first series group's start on.
+    nodes = list(root.walk())
+    start = next((i for i, n in enumerate(nodes) if n.name == 'g' and n.has_class('hp-series')), len(nodes))
+    grouped = {id(n) for n in nodes[start:]}
     for i, row in enumerate(rows):
         v = row.get('v') or []
         n = targets.get(i)
         g = holder(n, lambda a: a.name == 'g' and a.has_class('hp-series'))
         if n is not None and g is None:
-            if len(v) != n_series:
-                r.append(f'§3.5: row {i}, whose target lies outside every series group, lists {len(v)} series, '
-                         f'want all {n_series}')
+            # Its row holds a band's entries, which _check_tips has checked.
+            row['band'] = True
+            if id(n) in grouped:
+                r.append(f'§3.5.1: {n.path()}, a target outside every series group, does not come before them')
             continue
+        if any(len(e) == 4 for e in v):
+            r.append(f'§3.5: row {i} entry has a point key, but its target is no row band')
         if len(v) != 1:
             r.append(f'§3.5: row {i} lists {len(v)} series, want 1')
             continue
@@ -1184,9 +1192,10 @@ def _check_tips(r: list[str], root: Node, raw: bytes, geo: Geometry, n_series: i
                 r.append(f'§3.5: row {i} entry is not [slot, name, value] or [slot, name, value, key]')
                 continue
             # The 4th element, the entry's point key, is a non-empty
-            # string, and only in modes x and band.
+            # string, and only in modes x and band and in the rows of row
+            # bands (_check_el reports it in other rows of mode el).
             if len(e) == 4:
-                if mode in ('xy', 'el'):
+                if mode == 'xy':
                     r.append(f'§3.5: row {i} entry has a point key in mode {mode}')
                 elif not isinstance(e[3], str) or not e[3]:
                     r.append(f'§3.5: row {i} entry point key {e[3]!r} is not a non-empty string')
@@ -1245,7 +1254,7 @@ def _check_table(r: list[str], b: bytes, cid: str, tips: dict, order: list[int] 
     meta = tips.get('rows', [])
     if len(rows) != len(meta):
         r.append(f'§3.8: {len(rows)} table rows for {len(meta)} metadata rows')
-    if tips.get('mode') == 'el':
+    if tips.get('mode') == 'el' and not any(row.get('band') for row in meta):
         order = None  # a row's values are its columns', in order
     else:
         order = _series_order(r, tips, order or [], names or [], root, rows, cols)

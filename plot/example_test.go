@@ -1179,6 +1179,61 @@ func ExampleAxis_log() {
 	// hyperplot: mark 0 (Bar "Errors"): bars need a linear Y axis; a log axis has no zero
 }
 
+// Long names read best beside horizontal bars. X still holds the
+// categories and Y the values, and without a Height the chart is as tall as
+// its rows need.
+func ExampleChart_horizontal() {
+	c := plot.Chart{
+		ID: "sales", Title: "Sales by region", Width: 400, Horizontal: true,
+		X: plot.Axis{Label: "Region", WrapLabels: true},
+		Marks: []plot.Mark{plot.Bar{
+			Name: "Sales",
+			X:    plot.Categories{"North America", "Europe, Middle East and Africa", "Asia Pacific"},
+			Y:    []float64{320, 210, 145},
+		}},
+	}
+	b, err := c.Render()
+	if err != nil {
+		log.Fatal(err)
+	}
+	// Every category has a row band, the pointer's target and tooltip.
+	for _, m := range regexp.MustCompile(`class="hp-hit" data-hp-i="(\d)".*?<title>(.*?)</title>`).FindAllSubmatch(b, -1) {
+		fmt.Printf("%s: %s\n", m[1], m[2])
+	}
+	fmt.Printf("%s\n", regexp.MustCompile(`height="\d+"`).Find(b))
+	// Output:
+	// 0: North America: Sales 320
+	// 1: Europe, Middle East and Africa: Sales 210
+	// 2: Asia Pacific: Sales 145
+	// height="144"
+}
+
+// A Funnel shows how many go on from each stage of a process to the next.
+func ExampleFunnel() {
+	c := plot.Chart{
+		ID: "signup", Title: "Signup funnel",
+		Marks: []plot.Mark{plot.Funnel{
+			Name: "People",
+			X:    plot.Categories{"Visit", "Sign up", "Start a trial", "Pay"},
+			Y:    []float64{12000, 4800, 1920, 310},
+		}},
+	}
+	b, err := c.Render()
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, m := range regexp.MustCompile(`<text class="hp-label"[^>]*>(.*?)</text>`).FindAllSubmatch(b, -1) {
+		fmt.Printf("%s\n", m[1])
+	}
+	fmt.Printf("%s\n", regexp.MustCompile(`<desc[^>]*>.*?</desc>`).Find(b))
+	// Output:
+	// 12,000
+	// 4,800 · 40%
+	// 1,920 · 40%
+	// 310 · 16.1%
+	// <desc id="signup-desc">Funnel of People over 4 stages, from Visit (12,000) to Pay (310): 2.58% of the first stage.</desc>
+}
+
 func ExamplePie() {
 	c := plot.Chart{
 		Title: "Cloud spend by service",

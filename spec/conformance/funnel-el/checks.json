@@ -1,0 +1,91 @@
+{
+  "fixture": "funnel-el",
+  "about": "A funnel of four stages, one of them 0: hover mode el with one row band per stage as its target, no x or y scale and no value ticks, and one series whose values hold parts: the count, its conversion from the stage before and from the first. The first stage has the count alone, and the stage after the one of 0 has no conversion from it, so those part cells are missing in the table.",
+  "level": 3,
+  "input": "input.json",
+  "reference": { "chart": "chart.svg", "table": "table.html" },
+  "forbid": {
+    "elements": ["script", "foreignObject"], "attrs": ["style", "data-hp-y"], "attrPrefixes": ["on"],
+    "where": [
+      { "sel": "svg", "attrs": ["transform"] },
+      { "sel": "g.hp-marks", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-labels", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-axis-x", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-hover", "attrs": ["transform"], "deep": true }
+    ]
+  },
+  "raw": { "absent": ["\r"] },
+  "server": [
+    {
+      "sel": "svg", "count": 1, "classes": ["hp"],
+      "attrs": { "id": "fu", "role": "img", "tabindex": "0", "aria-labelledby": "fu-title", "aria-describedby": "fu-desc", "data-hp": "1" },
+      "match": {
+        "data-hp-plot": "^-?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)? -?(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$"
+      }
+    },
+    { "sel": "svg[data-hp-x]", "count": 0, "should": true },
+    { "sel": "g.hp-marks > g.hp-series", "count": 1 },
+    { "sel": "g.hp-marks > g.hp-series[data-hp-series=\"People\"]", "count": 1 },
+    { "sel": "g.hp-marks [data-hp-i]", "count": 4, "attrs": { "pointer-events": "all" }, "match": { "id": "^fu-e-.+$", "data-hp-i": "^[0-3]$" }, "note": "one target per stage, the one of 0 too" },
+    { "sel": "g.hp-marks > path.hp-hit[data-hp-i]", "count": 4, "should": true },
+    { "sel": "g.hp-series [data-hp-i]", "count": 0, "note": "a bar is no target" },
+    { "sel": "path.hp-hit#fu-e-c3b9643c", "count": 1, "attrs": { "data-hp-i": "0" }, "should": true },
+    { "sel": "path.hp-hit#fu-e-c35b0729", "count": 1, "attrs": { "data-hp-i": "3" }, "should": true },
+    { "sel": "[data-hp-i] > title", "count": 4 },
+    { "sel": "[data-hp-i=\"0\"] > title", "count": 1, "text": "Visit: People 100", "note": "the first stage has no part but its value" },
+    { "sel": "[data-hp-i=\"1\"] > title", "count": 1, "text": "Sign up: People 40; Conversion 40%; Overall 40%", "should": true },
+    { "sel": "path.hp-bar", "count": 4, "match": { "id": "^fu-b-.+$" }, "note": "a stage of 0 is a bar of no width, not a missing one" },
+    { "sel": "path.hp-bar.hp-funnel", "count": 4, "should": true },
+    { "sel": "path.hp-bar#fu-b-8390060e-c3b9643c", "count": 1, "should": true },
+    { "sel": "path.hp-bar > title", "count": 4, "should": true },
+    { "sel": "text.hp-label", "count": 4, "should": true, "note": "each value beside its bar" },
+    { "sel": "g.hp-axis-x > *", "count": 0, "should": true, "note": "no axis carries values: each stands beside its bar" },
+    { "sel": "g.hp-labels", "count": 1, "attrs": { "pointer-events": "none" }, "should": true },
+    { "sel": "rect.hp-band-hl", "count": 0, "should": true },
+    { "sel": "line.hp-crosshair", "count": 0, "should": true },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1,
+      "tips": { "mode": "el", "count": 4, "k": ["Visit", "Sign up", "Survey", "Pay"], "names": ["People"] }
+    },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1, "should": true,
+      "tips": {
+        "slots": [[1, "People"]],
+        "entries": [[["People", "100"]], [["People", "40; Conversion 40%; Overall 40%"]], [["People", "0; Conversion 0%; Overall 0%"]], [["People", "10; Overall 10%"]]]
+      }
+    },
+    { "in": "table", "sel": "table.hp-table", "count": 1, "attrs": { "id": "fu-table" } },
+    { "in": "table", "sel": "tbody > tr", "count": 4 },
+    { "in": "table", "sel": "thead th[data-hp-part]", "count": 3, "attrs": { "scope": "col" }, "should": true, "note": "part columns are a MAY (spec §3.8)" },
+    { "in": "table", "sel": "th[data-hp-part=\"Conversion\"]", "count": 1, "should": true },
+    { "in": "table", "sel": "th[data-hp-part=\"Overall\"]", "count": 1, "should": true }
+  ],
+  "client": {
+    "geometry": { "plot": [50.32, 8, 178.72, 120] },
+    "tips": { "mode": "el", "n": 4, "ord": [0, 1, 2, 3], "k": ["Visit", "Sign up", "Survey", "Pay"] },
+    "hover": [
+      { "at": [55, 50], "over": ["#fu-e-6a7d7331"], "index": 1, "note": "beside the bar, in its stage's band" },
+      { "at": [114, 50], "over": ["#fu-b-8390060e-6a7d7331", "#fu-e-6a7d7331"], "index": 1 },
+      { "at": [60, 78], "over": ["#fu-e-8c64e247"], "index": 2, "note": "a stage of 0 is read as any other" }
+    ],
+    "tooltip": [
+      { "at": [114, 50], "over": ["#fu-b-8390060e-6a7d7331", "#fu-e-6a7d7331"], "heading": "Sign up", "rows": [[1, "People", "40; Conversion 40%; Overall 40%"]] }
+    ],
+    "keyboard": [
+      { "keys": ["Home", "ArrowDown", "ArrowDown", "ArrowDown"], "live": "Pay: People 10; Overall 10%", "consumed": true },
+      { "keys": ["Home", "ArrowUp"], "live": "Visit: People 100", "consumed": false, "note": "a step past the first row scrolls the page" }
+    ],
+    "select": [
+      {
+        "click": [114, 50], "target": "#fu-b-8390060e-6a7d7331", "over": ["#fu-b-8390060e-6a7d7331", "#fu-e-6a7d7331"],
+        "detail": { "chart": "fu", "x": "Sign up", "series": "People", "index": 1 },
+        "params": { "hp-chart": "fu", "hp-x": "Sign up", "hp-series": "People" }
+      },
+      { "click": [60, 78], "target": "#fu-e-8c64e247", "detail": { "chart": "fu", "x": "Survey", "series": "", "index": 2 } },
+      { "keys": ["End", "Enter"], "detail": { "chart": "fu", "x": "Pay", "series": "", "index": 3 } }
+    ],
+    "brush": [
+      { "from": 60, "to": 160, "detail": null, "note": "a chart in mode el is not brushable" }
+    ]
+  }
+}

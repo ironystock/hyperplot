@@ -852,6 +852,9 @@ func TestMarkInfo(t *testing.T) {
 		{Pie{Name: "p"}, true, "Pie", "p"},
 		{&Pie{Name: "p"}, true, "Pie", "p"},
 		{(*Pie)(nil), false, "", ""},
+		{Funnel{Name: "f"}, true, "Funnel", "f"},
+		{&Funnel{Name: "f"}, true, "Funnel", "f"},
+		{(*Funnel)(nil), false, "", ""},
 		{RuleY{Y: 2, Label: "r"}, true, "RuleY", ""},
 		{&RuleY{Y: 2, Label: "r"}, true, "RuleY", ""},
 		{(*RuleY)(nil), false, "", ""},
@@ -882,7 +885,7 @@ func TestMarkInfo(t *testing.T) {
 		if ann && (v.s != nil || v.ann == nil) {
 			t.Errorf("%d: annotation view %+v", i, v)
 		}
-		if tt.kind == "Pie" {
+		if tt.kind == "Pie" || tt.kind == "Funnel" {
 			if v.el == nil || v.s != nil || v.ann != nil {
 				t.Errorf("%d: element view %+v", i, v)
 			}

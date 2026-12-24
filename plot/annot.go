@@ -64,9 +64,12 @@ const annotGap = 4
 // annotItem is one drawn annotation element: a rule's line or a span's
 // path, with its label, or a shape's path.
 type annotItem struct {
-	a     *annot
-	id    string  // {id}-a-{key}; "" for a shape
-	x, x1 float64 // a rule's x, on a half pixel; a SpanX's left and right edges
+	a  *annot
+	id string // {id}-a-{key}; "" for a shape
+	// x is a rule's x, on a half pixel, and x, x1 a SpanX's left and right
+	// edges; in a horizontal chart they are y positions, and x, x1 a SpanY's
+	// left and right edges.
+	x, x1 float64
 	top   float64 // a SpanY's top edge
 	d     string  // a span's or a shape's path data
 	in    bool    // inside the domain: labeled and described
@@ -390,6 +393,9 @@ func (p *plan) xIn(from, to Values, i int) bool {
 // in one key set, assigned to drawn elements only). Shapes take no key:
 // they have no id, and a shape that draws no figure has no item.
 func (p *plan) annotLayout() {
+	if p.turn {
+		defer p.placeTurnedLabels() // a RuleY's too
+	}
 	if len(p.annots) == 0 {
 		return
 	}
@@ -438,14 +444,23 @@ func (p *plan) annotLayout() {
 				if !ok {
 					continue
 				}
-				// A Height makes a band along the plot's floor, clamped to
-				// the plot's full height.
-				top := p.t
-				if a.height > 0 {
-					top = math.Max(p.t, p.b-a.height)
-				}
+				// A Height makes a band along the plot's floor (its left
+				// edge in a horizontal chart), clamped to the plot's full
+				// height.
 				fp = svg.Path{}
-				fp.M(x0, top).H(x1).V(p.b).H(x0).Z()
+				if p.turn {
+					right := p.r
+					if a.height > 0 {
+						right = math.Min(p.r, p.l+a.height)
+					}
+					fp.M(p.l, x0).H(right).V(x1).H(p.l).Z()
+				} else {
+					top := p.t
+					if a.height > 0 {
+						top = math.Max(p.t, p.b-a.height)
+					}
+					fp.M(x0, top).H(x1).V(p.b).H(x0).Z()
+				}
 				add(annotItem{
 					a: a, d: fp.String(), in: p.xIn(a.from, a.to, i), label: label(a, i),
 					x: x0, x1: x1, v0: p.annotText(a.from, i), v1: p.annotText(a.to, i),
@@ -456,22 +471,32 @@ func (p *plan) annotLayout() {
 				continue
 			}
 			y0 := maxPixel
+			if p.turn {
+				y0 = -maxPixel
+			}
 			if !p.c.Y.Log || a.yFrom > 0 { // otherwise below everything
 				y0 = clampPx(p.y.Map(a.yFrom))
 			}
 			y1 := clampPx(p.y.Map(a.yTo))
-			y1 = math.Min(y1, y0-1) // at least 1 px high
 			fp = svg.Path{}
-			fp.M(p.l, y1).H(p.r).V(y0).H(p.l).Z()
+			if p.turn {
+				y1 = math.Max(y1, y0+1) // at least 1 px wide
+				fp.M(y0, p.t).H(y1).V(p.b).H(y0).Z()
+			} else {
+				y1 = math.Min(y1, y0-1) // at least 1 px high
+				fp.M(p.l, y1).H(p.r).V(y0).H(p.l).Z()
+			}
 			d := p.y.Domain()
 			lo, hi := math.Min(d[0], d[1]), math.Max(d[0], d[1])
 			add(annotItem{
 				a: a, d: fp.String(), in: a.yFrom <= hi && a.yTo >= lo, label: a.label,
-				top: y1, v0: p.yValue(a.yFrom), v1: p.yValue(a.yTo),
+				x: y0, x1: y1, top: y1, v0: p.yValue(a.yFrom), v1: p.yValue(a.yTo),
 			}, wireNumber(a.yFrom)+"/"+wireNumber(a.yTo))
 		}
 	}
-	p.placeAnnotLabels()
+	if !p.turn {
+		p.placeAnnotLabels()
+	}
 }
 
 // annotX returns the pixel x of the i-th value of a RuleX: the value's
@@ -605,11 +630,12 @@ func (p *plan) writeAnnot(w *svg.Writer) {
 		it := &p.annItems[i]
 		switch it.a.kind {
 		case annRuleX:
-			w.Void("line", svg.A("id", it.id), svg.A("class", it.a.withCSS("hp-rule hp-rule-x hp-xa")),
-				svg.N("x1", it.x), svg.N("x2", it.x), svg.N("y1", p.t), svg.N("y2", p.b),
+			s := p.ruleSeg(it.x, !p.turn)
+			w.Void("line", svg.A("id", it.id), svg.A("class", it.a.withCSS("hp-rule hp-rule-x"+p.onX())),
+				svg.N("x1", s.x0), svg.N("x2", s.x1), svg.N("y1", s.y0), svg.N("y2", s.y1),
 				svg.A("stroke", "currentColor"), svg.A("stroke-opacity", "0.5"))
 		case annSpanX:
-			w.Void("path", svg.A("id", it.id), svg.A("class", it.a.withCSS("hp-span hp-xa")), svg.A("d", it.d),
+			w.Void("path", svg.A("id", it.id), svg.A("class", it.a.withCSS("hp-span"+p.onX())), svg.A("d", it.d),
 				svg.A("fill", "currentColor"), svg.A("fill-opacity", "0.06"))
 		case annSpanY:
 			w.Void("path", svg.A("id", it.id), svg.A("class", it.a.withCSS("hp-span")), svg.A("d", it.d),
@@ -617,6 +643,16 @@ func (p *plan) writeAnnot(w *svg.Writer) {
 		}
 	}
 	w.Close("g")
+}
+
+// onX is the class of an annotation at an x position, which the client moves
+// when the window slides: none in a horizontal chart, whose categories have
+// a y position and whose window never slides.
+func (p *plan) onX() string {
+	if p.turn {
+		return ""
+	}
+	return " hp-xa"
 }
 
 // writeOverlay writes g.hp-overlay, straight after g.hp-marks: every
@@ -676,9 +712,9 @@ func (p *plan) writeAnnotLabels(w *svg.Writer) {
 		if it.text == "" {
 			continue
 		}
-		class := "hp-label hp-rule-label hp-xa"
-		if it.a.kind == annSpanY {
-			class = "hp-label hp-rule-label"
+		class := "hp-label hp-rule-label"
+		if it.a.kind != annSpanY {
+			class += p.onX()
 		}
 		attrs := append([]svg.Attr{svg.A("id", it.id+"-l")},
 			mutedText(class, it.lx, it.ly, append([]svg.Attr{svg.A("text-anchor", it.anchor)}, size...)...)...)
@@ -697,6 +733,10 @@ const maxDescribed = 5
 // Before them come the Labels of the drawn shapes, in mark order, each a
 // sentence of its own ("Drawn over an NHL rink.").
 func (p *plan) describeAnnots(b *strings.Builder) {
+	onY := " Shaded on the y axis: "
+	if p.turn {
+		onY = " Shaded on the value axis: "
+	}
 	for i := range p.annItems {
 		it := &p.annItems[i]
 		if it.a.kind != annShape {
@@ -718,7 +758,7 @@ func (p *plan) describeAnnots(b *strings.Builder) {
 	}{
 		{annRuleX, " Marked: ", "mark", "marks"},
 		{annSpanX, " Shaded: ", "range", "ranges"},
-		{annSpanY, " Shaded on the y axis: ", "range", "ranges"},
+		{annSpanY, onY, "range", "ranges"},
 	} {
 		n := 0
 		for i := range p.annItems {

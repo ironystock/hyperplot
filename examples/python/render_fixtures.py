@@ -9,7 +9,8 @@ input.json and writes OUT/<fixture>/chart.svg and table.html, or one
 OUT/slide/<frame>.svg per frame. A fixture whose input it cannot read is skipped, with a note:
 markers-time, whose dot sets valueTexts and omitMissing, above-time, whose dot sets above,
 dot-keys-xy, whose dots set classes and keys, bar-keys-band and dot-keys-x, whose bars
-and dots set keys, and keyorder-xy, whose chart sets keyOrder. dot-symbols-xy is rendered without
+and dots set keys, keyorder-xy, whose chart sets keyOrder, hbar-el, whose chart sets horizontal,
+and funnel-el, whose mark, a funnel, render.py does not draw. dot-symbols-xy is rendered without
 the classes and keys its points set too, which the note on it says.
 The language-neutral checker then runs each fixture's checks.json against
 them:
@@ -145,8 +146,11 @@ def chart_from_input(c: dict) -> Chart:
     marks this renderer does not draw, and for a dot's valueTexts and
     omitMissing (markers-time), above (above-time), and a mark's classes
     and keys (dot-keys-xy, bar-keys-band, dot-keys-x) but beside symbols
-    (dot-symbols-xy), and for the chart's keyOrder (keyorder-xy), which it
-    does not read."""
+    (dot-symbols-xy), and for the chart's keyOrder (keyorder-xy) and
+    horizontal (hbar-el), which it does not read."""
+    if c.get('horizontal'):
+        # hbar-el: this renderer draws the categories along the bottom.
+        raise ValueError('a horizontal chart is not supported')
     if 'keyOrder' in c:
         # keyorder-xy: this renderer writes no ko, so the client steps
         # left to right (ko is optional: spec §3.5).

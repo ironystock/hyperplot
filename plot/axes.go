@@ -11,14 +11,26 @@ import (
 // exactly one device pixel row at 1x.
 func crisp(y float64) float64 { return math.Round(y) + 0.5 }
 
-// baselineY returns the y of the baseline: the zero line when the chart
+// baselineY returns the y of the baseline (in a horizontal chart the x): the zero line when the chart
 // has bars, bins, areas or a waterfall and 0 is in the domain, and the plot
-// bottom otherwise.
+// bottom (the left edge) otherwise.
 func (p *plan) baselineY() float64 {
 	if p.zeroLine() {
 		return crisp(p.y.Map(0))
 	}
+	if p.turn {
+		return crisp(p.l)
+	}
 	return crisp(p.b)
+}
+
+// valueLine returns the ends of a line across the plot at v on the value
+// axis: a horizontal line, and in a horizontal chart a vertical one.
+func (p *plan) valueLine(v float64) []svg.Attr {
+	if p.turn {
+		return []svg.Attr{svg.N("x1", v), svg.N("x2", v), svg.N("y1", p.t), svg.N("y2", p.b)}
+	}
+	return []svg.Attr{svg.N("x1", p.l), svg.N("x2", p.r), svg.N("y1", v), svg.N("y2", v)}
 }
 
 // zeroLine reports whether the baseline is the zero line (see baselineY).
@@ -37,11 +49,11 @@ func (p *plan) writeGrid(w *svg.Writer) {
 	if !p.c.Y.NoGrid {
 		base := p.baselineY()
 		for _, t := range p.yTicks {
-			y := crisp(t.v)
-			if y == base {
+			v := crisp(t.v)
+			if v == base {
 				continue // the baseline is drawn on top, one step darker
 			}
-			w.Void("line", svg.N("x1", p.l), svg.N("x2", p.r), svg.N("y1", y), svg.N("y2", y))
+			w.Void("line", p.valueLine(v)...)
 		}
 	}
 	w.Close("g")
@@ -67,12 +79,13 @@ func mutedText(class string, x, y float64, extra ...svg.Attr) []svg.Attr {
 	return append(a, svg.A("fill", "currentColor"), svg.A("fill-opacity", "0.7"))
 }
 
+// writeXAxis writes g.hp-axis-x: the baseline, and the labels below the
+// plot, which in a horizontal chart are the value axis's.
 func (p *plan) writeXAxis(w *svg.Writer) {
 	w.Open("g", svg.A("class", "hp-axis hp-axis-x"), svg.A("aria-hidden", "true"))
 	if !p.c.X.NoLine {
-		y := p.baselineY()
-		w.Void("line", svg.A("class", "hp-baseline"), svg.N("x1", p.l), svg.N("x2", p.r), svg.N("y1", y), svg.N("y2", y),
-			svg.A("stroke", "currentColor"), svg.A("stroke-opacity", "0.3"))
+		w.Void("line", append(append([]svg.Attr{svg.A("class", "hp-baseline")}, p.valueLine(p.baselineY())...),
+			svg.A("stroke", "currentColor"), svg.A("stroke-opacity", "0.3"))...)
 	}
 	// The group holds two roles, so each text carries its own size.
 	size := fontSize(p.fTick, p.f)
@@ -81,7 +94,14 @@ func (p *plan) writeXAxis(w *svg.Writer) {
 	// one text, so a morph matches ticks by position as before (spec
 	// §4.4) whether or not a label wraps.
 	lineH := p.fTick + 2
-	for _, t := range p.xTicks {
+	ticks := p.xTicks
+	if p.turn {
+		ticks = p.yTicks
+		if p.c.Y.Hide {
+			ticks = nil
+		}
+	}
+	for _, t := range ticks {
 		y := p.xTickY + float64(t.row)*lineH
 		attrs := mutedText("hp-tick", t.v, y, append([]svg.Attr{svg.A("text-anchor", t.anchor)}, size...)...)
 		if t.line2 == "" {
@@ -101,6 +121,10 @@ func (p *plan) writeXAxis(w *svg.Writer) {
 }
 
 func (p *plan) writeYAxis(w *svg.Writer) {
+	if p.turn {
+		p.writeRowAxis(w)
+		return
+	}
 	w.Open("g", append([]svg.Attr{svg.A("class", "hp-axis hp-axis-y"), svg.A("aria-hidden", "true")}, fontSize(p.fTick, p.f)...)...)
 	if !p.c.Y.Hide {
 		for _, t := range p.yTicks {
@@ -118,7 +142,8 @@ func (p *plan) writeYLabel(w *svg.Writer) {
 	w.Elem("text", p.yLabel, mutedText("hp-axis-label hp-ylabel", p.cl, p.yLabelY, extra...)...)
 }
 
-// visibleRules returns the rules inside the Y domain, with their y.
+// visibleRules returns the rules inside the Y domain, with their y (in a
+// horizontal chart their x, which stays inside the plot's right edge).
 func (p *plan) visibleRules() ([]RuleY, []float64) {
 	d := p.y.Domain()
 	lo, hi := math.Min(d[0], d[1]), math.Max(d[0], d[1])
@@ -127,7 +152,11 @@ func (p *plan) visibleRules() ([]RuleY, []float64) {
 	for _, r := range p.rules {
 		if valid(r.Y) && r.Y >= lo && r.Y <= hi {
 			rules = append(rules, r)
-			ys = append(ys, crisp(p.y.Map(r.Y)))
+			y := crisp(p.y.Map(r.Y))
+			if p.turn && y > p.r {
+				y--
+			}
+			ys = append(ys, y)
 		}
 	}
 	return rules, ys
@@ -141,8 +170,14 @@ func (p *plan) writeRules(w *svg.Writer) {
 	w.Open("g", append([]svg.Attr{svg.A("class", "hp-rules"), svg.A("aria-hidden", "true")}, fontSize(p.fRule, p.f)...)...)
 	for i, r := range rules {
 		y := ys[i]
-		w.Void("line", svg.A("class", "hp-rule"), svg.N("x1", p.l), svg.N("x2", p.r), svg.N("y1", y), svg.N("y2", y),
-			svg.A("stroke", "currentColor"), svg.A("stroke-opacity", "0.5"))
+		w.Void("line", append(append([]svg.Attr{svg.A("class", "hp-rule")}, p.valueLine(y)...),
+			svg.A("stroke", "currentColor"), svg.A("stroke-opacity", "0.5"))...)
+		if p.turn {
+			if t := p.ruleText[i]; t.text != "" {
+				w.Elem("text", t.text, mutedText("hp-rule-label", t.x, t.y, svg.A("text-anchor", t.anchor))...)
+			}
+			continue
+		}
 		if r.Label == "" {
 			continue
 		}

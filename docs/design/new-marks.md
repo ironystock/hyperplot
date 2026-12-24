@@ -10,7 +10,8 @@ later waves; §14 records what that changed. Revised on 2026-12-10 for
 route (`Cells`, in mode `xy`) that lands W10's ramp and cell names early:
 §3.2, §3.3, §3.5 and §4.3. W5a and W5b (hover mode `el` and the pie) were
 built on 2026-12-23, against v0.19.0; §15 records where they differ from
-the text below.
+the text below, and §16 where W6 (horizontal charts and the funnel, built
+on 2026-12-24) does.
 
 This is the detailed design behind ADR 0007: one hover mode for every chart
 that x, band and xy cannot hit, one convention for readings with several
@@ -50,6 +51,7 @@ field, starting with its name).
 13. [Review notes](#13-review-notes)
 14. [After W0, W1 and G1](#14-after-w0-w1-and-g1)
 15. [What W5 changed](#15-what-w5-changed)
+16. [What W6 changed](#16-what-w6-changed)
 
 ## 1. Scope and coverage
 
@@ -1514,6 +1516,9 @@ type BubbleScale struct {
 
 ### 5.5 Horizontal bars, boxes and dot plots (W6)
 
+**Done** (2026-12-24, Go, PR A; the ports are left). §16 says what the
+build changed.
+
 `Chart.Horizontal` (§4.6) with `Bar`, `Box` and `Dot`; the marks are
 unchanged.
 
@@ -1554,6 +1559,9 @@ unchanged.
 
 ### 5.6 Funnel (W6)
 
+**Done** (2026-12-24, Go, PR A; the ports are left). §16 says what the
+build changed.
+
 ```go
 // Funnel draws the stages of a process as centred horizontal bars, top to
 // bottom, each as wide as its value, with each stage's conversion from the
@@ -1591,7 +1599,7 @@ type Funnel struct {
 
 ### 5.7 Log scale (W12)
 
-**Done** (2026-12-23, Go, PR A; Node's port 2026-12-24, Python's is left). [DESIGN.md](../DESIGN.md)
+**Done** (2026-12-23, Go, PR A; the Python and Node ports 2026-12-24). [DESIGN.md](../DESIGN.md)
 "Log axes" is what was built. Beyond this plan: shapes, cells,
 `EqualScale`, and candles on a log x are errors too; powers of ten are
 thinned to at most one and a half times the tick count, not to
@@ -1736,9 +1744,9 @@ that day settle what this section left open or override it:
   rules at 20, 40 and 60, two classed `SpanX` marks with overlapping
   ranges and a short one, a span to the domain's end, and a rule at 70
   outside the domain). Both are required of Python and Node.
-* **Horizontal**: `Chart.Horizontal` does not exist yet, so the
-  horizontal bullet above is left for W6. `RuleY` is unchanged (in
-  `g.hp-rules`, without ids).
+* **Horizontal**: `Chart.Horizontal` did not exist yet, so the
+  horizontal bullet above was left for W6, which built it (§16). `RuleY`
+  is unchanged (in `g.hp-rules`, without ids).
 
 ### 5.9 Bins: histograms and bars on time or numeric x (W14)
 
@@ -3027,7 +3035,7 @@ both validators, the conformance README and the documents of §4.9 item 8.
 | **W3** box + candle | `Box`, `BoxStats`, `Candle` (with OHLC below 5 px); the bar rounding skips non-Categories x without an error (`TestBarOnNonCategoryX`), so this wave gives the candle its own rounding and writer, or a validation error | §3.5 mode rule (boxes, candles), §4.1 `-m-` | `box-band`, `candle-time` | 2 | | 0.4 | 2 | 2 | 6.4 |
 | **W4** bubble | **done** (2026-12-07, with the ports; §5.4, §11 item 18): `Dot.Size`, `BubbleScale`, `Chart.Bubble`, `circle.hp-bubble`, the point table's part columns; no client change | §3.7 bubbles | `bubble-xy` | 1 | | 0.4 | 1 | 1 | 3.4 |
 | **W5** mode `el` + pie and donut | **done** (2026-12-23, with the ports, W5c, 2026-12-24; §15): the element pipeline, `Pie`, `Fold`; mode `el` in the core (without `cols` and `ky`); text-width ports; the slice-ring colour check | §1, §1.1, §2.2 mode, §2.3, §3.2, §3.3, §3.5 `el`, §3.5.1, §3.7, §3.8 flat and `tfoot`, §4.1 `-e-` and series, §4.2, §4.3, §6.5, §6.6, §6.8.4, §6.8.8, §8, Appendix B row keys | `pie-el` | 2 | 1.4 | 1.4 | 1.4 | 1.4 | 7.6 |
-| **W6** horizontal + funnel | `Chart.Horizontal` (Bar, Box, Dot), row bands, `Funnel` | §3.5.1 row bands | `hbar-el`, `funnel-el` | 2.7 | | 0.4 | 1.4 | 1.4 | 5.9 |
+| **W6** horizontal + funnel | **PR A done** (2026-12-24; §16), the ports open: `Chart.Horizontal` (Bar, Box, Dot), row bands, `Funnel` | §3.5.1 row bands | `hbar-el`, `funnel-el` | 2.7 | | 0.4 | 1.4 | 1.4 | 5.9 |
 | **W7** bullet + gauge | `Bullet`, `Range`, `Gauge`; `g.hp-ranges` | §3.3 order, §4.1 `-t-` | `bullet-band`, `bullet-el`, `gauge-el` | 1.4 | | 0.4 | 1.4 | 1.4 | 4.6 |
 | **W8** radar + units | `Radar`, `Units`, `Icon` | none beyond W5 and W6 | `radar-el`, `units-el` | 2 | | 0.4 | 1.7 | 1.7 | 5.8 |
 | **W9** treemap + `ky` | `Treemap`; `ky`, `hp-y`, `y`; `hx.Selection.Y`, `hx.ParamY` | §3.5 `ky`, §3.8 two row headers, §4.3, §5.1, §5.2, §6.6, §6.7, §6.8.6, §6.9, §9.1, Appendix B `hp-y` | `treemap-el`, `params.json` `hp-y` cases | 1.4 | 0.4 | 0.8 | 1 | 1 | 4.6 |
@@ -3196,6 +3204,8 @@ DESIGN.md, "Bubble padding".)
     lands. Acceptable?
 19. **Horizontal auto height** (`Height == 0` sizes the chart from its
     categories) changes a default for the new flag only. Keep or drop?
+    Built in W6 as proposed, with rows of at least 24 px (§16); still to
+    be confirmed.
 
 ## 12. Risks
 
@@ -3529,7 +3539,7 @@ confirm)
   `BenchmarkRenderPie6`, at the cap. A test-only mark, `elBands`, covers
   what the spec allows and a pie does not use.
 
-**Left open**: W5c's Python half; Firefox and WebKit (hit testing, the outline and the
+**Left open**: Firefox and WebKit (hit testing, the outline and the
 arcs were tested in Chrome only); a manual look at the native tooltip
 beside the client's (§4.5) and the `graphics-symbol` question; and
 `-e-` ids of charts whose rows have `ky` (W9).
@@ -3540,3 +3550,69 @@ and treemap (W9) are `elMark`s. Horizontal bars, boxes and dots (W6) have
 axes, so they go through the cartesian pipeline with the axes exchanged
 and use this one's payload (`tipsEl`), titles (`reading`) and target
 attributes.
+
+## 16. What W6 changed
+
+PR A of W6 (Go, the spec, both checkers, the fixtures and the examples)
+was built on 2026-12-24 on W5. [spec.md](../../spec/spec.md) and
+[DESIGN.md](../DESIGN.md) hold what was built; where §4.1.6, §4.6, §5.5,
+§5.6 and §8 above differ, they are superseded. The client gained one line.
+The differences:
+
+**For the maintainer to confirm**
+
+* **The automatic height** (question 19) is built as proposed, plus one
+  floor: no row is lower than 24 px, the least size of a target (WCAG
+  2.5.8), and with `X.WrapLabels` a row has room for two lines. Dots count
+  with their symbols' reach and bubbles with `Bubble.Radius`, which the
+  plan's formula did not cover.
+* **A row band's row follows mode `band`'s rules**, as §4.1.6 meant but
+  W5's spec text, released in no version, did not say: a series may be
+  left out (`Dot.OmitMissing`), and entries may carry point keys, which a
+  select sends as `hp-key`. `Bar.Keys` so works on its side too. Every
+  other row of mode `el` keeps W5's rule against keys.
+* **Row bands MUST come before every series group**, not only SHOULD:
+  otherwise a click on a bar could not name its series.
+* **Dots alone are read by category**, not by point, unlike an upright
+  chart of dots, which is mode `xy`: a dot plot has a row per category,
+  and repeated values in one category share it.
+* **The error's list** names the marks that exist ("it draws Bar, Box, Dot
+  and Funnel"); W7, W8 and W11 add theirs.
+
+**Decided while building**
+
+* **Labels of vertical rules and ranges** (`RuleY`, `SpanY`) stand in a row
+  of their own above the plot, because inside it the first bar is in the
+  way. Those of `RuleX` and `SpanX`, which run across, stand at the right
+  end. One that finds no room is left out, as upright.
+* **`SpanX.Height`** is measured from the plot's left edge.
+* **`X.Label`** stands at the top left and `Y.Label` at the bottom right,
+  where a reader looks for each; the classes name the places
+  (`hp-ylabel`, `hp-xlabel`).
+* **`KeyOrder`** is ignored, as in modes `x` and `band`, not an error.
+* **The description** names the roles instead of x and y: "Categories
+  (Region): 5, from A to E. Values (Revenue) 0 to 150 USD."
+* **Two lines** (`X.WrapLabels`, newer than the plan) are tried before a
+  name is cut.
+* **The funnel's conversion** has three significant digits everywhere, so
+  the plan's "2.6% of the first stage" reads 2.58%. A missing stage is
+  passed over, and a stage after one of 0 has no conversion.
+* **A funnel's values** go when they would take half the chart, rather than
+  squeeze the bars. `Funnel.Class` exists, as every series has one since
+  v0.4.0. `Y.Log` on it is an error; annotations beside it are too.
+* **`Waterfall` and `Candle`** stay errors, as planned.
+* **A key step scrolls its row into view** (`scrollIntoView`, `block:
+  "nearest"`), in mode `el` only, +53 / +29 bytes. With the automatic
+  height a chart is often taller than the screen, and ArrowDown, which no
+  longer scrolls the page inside the chart, stepped to rows nobody could
+  see: no outline and no tooltip.
+
+**Left open**: the ports (both skip `hbar-el` and `funnel-el`); Firefox and
+WebKit, as for W5.
+
+**For the waves that follow**: a mark over categories turns by itself if it
+draws through `series.at`, `plan.xy` or an `axisPath` and is added to
+`checkHorizontal`'s list and to the matrix in `horizontal_test.go`. Bullet
+(W7), dumbbell and diverging bars (W11) are such marks. Pictorial units
+(W8), always horizontal like the funnel, are an `elMark` that takes its
+rows from `layoutRows`, `writeRowAxis` and `rowBand`.

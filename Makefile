@@ -96,9 +96,9 @@ conformance: ## Check the Python and Node fixture output, the gallery and varian
 	$(GO) run ./examples/gallery -out "$$out/gallery"; \
 	$(HPCHECK) file "$$out/gallery/index.html" "$$out/gallery/light.html" "$$out/gallery/dark.html"; \
 	$(GO) run ./examples/variants -out "$$out/variants" -now 2026-03-03T14:20:30Z -utc; \
-	$(HPCHECK) file "$$out/variants/line.html" "$$out/variants/area.html" "$$out/variants/bar.html" \
+	$(HPCHECK) file "$$out/variants/line.html" "$$out/variants/area.html" "$$out/variants/bar.html" "$$out/variants/horizontal.html" \
 		"$$out/variants/histogram.html" "$$out/variants/waterfall.html" "$$out/variants/box.html" "$$out/variants/candle.html" \
-		"$$out/variants/pie.html" "$$out/variants/scatter.html" "$$out/variants/annotations.html" "$$out/variants/compact.html"; \
+		"$$out/variants/pie.html" "$$out/variants/funnel.html" "$$out/variants/scatter.html" "$$out/variants/annotations.html" "$$out/variants/compact.html"; \
 	$(GO) build -o "$$out/dashboard.exe" ./examples/dashboard; \
 	$(HPCHECK) server http://127.0.0.1:8080 --config spec/hpcheck/targets/dashboard.json \
 		--spawn "$$out/dashboard.exe -addr 127.0.0.1:{port}"; \

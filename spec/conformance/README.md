@@ -51,6 +51,8 @@ with a handful of points, and the times are all on 2026-03-03 in UTC.
 | `log-y/` | 3 | two time-x lines on a log y axis (`y.log`) with values at zero: `data-hp-y="log y0 y1"` with both ends positive, the points at or below zero missing (`"–"` in their rows, no row where no series has a value), and, `should`s, the description that counts them and names the scale. The client slides and brushes the time x as ever |
 | `log-x/` | 3 | a scatter on a log x axis (`x.log`) with one x at zero, which has no point and no row: `data-hp-x="log d0 d1"`, keys as linear values, each point where its key maps through the logarithms. The client hovers, steps and selects; a moved window never slides (`unsupported`) and nothing can be brushed |
 | `pie-el/` | 3 | a donut (`pie` with `hole`) with a slice of 0%, an `other` that is not last in the input and a category of markup characters: mode `el` with one target per drawn slice (`data-hp-i`, `-e-` ids, a first-child `<title>` equal to its row's reading), a row and an anchor but no target for the slice of 0%, one series group per slice, no `data-hp-y` and no numeric x scale, no `hp-anim` though the input asks for it (`should`), labels that take no pointer events (`should`), and a table whose part columns join back to each value, with the total in a `<tfoot>`. The client hovers the slice under the pointer whatever anchor is nearer, and the slice of 0% by its anchor, steps with all four arrows, leaves a step past an end to the page, and selects a slice by click, tap and Enter |
+| `hbar-el/` | 3 | two series of bars over three categories in a horizontal chart (`horizontal`), one value missing: mode `el` with one row band per category (`path.hp-hit`, a `should`), its target, outside every series group and before the marks, taking the pointer over the whole plot, titled with a row that lists the series as a band's does; no `data-hp-y` and no numeric x scale; bars with the ids and titles they have in an upright chart, which are no targets. The client reads a category anywhere in its band, steps down the rows, leaves a step past the last to the page, names a clicked bar's series, and never slides (`unsupported`) or brushes |
+| `funnel-el/` | 3 | a funnel of four stages, one of them 0: mode `el` with one row band per stage, one series whose values hold parts (the count, its conversion from the stage before, and from the first), a stage of 0 with a bar of no width, a stage after it with no conversion, and part columns that join back to each value, with missing cells for the parts a value lacks |
 | `params.json` | 2, 3 | what the extension adds to requests, and how servers read `hp-*` parameters |
 
 Each chart directory holds:
@@ -77,6 +79,7 @@ fixtures use:
 | `title` | the accessible name (`<title>`, table `<caption>`) | none |
 | `width`, `height` | the viewBox size | 640, 320 |
 | `animate` | `true` adds class `hp-anim` | `false` |
+| `horizontal` | `true` exchanges the places of the axes and not their roles: `x` (the categories) runs down the left, first to last, and `y` (the values) along the bottom, `y.domain` included. Only marks over `categories` can be drawn so. Mode `el`, with a row band per category (spec §3.5.1). With a `funnel`, which is always so, it has no effect | `false` |
 | `keyOrder` | the keyboard order of a mode `xy` chart (spec §3.5, §6.5): `"x"` left to right, `"y"` bottom to top, `"y-desc"` top to bottom. A server that writes it puts `"y"` or `"y-desc"` in the payload as `ko`, and nothing for `"x"`; in modes `x` and `band` it has no effect | `"x"` |
 | `x.timeDomain` | two RFC 3339 times: the x domain, exactly (`data-hp-x` is those two instants in epoch ms) | the data's extent, widened as the server likes |
 | `x.domain` | two numbers: the linear x domain, exactly (`data-hp-x="linear d0 d1"`); give `x.timeDomain` or `x.domain`, not both | the data's extent, widened as the server likes |
@@ -84,7 +87,7 @@ fixtures use:
 | `x.log`, `y.log` | `true` draws the axis on a base-10 log scale (spec §4.2): the kind `log`, and every value at or below zero missing. `x.log` needs `floats` | `false` |
 | `y.unit` | a suffix on every formatted y value (`" ms"`) | none |
 | `bubble` | the size scale shared by every `dot` with `size`: `{"max", "radius", "label", "unit"}`, each optional. A point of size s is drawn with radius `radius`·sqrt(s / `max`), so its area shows the size; `max` 0 or absent is the largest drawn size in the chart, and `radius` 0 or absent is 20. A radius is at most a quarter of the plot's shorter side. The size is the value's second part, `{label} {size}` (`label` defaults to `"Size"`, the size formatted as the server likes, then `unit` as `y.unit` is appended). With automatic domains the reference pads them so the largest bubble fits; a fixed `x.domain` or `y.domain` is kept exactly. Ignored when no `dot` has `size` | none |
-| `marks[].type` | `line`, `bar`, `dot`, `waterfall`, `box`, `candle`, `bins`, `pie` or `cells` (below), or an annotation: `rulex`, `spanx`, `spany` or `shape` (below) | |
+| `marks[].type` | `line`, `bar`, `dot`, `waterfall`, `box`, `candle`, `bins`, `pie`, `funnel` or `cells` (below), or an annotation: `rulex`, `spanx`, `spany` or `shape` (below) | |
 | `marks[].name` | the series name | an unnamed series |
 | `marks[].x` | `{"times": […]}` (RFC 3339), `{"floats": […]}` or `{"categories": […]}`; a `bins` has `edges` instead | |
 | `marks[].y` | numbers; `null` is a missing value (for a `waterfall`, the change at each step: `null` skips the step and the running total carries over); a `box` has no `y`, and a `candle` has none either (its prices are `open`, `high`, `low`, `close`) | |
@@ -150,6 +153,16 @@ last), each a series of its own whose name is the category; the pie's
 is the size and its share of the whole, `"50; Share 50%"`. A missing size
 has a row, with `"–"`, and no slice.
 
+A `funnel` (spec §3.5.1) is drawn alone. Its `x` holds the stages in
+order, each at most once, and its `y` how many reach each; a `null` or
+negative number is missing: no bar, and its row's value is `"–"`. It is
+one series of bars centred on the plot, one under the other, each as wide
+as its value, with a row band per stage. A value has the parts
+`Conversion`, the value over that of the last stage before it that is not
+missing, and `Overall`, over that of the first such stage, both as
+percentages with three significant digits; the first has neither, and a
+part whose divisor is 0 is left out: `"40; Conversion 40%; Overall 40%"`.
+
 A `shape` (spec §3.3 "Shapes") needs a linear x (`floats`, or no x values
 yet). Each `shape` mark is drawn as one path of its figures, one subpath
 each, in `g.hp-annot` before every rule and range; a shape none of whose
@@ -169,7 +182,7 @@ FNV-1a ids), the assertion is marked `should`. So are part labels
 (`"Change"`, `"Total"`; a box's `"Low"`, `"Q1"`, `"Median"`, `"Q3"`,
 `"High"`, `"Outliers"`, `"n"`; a candle's `"Open"`, `"High"`, `"Low"`,
 `"Close"`, `"Change"`; a bubble's size label, `bubble.label`; a pie's
-`"Share"`), text that quotes them (a native `<title>`), and
+`"Share"`; a funnel's `"Conversion"` and `"Overall"`), text that quotes them (a native `<title>`), and
 part columns (`th[data-hp-part]`), since spec §3.8 makes part columns a
 MAY; the validators' join rule checks part columns wherever a table has
 them.
@@ -231,7 +244,8 @@ them.
     at that position, topmost first (`[]`: none), for a test whose DOM
     cannot hit-test: mode `el` reads what is under the pointer (spec §6.5).
     Under `select`, the `target` of a click or tap, when it is not `svg`,
-    is what lies there.
+    is what lies there, unless `over` lists more (a bar and the row band
+    under it).
   - `tooltip`: the heading and rows the tooltip shows at `at`; `keys`,
     when given, is the `class` of each row's key, in row order, and
     `symbols` each key's `data-hp-symbol` (spec §6.5), `null` for none.

@@ -3,7 +3,8 @@ package plot
 import "math"
 
 // snapDots centers the points of each Dot (plain or bubble) whose y value
-// lies on a drawn horizontal line onto that line as it is drawn. Rules
+// lies on a drawn horizontal line (in a horizontal chart, a vertical one:
+// swap x and y below) onto that line as it is drawn. Rules
 // and the baseline are drawn on half pixels (see crisp), up to 1 px from
 // where their value maps, so a dot at a rule's value would otherwise sit
 // beside it. A point moves in y only: onto a RuleY inside the Y domain
