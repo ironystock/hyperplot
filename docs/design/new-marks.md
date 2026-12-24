@@ -3587,9 +3587,13 @@ maintainer to confirm:
 * **Author classes** (`Class`) on a group, as on every series since v0.4.0.
 * **Two row headers or one** (§3.8): the checkers accept both for rows with
   `ky`, the same in every row, so a server may write one header with both.
-* **A client of v0.20.0** does not know `ky`. It hovers, steps and reads a
-  treemap the same, and selects without `hp-y`; `hp-series` still names
-  the group, which a server may fall back on. Hence spec 1.
+  The stylesheet sets the second column of names at the left, as the first.
+* **Older clients**: a client of v0.20.0 or before does not know mode `el`,
+  so it ignores a treemap's metadata as it does a pie's, and the chart
+  reads by its native titles and its table. A client that knows `el` but
+  not `ky` hovers, steps and reads a treemap the same, and selects without
+  `hp-y`; `hp-series` still names the group, which a server may fall back
+  on. Hence spec 1.
 * **Cost**: +93 / +44 bytes in the core (estimated +90 / +45), which then
   measures 22,026 / 9,305 and leaves W10 502 / 423. A treemap at the cap
   of 500 leaves takes about 1.6 ms and 183 KB, with a 72 KB table.
