@@ -1,6 +1,7 @@
 package plot
 
 import (
+	"bytes"
 	"math"
 	"reflect"
 	"slices"
@@ -75,7 +76,7 @@ func TestCategoriesAsTheyAre(t *testing.T) {
 		c := charts[name]
 		want, table := mustRender(t, &c), mustTable(t, &c)
 		c.X.Categories = quarters[:3]
-		if got := mustRender(t, &c); string(got) != string(want) {
+		if got := mustRender(t, &c); !bytes.Equal(got, want) {
 			t.Errorf("%s: another chart with its own categories:\n%s\nwant\n%s", name, got, want)
 		}
 		if got := mustTable(t, &c); got != table {

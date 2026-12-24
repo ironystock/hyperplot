@@ -1506,7 +1506,8 @@ func ExampleAlign() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	for _, c := range panels {
+	for i := range panels {
+		c := &panels[i]
 		if _, err := c.Render(); err != nil {
 			log.Fatal(err)
 		}

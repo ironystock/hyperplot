@@ -454,7 +454,8 @@ func (p *plan) tipsRows() *tipsEl {
 				target = p.yPixel(s.target[i])
 			}
 			for _, v := range [3]float64{s.pyLo[i], s.pyHi[i], target} {
-				v = inside(v) // the bar's other end may be far outside
+				// The bar's other end may be far outside.
+				v = inside(v)
 				if e := &ends[p.catIdx[c]]; math.Abs(v-base) > math.Abs(*e-base) { // false for NaN
 					*e = v
 				}

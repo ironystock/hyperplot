@@ -1,6 +1,7 @@
 package plot
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"math"
@@ -521,7 +522,7 @@ func TestAlignMarks(t *testing.T) {
 						t.Fatal(err)
 					}
 					for i := range out {
-						if string(mustRender(t, &out[i])) != string(mustRender(t, &again[i])) {
+						if !bytes.Equal(mustRender(t, &out[i]), mustRender(t, &again[i])) {
 							t.Errorf("chart %d is drawn differently when aligned twice", i)
 						}
 					}

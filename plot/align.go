@@ -558,7 +558,7 @@ func (a *aligner) domains() error {
 	// that fit one domain may not fit another chart's. So the domain is the
 	// union of what they draw, and again of what their bubbles need in that.
 	for pass := 0; ; pass++ {
-		a.unite(is, fixedY, fixedX, fixedT)
+		a.unite(is)
 		if pass == maxAlignPasses || !a.refit(is, joint, fixedY, fixedX) {
 			return nil
 		}
@@ -590,7 +590,7 @@ func ordered(d [2]float64) [2]float64 {
 }
 
 // unite gives the charts at is the union of the domains keep wrote.
-func (a *aligner) unite(is []int, fixedY, fixedX, fixedT bool) {
+func (a *aligner) unite(is []int) {
 	x, y := noExtent(), noExtent()
 	var t timeExtent
 	var stepX, stepY float64
@@ -644,7 +644,7 @@ func (e timeExtent) equal(f timeExtent) bool { return e.lo.Equal(f.lo) && e.hi.E
 // refit widens the domains of the charts at is to hold their bubbles, and
 // reports whether it had to. joint are the plans domains laid out.
 func (a *aligner) refit(is []int, joint []*plan, fixedY, fixedX bool) bool {
-	any := false
+	widened := false
 	for k, i := range is {
 		if !joint[k].sized {
 			continue
@@ -666,7 +666,7 @@ func (a *aligner) refit(is []int, joint []*plan, fixedY, fixedX bool) bool {
 		}
 		if a.y && !fixedY {
 			if fit, step, moved := q.fitBubblesY(r); moved {
-				out.Y.Domain, any = fit, true
+				out.Y.Domain, widened = fit, true
 				if out.Y.shared.step == 0 {
 					out.Y.shared.step = step
 				}
@@ -674,14 +674,14 @@ func (a *aligner) refit(is []int, joint []*plan, fixedY, fixedX bool) bool {
 		}
 		if a.x && !fixedX && q.xk == xLinear {
 			if fit, step, moved := q.fitBubblesX(r); moved {
-				out.X.Domain, any = fit, true
+				out.X.Domain, widened = fit, true
 				if out.X.shared.step == 0 {
 					out.X.shared.step = step
 				}
 			}
 		}
 	}
-	return any
+	return widened
 }
 
 // radars gives the charts of Radars one scale for their rings.
