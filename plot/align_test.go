@@ -449,7 +449,11 @@ func TestAlignShapes(t *testing.T) {
 		{"another order", []Chart{chart(d("a", ""), d("b", "")), chart(&Dumbbell{Name: "b"}, d("a", ""))}, []string{"a=circle b=diamond", "b=diamond a=circle"}},
 		{"set in a later chart", []Chart{chart(d("a", ""), d("b", "")), chart(d("b", "circle"), d("a", ""))}, []string{"a=diamond b=circle", "b=circle a=diamond"}},
 		{"set in both", []Chart{chart(d("a", "x"), d("b", "")), chart(d("a", "square"), d("b", ""))}, []string{"a=x b=circle", "a=square b=circle"}},
-		{"color alone", []Chart{chart(d("a", "circle"), d("b", "circle")), chart(d("b", ""), d("a", ""))}, []string{"a=circle b=circle", "b=circle a=circle"}},
+		{"color alone", []Chart{chart(d("a", "circle"), d("b", "circle")), chart(d("b", ""), d("a", ""))}, []string{"a=circle b=circle", "b=circle a="}},
+		{"two names that ask for one", []Chart{chart(d("a", "x"), d("b", "")), chart(d("b", "x"), d("a", ""))}, []string{"a=x b=", "b=x a="}},
+		{"more names than shapes", []Chart{
+			chart(d("a", ""), d("b", ""), d("c", "")), chart(d("d", ""), d("e", ""), d("f", "")), chart(d("a", ""), d("g", "")),
+		}, []string{"a=circle b=diamond c=square", "d=triangle e=triangle-down f=x", "a=circle g="}},
 		{"no names", []Chart{chart(d("", ""), d("", "")), chart(d("", ""), d("", ""))}, []string{"=circle =diamond", "=circle =diamond"}},
 	} {
 		if b, ok := tt.charts[1].Marks[0].(*Dumbbell); ok {
@@ -460,6 +464,14 @@ func TestAlignShapes(t *testing.T) {
 			var got []string
 			for _, m := range out[i].Marks {
 				got = append(got, m.(Dumbbell).Name+"="+m.(Dumbbell).Symbol)
+			}
+			// A chart's own shapes differ, unless it asks for one twice.
+			own := map[string]bool{}
+			for _, s := range mustPlan(t, &out[i]).series {
+				if own[s.symName] && !(i == 0 && tt.name == "color alone") {
+					t.Errorf("%s: chart %d draws two series as a %s", tt.name, i, s.symName)
+				}
+				own[s.symName] = true
 			}
 			if s := strings.Join(got, " "); s != tt.want[i] {
 				t.Errorf("%s: chart %d has %q, want %q", tt.name, i, s, tt.want[i])

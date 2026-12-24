@@ -2785,7 +2785,8 @@ answer is written into fields a caller could set:
   whose colors are its values', takes no slot.
 - **Shapes.** A `Dumbbell`'s name has one `Symbol` in every chart too, found
   the same way, since the shape tells the ends of a dumbbell apart without
-  color. A chart that sets a `Symbol` keeps it.
+  color. A chart that sets a `Symbol` keeps it, and one that has the shape
+  for another name already picks its own, so that no chart draws two alike.
 - **Domains** (`Domain`, `TimeDomain`). The union of the charts' extents as
   they stand before rounding (stacking, zero and symmetry included), rounded
   once. A domain a chart fixes counts as its extent; when the fixed ones hold

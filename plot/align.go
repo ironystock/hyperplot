@@ -268,14 +268,17 @@ func (a *aligner) slots() error {
 
 // shapes gives the Dumbbells of one name one shape in all charts, as slots
 // gives them one color: the Symbol the first chart that sets one has, or the
-// first shape free in order of appearance. A chart that sets another keeps it.
+// first shape free in order of appearance. A chart that sets another keeps it,
+// and one that has the shape for another name already picks its own.
 func (a *aligner) shapes() {
 	type use struct{ chart, mark, name int }
 	var uses []use
 	var names []string // the symbol of each name
 	at := map[colorName]int{}
+	taken := make([]map[string]bool, len(a.out))
 	for i := range a.out {
 		seen := map[string]int{}
+		taken[i] = map[string]bool{}
 		for k, mark := range a.out[i].Marks {
 			m, ok := mark.(Dumbbell) // slots has replaced pointers
 			if !ok {
@@ -294,11 +297,17 @@ func (a *aligner) shapes() {
 			}
 			if m.Symbol == "" {
 				uses = append(uses, use{i, k, j})
+			} else {
+				taken[i][m.Symbol] = true
 			}
 		}
 	}
 	fillShapes(names)
 	for _, u := range uses {
+		if taken[u.chart][names[u.name]] {
+			continue
+		}
+		taken[u.chart][names[u.name]] = true
 		m := a.out[u.chart].Marks[u.mark].(Dumbbell)
 		m.Symbol = names[u.name]
 		a.out[u.chart].Marks[u.mark] = m
