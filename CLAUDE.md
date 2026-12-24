@@ -45,6 +45,7 @@ servers read and write `hp` (classes, `data-hp*`, ids, parameters).
 | `client/` | the extension: `hx-plot.js` (plain ES2020, no runtime deps, no build), companions `hx-plot-brush.js`, `hx-plot-tween.js` and `hx-plot-marks.js`, `hx-plot.css` (generated; see Commands), `package.json` (npm `htmx-ext-plot`), `build.mjs` (size check and minified build), `*.test.mjs` and `fakedom.mjs` (node tests), `browser/` (real-browser tests), and the Go package embedding the scripts |
 | `internal/svg/` | deterministic SVG writer and path builder. Done, tested, fuzzed |
 | `internal/textwidth/` | text width estimation (Helvetica/Arial advances) |
+| `examples/showcase/` | two whole pages with a design of their own: `/launch`, a simulated rocket flight over one SSE stream (`flight.go` is the physics, `events.go` the script), and `/light`, an almanac of sun and moon (`sky.go` is the astronomy, tested against USNO tables); the dashboard's clock flags; its own browser test `client/browser/showcase.browser.mjs` |
 | `examples/dashboard/` | runnable live demo (`make demo`); also the end-to-end test of `plot`, `hx` and `client` |
 | `examples/basic/` | the README quick start; identical apart from its package comment (`docs/quickstart_test.go` checks) |
 | `examples/sensors/`, `examples/builds/` | two more live Go demos, shaped like the dashboard (`-addr`, `-speed`, `-now`, `-utc`, `main_test.go`) |

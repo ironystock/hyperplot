@@ -263,6 +263,16 @@ export async function selectDay(page) {
   await waitFor(page, () => document.getElementById('day-detail-heading'), null, { what: 'the day detail' })
 }
 
+// showcase: Enter on a day of the moon calendar turns the almanac to it.
+export async function pickDay(page) {
+  await page.focus('#moon')
+  await page.keyboard.press('Home')
+  await page.keyboard.press('Enter')
+  await waitFor(page, () => /date=\d{4}-01-01/.test(location.search) && document.getElementById('day-name').textContent.includes(', 1 January '), null, {
+    what: 'the almanac of 1 January',
+  })
+}
+
 // filters-form: one change to the form redraws the charts and pushes the
 // filtered view into the URL.
 export async function filterChange(page) {

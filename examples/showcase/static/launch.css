@@ -1,0 +1,123 @@
+/* Launch night: dark glass, one yellow for what flies and one blue for the
+   plan. The charts take their colors from launch-plot.css. */
+:root {
+  --glass: #111a1a;
+  --ink: #efecd6;
+  --dim: #a3b3a6;
+  --line: #2c3d3a;
+  --flown: #fae431;
+  --plan: #00aed4;
+  --signal: #ff9a3d;
+  --digits: ui-monospace, 'Cascadia Mono', 'SF Mono', Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html { background: var(--glass); }
+body {
+  margin: 0 auto;
+  max-width: 1360px;
+  padding: 0 24px;
+  color: var(--ink);
+  font: 16px/1.5 'Avenir Next', Avenir, 'Segoe UI', system-ui, sans-serif;
+}
+h1, h2, p, figure, dl, dd { margin: 0; }
+a { color: var(--flown); text-underline-offset: 3px; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 2px solid var(--flown); outline-offset: 3px; border-radius: 2px; }
+small { font-size: 13px; font-weight: 400; color: var(--dim); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; padding: 16px 0; border-bottom: 1px solid var(--line); }
+.top h1 { font-size: 18px; font-weight: 600; }
+.top nav { margin-left: auto; display: flex; gap: 20px; font-size: 14px; }
+.simulated { padding: 1px 10px; border: 1px solid var(--signal); border-radius: 99px; color: var(--signal); font-size: 14px; }
+.noscript { padding: 12px 0; color: var(--dim); }
+
+/* The live part. Its columns follow the width of the page area, not of the
+   window: launch.go (columns) computes the charts' widths from that number
+   with the same breakpoints. */
+#flight { container: flight / inline-size; }
+.flight { display: grid; grid-template-columns: minmax(0, 1fr); row-gap: 32px; padding-top: 24px; }
+.flight > section { min-width: 0; }
+.flight svg.hp { display: block; width: 100%; }
+
+.clock { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 40px; }
+.count {
+  color: var(--flown);
+  font: 600 clamp(56px, 11cqw, 128px)/.95 var(--digits);
+  letter-spacing: -.05em;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 48px rgb(250 228 49 / .28);
+}
+.news .now { font-size: clamp(22px, 3cqw, 36px); font-weight: 600; line-height: 1.15; }
+.news .next { margin-top: 4px; color: var(--dim); font-variant-numeric: tabular-nums; }
+
+h2, figcaption { font-size: 16px; font-weight: 600; }
+.altitude header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+.key { display: flex; gap: 18px; font-size: 14px; color: var(--dim); }
+.key span::before { content: ''; display: inline-block; width: 22px; margin-right: 7px; vertical-align: 4px; border-top: 3px solid var(--flown); }
+.key .planned::before { border-top: 2px dashed var(--plan); }
+
+.zoom { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 12px; font-size: 14px; }
+.zoom p { flex: 1 1 260px; color: var(--dim); }
+.zoom label { color: var(--dim); }
+.zoom input { width: 10.5ch; min-height: 34px; padding: 4px 8px; border: 1px solid #5d7370; border-radius: 4px; background: transparent; color: var(--ink); font: 14px var(--digits); }
+.zoom button, .zoom .button { min-height: 34px; padding: 5px 14px; border: 1px solid var(--flown); border-radius: 4px; background: transparent; color: var(--flown); font: inherit; font-size: 14px; text-decoration: none; cursor: pointer; }
+.zoom .button { background: var(--flown); color: #111a1a; }
+.zoom button:hover { background: rgb(250 228 49 / .12); }
+
+.story { padding-top: 14px; border-top: 3px solid var(--flown); }
+.story .kicker { color: var(--dim); font-size: 14px; font-variant-numeric: tabular-nums; }
+.story h2 { margin: 2px 0 8px; font-size: 24px; line-height: 1.2; }
+.story p { max-width: 62ch; }
+.story a { display: inline-block; margin-top: 10px; }
+
+.facts { display: flex; flex-wrap: wrap; gap: 10px 28px; margin-top: 14px; }
+.facts dt { color: var(--dim); font-size: 13px; }
+.facts dd { font: 500 19px/1.2 var(--digits); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.facts dd span { color: var(--dim); font-size: 13px; letter-spacing: 0; }
+
+.dials { display: grid; gap: 20px 32px; }
+.dials figcaption, .strips figcaption { margin-bottom: 4px; }
+.dials .facts { margin: 0; display: grid; grid-template-columns: 1fr 1fr; }
+.strips { display: grid; gap: 14px; }
+
+.log h2 { padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.log table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.log th, .log td { padding: 6px 10px 6px 0; text-align: left; font-weight: 400; border-bottom: 1px solid var(--line); vertical-align: baseline; }
+.log thead th { color: var(--dim); font-size: 13px; }
+.log td:first-child { width: 10ch; padding-right: 4px; font-family: var(--digits); }
+.log th:nth-child(n + 3), .log td:nth-child(n + 3) { padding-right: 0; text-align: right; white-space: nowrap; }
+.log td:nth-child(3) { width: 7ch; }
+.log td:nth-child(4) { width: 8ch; }
+.log a { color: var(--ink); }
+.log .ahead td, .log .ahead a { color: var(--dim); }
+.log .now td:first-child, .log .now a { color: var(--flown); font-weight: 600; }
+.log .reading { box-shadow: inset 3px 0 var(--flown); }
+.log .reading td:first-child { padding-left: 10px; }
+.log small { white-space: nowrap; color: var(--signal); }
+
+footer { margin-top: 48px; padding: 18px 0 40px; border-top: 1px solid var(--line); color: var(--dim); font-size: 14px; }
+footer p { max-width: 78ch; }
+
+@container flight (width >= 560px) and (width < 900px) {
+  .dials { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .dials .facts { grid-column: 1 / -1; grid-template-columns: repeat(4, auto); }
+}
+@container flight (width >= 900px) {
+  .flight { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); column-gap: 40px; grid-template-rows: auto auto auto 1fr;
+    grid-template-areas: 'clock clock' 'altitude dials' 'strips story' 'strips log'; }
+  .clock { grid-area: clock; }
+  .altitude { grid-area: altitude; }
+  .dials { grid-area: dials; align-content: start; }
+  .strips { grid-area: strips; align-content: start; }
+  .story { grid-area: story; }
+  .log { grid-area: log; }
+}
+@media (max-width: 480px) {
+  body { padding: 0 16px; }
+  .top nav { margin-left: 0; width: 100%; }
+}
+@media (forced-colors: active) {
+  .key span::before { border-top-color: CanvasText; }
+  .key .planned::before { border-top-color: LinkText; }
+}

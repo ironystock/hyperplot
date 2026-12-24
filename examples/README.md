@@ -8,11 +8,24 @@ says what to try and where to look in the browser's developer tools.
 
 Where to start:
 
+- **Want to see how far it goes?** Run the [showcase](showcase/).
 - **Not using Go?** Read the [Python](python/) or [Node](node/) server.
 - **Want one pattern?** Pick a [recipe](recipes/README.md).
 - **Want to see what it draws?** Run the [gallery](gallery/).
 - **Want every chart type in every mode, live?** Run the [variants](variants/).
 - **Want everything at once?** Run the [dashboard](dashboard/).
+
+## Showcase
+
+Two whole pages with a design of their own, to show what a server that
+draws its charts can carry.
+
+| Example | Shows | Run |
+|---|---|---|
+| [showcase](showcase/) | Launch night: a simulated rocket flight whose seven charts, clock and log move together over one SSE stream, with brush to zoom and events to read; A year of light: an almanac of the sun and the moon computed by the server, with a plain GET form behind every choice, an address for every view and a page that works without JavaScript | `go run ./examples/showcase` |
+
+It serves http://localhost:8080 and takes the clock flags of the Go demos
+([Repeatable clocks](#repeatable-clocks)).
 
 ## Servers in other languages
 
@@ -130,7 +143,8 @@ writes the same bytes on every run, on any machine.
   `hx-ptag`) from pinned jsDelivr URLs with Subresource Integrity, without
   `defer`, then `hx-plot.js` with `defer`
   ([setup](../docs/htmx.md#scripts-and-stylesheet)), and any script of
-  its own (errors-noswap's `status.js`) from its own origin. The browser needs
+  its own (errors-noswap's `status.js`, the showcase's `showcase.js`) from
+  its own origin. The browser needs
   network access for htmx. The gallery, the variants export and the
   static-page, theming, trace-theme, sparkline-table and shot-map
   recipes load no htmx at all.
@@ -167,5 +181,10 @@ charts with no console error,
 failed request or Content Security Policy violation; it must load
 `hx-plot.js` (all but sparkline-table) and answer the keyboard; a live
 example must update a chart on its own; and a gesture example must
-answer its gesture. charttypes and standalone-svg write files instead,
+answer its gesture. The showcase, sse-events and errors-noswap also have
+browser tests of their own
+([`showcase.browser.mjs`](../client/browser/showcase.browser.mjs),
+[`recipe-sse-events.browser.mjs`](../client/browser/recipe-sse-events.browser.mjs),
+[`recipe-errors-noswap.browser.mjs`](../client/browser/recipe-errors-noswap.browser.mjs)).
+charttypes and standalone-svg write files instead,
 which it serves and opens directly and through `<img>`.
