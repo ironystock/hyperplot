@@ -6,8 +6,7 @@
 //
 // writes OUT/<fixture>/chart.svg and table.html (or frame-*.svg for the
 // slide fixture). Every fixture of spec 1 but markers-time, above-time,
-// keyorder-xy, bar-keys-band, radar-el, units-el, dumbbell-band, slope-band
-// and diverging-band is supported: line-time, empty, bars-band, escaping, collisions, scatter-xy, slide, waterfall-band (a
+// keyorder-xy and bar-keys-band is supported: line-time, empty, bars-band, escaping, collisions, scatter-xy, slide, waterfall-band (a
 // waterfall's type "waterfall" and its "totals"), box-band (a box's
 // type "box" with "samples" or "stats", and "minMax"), candle-time (a
 // candle's type "candle" with "open", "high", "low" and "close") and
@@ -27,8 +26,12 @@
 // (the mark "funnel"), treemap-el (the mark "treemap", one per group),
 // bullet-band and bullet-el (the data mark "bullet", with "target", null
 // where missing, and "ranges"), gauge-el (the mark "gauge", with "value",
-// "min", "max", "target" and "ranges") and heatmap-el (the mark "heatmap",
-// with "rows", "thresholds" and "showValues").
+// "min", "max", "target" and "ranges"), heatmap-el (the mark "heatmap",
+// with "rows", "thresholds" and "showValues"), radar-el (the mark "radar",
+// with "fill"), units-el (the mark "units", with "per" and "icon"),
+// dumbbell-band (the data mark "dumbbell", with "symbol"), slope-band (a
+// line's "points" and "endLabels") and diverging-band (the data mark
+// "diverging", with "neutral").
 // A fixture that sets a field this renderer does
 // not read is skipped: markers-time, whose dot
 // sets "valueTexts" and "omitMissing": this renderer lists every series
@@ -39,10 +42,6 @@
 // optional.
 // So is keyorder-xy, whose chart sets "keyOrder": this renderer writes no
 // "ko", so the client steps left to right, which spec §3.5 allows.
-// And so are radar-el, units-el, dumbbell-band and diverging-band: this
-// renderer draws no radar, unit chart, dumbbell or diverging bar yet. Nor
-// does it read a line's "points" and "endLabels", so slope-band is skipped
-// too.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -74,23 +73,24 @@ export function chartFromInput(c) {
 /**
  * supported reports whether render() can draw a fixture's chart: lines,
  * areas, dots (with or without size: bubble-xy) and candles on times,
- * floats or categories, bars, waterfalls, boxes, bullets, pies, funnels,
- * treemaps and heatmaps on categories, gauges (which have no x),
+ * floats or categories, bars, waterfalls, boxes, bullets, dumbbells,
+ * diverging bars, pies, funnels, treemaps, heatmaps, radars and units on
+ * categories, gauges (which have no x),
  * bins (which have edges in place of x), cells
  * (which have no x: their grid's centres are linear), rules, and the
  * annotations rulex, spanx, spany and shape (under the data, or over it).
  * Any data mark or annotation may carry a class (series-class); render()
  * validates it, a shape's figures, a cells grid, and a dot's size and the
  * chart's bubble scale. A dot's valueTexts and omitMissing (markers-time)
- * and above (above-time), a bar's keys (bar-keys-band), a line's points
- * and endLabels (slope-band) and the chart's keyOrder (keyorder-xy) are not
- * read, so a chart with any of them is not supported.
+ * and above (above-time), a bar's keys (bar-keys-band) and the chart's
+ * keyOrder (keyorder-xy) are not read, so a chart with any of them is not
+ * supported.
  */
 export function supported(c) {
-  return !('keyOrder' in c) && (c.marks ?? []).every((m) => !('valueTexts' in m || 'omitMissing' in m || 'above' in m || 'points' in m || 'endLabels' in m || (m.type !== 'dot' && 'keys' in m))) &&
+  return !('keyOrder' in c) && (c.marks ?? []).every((m) => !('valueTexts' in m || 'omitMissing' in m || 'above' in m || (m.type !== 'dot' && 'keys' in m))) &&
     (c.marks ?? []).every((m) => ['rule', 'rulex', 'spanx', 'spany', 'shape', 'cells', 'bins', 'gauge'].includes(m.type) ||
     (['line', 'area', 'dot', 'candle'].includes(m.type) && Boolean(m.x?.times ?? m.x?.floats ?? m.x?.categories)) ||
-    (['bar', 'waterfall', 'box', 'bullet', 'pie', 'funnel', 'treemap', 'heatmap'].includes(m.type) && Boolean(m.x?.categories)))
+    (['bar', 'waterfall', 'box', 'bullet', 'dumbbell', 'diverging', 'pie', 'funnel', 'treemap', 'heatmap', 'radar', 'units'].includes(m.type) && Boolean(m.x?.categories)))
 }
 
 /** renderFixtures writes every supported fixture under out and returns their names. */
