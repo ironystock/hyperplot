@@ -25,6 +25,21 @@ var makeEntryPoints = []string{"test", "check"}
 // docs/implementing-a-server.md, requires only the two its renderer fits.
 const fixtureRequire = "line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy"
 
+// fixtureRequireMore is what one renderer must pass beyond fixtureRequire,
+// because the others do not draw it yet (the Makefile's HPREQUIRE_PYTHON).
+// A fixture that every renderer draws belongs in fixtureRequire.
+var fixtureRequireMore = map[string]string{
+	"examples/python/render_fixtures.py": "dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el",
+}
+
+// requiredOf returns the whole list the renderer at path must pass.
+func requiredOf(path string) string {
+	if more := fixtureRequireMore[path]; more != "" {
+		return fixtureRequire + "," + more
+	}
+	return fixtureRequire
+}
+
 // TestNonGoSuitesAreWired checks that `make test`, `make check` and CI run
 // everything go test ./... cannot see:
 //
@@ -82,7 +97,8 @@ func TestNonGoSuitesAreWired(t *testing.T) {
 func TestWiringMatchesCommandsOnly(t *testing.T) {
 	py := suiteRequirement("examples/python", false)
 	node := suiteRequirement("examples/node", true)
-	renderer := rendererRequirement("examples/python/render_fixtures.py")
+	const rendererPath = "examples/python/render_fixtures.py"
+	renderer := rendererRequirement(rendererPath)
 	config := configRequirement("examples/python/hpcheck.json")
 
 	const pyRule = "py: ## Run unittest discover examples/python.\n\t$(PYTHON) -m unittest discover examples/python\n"
@@ -135,7 +151,7 @@ func TestWiringMatchesCommandsOnly(t *testing.T) {
 		},
 		{
 			name: "make: renderer checked in a continued recipe",
-			makefile: "PYTHON ?= python3\nHPCHECK = $(PYTHON) spec/hpcheck/hpcheck.py\nREQ = " + fixtureRequire + "\n" +
+			makefile: "PYTHON ?= python3\nHPCHECK = $(PYTHON) spec/hpcheck/hpcheck.py\nREQ = " + requiredOf(rendererPath) + "\n" +
 				"test:\n\t@set -e; out=\"$$(mktemp -d)\"; \\\n\t$(PYTHON) examples/python/render_fixtures.py \"$$out/py\"; \\\n" +
 				"\t$(HPCHECK) fixtures --out \"$$out/py\" --require $(REQ)\n",
 			req: renderer, want: true,
@@ -143,7 +159,13 @@ func TestWiringMatchesCommandsOnly(t *testing.T) {
 		{
 			name: "make: renderer run but its output not checked",
 			makefile: "test:\n\tpython examples/python/render_fixtures.py out/py\n" +
-				"\tpython spec/hpcheck/hpcheck.py fixtures --out out/node --require " + fixtureRequire + "\n",
+				"\tpython spec/hpcheck/hpcheck.py fixtures --out out/node --require " + requiredOf(rendererPath) + "\n",
+			req: renderer, want: false,
+		},
+		{
+			name: "make: renderer checked without the fixtures only it draws",
+			makefile: "test:\n\tpython examples/python/render_fixtures.py out\n" +
+				"\tpython spec/hpcheck/hpcheck.py fixtures --out out --require " + fixtureRequire + "\n",
 			req: renderer, want: false,
 		},
 		{
@@ -292,7 +314,7 @@ func suiteRequirement(dir string, node bool) requirement {
 
 // rendererRequirement: the renderer runs with an output directory, and
 // hpcheck fixtures checks that directory with --require naming at least
-// the required fixtures.
+// the fixtures required of it.
 func rendererRequirement(path string) requirement {
 	run := regexp.MustCompile(`(?:python\S*|node)\s+(?:\./)?` + regexp.QuoteMeta(path) + `\s+("[^"]+"|'[^']+'|[^\s;&|]+)`)
 	return requirement{what: path, met: func(cmds []string) bool {
@@ -307,7 +329,7 @@ func rendererRequirement(path string) requirement {
 				`\s+--require\s+["']?([a-z,-]+)`)
 			for _, c := range cmds {
 				for _, m := range check.FindAllStringSubmatch(c, -1) {
-					if requiresAll(m[1]) {
+					if requiresAll(m[1], requiredOf(path)) {
 						return true
 					}
 				}
@@ -317,10 +339,11 @@ func rendererRequirement(path string) requirement {
 	}}
 }
 
-// requiresAll reports whether a --require list names every required fixture.
-func requiresAll(list string) bool {
+// requiresAll reports whether a --require list names every fixture of the
+// list required.
+func requiresAll(list, required string) bool {
 	have := strings.Split(list, ",")
-	for _, f := range strings.Split(fixtureRequire, ",") {
+	for _, f := range strings.Split(required, ",") {
 		if !slices.Contains(have, f) {
 			return false
 		}

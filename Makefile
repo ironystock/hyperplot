@@ -76,8 +76,11 @@ nodeex: ## Run the Node example tests (node --test in examples/node).
 # and not only go run. The
 # output goes to a scratch directory that is removed afterwards; pwd -W
 # turns it into a path the Windows Python can start a program from.
+# HPREQUIRE is what both renderers must draw, HPREQUIRE_PYTHON also what
+# only the Python one draws yet (docs/wiring_test.go holds both lists).
 HPCHECK   = $(PYTHON) spec/hpcheck/hpcheck.py
 HPREQUIRE = line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy
+HPREQUIRE_PYTHON = $(HPREQUIRE),dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el
 
 .PHONY: conformance
 conformance: ## Check the Python and Node fixture output, the gallery and variants exports and the dashboard, variants, Python and Node servers with hpcheck.
@@ -86,7 +89,7 @@ conformance: ## Check the Python and Node fixture output, the gallery and varian
 	out="$$(cd "$$out" && { pwd -W 2>/dev/null || pwd; })"; \
 	set -x; \
 	$(PYTHON) examples/python/render_fixtures.py "$$out/python"; \
-	$(HPCHECK) fixtures --out "$$out/python" --require $(HPREQUIRE); \
+	$(HPCHECK) fixtures --out "$$out/python" --require $(HPREQUIRE_PYTHON); \
 	node examples/node/render-fixtures.mjs "$$out/node"; \
 	$(HPCHECK) fixtures --out "$$out/node" --require $(HPREQUIRE); \
 	$(GO) run ./examples/gallery -out "$$out/gallery"; \
