@@ -116,7 +116,7 @@ func (p *plan) description() string {
 		if bins != "" {
 			b.WriteString(" " + bins)
 		}
-		if x := p.describeX(); x != "" && !(wholeX && p.c.X.Label == "") {
+		if x := p.describeX(); x != "" && (!wholeX || p.c.X.Label != "") {
 			b.WriteString(" " + x)
 		}
 		b.WriteString(" " + p.describeY())

@@ -231,7 +231,7 @@ func TestBinsNegative(t *testing.T) {
 }
 
 // TestBinsGrouped checks several Bins: side by side they split each
-// interval evenly and meet; stacked, segments rise and fall from the ones
+// interval evenly, 1 px apart, and the intervals are further apart; stacked, segments rise and fall from the ones
 // before with a gap; and in narrow intervals no gap is left.
 func TestBinsGrouped(t *testing.T) {
 	e := Floats{0, 1, 2}
@@ -245,8 +245,9 @@ func TestBinsGrouped(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := binRects(t, c) // a0 a1 b0 b1 c1
-	w := (p.r-p.l)/2 - 1
-	if len(r) != 5 || r[0].x1 != r[2].x0 || r[0].x0 != r2(p.l+0.5) || r[4].x1 != r2(p.r-0.5) || math.Abs(r[4].x1-r[4].x0-w/3) > 0.02 {
+	w := (p.r-p.l)/2 - maxBinGroupGap - 2*binGap
+	if len(r) != 5 || math.Abs(r[2].x0-r[0].x1-binGap) > 0.02 || r[0].x0 != r2(p.l+maxBinGroupGap/2) ||
+		r[4].x1 != r2(p.r-maxBinGroupGap/2) || math.Abs(r[4].x1-r[4].x0-w/3) > 0.02 {
 		t.Errorf("side by side: %+v, plot %v–%v", r, p.l, p.r)
 	}
 	c.Stack = true

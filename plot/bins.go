@@ -29,7 +29,8 @@ import (
 //
 // Several Bins in one chart share their Edges and are drawn side by side
 // within each interval, or stacked with Chart.Stack (positive values
-// upward, negative values downward). They share a chart with [Line],
+// upward, negative values downward). Side by side they leave a wider gap
+// between intervals, up to 8 px. They share a chart with [Line],
 // [Area] and [Dot] marks on the same kind of x values, and annotations: a
 // threshold, or a moving average. An interval's row and key are at its
 // center, so a point at x = (Edges[i]+Edges[i+1])/2 (for Times, halfway)
@@ -67,6 +68,11 @@ func (Bins) isMark() {}
 
 const (
 	binGap = 1 // the gap between intervals, half of it on each side
+	// Between intervals that hold several Bins side by side the gap is a
+	// share of the interval, up to a limit, so that the bars of one
+	// interval read as a group.
+	binGroupGap    = 0.2
+	maxBinGroupGap = 8
 	// minGapBin is the narrowest interval, in pixels, that keeps binGap:
 	// in narrower ones the gaps would take more than a third of the ink.
 	minGapBin = 3
@@ -373,9 +379,15 @@ func (p *plan) writeBins(w *svg.Writer, s *series, gi, n int) {
 		gi, n = 0, 1
 	}
 	// One gap for the whole chart: the intervals are equally wide.
-	gap := 0.0
-	if p.binPixel(s, 1)-p.binPixel(s, 0) >= minGapBin {
+	gap, inner := 0.0, 0.0
+	if wide := p.binPixel(s, 1) - p.binPixel(s, 0); wide >= minGapBin {
 		gap = binGap
+		if n > 1 {
+			gap = math.Max(gap, math.Min(wide*binGroupGap, maxBinGroupGap))
+			if (wide-gap)/float64(n) >= minGapBin {
+				inner = binGap
+			}
+		}
 	}
 	seen := make(map[string]bool, len(s.y))
 	right := clampPx(p.binPixel(s, 0))
@@ -391,8 +403,9 @@ func (p *plan) writeBins(w *svg.Writer, s *series, gi, n int) {
 		}
 		x0, x1 := left+gap/2, math.Max(right-gap/2, left+gap/2)
 		if n > 1 {
-			wide := x1 - x0
-			x0, x1 = x0+wide*float64(gi)/float64(n), x0+wide*float64(gi+1)/float64(n)
+			each := (x1 - x0 + inner) / float64(n)
+			x0 += each * float64(gi)
+			x1 = x0 + each - inner
 		}
 		base, end := s.pyLo[i], s.pyHi[i]
 		if p.c.Stack && s.lo[i] != 0 {
