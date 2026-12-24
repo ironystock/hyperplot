@@ -139,7 +139,9 @@ func (m *funnel) build(p *plan, marks []markView) (*elChart, error) {
 				first = i
 			} else {
 				v.parts[1], v.parts[2] = conversion(y, m.Y[prev]), conversion(y, m.Y[first])
-				if v.parts[1] != "" {
+				if m.values[i] == "" { // Y.Format writes no value
+					m.values[i] = v.parts[1]
+				} else if v.parts[1] != "" {
 					m.values[i] += " · " + v.parts[1]
 				}
 			}

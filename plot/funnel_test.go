@@ -137,6 +137,21 @@ func TestFunnelReadings(t *testing.T) {
 	}
 }
 
+// TestFunnelLabelsWithoutValues checks that a Y.Format that writes nothing
+// leaves the conversions alone in the labels, with no separator.
+func TestFunnelLabelsWithoutValues(t *testing.T) {
+	c := funnelChart(100, 40, 0, 10)
+	c.Y.Format = func(float64) string { return "" }
+	root, _, _ := bubbleDOM(t, c)
+	var got []string
+	for _, n := range query(root, "g.hp-labels > text") {
+		got = append(got, n.text())
+	}
+	if want := []string{"40%", "0%"}; !slices.Equal(got, want) {
+		t.Errorf("labels %q, want %q", got, want)
+	}
+}
+
 // TestFunnelBars checks that bars are centered, that width alone carries
 // the value, and that the labels stay in the chart.
 func TestFunnelBars(t *testing.T) {
