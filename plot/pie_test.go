@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -165,9 +166,38 @@ func TestPieArcs(t *testing.T) {
 		{"a zero slice", path(0, 1, 0), []string{"M100,8A42,42,0,0,1,100,92A42,42,0,0,1,100,8Z"}},
 		// Under a hundredth of a unit of arc: its ends coincide.
 		{"too thin", path(0, 1e9, 1), []string{"M100,8A42,42,0,0,1,100,92A42,42,0,0,1,100,8Z"}},
+		// A sliver whose ends part on the rim but not on the hole's smaller
+		// circle: the hole is cut out as a whole one.
+		{"ring but a sliver", path(0.5, 1e5, 3), []string{"M100,8A42,42,0,1,1,99.99,8ZM100,29A21,21,0,0,0,100,71A21,21,0,0,0,100,29Z", "M99.99,8A42,42,0,0,1,100,8L100,29A21,21,0,0,0,100,29Z"}},
 	} {
 		if !slices.Equal(tt.got, tt.want) {
 			t.Errorf("%s: %q\nwant %q", tt.name, tt.got, tt.want)
+		}
+	}
+}
+
+// TestPieHoleStaysOpen checks that no arc of a slice over half a turn ends
+// where it starts, however little is left for the others: a browser skips
+// such an arc, which filled the hole.
+func TestPieHoleStaysOpen(t *testing.T) {
+	arc := regexp.MustCompile(`([-0-9.]+,[-0-9.]+)A[-0-9.]+,[-0-9.]+,0,[01],[01],([-0-9.]+,[-0-9.]+)`)
+	for _, hole := range []float64{0.01, 0.1, 0.5, 0.9} {
+		for e := 1.0; e < 9; e += 0.05 {
+			c := &Chart{Marks: []Mark{Pie{X: letters(2), Y: []float64{math.Pow(10, e), 1}, Hole: hole}}}
+			p, err := newPlan(c)
+			if err != nil {
+				t.Fatal(err)
+			}
+			d := p.el.rows[0].d
+			ms := arc.FindAllStringSubmatch(d, -1)
+			if len(ms) < 2 {
+				t.Fatalf("hole %v, 1 in 1e%.2f: %d arcs in %s", hole, e, len(ms), d)
+			}
+			for _, m := range ms {
+				if m[1] == m[2] {
+					t.Errorf("hole %v, 1 in 1e%.2f: an arc ends where it starts in %s", hole, e, d)
+				}
+			}
 		}
 	}
 }

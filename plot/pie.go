@@ -470,19 +470,22 @@ func (m *pie) sector(a, b float64) string {
 	x0, y0 := m.at(a, m.ro)
 	x1, y1 := m.at(b, m.ro)
 	var d svg.Path
+	// An arc that ends where it starts is not drawn, so a whole circle is
+	// two halves, and a donut's hole the same the other way round.
+	hole := func() string {
+		if m.ri > 0 {
+			top, bottom := m.cy-m.ri, m.cy+m.ri
+			d.M(m.cx, top).A(m.ri, m.ri, 0, false, false, m.cx, bottom).A(m.ri, m.ri, 0, false, false, m.cx, top).Z()
+		}
+		return d.String()
+	}
 	if x0 == x1 && y0 == y1 {
 		if b-a < 0.5 {
 			return ""
 		}
-		// The whole pie: an arc cannot end where it starts, so two halves,
-		// and for a donut the hole's, the other way round.
 		top, bottom := m.cy-m.ro, m.cy+m.ro
 		d.M(m.cx, top).A(m.ro, m.ro, 0, false, true, m.cx, bottom).A(m.ro, m.ro, 0, false, true, m.cx, top).Z()
-		if m.ri > 0 {
-			top, bottom = m.cy-m.ri, m.cy+m.ri
-			d.M(m.cx, top).A(m.ri, m.ri, 0, false, false, m.cx, bottom).A(m.ri, m.ri, 0, false, false, m.cx, top).Z()
-		}
-		return d.String()
+		return hole()
 	}
 	large := b-a > 0.5
 	if m.ri == 0 {
@@ -490,6 +493,12 @@ func (m *pie) sector(a, b float64) string {
 	}
 	x2, y2 := m.at(b, m.ri)
 	x3, y3 := m.at(a, m.ri)
+	if large && x2 == x3 && y2 == y3 {
+		// All but a sliver, whose ends coincide on the hole's smaller circle
+		// though not on the rim.
+		d.M(x0, y0).A(m.ro, m.ro, 0, large, true, x1, y1).Z()
+		return hole()
+	}
 	return d.M(x0, y0).A(m.ro, m.ro, 0, large, true, x1, y1).
 		L(x2, y2).A(m.ri, m.ri, 0, large, false, x3, y3).Z().String()
 }
