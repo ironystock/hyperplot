@@ -23,13 +23,13 @@ var makeEntryPoints = []string{"test", "check"}
 // fixtureRequire is the fixture list every example renderer must pass
 // (the Makefile's HPREQUIRE, spec/hpcheck/README.md). The server guide,
 // docs/implementing-a-server.md, requires only the two its renderer fits.
-const fixtureRequire = "line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy"
+const fixtureRequire = "line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el"
 
 // fixtureRequireMore is what one renderer must pass beyond fixtureRequire,
-// because the others do not draw it yet (the Makefile's HPREQUIRE_PYTHON).
+// because the others do not draw it (the Makefile's HPREQUIRE_NODE).
 // A fixture that every renderer draws belongs in fixtureRequire.
 var fixtureRequireMore = map[string]string{
-	"examples/python/render_fixtures.py": "dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el",
+	"examples/node/render-fixtures.mjs": "dot-keys-xy,dot-keys-x",
 }
 
 // requiredOf returns the whole list the renderer at path must pass.
@@ -97,8 +97,12 @@ func TestNonGoSuitesAreWired(t *testing.T) {
 func TestWiringMatchesCommandsOnly(t *testing.T) {
 	py := suiteRequirement("examples/python", false)
 	node := suiteRequirement("examples/node", true)
-	const rendererPath = "examples/python/render_fixtures.py"
+	const (
+		rendererPath     = "examples/python/render_fixtures.py"
+		nodeRendererPath = "examples/node/render-fixtures.mjs"
+	)
 	renderer := rendererRequirement(rendererPath)
+	nodeRenderer := rendererRequirement(nodeRendererPath)
 	config := configRequirement("examples/python/hpcheck.json")
 
 	const pyRule = "py: ## Run unittest discover examples/python.\n\t$(PYTHON) -m unittest discover examples/python\n"
@@ -163,16 +167,23 @@ func TestWiringMatchesCommandsOnly(t *testing.T) {
 			req: renderer, want: false,
 		},
 		{
-			name: "make: renderer checked without the fixtures only it draws",
-			makefile: "test:\n\tpython examples/python/render_fixtures.py out\n" +
-				"\tpython spec/hpcheck/hpcheck.py fixtures --out out --require " + fixtureRequire + "\n",
-			req: renderer, want: false,
-		},
-		{
 			name: "make: renderer checked without --require",
 			makefile: "test:\n\tpython examples/python/render_fixtures.py out\n" +
 				"\tpython spec/hpcheck/hpcheck.py fixtures --out out\n",
 			req: renderer, want: false,
+		},
+		{
+			name: "make: Node renderer checked with its own list",
+			makefile: "REQ = " + fixtureRequire + "\nREQ_NODE = $(REQ)" + strings.TrimPrefix(requiredOf(nodeRendererPath), fixtureRequire) + "\n" +
+				"test:\n\tnode examples/node/render-fixtures.mjs out\n" +
+				"\tpython spec/hpcheck/hpcheck.py fixtures --out out --require $(REQ_NODE)\n",
+			req: nodeRenderer, want: true,
+		},
+		{
+			name: "make: Node renderer checked with the shared list only",
+			makefile: "test:\n\tnode examples/node/render-fixtures.mjs out\n" +
+				"\tpython spec/hpcheck/hpcheck.py fixtures --out out --require " + fixtureRequire + "\n",
+			req: nodeRenderer, want: false,
 		},
 		{
 			name:     "make: server config",

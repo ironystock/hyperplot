@@ -3,8 +3,8 @@
 A live dashboard served by Node's own `http` module, with no dependencies
 and no framework, that speaks the [hx-plot wire spec](../../spec/spec.md) at
 [Level 3](../../spec/spec.md#21-server-levels): polled and streamed charts,
-brush to zoom and click to drill down, all drawn as SVG by about 550 lines
-of JavaScript.
+brush to zoom and click to drill down, all drawn as SVG by a renderer
+of about 4,000 lines of plain JavaScript, comments included.
 
 ## Run
 
@@ -97,7 +97,13 @@ from npm or loads it from a CDN.
 | [server.mjs](server.mjs) | the `node:http` server: routes, polling tags, the stream, gesture parameters, flags |
 | [page.mjs](page.mjs) | the page and its fragments, written with an `html` tagged template that escapes everything it interpolates |
 | [charts.mjs](charts.mjs) | the four charts as data for a time window, and the bounds on zooms and selects |
-| [render.mjs](render.mjs) | one frame of a chart as SVG, and its table: lines, areas, bars, dots and rules on a time, linear or band x axis, grouped or stacked, waterfalls (a running total as floating bars, whose values have parts: `Change +30; Total 130`), and box plots (from samples by R-7 quartiles and Tukey's 1.5 IQR fences, with outliers, or from precomputed stats; values in parts: `Low 1; Q1 3.25; Median 5.5; Q3 7.75; High 9; Outliers 1 (40); n 10`), and candlesticks on a time, linear or band x axis (hollow when the candle closes at or above its open, filled when below, OHLC bars when the bodies would be under 5 px; an automatic time or linear x domain widened by half the smallest gap between drawn candles, so that the first and last bodies are whole; in a legend, a hollow "Up" and a filled "Down" key in place of the name; values in parts: `Open 10; High 12; Low 9.5; Close 11.5; Change +1.5`), and annotations: vertical rules (`rulex`), shaded x ranges (`spanx`, at least 1 px wide) and a shaded y range (`spany`) in a clipped `g.hp-annot` with ids `{id}-a-{annKey}`, sliding with the data, joining the automatic domains, labelled where they fit and named in the description, and bubbles: dots with a `size` (`circle.hp-dot.hp-bubble`, the area following the size on one scale for the chart, `bubble: { max, radius, label, unit }`, at most a quarter of the plot's shorter side; a missing or negative size is a missing point; an automatic linear domain kept when every bubble fits inside its rounded ends, else widened just enough, not rounded again (its ticks keep the first layout's step, thinned to every k-th where they would crowd the plot, 0 among them where at least two such ticks keep it) and never across zero, and an automatic time domain padded, so the bubbles fit; values in parts, `42; Requests 200`, with a y and a size part column in the point table), and shapes: lines, circles, arcs and rounded rectangles in data units (`{ type: 'shape', figures: [{ rect: [x0, y0, x1, y1, r] }, { arc: [cx, cy, r, from, to] }, ...], fill, class, labels }`), one id-less `path.hp-shape` per shape under the rules and ranges in `g.hp-annot`, on a linear x, joining the automatic domains, with `equalScale: true` (one x unit as many px as one y unit, on fixed domains, so a circle stays round) and `x: { noLine: true }` (no axis line under a rink's boards), and a shape with `over: true` drawn over the data instead, in `g.hp-overlay` straight after the marks, and cells: a binned heatmap of positions (`{ type: 'cells', name, x0, y0, cellSize, cols, values, thresholds, headings, texts, format }`), one `path.hp-cell.hp-q{N}` per cell with a value, `{id}-c-{seriesKey}-{cellKey}` keyed by its centre, coloured in 2 to 7 steps of the ramp (`hp-q1` to `hp-q7`, with a fallback `fill-opacity`), read in mode `xy` at the cells' centres with slot 0, the legend's ramp keys in place of the series' entry, beside dots only. It is a pipeline of seven stages, numbered and named as in the [Python example's](../python/render.py) (in camel case): (1) x mappers (time, linear, band), (2) y mappers (linear), (3) the mark list with one drawer per kind of mark and the annotation layer, (4) the mode chooser and one tips writer per mode, (5) the table writers (flat, with a column per part for a waterfall, a box, a candle or a bubble series, under a colgroup per series when several series have parts, and point, with a y and a size part column when a series is a bubble series), (6) the key-set helper and (7) stacking |
+| [render.mjs](render.mjs) | one frame of a chart as SVG, and its table: lines, areas, bars, dots and rules on a time, linear or band x axis, grouped or stacked, waterfalls (a running total as floating bars, whose values have parts: `Change +30; Total 130`), and box plots (from samples by R-7 quartiles and Tukey's 1.5 IQR fences, with outliers, or from precomputed stats; values in parts: `Low 1; Q1 3.25; Median 5.5; Q3 7.75; High 9; Outliers 1 (40); n 10`), and candlesticks on a time, linear or band x axis (hollow when the candle closes at or above its open, filled when below, OHLC bars when the bodies would be under 5 px; an automatic time or linear x domain widened by half the smallest gap between drawn candles, so that the first and last bodies are whole; in a legend, a hollow "Up" and a filled "Down" key in place of the name; values in parts: `Open 10; High 12; Low 9.5; Close 11.5; Change +1.5`), and annotations: vertical rules (`rulex`), shaded x ranges (`spanx`, at least 1 px wide) and a shaded y range (`spany`) in a clipped `g.hp-annot` with ids `{id}-a-{annKey}`, sliding with the data, joining the automatic domains, labelled where they fit and named in the description, and bubbles: dots with a `size` (`circle.hp-dot.hp-bubble`, the area following the size on one scale for the chart, `bubble: { max, radius, label, unit }`, at most a quarter of the plot's shorter side; a missing or negative size is a missing point; an automatic linear domain kept when every bubble fits inside its rounded ends, else widened just enough, not rounded again (its ticks keep the first layout's step, thinned to every k-th where they would crowd the plot, 0 among them where at least two such ticks keep it) and never across zero, and an automatic time domain padded, so the bubbles fit; values in parts, `42; Requests 200`, with a y and a size part column in the point table), and shapes: lines, circles, arcs and rounded rectangles in data units (`{ type: 'shape', figures: [{ rect: [x0, y0, x1, y1, r] }, { arc: [cx, cy, r, from, to] }, ...], fill, class, labels }`), one id-less `path.hp-shape` per shape under the rules and ranges in `g.hp-annot`, on a linear x, joining the automatic domains, with `equalScale: true` (one x unit as many px as one y unit, on fixed domains, so a circle stays round) and `x: { noLine: true }` (no axis line under a rink's boards), and a shape with `over: true` drawn over the data instead, in `g.hp-overlay` straight after the marks, and cells: a binned heatmap of positions (`{ type: 'cells', name, x0, y0, cellSize, cols, values, thresholds, headings, texts, format }`), one `path.hp-cell.hp-q{N}` per cell with a value, `{id}-c-{seriesKey}-{cellKey}` keyed by its centre, coloured in 2 to 7 steps of the ramp (`hp-q1` to `hp-q7`, with a fallback `fill-opacity`), read in mode `xy` at the cells' centres with slot 0, the legend's ramp keys in place of the series' entry, beside dots only, and dots drawn as symbols (`symbol`, `symbols`), with author classes and keys per point (`classes`, `keys`), and log axes (`x: { log: true }`, `y: { log: true }`), and bins, a histogram on a time or linear x (`{ type: 'bins', name, edges: { floats }, y }`, or `times`), one `path.hp-bar.hp-bin` per interval, keyed by the interval's centre and headed by its range. A chart with a pie goes to [pie.mjs](pie.mjs); any other runs through a pipeline of seven stages, numbered and named as in the [Python example's](../python/render.py) (in camel case): (1) x mappers (time, linear, log, band), (2) y mappers (linear, log), (3) the mark list with one drawer per kind of mark and the annotation layer, (4) the mode chooser and one tips writer per mode, (5) the table writers (flat, with a column per part for a waterfall, a box, a candle or a bubble series, under a colgroup per series when several series have parts, and point, with a y and a size part column when a series is a bubble series), (6) the key-set helper and (7) stacking |
+| [pie.mjs](pie.mjs) | a pie or donut and its table, in hover mode `el` ([§3.5.1](../../spec/spec.md#351-targets-mode-el)): `{ type: 'pie', name, x: { categories }, y, hole, other, slots, noLabels }`, one series group with one target per slice, labels around the pie or in columns with leader lines, and a table with a total |
+| [symbols.mjs](symbols.mjs) | the paths of the square, x, triangles and diamond a dot may be drawn as, each with the area of its circle |
+| [log.mjs](log.mjs) | what the log mappers use: the mapping, the rounding to 1, 2 or 5 times a power of ten, the ticks, which marks may stand on a log axis, and the values at or below zero, which are missing and counted by the description |
+| [bins.mjs](bins.mjs) | the checks on a bins' edges, which interval holds an x, and the words of an interval's range |
+| [textwidth.mjs](textwidth.mjs) | text widths from Helvetica's and Arial's advance widths, for a pie's labels and a histogram's left margin; the other charts estimate 6.6 px a character |
+| [common.mjs](common.mjs) | the number, text and class helpers that render.mjs and pie.mjs share |
 | [wire.mjs](wire.mjs) | a port of the spec's [Appendix B](../../spec/spec.md#appendix-b-an-exchange-and-helpers-in-python) helpers (`number`, `timeValue`, `parseTimeValue`, `xmlText`, `tipsJson`, `joinParts`, `sseMessage`, …), the [FNV-1a keys](../../spec/spec.md#appendix-a-fnv-1a-keys), and readers for the `hp-*` parameters |
 | [data.mjs](data.mjs) | stand-in data: each value a pure function of its series and time bucket |
 
@@ -145,27 +151,24 @@ cd examples/node && node --test
 
 `wire.test.mjs` checks the helpers against the spec's examples and every
 server case of [`params.json`](../../spec/conformance/params.json).
-`render.test.mjs` renders every fixture but `markers-time`, `above-time`, `dot-keys-xy`, `dot-symbols-xy`, `keyorder-xy`, `bar-keys-band`, `dot-keys-x`, `log-y`, `log-x`, `bins-linear`, `bins-time` and `pie-el` (`line-time`, `empty`,
+`render.test.mjs` renders every fixture but `markers-time`, `above-time`, `keyorder-xy` and `bar-keys-band` (`line-time`, `empty`,
 `bars-band`, `escaping`, `collisions`, `scatter-xy`, `slide`,
 `waterfall-band`, `box-band`, `candle-time`, `series-class`,
 `annotations-time`, `annotations-linear`, `bubble-xy`,
-`annotations-shape` and `cells-xy`; `markers-time`'s dot sets
+`annotations-shape`, `cells-xy`, `dot-keys-xy`, `dot-keys-x`,
+`dot-symbols-xy`, `log-y`, `log-x`, `bins-linear`, `bins-time` and
+`pie-el`; `markers-time`'s dot sets
 `valueTexts` and `omitMissing`, which this renderer does not read: it
 lists every series in every row and formats every value, as spec §3.5
 allows; `above-time`'s dot sets `above`, which it does not read either:
 it draws every series in `g.hp-marks`, as spec §3.3 allows;
-`dot-keys-xy`'s dots set `classes` and `keys`, which it does not read:
-it writes no point classes, no `data-hp-key` and no row `p`, as spec
-§3.3 and §3.5 allow; `dot-symbols-xy`'s dots set `symbol` and
-`symbols`, which it does not read: it draws every dot as a circle, as
-spec §3.3 allows; `keyorder-xy`'s chart sets `keyOrder`, which it
+`keyorder-xy`'s chart sets `keyOrder`, which it
 does not read: it writes no `ko`, so the client steps left to right, as
-spec §3.5 allows; `bar-keys-band`'s bars and `dot-keys-x`'s dots set
-`keys`, which it does not read: it writes no `data-hp-key` and no entry
-keys, as spec §3.3 and §3.5 allow; the axes of `log-y` and `log-x` set
-`log`, and it draws linear, time and band axes only; `pie-el` is a donut,
-and it draws no pies yet) and runs
-their `checks.json` assertions, `should` ones included, with a small XML
+spec §3.5 allows; `bar-keys-band`'s bars set `keys`, which it reads on
+dots only: it writes no `data-hp-key` on a bar and no entry keys for it,
+as spec §3.3 and §3.5 allow) and runs
+their `checks.json` assertions, `should` ones included (all hold but one:
+`log-y`'s description is this example's own words), with a small XML
 parser and selector matcher in `testing.mjs` (Node has no XML parser built
 in). It also tests each stage of the pipeline: every drawer, the mode
 chooser, and stacking (bars by category with positive and negative stacks
@@ -236,6 +239,10 @@ column, the whole grid in the automatic domains, slot 0 in every row,
 the grid's structure errors and the sharing rules; and shapes with
 `over` in `g.hp-overlay`, straight after `g.hp-marks` (an empty group
 when they draw nothing, no `g.hp-annot` when every annotation is one).
+`symbols.test.mjs`, `log.test.mjs` and `bins.test.mjs` cover what the
+fixtures leave out of dot symbols and keys, log axes and bins, the
+structure errors included; `pie.test.mjs` does so for pies, and compares
+`pie-el`'s SVG with the reference byte for byte.
 `server.test.mjs` starts the server on a free port with a clock the tests
 control, and checks the page's CSP, that every chart in every response
 parses, the `304`s, zoom, drill-down, the stream, `hp-w`, and that no
@@ -249,7 +256,7 @@ the server (`--spawn` starts it on a free port and stops it afterwards):
 ```sh
 out=$(mktemp -d)
 node examples/node/render-fixtures.mjs "$out"
-python3 spec/hpcheck/hpcheck.py fixtures --out "$out" --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy
+python3 spec/hpcheck/hpcheck.py fixtures --out "$out" --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-keys-xy,dot-keys-x,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el
 python3 spec/hpcheck/hpcheck.py server http://127.0.0.1:8080 --config examples/node/hpcheck.json \
     --spawn "node examples/node/server.mjs --addr 127.0.0.1:{port}"
 ```

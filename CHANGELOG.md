@@ -32,8 +32,7 @@ under **Changed** and marked **Breaking**.
   and a client that does not know the mode leaves such a chart to its
   native titles and its table. `checkSpec` and hpcheck check it.
 - Conformance: the `pie-el` fixture; client expectations gain `over`
-  (what lies under the pointer) and `consumed` (whether a key was). The
-  Node example does not draw pies yet and skips it.
+  (what lies under the pointer) and `consumed` (whether a key was).
 - The Python example draws dot symbols, histograms (`Bins`, `bin_edges`,
   `bin_counts`), log axes (`Chart.x_log`, `Chart.y_log`) and pies and
   donuts in hover mode `el` (`Pie`, and `fold` in the new `render_el.py`),
@@ -56,8 +55,7 @@ under **Changed** and marked **Breaking**.
   value (spec.md §3.3, §3.5, §4.1, §4.2); on such a chart a server matches
   the interval that contains `hp-x` (§5.2) and SHOULD widen a brush to
   whole intervals (§5.3). `checkSpec` and hpcheck check them, and the
-  `bins-linear` and `bins-time` fixtures pin them; the Node
-  example skips both for now.
+  `bins-linear` and `bins-time` fixtures pin them.
 - A Histogram page in the variants, two histogram cards in the gallery and
   a Histogram thumbnail in the README.
 - `Axis.Log` (Go): a base-10 log scale on either axis, for latency
@@ -73,7 +71,11 @@ under **Changed** and marked **Breaking**.
   §4.2), with the fixtures `log-y` and `log-x`; `checkSpec` and hpcheck
   accept it. The client is unchanged: hover, the keyboard and select work
   on log axes, a log-y chart slides and brushes, and a log-x chart does
-  neither. The Node example skips both fixtures for now.
+  neither.
+- The Node example draws dot symbols, point classes and keys, log axes,
+  bins, and pies with hover mode `el`, and must pass the same six fixtures
+  and `dot-keys-xy` and `dot-keys-x`. What it drew before is
+  byte-identical.
 
 ### Changed
 
