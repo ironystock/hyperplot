@@ -285,12 +285,14 @@ import { renderHeatmap } from './heatmap.mjs'
 import * as turned from './horizontal.mjs'
 import { checkLog, describeDropped, dropNonPositive, fixedLogDomain, logDomain, logFit, logMap, logTicks, niceLog, spacedTicks, withinDecade } from './log.mjs'
 import { renderPie } from './pie.mjs'
+import { renderRadar } from './radar.mjs'
 import { rampClass, rampKeys, RAMP_OPACITY } from './ramp.mjs'
 import { BAND_PAINT, bands, rowAxis, rowBand } from './rows.mjs'
 import { checkSymbols, ringOutside, symbolKeyPath, symbolPath, symbolReach } from './symbols.mjs'
 import { textWidth as fontWidth } from './textwidth.mjs'
 import { nice, steps, thinSteps } from './ticks.mjs'
 import { renderTreemap } from './treemap.mjs'
+import { renderUnits } from './units.mjs'
 import { joinParts, keys, number, timeValue, tipsJson, wireText, xmlAttr, xmlChars, xmlText } from './wire.mjs'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -359,7 +361,7 @@ function linearTicks(d0, d1, step, len, extended) {
 }
 
 // The marks drawn as elements, and what draws a chart that has one.
-const ELEMENT_CHARTS = { pie: renderPie, funnel: renderFunnel, treemap: renderTreemap, gauge: renderGauge, heatmap: renderHeatmap }
+const ELEMENT_CHARTS = { pie: renderPie, funnel: renderFunnel, treemap: renderTreemap, gauge: renderGauge, heatmap: renderHeatmap, radar: renderRadar, units: renderUnits }
 
 const TIME_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400].map((s) => s * 1000)
 

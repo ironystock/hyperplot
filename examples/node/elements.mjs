@@ -1,9 +1,10 @@
 // elements.mjs: what the charts in hover mode "el" (spec §3.5.1) share.
 // Their targets are elements, path[data-hp-i], rather than places on an
 // axis: a row's reading as its target's title, a legend that wraps, and
-// the whole document of a funnel, a treemap, a gauge or a heatmap
-// (elementChart). A pie writes its own, and a horizontal chart (horizontal.mjs) keeps its axes.
+// the whole document of a funnel, a treemap, a gauge, a heatmap, a radar or
+// a unit chart (elementChart). A pie writes its own, and a horizontal chart (horizontal.mjs) keeps its axes.
 import { cell, DASH, FONT, num, round2, th, valueNumber } from './common.mjs'
+import { iconPath } from './icons.mjs'
 import { symbolKeyPath } from './symbols.mjs'
 import { textWidth, truncate } from './textwidth.mjs'
 import { joinParts, keys, number, tipsJson, xmlAttr, xmlText } from './wire.mjs'
@@ -30,10 +31,10 @@ export function target(id, key, i, cls, d, paint, row) {
 // The widths of the legend's keys that are not 10 px wide; a title of the
 // keys after it (none) has none, so its name stands where a key would.
 const KEY_GAP = 6 // between a key and its name
-const KEY_WIDTHS = { target: 3, none: -KEY_GAP }
+const KEY_WIDTHS = { target: 3, line: 16, dot: 2 * DOT_R, none: -KEY_GAP }
 
 // keySvg draws the key of a legend's item at x, centred on y.
-function keySvg({ cls, shape, opacity }, x, y) {
+function keySvg({ cls, shape, opacity, icon }, x, y) {
   const c = `class="hp-key ${cls}"`
   if (!shape) return `<rect ${c} x="${num(x)}" y="${num(y - 5)}" width="10" height="10" rx="2" fill="currentColor"${opacity ? ` fill-opacity="${opacity}"` : ''}/>`
   switch (shape) {
@@ -47,6 +48,12 @@ function keySvg({ cls, shape, opacity }, x, y) {
       const [x0, x1, y0, y1] = [x + 0.5, x + 9.5, y - 4.5, y + 4.5].map(num)
       return `<path ${c} d="M${x0},${y0}H${x1}V${y1}H${x0}ZM${x0},${y1}L${x1},${y0}" fill="none" stroke="currentColor"/>`
     }
+    case 'line':
+      return `<line ${c} x1="${num(x + 1)}" y1="${num(y)}" x2="${num(x + 15)}" y2="${num(y)}" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`
+    case 'icon':
+      return `<path ${c} d="${iconPath(icon, x, y - 5, 10)}" fill="currentColor"/>`
+    case 'dot': // as wide as it is, where a circle takes a symbol's room
+      return `<circle ${c} cx="${num(x + DOT_R)}" cy="${num(y)}" r="${DOT_R}" fill="currentColor"/>`
     case 'circle':
       return `<circle ${c} cx="${num(x + 5)}" cy="${num(y)}" r="${DOT_R}" fill="currentColor"/>`
   }
@@ -75,8 +82,8 @@ function legendRows(items, width, max) {
 /**
  * wrapLegend returns a chart's legend and its height: one { name, cls (the
  * key's classes after hp-key), shape (a dot's symbol, 'target', 'range',
- * 'nodata', 'none' for a name without a key, or nothing for a swatch),
- * opacity (of a swatch or a range) } per item. Fewer than least need no
+ * 'nodata', 'line', 'dot', 'icon' for its icon, 'none' for a name without a
+ * key, or nothing for a swatch), opacity (of a swatch or a range) } per item. Fewer than least need no
  * legend. Where its rows would take more than budget px, the names are cut
  * short, and where they still would it is left out.
  */
@@ -108,10 +115,13 @@ export const noData = ([L, T, R, B]) => `<text class="hp-label hp-empty" x="${nu
  *     and over(key, rowKeys), what it draws under and over its targets }];
  *   rows, in reading order: [{ t, k, ky and heads (the texts of the two row
  *     headers) for rows with two keys, slot, name, parts (null where
- *     missing), x, y (the anchor), group (the index of the group its target
- *     is in, -1 for outside and under them all), d ('' for no target), cls,
- *     paint, over (whether it is drawn after its group's other targets) }];
- *   partLabels, valueHead, rowHeads and foot (the parts of a total row,
+ *     missing), or in place of these three values, [[slot, name, value]],
+ *     for rows that read several series, x, y (the anchor), group (the index
+ *     of the group its target is in, -1 for outside and under them all), d
+ *     ('' for no target), cls, paint, over (whether it is drawn after its
+ *     group's other targets) }];
+ *   partLabels and valueHead, or for rows with values their columns' heads
+ *     (heads); rowHeads and foot (the parts of a total row,
  *     undefined for one that takes no total, or null for no row);
  *   cols, for a grid (spec §3.5.1), whose rows are its cells in row-major
  *     order: its number of columns. Its table is a matrix (§3.8);
@@ -120,7 +130,7 @@ export const noData = ([L, T, R, B]) => `<text class="hp-label hp-empty" x="${nu
 export function elementChart(chart, e) {
   const { id, title = '' } = chart
   const i0 = xmlAttr(id)
-  const rows = e.rows.map((r) => ({ t: r.t, k: r.k, ...(r.ky ? { ky: r.ky } : {}), v: [[r.slot, r.name, joinParts(r.parts.map((v, j) => [e.partLabels[j], v]))]] }))
+  const rows = e.rows.map((r) => ({ t: r.t, k: r.k, ...(r.ky ? { ky: r.ky } : {}), v: r.values ?? [[r.slot, r.name, joinParts(r.parts.map((v, j) => [e.partLabels[j], v]))]] }))
   // A row's key is hashed from its k, and with a ky from k, U+001F and ky
   // (spec §4.1); its target and its table row share it.
   const rowKeys = keys(e.rows.map((r) => (r.ky ? `${r.k}\u001f${r.ky}` : r.k)))
@@ -138,14 +148,14 @@ export function elementChart(chart, e) {
     `<g class="hp-hover" aria-hidden="true"><metadata class="hp-tips">${tipsJson(tips)}</metadata></g></svg>`
 
   // A column of values without parts has no data-hp-part.
-  const partHeads = e.partLabels.length < 2 ? th(e.valueHead) : e.partLabels.map((l) => `<th scope="col" data-hp-part="${xmlAttr(l)}">${xmlText(l || e.valueHead)}</th>`).join('')
+  const partHeads = e.heads ? e.heads.map(th).join('') : e.partLabels.length < 2 ? th(e.valueHead) : e.partLabels.map((l) => `<th scope="col" data-hp-part="${xmlAttr(l)}">${xmlText(l || e.valueHead)}</th>`).join('')
   const rowHead = (s) => `<th scope="row">${xmlText(s)}</th>`
   const span = e.rowHeads.length > 1 ? ` colspan="${e.rowHeads.length}"` : ''
   const start = `<table class="hp-table" id="${i0}-table"><caption>${xmlText(title)}</caption>`
   if (e.cols) return { svg, table: `${start}${matrix(i0, e, rows)}</table>` }
   const table = start +
     `<thead><tr>${e.rowHeads.map(th).join('')}${partHeads}</tr></thead><tbody>` +
-    e.rows.map((r, i) => `<tr id="${i0}-r-${rowKeys[i]}">${(r.heads ?? [r.t]).map(rowHead).join('')}${r.parts.map((v) => cell(v ?? DASH)).join('')}</tr>`).join('') +
+    e.rows.map((r, i) => `<tr id="${i0}-r-${rowKeys[i]}">${(r.heads ?? [r.t]).map(rowHead).join('')}${(r.values?.map(([, , v]) => v) ?? r.parts).map((v) => cell(v ?? DASH)).join('')}</tr>`).join('') +
     '</tbody>' + (e.foot ? `<tfoot><tr><th scope="row"${span}>Total</th>${e.foot.map((v) => (v === undefined ? '<td></td>' : cell(v ?? DASH))).join('')}</tr></tfoot>` : '') + '</table>'
   return { svg, table }
 }
@@ -164,7 +174,7 @@ function matrix(i0, { cols }, rows) {
 export const textPart = (t) => ([DASH, ''].includes(t.trim()) ? null : t)
 
 /**
- * valueWriter returns how a bullet, a gauge and a heatmap write their values:
+ * valueWriter returns how the marks since the bullet write their values:
  * number(v), y.format's text or the number alone; value(v), with y.unit when
  * the chart has no format; and part(v), value's as a part (textPart).
  */

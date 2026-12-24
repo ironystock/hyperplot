@@ -39,7 +39,7 @@ const MAX_PX = 1e6
 const clampPx = (v) => Math.min(Math.max(v, -MAX_PX), MAX_PX)
 const crisp = (v) => Math.round(v) + 0.5 // a 1 px line on a half pixel covers one row of them
 
-const DRAWN = ['bar', 'box', 'bullet', 'dot', 'funnel', 'rule', 'rulex', 'spanx', 'spany']
+const DRAWN = ['bar', 'box', 'bullet', 'dot', 'funnel', 'units', 'rule', 'rulex', 'spanx', 'spany']
 
 /**
  * checkHorizontal checks that every mark of a chart with horizontal can be
@@ -53,7 +53,7 @@ export function checkHorizontal(chart) {
     const fail = (msg) => new RangeError(`render: ${markName(m, mi)}: a horizontal chart ${msg}`)
     if (!DRAWN.includes(m.type)) {
       const what = ['bins', 'cells'].includes(m.type) ? m.type : `${m.type === 'area' ? 'an' : 'a'} ${m.type}`
-      throw fail(`cannot draw ${what}; it draws bar, box, bullet, dot and funnel`)
+      throw fail(`cannot draw ${what}; it draws bar, box, bullet, dot, funnel and units`)
     }
     // A spany's from and to are numbers.
     for (const v of [m.x, m.type === 'spanx' && m.from, m.type === 'spanx' && m.to]) if (v?.times || v?.floats) throw fail('needs categories x values')
