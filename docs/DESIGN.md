@@ -5916,8 +5916,9 @@ open" below.
   Appendix C lists point classes. A version-1 client ignores `p` and
   selects as before. A new fixture, `dot-keys-xy`, pins it (its class,
   key and `p` assertions are `should`s; `params.json` gains three client
-  and three server cases); the Python and Node examples skip it (their
-  readers reject `classes` and `keys`), so it is not in `HPREQUIRE`.
+  and three server cases); the Python example skips it (its
+  reader rejects `classes` and `keys`), so it is not in `HPREQUIRE`; the
+  Node example draws it since 2026-12-24 (`HPREQUIRE_NODE`).
   `checkSpec` and hpcheck check that `p` is a string and appears only in
   mode `xy`; the fixtures' `tips` assertion gains `p`. With `Classes`
   and `Keys` nil, output is byte-identical; the one new golden is
