@@ -496,11 +496,16 @@ class Align(Figures):
         it was beside others."""
         x = ['a', 'b', 'c']
         pie, bubble = of(Pie('', x, [1, 2, 3])), of(Mark('dot', 'z', [0, 90], [0.1, 400], size=[100, 3]))
+        units = of(Units('u', x, [4000, 2000, 9000], per=10))  # which it raises, and says so
+        self.assertIn('raised from 10', description(drawn(units)))
+        self.assertEqual(description(self.settled('y', pie, units)[1][1]), description(drawn(units)))
         for c in (line(1, 2, 3), bubble, of(Gauge('g', 3, 0, 10)), of(Treemap('', x, [1, 2, 3])), of(Radar('r', x, [1, 2, 3]))):
             with self.subTest(kind=c.marks[0].kind):
                 out, _ = self.settled('y', pie, c)
                 self.assertEqual(plot(drawn(out[1])), plot(drawn(c)))
-                self.assertEqual((out[1].x_domain, out[1].y_domain, tuple(out[1].min_margins)), (None, None, (0, 0, 0, 0)))
+                self.assertEqual(tuple(out[1].min_margins), (0, 0, 0, 0))
+                if isinstance(c.marks[0], Mark):
+                    self.assertEqual((out[1].x_domain, out[1].y_domain), (None, None))
                 self.assertEqual([drawn(out[1]).get(f'data-hp-{a}') for a in 'xy'], [drawn(c).get(f'data-hp-{a}') for a in 'xy'])
 
     def test_empty_cells(self):

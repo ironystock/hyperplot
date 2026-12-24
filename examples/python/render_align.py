@@ -520,14 +520,14 @@ class _Figure:
                 self.line_up_round(kinds, plans)
             if n == MAX_PASSES:
                 return
-            per = max((p.per for p in plans if isinstance(p, render_units.UnitsPlan)), default=0)
+            pers = [p.per for p in plans if isinstance(p, render_units.UnitsPlan)] if self.y else []
             done = True
             for i, (c, p) in enumerate(zip(self.out, plans)):
                 if (m := margins.get(kinds[i])) is not None and tuple(c.min_margins) != m:
                     self.set(i, min_margins=m)
                     done = False
-                if isinstance(p, render_units.UnitsPlan) and self.y and p.asked != per:
-                    self.out[i].marks[:] = [replace(u, per=per) for u in c.marks if isinstance(u, Units)]
+                if isinstance(p, render_units.UnitsPlan) and len(pers) > 1 and p.asked != max(pers):
+                    self.out[i].marks[:] = [replace(u, per=max(pers)) for u in c.marks if isinstance(u, Units)]
                     done = False
             if done:
                 return

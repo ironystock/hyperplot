@@ -703,6 +703,17 @@ func TestAlignElements(t *testing.T) {
 // TestAlignManyAndSmall aligns 64 charts of a phone's and of a thumbnail's
 // size, each empty, sparse or full, and checks that their plots agree and
 // are not lost.
+// The only Units of a figure keep their own Per, and say that they raised it.
+func TestAlignOneUnits(t *testing.T) {
+	x := Categories{"a", "b", "c"}
+	c := Chart{Marks: []Mark{Units{Name: "u", X: x, Y: []float64{4000, 2000, 9000}, Per: 10}}}
+	want := descOf(checkedDoc(t, &c))
+	_, docs := aligned(t, ShareXY, Chart{Marks: []Mark{Pie{X: x, Y: []float64{1, 2, 3}}}}, c)
+	if got := descOf(docs[1]); got != want || !strings.Contains(want, "raised from 10") {
+		t.Errorf("described as %q, alone as %q", got, want)
+	}
+}
+
 func TestAlignManyAndSmall(t *testing.T) {
 	for _, size := range [][2]float64{{640, 320}, {320, 160}, {120, 80}, {50, 50}} {
 		charts := make([]Chart, 64)

@@ -479,6 +479,10 @@ test('the only chart on axes, or the only one of its kind, is drawn beside other
   const x = cats('a', 'b', 'c')
   const y = [1, 2, 3]
   const pie = of({ type: 'pie', x, y })
+  const units = of({ type: 'units', name: 'u', x, y: [4000, 2000, 9000], per: 10 }) // which it raises, and says so
+  const [said, want] = [settled('y', pie, units).docs[1], alone(units)].map((d) => text(select(d.root, 'desc')[0]))
+  assert.match(want, /raised from 10/)
+  assert.equal(said, want)
   for (const mark of [
     line('l', xs(0, 1, 2), y),
     { type: 'dot', name: 'z', x: xs(0, 90), y: [0.1, 400], size: [100, 3] },

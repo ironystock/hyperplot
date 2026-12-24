@@ -1003,7 +1003,7 @@ func (p *plan) boxKind() boxKind {
 func (a *aligner) lineUp() error {
 	for pass := 0; ; pass++ {
 		margins, n := map[boxKind]Margins{}, map[boxKind]int{}
-		per := 0.0
+		per, nPer := 0.0, 0
 		plans := make([]*plan, len(a.out))
 		for i := range a.out {
 			p, err := newPlan(&a.out[i])
@@ -1016,7 +1016,7 @@ func (a *aligner) lineUp() error {
 				n[k]++
 			}
 			if m, ok := p.unitsMark(); ok {
-				per = math.Max(per, m.per)
+				per, nPer = math.Max(per, m.per), nPer+1
 			}
 		}
 		if pass == 0 {
@@ -1030,7 +1030,7 @@ func (a *aligner) lineUp() error {
 			if k := p.boxKind(); n[k] > 1 && a.out[i].MinMargins != margins[k] {
 				a.out[i].MinMargins, done = margins[k], false
 			}
-			if m, ok := p.unitsMark(); ok && a.y && m.asked != per {
+			if m, ok := p.unitsMark(); ok && a.y && nPer > 1 && m.asked != per {
 				done = false
 				for k, v := range p.el.marks { // all of them Units
 					u := v.el.(*units).Units

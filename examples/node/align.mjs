@@ -481,13 +481,14 @@ function lineUp(a) {
     })
     if (pass === 0) lineUpRound(a, kinds, plans)
     if (pass === MAX_PASSES) return
-    const per = Math.max(0, ...plans.map((p) => p.per ?? 0))
+    const pers = a.y ? plans.flatMap((p) => p.per ?? []) : []
+    const per = Math.max(0, ...pers)
     let done = true
     plans.forEach((p, i) => {
       const chart = a.out[i]
       const m = margins[kinds[i]]
       if (m && !sameMargins(chart.minMargins, m)) [chart.minMargins, done] = [{ ...m }, false]
-      if (a.y && p.type === 'units' && p.asked !== per) {
+      if (pers.length > 1 && p.type === 'units' && p.asked !== per) {
         chart.marks.forEach((_, k) => setMark(chart, k, { per })) // all of them units
         done = false
       }
