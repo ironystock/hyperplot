@@ -7328,9 +7328,10 @@ open" below.
   example's own margins, ticks and domain, with Go's dots, links, bars,
   labels, leaders, parts and ids at the places that domain gives; the
   center line of diverging bars is the chart's baseline, which the
-  example's other charts have at the bottom. A slope chart's legend keys
-  are swatches in one row, as those of the example's lines are, so many
-  long names run past the chart's edge. `PointRadius`,
+  example's other charts have at the bottom. The legend of a chart with
+  end labels is Go's, wrapped and with a short stroke per line, where the
+  example's other lines have swatches in one row; dots beside them keep a
+  swatch unless a series has a symbol. `PointRadius`,
   `Chart.BarRadius`, `SquareCorners`, `X.WrapLabels` and the other
   options named above are not read. Errors keep the example's style, with
   marks named by their types ("a dumbbell chart needs 2 or more dumbbell
@@ -7406,8 +7407,8 @@ open" below.
   form (two decimals, no thousands separators, K or M) with Go's "−", so
   its axis writes "-10" where its tooltip has "−10", as beside a box. Its
   legend is Go's, which wraps and which a low chart leaves out, as those of
-  Node's dumbbells and diverging bars do; other upright charts keep one
-  row. A bar that passes a fixed domain ends at the plot's edge, where Go's
+  Node's dumbbells, diverging bars and lines with end labels do; other
+  upright charts keep one row. A bar that passes a fixed domain ends at the plot's edge, where Go's
   runs on and is clipped.
 - The Node example's zoom URL (`HX-Push-Url: /?from=…&to=…`) drops the
   `theme` parameter, so reloading a zoomed page returns to the system

@@ -110,7 +110,7 @@ from npm or loads it from a CDN.
 | [catseries.mjs](catseries.mjs) | what a radar and a unit chart share: several series over one list of categories, and their rows |
 | [dumbbell.mjs](dumbbell.mjs) | what dumbbells have of their own, upright or horizontal: `{ type: 'dumbbell', name, x: { categories }, y, symbol }`, two to eight over the same categories, a dot each and a line between the lowest and the highest; with two the second's values carry the change (`58%; Change +12%`), and each has a shape of its own |
 | [diverging.mjs](diverging.mjs) | what diverging bars have of their own, upright or horizontal: `{ type: 'diverging', name, x: { categories }, y, neutral }`, one mark per level, stacked away from a centre line, the `neutral` middle one across it, on an axis of magnitudes on both sides |
-| [endlabels.mjs](endlabels.mjs) | the name and the value at both ends of a line over categories (`{ type: 'line', …, points: true, endLabels: true }`), moved apart where they would meet, with a line back to their points; over two categories, a slope chart |
+| [endlabels.mjs](endlabels.mjs) | the name and the value at both ends of a line over categories (`{ type: 'line', …, points: true, endLabels: true }`), moved apart where they would meet, with a line back to their points, under a legend that wraps; over two categories, a slope chart |
 | [compare.mjs](compare.mjs) | what dumbbells, diverging bars and slope charts share: marks over the same categories, and the words of their descriptions |
 | [ranges.mjs](ranges.mjs) | the ranges of a bullet and a gauge: their checks, shades and legend keys, and what a value in one reads |
 | [ramp.mjs](ramp.mjs) | the steps of the ramp that colour cells and heatmaps, their legend keys, and round thresholds |
@@ -121,7 +121,7 @@ from npm or loads it from a CDN.
 | [symbols.mjs](symbols.mjs) | the paths of the square, x, triangles and diamond a dot may be drawn as, each with the area of its circle |
 | [log.mjs](log.mjs) | what the log mappers use: the mapping, the rounding to 1, 2 or 5 times a power of ten, the ticks, which marks may stand on a log axis, and the values at or below zero, which are missing and counted by the description |
 | [bins.mjs](bins.mjs) | the checks on a bins' edges, which interval holds an x, and the words of an interval's range |
-| [textwidth.mjs](textwidth.mjs) | text widths from Helvetica's and Arial's advance widths, for the labels of pies, funnels, treemaps, gauges, heatmaps, radars, unit charts and horizontal charts, the legend of a bullet, dumbbells and diverging bars, end labels and a histogram's left margin; the other charts estimate 6.6 px a character |
+| [textwidth.mjs](textwidth.mjs) | text widths from Helvetica's and Arial's advance widths, for the labels of pies, funnels, treemaps, gauges, heatmaps, radars, unit charts and horizontal charts, the legend of a bullet, dumbbells, diverging bars and lines with end labels, end labels and a histogram's left margin; the other charts estimate 6.6 px a character |
 | [common.mjs](common.mjs) | the number, text and class helpers that render.mjs and the chart modules share |
 | [wire.mjs](wire.mjs) | a port of the spec's [Appendix B](../../spec/spec.md#appendix-b-an-exchange-and-helpers-in-python) helpers (`number`, `timeValue`, `parseTimeValue`, `xmlText`, `tipsJson`, `joinParts`, `sseMessage`, …), the [FNV-1a keys](../../spec/spec.md#appendix-a-fnv-1a-keys), and readers for the `hp-*` parameters |
 | [data.mjs](data.mjs) | stand-in data: each value a pure function of its series and time bucket |

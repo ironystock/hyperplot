@@ -429,9 +429,11 @@ export function render(chart) {
   // left margin as wide as the y tick labels.
   const legend = series.length > 1 || series.some((s) => s.type === 'cells')
   // A bullet's wraps, since it has a key per target and range too, and so
-  // do those of dumbbells and diverging bars, which may be eight.
+  // do those of dumbbells, diverging bars and lines with end labels, which
+  // may be eight. An end label may lose its name, which only the legend
+  // then gives.
   const bullet = series.find((s) => s.type === 'bullet') // alone in its chart
-  const keyed = (bullet || compares(series)) && wrapLegend(seriesLegend(series), width, (height - 22) / 2 - 8)
+  const keyed = (bullet || compares(series) || series.some((s) => s.endLabels)) && wrapLegend(seriesLegend(series), width, (height - 22) / 2 - 8)
   let T = keyed ? keyed.height + 8 : legend ? 26 : 8
   let B = height - 22
   let R = width - 12
@@ -657,7 +659,12 @@ const compares = (series) => ['dumbbell', 'diverging'].includes(series[0]?.type)
 function seriesLegend(series) {
   if (series[0]?.type === 'bullet') return bulletLegend(series[0], slotClass(series[0]))
   const shaped = series.some((s) => s.symbol)
-  return series.map((s) => ({ name: s.name, cls: slotClass(s), shape: s.type === 'dumbbell' ? dumbbellKey(s) : shaped && s.type === 'dot' ? s.symbol ?? 'circle' : null }))
+  const shape = (s) => {
+    if (s.type === 'dumbbell') return dumbbellKey(s)
+    if (s.type === 'line') return 'line' // beside end labels: a horizontal chart has no lines
+    return shaped && s.type === 'dot' ? s.symbol ?? 'circle' : null
+  }
+  return series.map((s) => ({ name: s.name, cls: slotClass(s), shape: shape(s) }))
 }
 
 // compareCtx adds to ctx what dumbbell.mjs or diverging.mjs draws the chart's
@@ -2665,12 +2672,12 @@ function describeAnnotations(ctx) {
   return out
 }
 
-// hasData reports whether the chart shows anything: a plotted point, or a
-// bullet's targets or ranges.
 // valueAt names a place on the value axis, that of a rule or an end of a
 // range: beside diverging bars, how far it is from their centre line.
 const valueAt = (ctx, v) => (ctx.levels ? fromCentre(v, ctx.turned, ctx.fmt) : ctx.fmt(v))
 
+// hasData reports whether the chart shows anything: a plotted point, or a
+// bullet's targets or ranges.
 const hasData = (ctx) => ctx.series.some((s) => s.at.size || bulletShown(s))
 
 // labelsSvg is the content of g.hp-labels, which the slide does not move

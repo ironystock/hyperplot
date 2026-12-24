@@ -27,6 +27,20 @@ test('a slope chart: a label at each end of every line, and none dropped', () =>
   assert.ok(f.tips.xs[0] - L > 60 && R - f.tips.xs[1] > 60, String(f.tips.xs))
 })
 
+test('the legend of end labels wraps, and gives the names they lose', () => {
+  const names = Array.from({ length: 8 }, (_, i) => `Series number ${i}`)
+  const f = draw(names.map((n, i) => line(n, [41 + 2 * i, 59 - 2 * i])), { width: 300, height: 260 })
+  const items = select(f.root, 'text.hp-legend-label')
+  assert.deepEqual(items.map(text), names)
+  assert.ok(items.every((el) => Number(el.attrs.x) < 200), String(items.map((el) => el.attrs.x)))
+  assert.deepEqual([...new Set(select(f.root, '.hp-key').map((el) => el.name))], ['line'])
+  assert.ok(Number(f.root.attrs['data-hp-plot'].split(' ')[1]) > 26 + 18) // the plot starts under its rows
+  // A line without end labels keeps the example's one row of swatches.
+  const plain = draw(names.map((n) => line(n, [50, 55], { endLabels: false })), { width: 300, height: 260 })
+  assert.deepEqual([...new Set(select(plain.root, '.hp-key').map((el) => el.name))], ['rect'])
+  assert.equal(plain.root.attrs['data-hp-plot'].split(' ')[1], '26')
+})
+
 test('one value has one label, on the side where it stands', () => {
   assert.deepEqual(labels(draw([line('a', [50, null])])), [['a 50%', 'end']])
   assert.deepEqual(labels(draw([line('a', [null, 50])])), [['50% a', 'start']])
