@@ -28,7 +28,9 @@ under **Changed** and marked **Breaking**.
 - Wire spec, additive within version 1: row bands (spec.md §3.5.1), targets
   of mode `el` that stand for one category of every series, with the rows,
   point keys and table of mode `band`; horizontal charts and funnels, with
-  the classes `hp-hit` and `hp-funnel`. The client is unchanged and the
+  the classes `hp-hit` and `hp-funnel`. The client reads them as it does a
+  pie; new is that in mode `el` a key step scrolls the row it lands on into
+  view, since a chart of rows can be taller than the screen. The
   fixtures `hbar-el` and `funnel-el` pin them; the Python and Node examples
   skip both for now.
 - Horizontal bar and Funnel pages in the variants, four cards in the
@@ -93,7 +95,7 @@ under **Changed** and marked **Breaking**.
 
 ### Changed
 
-- The core script is 21,933 bytes minified and 9,262 gzipped with hover mode
+- The core script is 21,986 bytes minified and 9,291 gzipped with hover mode
   `el`, within its budget of 22,528 and 9,728
   ([DESIGN.md, "Size budget"](docs/DESIGN.md#size-budget)).
 

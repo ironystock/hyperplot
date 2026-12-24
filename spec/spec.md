@@ -814,8 +814,9 @@ stands for one row:
 - A target's `d` SHOULD keep its command sequence from frame to frame, so
   that it can be animated. A server SHOULD NOT put `hp-anim` on a chart
   whose marks' `d` holds arcs (`A`, `a`) that change between frames
-  (§6.8.4); such a chart changes at once. (A bar's rounded corner, whose
-  radius and direction stay as it moves, is no such arc.)
+  (§6.8.4); such a chart changes at once. (That is about arcs that are a
+  mark's shape. The small rounded corners of a bar move with its end, and
+  bars MAY be animated.)
 
 A **pie**, for example, draws each part of a whole as one series: a group
 `g.hp-series.hp-s{N}` whose `data-hp-series` is the part's category, with
@@ -836,7 +837,7 @@ so. Each category has a row band and a row, read as a row of mode `band`
 is; bars, boxes, dots, rules and the table keep the markup, ids and native
 titles they have in an upright chart. `g.hp-axis-x` holds what stands
 along the bottom (the values' tick labels and the baseline, a vertical
-line at zero), and `g.hp-axis-y` the category labels beside the plot. The
+line at zero under bars, else at the plot's left edge), and `g.hp-axis-y` the category labels beside the plot. The
 chart has no `line.hp-crosshair` and no `rect.hp-band-hl`; the client
 outlines the row band. Category labels SHOULD stay inside the chart
 whatever their length: cut, or on two lines.
@@ -1632,7 +1633,11 @@ malformed JSON (the chart is then inert) and MUST NOT throw.
   ArrowLeft do, since its rows may run down the chart or around it; an
   Arrow key that would step past the first or the last row, or past the
   last one that shows (Hidden points, below), does nothing and is not
-  consumed, so the page scrolls. Each
+  consumed, so the page scrolls. A chart whose rows run down it can be
+  taller than the screen, so in mode `el` the client SHOULD scroll the
+  target of the row it steps to into view, by the least distance that
+  shows it (`scrollIntoView({block: "nearest"})`), and not at all when it
+  is in view already; refreshes scroll nothing. Each
   step is announced through a `role="status"` region as
   `"{t}: {name} {value}, …"` (an empty `t` is left out with its `": "`), with `"–"` spoken as `strings.noData` and
   an entry whose value is empty (§3.5) read as `"{name}"` alone, so a
@@ -2488,7 +2493,7 @@ pages may style them.
 | `hp-grid` | `g` of `line` | gridlines |
 | `hp-axis`, `hp-axis-x` †, `hp-axis-y` | `g` | axes |
 | `hp-tick` † | `text` | tick labels |
-| `hp-baseline` | `line` in `hp-axis-x` | the x axis line; in a horizontal chart the vertical line at zero |
+| `hp-baseline` | `line` in `hp-axis-x` | the x axis line; in a horizontal chart a vertical line, at zero under bars |
 | `hp-axis-label`, `hp-ylabel` | `text` | axis titles |
 | `hp-marks` † | `g` | the clipped data group; with `hp-above`, a second one for series over the axes and rules (§3.3) |
 | `hp-series` † | `g` | one series |

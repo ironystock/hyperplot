@@ -3636,6 +3636,7 @@ below the table):
 | `hx-plot.js` with dot symbols (2026-12-23) | 64,648 | 20,644 | 8,755 |
 | `hx-plot.js` with groups under `display: none` hidden in Chrome (2026-12-23) | 64,962 | 20,769 | 8,793 |
 | `hx-plot.js` with hover mode `el` (W5, 2026-12-23) | 68,460 | 21,933 | 9,262 |
+| `hx-plot.js` with the keyboard's row scrolled into view (W6, 2026-12-24) | 68,645 | 21,986 | 9,291 |
 | `hx-plot-brush.js` 0.2.0 | 9,663 | 3,161 | 1,631 |
 | `hx-plot-brush.js` 0.2.0 after the second review's fixes | 10,684 | 3,360 | 1,735 |
 | `hx-plot-tween.js` 0.2.0 | 4,717 | 1,674 | 923 |
@@ -3797,10 +3798,11 @@ moves a symbol without scaling it, both in the core because every chart
 page needs them. Reading hidden groups right in Chrome takes +125 / +38,
 and mode `el` +1,164 / +469, more than gate G1's prototype
 because v0.16.0 to v0.19.0 gave hovering more to do (hidden points, exact
-ties, the tooltip's hold, history copies). With all three
-the core measures 21,933 and 9,262, leaving 595 and 466, of which the
-plan's estimates for W9 and W10 (260 / 125) would leave about 335 and
-341. The marks companion reads a symbol's centre and corners
+ties, the tooltip's hold, history copies). W6 takes +53 / +29: a key
+step in mode `el` scrolls its row into view. With all of these
+the core measures 21,986 and 9,291, leaving 542 and 437, of which the
+plan's estimates for W9 and W10 (260 / 125) would leave about 282 and
+312. The marks companion reads a symbol's centre and corners
 from its `d`, +126 / +87, and now calls the core's visibility check
 instead of its own: 1,733 and 972, leaving 315 and 52. The tween
 companion leaves symbols out, +13 / +8: 1,856 and 1,023, 1 byte gzipped
@@ -4038,6 +4040,11 @@ readable, vendorable files.
   the status region stay, and the next scroll that brings the point back
   shows the tooltip (refilled if a step changed its row meanwhile). Pointer
   tooltips close on scroll as before.
+  In mode `el`, whose rows may run down a chart taller than the screen, a
+  key step first scrolls its row's target into view (`scrollIntoView`,
+  `block: "nearest"`, which keeps clear of `scroll-padding-top` and does
+  nothing for a row in view). Only a key press scrolls, never a swap, and
+  no other mode does.
 - **Survives morph.** In the extension hook `htmx_after_swap` (which SSE
   messages also run; an app that restricts `htmx.config.extensions` must
   include `plot`), re-apply the active
@@ -4541,8 +4548,9 @@ Python.
   `BenchmarkRenderHorizontal50` takes as long as the upright 50 bars
   plus a third (0.24 ms against 0.18), `BenchmarkRenderFunnel12` about 0.1 ms.
   `browser/horizontal.browser.mjs` measures long names at phone width,
-  and touches: a swipe down a chart that fills the screen scrolls the
-  page, and a tap reads a row.
+  touches (a swipe down a chart that fills the screen scrolls the
+  page, and a tap reads a row), and steps by key down a chart taller than
+  the screen, whose every row must come into view.
 - Benchmarks: render 1 line × 1,000 points, 8 series × 200 points, 50 bars,
   a 50-step waterfall, and (W3) box plots (2 series × 8 categories × 200
   samples; 10⁶ samples in 4 categories, whose cost is one sort per
@@ -5345,7 +5353,8 @@ open" below.
   for `Bar`, `Box` and `Dot`, row bands in mode `el`, and `Funnel` (see
   "Horizontal charts" and "Funnel" under "Output structure", "Layout" and
   "Visual spec"), with the classes `hp-hit` and `hp-funnel` and the
-  `hbar-el` and `funnel-el` fixtures. The client did not change: rows that
+  `hbar-el` and `funnel-el` fixtures. The client gained one thing, a key
+  step in mode `el` that scrolls its row into view: rows that
   read several series, and their point keys, already worked in mode `el`.
   All additive, so the spec stays version 1. What the build changed from
   the plan is in its §16. Open: the Python and Node ports (both skip the
@@ -6143,8 +6152,8 @@ open" below.
   `build.mjs` agree is open; the tooling is unchanged.
 - **Core budget headroom.** Raised to 22,528 and 9,728 on 2026-12-23
   for dot symbols, W5, W9 and W10 together (see "Size budget"). With dot
-  symbols and W5 the core measures 21,933 bytes minified and 9,262 gzipped,
-  595 and 466 under it, which W9 and W10 are to use; the marks companion
+  symbols, W5 and W6 the core measures 21,986 bytes minified and 9,291 gzipped,
+  542 and 437 under it, which W9 and W10 are to use; the marks companion
   has 315 and 52 left, the tween companion 192 and 1.
 - **Keyed dot ids.** Dots have no ids, so a morph matches them by
   position within their series group: when a filter on the server drops

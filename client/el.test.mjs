@@ -142,6 +142,23 @@ test('keys step in row order, over rows without a position, and leave steps past
   assert.equal(env.live.textContent, 'C: 2025 2, 2026 12')
 })
 
+test('a key step scrolls the target of its row into view, by the least distance; a pointer and a swap scroll nothing', () => {
+  const { env, svg, q, move, box } = page()
+  const seen = []
+  for (const s of ['a', 'b']) q('#b-e-' + s).scrollIntoView = (o) => seen.push([s, plain(o)])
+  move(110, 80, [q('#b-e-b')])
+  svg.focus()
+  env.key('Home')
+  env.key('ArrowDown')
+  env.key('End') // a row without a target
+  assert.deepEqual(seen, [['a', { block: 'nearest' }], ['b', { block: 'nearest' }]])
+  env.key('Home')
+  swap(env, box, () => {})
+  env.timers()
+  assert.equal(env.internal.cur().i, 0)
+  assert.equal(seen.length, 3, 'one more, for the key alone')
+})
+
 test('ArrowDown and ArrowUp stay the page’s in the other modes', () => {
   const env = load()
   const svg = env.chart({ tips: { mode: 'x', xs: [0, 1], rows: [{ t: 'a', v: [] }, { t: 'b', v: [] }] } })

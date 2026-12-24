@@ -3554,7 +3554,7 @@ attributes.
 PR A of W6 (Go, the spec, both checkers, the fixtures and the examples)
 was built on 2026-12-24 on W5. [spec.md](../../spec/spec.md) and
 [DESIGN.md](../DESIGN.md) hold what was built; where §4.1.6, §4.6, §5.5,
-§5.6 and §8 above differ, they are superseded. The client did not change.
+§5.6 and §8 above differ, they are superseded. The client gained one line.
 The differences:
 
 **For the maintainer to confirm**
@@ -3599,6 +3599,11 @@ The differences:
   squeeze the bars. `Funnel.Class` exists, as every series has one since
   v0.4.0. `Y.Log` on it is an error; annotations beside it are too.
 * **`Waterfall` and `Candle`** stay errors, as planned.
+* **A key step scrolls its row into view** (`scrollIntoView`, `block:
+  "nearest"`), in mode `el` only, +53 / +29 bytes. With the automatic
+  height a chart is often taller than the screen, and ArrowDown, which no
+  longer scrolls the page inside the chart, stepped to rows nobody could
+  see: no outline and no tooltip.
 
 **Left open**: the ports (both skip `hbar-el` and `funnel-el`); Firefox and
 WebKit, as for W5.

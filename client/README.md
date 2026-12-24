@@ -98,7 +98,7 @@ draws data itself.
   horizontal bars or a funnel, use hover mode `el`: the tooltip
   shows for the element under the pointer (`data-hp-i`), or beside them
   all for the nearest anchor within reach, the element is outlined, and the arrow keys step through the
-  elements in the payload's order.
+  elements in the payload's order, scrolling each into view.
   Each tooltip key is coloured by its series slot (`hp-key hp-s{N}`) and
   also gets that series group's author classes, such as a Go mark's
   `Class`. The tooltip sits outside the chart, so a page rule that should
@@ -488,7 +488,7 @@ against the budgets in `build.mjs`:
 
 | File | Minified (budget) | Minified + gzip (budget) |
 |---|---|---|
-| `hx-plot.js` | 21,933 (22,528) | 9,262 (9,728) |
+| `hx-plot.js` | 21,986 (22,528) | 9,291 (9,728) |
 | `hx-plot-brush.js` | 3,361 (4,096) | 1,736 (2,048) |
 | `hx-plot-tween.js` | 1,856 (2,048) | 1,023 (1,024) |
 | `hx-plot-marks.js` | 1,733 (2,048) | 972 (1,024) |

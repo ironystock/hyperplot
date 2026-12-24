@@ -220,6 +220,49 @@ test('touch: every row of the automatic height is at least 24 px, a finger’s l
   noErrors()
 })
 
+// ---- The keyboard. ----
+
+test('keys step down the rows of a chart taller than the screen, each scrolled into view with its outline and tooltip', async () => {
+  await open('/horizontal')
+  // Room for about two rows; and a sticky header's inset at the top.
+  await page.setViewportSize({ width: 700, height: 180 })
+  try {
+    await page.evaluate(() => (document.documentElement.style.scrollPaddingTop = '30px'))
+    const top = await page.evaluate(() => document.getElementById('horizontal-select').getBoundingClientRect().top + scrollY - 40)
+    await page.evaluate((top) => scrollTo(0, top), top)
+    await page.evaluate(() => document.getElementById('horizontal-select').focus({ preventScroll: true }))
+    const read = async (key) => {
+      await page.keyboard.press(key)
+      // The tooltip is placed again a frame after the scroll.
+      await settle()
+      await settle()
+      const { y0, y1, vh, live } = await page.evaluate(() => {
+        const r = document.querySelector('#horizontal-select path.hp-focus[visibility="visible"]').getBoundingClientRect()
+        return { y0: r.top, y1: r.bottom, vh: innerHeight, live: document.querySelector('.hp-live').textContent }
+      })
+      assert.ok(y0 >= 29 && y1 <= vh + 1, `after ${key} the row's outline is at ${y0} to ${y1} of ${vh}`)
+      assert.equal(live.split(':')[0], await heading(), 'the row announced is the one shown')
+      return heading()
+    }
+    const down = ['Pricing', 'Documentation', 'Blog & changelog', 'Careers']
+    for (const row of down) assert.equal(await read('ArrowDown'), row)
+    for (const row of down.slice(0, -1).reverse()) assert.equal(await read('ArrowUp'), row)
+    assert.equal(await read('End'), 'Careers')
+    // A row in view already moves nothing.
+    const at = await page.evaluate(() => scrollY)
+    assert.equal(await read('End'), 'Careers')
+    assert.equal(await page.evaluate(() => scrollY), at)
+    // Past the last row the page scrolls on.
+    await page.keyboard.press('ArrowDown')
+    await waitFor(page, (at) => scrollY > at, at, { what: 'the page to scroll' })
+    await page.keyboard.press('Enter')
+    assert.deepEqual(await page.evaluate(() => window.sel), [['horizontal-select', 'Careers', '']])
+    noErrors()
+  } finally {
+    await page.setViewportSize(PHONE)
+  }
+})
+
 // ---- The pointer. ----
 
 test('the pointer reads the row from a bar and from beside it, and a click names the bar’s series', async () => {
