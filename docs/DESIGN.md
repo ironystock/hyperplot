@@ -7477,7 +7477,8 @@ open" below.
   pinned (Go fills in what it drew, to the same bytes). Slots, shapes,
   categories, thresholds, rows, the largest bubble, the scales of radars and
   fixed domains are Go's, on every random figure compared, and so are, without
-  bubbles, times and log axes. The values of `horizontal` charts and `per` are
+  bubbles, times (but for a single one, which has the example's own minute
+  around it) and log axes. The values of `horizontal` charts and `per` are
   too, but where labels are written differently ("1000" for "1,000") and
   leave another width for ticks or icons. The domain of an upright linear
   axis holds the same data, rounded once by the example's own rule, so its
@@ -7486,8 +7487,10 @@ open" below.
   need, whose labels beside upright charts are estimated at one width a
   character: the plots of a figure line up as Go's do, not at Go's place,
   except where `minMargins` asks for more than either needs, which gives
-  Go's. A bar without categories, which Go refuses, is a chart waiting for
-  data. Errors read `align: chart 2: …`, those of `render()` included, and
+  Go's; a heatmap's legend with longer numbers can take a line more. A bar
+  without categories, which Go refuses, is a chart waiting for data. Where
+  no panel has x values yet, the columns' kind still gives them an axis, as
+  it does a chart alone (Go: none). Errors read `align: chart 2: …`, those of `render()` included, and
   more than 8 names have no error type of their own. `x.categories` and
   `minMargins` work without `align()`, as in Go.
 - The Python example's symbols, bins, log axes and pies follow Go but for

@@ -174,11 +174,16 @@ test('a chart that waits for data is drawn on the axes of the others, and has no
       assert.equal(select(docs[1].table, 'tbody > tr').length, 0)
     }
   }
-  // Charts that all wait are left as they are.
-  const wait = of(line('a', { times: [] }, []))
-  const { out, docs } = aligned('xy', wait, wait)
-  assert.equal(out[0].x?.timeDomain, undefined)
-  assert.deepEqual(attrs(docs, X), attrs(docs.slice(0, 1).concat(parseChart(render({ id: 'w', title: 'W', ...wait }))), X))
+  // Charts that all wait are left as they are, whatever they wait for.
+  for (const none of [cats(), xs(), { times: [] }, undefined]) {
+    const wait = none ? of(line('a', none, [])) : of()
+    const alone = parseChart(render({ id: 'w', title: 'W', ...wait })).root.attrs
+    const { out, docs } = aligned('xy', wait, wait, wait)
+    for (const c of out) assert.deepEqual([c.x?.categories, c.x?.domain, c.x?.timeDomain], [undefined, undefined, undefined])
+    same(docs, PLOT)
+    assert.deepEqual(attrs(docs, X), Array(3).fill(alone[X]))
+    for (const d of docs) assert.equal(select(d.root, '.hp-empty').length, 1)
+  }
 })
 
 test('a name keeps one colour, whatever its place and its mark', () => {
