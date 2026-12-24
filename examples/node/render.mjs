@@ -292,7 +292,7 @@
 // only fixes what the client reads.
 import { binAt, checkBins, intervals, numberRange, sameEdges, spanWords, timeRange } from './bins.mjs'
 import { bulletExtent, bulletLabels, bulletLegend, bulletMarks, bulletParts, bulletRanges, bulletShown, checkBullet, describeBullet, hasTarget } from './bullet.mjs'
-import { authorClass, assignSlots, cell, classNames, clean, compact, DASH, finite, FONT, markName, MAX_SERIES, MINUS, num, plainNumber, round2, th, validSize, valueNumber } from './common.mjs'
+import { authorClass, assignSlots, cell, classNames, clean, compact, DASH, dashText, finite, FONT, markName, MAX_SERIES, MINUS, num, plainNumber, round2, th, validSize, valueNumber } from './common.mjs'
 import { svgHead, target, valueWriter, wrapLegend } from './elements.mjs'
 import { describeSlope, endLabelBox, endLabelsSvg, isSlope, planEndLabels } from './endlabels.mjs'
 import { checkDivergings, describeDivergings, divergingBars, divergingDomain, divergingEdges, fromCentre } from './diverging.mjs'
@@ -402,7 +402,7 @@ export function render(chart) {
   // do a bullet's, whose ranges may end between them, and those of a
   // dumbbell and a diverging bar, which are read against each other.
   const fine = chart.y?.log || chart.marks?.some((m) => ['bullet', 'dumbbell', 'diverging'].includes(m.type))
-  const fmt = chart.y?.format ?? (fine ? (v) => valueNumber(v) + unit : (v) => number(Math.round(v * 10) / 10) + unit)
+  const fmt = chart.y?.format ? (v) => dashText(chart.y.format(v)) : (fine ? (v) => valueNumber(v) + unit : (v) => number(Math.round(v * 10) / 10) + unit)
 
   const bubble = bubbleScale(chart)
   const { series, rules, annots, hasUnder, hasOver, xKind, valueKind } = markList(chart)
@@ -1525,13 +1525,13 @@ function cellExtent(series, axis) {
 // cellNumber formats a cell's value, or a threshold, with the mark's
 // format, or as a plain number: never through y.format or y.unit, whose
 // units are the grid's (feet on a rink).
-const cellNumber = (g, v) => (g.format ? g.format(v) || DASH : plainNumber(v))
+const cellNumber = (g, v) => (g.format ? dashText(g.format(v)) || DASH : plainNumber(v))
 
 // cellValue is cell i's value as tooltips, titles and the table read it:
 // its texts entry, or its formatted value.
 function cellValue(s, i) {
   const g = s.cells
-  if (g.texts?.[i]) return g.texts[i]
+  if (g.texts?.[i]) return dashText(g.texts[i])
   return finite(g.vals[i]) ? cellNumber(g, g.vals[i]) : DASH
 }
 
@@ -2041,7 +2041,7 @@ function fitBubbles(series, axis, d0, d1, len, log) {
 function sizeValue(ctx, v) {
   const b = ctx.bubble
   const t = b.format ? b.format(v) : compact(v)
-  return t === DASH ? DASH : t + b.unit
+  return dashText(t) === DASH ? DASH : t + b.unit
 }
 
 // ---- Stage 3b: drawers ----------------------------------------------------------
@@ -3154,7 +3154,7 @@ const tableWriters = {
     }
     return tableStart(ctx) +
       `<thead>${head}</thead><tbody>` +
-      rows.map((r, j) => `<tr id="${i}-r-${rowKeys[j]}">${labelled ? `<td>${xmlText(labels(ctx.columns[j]))}</td>` : ''}` +
+      rows.map((r, j) => `<tr id="${i}-r-${rowKeys[j]}">${labelled ? cell(dashText(labels(ctx.columns[j]))) : ''}` +
         `<th scope="row">${xmlText(r.t)}</th>${cells(r, ctx.columns[j])}</tr>`).join('') +
       '</tbody></table>'
   },
@@ -3180,8 +3180,8 @@ const tableWriters = {
     for (const { s, points } of pointList(ctx)) {
       const rowKeys = s.type === 'cells' ? points.map((n) => s.cells.key[n]) : keys(points.map((n) => ctx.x.key(s.xs[n])))
       points.forEach((n, j) => {
-        body += `<tr id="${i}-r-${s.key}-${rowKeys[j]}">${labelled ? `<td>${xmlText(s.labels?.[n] ?? '')}</td>` : ''}` +
-          `${multi ? `<td>${xmlText(s.name)}</td>` : ''}<th scope="row">${xmlText(pointHeading(ctx, s, n))}</th>${values(s, n).map((v) => cell(v ?? DASH)).join('')}</tr>`
+        body += `<tr id="${i}-r-${s.key}-${rowKeys[j]}">${labelled ? cell(dashText(s.labels?.[n] ?? '')) : ''}` +
+          `${multi ? cell(dashText(s.name)) : ''}<th scope="row">${xmlText(pointHeading(ctx, s, n))}</th>${values(s, n).map((v) => cell(v ?? DASH)).join('')}</tr>`
       })
     }
     const cells = ctx.series.some((s) => s.type === 'cells')

@@ -130,11 +130,20 @@ func (m *heatmap) build(p *plan, marks []markView) (*elChart, error) {
 	var colAt, rowAt map[string]int
 	m.cols, colAt = distinct(x)
 	m.rows, rowAt = distinct(rows)
+	list, err := p.c.catList()
+	if err != nil {
+		return nil, err
+	}
 	if _, ok := colAt[""]; ok {
 		return nil, fail("X[%d] is empty; each column needs a name", slices.Index(x, ""))
 	}
 	if _, ok := rowAt[""]; ok {
 		return nil, fail("Rows[%d] is empty; each row needs a name", slices.Index(rows, ""))
+	}
+	if list != nil && len(m.rows) > 0 { // without a row there is no cell
+		if m.cols, colAt = distinct(list); slices.Contains(list, "") {
+			return nil, fail("X.Categories holds an empty name; each column needs one")
+		}
 	}
 	nc := len(m.cols)
 	if cells := nc * len(m.rows); cells > maxCells {
@@ -146,7 +155,11 @@ func (m *heatmap) build(p *plan, marks []markView) (*elChart, error) {
 		m.vals[i] = math.NaN()
 	}
 	for i, y := range m.Y {
-		c := rowAt[rows[i]]*nc + colAt[x[i]]
+		col, ok := colAt[x[i]]
+		if !ok {
+			continue // not in X.Categories
+		}
+		c := rowAt[rows[i]]*nc + col
 		if given[c] {
 			return nil, fail("the cell in row %q and column %q appears more than once", rows[i], x[i])
 		}
@@ -188,7 +201,7 @@ func (m *heatmap) build(p *plan, marks []markView) (*elChart, error) {
 			q := m.ramp.class(v)
 			r.class, r.over = "hp-cell hp-q"+strconv.Itoa(int(q)), false
 			r.paint = []svg.Attr{svg.A("fill", "currentColor"), svg.A("fill-opacity", rampOpacity[q])}
-			if s := p.yNumber(v); s != missing {
+			if s := p.yNumber(v); !bareDash(s) {
 				text = s + p.yUnit
 			}
 		}
@@ -196,7 +209,8 @@ func (m *heatmap) build(p *plan, marks []markView) (*elChart, error) {
 	}
 	e.keys = m.legend(p, e, name)
 	e.keysOnly = len(e.keys) > 0
-	e.autoHeight = plotPadTop + m.axisHeight(p) +
+	e.below = m.axisHeight(p)
+	e.autoHeight = plotPadTop + e.below +
 		float64(float64(max(len(m.rows), 1))*math.Max(math.Max(minRow, p.rowTextHeight()), p.fDot+rowTextPad))
 	e.desc = m.describe(p, name)
 	e.axes = func(w *svg.Writer) {
@@ -334,6 +348,9 @@ func (m *heatmap) axisHeight(p *plan) float64 {
 func (m *heatmap) layout(p *plan, e *elChart, top float64) {
 	p.t = r2(top + plotPadTop)
 	p.b = r2(math.Max(p.cb-m.axisHeight(p), p.t+1))
+	p.l, p.r = p.cl, p.cr
+	p.holdBox()
+	p.t, p.b = r2(p.t), r2(p.b)
 	p.xTickY = p.b + p.fTick + 4
 	p.xLabelY = p.b + p.fAxis + 2
 	if !p.c.X.Hide {
@@ -342,7 +359,9 @@ func (m *heatmap) layout(p *plan, e *elChart, top float64) {
 	rows := scale.NewBand(m.rows, p.t, p.b)
 	ts, left := p.rowLabels(rows, m.rows, nil, nil)
 	m.rowTicks = ts
-	p.l, p.r = r2(p.cl+left), r2(p.cr)
+	p.l, p.r = p.cl+left, p.cr
+	p.holdBox()
+	p.l, p.r = r2(p.l), r2(p.r)
 	p.x = xScale{kind: xBand, band: scale.NewBand(m.cols, p.l, p.r)}
 	p.xTicks = p.xTickLabels()
 	p.finishX()
@@ -381,7 +400,7 @@ func (m *heatmap) decorate(p *plan, e *elChart, _, labels *svg.Writer) {
 	w, h := (p.r-p.l)/float64(len(m.cols)), (p.b-p.t)/float64(len(m.rows))
 	texts := make([]string, len(m.vals))
 	for i, v := range m.vals {
-		if s := p.yNumber(v); s != missing {
+		if s := p.yNumber(v); !bareDash(s) {
 			texts[i] = s
 		}
 		if f+2 > h || textwidth.Width(texts[i], f)+2*cellPad > w {

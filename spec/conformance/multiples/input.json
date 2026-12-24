@@ -1,0 +1,60 @@
+{
+  "spec": 1,
+  "about": "Three panels of one figure, aligned on both axes: each is a chart of its own, and all three have the same x domain, the same y domain and the same plot. EU has the widest time range, US the largest values and the widest y labels, in the other series order, and APAC one series, with a missing value.",
+  "share": "xy",
+  "table": true,
+  "panels": [
+    {
+      "id": "lat-eu",
+      "title": "Latency, EU",
+      "width": 240,
+      "height": 140,
+      "y": { "unit": " ms" },
+      "marks": [
+        {
+          "type": "line", "name": "p50",
+          "x": { "times": ["2026-03-03T14:00:00Z", "2026-03-03T14:10:00Z", "2026-03-03T14:20:00Z", "2026-03-03T14:30:00Z"] },
+          "y": [22, 25, 24, 23]
+        },
+        {
+          "type": "line", "name": "p95",
+          "x": { "times": ["2026-03-03T14:00:00Z", "2026-03-03T14:10:00Z", "2026-03-03T14:20:00Z", "2026-03-03T14:30:00Z"] },
+          "y": [41, 48, 45, 43]
+        }
+      ]
+    },
+    {
+      "id": "lat-us",
+      "title": "Latency, US",
+      "width": 240,
+      "height": 140,
+      "y": { "unit": " ms" },
+      "marks": [
+        {
+          "type": "line", "name": "p95",
+          "x": { "times": ["2026-03-03T14:10:00Z", "2026-03-03T14:20:00Z", "2026-03-03T14:30:00Z"] },
+          "y": [640, 1820, 720]
+        },
+        {
+          "type": "line", "name": "p50",
+          "x": { "times": ["2026-03-03T14:10:00Z", "2026-03-03T14:20:00Z", "2026-03-03T14:30:00Z"] },
+          "y": [210, 260, 230]
+        }
+      ]
+    },
+    {
+      "id": "lat-apac",
+      "title": "Latency, APAC",
+      "width": 240,
+      "height": 140,
+      "y": { "unit": " ms" },
+      "marks": [
+        {
+          "type": "line", "name": "p50",
+          "x": { "times": ["2026-03-03T14:00:00Z", "2026-03-03T14:10:00Z", "2026-03-03T14:20:00Z"] },
+          "y": [310, null, 340]
+        }
+      ]
+    }
+  ]
+}

@@ -134,7 +134,7 @@ are not filled, and each row's entries by where its target lies (§3.2,
 requires the same verdicts.
 
 **fixtures** adds each fixture's `checks.json`: `forbid`, `raw.absent`,
-`tipsRaw.absent`, the `server` assertions, `unique` and `stable`. The
+`tipsRaw.absent`, the `server` assertions, `unique`, `stable` and `same`. The
 `client` part is for the extension and is not read.
 
 **server** reads a config (`hpcheck.json`, kept next to the server):

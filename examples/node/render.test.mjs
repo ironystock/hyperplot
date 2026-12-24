@@ -89,16 +89,16 @@ const LOG_Y_DESC = 'Line chart of p95, p50. X axis time (UTC) from Mar 3, 14:00:
   'Y axis 1 to 1000 ms, log scale. 2 values at or below zero are not shown.'
 const KNOWN = { 'log-y': [`chart svg > desc: text ${JSON.stringify(LOG_Y_DESC)}, want `] }
 
-// Every fixture of spec 1 but markers-time, above-time, keyorder-xy and
-// bar-keys-band: those this example must pass (the Makefile's HPREQUIRE_NODE), and slide.
+// Every fixture of spec 1 but markers-time, above-time, keyorder-xy,
+// bar-keys-band and multiples: those this example must pass (the Makefile's HPREQUIRE_NODE), and slide.
 const DRAWN = ['line-time', 'empty', 'bars-band', 'escaping', 'collisions', 'scatter-xy', 'slide', 'waterfall-band', 'box-band', 'candle-time', 'series-class', 'annotations-time', 'annotations-linear', 'bubble-xy', 'annotations-shape', 'cells-xy',
   'dot-keys-xy', 'dot-keys-x', 'dot-symbols-xy', 'log-y', 'log-x', 'bins-linear', 'bins-time', 'pie-el', 'hbar-el', 'funnel-el', 'treemap-el', 'bullet-band', 'bullet-el', 'gauge-el', 'heatmap-el',
   'radar-el', 'units-el', 'dumbbell-band', 'slope-band', 'diverging-band']
 
-test('every fixture is drawn but the four with a skip test above', () => {
+test('every fixture is drawn but the four with a skip test above, and multiples', () => {
   const skipped = readdirSync(new URL('../../spec/conformance/', import.meta.url), { withFileTypes: true })
     .filter((d) => d.isDirectory() && !DRAWN.includes(d.name)).map((d) => d.name)
-  assert.deepEqual(skipped.sort(), ['above-time', 'bar-keys-band', 'keyorder-xy', 'markers-time'])
+  assert.deepEqual(skipped.sort(), ['above-time', 'bar-keys-band', 'keyorder-xy', 'markers-time', 'multiples'])
 })
 
 for (const name of DRAWN) {
@@ -2486,4 +2486,16 @@ test('shapes over the data: g.hp-overlay straight after g.hp-marks, g.hp-annot o
   assert.equal(select(d.root, 'g.hp-overlay').length, 0)
   assert.equal(select(d.root, 'g.hp-annot').length, 1)
   for (const f of [a, b, c, d]) assert.deepEqual(specProblems(f), [])
+})
+
+test('a label or a series name that is itself a dash is written as a missing value is (spec §3.8)', () => { // as Go's TestDashNames
+  const x = { floats: [1, 2] }
+  for (const t of ['–', ' – ', '–\x01', '\ufffe –', '\x85–']) {
+    const a = { type: 'dot', name: t, x, y: [1, 2], labels: [t, ''] }
+    for (const more of [[], [{ type: 'dot', name: 'b', x, y: [2, 3] }], [{ type: 'line', name: 'l', x, y: [2, 3] }]]) {
+      const { table } = render({ id: 'd', title: 'D', width: 400, height: 200, marks: [a, ...more] })
+      assert.match(table, /<span class="hp-sr"> no data<\/span>/)
+      assert.doesNotMatch(table, /<td>\s*–\s*<\/td>/)
+    }
+  }
 })

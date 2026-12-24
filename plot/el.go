@@ -76,6 +76,8 @@ type elChart struct {
 	// autoHeight is the height below the header of a chart without a Height;
 	// 0 for a mark that takes the default height, as every chart does.
 	autoHeight float64
+	// below is the part of autoHeight that lies under the plot.
+	below float64
 	// minHeight is the least height below the header the mark can be drawn
 	// in; the header drops rows (see layoutHeader) to leave it.
 	minHeight float64
@@ -197,7 +199,8 @@ func (p *plan) planEl(marks []markView) error {
 	p.clip = clipPad
 	h := p.cb - p.ct
 	e.budget = h - math.Max(h/2, e.minHeight)
-	if p.c.Height == 0 && e.autoHeight > 0 {
+	p.autoH = p.c.Height == 0 && e.autoHeight > 0
+	if p.autoH {
 		e.budget = math.Inf(1)
 	}
 	e.mark.layout(p, e, p.layoutElHeader(e))
@@ -209,8 +212,9 @@ func (p *plan) planEl(marks []markView) error {
 // changes its keys calls it again.
 func (p *plan) layoutElHeader(e *elChart) float64 {
 	top := p.layoutHeader(e.budget)
-	if p.c.Height == 0 && e.autoHeight > 0 {
-		p.h = autoHeight(top + e.autoHeight + p.pad)
+	if p.autoH {
+		top = math.Max(top, p.margins.Top-plotPadTop)
+		p.h = autoHeight(top + e.autoHeight + math.Max(p.pad, p.margins.Bottom-e.below))
 		p.cb = p.h - p.pad
 	}
 	return top

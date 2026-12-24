@@ -1,0 +1,28 @@
+/* Page layout for this recipe. */
+:root { color-scheme: light dark; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif }
+body { margin: 0; background: Canvas; color: CanvasText }
+main { max-width: 880px; margin: 0 auto; padding: 24px 16px 48px }
+h1 { font-size: 1.6rem; margin: 0 0 .25rem }
+.lede { margin: 0 0 1.5rem; color: GrayText }
+
+/* The figure: its caption, one legend, and the panels in as many columns as
+   fit, one on a phone. A panel's svg fills its column and scales with it. */
+.multiples { margin: 0 }
+.multiples figcaption { margin: 0 0 .5rem }
+.legend { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin: 0 0 1rem; padding: 0; list-style: none; font-size: .875rem }
+.legend .hp-key { display: inline-block; width: 14px; height: 3px; margin-right: .4rem; border-radius: 2px; background: currentColor; vertical-align: middle }
+.panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 1.25rem 1.5rem }
+.panel { min-width: 0 }
+.panel h2 { font-size: 1rem; margin: 0 0 .25rem }
+.panel .note { font-weight: 400; font-size: .8125rem; color: GrayText }
+.panel .hp { display: block; width: 100% }
+.panel summary { font-size: .8125rem; color: GrayText; cursor: pointer }
+.table-scroll { max-height: 240px; overflow: auto }
+
+/* The toolbar: what the chart shows, the from/to form, Back to live. */
+.zoom-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: 0 0 .75rem }
+.status { flex: 1 0 100%; margin: 0; font-weight: 600 }
+.zoom-form { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem }
+.zoom-form label { font-size: .875rem }
+.zoom-form input, .zoom-form button { font: inherit }
+.live { font-size: .875rem }

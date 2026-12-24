@@ -298,6 +298,9 @@ func (m *radar) layout(p *plan, e *elChart, top float64) {
 	m.cx = math.Round((p.cl + p.cr) / 2)
 	m.cy = math.Round(top + up + math.Max(h-up-down, 0)/2)
 	m.ro = m.rim + radarReach
+	cx, t, ro := p.holdRound(m.cx, m.cy-m.ro, m.ro, 1, 4+radarReach)
+	m.cx, m.cy, m.ro, m.rim = cx, t+ro, ro, ro-radarReach
+	labeled = labeled && m.rim >= minRadarLabels
 	p.l, p.r, p.t, p.b = m.cx-m.ro, m.cx+m.ro, m.cy-m.ro, m.cy+m.ro
 
 	m.scale(p)

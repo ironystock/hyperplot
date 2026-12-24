@@ -3,7 +3,7 @@
 // axis: a row's reading as its target's title, a legend that wraps, and
 // the whole document of a funnel, a treemap, a gauge, a heatmap, a radar or
 // a unit chart (elementChart). A pie writes its own, and a horizontal chart (horizontal.mjs) keeps its axes.
-import { cell, DASH, FONT, num, round2, th, valueNumber } from './common.mjs'
+import { cell, DASH, dashText, FONT, num, round2, th, valueNumber } from './common.mjs'
 import { iconPath } from './icons.mjs'
 import { symbolKeyPath } from './symbols.mjs'
 import { textWidth, truncate } from './textwidth.mjs'
@@ -173,7 +173,7 @@ function matrix(i0, { cols }, rows) {
 }
 
 /** textPart is a value's part, or null, no value, for a text that a formatter has made a dash of: a table would read it as missing. */
-export const textPart = (t) => ([DASH, ''].includes(t.trim()) ? null : t)
+export const textPart = (t) => ([DASH, ''].includes(dashText(t).trim()) ? null : t)
 
 /**
  * valueWriter returns how the marks since the bullet write their values:
@@ -190,5 +190,5 @@ export function valueWriter(chart) {
 /** sizeText writes a funnel's or a treemap's value: y.format's text, or the number and y.unit; null, no value, for a formatter's dash. */
 export function sizeText(chart, v, write) {
   const t = chart.y?.format ? chart.y.format(v) : write(v) + (chart.y?.unit ?? '')
-  return t === DASH || t === '' ? null : t
+  return textPart(String(t))
 }

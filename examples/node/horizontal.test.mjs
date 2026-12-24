@@ -120,6 +120,20 @@ test('horizontal bars: from zero toward the value, side by side or stacked, over
   assert.ok(a[0][1] === b[0][1] && b[0][0] >= a[0][2] && b[1][2] <= a[1][0])
 })
 
+test('a domain that leaves out zero: a row is anchored at the bar\'s visible end', () => { // as Go's TestHorizontalAnchorOutsideZero
+  const x = { categories: ['in', 'past', 'short', 'none'] }
+  for (const [domain, ys, want] of [
+    [[50, 100], [[80, 130, 30, null]], [0.6, 1, 0, 0]],
+    [[-100, -50], [[-80, -130, -30, null]], [0.4, 0, 1, 1]],
+    [[50, 100], [[60, 130, 30, null], [90, 70, 55, null]], [0.8, 1, 0.1, 0]],
+    [[-100, 100], [[80, 130, -30, null]], [0.9, 1, 0.35, 0.5]],
+  ]) {
+    const f = draw(ys.map((y, i) => ({ type: 'bar', name: `s${i}`, x, y })), { y: { domain } })
+    const [L, , R] = plotOf(f)
+    f.tips.pts.forEach(([px], i) => assert.ok(Math.abs((px - L) / (R - L) - want[i]) < 1e-3, `${domain}: ${x.categories[i]} at ${(px - L) / (R - L)}, want ${want[i]}`))
+  }
+})
+
 test('a horizontal chart without a height has the rows\' height', () => {
   const heightOf = (n, marks, chart) => {
     const x = { categories: Array.from({ length: n }, (_, i) => `c${i}`) }

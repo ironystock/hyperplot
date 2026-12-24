@@ -1118,6 +1118,58 @@ use transforms and work everywhere. Load the optional `hx-plot-tween.js` to
 animate value changes in Safari too (all but dots drawn as symbols, which
 move to their new place at once there).
 
+## Small multiples
+
+More than a few lines in one chart cannot be told apart, and past eight
+series `Render` refuses. Draw one chart per region, host or customer instead.
+`plot.Align` gives them the same axes, one color per series name and plots of
+one size, so that a glance along the panels compares them:
+
+```go
+var charts []plot.Chart
+for _, rg := range data.Regions {
+	charts = append(charts, plot.Chart{
+		ID: "spend-" + rg.Name, Title: "Spend, " + rg.Name, Width: 380, Height: 200,
+		Marks: []plot.Mark{plot.Line{Name: "Spend", X: plot.Times(rg.Times), Y: rg.Values}},
+	})
+}
+panels, err := plot.Align(charts, plot.ShareXY)
+var b bytes.Buffer
+for i := 0; i < len(panels) && err == nil; i++ {
+	_, err = panels[i].WriteTo(&b)
+}
+if err != nil {
+	log.Print(err)
+	w.WriteHeader(http.StatusNoContent) // htmx swaps nothing: the last good figure stays
+	return
+}
+if !hx.CheckPTag(w, r, hx.Tag(b.Bytes())) {
+	_, _ = w.Write(b.Bytes())
+}
+```
+
+- **Poll the whole figure as one element.** When one region outgrows the
+  shared axis, every panel changes, and panels swapped one by one would
+  disagree until the last arrives. With `hx-ptag` ([Pattern
+  1](#pattern-1-polling-with-content-tags)) a poll with no news is still an
+  empty `304`. To update one panel alone, fix the domains yourself.
+- **Brush them together.** Put `hx-plot:brush` ([Pattern
+  6](#pattern-6-brush-to-zoom)) on an element around all the panels, and
+  answer with all of them, zoomed. They share an x domain, so a drag in any
+  of them names the same range; `hp-chart` says which panel it was.
+- **One legend.** Set `Legend: plot.LegendHide` on the charts and write one
+  list on the page. A key with the classes `hp-key hp-s1` inside an element
+  with class `hp` has the theme's color for slot 1; pin the slots with `Slot`
+  so that you know them.
+- **Name each panel.** Give each chart an id, a `Title` ("Spend, EU") and a
+  `Description` that says where it stands: "Panel 2 of 4; the same axes in
+  all 4 panels." Each is a stop for Tab, and has its own table.
+- **Say it when the heights don't compare.** With `plot.ShareX` each panel
+  fits its own y axis. That shows shapes, and readers take heights for equal
+  unless the page says otherwise.
+
+Runnable alone: the [small-multiples recipe](../examples/recipes/small-multiples/).
+
 ## Responsive charts with autosize
 
 Every chart has a `viewBox`, and the stylesheet sets
@@ -1304,7 +1356,7 @@ timeout and a 204, and a status line written from `htmx:after:request` and
 kinds, more than eight series, sizes below 50 px, and so on). Most of these
 are programming errors; validate in tests so production renders don't fail.
 `plot.ErrTooManySeries` signals that you should fold small series into
-"Other" or use small multiples.
+"Other" or use [small multiples](#small-multiples).
 
 ## Content Security Policy
 

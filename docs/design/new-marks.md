@@ -15,8 +15,9 @@ the text below, §16 where W6 (horizontal charts and the funnel, built on
 2026-12-24) does, §18 where W7's PR A (the bullet and the gauge, built
 on 2026-12-24) does, §19 where W10's PR A (the heatmap and `cols`, built
 on 2026-12-24) does, §20 where W8's PR A (radars and units, built on
-2026-12-24) does, and §21 where W11's PR A (dumbbells, slope charts and
-diverging bars, built on 2026-12-24) does.
+2026-12-24) does, §21 where W11's PR A (dumbbells, slope charts and
+diverging bars, built on 2026-12-24) does, and §22 where W15's PR A (small
+multiples, built on 2026-12-24) does.
 
 This is the detailed design behind ADR 0007: one hover mode for every chart
 that x, band and xy cannot hit, one convention for readings with several
@@ -62,6 +63,7 @@ field, starting with its name).
 19. [What W10 changed](#19-what-w10-changed)
 20. [What W8 changed](#20-what-w8-changed)
 21. [What W11 changed](#21-what-w11-changed)
+22. [What W15 changed](#22-what-w15-changed)
 
 ## 1. Scope and coverage
 
@@ -3067,7 +3069,7 @@ both validators, the conformance README and the documents of §4.9 item 8.
 | **W12** log scale | **done** (2026-12-23, with the ports 2026-12-24; §5.7): `scale.Log`, `Axis.Log`, `log` kinds | §2.2 y kinds, §3.2, §4.2 grammar | `log-y`, `log-x` | 1.5 | | 0.4 | 1 | 1 | 3.9 |
 | **W13** annotations | **done** (2026-12-04, ahead of order, with `Class`; §5.8): `RuleX`, `SpanX`, `SpanY`, `g.hp-annot` | §3.3 order, transforms and author classes, §4.1 `-a-`, Appendix C | `annotations-time`, `annotations-linear` | 0.7 | | 0.8 | 0.4 | 0.4 | 2.3 |
 | **W14** bins | **done** (2026-12-23, with the ports 2026-12-24; §5.9): `Bins`, `BinEdges`, `BinCounts`; bar ids by row key; bins have their own geometry and writer, since the bar rounding skips non-Categories x without an error (`TestBarOnNonCategoryX`) | §4.1 bars, §4.2 bars on time and linear, §5.2, §5.3 | `bins-linear`, `bins-time` | 1 | | 0.4 | 0.7 | 0.7 | 2.8 |
-| **W15** small multiples | `Align`, `Share`, `Axis.Categories`, `Chart.MinMargins`; the recipe | none | `multiples` (`panels` input, `same` assertion) | 1 | | 0.4 | 0.4 | 0.4 | 2.2 |
+| **W15** small multiples | **PR A done** (2026-12-24; §22), PR B (the ports) open: `Align`, `Share`, `Axis.Categories`, `Chart.MinMargins`; the recipe | none | `multiples` (`panels` input, `same` assertion) | 1 | | 0.4 | 0.4 | 0.4 | 2.2 |
 | **total** | | | | **23.5** | **3.2** | **8.4** | **18.2** | **18.2** | **71.5** |
 
 About 72 engineer-weeks in all: 35 on the PR A side (Go, client,
@@ -3221,10 +3223,11 @@ DESIGN.md, "Bubble padding".)
 16. **Simplified slope and small multiples.** A slope chart is `Line`s with
     `EndLabels`, and small multiples are `Align` plus a recipe, not a
     figure type; both keep a fixture and the Python and Node work. Does
-    that meet the scope? The slope chart is built so (§21); still open for
-    the maintainer.
+    that meet the scope? The slope chart is built so (§21), and so are the
+    multiples (§22); still open for the maintainer.
 17. **Public `Axis.Categories` and `Chart.MinMargins`**, which `Align` needs
-    and filtered charts would like. Names and W15 timing?
+    and filtered charts would like. Names and W15 timing? Built under these
+    names in W15 (§22), for the maintainer to confirm.
 18. **Decided: ship without it** (2026-12-07; mode `xy` keeps the 12 CSS
     px nearest-centre hit, no `rs` field and no client change; the limit
     is documented, and `rs` with a radius-aware hit stays later, additive
@@ -3967,3 +3970,65 @@ of a slope chart may meet the labels there.
 **For later waves**: `checkGroup` holds marks to one set of categories,
 `yTickFormat` labels an axis by magnitude, and `spreadLabels` moves any
 column of labels apart.
+
+## 22. What W15 changed
+
+W15's PR A (Go, the fixture, both validators, the recipe and the documents)
+was built on 2026-12-24 on W11. [DESIGN.md](../DESIGN.md) ("Small multiples")
+holds what was built; where §7.4 above differs, it is superseded. No wire,
+client or stylesheet change, as planned. The differences and the choices the
+plan left open, all for the maintainer to confirm:
+
+* **Axes are shared by role.** `ShareX` shares a `Horizontal` chart's
+  categories, which run down its left, and `ShareY` its values. A figure may
+  mix upright and turned charts.
+* **Element charts share what they have of an axis**, where §7.4 has only
+  "use ShareNone" for pies and gauges. A heatmap's columns are X and its rows
+  and thresholds Y; a radar's spokes X and its rings' scale Y; units share
+  their rows as X and `Per` as Y; a funnel shares its stages. Pies, treemaps
+  and gauges have no axis, so any `Share` does for them. All of them take
+  part in the colors, a pie's slices and a treemap's groups by name.
+* **A fixed domain is an extent like any other.** When the charts' fixed
+  domains hold everything, their union is used unrounded, so that one chart
+  with `Domain: {0, 100}` can set the scale for all.
+* **A shared axis that is log in one chart and linear in another is an
+  error**, as are x values of two kinds. A chart with no x values yet draws
+  the others' axis.
+* **Two names pinned to one slot are an error** beside one name pinned to
+  two: two series would look the same across the panels.
+* **A `Dumbbell`'s name keeps its shape** as it keeps its color: the shapes
+  go by place in a chart, so a panel without one of three series would have
+  drawn the next in its shape.
+* **More than eight names** is `ErrTooManySeries` with its own text. The
+  usual cause is a name that carries the panel ("CPU, EU"), so the message
+  says to name a series for what it measures.
+* **Categories merge**; they are not appended. Where the charts' orders
+  agree, the list keeps them all; where they contradict each other, the
+  earlier chart wins. The steps of waterfalls and funnels may not be
+  reordered, so there it is an error.
+* **`Axis.Categories` drops rows, too.** A value in an unlisted category has
+  no mark, no row in the metadata or the table, and no say in the y domain.
+  Over `Times` or `Floats` it is an error.
+* **`Bubble.Max` is shared** unless the share is `ShareNone`: a bubble's area
+  is a scale as well.
+* **`MinMargins` goes to 16383 px a side.** Two that do not fit shrink in
+  proportion rather than fail, as a live page's width can be anything. The
+  round charts stay round.
+* **Plots line up by kind.** A pie's plot and a line chart's have different
+  reasons for their margins, so pies line up with pies. Charts of unequal
+  sizes get equal margins.
+* **`same` compares every match in every panel**, passes over a panel without
+  one and needs two with one. Panels are the documents `panel-1`, `panel-2`
+  and so on; the tables are `in: "table"` with that `frame`.
+* **The recipe polls the whole figure** (the plan's first way), with one
+  `hx-ptag`. Its page has class names of its own: `hp-multiples`,
+  `hp-panels` and `hp-legend-list` stay reserved (§3.3). It has four panels
+  where the plan's example text has three.
+* **No page in the variants and no card in the gallery**: multiples are a way
+  to lay charts out, not a chart type, and the gallery draws one chart per
+  card.
+
+**Left open**: PR B, an `align()` in Python and Node (both skip the fixture);
+Firefox and WebKit; Shift+Arrow between panels, later client work. Slope
+panels have one plot, but end labels of different widths put their categories
+at different places in it.

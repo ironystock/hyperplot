@@ -421,20 +421,35 @@ test('a fast pointer never lands in the tooltip: the row under it is read, and a
 
 // ---- Touch and keys. ----
 
+// heard starts listening for the page's next event of a type, and returns a
+// function that waits until the page has handled it and drawn a frame since.
+async function heard(type) {
+  await page.evaluate((type) => {
+    window.heard = false
+    addEventListener(type, () => requestAnimationFrame(() => requestAnimationFrame(() => (window.heard = true))), { once: true })
+  }, type)
+  return () => waitFor(page, () => window.heard, null, { what: `the page to handle a ${type}` })
+}
+
 // touch presses the client points in turn with one finger and lifts it,
-// and returns the tooltip's heading after each.
+// and returns the tooltip's heading after each. It reads the first when the
+// page has handled the press, and a tap (one point) ends when the page has
+// handled its click; a move may bring no event, as the page may scroll
+// instead, so it waits wait ms.
 async function touch(points, wait = 40) {
   const cdp = await page.context().newCDPSession(page)
   const seen = []
   try {
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 })
+    const pressed = await heard('pointerdown')
     for (const [i, [x, y]] of points.entries()) {
       await cdp.send('Input.dispatchTouchEvent', { type: i ? 'touchMove' : 'touchStart', touchPoints: [{ x, y }] })
-      await page.waitForTimeout(wait)
+      await (i ? page.waitForTimeout(wait) : pressed())
       seen.push(await heading())
     }
+    const clicked = points.length === 1 && (await heard('click'))
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-    await page.waitForTimeout(wait)
+    await (clicked ? clicked() : page.waitForTimeout(wait))
   } finally {
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false }).catch(() => {})
     await cdp.detach()

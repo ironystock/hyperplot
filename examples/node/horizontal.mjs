@@ -160,7 +160,8 @@ function valueScale(axis, [lo, hi], zero, L, R, width, fit, magnitudes) {
 // valueLine is a line down the plot at v.
 const valueLine = (v, { T, B }) => `x1="${num(v)}" x2="${num(v)}" y1="${num(T)}" y2="${num(B)}"`
 // zeroLine reports whether the baseline is the zero line: with bars, bullets or diverging bars, when zero is in the domain.
-const zeroLine = ({ series, y }) => series.some((s) => ['bar', 'bullet', 'diverging'].includes(s.type)) && y.y0 <= 0 && y.y1 >= 0
+const fromZero = (s) => ['bar', 'bullet', 'diverging'].includes(s.type)
+const zeroLine = ({ series, y }) => series.some(fromZero) && y.y0 <= 0 && y.y1 >= 0
 const baseline = (ctx) => crisp(zeroLine(ctx) ? ctx.y.map(0) : ctx.L)
 
 /** valueGrid is the content of g.hp-grid: a line per value tick but at the baseline, which is drawn on top. */
@@ -176,20 +177,21 @@ export const valueAxis = (ctx) => '<g class="hp-axis hp-axis-x" aria-hidden="tru
 
 /**
  * rowAnchors returns the anchor of each category's row: the middle of its
- * band, at the end of the mark, or the target, that reaches farthest from
- * the baseline.
+ * band, at the visible end of the mark, or the target, that reaches farthest
+ * from the baseline: the plot's edge nearest zero when the domain leaves zero out.
  */
 export function rowAnchors(ctx) {
   const { x, y, band, L, R } = ctx
-  const base = zeroLine(ctx) ? y.map(0) : L
+  const inside = (v) => Math.max(L, Math.min(R, v)) // NaN stays NaN
+  const base = ctx.series.some(fromZero) ? inside(y.map(0)) : L
   const ends = x.cats.map(() => base)
   for (const s of ctx.series) {
     s.xs.forEach((c, i) => {
       const at = x.index.get(c)
-      for (const v of [s.pyLo[i], s.pyHi[i], hasTarget(s, i) ? y.map(s.target[i]) : NaN]) if (Math.abs(v - base) > Math.abs(ends[at] - base)) ends[at] = v // never for NaN
+      for (const v of [s.pyLo[i], s.pyHi[i], hasTarget(s, i) ? y.map(s.target[i]) : NaN].map(inside)) if (Math.abs(v - base) > Math.abs(ends[at] - base)) ends[at] = v // never for NaN
     })
   }
-  return ends.map((v, i) => [Math.max(L, Math.min(R, v)), band.centre(i)])
+  return ends.map((v, i) => [v, band.centre(i)])
 }
 
 /**

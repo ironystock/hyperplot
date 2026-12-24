@@ -29,7 +29,7 @@ from typing import Optional
 import textwidth
 from hp_wire import parse_time_value, reading
 from hp_wire import epoch_ms, number, time_value
-from render import (DRAWERS, MINUS, MISSING_CELL, RAMP_CLASSES, RAMP_OPACITY, SYMBOLS, TICK_GAP_X, TICK_GAP_Y, Bins, Bubble, Bullet, Cells, Chart, Figure,
+from render import (DASH, DRAWERS, MINUS, MISSING_CELL, RAMP_CLASSES, RAMP_OPACITY, SYMBOLS, TICK_GAP_X, TICK_GAP_Y, Bins, Bubble, Bullet, Cells, Chart, Figure,
                     Mark, Pie, Rule, RuleX, Shape, SpanX, SpanY, annot_list, bin_counts, bin_edges, bin_xy, bubble_fit, candle_prices, choose_mode,
                     compact, cos_sin_deg, draw_cells, draw_overlay, equal_scale, figure_extent, fnv1a, keys,
                     log10, log_domain, log_label, log_ticks, mark_list, nice_thresholds, num, plan, quantile7, ratio, render, shape_arc, shape_circle,
@@ -742,6 +742,17 @@ class Stages(unittest.TestCase):
         svg, table = render(c)
         self.assertEqual(tips(ET.fromstring(svg))['rows'][1]['v'][1], [2, 'p · a', '1, 2'])
         self.assertIn('<td>a</td><th scope="row">2</th><td>0</td><td>1, 2</td>', table)
+
+    def test_dash_labels(self):
+        """A dot's label or a series name that is itself a dash is written
+        as a missing value is (spec §3.8), as Go's TestDashNames has it."""
+        for text in (DASH, f' {DASH} ', f'{DASH}\x01', f'\ufffe {DASH}', f'\x85{DASH}'):
+            a, b = Mark('dot', text, [1, 2], [1, 2], labels=[text, '']), Mark('dot', 'b', [1, 2], [2, 3])
+            for marks in ([a], [a, b], [a, Mark('line', 'l', [1, 2], [2, 3])]):
+                with self.subTest(text=text, marks=len(marks), kind=marks[-1].kind):
+                    svg, table = render(Chart('d', 't', marks))
+                    self.assertEqual(hpcheck.check_spec(svg.encode(), table.encode()), [])
+                    self.assertIn('<span class="hp-sr"> no data</span>', table)
 
     def test_unnamed_series(self):
         """No name and '' are both unnamed, as in Go: 'Series N' for

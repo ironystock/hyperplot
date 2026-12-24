@@ -323,10 +323,11 @@ budget").
   and for sparklines one SVG holding three `Sparkline` renders and the
   stylesheet; its test keeps `preview/` current (`make golden` rewrites
   it) and checks the README's grid against its list of tiles.
-  `examples/recipes/` holds fourteen one-file Go recipes: seven live
+  `examples/recipes/` holds fifteen one-file Go recipes: eight live
   patterns (polling-ptag, sse-stream, filters-form, select-drilldown,
   brush-zoom, htmx guide patterns 1 to 6; sse-events, pattern 2's named
-  SSE events; errors-noswap, the guide's "Errors" section) and seven
+  SSE events; small-multiples, the guide's "Small multiples";
+  errors-noswap, its "Errors" section) and seven
   static ones (static-page, sizing, theming, trace-theme,
   sparkline-table, standalone-svg and shot-map, each with preview SVGs
   its test keeps current and `make golden` rewrites). `examples/README.md` and
@@ -335,7 +336,7 @@ budget").
   (`variants*.browser.mjs` for the variants' pages) opens
   every example in Chrome.
 - **Example clocks.** Every Go server that draws times (showcase,
-  dashboard, sensors, builds, variants and the thirteen recipes other than
+  dashboard, sensors, builds, variants and the fourteen recipes other than
   standalone-svg; shot-map draws none, but takes and checks the same
   flags) takes one flag set: `-addr`, `-speed N` (in (0, 1000], default 1), `-now
   TIME` and `-utc`. `-now` takes an RFC 3339 time (`time.RFC3339Nano`)
@@ -392,6 +393,7 @@ type Chart struct {
                         // default Height follows from its number of rows (W6, see "Layout")
     FontSize    float64 // default 12
     TypeSizes   TypeSizes // per-role text sizes; a zero field means FontSize (see "Layout")
+    MinMargins  Margins // least distances from the edges to the plot, each in [0, 16383] (W15, see "Small multiples")
     X, Y        Axis
     Marks       []Mark
     Stack       bool    // stack Bars (and Areas) instead of grouping/overlapping
@@ -445,6 +447,8 @@ type Axis struct {
                                   // category, not its label; called once per category per render; nil = none
     WrapLabels bool               // X band only: labels that collide wrap in two lines (after a space or an en dash) or stagger
                                   // on two rows before truncating (see "Layout"); keeps the second row whenever set
+    Categories Categories         // X band only: the categories and their order; values in others are not drawn (W15, see
+                                  // "Small multiples"). Y ignores it
     Domain [2]float64             // fixed numeric domain; used when Domain[0] != Domain[1]
     TimeDomain [2]time.Time       // fixed time domain; used when both are non-zero
     Zero   bool                   // always include 0 (bars and areas always do)
@@ -472,7 +476,11 @@ func (s Sparkline) Render() ([]byte, error)
 func (s Sparkline) WriteTo(w io.Writer) (int64, error)  // io.WriterTo
 func (s Sparkline) HTML() (template.HTML, error)        // for html/template, so callers never cast
 func (s Sparkline) Component() Component
-var ErrTooManySeries error  // >8 series: fold into "Other" or use small multiples
+var ErrTooManySeries error  // >8 series: fold into "Other" or use small multiples (Align)
+
+type Margins struct { Top, Right, Bottom, Left float64 }
+type Share int  // ShareXY (default), ShareX, ShareY, ShareNone
+func Align(charts []Chart, share Share) ([]Chart, error)  // small multiples (W15, see "Small multiples")
 
 type Mark interface{ /* sealed */ }    // Line, Area, Bar, Dot, Waterfall, Box, Candle, Cells, Bins, Pie, Funnel, Treemap, Bullet, Gauge, Heatmap, Radar, Units, Dumbbell, Diverging, RuleY, RuleX, SpanX, SpanY, Shape, or pointers to them
 type Line struct { Name string; X Values; Y []float64; Curve Curve; Slot int; Points bool
@@ -1792,8 +1800,9 @@ the Go renderer's exact output, which meets Level 3.
   their own titles and a click on one names its series while anywhere else
   in the band names the category alone. A row's entries are those of mode
   `band` (`plan.entries`): every series in order, or fewer with
-  `Dot.OmitMissing`, with point keys. Its anchor is the end of the mark
-  that reaches farthest from the baseline, at the middle of the band. No
+  `Dot.OmitMissing`, with point keys. Its anchor is the visible end of the
+  mark that reaches farthest from the baseline (with a domain that leaves out
+  zero, from the plot's edge nearest it), at the middle of the band. No
   `line.hp-crosshair` and no `rect.hp-band-hl` is written; the client
   outlines the band. The table is an upright bar chart's. Dots alone are
   read by category too, where an upright chart of dots alone is read by
@@ -2761,6 +2770,90 @@ Two things are not kept clear of: a label at a category between the outer
 ones, where a line starts late or ends early, may cover a point or a label
 of the other side when the categories are closer than it is wide, and the
 label of a `RuleY`, at the right end of the plot, may meet the labels there.
+
+### Small multiples
+
+A figure of small multiples (W15) is N charts, each complete by itself, with
+shared scales, shared colors and plots of one size at one place in their
+`svg`s. It is not one chart: spec §3.2 gives a chart one plot, one metadata
+and one set of ids. The wire has nothing for it, and the client treats each
+panel as any chart; the `multiples` fixture pins what makes panels
+comparable, `data-hp-plot`, `data-hp-x`, `data-hp-y` and a name's slot being
+the same in all of them. `Align` prepares the charts and the page lays them
+out; the [small-multiples recipe](../examples/recipes/small-multiples/) shows
+the figure, its one legend, live updates and a brush for all.
+
+`Align(charts, share)` returns copies (the data columns are shared, nothing
+of the input is written). It takes 1 to 64 charts. Each is planned as
+`Render` would, its plan is read for what the chart alone would draw, and the
+answer is written into fields a caller could set:
+
+- **Colors.** A name has one slot in every chart: a chart's pin (`Slot`) if
+  it has one, else the lowest free slot in order of first appearance. One
+  name pinned to two slots and two names pinned to one are errors that name
+  the chart and the mark. More than eight names in all is
+  `ErrTooManySeries`, wrapped. A `Pie`'s slices and a `Treemap`'s groups are
+  names as a series' is, so "Compute" is one color in a pie and in a line; a
+  `Diverging`'s neutral level takes its slot after the others. A `Heatmap`,
+  whose colors are its values', takes no slot.
+- **Shapes.** A `Dumbbell`'s name has one `Symbol` in every chart too, found
+  the same way, since the shape tells the ends of a dumbbell apart without
+  color. A chart that sets a `Symbol` keeps it, and one that has the shape
+  for another name already picks its own, so that no chart draws two alike.
+- **Domains** (`Domain`, `TimeDomain`). The union of the charts' extents as
+  they stand before rounding (stacking, zero and symmetry included), rounded
+  once. A domain a chart fixes counts as its extent; when the fixed ones hold
+  all the rest, their union is used as it is, unrounded. Bubbles need room
+  that depends on the scale, so the domain is refitted until it holds
+  (at most eight passes; it only grows). A shared axis that is log in one
+  chart and linear in another, or whose x values are of two kinds, is an
+  error. A chart with no x values takes the kind of the others.
+- **Categories** (`X.Categories`): the union, merged so that each chart's
+  order holds where the charts agree; where they contradict each other the
+  earlier chart wins. The steps of a `Waterfall` and the stages of a `Funnel`
+  must keep their order, or it is an error.
+- **Margins** (`MinMargins`): the widest of each side over the charts of one
+  kind, rounded up to 0.01 px, found by laying out again until nothing grows.
+  Charts on axes line up with each other, turned or not; treemaps, pies,
+  gauges and radars each with their own kind. Charts of different sizes get
+  the same margins, not the same plot. One chart alone gets none.
+
+What the axes are for each mark, `share` naming them by role, so that a
+`Horizontal` chart shares its categories as X:
+
+| Mark | X | Y |
+|---|---|---|
+| Line, Area, Bar, Dot, Box, Candle, Waterfall, Bullet, Dumbbell | domain or categories | domain |
+| Diverging | categories | domain, symmetric about zero |
+| Bins, Cells | domain | domain; `Cells` keeps its own `Thresholds`, which it must have |
+| Heatmap | columns | rows and `Thresholds`; two charts that set different ones are an error |
+| Radar | spokes | the scale of the rings |
+| Units | rows | `Per`, the largest that any chart needs |
+| Funnel | stages | nothing: its bars are fractions of its own largest |
+| Pie, Treemap, Gauge | nothing | nothing |
+
+`Bubble.Max` is shared unless `share` is `ShareNone`. An empty chart takes
+part: it draws the shared axes and adds no values to a domain, but its bars
+still ask for zero and its `Diverging` marks for zero in the middle.
+
+Two fields it sets are of use without it:
+
+- `X.Categories` fixes a band axis's categories. The renderer compacts and
+  reorders each mark's columns to the list before anything else reads them,
+  so a value in an unlisted category has no mark, row, table row or say in
+  the Y domain, and a listed one without values keeps an empty band. The
+  callbacks that take an index (`ValueFormat`, `LabelFormat`) still get the
+  caller's.
+- `MinMargins` are least margins, measured from the svg's edges to the
+  plot's (`data-hp-plot`); the layout uses larger ones where labels need
+  them. Two that leave less than 1 px shrink in proportion. The round charts
+  (`Pie`, `Gauge`, `Radar`) shrink and center in what is left. A chart whose
+  height follows from its rows grows instead.
+
+Not done: `Align` cannot see that charts will get different widths from
+autosize, or two ids that are the same; and end labels (`Line.EndLabels`)
+move the categories in by what each chart's own labels need, so slope panels
+have one plot but not one place for a category.
 
 ## Visual spec (from data-viz practice; non-negotiable defaults)
 
@@ -3815,6 +3908,9 @@ Rules:
   An empty value (`Dot.ValueFormat`'s `""`, a marker with no value worth
   reading) is not missing: its cell is empty and the announcement reads
   the entry's name alone (`"Keller · 10: Goals"`), never "no data".
+  A caller's own text may be a dash too: a formatter's, a `Dot`'s label or
+  a series' name, with or without spaces around it. The table then writes
+  the same cell, since the dash would be skipped whoever wrote it.
 - **Screen-reader browse mode.** NVDA and JAWS stay in browse mode on a focused
   `role="img"`, where the arrow keys move their virtual cursor and never reach
   the page, so keyboard reading works for screen-reader users only after they
@@ -6066,7 +6162,14 @@ open" below.
   client's scripts and the stylesheet are unchanged. All additive, so the
   spec stays version 1. What the build changed from the plan is in its
   §21. The Python and Node examples draw all three (2026-12-24; their
-  fixtures are in `HPREQUIRE`). Open: Firefox and Safari. **W2 (parts and the waterfall)**:
+  fixtures are in `HPREQUIRE`). Open: Firefox and Safari.
+  **W15 (small multiples): done in Go** (2026-12-24):
+  `Align` and `Share`, `Axis.Categories` and `Chart.MinMargins` (see "Small
+  multiples" under "Layout"); the `multiples` fixture, with `panels` in its
+  input and the `same` assertion in both validators; and the
+  small-multiples recipe. The spec, the client's scripts and the stylesheet
+  are unchanged. What the build changed from the plan is in its §22. Open:
+  the Python and Node ports (both skip the fixture). **W2 (parts and the waterfall)**:
   `Waterfall` (see "Public API", "Visual spec" and the Waterfall entry
   under "Output structure"); values with parts in the payload, the native
   titles and the table's part columns (spec.md §3.5, §3.7, §3.8, with
@@ -6974,8 +7077,10 @@ open" below.
 - Log axes (W12: `Axis.Log`, `scale.Log`) are done in the Go server and
   the Python and Node examples. Open: a brush on a log x axis in
   `hx-plot-brush.js`.
-- Small multiples: a helper that lays out one chart per group with shared
-  scales, which `ErrTooManySeries` already recommends.
+- Small multiples (W15: `Align`, `Axis.Categories`, `Chart.MinMargins`) are
+  done in the Go server, with a recipe; the client needed nothing. Open: an
+  `align()` in the Python and Node examples (`multiples` joins `HPREQUIRE`
+  with them), and Shift+Arrow between panels, which is client work.
 - Labeled points: an annotation at one (x, y) with a note, beyond
   `RuleY`, `RuleX`, `SpanX` and `SpanY` (W13, done above). A labeled
   `Dot` covers part of it today.
@@ -7123,7 +7228,8 @@ open" below.
   `Times`. A `Heatmap` takes no annotation, so the chosen day is outlined
   by a generated stylesheet that matches `data-hp-i`. The left margin
   follows the widest tick label, so charts stacked on one time axis pad
-  their labels to line up. After a quick press on a brushable chart, Chrome
+  their labels to line up; `Chart.MinMargins` (W15) now does this, and the
+  showcase has yet to use it. After a quick press on a brushable chart, Chrome
   leaves an empty `style` attribute on the `<svg>` (`removeAttribute` on a
   style it has not serialized yet, in `hx-plot-brush.js`), which htmx's
   settle copies on an `innerHTML` swap: a console error under a strict
@@ -7309,9 +7415,7 @@ open" below.
   wider than Go's dots, so that its rows can break earlier and the plot
   start a row lower. The clip of a chart whose series with a symbol have no
   point yet is a plain dot's.
-  A rulex lies on its row's half pixel; Go draws it 1 px higher in the
-  rare chart where the row's place down equals the plot's right edge
-  (`annot.go` holds it to `p.r`, meant for upright rules). Under about 100 px of width, value ticks that a
+  Under about 100 px of width, value ticks that a
   bubble's domain leaves too close are thinned where Go lets them touch,
   so the plot's right edge can differ there too. A value tick of 10000 is
   wider than Go's "10K", so a crowded axis can keep fewer ticks than Go's.

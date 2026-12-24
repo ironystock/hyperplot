@@ -6,7 +6,7 @@
 //
 // writes OUT/<fixture>/chart.svg and table.html (or frame-*.svg for the
 // slide fixture). Every fixture of spec 1 but markers-time, above-time,
-// keyorder-xy and bar-keys-band is supported: line-time, empty, bars-band, escaping, collisions, scatter-xy, slide, waterfall-band (a
+// keyorder-xy, bar-keys-band and multiples is supported: line-time, empty, bars-band, escaping, collisions, scatter-xy, slide, waterfall-band (a
 // waterfall's type "waterfall" and its "totals"), box-band (a box's
 // type "box" with "samples" or "stats", and "minMax"), candle-time (a
 // candle's type "candle" with "open", "high", "low" and "close") and
@@ -42,6 +42,7 @@
 // optional.
 // So is keyorder-xy, whose chart sets "keyOrder": this renderer writes no
 // "ko", so the client steps left to right, which spec §3.5 allows.
+// And it does not align panels on shared axes, so multiples is skipped too.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -100,6 +101,7 @@ export function renderFixtures(out) {
     const file = join(fixtures, name, 'input.json')
     if (!existsSync(file)) continue
     const input = JSON.parse(readFileSync(file, 'utf8'))
+    if (input.panels) continue
     const charts = input.frames ? Object.entries(input.frames) : [['chart', input.chart]]
     if (!charts.every(([, c]) => supported(c))) continue
     mkdirSync(join(out, name), { recursive: true })

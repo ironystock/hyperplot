@@ -85,6 +85,16 @@ type Chart struct {
 	// and 96. It sizes every kind of chart text that TypeSizes leaves at
 	// zero; the visible title is 1.25 times it, rounded.
 	FontSize float64
+	// MinMargins sets the least distances, in pixels, from the edges of the
+	// chart to its plot (the box data-hp-plot writes, inside the axis
+	// labels); the layout uses larger ones where labels need them. Charts of
+	// one size with the same margins line up, on a page or from one update
+	// to the next; [Align] sets them for you. Each must be 0 to 16383. Two
+	// that leave less than 1 px of plot between them shrink in proportion. A
+	// [Pie], [Gauge] or [Radar] stays round: where it reaches past them it
+	// shrinks, and moves to the middle of what they leave. A chart whose
+	// height follows from its rows grows by them instead.
+	MinMargins Margins
 	// TypeSizes sets the font size of each kind of chart text; see
 	// [TypeSizes]. The zero value draws all of them at FontSize.
 	TypeSizes TypeSizes
@@ -307,6 +317,22 @@ type Axis struct {
 	// ("Mar 3, 2026 2:05 PM"), which adds the zone to such repeated wall
 	// times ("Nov 1, 2026 1:30 AM EDT", "Nov 1, 2026 1:30 AM EST").
 	TimeValueFormat func(time.Time) string
+	// Categories fixes the categories of a band axis and their order,
+	// first to last, in place of the order in which the marks first have
+	// them. Values in categories that are not listed are not drawn and have
+	// no row, and do not count toward the Y domain; a listed category
+	// without a value keeps its place on the axis, and among bars and other
+	// marks read by category its row, with "–". List every weekday, say, so
+	// that a day without data stays, or give several charts one list, as
+	// [Align] does. Each may be listed once.
+	//
+	// It applies to X, and so to the rows of a chart with Horizontal, the
+	// columns of a [Heatmap], the spokes of a [Radar] and the rows of
+	// [Units]. A [Waterfall] and a [Funnel], whose steps follow from one
+	// another, need all of theirs listed, in their order. Marks over [Times]
+	// or [Floats] are an error, as is Log. A [Pie], a [Treemap] and a
+	// [Gauge] have no such axis and ignore it, as Y does.
+	Categories Categories
 	// CategoryFormat returns the tick label drawn for a category on a
 	// band axis, such as "Bkhd" for "Backhand" on a narrow chart; ""
 	// draws no label for that band. It affects tick labels only: ids,
@@ -397,6 +423,9 @@ type Axis struct {
 	// the plot, for charts whose plot edge is drawn by the data, such as
 	// the boards of a rink. It applies to X only.
 	NoLine bool
+
+	// shared is what Align adds to the fields above.
+	shared sharedAxis
 }
 
 // LegendMode controls when a chart draws its legend.
@@ -463,7 +492,10 @@ var errNilChart = errors.New("hyperplot: nil *Chart")
 // not finite, an unknown Icon, or a Per or Icon unlike the first's, a
 // Dumbbell or a Diverging alone, beside another kind of data mark or over
 // other categories than the first's, an odd number of Diverging marks whose
-// middle one is not Neutral, or Neutral on any other, EndLabels on a Line
+// middle one is not Neutral, or Neutral on any other, MinMargins out of
+// range, X.Categories with a category listed twice, over x values that are
+// not Categories or without a Waterfall's or a Funnel's steps in their
+// order, EndLabels on a Line
 // over anything but Categories, or with Horizontal a mark other than a Bar,
 // Box, Bullet, Diverging, Dot, Dumbbell, Funnel, Units, RuleY, RuleX, SpanX
 // or SpanY, or x values other than Categories.

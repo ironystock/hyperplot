@@ -229,15 +229,17 @@ def baseline(p: Plan) -> Optional[float]:
 
 def anchors(p: Plan) -> list[tuple[float, float]]:
     """Each row's anchor (spec §3.5.1): the middle of its band's height, at
-    the end of the mark, a bullet's target among them, that reaches farthest
-    from the baseline, or at the baseline without one, inside the plot."""
-    zero = baseline(p)
-    base = p.left if zero is None else p.y.py(zero)
+    the visible end of the mark, a bullet's target among them, that reaches
+    farthest from the baseline, or at the baseline without one. Where the
+    domain leaves out zero, that is the edge the bars come in from."""
+    def inside(x: float) -> float:
+        return min(max(x, p.left), p.right)
+    base = inside(p.y.py(0.0)) if any(s.kind in ('bar', 'bullet') for s in p.series) else p.left
     out = []
     for r in p.rows:
-        ends = [p.y.py(v) for pts in r.points for pt in pts for v in (pt.lo, pt.hi, pt.target) if v is not None]
+        ends = [inside(p.y.py(v)) for pts in r.points for pt in pts for v in (pt.lo, pt.hi, pt.target) if v is not None]
         far = max(ends, key=lambda v: abs(v - base), default=base)
-        out.append((min(max(far, p.left), p.right), r.px))
+        out.append((far, r.px))
     return out
 
 

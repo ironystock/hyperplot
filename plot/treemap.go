@@ -254,7 +254,9 @@ func (m *treemap) build(p *plan, marks []markView) (*elChart, error) {
 // layout divides the content box among the groups, then each group's box
 // among its leaves.
 func (m *treemap) layout(p *plan, e *elChart, top float64) {
-	p.l, p.r, p.t, p.b = r2(p.cl), r2(p.cr), r2(top), r2(p.cb)
+	p.l, p.r, p.t, p.b = p.cl, p.cr, top, p.cb
+	p.holdBox()
+	p.l, p.r, p.t, p.b = r2(p.l), r2(p.r), r2(p.t), r2(p.b)
 	m.at = box{p.l, p.t, p.r, p.b}
 	total := 0.0
 	for _, g := range m.all {

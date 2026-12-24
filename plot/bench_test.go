@@ -270,3 +270,36 @@ func BenchmarkSparkline(b *testing.B) {
 		}
 	}
 }
+
+// BenchmarkAlign12 is a page of small multiples: twelve panels of three
+// lines over 60 points, aligned and drawn.
+func BenchmarkAlign12(b *testing.B) {
+	x := make(Floats, 60)
+	for i := range x {
+		x[i] = float64(i)
+	}
+	charts := make([]Chart, 12)
+	for p := range charts {
+		c := Chart{ID: "p" + strconv.Itoa(p), Title: "Panel", Width: 240, Height: 160, Legend: LegendHide}
+		for s := range 3 {
+			y := make([]float64, len(x))
+			for i := range y {
+				y[i] = float64((i*(s+2)+p*7)%50 + s*40)
+			}
+			c.Marks = append(c.Marks, Line{Name: "s" + strconv.Itoa(s), X: x, Y: y})
+		}
+		charts[p] = c
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		panels, err := Align(charts, ShareXY)
+		if err != nil {
+			b.Fatal(err)
+		}
+		for i := range panels {
+			if _, err := panels[i].Render(); err != nil {
+				b.Fatal(err)
+			}
+		}
+	}
+}

@@ -65,7 +65,8 @@ type plan struct {
 	// on axes. A plan has series or el, never both.
 	el *elChart
 
-	// Categories of a band x axis, in order of first appearance.
+	// Categories of a band x axis: X.Categories, or those of the marks in
+	// order of first appearance.
 	cats   []string
 	catIdx map[string]int
 	catKey []string
@@ -80,6 +81,11 @@ type plan struct {
 	tMin, tMax time.Time // time x
 	hasX       bool
 	yLo, yHi   float64
+	// What the marks ask of the automatic domains (set by extents): that
+	// they hold zero (Axis.Zero, bars), that the Y domain has zero in its
+	// middle (Diverging), and that the x domain is the extent itself, not
+	// rounded (Bins).
+	zeroX, zeroY, centered, wholeX bool
 	// The widening of an automatic x domain on each side for a Candle's
 	// first and last bodies (see candlePad): xPad on a linear axis, tPad
 	// on a time axis. Zero for none.
@@ -136,6 +142,14 @@ type plan struct {
 	yLin, xLin linearAxis
 	yLog, xLog logAxis
 
+	// margins is Chart.MinMargins, as planMargins returns it, and autoH
+	// whether the chart's height follows from its rows, not from Height.
+	margins Margins
+	autoH   bool
+	// frame holds the margins the first layout gave the plot, before
+	// EqualScale shrank it, for Align.
+	frame Margins
+
 	// Layout: content box (inside the standalone margin) and plot box.
 	cl, cr, ct, cb float64
 	l, r, t, b     float64
@@ -177,13 +191,48 @@ type xScale struct {
 	timeFmt func(time.Time) string
 }
 
+// newPlan plans c: everything Render writes and Table reads.
 func newPlan(c *Chart) (*plan, error) {
+	p, err := preparePlan(c)
+	if err != nil {
+		return nil, err
+	}
+	if p.el != nil {
+		p.setFrame()
+		return p, nil
+	}
+	var pre *plan
+	if c.EqualScale {
+		cp := *p
+		pre = &cp
+	}
+	p.layoutAll()
+	p.setFrame()
+	if pre != nil {
+		frame := p.frame
+		p.equalScale(pre)
+		p.frame = frame
+	}
+	p.annotLayout()
+	p.snapDots()
+	return p, nil
+}
+
+// setFrame notes the margins around the plot as the layout first drew them.
+func (p *plan) setFrame() { p.frame = Margins{p.t, p.w - p.r, p.h - p.b, p.l} }
+
+// preparePlan is newPlan up to the layout of a chart on axes: the checks,
+// the series and their extents. An element chart it plans in full.
+func preparePlan(c *Chart) (*plan, error) {
 	p := &plan{c: c, xUnit: shorten(c.X.Unit, maxUnit), yUnit: shorten(c.Y.Unit, maxUnit)}
 	var err error
 	if p.w, err = dimension("Width", c.Width, defaultWidth); err != nil {
 		return nil, err
 	}
 	if p.h, err = dimension("Height", c.Height, defaultHeight); err != nil {
+		return nil, err
+	}
+	if p.margins, err = c.planMargins(p.w); err != nil {
 		return nil, err
 	}
 	switch f := c.FontSize; {
@@ -279,17 +328,7 @@ func newPlan(c *Chart) (*plan, error) {
 	}
 	p.extents()
 	p.bubMax = p.bubbleMax()
-	var pre *plan
-	if c.EqualScale {
-		cp := *p
-		pre = &cp
-	}
-	p.layoutAll()
-	if pre != nil {
-		p.equalScale(pre)
-	}
-	p.annotLayout()
-	p.snapDots()
+	p.stepX, p.stepY = c.X.sharedStep(), c.Y.sharedStep()
 	return p, nil
 }
 
@@ -643,6 +682,18 @@ func (p *plan) buildSeries(views []markView) error {
 		p.series = append(p.series, s)
 		p.kinds = p.kinds.with(s.kind)
 	}
+	list, err := p.c.catList()
+	if err != nil {
+		return err
+	}
+	if list != nil {
+		if err := p.checkCatList(); err != nil {
+			return err
+		}
+		p.xk = xBand
+	} else if p.xk == xNone {
+		p.xk = p.c.X.shared.kind // the axis of the charts it is aligned with
+	}
 	if err := p.checkAnnotKinds(); err != nil {
 		return err
 	}
@@ -671,8 +722,7 @@ func (p *plan) buildSeries(views []markView) error {
 	if p.xk == xBand {
 		p.catIdx = make(map[string]int)
 		seenCat := make(map[string]bool)
-		for _, s := range p.series {
-			cats, _ := s.x.(Categories)
+		add := func(cats Categories) {
 			for _, c := range cats {
 				if _, ok := p.catIdx[c]; !ok {
 					p.catIdx[c] = len(p.cats)
@@ -680,6 +730,16 @@ func (p *plan) buildSeries(views []markView) error {
 					p.catKey = append(p.catKey, uniqueKey(c, seenCat))
 				}
 			}
+		}
+		if list != nil {
+			if err := p.useCatList(list); err != nil {
+				return err
+			}
+			add(list)
+		}
+		for _, s := range p.series {
+			cats, _ := s.x.(Categories)
+			add(cats) // none but those of a list
 		}
 		p.tickOptions()
 	}
@@ -724,7 +784,7 @@ func (s *series) dotValueText() {
 	s.fvals = make([]string, len(s.y))
 	for i, y := range s.y {
 		if !math.IsNaN(s.hi[i]) {
-			s.fvals[i] = validText(s.valueFmt(i, y))
+			s.fvals[i] = dashText(validText(s.valueFmt(i, y)))
 		}
 	}
 }
@@ -1442,6 +1502,10 @@ func (p *plan) extents() {
 		}
 	}
 	p.annotExtents()
+	p.zeroX = p.c.X.Zero
+	p.zeroY = p.c.Y.Zero || p.has(kindBar, kindArea, kindWaterfall, kindBins, kindBullet)
+	p.centered = p.has(kindDiverging)
+	p.wholeX = p.firstBins() != nil
 	p.xPad, p.tPad = p.candlePad()
 }
 
@@ -1460,14 +1524,14 @@ func (p *plan) yDomain() (lo, hi float64, fixed bool) {
 		lo, hi = logDomain(lo, hi)
 		return lo, hi, false
 	}
-	if p.has(kindDiverging) {
+	if p.centered {
 		lo, hi = divergingDomain(lo, hi)
 		return lo, hi, false
 	}
 	if lo > hi { // no data
 		lo, hi = 0, 1
 	}
-	if p.has(kindBar, kindArea, kindWaterfall, kindBins, kindBullet) || p.c.Y.Zero {
+	if p.zeroY {
 		lo, hi = math.Min(lo, 0), math.Max(hi, 0)
 		if lo == 0 && hi == 0 {
 			// All zeros: keep the baseline at the bottom.
@@ -1496,11 +1560,11 @@ func (p *plan) xDomain() (lo, hi float64, fixed bool) {
 	if lo > hi {
 		lo, hi = 0, 1
 	}
-	if p.c.X.Zero {
+	if p.zeroX {
 		lo, hi = math.Min(lo, 0), math.Max(hi, 0)
 	}
 	lo, hi = padDegenerate(lo, hi)
-	return lo, hi, p.firstBins() != nil
+	return lo, hi, p.wholeX
 }
 
 // padDegenerate widens an empty interval around its single value, so

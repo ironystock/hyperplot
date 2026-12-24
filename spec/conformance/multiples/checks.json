@@ -1,0 +1,88 @@
+{
+  "fixture": "multiples",
+  "about": "Small multiples: three charts of one figure with shared axes, each a complete spec-1 chart with its own ids, metadata and table. No element ties them together: what makes them comparable is that the geometry attributes agree, and that a name has one color in all of them.",
+  "level": 3,
+  "input": "input.json",
+  "reference": {
+    "panel-1": "panel-1.svg", "panel-1-table": "panel-1-table.html",
+    "panel-2": "panel-2.svg", "panel-2-table": "panel-2-table.html",
+    "panel-3": "panel-3.svg", "panel-3-table": "panel-3-table.html"
+  },
+  "forbid": {
+    "elements": ["script", "foreignObject"], "attrs": ["style"], "attrPrefixes": ["on"],
+    "where": [
+      { "sel": "svg", "attrs": ["transform"] },
+      { "sel": "g.hp-marks", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-labels", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-axis-x", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-hover", "attrs": ["transform"], "deep": true },
+      { "sel": "rect.hp-band-hl", "attrs": ["transform"] }
+    ]
+  },
+  "same": [
+    { "sel": "svg", "attr": "viewBox" },
+    { "sel": "svg", "attr": "data-hp-plot", "note": "the plots have one size and one position, though US alone needs four-digit y labels" },
+    { "sel": "svg", "attr": "data-hp-x", "note": "the x domain holds every panel's times" },
+    { "sel": "svg", "attr": "data-hp-y", "note": "the y domain holds every panel's values" },
+    { "sel": "g.hp-series[data-hp-series=\"p50\"]", "attr": "class", "note": "a name keeps its slot, whatever the order of a panel's series" },
+    { "sel": "g.hp-series[data-hp-series=\"p95\"]", "attr": "class" }
+  ],
+  "server": [
+    { "frame": "panel-1", "sel": "svg", "count": 1, "classes": ["hp"], "attrs": { "id": "lat-eu", "data-hp": "1", "aria-labelledby": "lat-eu-title" } },
+    { "frame": "panel-2", "sel": "svg", "count": 1, "classes": ["hp"], "attrs": { "id": "lat-us", "data-hp": "1", "aria-labelledby": "lat-us-title" } },
+    { "frame": "panel-3", "sel": "svg", "count": 1, "classes": ["hp"], "attrs": { "id": "lat-apac", "data-hp": "1", "aria-labelledby": "lat-apac-title" } },
+    { "frame": "panel-1", "sel": "svg > title", "count": 1, "text": "Latency, EU" },
+    { "frame": "panel-2", "sel": "svg > title", "count": 1, "text": "Latency, US" },
+    { "frame": "panel-3", "sel": "svg > title", "count": 1, "text": "Latency, APAC" },
+    {
+      "frame": "panel-1", "sel": "svg", "attrs": { "data-hp-x": "time 1772546400000 1772548200000" }, "should": true,
+      "note": "14:00 to 14:30, the union of the panels' times"
+    },
+    { "frame": "panel-1", "sel": "svg", "attrs": { "data-hp-y": "linear 0 2000" }, "should": true },
+    { "frame": "panel-1", "sel": "g.hp-series[data-hp-series=\"p50\"]", "count": 1, "classes": ["hp-s1"], "should": true },
+    { "frame": "panel-2", "sel": "g.hp-series[data-hp-series=\"p50\"]", "count": 1, "classes": ["hp-s1"], "should": true },
+    { "frame": "panel-3", "sel": "g.hp-series", "count": 1, "classes": ["hp-s1"], "attrs": { "data-hp-series": "p50" }, "should": true },
+    {
+      "frame": "panel-1", "sel": "g.hp-hover > metadata.hp-tips", "count": 1,
+      "tips": {
+        "mode": "x", "count": 4,
+        "k": ["2026-03-03T14:00:00Z", "2026-03-03T14:10:00Z", "2026-03-03T14:20:00Z", "2026-03-03T14:30:00Z"],
+        "names": ["p50", "p95"]
+      }
+    },
+    {
+      "frame": "panel-2", "sel": "g.hp-hover > metadata.hp-tips", "count": 1,
+      "tips": {
+        "mode": "x", "count": 3,
+        "k": ["2026-03-03T14:10:00Z", "2026-03-03T14:20:00Z", "2026-03-03T14:30:00Z"],
+        "names": ["p95", "p50"]
+      },
+      "note": "a panel's rows are its own data: the shared domain adds none"
+    },
+    {
+      "frame": "panel-3", "sel": "g.hp-hover > metadata.hp-tips", "count": 1,
+      "tips": {
+        "mode": "x", "count": 2,
+        "k": ["2026-03-03T14:00:00Z", "2026-03-03T14:20:00Z"],
+        "names": ["p50"]
+      }
+    },
+    { "frame": "panel-1", "in": "table", "sel": "table.hp-table", "count": 1, "attrs": { "id": "lat-eu-table" } },
+    { "frame": "panel-2", "in": "table", "sel": "table.hp-table", "count": 1, "attrs": { "id": "lat-us-table" } },
+    { "frame": "panel-3", "in": "table", "sel": "table.hp-table", "count": 1, "attrs": { "id": "lat-apac-table" } },
+    { "frame": "panel-1", "in": "table", "sel": "tbody > tr", "count": 4 },
+    { "frame": "panel-2", "in": "table", "sel": "tbody > tr", "count": 3 },
+    { "frame": "panel-3", "in": "table", "sel": "tbody > tr", "count": 2 }
+  ],
+  "client": {
+    "panels": {
+      "about": "Each panel is a chart of its own to the client: a pointer, a focus or a click in one reads that one's metadata, and an event names it. One x domain and one plot make a drag at the same place in any panel the same brush.",
+      "keyboard": [
+        { "panel": "panel-1", "keys": ["Home"], "live": "Mar 3, 2026 2:00 PM: p50 22 ms, p95 41 ms" },
+        { "panel": "panel-2", "keys": ["Home"], "live": "Mar 3, 2026 2:10 PM: p95 640 ms, p50 210 ms" },
+        { "panel": "panel-3", "keys": ["Home", "ArrowRight"], "live": "Mar 3, 2026 2:20 PM: p50 340 ms" }
+      ],
+      "brush": { "from": 100, "to": 160, "charts": ["lat-eu", "lat-us", "lat-apac"], "x0": "2026-03-03T14:10:59.15Z", "x1": "2026-03-03T14:21:49.949Z" }
+    }
+  }
+}

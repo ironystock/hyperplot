@@ -222,6 +222,8 @@ func (m *gauge) layout(p *plan, e *elChart, top float64) {
 	m.left, m.right = p.cl, p.cr
 	m.cx = math.Round((p.cl + p.cr) / 2)
 	m.cy = math.Round(top + (h-row-r+gaugeReach)/2 + r)
+	cx, t, r := p.holdRound(m.cx, m.cy-r, r, 0.5, 4)
+	m.cx, m.cy = cx, t+r
 	m.ro = r
 	m.ri = r - math.Max(math.Round(r/4), 3)
 	m.textY = m.cy + 4 + p.fTick/2

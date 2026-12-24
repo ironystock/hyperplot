@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"math"
 	"strconv"
-	"strings"
 )
 
 // Range is one qualitative range of a [Bullet] or a [Gauge], such as
@@ -98,7 +97,7 @@ func (p *plan) partText(v float64) string { return noDash(p.yValue(v)) }
 // noDash returns the text of a part, or "", a part left out, for one that a
 // formatter has made a dash of: the table would read it as missing.
 func noDash(s string) string {
-	if strings.TrimSpace(s) == missing {
+	if bareDash(s) {
 		return ""
 	}
 	return s

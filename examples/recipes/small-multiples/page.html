@@ -1,0 +1,110 @@
+{{define "page" -}}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<!-- noSwap: an error page never replaces the panels, and the 204 that
+     answers an ignored brush or an aged-out zoomed poll swaps nothing.
+     The array replaces htmx's default. -->
+<meta name="htmx-config" content='{"noSwap":[204,304,"4xx","5xx"]}'>
+<title>Small multiples · hyperplot recipe</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/hx-plot.css">
+<link rel="stylesheet" href="/static/app.css">
+<!-- htmx and hx-ptag load in order and without defer (a deferred htmx
+     4.0.2 can start before a deferred extension has loaded). hx-plot.js and
+     its brush companion may defer: htmx waits for DOMContentLoaded, which
+     runs after deferred scripts, in order. -->
+<script src="https://cdn.jsdelivr.net/npm/htmx.org@4.0.2/dist/htmx.min.js" integrity="sha384-6NzMyCdh08UZ4b4M17SJJKQLdDijx4z2IqqKLKD0Q/PzCFQLpFuk3konY0WgqbTy" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/htmx.org@4.0.2/dist/ext/hx-ptag.js" integrity="sha384-R20vL2ppRMMKzN1SVZdVpoeW1yH54eSH8rX3jz9NqpuWNqzwR5ngAqhCcKnK/b1s" crossorigin="anonymous"></script>
+<script defer src="/static/hx-plot.js"></script>
+<script defer src="/static/hx-plot-brush.js"></script>
+</head>
+<body>
+<main>
+  <h1>Small multiples</h1>
+  <p class="lede">One panel per region, all on the same axes. Drag across any panel to zoom all of them, or focus one, mark a range with Shift and the arrow keys and press Enter.</p>
+  {{- /*
+    The brush (spec/spec.md §5.4). hx-plot:brush lets the reader brush every
+    chart inside this element, and the shared x domain makes a drag in any
+    of them the same range. hx-target + hx-swap="outerMorph": the answer is
+    the whole polling element, because only that can change its hx-get (now
+    with the range). hx-sync="replace": a brush aborts a request already
+    queued here.
+  */}}
+  <div class="zoom" hx-plot:brush hx-get="/panels" hx-trigger="htmx:plot:brush"
+       hx-target="#panels" hx-swap="outerMorph" hx-sync="replace">
+    <div id="zoom-bar" class="zoom-bar">{{template "toolbar" .}}</div>
+    <figure class="multiples">
+      <figcaption>Spend per hour by region and service. The {{.Count}} panels share both axes, so heights compare from one to the next.</figcaption>
+      {{- /*
+        One legend for all the panels, which leave theirs out (LegendHide).
+        Class hp gives the list the theme's colors, light and dark, and
+        hp-key hp-sN is what a chart's own key carries, so it keeps its
+        color under forced colors too. The extension looks for svg.hp only.
+      */}}
+      <ul class="legend hp">
+        {{- range .Services}}
+        <li><span class="hp-key hp-s{{.Slot}}" aria-hidden="true"></span>{{.Name}}</li>
+        {{- end}}
+      </ul>
+      {{template "figure-body" .}}
+    </figure>
+  </div>
+</main>
+</body>
+</html>
+{{- end}}
+
+{{define "figure-body" -}}
+{{- /*
+  The polling element holds every panel, because a new y domain is news for
+  all of them. hx-get carries the range of a zoomed figure, so its polls stay
+  zoomed. hx-ptag: the tag of the panels as rendered here, so even the first
+  poll can be a 304. hx-sync="closest .zoom:drop": polls share the .zoom
+  element's queue, so a late poll cannot swap an unzoomed figure back.
+*/ -}}
+<div id="panels" class="panels" hx-get="{{.URL}}" hx-trigger="every 5s"
+     hx-swap="innerMorph" hx-ptag="{{.Tag}}" hx-sync="closest .zoom:drop">{{.Panels}}</div>
+{{- end}}
+
+{{define "panels" -}}
+{{- /*
+  Each panel's heading is for the page; the svg has its own name, "Spend,
+  EU". The client keeps an open <details> open across the morph.
+*/ -}}
+{{range .}}
+<section class="panel">
+  <h2>{{.Name}}{{if .Empty}} <span class="note">No data in this range</span>{{end}}</h2>
+  {{.SVG}}
+  <details><summary>View {{.Name}} as table</summary><div class="table-scroll" tabindex="0" role="region" aria-label="Spend, {{.Name}}: data table">{{.Table}}</div></details>
+</section>
+{{- end}}
+{{end}}
+
+{{define "toolbar" -}}
+{{- /*
+  role="status": a polite live region. A zoom answers with this toolbar in
+  an <hx-partial>, and the morph changes the text of the same element, so
+  screen readers announce what the request did (spec/spec.md §5.5).
+*/ -}}
+<p id="zoom-status" class="status" role="status">{{.Status}}</p>
+{{- /*
+  The same zoom without a pointer (spec/spec.md §5.5): hp-x0 and hp-x1 are
+  plain form fields, and the server reads datetime-local values in the
+  charts' time zone. Without script, action="/" loads the zoomed page. The
+  form shares the .zoom queue like the brush.
+*/}}
+<form class="zoom-form" action="/" method="get" aria-label="Zoom to a time range"
+      hx-get="/panels" hx-target="#panels" hx-swap="outerMorph" hx-sync="closest .zoom:replace">
+  <label>From <input type="datetime-local" name="hp-x0" step="1" value="{{.From}}" required></label>
+  <label>To <input type="datetime-local" name="hp-x1" step="1" value="{{.To}}" required></label>
+  <button type="submit">Zoom</button>
+</form>
+{{- if .Zoomed}}
+<a class="live" href="/" hx-get="/panels?zoom=out" hx-target="#panels" hx-swap="outerMorph"
+   hx-sync="closest .zoom:replace">Back to live</a>
+{{- end}}
+{{- end}}

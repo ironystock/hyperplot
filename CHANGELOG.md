@@ -18,6 +18,21 @@ under **Changed** and marked **Breaking**.
   latitude, any date from 1970 to 2100, computed with the standard library
   and tested against the US Naval Observatory's tables; every choice has
   an address and works without JavaScript. `go run ./examples/showcase`.
+- Small multiples (Go): `plot.Align` takes up to 64 charts and returns copies
+  with the same axes (`plot.Share` says which), one color (and one shape,
+  for dumbbells) per series name and plots of one size at one place, for a page to lay out side by side. It
+  works for every chart type, as far as each has axes to share. The new
+  [small-multiples recipe](examples/recipes/small-multiples/) shows four live
+  panels with one legend, zoomed together by a brush of any of them.
+- `Axis.Categories` (Go) fixes the categories of a chart and their order: a
+  weekday without data keeps its place, and values in other categories are
+  left out.
+- `Chart.MinMargins` (Go) sets the least margins around the plot, so that
+  charts of one size line up.
+- Conformance: the `multiples` fixture, whose `input.json` has `panels`, and
+  the `same` assertion, an attribute with one value in every panel, in both
+  validators. The spec and the client are unchanged. The Python and Node
+  examples do not align panels yet and skip it.
 - Radars (Go): `plot.Radar` draws a series as a closed outline over 3 to 12
   spokes, up to five on the same spokes and one scale. The pointer reads
   every series on the nearest spoke (`"Speed: 2025 80, 2026 65"`), and a
@@ -276,6 +291,13 @@ under **Changed** and marked **Breaking**.
 - The Python example writes a lone surrogate as U+FFFD in the table of a
   chart with rows, and in a pie's sizes and titles, as in the metadata. It
   dropped it there, so the two differed (spec §3.7, §3.8).
+- A dash with spaces around it from a format of the caller's, and a dot's
+  label or a series name that is itself a dash, no longer stand in the
+  table as a bare dash, which screen readers skip: the cell is written as a
+  missing value is (spec §3.8). In Go, and in the Python and Node examples.
+- hpcheck asks a server for everything over one connection for as long as
+  the server keeps it open. A long run opened thousands, which on Windows
+  could use up the ports and fail with WinError 10048.
 
 ## [0.20.0] - 2026-12-23
 

@@ -83,7 +83,7 @@ func (p *plan) parts(s *series, i int) []string {
 		out[1] = p.yValue(s.total[i])
 	}
 	for k, v := range out {
-		if v == missing {
+		if bareDash(v) {
 			out[k] = "" // a formatter's dash is no value: the table writes it as missing
 		}
 	}

@@ -12,10 +12,10 @@ import unittest
 import xml.etree.ElementTree as ET
 
 from hp_wire import reading
-from render import DASH, MAX_CELLS, Chart, Heatmap, Mark, Pie, Rule, fnv1a, render
+from render import DASH, MAX_CELLS, Bubble, Cells, Chart, Funnel, Heatmap, Mark, Pie, Rule, Treemap, fnv1a, render
 from render_fixtures import FIXTURES, chart_from_input
 from render_treemap import box_path
-from test_render import failed_assertions, rendered, tips
+from test_render import failed_assertions, hpcheck, rendered, tips
 from test_rows import ODD, Checks, box, description, drawn, plot, texts, with_class
 from textwidth import width
 
@@ -265,6 +265,25 @@ class Heatmaps(Checks):
         self.assertEqual(texts(root, 'hp-cell-label'), ['<2>'])
         self.assertEqual([r['v'][0][2] for r in tips(root)['rows']], [DASH, '<2>&'])
         self.assertIn('<td>&lt;2&gt;&amp;</td>', render(chart(m, unit='&'))[1])
+
+    def test_dash_with_spaces(self):
+        """A format whose text is a dash with spaces around it gives no
+        value: the table writes the missing form, never a bare dash (spec
+        §3.8), as Go's TestFormatterDash has it."""
+        dash, ys, cats = lambda v: f' {DASH}\x01', [1, 2], ['a', 'b']
+        cells = dict(x0=0, y0=0, size=1, cols=2, values=ys, thresholds=[1])
+        for mark, more in ((Heatmap('n', cats, ['r', 'r'], ys, show_values=True, format=dash), {}),
+                           (Pie('n', cats, ys, format=dash), {}),
+                           (Funnel('n', cats, ys, format=dash), {}),
+                           (Treemap('n', cats, ys, format=dash), {}),
+                           (Cells('n', **cells, format=dash), {}),
+                           (Cells('n', **cells, texts=[f' {DASH}', f'{DASH} ']), {}),
+                           (Mark('dot', 'n', [1, 2], ys, size=ys), {'bubble': Bubble(format=dash)})):
+            with self.subTest(type(mark).__name__):
+                svg, table = render(Chart('d', 'D', [mark], **more))
+                self.assertEqual(hpcheck.check_spec(svg.encode(), table.encode()), [])
+                self.assertIn('<span class="hp-sr"> no data</span>', table)
+                self.assertNotRegex(table, f'<td>\\s*{DASH}\\s*</td>')
 
 
 if __name__ == '__main__':

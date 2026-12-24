@@ -33,9 +33,12 @@ func (p *plan) valueLine(v float64) []svg.Attr {
 	return []svg.Attr{svg.N("x1", p.l), svg.N("x2", p.r), svg.N("y1", v), svg.N("y2", v)}
 }
 
+// zeroKinds are the marks that grow from zero.
+var zeroKinds = []seriesKind{kindBar, kindArea, kindWaterfall, kindBins, kindBullet, kindDiverging}
+
 // zeroLine reports whether the baseline is the zero line (see baselineY).
 func (p *plan) zeroLine() bool {
-	if !p.has(kindBar, kindArea, kindWaterfall, kindBins, kindBullet, kindDiverging) {
+	if !p.has(zeroKinds...) {
 		return false
 	}
 	d := p.y.Domain()

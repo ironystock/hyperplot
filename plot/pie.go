@@ -320,7 +320,7 @@ func (p *plan) sizeText(v float64) string {
 	if f := p.c.Y.Format; f != nil {
 		s = f(v)
 	}
-	if s == missing {
+	if bareDash(s) {
 		return "" // a formatter's dash is no value (see plan.parts)
 	}
 	return s + p.yUnit
@@ -412,8 +412,10 @@ func (m *pie) layout(p *plan, e *elChart, top float64) {
 		r = math.Min(r, w/2-columnReach-widest)
 	}
 	m.ro = math.Max(math.Floor(r), 4)
-	m.ri = r2(m.ro * m.Hole)
 	reach := m.ro + sliceReach
+	cx, t, reach := p.holdRound(m.cx, m.cy-reach, reach, 1, 4+sliceReach)
+	m.cx, m.cy, m.ro = cx, t+reach, reach-sliceReach
+	m.ri = r2(m.ro * m.Hole)
 	p.l, p.r, p.t, p.b = m.cx-reach, m.cx+reach, m.cy-reach, m.cy+reach
 	for i, s := range m.slices {
 		row := &e.rows[i]

@@ -1,5 +1,5 @@
 // Every example in a real browser (examples/README.md): the two pages of
-// the showcase, the Go dashboard, sensors, builds and gallery, the chart types, the fourteen Go recipes,
+// the showcase, the Go dashboard, sensors, builds and gallery, the chart types, the fifteen Go recipes,
 // and the Python and Node servers; variants.browser.mjs,
 // variants-shapes.browser.mjs, variants-parts.browser.mjs and
 // variants-comparisons.browser.mjs open the variants' pages the same way. Each one is started on a free port in turn, opened
@@ -55,6 +55,7 @@ const examples = [
   { name: 'filters-form', go: 'recipes/filters-form', charts: 3, check: filterChange },
   { name: 'select-drilldown', go: 'recipes/select-drilldown', charts: 1, check: selectService },
   { name: 'brush-zoom', go: 'recipes/brush-zoom', charts: 1, check: brushZoom },
+  { name: 'small-multiples', go: 'recipes/small-multiples', charts: 4, live: '#spend-us', liveTimeout: 40000 },
   { name: 'errors-noswap', go: 'recipes/errors-noswap', charts: 1, live: '#requests', liveTimeout: 25000 },
   { name: 'static-page', go: 'recipes/static-page', charts: 2, check: hover },
   { name: 'sizing', go: 'recipes/sizing', charts: 3, check: autosized },

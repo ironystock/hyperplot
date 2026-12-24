@@ -426,8 +426,12 @@ func (p *plan) annotLayout() {
 				if !ok {
 					continue
 				}
+				edge := p.r
+				if p.turn {
+					edge = p.b
+				}
 				xr := crisp(x)
-				if xr > p.r && x <= p.r {
+				if xr > edge && x <= edge {
 					xr-- // on the plot's right edge: the half pixel inside it
 				}
 				add(annotItem{
