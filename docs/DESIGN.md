@@ -6703,8 +6703,8 @@ open" below.
   chart and table, and so was every random one compared. A horizontal
   chart has Go's rows, ids, order, titles, table, description, name column
   and automatic height, but the renderer's own looks: square bars, one
-  legend row (Go wraps a long one), its linear ticks
-  (thinned where their labels would crowd) and values without thousands
+  legend row (Go wraps a long one, and drops it from a low chart), its
+  linear ticks (thinned where their labels would crowd) and values without thousands
   separators, K or M. No axis titles are drawn (`y_label` names the values
   in the description), a dot's label does not dodge another's, and an
   anchor may lie under 1 px from Go's, which snaps its baselines. A bar mark
