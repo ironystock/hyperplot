@@ -205,6 +205,17 @@ class Align(Figures):
             c = replace(out[0], x_domain=d, y_domain=d)
             self.assertEqual(render(c), render(replace(c, shared=None)), d)
 
+    def test_one_step(self):
+        """Panels of one width have the same ticks, though the wide labels
+        of one leave it a narrower plot than the others have alone."""
+        bins, wide = of(Bins('b', [0, 700], [1]), width=340), line(1e6, 2e6, 33333333, xs=[0, 350, 700], width=340)
+        for name, charts in (('bins', (bins, wide)), ('a fixed domain', (line(1, 2, 3, x_domain=(0, 700), width=340), wide)),
+                             ('no data', (bins, wide, of(width=340)))):
+            with self.subTest(name):
+                _, docs = self.aligned('x', *charts)
+                self.assertEqual(self.same(docs, 'plot', 'x')[1], 'linear 0 700')
+                self.assertEqual([ticks(d, 'x') for d in docs], [['0', '500']] * len(docs))
+
     def test_categories(self):
         """One list of categories, in which a chart keeps the places of those
         it lacks."""

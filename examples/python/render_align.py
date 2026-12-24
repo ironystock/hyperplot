@@ -32,7 +32,7 @@ import render_rows
 import render_treemap
 import render_units
 from hp_wire import wire_text
-from render import (_KIND_VALUES, _UNIX, ANNOTATIONS, ELEMENTS, MAX_CELLS, MAX_SERIES, NAMED, ONCE_PER_CATEGORY, RuleX,
+from render import (_KIND_VALUES, _UNIX, ELEMENTS, MAX_CELLS, MAX_SERIES, NAMED, ONCE_PER_CATEGORY, RuleX,
                     SpanX, Chart, Draft, Heatmap, Margins, Mark, Pie, Shared, Ticks, Units, XExtent, _annot_xs,
                     _check_id, _desc, _shift, _x_kind, bubble_max, lay_out, plan, prepare, x_linear)
 from render_comparisons import fill_shapes
@@ -404,18 +404,25 @@ class _Figure:
                 ticks['x'][i] = Ticks(p.x.domain, getattr(p.x, 'step', 0.0), getattr(p.x, 'extended', False))
 
     def unite(self, axis: str, own: dict[int, Ticks]) -> None:
-        """Give the charts the union of the domains they draw. A chart whose
-        domain is that keeps its ticks; a domain that bubbles extended ends
-        on no round number, so all take the widest step of those."""
+        """Give the charts the union of the domains they draw. One that
+        bubbles extended ends on no round number, so all take the widest
+        step of those. Else charts of one width take the widest step with
+        which one of them drew that domain: how many ticks fit goes by the
+        plot, and they are about to get the narrowest plot of them."""
         if (domain := _union((t.domain for t in own.values()), _instant if axis == 'x' and self.kind == 'time' else
                              lambda v: v)) is None:
             return
         step = max((t.step for t in own.values() if t.extended), default=0.0)
+        drawn: dict[float, float] = {}  # by width
+        for i, t in own.items():
+            if t.domain == domain:
+                w = self.out[i].width
+                drawn[w] = max(drawn.get(w, 0.0), t.step)
         for i in self.axes:
-            t = own.get(i)
-            if t:
-                own[i] = replace(t, domain=domain)
-            t = Ticks(domain, step, True) if step else t if t and t.step and t.domain == domain else None
+            if i in own:
+                own[i] = replace(own[i], domain=domain)
+            t = Ticks(domain, step or drawn.get(self.out[i].width, 0.0), bool(step))
+            t = t if t.step else None
             shared = replace(self.out[i].shared or Shared(), **{axis: t})
             self.set(i, shared=shared, **{f'{axis}_domain': domain})
 
