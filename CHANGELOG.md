@@ -298,6 +298,10 @@ under **Changed** and marked **Breaking**.
 - hpcheck asks a server for everything over one connection for as long as
   the server keeps it open. A long run opened thousands, which on Windows
   could use up the ports and fail with WinError 10048.
+- A fixed `TimeDomain` whose ends are one time (Go) draws what lies at other
+  times at its own place, a second on each side of that time, as `data-hp-x`
+  says. It drew all of it in the middle of the plot. Points in those two
+  seconds have rows.
 
 ## [0.20.0] - 2026-12-23
 

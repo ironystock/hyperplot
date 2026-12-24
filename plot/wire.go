@@ -52,6 +52,10 @@ func msSince(ms float64, t time.Time) float64 {
 	return float64(t.Unix()*1000-int64(whole)) + (float64(t.Nanosecond())/1e6 - frac)
 }
 
+// instantPad is what a time domain of a single instant shows on each side
+// of it.
+const instantPad = time.Second
+
 // timeWire returns the drawn time domain for data spanning [t0, t1], in
 // epoch ms: the float64 numbers data-hp-x writes, rounded outward until
 // they hold [t0, t1]. The chart is drawn through these very numbers
@@ -60,11 +64,14 @@ func msSince(ms float64, t time.Time) float64 {
 // float64 resolves about 0.24 µs, and a domain a few microseconds wide
 // written as rounded ends misplaced keys by tens of pixels. Ends that are
 // whole milliseconds (or any exact float64) are kept as they are. A single
-// instant stays one; it is drawn mid-plot.
+// instant gets instantPad on each side, which puts it mid-plot: its epoch
+// ms can be off by half a float64 step (up to 16 µs in year 9999), which is
+// negligible against two seconds but not two milliseconds.
 func timeWire(t0, t1 time.Time) [2]float64 {
 	f0, f1 := epochMS(t0), epochMS(t1)
 	if !t0.Before(t1) {
-		return [2]float64{f0, f0}
+		pad := float64(instantPad / time.Millisecond)
+		return [2]float64{f0 - pad, f0 + pad}
 	}
 	for msSince(f0, t0) < 0 {
 		f0 = math.Nextafter(f0, math.Inf(-1))
@@ -77,10 +84,10 @@ func timeWire(t0, t1 time.Time) [2]float64 {
 
 // timeX maps a time to its x position through the drawn time domain.
 func (p *plan) timeX(t time.Time) float64 {
-	f0, f1 := p.x.ms[0], p.x.ms[1]
-	if f0 == f1 {
-		return (p.l + p.r) / 2
+	if d := p.x.tim.Domain; t.Equal(d[0]) && t.Equal(d[1]) {
+		return (p.l + p.r) / 2 // exactly, whatever the padded ends round to
 	}
+	f0, f1 := p.x.ms[0], p.x.ms[1]
 	// As scale.Linear.Map: the conversion stops an FMA, so every platform
 	// computes the same bits. For whole-second or whole-millisecond data
 	// the ratio is the one scale.Time computed, bit for bit.
@@ -121,26 +128,23 @@ func (p *plan) geometryAttrs() []svg.Attr {
 	}
 	switch p.xk {
 	case xTime:
-		// A single instant is widened by a second each way: its epoch ms
-		// can be off by half a float64 step (up to 16 µs in year 9999),
-		// which is negligible against two seconds but not two milliseconds.
-		attrs = append(attrs, svg.A("data-hp-x", "time "+wireDomain(p.x.ms[0], p.x.ms[1], 1000)))
+		attrs = append(attrs, svg.A("data-hp-x", "time "+wireDomain(p.x.ms[0], p.x.ms[1])))
 	case xBand:
 		attrs = append(attrs, svg.A("data-hp-x", "band"))
 	case xLinear:
 		d := p.x.lin.Domain()
-		attrs = append(attrs, svg.A("data-hp-x", p.x.lin.Kind()+" "+wireDomain(d[0], d[1], 1)))
+		attrs = append(attrs, svg.A("data-hp-x", p.x.lin.Kind()+" "+wireDomain(d[0], d[1])))
 	}
 	d := p.y.Domain()
-	return append(attrs, svg.A("data-hp-y", p.y.Kind()+" "+wireDomain(d[0], d[1], 1)))
+	return append(attrs, svg.A("data-hp-y", p.y.Kind()+" "+wireDomain(d[0], d[1])))
 }
 
 // wireDomain writes a domain as "d0 d1" with d0 < d1. The scales draw a
-// degenerate domain (one point, or a time axis whose data has a single
-// instant) at the middle of the range, so widening it symmetrically, by
+// degenerate domain (one point) at the middle of the range, so widening it
+// symmetrically, by
 // pad or by the smallest power-of-two multiple of pad that changes d0,
 // describes the same drawing; the spec requires d0 < d1.
-func wireDomain(d0, d1, pad float64) string {
+func wireDomain(d0, d1 float64) string {
 	if d0 > d1 {
 		d0, d1 = d1, d0
 	}
@@ -148,6 +152,7 @@ func wireDomain(d0, d1, pad float64) string {
 		d0 = 0
 	}
 	if !(d0 < d1) || math.IsInf(d1, 0) {
+		pad := 1.0
 		for d0-pad == d0 || d0+pad == d0 {
 			pad *= 2
 		}

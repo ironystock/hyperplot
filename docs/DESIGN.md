@@ -2181,7 +2181,9 @@ stays at f; neither has a role.
   widens by up to one float64 step at each end (about 0.24 µs near 2026), so
   100 ns data fills about half the plot rather than all of it. `scale.Time`
   over the exact extent still places and labels the ticks. A single instant
-  is drawn mid-plot and written widened by 1 s each way; band → categories in order of first appearance across marks. Band X labels thin
+  is drawn mid-plot with 1 s on each side, and written so; a fixed
+  `TimeDomain` with equal ends is one, and what lies at other times is
+  drawn at its own place in those two seconds or past them; band → categories in order of first appearance across marks. Band X labels thin
   out to every k-th label when they would collide, and lines and dots on a band
   axis are placed at band centers.
 - **Candle width (W3):** over `Categories` a candle takes a single bar's

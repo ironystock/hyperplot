@@ -48,18 +48,17 @@ func TestWireNumber(t *testing.T) {
 
 func TestWireDomain(t *testing.T) {
 	for _, tc := range []struct {
-		d0, d1, pad float64
-		want        string
+		d0, d1 float64
+		want   string
 	}{
-		{0, 100, 1, "0 100"},
-		{100, 0, 1, "0 100"},
-		{5, 5, 1, "4 6"},
-		{1772546400000, 1772546400000, 1, "1772546399999 1772546400001"},
-		{1772546400000, 1772546400000, 1000, "1772546399000 1772546401000"},
-		{1e300, 1e300, 1, "9.999999999999999e+299 1.0000000000000002e+300"},
+		{0, 100, "0 100"},
+		{100, 0, "0 100"},
+		{5, 5, "4 6"},
+		{1772546400000, 1772546400000, "1772546399999 1772546400001"},
+		{1e300, 1e300, "9.999999999999999e+299 1.0000000000000002e+300"},
 	} {
-		if got := wireDomain(tc.d0, tc.d1, tc.pad); got != tc.want {
-			t.Errorf("wireDomain(%v, %v, %v) = %q, want %q", tc.d0, tc.d1, tc.pad, got, tc.want)
+		if got := wireDomain(tc.d0, tc.d1); got != tc.want {
+			t.Errorf("wireDomain(%v, %v) = %q, want %q", tc.d0, tc.d1, got, tc.want)
 		}
 	}
 }
@@ -361,6 +360,65 @@ func TestInvalidUTF8CategoriesKeyAsWritten(t *testing.T) {
 	}
 	if !strings.Contains(string(out), `"k":"x`+repl+`"`) || strings.Contains(string(out), "\xff") {
 		t.Errorf("bars: the key is not the written category:\n%s", out)
+	}
+}
+
+// TestTimeDomainOfOneInstant checks a fixed TimeDomain whose ends are one
+// time: the plot shows a second on each side of it, as data-hp-x says, so
+// what lies at other times is drawn at its own place and has a row when it
+// is inside, and the time itself stays in the middle.
+func TestTimeDomainOfOneInstant(t *testing.T) {
+	t0 := time.Date(2026, 3, 3, 10, 0, 0, 0, time.UTC)
+	at := func(ms ...int) Times {
+		ts := make(Times, len(ms))
+		for i, v := range ms {
+			ts[i] = t0.Add(time.Duration(v) * time.Millisecond)
+		}
+		return ts
+	}
+	const mid = (25.35 + 628) / 2
+	x := func(ms float64) float64 { return mid + ms/2000*(628-25.35) }
+	for _, tt := range []struct {
+		name string
+		mark Mark
+		xs   []float64
+		d    string // part of the drawing
+	}{
+		{"bins", Bins{Name: "n", Edges: at(-600, -200, 200, 600, 1000, 1400), Y: []float64{1, 2, 3, 4, 4}}, []float64{x(-400), x(0), x(400), x(800)}, `d="M146.38,298V225.5H265.91V298Z"`},
+		{"line", Line{Name: "n", X: at(-3000, -1000, 0, 500, 5000), Y: []float64{0, 1, 2, 3, 4}}, []float64{x(-1000), x(0), x(500)}, `d="M-577.31,298L25.35,225.5L326.67,153L477.34,80.5L1833.31,8"`},
+		{"one point", Line{Name: "n", X: at(0), Y: []float64{4}}, []float64{x(0)}, `cx="326.67"`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			c := &Chart{
+				ID: "c", Width: 640, X: Axis{TimeDomain: [2]time.Time{t0, t0}}, Y: Axis{Domain: [2]float64{0, 4}},
+				Marks: []Mark{tt.mark, RuleX{X: at(-1500, 500), Labels: []string{"out", "in"}}},
+			}
+			b, err := c.Render()
+			if err != nil {
+				t.Fatal(err)
+			}
+			s := string(b)
+			for _, want := range []string{`data-hp-plot="25.35 8 628 298"`, `data-hp-x="time 1772531999000 1772532001000"`, tt.d, ">in</text>"} {
+				if !strings.Contains(s, want) {
+					t.Errorf("no %s in %s", want, s)
+				}
+			}
+			if strings.Contains(s, ">out</text>") {
+				t.Error("a rule outside the domain is drawn")
+			}
+			xs := candleTips(t, c).Xs
+			if len(xs) != len(tt.xs) {
+				t.Fatalf("rows at %v, want %v", xs, tt.xs)
+			}
+			for i, want := range tt.xs {
+				if math.Abs(xs[i]-want) > 0.01 {
+					t.Errorf("row %d at %v, want %v", i, xs[i], want)
+				}
+			}
+			if v := checkSpec(b, nil); len(v) > 0 {
+				t.Errorf("spec violations: %s", strings.Join(v, "\n"))
+			}
+		})
 	}
 }
 
