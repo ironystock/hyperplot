@@ -210,6 +210,30 @@ test('under reduced motion the new frame appears at once', async () => {
   }
 })
 
+const SLIDE = 350 // ms, the extension's default duration
+const DRAWN = 6 // the least frames the browser must draw in that time for a test to judge the slide
+
+// slideFrames loads path, runs sample(arg) in the page, which makes one swap
+// and returns its frames, and returns those; the first skip of them precede
+// the swap. A busy machine may draw only two or three frames while the
+// window slides, which cannot show how it moves, so such a run is made
+// again, up to eight times in all. It is told by every frame the browser
+// drew in the slide's time, moving or not: a chart that fails to slide, or
+// stops early, does not get another run.
+async function slideFrames(t, page, path, sample, arg, skip = 0) {
+  const drawn = []
+  while (drawn.length < 8) {
+    await page.goto(path)
+    await waitFor(page, () => window.hyperplot?._ && window.htmx, null, { what: 'the extension' })
+    const frames = await page.evaluate(sample, arg)
+    const after = frames.slice(skip)
+    drawn.push(after.filter((f) => f.t - after[0].t < SLIDE).length)
+    if (drawn.at(-1) >= DRAWN) return frames
+    t.diagnostic(`attempt ${drawn.length}: the browser drew ${drawn.at(-1)} frames in the slide's ${SLIDE} ms, too few to judge it`)
+  }
+  assert.fail(`the browser drew ${drawn.join(', ')} frames in the ${SLIDE} ms of eight slides; the test needs ${DRAWN} in one`)
+}
+
 // sampleAnnotations runs in the page: it triggers the swap of #w to the next
 // frame of chart id and records, on every animation frame for ms
 // milliseconds from the swap on, the drawn transform of the first series
@@ -290,9 +314,7 @@ test('rules and spans stay anchored to their data while the window slides', asyn
   )
   server.frames('/annotations-next', [B])
   const { page, errors } = await launch(server.url)
-  await page.goto(server.url + '/annotations')
-  await waitFor(page, () => window.hyperplot?._ && window.htmx, null, { what: 'the extension' })
-  const frames = await page.evaluate(sampleAnnotations, [id, 600])
+  const frames = await slideFrames(t, page, server.url + '/annotations', sampleAnnotations, [id, 600])
   const end = frames.at(-1)
   const xa = (e) => e.cls.split(/\s+/).includes('hp-xa')
   const moving = frames.filter((f) => Math.abs(f.series[4]) > 0.01)
@@ -352,6 +374,7 @@ function sampleBins([id, ms]) {
   const was = new Map([...svg().querySelectorAll('path.hp-bin')].map((el) => [el.id, el]))
   const before = svg().getAttribute('data-hp-x')
   const sample = () => ({
+    t: performance.now(),
     bars: [...svg().querySelectorAll('path.hp-bin')].map((el) => {
       const m = matrix(el.parentNode).multiply(matrix(el))
       return { id: el.id, kept: was.get(el.id) === el, d: el.getAttribute('d'), drawn: getComputedStyle(el).d, m: [m.a, m.b, m.c, m.d, m.e, m.f] }
@@ -385,9 +408,7 @@ test('time bins slide sideways, keep their nodes and read the interval under the
   )
   server.frames('/bins-next', [B])
   const { page, errors } = await launch(server.url)
-  await page.goto(server.url + '/bins')
-  await waitFor(page, () => window.hyperplot?._ && window.htmx, null, { what: 'the extension' })
-  const [before, ...frames] = await page.evaluate(sampleBins, ['bt', 600])
+  const [before, ...frames] = await slideFrames(t, page, server.url + '/bins', sampleBins, ['bt', 600], 1)
   const end = frames.at(-1)
   // The box a bar is drawn in: its path is M x0,base V top H x1 V base Z.
   const box = (b) => {

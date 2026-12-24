@@ -4999,7 +4999,11 @@ Python.
   vertex and every tick label move left steadily; `slide: false` and
   reduced motion snap. Since W13 it also checks that a chart's vertical
   rules and shaded ranges (`hp-xa`) stay anchored to their data while
-  the window slides. `HP_REPO` runs them against another checkout (the
+  the window slides. The two tests of one swap (those rules and ranges,
+  and time bins) repeat a run in which the browser drew fewer than six
+  frames, moving or not, in the slide's 350 ms, up to eight runs in all;
+  a chart that does not slide fails the first run that drew enough.
+  `HP_REPO` runs them against another checkout (the
   committed v0 tree fails both files, which is how the fixes were
   verified), and `HP_SHOTS` saves screenshots. `extension.browser.mjs`
   needs no Go: `harness.startStatic()` serves the client scripts, htmx and

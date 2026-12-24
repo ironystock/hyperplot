@@ -104,13 +104,17 @@ after(cleanup)
 const noErrors = () => assert.deepEqual(browser.errors.splice(0).map((e) => e.message), [], 'page errors')
 const ready = () => waitFor(page, () => window.hyperplot?.marks && window.htmx, null, { what: 'the extension and the companion' })
 
-// open loads path and records every select's detail in window.__sel.
+// open loads path and records every select's detail in window.__sel, and in
+// window.__req how many requests htmx has started and finished.
 async function open(path) {
   await page.goto(server.url + path)
   await ready()
   await page.evaluate(() => {
     window.__sel = []
     document.addEventListener('htmx:plot:select', (e) => window.__sel.push(e.detail))
+    window.__req = { started: 0, finished: 0 }
+    document.addEventListener('htmx:before:request', () => window.__req.started++)
+    document.addEventListener('htmx:finally:request', () => window.__req.finished++)
   })
 }
 
@@ -138,9 +142,11 @@ test('every keyed dot selects at its centre pixel, with its own series and key',
     await sel(),
     dots.map((d) => ({ x: d.key.replace(/^\D+-/, ''), series: d.series, key: d.key })),
   )
-  // A request carries the dot's parameters.
+  // A request carries the dot's parameters. The selects above made requests
+  // too, and htmx holds one back while another is out and starts it in the
+  // same task as that one's end: none is left once all have finished.
+  await waitFor(page, () => window.__req.started > 0 && window.__req.started === window.__req.finished, null, { what: 'the requests of those selects' })
   const before = server.log.filter((r) => r.path === '/detail').length
-  await page.waitForTimeout(400)
   const d = dots.find((d) => d.key === 'g-10')
   await page.mouse.click(Math.round(d.x), Math.round(d.y))
   await waitFor(page, (n) => document.getElementById('got')?.textContent === String(n), before + 1, { what: 'the request' })
