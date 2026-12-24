@@ -61,10 +61,13 @@
     // capture records the d of every series path before a swap, or returns
     // nothing where CSS tweens d itself. It changes nothing: htmx or the
     // page can still cancel the swap, and then a running tween goes on.
+    // It leaves out a dot drawn as a symbol (path.hp-dot), which then
+    // snaps: the client finds a dot by the centre its d opens with
+    // (spec/spec.md §3.3), which a tween would write wrong while it runs.
     capture(I, svg) {
       if (!T.force && css()) return
       const pre = new Map()
-      for (const p of svg.querySelectorAll('g.hp-series path')) pre.set(p, p.getAttribute('d'))
+      for (const p of svg.querySelectorAll('g.hp-series path:not(.hp-dot)')) pre.set(p, p.getAttribute('d'))
       return pre
     },
     // play ends the chart's running tween and tweens the paths whose d the

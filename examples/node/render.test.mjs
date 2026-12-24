@@ -11,7 +11,7 @@ import { elements, fixture, fixtureProblems, parseXml, select, text } from './te
 const NUMBER = /^-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?$/
 
 // Every fixture of spec 1 but markers-time, above-time, dot-keys-xy,
-// keyorder-xy, bar-keys-band, dot-keys-x, log-y and log-x: the fifteen this example
+// dot-symbols-xy, keyorder-xy, bar-keys-band, dot-keys-x, log-y and log-x: the fifteen this example
 // must pass (the Makefile's HPREQUIRE), and slide.
 test('fixture markers-time is skipped: a dot\'s valueTexts and omitMissing are not read', () => {
   assert.equal(supported(JSON.parse(fixture('markers-time/input.json')).chart), false)
@@ -67,6 +67,26 @@ test('fixture dot-keys-xy is skipped: a dot\'s classes and keys are not read', (
   const problems = fixtureProblems('dot-keys-xy', { ...docs, chart: plain })
   assert.ok(problems.length > 0)
   for (const p of problems) assert.match(p, /on-goal|missed|data-hp-key|tips p/)
+})
+
+test('fixture dot-symbols-xy is skipped: a dot\'s symbol and symbols are not read', () => {
+  const chart = JSON.parse(fixture('dot-symbols-xy/input.json')).chart
+  assert.equal(supported(chart), false)
+  // Either field alone is enough, whatever else the mark sets.
+  for (const { classes, keys, ...m } of chart.marks) assert.equal(supported({ ...chart, marks: [m] }), false)
+  // The checker still reads its assertions: the reference passes, and a
+  // chart that draws every dot as a circle, as this renderer would, fails
+  // only shoulds about the symbols.
+  const docs = { chart: fixture('dot-symbols-xy/chart.svg'), table: fixture('dot-symbols-xy/table.html') }
+  assert.deepEqual(fixtureProblems('dot-symbols-xy', docs), [])
+  const plain = docs.chart
+    .replace(/<path (class="hp-dot[^"]*") d="M([^,]*),([^H]*)H[^"]*"([^>]*)>(.*?)<\/path>/g, '<circle $1 cx="$2" cy="$3" r="4"$4>$5</circle>')
+    .replace(/<path (class="hp-key[^"]*") d="[^"]*"/, '<circle $1 cx="66.91" cy="9" r="4"')
+    .replace(/ (data-hp-symbol|paint-order|stroke-linejoin)="[^"]*"/g, '')
+  assert.doesNotMatch(plain, /<path class="hp-(dot|key)|symbol/)
+  const problems = fixtureProblems('dot-symbols-xy', { ...docs, chart: plain })
+  assert.ok(problems.length > 0)
+  for (const p of problems) assert.match(p, /data-hp-symbol|(path|circle)\.hp-dot/)
 })
 
 for (const [name, keyed] of [

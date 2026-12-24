@@ -525,7 +525,7 @@ keeps its slot colour ([DESIGN.md](docs/DESIGN.md#css-themecss)).
 | `Line` | A 2 px line per series | Linear, monotone or step curves; breaks at `NaN`; end dot (`EndRadius` sizes it), optional point dots (`PointRadius` sizes them) |
 | `Area` | A filled wash with a line on top | Stacks with `Chart.Stack`; `Base` draws a band between two series; end dot (`EndRadius` sizes it) |
 | `Bar` | One column per category | Grouped side by side, or stacked with `Chart.Stack`; rounded data ends; `Keys` gives each bar a key of yours, which a select sends as `hp-key` |
-| `Dot` | One point per value | Scatter plots; optional per-point `Labels`, drawn beside the dots where they fit and read in full by tooltips and the table (`LabelFormat` draws shorter text; `LabelsAvoidLines` moves them off lines); `ValueFormat` sets the value they read, or none for a marker; `XFormat` sets the x they read (a game clock for an event on a rink), or none; `OmitMissing` leaves sparse markers out of tooltip rows where they have no point; `Above` draws them over the axes and rules (goals on a zero line); `Classes` puts your own CSS classes on single points (filters in plain CSS); `Keys` gives each point a key of yours, which a select sends as `hp-key`; `Radius` sizes the dots; with `Size`, bubbles whose area shows a third value on one scale for every series (`Chart.Bubble`); tooltips read "41 ms; Requests 1.2K" |
+| `Dot` | One point per value | Scatter plots; optional per-point `Labels`, drawn beside the dots where they fit and read in full by tooltips and the table (`LabelFormat` draws shorter text; `LabelsAvoidLines` moves them off lines); `ValueFormat` sets the value they read, or none for a marker; `XFormat` sets the x they read (a game clock for an event on a rink), or none; `OmitMissing` leaves sparse markers out of tooltip rows where they have no point; `Above` draws them over the axes and rules (goals on a zero line); `Classes` puts your own CSS classes on single points (filters in plain CSS); `Keys` gives each point a key of yours, which a select sends as `hp-key`; `Symbol` and `Symbols` draw squares, x's, triangles or diamonds in place of circles, for a series or for single points; `Radius` sizes the dots; with `Size`, bubbles whose area shows a third value on one scale for every series (`Chart.Bubble`); tooltips read "41 ms; Requests 1.2K" |
 | `Waterfall` | A running total as floating bars | Increases hollow, decreases filled, totals from zero in neutral ink, 1 px links between steps; `Totals` marks opening balances and subtotals; `Keys` gives each step a key of yours, as `Bar`'s; tooltips read "Change +12; Total 140" |
 | `Box` | A box plot: quartiles, median and whiskers per category | From raw `Samples` (R-7 quartiles, Tukey 1.5 IQR whiskers, outliers as hollow dots; `MinMax` for whiskers to the extremes) or precomputed `Stats`; several `Box` marks sit side by side; tooltips read "Low 2; Q1 4; Median 5; Q3 7; High 9; Outliers 2 (21, 40); n 40" |
 | `Candle` | A candlestick per x value: wick from low to high, body from open to close | Up hollow, down filled, in one colour (never red and green); OHLC bars when bodies are under 5 px wide; time, linear or category x; tooltips read "Open 10.2; High 12; Low 9.8; Close 11.5; Change +1.3" |
@@ -728,10 +728,9 @@ Known gaps, all on the [roadmap](docs/DESIGN.md#roadmap):
 - The extension is tested in Node against a fake DOM and in Chrome. Firefox
   and Safari are untested, and the Safari tween companion has never run in
   Safari.
-- The core script is about 18 KiB minified and 7.8 KiB gzipped (the
+- The core script is about 20 KiB minified and 8.6 KiB gzipped (the
   extension's [size table](client/README.md#size)), larger than first
-  planned; its budget was raised to 20 KiB and 8.5 KiB rather than cut,
-  and it has not been trimmed yet.
+  planned; its budget has been raised twice, to 22 KiB and 9.5 KiB now.
 - Touch readers can't brush, and mobile screen-reader users can't select or
   brush, in spec 1; pages should offer the plain HTML equivalents.
 - The Go renderer has no horizontal bars, bars on a time axis,

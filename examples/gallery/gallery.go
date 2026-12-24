@@ -167,6 +167,11 @@ var sections = []section{
 				Note:  "Labels go where they fit. In the crowd at the lower right there is no room for \"catalog\", so it is only in the tooltip and the table.",
 			},
 			{
+				Title: "Symbols",
+				Chart: scatterSymbols,
+				Note:  "One series whose points differ by form: a failed build is an x, a canceled one a square. Every symbol has the area of the circle, though the ring around it cuts into every one but the x, which looks a little heavier. The tooltip's key is drawn as the point's symbol. The legend does not explain single points' symbols, so say on the page what they mean, as this note does.",
+			},
+			{
 				Title: "Log scales",
 				Chart: scatterLog,
 				Note:  "Both axes on a log scale, where a power law is a straight line. Hover, the arrow keys and select work as on any scatter plot; a log x axis is not brushed or slid.",

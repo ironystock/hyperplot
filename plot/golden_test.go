@@ -696,6 +696,28 @@ var goldenCases = []goldenCase{
 			},
 		}
 	}},
+	{"dot_symbols", true, func() *Chart {
+		// Dot.Symbol and Dot.Symbols: every symbol beside a circle, in a
+		// series of its own symbol per point (its legend key stays a dot),
+		// a series drawn as triangles with a labeled point (the label
+		// clears the apex), and one of large x's, whose arms cross a
+		// triangle's; a triangle on the plot's top edge stays whole.
+		return &Chart{
+			ID: "symbols", Title: "Shots by kind", Width: 480, Height: 240,
+			X: Axis{Domain: [2]float64{0, 9}}, Y: Axis{Domain: [2]float64{0, 10}},
+			Marks: []Mark{
+				Dot{
+					Name: "Home", X: Floats{1, 2, 3, 4, 5, 6}, Y: []float64{3, 3, 3, 3, 3, 3},
+					Symbols: []string{"", "square", "x", "triangle", "triangle-down", "diamond"},
+				},
+				Dot{
+					Name: "Away", X: Floats{1, 3, 5, 7}, Y: []float64{7, 6, 7, 10},
+					Symbol: "triangle", Symbols: []string{"", "", "circle", ""}, Labels: []string{"", "Peak", "", ""},
+				},
+				Dot{Name: "Missed", X: Floats{7, 8, 8.2}, Y: []float64{4, 6, 6.3}, Symbol: "x", Radius: 7},
+			},
+		}
+	}},
 	{"dot_keys", true, func() *Chart {
 		// Puckdelta's rink visualizer: located events as Dots over a half
 		// rink, each point classed by its kind (Dot.Classes) so that a

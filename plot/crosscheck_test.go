@@ -340,6 +340,12 @@ func crossCorpus(t *testing.T) map[string]crossInput {
 		bytes.Replace(bubbles, []byte(`"42; Requests 200"`), []byte(`"42; Requests –"`), 1),
 		[]byte(strings.Replace(bubTable, `<td>200</td>`, `<td>`+missingCell+`</td>`, 1)), true)
 
+	// Dots drawn as symbols (§3.3): changes to their d.
+	symbols := readFile(t, "../spec/conformance/dot-symbols-xy/chart.svg")
+	for _, m := range symbolMutations {
+		add("symbols/"+m.name, mutateSymbols(symbols, m.re, m.with), nil, m.bad)
+	}
+
 	// Annotations (W13): mutations of the annotations-linear reference that
 	// break the g.hp-annot rule (§3.3: a child of the root, before
 	// g.hp-marks, clipped by the plot clip, no transform on it, in it or

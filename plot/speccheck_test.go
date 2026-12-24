@@ -29,6 +29,17 @@ var (
 	chartIDRe = regexp.MustCompile(`^[A-Za-z0-9_:.-]+$`)
 	viewBoxRe = regexp.MustCompile(`^0 0 (\S+) (\S+)$`)
 	slotRe    = regexp.MustCompile(`^hp-s([0-9]+)$`)
+	// symbolRe matches the d of a dot drawn as a symbol (§3.3), and
+	// captures the numbers of its opening M{cx},{cy}H{cx}V{cy}. The
+	// checker of spec/hpcheck/hpcheck.py builds the same expression.
+	symbolRe = func() *regexp.Regexp {
+		const ws, num = `[ \t\n]*`, `-?[0-9]+(?:\.[0-9]+)?`
+		const sep = `(?:[ \t\n]*,[ \t\n]*|[ \t\n]+)`
+		const pt = ws + num + sep + num + ws
+		const corners = `M` + pt + `(?:L` + pt + `){2,}Z` + ws
+		return regexp.MustCompile(`^` + ws + `M` + ws + `(` + num + `)` + sep + `(` + num + `)` + ws +
+			`H` + ws + `(` + num + `)` + ws + `V` + ws + `(` + num + `)` + ws + `(?:` + corners + `)+$`)
+	}()
 )
 
 // wireTipsPayload is the hover metadata, decoded loosely enough to report
@@ -159,6 +170,7 @@ func checkSpec(chart, table []byte) specReport {
 			r.addf("§4.1: link id %q is not %s-l-{xKey}", l.get("id"), id)
 		}
 	}
+	checkSymbolDots(&r, root)
 	checkAnnotations(&r, root, id)
 	for _, s := range []string{"circle.hp-focus", "rect.hp-brush", "[data-hp-active]"} {
 		if len(query(root, s)) > 0 {
@@ -305,6 +317,27 @@ func checkNoTransform(r *specReport, root *xnode) {
 			if _, ok := a.attr("transform"); ok {
 				r.addf("§3.3: %s, an ancestor of the hp-xa element %s, carries a transform attribute", a.path(), n.path())
 			}
+		}
+	}
+}
+
+// checkSymbolDots checks the d of every dot drawn as a symbol (§3.3): it
+// opens M{cx},{cy}H{cx}V{cy}, by which a client finds the point's center,
+// and goes on with closed outlines of absolute M, L and Z, whose corners
+// give a client the symbol's reach.
+func checkSymbolDots(r *specReport, root *xnode) {
+	for _, n := range query(root, "path.hp-dot") {
+		m := symbolRe.FindStringSubmatch(n.get("d"))
+		if m == nil {
+			r.addf("§3.3: %s d %q is not M{cx},{cy}H{cx}V{cy} and an outline of absolute M, L and Z", n.path(), n.get("d"))
+			continue
+		}
+		var v [4]float64
+		for i := range v {
+			v[i], _ = strconv.ParseFloat(m[i+1], 64)
+		}
+		if v[2] != v[0] || v[3] != v[1] {
+			r.addf("§3.3: %s d %q does not come back to its center in H and V", n.path(), n.get("d"))
 		}
 	}
 }
@@ -1497,6 +1530,57 @@ func TestSpecCheckCatchesViolations(t *testing.T) {
 		}
 		if v := checkSpec(bytes.Replace(ov, []byte(m.from), []byte(m.to), 1), nil); len(v) == 0 {
 			t.Errorf("%s: not reported", m.name)
+		}
+	}
+}
+
+// symbolMutations are changes to the d of a dot drawn as a symbol, whose d
+// is M{cx},{cy}H{cx}V{cy}M{x},{y}L{x},{y}…Z, and whether each breaks §3.3.
+// The checker's Python tests have the same ones.
+var symbolMutations = []struct {
+	name     string
+	re, with string
+	bad      bool
+}{
+	{"the outline alone", `^M[^M]*`, "", true},
+	{"the center alone", `^(M[^M]*).*`, "$1", true},
+	{"the center elsewhere", `H`, "H1", true},
+	{"the middle's y elsewhere", `V`, "V1", true},
+	{"no V", `V[^M]*`, "", true},
+	{"relative lines", `L`, "l", true},
+	{"an open outline", `Z$`, "", true},
+	{"a curve", `Z$`, "Q1,1,2,2Z", true},
+	{"an exponent", `Z$`, "L1e1,2Z", true},
+	{"two corners", `(M[^M]*M[^L]*L[^L]*).*`, "${1}Z", true},
+	{"implicit lines", `L`, " ", true},
+	{"spaces for commas", `,`, " ", false},
+	{"spaces between commands", `([HVMLZ])`, " $1 ", false},
+	{"two outlines", `$`, "M1,1L2,1L2,2Z", false},
+}
+
+// mutateSymbols applies m to the d of every path.hp-dot of chart.
+func mutateSymbols(chart []byte, re, with string) []byte {
+	d := regexp.MustCompile(`(<path class="hp-dot[^"]*" d=")([^"]*)`)
+	return d.ReplaceAllFunc(chart, func(b []byte) []byte {
+		m := d.FindSubmatch(b)
+		return append(slices.Clip(m[1]), regexp.MustCompile(re).ReplaceAll(m[2], []byte(with))...)
+	})
+}
+
+// TestSpecCheckSymbols checks the d of dots drawn as symbols (§3.3) on the
+// dot-symbols-xy reference.
+func TestSpecCheckSymbols(t *testing.T) {
+	good := readFile(t, "../spec/conformance/dot-symbols-xy/chart.svg")
+	if v := checkSpec(good, nil); len(v) > 0 {
+		t.Fatalf("the reference reported: %v", v)
+	}
+	for _, m := range symbolMutations {
+		bad := mutateSymbols(good, m.re, m.with)
+		if bytes.Equal(bad, good) {
+			t.Fatalf("%s: nothing changed", m.name)
+		}
+		if v := checkSpec(bad, nil); len(v) > 0 != m.bad {
+			t.Errorf("%s: reported %v, want %v", m.name, v, m.bad)
 		}
 	}
 }

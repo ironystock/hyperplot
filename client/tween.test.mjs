@@ -72,6 +72,26 @@ test('paths whose commands differ snap', () => {
   assert.equal(path.hasAttribute('style'), false)
 })
 
+// Until its last frame a tweened path's d says where it is drawn, not where
+// the server put it, and a symbol's d is where the client finds the dot.
+test('a dot drawn as a symbol snaps, so that its d always says where its point is', () => {
+  const env = load({ companions: ['tween'] })
+  const { wrap, svg, path } = chart(env)
+  const d = (y) => `M50,${y}H50V${y}M46,${y - 4}L54,${y - 4}L50,${y + 4}Z`
+  const symbol = env.el('path', { class: 'hp-dot missed', d: d(20), 'data-hp-symbol': 'triangle-down' }, path.parentNode)
+  swap(env, wrap, () => {
+    path.setAttribute('d', NEW)
+    symbol.setAttribute('d', d(60))
+  })
+  assert.equal(path.getAttribute('d'), OLD, 'the line tweens')
+  assert.equal(symbol.getAttribute('d'), d(60), 'the symbol is where the server put it')
+  assert.equal(symbol.hasAttribute('style'), false)
+  clockOf(env, svg).finish()
+  env.frame()
+  assert.equal(path.getAttribute('d'), NEW)
+  assert.equal(symbol.getAttribute('d'), d(60))
+})
+
 test('a tween that ends late never gives back a path a newer tween holds', () => {
   const env = load({ companions: ['tween'] })
   const { wrap, svg, path } = chart(env)
