@@ -105,6 +105,16 @@ var tiles = []tile{
 		"Disk use, GB", treemapChart,
 	},
 	{
+		"bullet", "Bullet",
+		[]string{"plot.Bullet"},
+		"Revenue against target, $k", bulletChart,
+	},
+	{
+		"gauge", "Gauge",
+		[]string{"plot.Gauge"},
+		"CPU load", gaugeChart,
+	},
+	{
 		"scatter", "Scatter",
 		[]string{"plot.Dot"},
 		"Latency vs payload size", scatterChart,
@@ -344,6 +354,35 @@ func treemapChart() *plot.Chart {
 				Y:    []float64{22, 12, 7},
 			},
 		},
+	}
+}
+
+// bulletChart is revenue against a target, over the ranges that say how
+// good it is.
+func bulletChart() *plot.Chart {
+	return &plot.Chart{
+		Legend:     plot.LegendHide, // no room; the tooltips name the ranges
+		Horizontal: true,
+		Y:          plot.Axis{Ticks: 3},
+		Marks: []plot.Mark{plot.Bullet{
+			Name:   "Revenue",
+			X:      plot.Categories{"North", "South", "West"},
+			Y:      []float64{270, 190, 140},
+			Target: []float64{250, 220, 130},
+			Ranges: []plot.Range{{To: 150, Label: "Poor"}, {To: 225, Label: "Fair"}, {To: 300, Label: "Good"}},
+		}},
+	}
+}
+
+// gaugeChart is a load on a scale of its own, with the level to stay under.
+func gaugeChart() *plot.Chart {
+	return &plot.Chart{
+		Legend: plot.LegendHide, // the value's range is named under it
+		Y:      plot.Axis{Unit: "%"},
+		Marks: []plot.Mark{plot.Gauge{
+			Name: "CPU", Value: 72, Max: 100, Target: 80,
+			Ranges: []plot.Range{{To: 50, Label: "Low"}, {To: 80, Label: "Normal"}, {To: 100, Label: "High"}},
+		}},
 	}
 }
 
