@@ -92,7 +92,18 @@ func degrees(lat float64) string {
 	case lat < 0:
 		return fmt.Sprintf("%.1f° S", -lat)
 	}
-	return "0° (the equator)"
+	return "0°, the equator"
+}
+
+// where names p in a sentence: "in Quito", "at 5.0° N".
+func (p place) where() string {
+	switch {
+	case p.Key != "":
+		return "in " + p.Name
+	case p.Lat == 0:
+		return "at the equator"
+	}
+	return "at " + p.Name
 }
 
 // noon returns when the sun is highest on the date of day, which is

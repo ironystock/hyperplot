@@ -127,7 +127,8 @@ func (s *server) index(w http.ResponseWriter, r *http.Request) {
 	}
 	reykjavik, _ := cityByKey("reykjavik")
 	launch, err1 := altitudeChart(view{From: countFrom, To: flightEnd}.moment(s.now()), width, height).HTML()
-	light, err2 := yearChart(reykjavik, s.today(), width, height).HTML()
+	today := s.today()
+	light, err2 := yearChart(reykjavik, yearOf(reykjavik, today.Year()), today, width, height).HTML()
 	if err := errors.Join(err1, err2); err != nil {
 		s.fail(w, r, err)
 		return
@@ -159,10 +160,12 @@ func firstWidth(r *http.Request) float64 {
 }
 
 // chartWidth is the width the extension reported for the page area (hp-w,
-// spec/spec.md §4.6). hx.Size clamps it and ignores what is not a number.
+// spec/spec.md §4.6). hx.Size ignores what is not a number; the limits are
+// the narrowest phone, whose browser scales the charts down from there, and
+// a little more than the widest the pages get.
 func chartWidth(r *http.Request) float64 {
 	w, _ := hx.Size(r, firstWidth(r), 0)
-	return min(w, 1600)
+	return min(max(w, 280), 1600)
 }
 
 // render executes a template into a buffer first, so that a failure can

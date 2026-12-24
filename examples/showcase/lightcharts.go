@@ -58,35 +58,39 @@ func monthsDate(year int, v float64) time.Time {
 	return first.AddDate(0, 0, int((v-math.Floor(v))*length))
 }
 
-// yearChart draws night, twilight and day over a year, with a line at the
-// chosen date. Each band is an area from dawn to dusk painted over the
-// longer one before it. The bands hide what is under them, and only a Shape
-// can be drawn over the data; a Shape needs an axis of numbers, not times.
-// So the chart counts in months, and spells the dates out itself.
+// yearChart draws night, twilight and day at p over days, a year, with a
+// line at the chosen one. Each band is an area from dawn to dusk painted
+// over the longer one before it. The bands hide what is under them, and
+// only a Shape can be drawn over the data; a Shape needs an axis of
+// numbers, not times. So the chart counts in months, and spells the dates
+// out itself.
 //
 // The clock's day starts at midnight, but a northern summer evening does
 // not end there: in Reykjavik the sun sets at four minutes past. So the
 // chart's day starts at the darkest moment of the shortest night instead,
 // and no band is ever cut in two.
-func yearChart(p place, day time.Time, width, height float64) *plot.Chart {
+func yearChart(p place, days []sunDay, day time.Time, width, height float64) *plot.Chart {
 	midsummer := time.Date(day.Year(), time.June, 21, 0, 0, 0, 0, time.UTC)
 	if p.Lat < 0 {
 		midsummer = midsummer.AddDate(0, 6, 0)
 	}
 	noon := p.noon(midsummer)
 	first := (p.hours(noon, noon) - 12) / perStep
+	if first == math.Round(first) {
+		first += 1e-6 // so that no tick falls on an end; see below
+	}
 	last := first + 24/perStep
 
-	days := yearOf(p, day.Year())
 	x := make(plot.Floats, len(days))
 	band := func(name, class string, of func(sunDay) stretch) plot.Area {
 		a := plot.Area{Name: name, X: x, Class: class, Y: make([]float64, len(days)), Base: make([]float64, len(days))}
 		for i, d := range days {
 			s := of(d)
-			// first and last, exactly, stand for "it does not come".
+			// first and last, exactly, stand for "it does not come", and the
+			// axis's format writes them so.
 			from, to := first, last
 			if !s.From.IsZero() {
-				from = p.hours(s.From, d.Noon) / perStep
+				from = max(first, p.hours(s.From, d.Noon)/perStep)
 			}
 			if !s.To.IsZero() {
 				to = p.hours(s.To, d.Noon) / perStep
@@ -101,13 +105,13 @@ func yearChart(p place, day time.Time, width, height float64) *plot.Chart {
 	for i, d := range days {
 		x[i] = inMonths(d.Date)
 	}
-	sea := band("Nautical dusk", "sea", func(d sunDay) stretch { return d.Nautical })
-	dusk := band("Civil dusk", "dusk", func(d sunDay) stretch { return d.Civil })
+	sea := band("Night falls", "sea", func(d sunDay) stretch { return d.Nautical })
+	dusk := band("Last light", "dusk", func(d sunDay) stretch { return d.Civil })
 	light := band("Sunset", "day", func(d sunDay) stretch { return d.Day })
 	at := inMonths(day)
 	line := []plot.Figure{plot.ShapeLine(at, first, at, last)}
 	return &plot.Chart{
-		ID: "year", Title: "Night, twilight and day in " + p.Name + ", " + strconv.Itoa(day.Year()),
+		ID: "year", Title: "Night, twilight and day " + p.where() + ", " + strconv.Itoa(day.Year()),
 		Description: "The hours of the day from bottom to top, for every day of the year. " + yearInWords(days),
 		Width:       width, Height: height, Animate: true,
 		Legend: plot.LegendHide, DirectLabels: plot.DirectLabelsHide,
@@ -193,7 +197,7 @@ func heightChart(p place, day time.Time, width, height float64) *plot.Chart {
 	december := time.Date(day.Year(), time.December, 21, 0, 0, 0, 0, time.UTC)
 	top := min(90, 90-math.Abs(p.Lat)+30)
 	return &plot.Chart{
-		ID: "height", Title: "How high the sun and the moon stand in " + p.Name + " on " + longDate(day),
+		ID: "height", Title: "How high the sun and the moon stand " + p.where() + " on " + longDate(day),
 		Width: width, Height: height, Animate: true, DirectLabels: plot.DirectLabelsHide, Legend: plot.LegendHide,
 		Location: from.Location(),
 		X: plot.Axis{
@@ -270,7 +274,7 @@ func moonCalendar(p place, year int, width float64) *plot.Chart {
 		h.Y = append(h.Y, lit)
 	}
 	c := &plot.Chart{
-		ID: "moon", Title: "How much of the moon is lit at noon in " + p.Name + ", every day of " + strconv.Itoa(year),
+		ID: "moon", Title: "How much of the moon is lit at noon " + p.where() + ", every day of " + strconv.Itoa(year),
 		Width: width, Height: 380, Animate: true, Legend: plot.LegendHide, Y: plot.Axis{Unit: "%"},
 	}
 	if width < moonNarrow {

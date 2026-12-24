@@ -10,5 +10,7 @@
 .hp .events .hp-dot { cursor: pointer; }
 .hp .events [data-hp-active] { stroke: var(--hp-text); stroke-width: 3px; }
 @media (forced-colors: active) {
+  :root .hp { --hp-series-1: CanvasText; }
+  .hp .events, .hp-tip .events { color: CanvasText; }
   .hp .hp-rule.past, .hp .hp-rule.ahead { stroke: CanvasText; }
 }

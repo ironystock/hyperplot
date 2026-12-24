@@ -290,7 +290,7 @@ func (c choice) almanac(today time.Time, width float64) (almanac, error) {
 		err = errors.Join(err, e)
 		return svg
 	}
-	a.Year = draw(yearChart(c.Place, c.Day, w.year, yearHeight), false)
+	a.Year = draw(yearChart(c.Place, days, c.Day, w.year, yearHeight), false)
 	a.Height = draw(heightChart(c.Place, c.Day, w.height, w.high), false)
 	a.Radar = draw(daylightRadar(append([]place{c.Place}, c.With...), c.Day.Year(), w.radar), true)
 	a.Moon = draw(moonCalendar(c.Place, c.Day.Year(), w.moon), true)
