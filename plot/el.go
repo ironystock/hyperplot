@@ -83,7 +83,7 @@ type elChart struct {
 	// layoutHeader), set by planEl.
 	budget float64
 	// snaps leaves hp-anim off the chart, whatever Chart.Animate says: its
-	// targets hold arcs, which neither CSS nor the tween companion can
+	// drawn targets hold arcs, which neither CSS nor the tween companion can
 	// interpolate (spec/spec.md §6.8.4).
 	snaps bool
 	// axes writes the axis groups (g.hp-axis), after g.hp-marks; nil for

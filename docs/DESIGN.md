@@ -1675,8 +1675,10 @@ the Go renderer's exact output, which meets Level 3.
   its table row share `{rowKey}`. `tipRow.reading` is the one place that
   words a title; it mirrors the client's `announcement`, and
   `conformance.test.mjs` checks the two against each other. A mark whose
-  targets hold arcs sets `snaps`, which leaves `hp-anim` off whatever
-  `Animate` says (spec.md §6.8.4).
+  drawn targets hold arcs that change sets `snaps`, which leaves `hp-anim`
+  off whatever `Animate` says (spec.md §6.8.4). A radar's wedges are not
+  drawn, and a unit chart's icons only move and change size, which the
+  transition does exactly, so neither sets it.
 
   *A new element mark* needs: an entry in `markTypes` (`build.go`) with
   `el` set; a type that implements `elMark`; its classes in `theme.go`

@@ -1643,7 +1643,8 @@ class ElementTest(unittest.TestCase):
 
     def test_radar_and_units(self):
         """The radar-el and units-el references, and a radar whose outline
-        has a fill or whose wedges come after its series (§3.5.1)."""
+        has a fill, whose wedge lets the pointer through or whose row leaves
+        a series out (§3.5.1)."""
         radar = read('radar-el', 'chart.svg')
         self.assertEqual(hpcheck.check_spec(radar, read('radar-el', 'table.html')), [])
         self.assertEqual(hpcheck.check_spec(read('units-el', 'chart.svg'), read('units-el', 'table.html')), [])

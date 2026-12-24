@@ -260,6 +260,39 @@ test('a morph with other values keeps the targets and reads the new values under
   noErrors()
 })
 
+test('icons keep their shape while they move and grow, though they are made of arcs', async () => {
+  await open('/swap')
+  const [from, mid, to] = await page.evaluate(() => {
+    const p = document.querySelector('#un .hp-s2 path.hp-units')
+    const nums = (d) => d.match(/-?[\d.]+/g).map(Number)
+    // Every icon half as large again, 20 to the right and 10 up; its arcs'
+    // flags stay (spec §3.5.1).
+    const x = (v) => +v * 1.5 + 20
+    const y = (v) => +v * 1.5 - 10
+    const d = p.getAttribute('d')
+    const next = d
+      .replace(/A([\d.]+),([\d.]+),0,(\d),(\d),([\d.]+),([\d.]+)/g, (_, rx, ry, l, s, a, b) => `a${rx * 1.5},${ry * 1.5},0,${l},${s},${x(a)},${y(b)}`)
+      .replace(/M([\d.]+),([\d.]+)/g, (_, a, b) => `M${x(a)},${y(b)}`)
+      .replace(/H([\d.]+)/g, (_, a) => `H${x(a)}`)
+      .replace(/V([\d.]+)/g, (_, b) => `V${y(b)}`)
+      .replaceAll('a', 'A')
+    p.getBoundingClientRect()
+    p.setAttribute('d', next)
+    p.getBoundingClientRect()
+    const t = p.getAnimations().find((a) => a.transitionProperty === 'd')
+    t.pause()
+    t.currentTime = 100
+    return [nums(d), nums(getComputedStyle(p).d), nums(next)]
+  })
+  const k = (mid[0] - from[0]) / (to[0] - from[0])
+  assert.ok(k > 0.1 && k < 0.9, `on its way: ${k}`)
+  // Every coordinate and radius is as far as the first, so each frame is the
+  // icon itself, moved and enlarged.
+  assert.equal(mid.length, from.length)
+  mid.forEach((v, i) => assert.ok(Math.abs(v - (from[i] + (to[i] - from[i]) * k)) < 0.02, `number ${i}: ${v}`))
+  noErrors()
+})
+
 for (const scheme of ['light', 'dark']) {
   test(`in forced colors every outline, icon and legend key shows on the canvas (${scheme})`, async () => {
     await page.emulateMedia({ forcedColors: 'active', colorScheme: scheme })

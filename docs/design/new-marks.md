@@ -3844,6 +3844,9 @@ are unchanged. The differences, all for the maintainer to confirm:
   name a series. The outline and its dots do; a wash does not, or the last
   series would claim every click inside it, over outlines that show
   through. A click there names the spoke and no series.
+* **Icons are animated though they hold arcs**: they only move and change
+  size, which the `d` transition does exactly (tested in Chrome). spec.md
+  §3.5.1 now says so, beside the same exception for a bar's corners.
 * **An outline must have no fill** (spec.md §3.5.1), for the same reason.
   `checkSpec` and hpcheck check it on `path.hp-radar`.
 * **Names have a budget.** A spoke's name asks for a quarter of the width

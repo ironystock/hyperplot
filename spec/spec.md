@@ -908,7 +908,9 @@ stands for one row:
   whose marks' `d` holds arcs (`A`, `a`) that change between frames
   (§6.8.4); such a chart changes at once. (That is about arcs that are a
   mark's shape. The small rounded corners of a bar move with its end, and
-  bars MAY be animated.)
+  bars MAY be animated. So MAY icons, which only move and change size as a
+  whole, their arcs with them, and marks whose targets hold arcs but are
+  not drawn, as a radar's.)
 
 A **pie**, for example, draws each part of a whole as one series: a group
 `g.hp-series.hp-s{N}` whose `data-hp-series` is the part's category, with
@@ -1023,7 +1025,7 @@ broken at a missing one, and SHOULD hold a dot (`circle.hp-dot`) at each
 value. The rest is for the reader:
 
 - The outlines overlap, and a click names the series of the topmost mark
-  under it. So an outline MUST have no fill, and a wash inside it
+  under it. So an outline MUST have no fill (`fill="none"`), and a wash inside it
   (`path.hp-area`) SHOULD carry `pointer-events="none"`: what shows through
   a wash can then be clicked, and a click on the wash alone names the spoke
   and no series.
@@ -1039,7 +1041,9 @@ amount, over a row band per category; the icons of its series follow one
 another in the row. A row's `k` is the category, and it lists every series.
 Each series group SHOULD hold one path per row (`path.hp-units`), of one
 closed subpath per icon, and SHOULD keep it, empty, for a value that draws
-none. The icons need no ids and are no targets.
+none. The icons need no ids and are no targets. An icon SHOULD have the
+same path commands at every place and size, arc flags included, so that it
+can be animated.
 
 - Icons are a rounding of the value. The metadata, the titles and the table
   MUST give the value itself, not the icons' sum. When an icon stands for
