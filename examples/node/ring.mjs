@@ -1,11 +1,10 @@
-// ring.mjs: arcs of a ring, or of a disc, for pie.mjs and gauge.mjs, as Go's
+// ring.mjs: arcs of a ring, or of a disc, for pie.mjs, gauge.mjs and radar.mjs, as Go's
 // plot/annulus.go writes them. Places on it are in turns, clockwise from 12
 // o'clock.
 import { num, round2 } from './common.mjs'
 
-// turn returns the unit vector at t turns clockwise from 12 o'clock, y
-// down, exact at quarter turns so that a half or a quarter has clean edges.
-function turn(t) {
+/** turn returns the unit vector at t turns clockwise from 12 o'clock, y down, exact at quarter turns so that a half or a quarter has clean edges. */
+export function turn(t) {
   const q = t * 4
   if (Number.isInteger(q)) return [[0, -1], [1, 0], [0, 1], [-1, 0]][q % 4]
   return [Math.sin(2 * Math.PI * t), -Math.cos(2 * Math.PI * t)]

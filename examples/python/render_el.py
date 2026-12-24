@@ -39,7 +39,7 @@ from typing import Optional, Sequence, Union
 from hp_wire import join_parts, number, reading, tips_json, wire_text, xml_attr, xml_text
 from render import (CLIP_PAD, DASH, ELEMENTS, LEGEND_ROW, MAX_SERIES, MISSING_CELL, Bullet, Chart, Funnel, Gauge, Pie, Rule,
                     Treemap, _check_css, _check_id, _desc, _plural, _round_half_up, _svg_head, _table, author_classes,
-                    coord, dash_text, finite, keys, num, value_form)
+                    coord, dash_text, finite, key_svg, keys, num, value_form)
 from textwidth import truncate, width
 
 # The most slices, Other included. They sit in a ring, so the last coloured
@@ -55,10 +55,11 @@ COLUMN_REACH = 16  # the distance of a label column from the rim
 LEADER_GAP = 3  # between a leader and its label
 MAX_LABEL = 160  # the widest a label is drawn
 # The width of each kind of legend key: a swatch of a series' or a ramp
-# step's colour; a target's line; a range's shade, outlined; a cell without
+# step's colour; a radar's outline; the icon of a unit chart; a target's line; a range's shade, outlined; a cell without
 # data; and none, for a title of the items after it, which stands where a
-# key would.
-KEY_WIDTHS = {'swatch': 10, 'target': 3, 'range': 10, 'nodata': 10, 'none': -6}
+# key would. The others are 10 px wide: a dot, a symbol and a hollow swatch
+# (render.key_svg).
+KEY_WIDTHS = {'swatch': 10, 'line': 16, 'icon': 10, 'target': 3, 'range': 10, 'nodata': 10, 'none': -6}
 KEY_GAP = 6  # between a key and its label
 LEGEND_GAP = 16  # between two items
 
@@ -148,6 +149,7 @@ class LegendItem:
     key: str = 'swatch'
     cls: str = ''
     opacity: str = ''  # the key's fill-opacity, '' for none
+    icon: str = ''  # an icon key's: its Units' icon
     text: str = ''  # the name as drawn, cut where it must be
     x: float = 0.0
     y: float = 0.0
@@ -236,7 +238,7 @@ def legend_items(items: list[LegendItem], W: float, budget: float) -> tuple[list
         x, row = 0.0, 0
         for it in items:
             it.text = truncate(it.name, FONT_SIZE, room)
-            w = KEY_WIDTHS[it.key] + KEY_GAP + width(it.text, FONT_SIZE)
+            w = KEY_WIDTHS.get(it.key, 10) + KEY_GAP + width(it.text, FONT_SIZE)
             if x > 0 and x + w > W:
                 x, row = 0.0, row + 1
             it.x, it.y = x, (row + 0.5) * LEGEND_ROW
@@ -265,13 +267,17 @@ def legend_svg(items: Sequence[LegendItem]) -> list[str]:
             x0, x1, y0, y1 = num(x + 0.5), num(x + 9.5), num(y - 4.5), num(y + 4.5)
             key = (f'<path class="{cls}" d="M{x0},{y0}H{x1}V{y1}H{x0}ZM{x0},{y1}L{x1},{y0}" fill="none" '
                    'stroke="currentColor"/>')
+        elif it.key == 'line':
+            key = (f'<line class="{cls}" x1="{px(x + 1)}" y1="{px(y)}" x2="{px(x + 15)}" y2="{px(y)}" stroke="currentColor" '
+                   'stroke-width="2" stroke-linecap="round"/>')
+        elif it.key == 'icon':
+            key = f'<path class="{cls}" d="{icon_path(it.icon, x, y - 5, 10)}" fill="currentColor"/>'
         elif it.key == 'none':
             key = ''
         else:
-            key = (f'<rect class="{cls}" x="{num(x)}" y="{num(y - 5)}" width="10" height="10" rx="2" '
-                   f'fill="currentColor"{shade}/>')
+            key = key_svg(cls, it.key, it.opacity, x, y)
         out.append(f'<g class="hp-legend-item">{whole}{key}<text class="hp-legend-label" '
-                   f'x="{num(x + KEY_WIDTHS[it.key] + KEY_GAP)}" y="{num(y)}" dy="0.32em" fill="currentColor" '
+                   f'x="{num(x + KEY_WIDTHS.get(it.key, 10) + KEY_GAP)}" y="{num(y)}" dy="0.32em" fill="currentColor" '
                    f'fill-opacity="0.7">{xml_text(it.text)}</text></g>')
     return [*out, '</g>']
 
@@ -306,6 +312,112 @@ def group_tag(c: Chart, key: str, slot: int, css: str, name: str) -> str:
 def cell(v: Optional[str]) -> str:
     """One part's table cell, or the missing form."""
     return MISSING_CELL if v is None else f'<td>{xml_text(v)}</td>'
+
+
+ICONS = ('dot', 'square', 'person')
+
+
+def icon_path(icon: str, x: float, y: float, size: float) -> str:
+    """One icon of a unit chart, in the box of size px at (x, y): a closed
+    subpath, by the same commands at any size (Go's Icon.outline)."""
+    def arc(r: float, large: int, x: float, y: float) -> str:
+        return f'A{px(r)},{px(r)},0,{large},1,{px(x)},{px(y)}'
+    if icon == 'square':  # with rounded corners
+        r = 0.15 * size
+        return (f'M{px(x + r)},{px(y)}H{px(x + size - r)}{arc(r, 0, x + size, y + r)}V{px(y + size - r)}'
+                f'{arc(r, 0, x + size - r, y + size)}H{px(x + r)}{arc(r, 0, x, y + size - r)}V{px(y + r)}{arc(r, 0, x + r, y)}Z')
+    if icon == 'person':
+        # The head is a circle of radius 0.22 about (0.5, 0.22), open where it
+        # meets a neck 0.2 wide; the shoulders' corners have radius 0.24.
+        def at(u: float) -> float:
+            return u * size
+        r, top = at(0.24), y + at(0.48)
+        return (f'M{px(x + at(0.4))},{px(y + at(0.416))}{arc(at(0.22), 1, x + at(0.6), y + at(0.416))}V{px(top)}'
+                f'H{px(x + at(0.88) - r)}{arc(r, 0, x + at(0.88), top + r)}V{px(y + size)}H{px(x + at(0.12))}V{px(top + r)}'
+                f'{arc(r, 0, x + at(0.12) + r, top)}H{px(x + at(0.4))}Z')
+    r, mid = size / 2, y + size / 2
+    return f'M{px(x)},{px(mid)}{arc(r, 1, x + size, mid)}{arc(r, 1, x, mid)}Z'
+
+
+# ---- Series over shared categories -------------------------------------------------
+#
+# The marks of a radar chart share their spokes, and those of a unit chart
+# their rows: the categories, in the order in which they first appear across
+# the marks (Go's catseries.go).
+
+@dataclass
+class CatSeries:
+    """One such mark as a series over the chart's categories."""
+    name: str  # its name, "Series N" for a mark without one
+    named: bool
+    slot: int
+    css: str
+    key: str  # its group's
+    ys: list[Optional[float]]  # one value per category, None for a missing one
+
+
+def cat_series(c: Chart, least: float) -> tuple[list[str], list[CatSeries]]:
+    """The categories and the series of the chart's marks, all of one kind.
+    A value below least is missing."""
+    seen, xs = {}, []
+    for i, m in enumerate(c.marks):
+        xs.append(check_mark(i, m))
+        check_slot(i, m)
+        seen.update(dict.fromkeys(xs[i]))  # a category keeps the place it has
+    cats, slots = list(seen), [m.slot for m in c.marks]
+    if (two := fill_slots(slots)) is not None:
+        raise ValueError(f'{_desc(two[0], c.marks[two[0]])} and {_desc(two[1], c.marks[two[1]])} are both pinned to slot '
+                         f'{slots[two[0]]}')
+    names = [wire_text(m.name or '') for m in c.marks]
+    out = []
+    for i, (m, name, key) in enumerate(zip(c.marks, names, keys(n or f'#{i}' for i, n in enumerate(names)))):
+        given = dict(zip(xs[i], map(finite, m.ys)))
+        ys = [None if (v := given.get(k)) is None or v < least else v for k in cats]
+        out.append(CatSeries(name or f'Series {i + 1}', bool(name), slots[i], author_classes(m.css), key, ys))
+    return cats, out
+
+
+def value_text(c: Chart, v: Optional[float], unit: bool = True) -> str:
+    """A value of a radar or a unit chart as rows and the description write
+    it: in the value form, with the chart's unit, or the dash."""
+    return DASH if v is None else wire_text(value_form(v) + (c.unit if unit else ''))
+
+
+def cat_rows(c: Chart, cats: Sequence[str], series: Sequence[CatSeries]) -> list[dict]:
+    """The metadata's rows, one per category with an entry per series."""
+    return [{'t': k, 'k': k, 'v': [[s.slot, s.name, value_text(c, s.ys[i])] for s in series]} for i, k in enumerate(cats)]
+
+
+def cat_title(c: Chart, s: CatSeries, cat: str, i: int) -> str:
+    """The native title of what series s draws for category i."""
+    return f'<title>{xml_text(f"{s.name} · {cat}: " + ("no data" if s.ys[i] is None else value_text(c, s.ys[i])))}</title>'
+
+
+def cat_table(c: Chart, cats: Sequence[str], series: Sequence[CatSeries]) -> str:
+    """The table: a row per category, a column per series."""
+    head = ''.join(f'<th scope="col">{xml_text(s)}</th>' for s in (c.x_label or 'Category', *(s.name for s in series)))
+    body = [f'<tr id="{c.id}-r-{key}"><th scope="row">{xml_text(k)}</th>'
+            f'{"".join(cell(None if s.ys[i] is None else value_text(c, s.ys[i])) for s in series)}</tr>'
+            for i, (k, key) in enumerate(zip(cats, keys(cats)))]
+    return _table(c, [head], body)
+
+
+def series_phrase(series: Sequence[CatSeries]) -> str:
+    """The series of a description: " of Women", " with 2 series: Women,
+    Men", or '' for one without a name."""
+    if len(series) == 1:
+        return f' of {series[0].name}' if series[0].named else ''
+    return f' with {len(series)} series: ' + ', '.join(s.name for s in series)
+
+
+def describe_values(c: Chart, series: Sequence[CatSeries]) -> str:
+    """What a description says of the values, of which there is one at
+    least."""
+    vs = [v for s in series for v in s.ys if v is not None]
+    lo, hi = min(vs), max(vs)
+    if lo == hi:
+        return f' Every value is {value_text(c, lo)}'
+    return f' Values {value_text(c, lo, unit=False)} to {value_text(c, hi)}'
 
 
 # ---- A pie ----------------------------------------------------------------------

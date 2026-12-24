@@ -23,7 +23,7 @@ var makeEntryPoints = []string{"test", "check"}
 // fixtureRequire is the fixture list every example renderer must pass
 // (the Makefile's HPREQUIRE, spec/hpcheck/README.md). The server guide,
 // docs/implementing-a-server.md, requires only the two its renderer fits.
-const fixtureRequire = "line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el,hbar-el,funnel-el,treemap-el,bullet-band,bullet-el,gauge-el,heatmap-el"
+const fixtureRequire = "line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el,hbar-el,funnel-el,treemap-el,bullet-band,bullet-el,gauge-el,heatmap-el,radar-el,units-el,dumbbell-band,slope-band,diverging-band"
 
 // fixtureRequireMore is what one renderer must pass beyond fixtureRequire,
 // because the others do not draw it (the Makefile's HPREQUIRE_NODE).

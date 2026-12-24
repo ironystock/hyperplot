@@ -12,6 +12,8 @@
 // rules, ranges and their labels. A series' px is its place down the plot,
 // and its pyLo and pyHi are places across it.
 import { hasTarget } from './bullet.mjs'
+import { barPath, divergingDomain } from './diverging.mjs'
+import { DUMBBELL_R } from './dumbbell.mjs'
 import { compact, finite, markName, num } from './common.mjs'
 import { wrapLegend } from './elements.mjs'
 import { fixedLogDomain, logDomain, logMap, logTicks, niceLog, withinDecade } from './log.mjs'
@@ -36,10 +38,11 @@ const OUTLIER_R = 3
 const MAX_OUTLIER_TITLES = 50 // per box, so that a huge sample cannot write a title each
 const MAX_PX = 1e6
 
+const levels = (series) => series.some((s) => s.type === 'diverging') // whose values are magnitudes on both sides of a line
 const clampPx = (v) => Math.min(Math.max(v, -MAX_PX), MAX_PX)
 const crisp = (v) => Math.round(v) + 0.5 // a 1 px line on a half pixel covers one row of them
 
-const DRAWN = ['bar', 'box', 'bullet', 'dot', 'funnel', 'rule', 'rulex', 'spanx', 'spany']
+const DRAWN = ['bar', 'box', 'bullet', 'diverging', 'dot', 'dumbbell', 'funnel', 'units', 'rule', 'rulex', 'spanx', 'spany']
 
 /**
  * checkHorizontal checks that every mark of a chart with horizontal can be
@@ -53,7 +56,7 @@ export function checkHorizontal(chart) {
     const fail = (msg) => new RangeError(`render: ${markName(m, mi)}: a horizontal chart ${msg}`)
     if (!DRAWN.includes(m.type)) {
       const what = ['bins', 'cells'].includes(m.type) ? m.type : `${m.type === 'area' ? 'an' : 'a'} ${m.type}`
-      throw fail(`cannot draw ${what}; it draws bar, box, bullet, dot and funnel`)
+      throw fail(`cannot draw ${what}; it draws bar, box, bullet, diverging, dot, dumbbell, funnel and units`)
     }
     // A spany's from and to are numbers.
     for (const v of [m.x, m.type === 'spanx' && m.from, m.type === 'spanx' && m.to]) if (v?.times || v?.floats) throw fail('needs categories x values')
@@ -65,10 +68,10 @@ export function checkHorizontal(chart) {
 // label or a pointer's target. A symbol or a bubble counts whether its
 // point is drawn or not.
 function rowHeight(series, stacked, bubble) {
-  const bars = series.filter((s) => s.type === 'bar' || s.type === 'bullet').length
+  const bars = levels(series) ? 1 : series.filter((s) => s.type === 'bar' || s.type === 'bullet').length
   const boxes = series.filter((s) => s.type === 'box').length
-  const reach = Math.max(0, ...series.filter((s) => s.type === 'dot').map((s) => (s.size ? bubble.radius
-    : Math.max(DOT_R, symbolReach(s.symbol, DOT_R), ...(s.symbols ?? []).map((y) => symbolReach(y, DOT_R))))))
+  const reach = Math.max(0, ...series.filter((s) => s.type === 'dot' || s.type === 'dumbbell').map((s) => (s.size ? bubble.radius
+    : s.type === 'dumbbell' ? symbolReach(s.symbol, DUMBBELL_R) : Math.max(DOT_R, symbolReach(s.symbol, DOT_R), ...(s.symbols ?? []).map((y) => symbolReach(y, DOT_R))))))
   return Math.max(Math.max(Math.max(stacked ? Math.min(bars, 1) : bars, boxes) * BAR_WIDTH, 2 * reach) + ROW_PAD, ROW_TEXT, MIN_ROW)
 }
 
@@ -106,7 +109,7 @@ export function layoutTurned(chart, { cats, series, rules, annots, bubble, legen
   const zero = Boolean(chart.y?.zero) || series.some((s) => s.type === 'bar' || s.type === 'bullet')
   const scale = (right) => {
     const R = Math.max(width - right, L + 1)
-    return { R, y: valueScale(chart.y ?? {}, values, zero, L, R, width, fit) }
+    return { R, y: valueScale(chart.y ?? {}, levels(series) ? divergingDomain(values) : values, zero, L, R, width, fit, levels(series)) }
   }
   let { R, y } = scale(MIN_RIGHT)
   const last = y.ticks.at(-1)
@@ -118,8 +121,9 @@ export function layoutTurned(chart, { cats, series, rules, annots, bubble, legen
 // valueScale maps values to L to R: { y0, y1, map, step (its ticks'), ticks:
 // [{ px, text, w, anchor }], ... }. An automatic domain is rounded outward
 // to whole ticks, about one per VALUE_SPACING px, and holds zero for bars,
-// or for y.zero; one the bubbles set (fit) is used as it is.
-function valueScale(axis, [lo, hi], zero, L, R, width, fit) {
+// or for y.zero; one the bubbles set (fit) is used as it is. Where values are
+// magnitudes on both sides of zero, so are the labels.
+function valueScale(axis, [lo, hi], zero, L, R, width, fit, magnitudes) {
   const log = Boolean(axis.log)
   const count = Math.max(2, Math.round((R - L) / VALUE_SPACING))
   const d = axis.domain
@@ -130,7 +134,7 @@ function valueScale(axis, [lo, hi], zero, L, R, width, fit) {
   const decades = log && !withinDecade(y0, y1)
   const write = decades ? compact : number
   const place = (values) => values.map((v) => {
-    const [px, text] = [map(v), write(v)]
+    const [px, text] = [map(v), write(magnitudes ? Math.abs(v) : v)]
     const w = textWidth(text, F)
     // A label that would leave the chart stands beside its tick instead.
     const anchor = px - w / 2 < 0 ? 'start' : px + w / 2 > width ? 'end' : 'middle'
@@ -155,8 +159,8 @@ function valueScale(axis, [lo, hi], zero, L, R, width, fit) {
 
 // valueLine is a line down the plot at v.
 const valueLine = (v, { T, B }) => `x1="${num(v)}" x2="${num(v)}" y1="${num(T)}" y2="${num(B)}"`
-// zeroLine reports whether the baseline is the zero line: with bars or bullets, when zero is in the domain.
-const fromZero = (s) => s.type === 'bar' || s.type === 'bullet'
+// zeroLine reports whether the baseline is the zero line: with bars, bullets or diverging bars, when zero is in the domain.
+const fromZero = (s) => ['bar', 'bullet', 'diverging'].includes(s.type)
 const zeroLine = ({ series, y }) => series.some(fromZero) && y.y0 <= 0 && y.y1 >= 0
 const baseline = (ctx) => crisp(zeroLine(ctx) ? ctx.y.map(0) : ctx.L)
 
@@ -211,17 +215,9 @@ export function bars(ctx, s, title) {
     const to = s.pyHi[i]
     // A stacked segment leaves a gap beside the one it follows.
     if (ctx.stacked && s.lo[i] !== 0) from = to <= from ? Math.max(from - BAR_GAP, to) : Math.min(from + BAR_GAP, to)
-    const d = barPath(y, thick, from, to, !ctx.stacked || outer(c, s.ys[i]) ? BAR_RADIUS : 0)
+    const d = barPath(true, y, thick, from, to, !ctx.stacked || outer(c, s.ys[i]) ? BAR_RADIUS : 0)
     return `<path id="${xmlAttr(ctx.id)}-b-${s.key}-${x.catKeys[x.index.get(c)]}" class="hp-bar" d="${d}" fill="currentColor"><title>${xmlText(title(s, i))}</title></path>`
   }).join('')
-}
-
-function barPath(y, height, x0, x1, radius) {
-  const right = x1 >= x0
-  const r = Math.max(0, Math.min(radius, height / 2, Math.abs(x1 - x0)))
-  const inner = right ? x1 - r : x1 + r // where the corners start
-  const arc = (x, y1) => `A${num(r)},${num(r)},0,0,${right ? 1 : 0},${num(x)},${num(y1)}`
-  return `M${num(x0)},${num(y)}H${num(inner)}${arc(x1, y + r)}V${num(y + height - r)}${arc(inner, y + height)}H${num(x0)}Z`
 }
 
 /**

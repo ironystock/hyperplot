@@ -58,6 +58,19 @@ const outline = (name, cx, cy, r) => SYMBOLS[name].pts.map(([dx, dy], i) => `${i
  */
 export const symbolPath = (name, cx, cy, r) => `M${num(cx)},${num(cy)}H${num(cx)}V${num(cy)}${outline(name, cx, cy, r)}`
 
+/**
+ * dotSvg writes a dot of radius r at (cx, cy) with a native title (escaped),
+ * a circle or, for a symbol, its outline. more is the classes after hp-dot
+ * and key the point's data-hp-key, escaped.
+ */
+export function dotSvg({ id = '', more = '', symbol, cx, cy, r, key = '', title }) {
+  const start = `${id && ` id="${id}"`} class="hp-dot${more && ` ${more}`}"`
+  const end = `${key && ` data-hp-key="${key}"`}><title>${title}</title>`
+  if (!symbol) return `<circle${start} cx="${num(cx)}" cy="${num(cy)}" r="${num(r)}" fill="currentColor" stroke="#fff" stroke-width="2"${end}</circle>`
+  return `<path${start} d="${symbolPath(symbol, cx, cy, r)}" fill="currentColor" stroke="#fff" stroke-width="2" stroke-linejoin="round"` +
+    `${ringOutside(symbol) ? ' paint-order="stroke"' : ''} data-hp-symbol="${symbol}"${end}</path>`
+}
+
 /** symbolKeyPath is the d of a legend key: the outline alone, the middle of its height at cy. */
 export const symbolKeyPath = (name, cx, cy, r) => outline(name, cx, cy - r * SYMBOLS[name].mid, r)
 

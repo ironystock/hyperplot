@@ -3,22 +3,22 @@
     python3 examples/python/render_fixtures.py OUT [--fixtures spec/conformance]
 
 For every fixture in spec/conformance/ (its marks are lines, bars, dots
-and bubbles, bullets, waterfalls, boxes, candles, cells and bins, on a time, linear, log or band axis,
-the annotations rulex, spanx, spany and shape, bars, bullets, boxes and dots of a horizontal chart, and
-a pie, a funnel, treemaps, a gauge and a heatmap, which have no axes), it reads
+and bubbles, bullets, waterfalls, boxes, candles, dumbbells, diverging bars,
+cells and bins, on a time, linear, log or band axis, the annotations rulex,
+spanx, spany and shape, bars, bullets, boxes and dots of a horizontal chart,
+and a pie, a funnel, treemaps, a gauge, a heatmap, a radar and a unit chart,
+which have no axes), it reads
 input.json and writes OUT/<fixture>/chart.svg and table.html, or one
 OUT/slide/<frame>.svg per frame. A fixture whose input it cannot read is skipped, with a note:
 markers-time, whose dot sets valueTexts and omitMissing, above-time, whose dot sets above,
 dot-keys-xy, whose dots set classes and keys, bar-keys-band and dot-keys-x, whose bars
-and dots set keys, keyorder-xy, whose chart sets keyOrder, slope-band, whose lines set points and
-endLabels, and radar-el, units-el, dumbbell-band and diverging-band, whose marks (a radar, units,
-dumbbells and diverging bars) render.py does not draw, and multiples, whose panels share
+and dots set keys, keyorder-xy, whose chart sets keyOrder, and multiples, whose panels share
 their axes, which render.py does not align. dot-symbols-xy is rendered without
 the classes and keys its points set too, which the note on it says.
 The language-neutral checker then runs each fixture's checks.json against
 them:
 
-    python3 spec/hpcheck/hpcheck.py fixtures --out OUT --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el,hbar-el,funnel-el,treemap-el,bullet-band,bullet-el,gauge-el,heatmap-el
+    python3 spec/hpcheck/hpcheck.py fixtures --out OUT --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el,hbar-el,funnel-el,treemap-el,bullet-band,bullet-el,gauge-el,heatmap-el,radar-el,units-el,dumbbell-band,slope-band,diverging-band
 """
 
 from __future__ import annotations
@@ -29,8 +29,8 @@ import os
 import sys
 
 from hp_wire import parse_time_value
-from render import (FIGURE_SIZES, Bins, Bubble, Bullet, Cells, Chart, Figure, Funnel, Gauge, Heatmap, Mark, Pie, Range, Rule,
-                    RuleX, Shape, SpanX, SpanY, Treemap, render, shape_arc, shape_circle, shape_line, shape_rect)
+from render import (FIGURE_SIZES, KINDS, Bins, Bubble, Bullet, Cells, Chart, Figure, Funnel, Gauge, Heatmap, Mark, Pie, Radar, Range, Rule,
+                    RuleX, Shape, SpanX, SpanY, Treemap, Units, render, shape_arc, shape_circle, shape_line, shape_rect)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIXTURES = os.path.join(HERE, '..', '..', 'spec', 'conformance')
@@ -189,9 +189,32 @@ def heatmap_from_input(i: int, m: dict) -> Heatmap:
                    m.get('thresholds') or [], bool(m.get('showValues', False)))
 
 
+def radar_from_input(i: int, m: dict) -> Radar:
+    """A Radar from a fixture's radar mark: name, x (categories), y (null for
+    a missing value) and fill. Raises ValueError for any other key and for an
+    x that is not categories."""
+    if extra := sorted(set(m) - {'type', 'name', 'x', 'y', 'fill'}):
+        raise ValueError(f'mark {i}: a radar mark has only name, x, y and fill, not {", ".join(extra)}')
+    if 'categories' not in m.get('x', {}):
+        raise ValueError(f'mark {i}: a radar mark needs x on categories')
+    return Radar(m.get('name'), x_values(m['x'], 'radar mark'), m.get('y') or [], bool(m.get('fill', False)))
+
+
+def units_from_input(i: int, m: dict) -> Units:
+    """A Units from a fixture's units mark: name, x (categories), y (null for
+    a missing value), per and icon (dot by default). Raises ValueError for
+    any other key and for an x that is not categories."""
+    if extra := sorted(set(m) - {'type', 'name', 'x', 'y', 'per', 'icon'}):
+        raise ValueError(f'mark {i}: a units mark has only name, x, y, per and icon, not {", ".join(extra)}')
+    if 'categories' not in m.get('x', {}):
+        raise ValueError(f'mark {i}: a units mark needs x on categories')
+    return Units(m.get('name'), x_values(m['x'], 'units mark'), m.get('y') or [], m.get('per') or 0, m.get('icon') or 'dot')
+
+
 FROM_INPUT = {'shape': shape_from_input, 'cells': cells_from_input, 'bins': bins_from_input, 'pie': pie_from_input,
               'funnel': parts_from_input, 'treemap': parts_from_input, 'bullet': bullet_from_input,
-              'gauge': gauge_from_input, 'heatmap': heatmap_from_input}
+              'gauge': gauge_from_input, 'heatmap': heatmap_from_input, 'radar': radar_from_input,
+              'units': units_from_input}
 
 
 def chart_from_input(c: dict) -> Chart:
@@ -212,15 +235,17 @@ def chart_from_input(c: dict) -> Chart:
     (pie_from_input), types "funnel" and "treemap" (parts_from_input),
     types "bullet" and "gauge" with target and ranges (bullet_from_input,
     gauge_from_input), type "heatmap" with rows, thresholds and showValues
-    (heatmap_from_input), a dot's symbol and symbols, an axis's log, y.label, horizontal, plus
+    (heatmap_from_input), types "radar" with fill and "units" with per and
+    icon (radar_from_input, units_from_input), type "dumbbell" with symbol,
+    type "diverging" with neutral, a line's points and endLabels, a dot's
+    symbol and symbols, an axis's log, y.label, horizontal, plus
     x.domain (which Go's conformance runner reads too) and the fields the Node example's reader
     passes through and no fixture uses yet: type "area" with base, type
     "rule" with y and label, and the chart's stack. Raises ValueError for
     marks this renderer does not draw, and for a dot's valueTexts and
     omitMissing (markers-time), above (above-time), and a mark's classes
     and keys (dot-keys-xy, bar-keys-band, dot-keys-x) but beside symbols
-    (dot-symbols-xy), for a line's points and endLabels (slope-band), and
-    for the chart's keyOrder (keyorder-xy), which it does not read."""
+    (dot-symbols-xy), and for the chart's keyOrder (keyorder-xy), which it does not read."""
     if 'keyOrder' in c:
         # keyorder-xy: this renderer writes no ko, so the client steps
         # left to right (ko is optional: spec §3.5).
@@ -247,7 +272,7 @@ def chart_from_input(c: dict) -> Chart:
                 raise ValueError(f'a spany mark has one label, not {len(labels)}')
             marks.append(SpanY(m.get('from'), m.get('to'), labels[0] if labels else '', m.get('class') or ''))
             continue
-        if m.get('type') not in ('line', 'area', 'bar', 'dot', 'waterfall', 'box', 'candle'):
+        if m.get('type') not in KINDS:
             raise ValueError(f"a {m.get('type')} mark is not supported")
         if 'valueTexts' in m or 'omitMissing' in m:
             # markers-time: this renderer lists every series in every row
@@ -257,10 +282,6 @@ def chart_from_input(c: dict) -> Chart:
             # above-time: this renderer draws every series in g.hp-marks
             # (allowed by spec §3.3).
             raise ValueError("a dot's above is not supported")
-        if 'points' in m or 'endLabels' in m:
-            # slope-band: this renderer draws a line alone, without dots or
-            # labels at its ends.
-            raise ValueError("a line's points and endLabels are not supported")
         if ('classes' in m or 'keys' in m) and not ('symbol' in m or 'symbols' in m):
             # dot-keys-xy, bar-keys-band, dot-keys-x: this renderer writes
             # no point classes, no data-hp-key, no row p and no entry
@@ -273,7 +294,9 @@ def chart_from_input(c: dict) -> Chart:
                           totals=m.get('totals'), samples=m.get('samples'), stats=m.get('stats'),
                           min_max=bool(m.get('minMax', False)), open=m.get('open'), high=m.get('high'),
                           low=m.get('low'), close=m.get('close'), css=m.get('class') or '', size=m.get('size'),
-                          symbol=m.get('symbol') or '', symbols=m.get('symbols')))
+                          symbol=m.get('symbol') or '', symbols=m.get('symbols'),
+                          points=bool(m.get('points', False)), end_labels=bool(m.get('endLabels', False)),
+                          neutral=bool(m.get('neutral', False))))
     td, xd, yd = c.get('x', {}).get('timeDomain'), c.get('x', {}).get('domain'), c.get('y', {}).get('domain')
     for name, d in (('x.timeDomain', td), ('x.domain', xd), ('y.domain', yd)):
         if d is not None and len(d) != 2:

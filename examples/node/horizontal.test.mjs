@@ -42,7 +42,7 @@ test('hbar-el: the chart and the table equal the reference\'s, byte for byte', (
 test('which marks a horizontal chart draws', () => {
   const y = [3, -1, null]
   const stats = [[1, 2, 3, 4, 9], [1, 2, 3, 4, 9], null]
-  const cannot = (at, what) => `render: ${at}: a horizontal chart cannot draw ${what}; it draws bar, box, bullet, dot and funnel`
+  const cannot = (at, what) => `render: ${at}: a horizontal chart cannot draw ${what}; it draws bar, box, bullet, diverging, dot, dumbbell, funnel and units`
   const cats = (at) => `render: ${at}: a horizontal chart needs categories x values`
   const b = bar('b', 1, 2, 3)
   for (const [marks, want] of [

@@ -1,6 +1,6 @@
 """render_rows.py: draw charts that are read row by row: horizontal charts
-(Chart.horizontal), of bars, bullets, boxes and dots, and funnels (Funnel),
-as Go's plot/horizontal.go and plot/funnel.go.
+(Chart.horizontal), of bars, bullets, boxes, dots, dumbbells and diverging
+bars, and funnels (Funnel), as Go's plot/horizontal.go and plot/funnel.go.
 
 Both give each category, or stage, a band across the whole plot, with its
 name beside it. The band is the target of hover mode el (spec §3.5.1): a
@@ -26,13 +26,14 @@ from dataclasses import dataclass, field, replace
 from typing import Callable, Optional, Sequence, TypeVar
 
 from hp_wire import join_parts, number, reading, tips_json, wire_text, xml_text
-from render import (ANNOTATIONS, BUBBLE_RADIUS, DASH, DOT_RADIUS, ELEMENTS, SYMBOLS, Annot, Bins, Bullet, Cells, Chart, Funnel,
-                    Mark, Plan, Rule, Series, Shape, SpanX, SpanY, _check_id, _desc, _describe_annots,
+from render import (ANNOTATIONS, BUBBLE_RADIUS, DASH, ELEMENTS, Annot, Bins, Bullet, Cells, Chart, Funnel,
+                    Mark, Plan, Rule, Series, Shape, SpanX, SpanY, Units, _check_id, _desc, _describe_annots,
                     _describe_boxes, _describe_dropped, _describe_sizes, _describe_y, _dot_labels, _groups_svg, _legend_svg,
                     _plural, _pow10, _round_half_up, _svg_head, _table, author_classes, clear_log_ticks, coord, draw_annots,
-                    draw_ranges, finite, keys, log_label, num, thin_steps, tips_el, value_form, y_linear, y_log)
+                    dot_reach, draw_ranges, finite, keys, log_label, num, thin_steps, tips_el, value_form, y_linear, y_log)
 from render_el import (FONT_SIZE, Box, cell, check_mark, check_share, check_size, check_slot, group_tag, px, r2,
                        size_text, size_value, svg_el)
+from render_comparisons import describe_diverging, describe_dumbbell, value_at
 from render_ranges import describe_bullet
 from textwidth import truncate, width
 
@@ -105,26 +106,26 @@ def row_band(chart: str, i: int, key: str, box: Box, y: float, step: float, row:
 
 # ---- Horizontal charts -----------------------------------------------------------
 
-_HORIZONTAL = ('bar', 'bullet', 'box', 'dot')  # the kinds of Mark that can be drawn with the axes exchanged
+_HORIZONTAL = ('bar', 'bullet', 'box', 'dot', 'dumbbell', 'diverging')  # the kinds of Mark that can be drawn with the axes exchanged
 _NOUNS = {'line': 'lines', 'area': 'areas', 'waterfall': 'a waterfall', 'candle': 'candles', 'cells': 'cells',
-          'bins': 'bins', 'pie': 'a pie', 'treemap': 'a treemap', 'gauge': 'a gauge', 'heatmap': 'a heatmap',
+          'bins': 'bins', 'pie': 'a pie', 'treemap': 'a treemap', 'gauge': 'a gauge', 'heatmap': 'a heatmap', 'radar': 'a radar',
           'shape': 'shapes'}
 
 
 def check_horizontal(c: Chart) -> None:
     """That every mark of a horizontal chart can be drawn with the axes
-    exchanged, as Go's checkHorizontal: bars, bullets, boxes and dots over
-    categories, a funnel (which is always horizontal), rules and ranges.
+    exchanged, as Go's checkHorizontal: bars, bullets, boxes, dots,
+    dumbbells and diverging bars over categories, a funnel (which is always horizontal), rules and ranges.
     The list names the marks that can, so that a new one is refused until
     someone has worked out what the exchange means for it."""
     if not c.horizontal:
         return
     for i, m in enumerate(c.marks):
-        if isinstance(m, Funnel) or not isinstance(m, (Mark, Cells, Bins, Bullet, *ELEMENTS, *ANNOTATIONS)):
-            continue  # a Funnel or a Rule, or no mark at all, which plan() says
+        if isinstance(m, (Funnel, Units)) or not isinstance(m, (Mark, Cells, Bins, Bullet, *ELEMENTS, *ANNOTATIONS)):
+            continue  # always horizontal, or a Rule, or no mark at all, which plan() says
         if isinstance(m, Shape) or not isinstance(m, ANNOTATIONS) and m.kind not in _HORIZONTAL:
             raise ValueError(f'{_desc(i, m)}: a horizontal chart cannot draw {_NOUNS.get(m.kind, m.kind)}; it draws '
-                             'bars, bullets, boxes, dots and a funnel')
+                             'bars, bullets, boxes, diverging bars, dots, dumbbells, units and a funnel')
         xs = () if isinstance(m, SpanY) else [*m.from_, *m.to] if isinstance(m, SpanX) else m.xs
         if any(x is not None and not isinstance(x, str) for x in xs):
             raise ValueError(f'{_desc(i, m)}: a horizontal chart needs categories for x')
@@ -144,13 +145,13 @@ def auto_height(c: Chart, series: list[Series], cats: Sequence[str], legend: int
     side = [sum(s.kind == k for s in series) for k in ('bar', 'box', 'bullet')]
     if c.stack:
         side[0] = min(side[0], 1)
+    side.append(any(s.kind == 'diverging' for s in series))  # its levels stand in one bar
     reach = 0.0
     for s in series:
         if s.sized:
             reach = max(reach, c.bubble.radius or BUBBLE_RADIUS)
-        elif s.kind == 'dot':
-            reach = max([reach, DOT_RADIUS, *(DOT_RADIUS * SYMBOLS[n].reach for n in (s.symbol, *(
-                pt.symbol for pt in s.points)) if n)])
+        else:
+            reach = max(reach, dot_reach(s))
     row = max(max(side) * BAR_WIDTH + ROW_PAD, 2 * reach + ROW_PAD, MIN_ROW)
     top = _top(legend) + _has_top_row(c) * TOP_ROW
     return math.ceil(min(max(top + max(len(cats), 1) * row + AXIS_ROW, 50), MAX_HEIGHT))
@@ -213,20 +214,17 @@ def value_ticks(y: y_linear, length: float) -> None:
             width(label(a), FONT_SIZE) + width(label(b), FONT_SIZE)) / 2 + TICK_GAP)
         y.labels = [label(v) for v in y.ticks]
         return
-
-    def text(v: float) -> str:
-        return number(round(v, 9))  # as y_linear writes it
-    room = max((width(text(v), FONT_SIZE) for v in thin_steps(y.y0, y.y1, y.step, length, 0)), default=0.0) + TICK_GAP
+    room = max((width(y.text(v), FONT_SIZE) for v in thin_steps(y.y0, y.y1, y.step, length, 0)), default=0.0) + TICK_GAP
     y.ticks = thin_steps(y.y0, y.y1, y.step, length, room)
     if len(y.ticks) > 1 and (y.ticks[1] - y.ticks[0]) / (y.y1 - y.y0) * length < room:
         y.ticks = y.ticks[:1]  # not even two fit
-    y.labels = [text(v) for v in y.ticks]
+    y.labels = [y.text(v) for v in y.ticks]
 
 
 def baseline(p: Plan) -> Optional[float]:
     """The value the axis line stands at: 0 when the chart has bars, a
-    bullet's among them, and shows it, or None for the plot's left edge."""
-    return 0.0 if any(s.kind in ('bar', 'bullet') for s in p.series) and p.y.inside(0.0) else None
+    bullet's and diverging ones among them, and shows it, or None for the plot's left edge."""
+    return 0.0 if any(s.kind in ('bar', 'bullet', 'diverging') for s in p.series) and p.y.inside(0.0) else None
 
 
 def anchors(p: Plan) -> list[tuple[float, float]]:
@@ -394,6 +392,10 @@ def describe(p: Plan) -> str:
         out = _describe_boxes(p)
     elif p.series[0].kind == 'bullet':  # alone
         out = describe_bullet(p, p.series[0], where)
+    elif p.series[0].kind == 'dumbbell':  # with its own kind only
+        out = 'Horizontal dumbbell chart' + describe_dumbbell(p)
+    elif p.series[0].kind == 'diverging':  # likewise
+        out = 'Horizontal diverging bar chart' + describe_diverging(p)
     else:
         kinds = {s.kind for s in p.series}
         what = ' and '.join(w for k, w in (('bar', 'stacked bar' if c.stack else 'bar'), ('dot', 'dot')) if k in kinds)
@@ -406,7 +408,7 @@ def describe(p: Plan) -> str:
         else:
             out += f' No data.{where}{_describe_dropped(p)}'
     for r in _drawn_rules(p):
-        out += f' Reference line{f" {r.label}" if r.label else ""} at {p.fmt(finite(r.y))}.'
+        out += f' Reference line{f" {r.label}" if r.label else ""} at {value_at(p, finite(r.y))}.'
     return out + _describe_annots(p)
 
 
