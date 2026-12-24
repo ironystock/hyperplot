@@ -459,6 +459,10 @@ func (t Theme) CSS() string {
 	w(".hp-range,.hp-target,.hp-gauge-track{color:var(--hp-text)}")
 	w(".hp-range-edge{stroke:var(--hp-text-muted);stroke-opacity:1}")
 	w(".hp .hp-gauge-label{fill:var(--hp-text)}")
+	// A bullet's bar stands on the ranges, not on the surface: 1 px of the
+	// surface around it (half of the stroke is under the fill) gives every
+	// color the contrast it has in a plain bar chart.
+	w(".hp .hp-bullet{stroke:var(--hp-surface);stroke-width:2px;paint-order:stroke}")
 
 	// Motion: animate morph updates only for readers who allow motion.
 	w("@media (prefers-reduced-motion:no-preference){",
@@ -561,7 +565,7 @@ func (t Theme) CSS() string {
 		".hp .hp-cell{stroke:Canvas}.hp circle.hp-focus{filter:", focusHalo("Canvas"), "}",
 		".hp .hp-slice,.hp .hp-halo{stroke:Canvas}.hp path.hp-focus{stroke:Highlight}.hp .hp-leader{stroke:CanvasText}",
 		".hp .hp-tile,.hp .hp-group{stroke:Canvas}",
-		".hp .hp-range,.hp .hp-gauge-track{color:GrayText}.hp .hp-range-edge{stroke:CanvasText}.hp .hp-target{color:CanvasText}",
+		".hp .hp-bullet{stroke:Canvas}.hp .hp-range,.hp .hp-gauge-track{color:GrayText}.hp .hp-range-edge{stroke:CanvasText}.hp .hp-target{color:CanvasText}",
 		".hp .hp-nodata{stroke:CanvasText}.hp .hp-cell-label{forced-color-adjust:none;stroke:none}",
 		".hp-tip{border:1px solid CanvasText;forced-color-adjust:none;background:Canvas;color:CanvasText}",
 		".hp-tip-t,.hp-tip-v,.hp-tip-n{color:CanvasText}}")

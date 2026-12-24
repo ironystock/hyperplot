@@ -44,7 +44,8 @@ under **Changed** and marked **Breaking**.
   `Chart.Horizontal`. Tooltips, native titles, the table and the keyboard
   reading say the value, its target and the range it is in (`"Revenue 310
   K; Target 250 K; Range above Good"`), as the ranges are tints of the text
-  color and never carry a state by hue. A category with a target and no
+  color and never carry a state by hue. The bar has a 1 px outline in the
+  surface color, so that pale colors stand out from the ranges. A category with a target and no
   value keeps both its ranges and its target. Bars, targets and ranges
   glide with `Chart.Animate`.
 - Gauges (Go): `plot.Gauge` draws one value on a scale over half a circle,
