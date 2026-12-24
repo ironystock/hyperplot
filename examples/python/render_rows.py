@@ -27,7 +27,7 @@ from typing import Callable, Optional, Sequence, TypeVar
 
 from hp_wire import join_parts, number, reading, tips_json, wire_text, xml_text
 from render import (ANNOTATIONS, BUBBLE_RADIUS, DASH, DOT_RADIUS, ELEMENTS, SYMBOLS, Annot, Bins, Bullet, Cells, Chart, Funnel,
-                    Mark, Plan, Rule, Series, Shape, SpanX, SpanY, _check_id, _desc, _describe_annots,
+                    Mark, Plan, Rule, Series, Shape, SpanX, SpanY, Units, _check_id, _desc, _describe_annots,
                     _describe_boxes, _describe_dropped, _describe_sizes, _describe_y, _dot_labels, _groups_svg, _legend_svg,
                     _plural, _pow10, _round_half_up, _svg_head, _table, author_classes, clear_log_ticks, coord, draw_annots,
                     draw_ranges, finite, keys, log_label, num, thin_steps, tips_el, value_form, y_linear, y_log)
@@ -107,7 +107,7 @@ def row_band(chart: str, i: int, key: str, box: Box, y: float, step: float, row:
 
 _HORIZONTAL = ('bar', 'bullet', 'box', 'dot')  # the kinds of Mark that can be drawn with the axes exchanged
 _NOUNS = {'line': 'lines', 'area': 'areas', 'waterfall': 'a waterfall', 'candle': 'candles', 'cells': 'cells',
-          'bins': 'bins', 'pie': 'a pie', 'treemap': 'a treemap', 'gauge': 'a gauge', 'heatmap': 'a heatmap',
+          'bins': 'bins', 'pie': 'a pie', 'treemap': 'a treemap', 'gauge': 'a gauge', 'heatmap': 'a heatmap', 'radar': 'a radar',
           'shape': 'shapes'}
 
 
@@ -120,11 +120,11 @@ def check_horizontal(c: Chart) -> None:
     if not c.horizontal:
         return
     for i, m in enumerate(c.marks):
-        if isinstance(m, Funnel) or not isinstance(m, (Mark, Cells, Bins, Bullet, *ELEMENTS, *ANNOTATIONS)):
-            continue  # a Funnel or a Rule, or no mark at all, which plan() says
+        if isinstance(m, (Funnel, Units)) or not isinstance(m, (Mark, Cells, Bins, Bullet, *ELEMENTS, *ANNOTATIONS)):
+            continue  # always horizontal, or a Rule, or no mark at all, which plan() says
         if isinstance(m, Shape) or not isinstance(m, ANNOTATIONS) and m.kind not in _HORIZONTAL:
             raise ValueError(f'{_desc(i, m)}: a horizontal chart cannot draw {_NOUNS.get(m.kind, m.kind)}; it draws '
-                             'bars, bullets, boxes, dots and a funnel')
+                             'bars, bullets, boxes, dots, units and a funnel')
         xs = () if isinstance(m, SpanY) else [*m.from_, *m.to] if isinstance(m, SpanX) else m.xs
         if any(x is not None and not isinstance(x, str) for x in xs):
             raise ValueError(f'{_desc(i, m)}: a horizontal chart needs categories for x')

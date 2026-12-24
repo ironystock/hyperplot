@@ -204,7 +204,7 @@ class Horizontal(Checks):
         ys, bar = [3, -1, None], Mark('bar', 'b', REGIONS, [1, 2, 3])
         five = (1, 2, 3, 4, 9)
         price = {k: ys for k in ('open', 'high', 'low', 'close')}
-        draws = 'it draws bars, bullets, boxes, dots and a funnel'
+        draws = 'it draws bars, bullets, boxes, dots, units and a funnel'
         self.rejects([
             (hchart(Mark('line', 'l', REGIONS, ys)), f"mark 0 (line 'l'): a horizontal chart cannot draw lines; {draws}"),
             (hchart(bar, Mark('line', 'l', REGIONS, ys)), "mark 1 (line 'l'): a horizontal chart cannot draw lines"),

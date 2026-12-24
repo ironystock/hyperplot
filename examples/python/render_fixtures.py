@@ -28,8 +28,8 @@ import os
 import sys
 
 from hp_wire import parse_time_value
-from render import (FIGURE_SIZES, Bins, Bubble, Bullet, Cells, Chart, Figure, Funnel, Gauge, Heatmap, Mark, Pie, Range, Rule,
-                    RuleX, Shape, SpanX, SpanY, Treemap, render, shape_arc, shape_circle, shape_line, shape_rect)
+from render import (FIGURE_SIZES, Bins, Bubble, Bullet, Cells, Chart, Figure, Funnel, Gauge, Heatmap, Mark, Pie, Radar, Range, Rule,
+                    RuleX, Shape, SpanX, SpanY, Treemap, Units, render, shape_arc, shape_circle, shape_line, shape_rect)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIXTURES = os.path.join(HERE, '..', '..', 'spec', 'conformance')
@@ -188,9 +188,32 @@ def heatmap_from_input(i: int, m: dict) -> Heatmap:
                    m.get('thresholds') or [], bool(m.get('showValues', False)))
 
 
+def radar_from_input(i: int, m: dict) -> Radar:
+    """A Radar from a fixture's radar mark: name, x (categories), y (null for
+    a missing value) and fill. Raises ValueError for any other key and for an
+    x that is not categories."""
+    if extra := sorted(set(m) - {'type', 'name', 'x', 'y', 'fill'}):
+        raise ValueError(f'mark {i}: a radar mark has only name, x, y and fill, not {", ".join(extra)}')
+    if 'categories' not in m.get('x', {}):
+        raise ValueError(f'mark {i}: a radar mark needs x on categories')
+    return Radar(m.get('name'), x_values(m['x'], 'radar mark'), m.get('y') or [], bool(m.get('fill', False)))
+
+
+def units_from_input(i: int, m: dict) -> Units:
+    """A Units from a fixture's units mark: name, x (categories), y (null for
+    a missing value), per and icon (dot by default). Raises ValueError for
+    any other key and for an x that is not categories."""
+    if extra := sorted(set(m) - {'type', 'name', 'x', 'y', 'per', 'icon'}):
+        raise ValueError(f'mark {i}: a units mark has only name, x, y, per and icon, not {", ".join(extra)}')
+    if 'categories' not in m.get('x', {}):
+        raise ValueError(f'mark {i}: a units mark needs x on categories')
+    return Units(m.get('name'), x_values(m['x'], 'units mark'), m.get('y') or [], m.get('per') or 0, m.get('icon') or 'dot')
+
+
 FROM_INPUT = {'shape': shape_from_input, 'cells': cells_from_input, 'bins': bins_from_input, 'pie': pie_from_input,
               'funnel': parts_from_input, 'treemap': parts_from_input, 'bullet': bullet_from_input,
-              'gauge': gauge_from_input, 'heatmap': heatmap_from_input}
+              'gauge': gauge_from_input, 'heatmap': heatmap_from_input, 'radar': radar_from_input,
+              'units': units_from_input}
 
 
 def chart_from_input(c: dict) -> Chart:

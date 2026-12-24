@@ -778,7 +778,71 @@ class Heatmap:
     kind = 'heatmap'
 
 
-ELEMENTS = (Pie, Funnel, Treemap, Gauge, Heatmap)  # the marks that stand on no axes, each drawn by a module of its own
+@dataclass
+class Radar:
+    """One series as a closed outline over spokes, one per category,
+    clockwise from 12 o'clock, with a dot at each value (Go's Radar).
+    render_radar.py draws it, in hover mode el with one row per spoke.
+    Several radars in a chart share the spokes, in the order in which the
+    categories first appear across the marks, and one scale, from 0 at the
+    centre to a round number at the rim, or over the chart's y_domain. Give
+    a live chart a y_domain, such as (0, 100) for scores: a rim that moves
+    makes every value look different.
+
+    All spokes have that one scale, so the values must be comparable: one
+    unit, or scores. Put related aspects next to each other, since the shape
+    depends on the order, and prefer bars when readers compare values.
+
+    A chart takes 3 to 12 spokes (none: "No data") and at most 5 radars, and
+    nothing else shares it. A value that is missing (None, not finite,
+    beyond ±1e300) or below the centre reads "no data" and the outline
+    breaks there; one past the rim of a y_domain is drawn on the rim and
+    written as it is. Of the chart's options it uses id, title, width,
+    height, animate, unit, y_domain and x_label (the table's first column)."""
+    name: Optional[str]  # the series' name in the legend, tooltips and the table
+    xs: Sequence[str]  # the spokes it has values for, each at most once
+    ys: Sequence[Optional[float]] = ()
+    # Wash the inside of the outline with a tenth of its colour. An area
+    # exaggerates differences and hides the outlines under it: prefer none.
+    fill: bool = False
+    slot: int = 0  # its colour slot (1 to 8), 0 for the lowest free one
+    css: str = ''  # as Mark's
+    kind = 'radar'
+
+
+@dataclass
+class Units:
+    """Each value as a row of icons, one per `per`, for small counts over few
+    categories, such as "37 of 52 seats" (Go's Units). render_units.py draws
+    it, in hover mode el with one row per category. Several in a chart are
+    its series, whose icons follow one another in the row; they must agree
+    on per and icon, and nothing else shares their chart.
+
+    A value is drawn as the nearest whole number of icons, halves up: with
+    a per of 10, 37 is four icons and 4 is none. Rows, titles and the table
+    give the value itself; the description says when values were rounded,
+    and the legend, unless an icon is 1, what one stands for.
+
+    Icons stand in lines of tens, with a gap after every tenth, and shrink
+    to fit. When a chart needs more than 1,000, or they would be less than
+    6 px apart, each stands for the next larger 1, 2 or 5 times a power of
+    ten that fits, and the legend and the description say so.
+
+    Units are always horizontal, whatever Chart.horizontal says, and a
+    height of 0 follows from the number of categories. A value that is
+    missing (None, not finite, beyond ±1e300) or negative is drawn as
+    nothing and reads "no data"; a zero is drawn as nothing and reads "0"."""
+    name: Optional[str]  # the series' name in the legend, tooltips and the table
+    xs: Sequence[str]  # the categories it has values for, each at most once
+    ys: Sequence[Optional[float]] = ()
+    per: float = 0  # what one icon stands for; 0 means 1
+    icon: str = 'dot'  # 'dot', 'square' or 'person'
+    slot: int = 0  # its colour slot (1 to 8), 0 for the lowest free one
+    css: str = ''  # as Mark's
+    kind = 'units'
+
+
+ELEMENTS = (Pie, Funnel, Treemap, Gauge, Heatmap, Radar, Units)  # the marks that stand on no axes, each drawn by a module of its own
 ANNOTATIONS = (RuleX, SpanX, SpanY, Shape)
 LABEL_CHAR = 6.5  # the width estimate of one label character, as the legend's (no width table here)
 DOT_RADIUS = 4  # a plain dot's radius
@@ -810,10 +874,10 @@ class Chart:
     shows 1:1 as CSS px."""
     id: str  # unique on the page and stable across frames (spec §4.1)
     title: str
-    marks: list[Union[Mark, Cells, Bins, Bullet, Pie, Funnel, Treemap, Gauge, Heatmap, Rule, RuleX, SpanX, SpanY,
-                      Shape]] = field(default_factory=list)
+    marks: list[Union[Mark, Cells, Bins, Bullet, Pie, Funnel, Treemap, Gauge, Heatmap, Radar, Units, Rule, RuleX,
+                      SpanX, SpanY, Shape]] = field(default_factory=list)
     width: float = 640
-    height: float = 320  # 0: as high as the rows of a horizontal chart, a funnel or a heatmap need
+    height: float = 320  # 0: as high as the rows of a horizontal chart, a funnel, units or a heatmap need
     animate: bool = False  # class hp-anim: slide and tween updates (spec §6.8)
     x_domain: Optional[tuple] = None  # (t0, t1) datetimes or (x0, x1) numbers, used exactly
     y_domain: Optional[tuple[float, float]] = None  # used exactly; else a nice extent (a heatmap: what its steps split)
@@ -4621,14 +4685,17 @@ def render(c: Chart) -> tuple[str, str]:
     axes with what follows."""
     import render_el  # here, because they import this module
     import render_heatmap
+    import render_radar
     import render_ranges
     import render_rows
     import render_treemap
+    import render_units
     el = next((m for m in c.marks if isinstance(m, ELEMENTS)), None)
     if el is not None:
         render_rows.check_horizontal(c)
         draw = {'pie': render_el.render, 'funnel': render_rows.render_funnel, 'treemap': render_treemap.render,
-                'gauge': render_ranges.render_gauge, 'heatmap': render_heatmap.render}
+                'gauge': render_ranges.render_gauge, 'heatmap': render_heatmap.render, 'radar': render_radar.render,
+                'units': render_units.render}
         return draw[el.kind](c)
     p = plan(c)
     return (render_rows.svg if p.turn else _svg)(p), TABLE_WRITERS['point' if p.mode == 'xy' else 'flat'](p)
