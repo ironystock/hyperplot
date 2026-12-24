@@ -104,13 +104,17 @@ after(cleanup)
 const noErrors = () => assert.deepEqual(browser.errors.splice(0).map((e) => e.message), [], 'page errors')
 const ready = () => waitFor(page, () => window.hyperplot?.marks && window.htmx, null, { what: 'the extension and the companion' })
 
-// open loads path and records every select's detail in window.__sel.
+// open loads path, records every select's detail in window.__sel and counts
+// htmx's requests under way in window.__busy.
 async function open(path) {
   await page.goto(server.url + path)
   await ready()
   await page.evaluate(() => {
     window.__sel = []
     document.addEventListener('htmx:plot:select', (e) => window.__sel.push(e.detail))
+    window.__busy = 0
+    document.addEventListener('htmx:before:request', () => window.__busy++)
+    document.addEventListener('htmx:finally:request', () => window.__busy--)
   })
 }
 
@@ -138,9 +142,10 @@ test('every keyed dot selects at its centre pixel, with its own series and key',
     await sel(),
     dots.map((d) => ({ x: d.key.replace(/^\D+-/, ''), series: d.series, key: d.key })),
   )
-  // A request carries the dot's parameters.
+  // A request carries the dot's parameters. The clicks above left one
+  // request under way and one queued behind it, so count when both are done.
+  await waitFor(page, () => window.__busy === 0 && !!document.getElementById('got'), null, { what: 'the requests of the clicks above' })
   const before = server.log.filter((r) => r.path === '/detail').length
-  await page.waitForTimeout(400)
   const d = dots.find((d) => d.key === 'g-10')
   await page.mouse.click(Math.round(d.x), Math.round(d.y))
   await waitFor(page, (n) => document.getElementById('got')?.textContent === String(n), before + 1, { what: 'the request' })
