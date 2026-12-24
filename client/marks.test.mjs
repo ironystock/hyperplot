@@ -148,6 +148,55 @@ test('a dot larger than the reach takes the pointer anywhere on it, its stroke i
   assert.deepEqual(selects(env), [{ chart: 'c1', x: 'k0', series: 'A', index: 0, key: 'a0', ...NONE }])
 })
 
+// triangle returns the d of a triangle of radius r at (x, y) as the server
+// writes it: M{cx},{cy}H{cx}V{cy}, then its corners, the apex 1.555 r up.
+const triangle = (x, y, r) => `M${x},${y}H${x}V${y}M${x},${y - 1.555 * r}L${x + 1.347 * r},${y + 0.778 * r}L${x - 1.347 * r},${y + 0.778 * r}Z`
+
+// asSymbol draws the dot el as a triangle of radius r, in its place.
+function asSymbol(env, el, r = 4) {
+  const path = env.el('path', {
+    class: 'hp-dot', d: triangle(+el.getAttribute('cx'), +el.getAttribute('cy'), r), 'stroke-width': 2, 'data-hp-symbol': 'triangle', 'data-hp-key': el.getAttribute('data-hp-key'),
+  })
+  el.parentNode.insertBefore(path, el)
+  el.remove()
+  return path
+}
+
+test('a dot drawn as a symbol is found, selected and marked as a circle is', () => {
+  const env = load({ companions: ['marks'] })
+  const { svg, a, b } = flow(env, { a: [[0, 50, 'a0'], [1, 50, 'a1']], b: [[1, 20, 'b1'], [2, 20, 'b2']] })
+  const tri = asSymbol(env, a[1])
+  at(env, svg, 21, 51)
+  assert.equal(row(env), 1)
+  assert.deepEqual(active(env), [tri])
+  env.click(svg, 121, 101)
+  assert.deepEqual(selects(env), [{ chart: 'c1', x: 'k1', series: 'A', index: 1, key: 'a1', ...NONE }])
+  at(env, svg, 20, 21)
+  assert.deepEqual(active(env), [b[0]])
+  tri.display = 'none'
+  at(env, svg, 20, 50)
+  assert.deepEqual(active(env), [], 'hidden by CSS')
+  tri.display = ''
+  b[0].parentNode.display = 'none'
+  svg.focus()
+  env.key('Home')
+  env.key('ArrowRight')
+  assert.deepEqual(active(env), [tri], 'the keyboard’s dot of the one keyed entry')
+})
+
+test('a symbol’s reach covers it out to its farthest corner, its stroke included', () => {
+  const env = load({ companions: ['marks'] })
+  const { svg, a } = flow(env, { a: [[1, 50, 'a1']] })
+  // r 10: the apex is 15.55 px up, and with half the stroke 16.55.
+  const tri = asSymbol(env, a[0], 10)
+  at(env, svg, 20, 33.5)
+  assert.deepEqual(active(env), [tri], '16.5 px above its centre')
+  at(env, svg, 20, 33.4)
+  assert.deepEqual(active(env), [], '16.6 px')
+  at(env, svg, 20, 66.5)
+  assert.deepEqual(active(env), [tri], 'the reach is a circle, as a dot’s is')
+})
+
 test('only keyed dots count: no entry key, no row at its x, or hidden by CSS', () => {
   const env = load({ companions: ['marks'] })
   // A's dot at row 0 has no key in its entry; B's has one, 4 px further.

@@ -15,7 +15,8 @@
 // The pattern: the rink is not a chart type. rink() builds it from
 // plot.Shape marks, lines, arcs, circles and rounded rectangles in feet,
 // one Shape per group of markings with an author class each (boards, red,
-// blue, crease…), and the shots are an ordinary plot.Dot series on top.
+// blue, crease…), and the shots are an ordinary plot.Dot series on top,
+// with the goals a second one drawn as diamonds (Dot.Symbol).
 // Chart.EqualScale makes a foot as long across the rink as along it, so
 // the circles stay round; X.NoLine drops the axis line that would run along
 // the bottom boards. The half rink is the same rink with X.Domain 0 to 100:
@@ -259,7 +260,8 @@ func rinkTheme() plot.Theme {
 }
 
 // shots returns a game's shots at the right-hand goal (x = 89), as two
-// series: the shots that were stopped or missed, and the goals. The
+// series: the shots that were stopped or missed, and the goals, which are
+// diamonds, so that they stand out by form and not by color alone. The
 // coordinates are the sample's own, from deterministic noise, so every
 // render is the same. A few long shots come from the far half, which the
 // half rink crops.
@@ -282,7 +284,7 @@ func shots() (saved, goals plot.Dot) {
 	for _, p := range [][2]float64{{-62, 12}, {-45, -30}, {-18, 6}} { // from the far half
 		sx, sy = append(sx, p[0]), append(sy, p[1])
 	}
-	return plot.Dot{Name: "Shots", X: sx, Y: sy, Slot: 1}, plot.Dot{Name: "Goals", X: gx, Y: gy, Slot: 2}
+	return plot.Dot{Name: "Shots", X: sx, Y: sy, Slot: 1}, plot.Dot{Name: "Goals", X: gx, Y: gy, Slot: 2, Symbol: "diamond"}
 }
 
 // shotMap is the shot map over the rink with x running over xDomain. It

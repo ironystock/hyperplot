@@ -104,6 +104,26 @@ test('a moved x window slides the anchored elements from where their data was', 
   for (const el of marksOf(svg)) assert.equal(el.hasAttribute('style') || el.style.length > 0, false, el.localName)
 })
 
+test('a dot drawn as a symbol moves in a slide as a circle does, never squeezed', () => {
+  const env = load()
+  const wrap = env.el('div', {}, env.doc.body)
+  const svg = liveChart(env, { parent: wrap })
+  const g = svg.querySelector('g.hp-series')
+  const symbol = env.el('path', { class: 'hp-dot missed', d: 'M150.5,50H150.5V50M146.5,46L154.5,46L150.5,54Z', 'data-hp-symbol': 'triangle-down' }, g)
+  // White space around the commands changes nothing (§3.3).
+  const spaced = env.el('path', { class: 'hp-dot', d: ' M 150.5 50 H 150.5 V 50 M 146.5 46 L 154.5 46 L 150.5 54 Z' }, g)
+  const bare = env.el('path', { class: 'hp-dot' }, g) // no d: nothing to throw over
+  swap(env, wrap, () => setFrame(svg, B))
+  const byEl = new Map(env.doc.animations.map((a) => [a.el, a]))
+  const start = byEl.get(symbol).keyframes[0].transform
+  assert.doesNotMatch(start, /scale/)
+  near(transformOf(start)[0], (AB.a - 1) * 150.5 + AB.b, 'symbol, by its centre')
+  assert.equal(byEl.get(spaced).keyframes[0].transform, start, 'the same d with white space')
+  assert.equal(byEl.get(symbol).keyframes[1].transform, 'none')
+  assert.match(byEl.get(svg.querySelector('path.hp-line')).keyframes[0].transform, /scaleX/, 'the line is still stretched')
+  assert.ok(byEl.has(bare))
+})
+
 test('a plain shift moves each series group as one', () => {
   const env = load()
   const wrap = env.el('div', {}, env.doc.body)

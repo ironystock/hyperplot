@@ -145,7 +145,7 @@ cd examples/node && node --test
 
 `wire.test.mjs` checks the helpers against the spec's examples and every
 server case of [`params.json`](../../spec/conformance/params.json).
-`render.test.mjs` renders every fixture but `markers-time`, `above-time`, `dot-keys-xy`, `keyorder-xy`, `bar-keys-band` and `dot-keys-x` (`line-time`, `empty`,
+`render.test.mjs` renders every fixture but `markers-time`, `above-time`, `dot-keys-xy`, `dot-symbols-xy`, `keyorder-xy`, `bar-keys-band` and `dot-keys-x` (`line-time`, `empty`,
 `bars-band`, `escaping`, `collisions`, `scatter-xy`, `slide`,
 `waterfall-band`, `box-band`, `candle-time`, `series-class`,
 `annotations-time`, `annotations-linear`, `bubble-xy`,
@@ -156,7 +156,9 @@ allows; `above-time`'s dot sets `above`, which it does not read either:
 it draws every series in `g.hp-marks`, as spec §3.3 allows;
 `dot-keys-xy`'s dots set `classes` and `keys`, which it does not read:
 it writes no point classes, no `data-hp-key` and no row `p`, as spec
-§3.3 and §3.5 allow; `keyorder-xy`'s chart sets `keyOrder`, which it
+§3.3 and §3.5 allow; `dot-symbols-xy`'s dots set `symbol` and
+`symbols`, which it does not read: it draws every dot as a circle, as
+spec §3.3 allows; `keyorder-xy`'s chart sets `keyOrder`, which it
 does not read: it writes no `ko`, so the client steps left to right, as
 spec §3.5 allows; `bar-keys-band`'s bars and `dot-keys-x`'s dots set
 `keys`, which it does not read: it writes no `data-hp-key` and no entry

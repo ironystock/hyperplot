@@ -291,6 +291,41 @@ func ExampleDot_radius() {
 	// hyperplot: mark 0 (Dot "Goals"): Radius 200 is out of range (0.5 to 100)
 }
 
+// Symbols tell kinds of point apart by shape as well as by color: here a
+// goal is a diamond, a missed shot an x and a saved one the series'
+// circle. A symbol has the area of the circle, and the legend key and the
+// tooltip's key are drawn as the symbol too.
+func ExampleDot_symbols() {
+	chart := &plot.Chart{
+		ID: "shots",
+		Marks: []plot.Mark{
+			plot.Dot{
+				Name: "Home", X: plot.Floats{64, 71, 80}, Y: []float64{10, -5, 3},
+				Symbols: []string{"", "x", "diamond"},
+			},
+			// Every point of this series is a triangle, and so is its key.
+			plot.Dot{Name: "Away", X: plot.Floats{58}, Y: []float64{20}, Symbol: "triangle"},
+		},
+	}
+	svg, err := chart.Render()
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, m := range regexp.MustCompile(`<(circle|path) class="(hp-dot|hp-key[^"]*)"[^>]*?(?: data-hp-symbol="([^"]*)")?/?>`).FindAllStringSubmatch(string(svg), -1) {
+		fmt.Printf("%s.%s %q\n", m[1], m[2], m[3])
+	}
+	_, err = (&plot.Chart{Marks: []plot.Mark{plot.Dot{Name: "Home", Symbol: "star"}}}).Render()
+	fmt.Println(err)
+	// Output:
+	// circle.hp-key hp-s1 ""
+	// path.hp-key hp-s2 "triangle"
+	// circle.hp-dot ""
+	// path.hp-dot "x"
+	// path.hp-dot "diamond"
+	// path.hp-dot "triangle"
+	// hyperplot: mark 0 (Dot "Home"): Symbol "star" is not a symbol (circle, square, x, triangle, triangle-down, diamond)
+}
+
 // Classes and Keys tag single points: a page hides kinds of events with
 // its own CSS on the classes (.hp .blocked { display: none }), and a
 // select of a point sends its key as hp-key, which hx.Selected reads as

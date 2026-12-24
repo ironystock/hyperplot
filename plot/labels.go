@@ -288,7 +288,7 @@ func (p *plan) placeDotLabels() ([]dotLabel, *boxGrid) {
 	// holds a bounded number of boxes (see maxCellBoxes). Clustered dots
 	// therefore cannot make each test scan the whole cluster.
 	// The grid reaches past the clip rect by the largest plain dot's
-	// radius (clipPad + dotRadius for dots of r 4 or less).
+	// reach (clipPad + dotRadius for circles of r 4 or less).
 	edge := p.clip + p.dotMax
 	placed := newBoxGrid(box{p.l - edge, p.t - edge, p.r + edge, p.b + edge}, f)
 	seen := make(map[box]bool)
@@ -520,12 +520,16 @@ func (p *plan) ruleLabelBox(text string, lx, ly float64, anchor string) box {
 	return box{x0, ly - f, x0 + tw, ly + 0.2*f}
 }
 
-// dotR returns the radius of point i of a Dot: its bubble's radius, or
-// the mark's Radius for a plain dot, so that labels clear a bubble or a
-// large dot as they clear a dot of r 4 (W4).
+// dotR returns how far point i of a Dot reaches from its center: its
+// bubble's radius, the mark's Radius for a circle, or the distance to a
+// symbol's farthest corner, so that labels clear a bubble, a large dot or
+// a triangle as they clear a dot of r 4 (W4).
 func (s *series) dotR(i int) float64 {
 	if s.rad != nil {
 		return s.rad[i]
+	}
+	if y := s.symbol(i); y != nil {
+		return float64(s.dotRad * y.reach)
 	}
 	return s.dotRad
 }

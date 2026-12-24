@@ -1,0 +1,29 @@
+{
+  "spec": 1,
+  "chart": {
+    "id": "ds",
+    "title": "Shots",
+    "width": 240,
+    "height": 120,
+    "x": { "domain": [0, 6] },
+    "y": { "domain": [0, 30] },
+    "marks": [
+      {
+        "type": "dot", "name": "Shots",
+        "x": { "floats": [1, 2, 3, 4, 4.5] },
+        "y": [10, 20, 12, null, 15],
+        "classes": ["", "missed", "", "missed", ""],
+        "keys": ["", "ev-2", "", "ev-4", ""],
+        "symbols": ["", "x", "triangle-down", "square", "circle"]
+      },
+      {
+        "type": "dot", "name": "Goals",
+        "x": { "floats": [2, 3, 5, 5.5] },
+        "y": [5, 25, 20, 8],
+        "symbol": "triangle",
+        "symbols": ["", "diamond", "circle", "square"]
+      }
+    ]
+  },
+  "table": true
+}
