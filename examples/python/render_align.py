@@ -69,7 +69,8 @@ def align(charts: Sequence[Chart], share: str = 'xy') -> list[Chart]:
     bubble.max unless share is 'none'.
 
     A chart without data takes part: it draws the shared axes and adds no
-    values. Give each chart an id and a title that names its panel. For a
+    values. One chart alone gets its slots and symbols and is drawn as it
+    was. Give each chart an id and a title that names its panel. For a
     live figure align all its charts on every render, or fix the domains.
 
     Neither the charts nor their marks are changed; the copies share the
@@ -87,6 +88,8 @@ def align(charts: Sequence[Chart], share: str = 'xy') -> list[Chart]:
     f = _Figure([replace(c, marks=list(c.marks)) for c in charts], 'x' in share, 'y' in share)
     f.slots()
     f.shapes()
+    if len(f.out) == 1:
+        return f.out  # nothing to share: its own layout stands, to the byte
     if f.x:
         f.x_kinds()
         f.categories()

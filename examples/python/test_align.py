@@ -100,29 +100,26 @@ class Align(Figures):
         self.assertEqual([s for s in said.getvalue().splitlines() if 'multiples' in s], ['PASS multiples (your output)'])
 
     def test_one(self):
-        """A chart aligned with none but itself is drawn as it was, but for
-        the order of points a mark lists out of the order of the categories."""
+        """A chart aligned with none but itself is drawn as it was."""
         charts = {**corpus(), **{f'{k} {i}': c for k, pair in alignable().items() for i, c in enumerate(pair)}}
         for name, c in charts.items():
             want = render(c)
             for share in SHARES:
                 with self.subTest(chart=name, share=share):
-                    got = render(align([c], share)[0])
-                    if name == 'dots-band':  # its categories run x, y, x
-                        got, plain = (sorted(re.findall(r'<circle[^>]*>', v[0])) for v in (got, want))
-                        self.assertEqual(got, plain)
-                        continue
-                    self.assertEqual(got, want)
+                    self.assertEqual(render(align([c], share)[0]), want)
 
     def test_one_with_bubbles_at_zero(self):
         """A bubble that zero cuts asks for no more room, however often its
         chart is aligned: nothing it could get would make it whole."""
         c = of(Mark('dot', 'l', [0, 90], [0.1, 400], size=[100, 3]))
-        out = align([c])
-        self.assertEqual(render(out[0]), render(c))
-        self.assertEqual(render(align(out)[0]), render(c))
         pair = align([c, c])
-        self.assertEqual(render(align(pair)[0]), render(pair[0]))
+        self.assertEqual([render(v) for v in pair], [render(c)] * 2)
+        self.assertEqual([render(v) for v in align(pair)], [render(c)] * 2)
+        # And one share of a lone chart with bubbles or cells moves nothing.
+        cells = of(Cells('p50', -5, 5, 5, 5, [], [1]), Mark('dot', 's', [18, 18], [3, 20]), width=240, height=140)
+        for v in (c, cells):
+            for share in SHARES:
+                self.assertEqual(render(align([v], share)[0]), render(v))
 
     def test_lines(self):
         """Three lines over time that differ in all that can differ: extents,
