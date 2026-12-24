@@ -1192,7 +1192,10 @@ the Go renderer's exact output, which meets Level 3.
   2026"` for a week, both from midnight to midnight in the chart's zone;
   with `X.Format` or `X.TimeValueFormat`, their text for both ends. A mark
   beside it joins an interval's row when its point is at the centre, and
-  has a row of its own at any other x. An interval whose centre is outside
+  has a row of its own at any other x, in which each `Bins` reads the
+  interval that holds that x (`binAt`: from its first edge up to its
+  second, the last one closed, as `BinCounts` counts), in the tooltip and
+  the table; `"–"` there means a missing value or no interval. An interval whose centre is outside
   the domain is drawn, clipped, with its id and no row: the overscan of a
   sliding window (spec.md §4.4). Series that share a chart share their
   edges, so bars, rows and stacks match by interval index.
@@ -2014,7 +2017,11 @@ Details settled during implementation:
   past the plot, into the header, legend row and tick column, so a dot larger
   than r 4 doubles that spill at most (12 px against 6). Keep `Radius` small on
   charts with fixed domains or annotations. It follows the marks, not the
-  data, so a live chart's clip rect does not move as points come and go. Bubbles do
+  data, so a live chart's clip rect does not move as points come and go. In a
+  chart with a `Bins` and no plain dots the overhang is 1 px (`binClip`): bars that
+  fill the plot from edge to edge would show the bucket that has left a sliding
+  window as a sliver past the axis, and 1 px keeps a 2 px line or a rule on the
+  plot's edge whole. Bubbles do
   not count (the plot's edge cuts them by design, see "Bubble padding"), nor do end
   dots, which are drawn in `hp-labels`, outside the clip. A `Line`'s `Points`
   dots count since `PointRadius` (they are plain dots in `g.hp-marks`; at the
@@ -4490,7 +4497,7 @@ open" below.
    script in the example's directory: it runs every fixture's
    `checks.json` and the universal checks of `checkSpec` on any renderer's
    output, and checks a running server over HTTP. Both examples' fixture
-   output passes every fixture but `markers-time`, `above-time`, `dot-keys-xy`, `keyorder-xy`, `bar-keys-band` and `dot-keys-x`: `line-time`, `empty`, `bars-band`,
+   output passes every fixture but `markers-time`, `above-time`, `dot-keys-xy`, `keyorder-xy`, `bar-keys-band`, `dot-keys-x`, `bins-linear` and `bins-time`: `line-time`, `empty`, `bars-band`,
    `escaping`, `collisions`, `scatter-xy` (required since the
    pipelines, wave W1 of ADR 0007's plan, drew dots on a linear axis),
    `waterfall-band` (W2), `box-band` and `candle-time` (W3),
@@ -4504,7 +4511,8 @@ open" below.
    (v0.17.0), whose payload field `ko` is optional (their readers reject
    `keyOrder`), and `bar-keys-band` and `dot-keys-x` (v0.18.0), whose
    `data-hp-key` and entry keys are optional too (their readers reject
-   `keys`), and both servers, like the dashboard, pass the server checks (`make
+   `keys`), and `bins-linear` and `bins-time` (W14), whose port is open;
+   and both servers, like the dashboard, pass the server checks (`make
    conformance`, also a CI job that has not run on GitHub yet). ADR 0005's
    confirmation names this item.
 3. **Stable right margin.** Reserve half the widest x tick label on time
@@ -5677,7 +5685,7 @@ open" below.
   time tick must keep it on its `text`, as spec §3.3 now requires.
 - Tighter clipping for fixed domains. The clip rectangle is padded 6 px (more
   for a plain `Dot`, or `Line.Points` dots, larger than r 4:
-  `max(6, min(R + 2, 12))`, see "Layout") so
+  `max(6, min(R + 2, 12))`; 1 px with `Bins` and no plain dots; see "Layout") so
   edge dots and round caps are whole, which lets marks outside a fixed domain
   show up to that overhang past the plot. Clipping lines and areas to the exact
   plot (and only dots to the padded one) would remove that.

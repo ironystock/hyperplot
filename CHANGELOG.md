@@ -17,7 +17,8 @@ under **Changed** and marked **Breaking**.
   and one more than the values. `plot.BinEdges` picks round, even edges
   over raw values and `plot.BinCounts` counts the values between them. An
   interval's tooltip and table row are headed by its range ("10–20 ms",
-  "Mar 3, 2026 2:05–2:10 PM", "Mar 3, 2026" for a day), and the bars slide,
+  "Mar 3, 2026 2:05–2:10 PM", "Mar 3, 2026" for a day), the row of a line's
+  point anywhere in an interval reads the interval's value too, and the bars slide,
   select and brush. Other charts are byte-identical, and the client is
   unchanged.
 - Wire spec, additive within version 1: bars over the intervals of a time

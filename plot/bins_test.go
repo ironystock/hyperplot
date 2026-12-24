@@ -332,6 +332,75 @@ func TestBinsBesideMarks(t *testing.T) {
 	}
 }
 
+// TestBinsOffCenter checks the rows of a line's points away from the
+// intervals' centers: the Bins read the interval that holds the x, on an
+// edge the one it starts, as BinCounts counts, in the tooltip and the
+// table; "–" is left for a missing value and for an x outside every
+// interval.
+func TestBinsOffCenter(t *testing.T) {
+	// readings returns the first two values of each row, as "heading: a, b".
+	readings := func(c *Chart) []string {
+		t.Helper()
+		binRects(t, c) // the spec checks: the table matches the rows
+		p, err := newPlan(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, r := range p.tipsX().rows {
+			out = append(out, r.t+": "+r.v[0].value+", "+r.v[1].value)
+		}
+		return out
+	}
+	y := func(n int) []float64 { return make([]float64, n) }
+	linear := &Chart{Marks: []Mark{
+		Bins{Name: "n", Edges: Floats{0, 10, 20, 30}, Y: []float64{1, nan, 3}},
+		Line{Name: "l", X: Floats{-2, 0, 9, 10, 20, 30, 31}, Y: y(7)},
+	}}
+	if got, want := readings(linear), []string{
+		"−2: –, 0", "0: 1, 0", "0–10: 1, –", "9: 1, 0", "10: –, 0", "10–20: –, –", "20: 3, 0", "20–30: 3, –", "30: 3, 0", "31: –, 0",
+	}; !slices.Equal(got, want) {
+		t.Errorf("linear rows\n%q, want\n%q", got, want)
+	}
+	timed := &Chart{X: Axis{TimeValueFormat: func(t time.Time) string { return t.Format("4:05.0") }}, Marks: []Mark{
+		Bins{Name: "n", Edges: evenTimes(2, time.Minute), Y: []float64{1, 2}},
+		Line{Name: "l", X: Times{t0.Add(-1), t0, t0.Add(time.Minute - 1), t0.Add(time.Minute), t0.Add(2 * time.Minute), t0.Add(2*time.Minute + 1)}, Y: y(6)},
+	}}
+	if got, want := readings(timed), []string{
+		"59:59.9: –, 0", "0:00.0: 1, 0", "0:00.0–1:00.0: 1, –", "0:59.9: 1, 0", "1:00.0: 2, 0", "1:00.0–2:00.0: 2, –", "2:00.0: 2, 0", "2:00.0: –, 0",
+	}; !slices.Equal(got, want) {
+		t.Errorf("time rows\n%q, want\n%q", got, want)
+	}
+}
+
+// TestBinsClip checks the clip's overhang: 1 px beside Bins, so that the
+// overscan bucket of a sliding window does not show past the axis, unless
+// plain dots, which reach further, share the chart.
+func TestBinsClip(t *testing.T) {
+	bins := Bins{Edges: Floats{0, 10, 20}, Y: []float64{1, 2}}
+	at := Floats{5, 15}
+	for _, tt := range []struct {
+		name  string
+		marks []Mark
+		want  float64
+	}{
+		{"alone", []Mark{bins}, 1},
+		{"no data yet", []Mark{Bins{}}, 1},
+		{"line and rule", []Mark{bins, Line{X: at, Y: []float64{1, 2}}, RuleX{X: Floats{20}}}, 1},
+		{"dots", []Mark{bins, Dot{X: at, Y: []float64{1, 2}}}, clipPad},
+		{"line with points", []Mark{bins, Line{X: at, Y: []float64{1, 2}, Points: true, PointRadius: 9}}, 11},
+		{"no bins", []Mark{Line{X: at, Y: []float64{1, 2}}}, clipPad},
+	} {
+		p, err := newPlan(&Chart{Marks: tt.marks})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.clip != tt.want {
+			t.Errorf("%s: overhang %v, want %v", tt.name, p.clip, tt.want)
+		}
+	}
+}
+
 // TestBinsWindow checks a fixed time window: the bucket leaving it is
 // drawn, and has a row only while its center is inside.
 func TestBinsWindow(t *testing.T) {

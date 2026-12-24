@@ -570,7 +570,10 @@ Rules:
   domain SHOULD have a row, one whose values are all missing (`"–"`)
   too: the client reads the row nearest the pointer, so an interval
   without one would show its neighbour's. Its heading SHOULD name the
-  interval (the reference writes its range, `"10–20 ms"`).
+  interval (the reference writes its range, `"10–20 ms"`). In a row at
+  another x (a line's point away from a centre), such a series SHOULD
+  read the interval that holds that x, not `"–"`, which would say that a
+  drawn bar has no value.
 - `p` is optional and belongs to mode `xy`, whose rows are points: a
   server MUST NOT write it in modes `x` and `band`, whose rows are x
   values (a point's key then goes in its series' entry, below), and

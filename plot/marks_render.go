@@ -22,6 +22,11 @@ const (
 	// annotation outside a fixed domain may show past the plot; 12 px
 	// keeps a dot up to r 10 whole with a 4 px ring and bounds that spill.
 	maxClip = 12
+	// binClip is the overhang of a chart with Bins and no plain dots. Bars
+	// that fill the plot from edge to edge would show the bucket that has
+	// left a sliding window as a sliver past the axis; 1 px keeps a 2 px
+	// line and a crisp rule on the plot's edge whole.
+	binClip = 1
 )
 
 // setClip sets p.dotMax, the largest radius of the plain dots (a Dot's
@@ -33,14 +38,20 @@ const (
 // dots of r 4 or less. It follows the marks, not their data, so a live
 // chart's clip rect stays put. Bubbles do not count (the plot's edge cuts
 // them), nor do end dots, which are drawn in hp-labels, outside the clip.
+// Beside a Bins, without plain dots, the overhang is binClip.
 func (p *plan) setClip() {
 	p.dotMax = dotRadius
+	dots := false
 	for _, s := range p.series {
 		if s.kind == kindDot && s.size == nil || s.kind == kindLine && s.points {
 			p.dotMax = math.Max(p.dotMax, s.dotRad)
+			dots = true
 		}
 	}
 	p.clip = math.Max(clipPad, math.Min(p.dotMax+ringReach, maxClip))
+	if p.has(kindBins) && !dots {
+		p.clip = binClip
+	}
 }
 
 func (s *series) class() string { return s.withCSS("hp-series hp-s" + strconv.Itoa(s.slot)) }

@@ -1817,6 +1817,11 @@ above, with these differences and additions:
 * Side by side, the bars of one interval are 1 px apart and intervals a
   fifth of their width, at most 8 px, so that each interval reads as a
   group.
+* In the row of a line's or dot's point away from a centre, a `Bins` reads
+  the interval that holds that x, so a threshold or a density curve never
+  makes a drawn bar read `"–"` (a SHOULD of spec §3.5).
+* The clip's overhang is 1 px, not 6, beside no plain dots, so that the
+  overscan bucket does not show as a sliver past the axis.
 * The bars' ids are keyed in axis order (spec §4.1), overscan included.
 
 ## 6. Element charts

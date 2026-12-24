@@ -1,6 +1,7 @@
 package plot
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"slices"
@@ -35,7 +36,7 @@ import (
 // threshold, or a moving average. An interval's row and key are at its
 // center, so a point at x = (Edges[i]+Edges[i+1])/2 (for Times, halfway)
 // shares the row of interval i; a point at any other x has a row of its
-// own.
+// own, in which the Bins read the interval that holds that x.
 //
 // The y axis includes zero. The automatic x domain runs from the first
 // edge to the last (and over the other marks), not rounded outward, so
@@ -43,10 +44,11 @@ import (
 // the x domain has a tooltip and table row headed by its range
 // ("10–20 ms", or for whole days the first and last), one whose value is
 // missing (NaN, ±Inf or beyond ±1e300) too, which reads "–"; one whose
-// center is outside is drawn, clipped, without a row. In a live window
-// (X.TimeDomain) that is the bucket leaving on the left; end the window
-// where the newest bucket ends, or that one has no row until half of it
-// has passed.
+// center is outside is drawn, clipped, without a row, and the pointer over
+// what shows of it reads the interval beside it, so end a fixed X.Domain
+// or X.TimeDomain on edges. In a live window the bucket leaving on the
+// left is outside; end the window where the newest bucket ends, or that
+// one has no row until half of it has passed.
 type Bins struct {
 	// Name identifies the series in the legend, tooltips and data table.
 	Name string
@@ -182,6 +184,26 @@ func (p *plan) firstBins() *series {
 		}
 	}
 	return nil
+}
+
+// binAt returns the interval of a Bins that holds the x key k, as BinCounts
+// assigns values (from its first edge up to its second, the last interval
+// closed), or -1 when none does or its value is missing.
+func (s *series) binAt(k xkey) int {
+	n := valuesLen(s.edges)
+	// toEdge compares edge i with k; xkey leaves the other kind's fields 0.
+	toEdge := func(i int) int {
+		e, _ := keyOf(s.edges, i)
+		return cmp.Or(cmp.Compare(e.t, k.t), cmp.Compare(e.n, k.n), cmp.Compare(e.f, k.f))
+	}
+	i := sort.Search(n, func(i int) bool { return toEdge(i) > 0 }) - 1
+	if i == n-1 && toEdge(i) == 0 {
+		i--
+	}
+	if i < 0 || i == n-1 || math.IsNaN(s.hi[i]) {
+		return -1
+	}
+	return i
 }
 
 // sameEdges reports whether a and b hold the same edges.

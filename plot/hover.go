@@ -112,7 +112,9 @@ func (p *plan) tipsJSON(dst []byte) []byte {
 // OmitMissing that has no plotted point at k has no entry, so the entries
 // are a subsequence of the series, in series order, and no longer line up
 // with p.series by index: the tooltip rows of modes x and band pass omit,
-// and the table, which zips entries with series, does not.
+// and the table, which zips entries with series, does not. A Bins reads the
+// interval that holds k, so that the row of a line's point away from an
+// interval's center does not say "–" over a drawn bar.
 //
 // An entry's key is the point key of the series' plotted point at k (see
 // pointKey), or, for several points at k, the one non-empty key they
@@ -123,6 +125,9 @@ func (p *plan) entries(idx []pointIdx, k xkey, omit bool) []tipEntry {
 	for _, s := range p.series {
 		val, name, key := missing, tipName(s.label), ""
 		i := idx[s.index].at(k)
+		if i < 0 && s.edges != nil {
+			i = s.binAt(k)
+		}
 		if i < 0 && omit && s.omitMissing {
 			continue
 		}
