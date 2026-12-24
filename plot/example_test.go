@@ -1262,6 +1262,89 @@ func ExampleBullet() {
 	// Asia Pacific: Revenue 140 K; Range Poor
 }
 
+// Two Dumbbell marks compare two measurements of every category; the second
+// one's values carry the change.
+func ExampleDumbbell() {
+	states := plot.Categories{"Ohio", "Iowa", "Utah"}
+	c := plot.Chart{
+		Title:      "Share with a degree",
+		Horizontal: true, // a row per state
+		Y:          plot.Axis{Unit: "%"},
+		Marks: []plot.Mark{
+			plot.Dumbbell{Name: "2020", X: states, Y: []float64{46, 58, 50}},
+			plot.Dumbbell{Name: "2025", X: states, Y: []float64{58, 47, 50}},
+		},
+	}
+	svg, err := c.Render()
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, m := range regexp.MustCompile(`data-hp-i="\d"[^>]*><title>(.*?)</title>`).FindAllSubmatch(svg, -1) {
+		fmt.Printf("%s\n", m[1])
+	}
+	fmt.Printf("%s\n", regexp.MustCompile(`2025 is [^.]*`).Find(svg))
+	// Output:
+	// Ohio: 2020 46%, 2025 58%; Change +12%
+	// Iowa: 2020 58%, 2025 47%; Change −11%
+	// Utah: 2020 50%, 2025 50%; Change 0%
+	// 2025 is higher in 1, lower in 1, equal in 1
+}
+
+// Lines over two categories, with Points and EndLabels, make a slope chart:
+// the names and values stand at the ends of the lines.
+func ExampleLine_endLabels() {
+	years := plot.Categories{"2020", "2025"}
+	c := plot.Chart{
+		Title: "Share with a degree",
+		Width: 360, Height: 300,
+		Y: plot.Axis{Unit: "%", Hide: true, NoGrid: true}, // the labels give the values
+		Marks: []plot.Mark{
+			plot.Line{Name: "Ohio", X: years, Y: []float64{46, 58}, Points: true, EndLabels: true},
+			plot.Line{Name: "Iowa", X: years, Y: []float64{58, 47}, Points: true, EndLabels: true},
+		},
+	}
+	svg, err := c.Render()
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, m := range regexp.MustCompile(`<text class="hp-label hp-end-label"[^>]*>(.*?)</text>`).FindAllSubmatch(svg, -1) {
+		fmt.Printf("%s\n", m[1])
+	}
+	// Output:
+	// Ohio 46%
+	// Iowa 58%
+	// 58% Ohio
+	// 47% Iowa
+}
+
+// Diverging marks stack the answers of a survey on both sides of a center
+// line, the neutral one over it. Values are magnitudes.
+func ExampleDiverging() {
+	questions := plot.Categories{"Service was quick", "Prices are fair"}
+	c := plot.Chart{
+		Title:      "What visitors say",
+		Horizontal: true, // room for the questions
+		Y:          plot.Axis{Unit: "%"},
+		Marks: []plot.Mark{
+			plot.Diverging{Name: "Disagree", X: questions, Y: []float64{17, 48}},
+			plot.Diverging{Name: "Neutral", X: questions, Y: []float64{15, 12}, Neutral: true},
+			plot.Diverging{Name: "Agree", X: questions, Y: []float64{68, 40}},
+		},
+	}
+	svg, err := c.Render()
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, m := range regexp.MustCompile(`data-hp-i="\d"[^>]*><title>(.*?)</title>`).FindAllSubmatch(svg, -1) {
+		fmt.Printf("%s\n", m[1])
+	}
+	fmt.Printf("%s\n", regexp.MustCompile(`<desc[^>]*>(.*?)</desc>`).FindSubmatch(svg)[1])
+	// Output:
+	// Service was quick: Disagree 17%, Neutral 15%, Agree 68%
+	// Prices are fair: Disagree 48%, Neutral 12%, Agree 40%
+	// Horizontal diverging bar chart of 3 levels from Disagree to Agree, Neutral centered, for 2 categories from Service was quick to Prices are fair. Values up to 80% on either side of the center line.
+}
+
 // A Gauge shows one value on a scale of its own. Set Target to math.NaN()
 // for a gauge without one.
 func ExampleGauge() {

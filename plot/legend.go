@@ -75,7 +75,7 @@ func (k seriesKind) keyShape() keyShape {
 	switch k {
 	case kindLine:
 		return keyLine
-	case kindDot:
+	case kindDot, kindDumbbell:
 		return keyDot
 	}
 	return keySwatch
@@ -110,6 +110,9 @@ func (p *plan) seriesLegend() []legendEntry {
 		e := legendEntry{slot: s.slot, extra: s.css, label: s.label, key: s.kind.keyShape()}
 		if s.sym != nil {
 			e.key, e.sym = keySymbol, s.sym
+		}
+		if s.neutral {
+			e.class = "hp-s" + strconv.Itoa(s.slot) + " hp-neutral"
 		}
 		es = append(es, e)
 	}

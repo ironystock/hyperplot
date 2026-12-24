@@ -32,7 +32,7 @@ func TestHorizontalMarks(t *testing.T) {
 	fx := Floats{1, 2, 3}
 	sum := BoxStats{Low: 1, Q1: 2, Median: 3, Q3: 4, High: 9}
 	no := func(i int, m, kind string) string {
-		return fmt.Sprintf(`hyperplot: mark %d (%s): a Horizontal chart cannot draw %s; it draws Bar, Box, Bullet, Dot and Funnel`, i, m, kind)
+		return fmt.Sprintf(`hyperplot: mark %d (%s): a Horizontal chart cannot draw %s; it draws Bar, Box, Bullet, Diverging, Dot, Dumbbell and Funnel`, i, m, kind)
 	}
 	cats := func(i int, m string) string {
 		return fmt.Sprintf(`hyperplot: mark %d (%s): a Horizontal chart needs Categories x values`, i, m)
@@ -46,6 +46,7 @@ func TestHorizontalMarks(t *testing.T) {
 	}{
 		{"Line", []Mark{Line{Name: "l", X: regions, Y: ys}}, false, no(0, `Line "l"`, "a Line")},
 		{"Line after a bar", []Mark{bar, Line{X: regions, Y: ys}}, false, no(1, "Line", "a Line")},
+		{"Line, end labels", []Mark{Line{Name: "l", X: regions, Y: ys, EndLabels: true}}, false, no(0, `Line "l"`, "a Line")},
 		{"Area", []Mark{Area{Name: "a", X: fx, Y: ys}}, false, no(0, `Area "a"`, "an Area")},
 		{"Bins", []Mark{Bins{Name: "n", Edges: Floats{0, 1}, Y: []float64{1}}}, false, no(0, `Bins "n"`, "Bins")},
 		{"Waterfall", []Mark{Waterfall{Name: "w", X: regions, Y: ys}}, false, no(0, `Waterfall "w"`, "a Waterfall")},
@@ -84,6 +85,10 @@ func TestHorizontalMarks(t *testing.T) {
 		{"Bullet", []Mark{Bullet{Name: "b", X: regions, Y: ys}}, false, ""},
 		{"Bullet, targets", []Mark{Bullet{Name: "b", X: regions, Y: ys, Target: []float64{nan, 2, 2}}}, false, ""},
 		{"Bullet, ranges", []Mark{Bullet{Name: "b", X: regions, Y: ys, Target: []float64{4, 2, nan}, Ranges: []Range{{-1, "low"}, {2, ""}, {5, "high"}}, Class: "team", Slot: 3}, RuleY{Y: 2, Label: "SLO"}}, false, ""},
+		{"Dumbbell", []Mark{Dumbbell{Name: "a", X: regions, Y: ys}, Dumbbell{Name: "b", X: regions, Y: []float64{3, 2, 1}}}, false, ""},
+		{"Dumbbell, three", []Mark{Dumbbell{Name: "a", X: regions, Y: ys}, Dumbbell{Name: "b", X: regions, Y: ys, Symbol: "x"}, &Dumbbell{Name: "c", X: regions, Y: ys}, RuleY{Y: 1, Label: "SLO"}}, true, ""},
+		{"Diverging", []Mark{Diverging{Name: "a", X: regions, Y: ys}, Diverging{Name: "b", X: regions, Y: []float64{3, 2, 1}}}, false, ""},
+		{"Diverging, neutral", []Mark{Diverging{Name: "a", X: regions, Y: ys}, &Diverging{Name: "n", X: regions, Y: ys, Neutral: true}, Diverging{Name: "b", X: regions, Y: ys}, RuleY{Y: -1, Label: "mean"}}, false, ""},
 		{"RuleY", []Mark{bar, RuleY{Y: 2, Label: "SLO"}}, false, ""},
 		{"RuleX", []Mark{bar, RuleX{X: Categories{"South"}, Labels: []string{"HQ"}}}, false, ""},
 		{"SpanX", []Mark{bar, SpanX{From: Categories{"South"}, To: Categories{"West"}, Labels: []string{"new"}, Height: 12}}, false, ""},

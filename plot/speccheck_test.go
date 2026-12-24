@@ -178,12 +178,15 @@ func checkSpec(chart, table []byte) specReport {
 			}
 		}
 	}
-	// Connectors (a waterfall's links) have ids {id}-l-{xKey}.
-	for _, l := range query(root, "path.hp-link") {
+	// Connectors (a waterfall's links, a dumbbell chart's) have ids
+	// {id}-l-{xKey}.
+	links := query(root, "path.hp-link")
+	for _, l := range links {
 		if key, ok := strings.CutPrefix(l.get("id"), id+"-l-"); !ok || key == "" {
 			r.addf("§4.1: link id %q is not %s-l-{xKey}", l.get("id"), id)
 		}
 	}
+	checkDumbbellDots(&r, root, id, links)
 	checkSymbolDots(&r, root)
 	checkAnnotations(&r, root, id)
 	checkRangeGroup(&r, root)
@@ -1463,20 +1466,46 @@ func seriesOrder(r *specReport, tips wireTipsPayload, order []int, names []strin
 	return order
 }
 
+// checkDumbbellDots checks the ids of a dumbbell chart's dots,
+// {id}-d-{seriesKey}-{xKey} (§3.3, §4.1). A link outside every series
+// group, which joins the dots of several series, tells such a chart from
+// one of plain dots, whose ids are the server's own, if any.
+func checkDumbbellDots(r *specReport, root *xnode, id string, links []*xnode) {
+	in := map[*xnode]bool{}
+	for _, l := range query(root, "g.hp-series path.hp-link") {
+		in[l] = true
+	}
+	if len(in) == len(links) {
+		return
+	}
+	for _, g := range query(root, "g.hp-series") {
+		pre := id + "-d-" + strings.TrimPrefix(g.get("id"), id+"-s-") + "-"
+		for _, d := range query(g, ".hp-dot") {
+			if xk, ok := strings.CutPrefix(d.get("id"), pre); !ok || xk == "" {
+				r.addf("§4.1: dumbbell dot id %q is not %s{xKey}", d.get("id"), pre)
+			}
+		}
+	}
+}
+
 // headOrder returns order sorted by where the table head names each
 // series, or nil when it does not name every series exactly once:
 // names[i], the data-hp-series of the group with slot order[i], must be
 // distinct and each the text of exactly one head cell that heads a series
 // (§3.8): a th[scope=colgroup], or a th[scope=col] that is not a part
-// column. Other head cells (the row heading's, a label column's) match
-// no name unless a series shares their text, and then the head does not
-// pin the order. hpcheck's _head_order is the same.
+// column. The corner, which heads the row headings, heads no series
+// whatever its text. Other head cells (a label column's) match no name
+// unless a series shares their text, and then the head does not pin the
+// order. hpcheck's _head_order is the same.
 func headOrder(root *xnode, order []int, names []string) []int {
 	if len(names) != len(order) {
 		return nil
 	}
 	var texts []string
 	for _, th := range query(root, "table > thead > tr > th") {
+		if tr := th.parent; tr.elements()[0] == th && tr.parent.elements()[0] == tr {
+			continue // the corner
+		}
 		_, part := th.attr("data-hp-part")
 		if s := th.get("scope"); s == "colgroup" || s == "col" && !part {
 			texts = append(texts, th.text())

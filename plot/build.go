@@ -151,6 +151,8 @@ type plan struct {
 	xLabelY    float64
 	xTickY     float64
 	direct     []directLabel
+	ends       []endLabel  // see planEndLabels
+	spread     [][]float64 // of a dumbbell chart, per category and series; see spreadDots
 
 	// Of a horizontal chart (see horizontal.go): whether the row for labels
 	// above the plot is there, the placed label of each visible rule, and
@@ -471,7 +473,7 @@ func (v markView) desc() string { return markDesc(v.mark, v.kind, v.name()) }
 // and nowhere else in the dispatch from Mark to series.
 var markTypes = []func(Mark) (markView, bool){
 	viewAs(func(m Line) markView {
-		return markView{s: &series{kind: kindLine, name: m.Name, x: m.X, y: m.Y, curve: m.Curve, slot: m.Slot, points: m.Points, css: m.Class, dotRad: m.PointRadius, endRad: m.EndRadius}}
+		return markView{s: &series{kind: kindLine, name: m.Name, x: m.X, y: m.Y, curve: m.Curve, slot: m.Slot, points: m.Points, css: m.Class, dotRad: m.PointRadius, endRad: m.EndRadius, endLabels: m.EndLabels}}
 	}),
 	viewAs(func(m Area) markView {
 		return markView{s: &series{kind: kindArea, name: m.Name, x: m.X, y: m.Y, curve: m.Curve, slot: m.Slot, base: m.Base, css: m.Class, endRad: m.EndRadius}}
@@ -493,6 +495,12 @@ var markTypes = []func(Mark) (markView, bool){
 	}),
 	viewAs(func(m Bullet) markView {
 		return markView{s: &series{kind: kindBullet, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, target: m.Target, ranges: m.Ranges, css: m.Class}}
+	}),
+	viewAs(func(m Dumbbell) markView {
+		return markView{s: &series{kind: kindDumbbell, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, css: m.Class, symName: m.Symbol, dotRad: dumbbellRadius}}
+	}),
+	viewAs(func(m Diverging) markView {
+		return markView{s: &series{kind: kindDiverging, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, neutral: m.Neutral, css: m.Class}}
 	}),
 	viewAs(func(m Cells) markView {
 		return markView{s: &series{kind: kindCells, name: m.Name, slot: m.Slot, css: m.Class, cells: &cellGrid{
@@ -873,7 +881,12 @@ func (p *plan) checkSeries(s *series) error {
 			return err
 		}
 	}
-	if s.kind == kindBar || s.kind == kindWaterfall || s.kind == kindBox || s.kind == kindBullet {
+	if s.endLabels && s.x != nil && s.x.kind() != xBand {
+		// By the column's type, so that a live chart does not fail on its
+		// first point.
+		return fmt.Errorf("hyperplot: %s: EndLabels needs Categories x values", desc())
+	}
+	if slices.Contains([]seriesKind{kindBar, kindWaterfall, kindBox, kindBullet, kindDumbbell, kindDiverging}, s.kind) {
 		cats, _ := s.x.(Categories)
 		if len(cats) == 0 && s.kind == kindBar {
 			return fmt.Errorf("hyperplot: %s: X must list at least one category", desc())
@@ -905,7 +918,8 @@ func markRadius(r float64, field string, desc func() string) (float64, error) {
 // checkSharing checks which marks share a chart (docs/design/new-marks.md
 // §3.5): a Waterfall is the only data mark of its chart, so at most one,
 // with annotations only, and so is a Bullet; a Box shares a chart only with other Box marks
-// and annotations; a chart holds at most one Candle, with lines and
+// and annotations, and so do Dumbbell and Diverging marks, over the same
+// categories; a chart holds at most one Candle, with lines and
 // annotations only; a chart holds at most one Cells, with dots and
 // annotations only (ADR 0008); a Bins shares a chart with other Bins on
 // the same edges, lines, areas, dots and annotations. The later of two marks that cannot share is
@@ -957,6 +971,12 @@ func (p *plan) checkSharing() error {
 				return cannot(s, bx, "a Box shares a chart only with other Box marks and annotations")
 			}
 		}
+	}
+	if err := p.checkDumbbells(cannot); err != nil {
+		return err
+	}
+	if err := p.checkDivergings(cannot); err != nil {
+		return err
 	}
 	if cd := first(kindCandle); cd != nil {
 		for _, s := range p.series {
@@ -1106,19 +1126,34 @@ func validText(s string) string {
 }
 
 // assignSlots validates pinned slots and gives every unpinned series the
-// lowest free slot, in mark order.
+// lowest free slot, in mark order, but for the neutral level of Diverging
+// marks, which comes last: its slot is not seen, and the levels on either
+// side of it, which touch where it is zero, then have neighboring slots.
 func (p *plan) assignSlots() error {
-	slots := make([]int, len(p.series))
-	for i, s := range p.series {
+	order := slices.Clone(p.series)
+	slices.SortStableFunc(order, func(a, b *series) int {
+		switch {
+		case a.neutral == b.neutral:
+			return 0
+		case b.neutral:
+			return -1
+		}
+		return 1
+	})
+	slots := make([]int, len(order))
+	for i, s := range order {
 		slots[i] = s.slot
 		s.pinned = s.slot != 0
 	}
 	if a, b, ok := fillSlots(slots); !ok {
-		o, s := p.series[a], p.series[b]
+		o, s := order[a], order[b]
+		if o.mark > s.mark {
+			o, s = s, o
+		}
 		return fmt.Errorf("hyperplot: %s and %s are both pinned to Slot %d",
 			markDesc(o.mark, o.kind.String(), o.name), markDesc(s.mark, s.kind.String(), s.name), s.slot)
 	}
-	for i, s := range p.series {
+	for i, s := range order {
 		s.slot = slots[i]
 	}
 	return nil
@@ -1183,6 +1218,10 @@ func keyOf(x Values, i int) (xkey, bool) {
 // computeEdges fills each series' lo and hi edges in data units,
 // stacking bars and areas when the chart stacks.
 func (p *plan) computeEdges() {
+	if p.has(kindDiverging) { // with annotations only
+		p.divergingEdges()
+		return
+	}
 	stack := p.c.Stack
 	var areaCum map[xkey]float64
 	var pos, neg map[string]float64
@@ -1227,7 +1266,7 @@ func (p *plan) computeEdges() {
 			lo, hi := nan, nan
 			if ok && valid(y) {
 				switch s.kind {
-				case kindLine:
+				case kindLine, kindDumbbell:
 					hi = y
 				case kindDot:
 					// A bubble with a missing or negative size is not
@@ -1417,6 +1456,10 @@ func (p *plan) yDomain() (lo, hi float64, fixed bool) {
 	lo, hi = p.yLo, p.yHi
 	if p.c.Y.Log {
 		lo, hi = logDomain(lo, hi)
+		return lo, hi, false
+	}
+	if p.has(kindDiverging) {
+		lo, hi = divergingDomain(lo, hi)
 		return lo, hi, false
 	}
 	if lo > hi { // no data

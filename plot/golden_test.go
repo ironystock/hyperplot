@@ -1021,6 +1021,86 @@ var goldenCases = []goldenCase{
 	// A heatmap with values in its cells, a cell without data and one that
 	// is missing, zero and negative values, a value on every step of the
 	// ramp, and markup in the names.
+	// A rise, a fall, two equal values, near ones and a missing one of
+	// either mark; then turned, with names to wrap; then six marks, one of
+	// every shape.
+	{"dumbbell", true, func() *Chart {
+		x := Categories{"Ohio", "Iowa", "Utah", "Texas", "Maine", "Idaho"}
+		return &Chart{
+			ID: "dumbbell", Title: "Share with a degree", Animate: true, Y: Axis{Label: "Share", Unit: "%"},
+			Marks: []Mark{
+				Dumbbell{Name: "2020", X: x, Y: []float64{46, 58, 50, nan, 40, 44}},
+				Dumbbell{Name: "2025", X: x, Y: []float64{58, 47, 50, 55, nan, 44.4}},
+			},
+		}
+	}},
+	{"dumbbell_horizontal", true, func() *Chart {
+		x := Categories{"Commonwealth of Massachusetts", "Iowa & <Nebraska>", "Utah"}
+		return &Chart{
+			ID: "dumbbell-h", Title: "Latency before and after", Width: 480, Horizontal: true, Y: Axis{Unit: " ms", Log: true},
+			Marks: []Mark{
+				Dumbbell{Name: "Before", X: x, Y: []float64{1200, 90, 45}, Slot: 3, Symbol: "square"},
+				Dumbbell{Name: "After", X: x, Y: []float64{140, 95, 8}, Slot: 1, Class: "after"},
+				RuleY{Y: 100, Label: "SLO"},
+			},
+		}
+	}},
+	{"dumbbell_six", false, func() *Chart {
+		c := &Chart{ID: "dumbbell-six", Title: "Six years", Width: 320, Height: 240}
+		for i := range 6 {
+			c.Marks = append(c.Marks, Dumbbell{Name: strconv.Itoa(2020 + i), X: Categories{"a", "b", "c"}, Y: []float64{float64(i * 10), 25, float64(i * i)}})
+		}
+		return c
+	}},
+	{"dumbbell_empty", false, func() *Chart {
+		return &Chart{ID: "dumbbell-empty", Title: "Nothing yet", Width: 320, Height: 200, Marks: []Mark{Dumbbell{Name: "Before"}, Dumbbell{Name: "After"}}}
+	}},
+	// Slopes: labels that collide on both sides, and lines without an end;
+	// then a long name at a phone's width under a reference line; then more
+	// than two categories.
+	{"slope", true, func() *Chart {
+		c := slopeChart()
+		c.ID, c.Y.Unit = "slope", "%"
+		return c
+	}},
+	{"slope_phone", false, func() *Chart {
+		return &Chart{
+			ID: "slope-phone", Title: "Share with a degree", Width: 320, Height: 240, Y: Axis{Unit: "%"},
+			Marks: []Mark{slopeLine("Commonwealth of Massachusetts", 46, 58), slopeLine("Iowa & <Nebraska>", 58, 46), RuleY{Y: 52, Label: "Mean"}},
+		}
+	}},
+	{"slope_columns", false, func() *Chart {
+		x := Categories{"2010", "2015", "2020", "2025"}
+		return &Chart{
+			ID: "slope-columns", Title: "Share with a degree", Width: 480,
+			Marks: []Mark{
+				Line{Name: "Ohio", X: x, Y: []float64{40, 46, 44, 58}, Points: true, EndLabels: true},
+				Line{Name: "Iowa", X: x, Y: []float64{nan, 41, 44, 57}, EndLabels: true},
+			},
+		}
+	}},
+	// Levels around a neutral one, upright and turned, whose shares do not
+	// add up to 100, with a zero and a missing one; then an even count with
+	// data on one side alone.
+	{"diverging", true, func() *Chart {
+		c := divergingChart(false, true)
+		c.ID, c.Y.Label = "diverging", "Answers"
+		return c
+	}},
+	{"diverging_horizontal", true, func() *Chart {
+		c := divergingChart(true, true)
+		c.ID, c.Marks = "diverging-h", append(c.Marks, RuleY{Y: 50, Label: "Goal"})
+		return c
+	}},
+	{"diverging_even", false, func() *Chart {
+		return &Chart{
+			ID: "diverging-even", Title: "One side", Width: 320, Horizontal: true, BarRadius: SquareCorners,
+			Marks: []Mark{
+				Diverging{Name: "No", X: questions, Y: []float64{nan, nan, nan, 0}},
+				Diverging{Name: "Yes", X: questions, Y: []float64{10, 24.5, 0, 7}, Slot: 6, Class: "yes"},
+			},
+		}
+	}},
 	{"heatmap", true, func() *Chart {
 		return &Chart{
 			ID: "p95-heatmap", Title: "Latency by day and part of the day", Animate: true, X: Axis{Label: "Part of the day"}, Y: Axis{Unit: " ms"},

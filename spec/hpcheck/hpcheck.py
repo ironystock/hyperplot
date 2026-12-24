@@ -501,12 +501,15 @@ def check_spec(chart: bytes, table: bytes | None = None) -> list[str]:
             pre = f'{cid}-t-{key}-'
             if not n.get('id').startswith(pre) or n.get('id') == pre:
                 r.append(f'§4.1: target id {n.get("id")!r} is not {pre}{{xKey}}')
-    # Connectors (a waterfall's step links): {id}-l-{xKey} (§4.1). Only the
-    # form: the key's derivation is RECOMMENDED, not required.
-    for link in query(root, 'path.hp-link'):
+    # Connectors (a waterfall's step links, a dumbbell chart's):
+    # {id}-l-{xKey} (§4.1). Only the form: the key's derivation is
+    # RECOMMENDED, not required.
+    links = query(root, 'path.hp-link')
+    for link in links:
         lid = link.get('id')
         if not lid.startswith(cid + '-l-') or len(lid) == len(cid) + 3:
             r.append(f'§4.1: link id {lid!r} is not {cid}-l-{{xKey}}')
+    _check_dumbbell_dots(r, root, cid, links)
     _check_symbol_dots(r, root)
     _check_annotations(r, root, cid)
     _check_range_group(r, root)
@@ -1641,18 +1644,36 @@ def _series_order(r: list[str], tips: dict, order: list[int], names: list[str], 
     return walk([], order, True, set()) or walk([], order, False, set()) or order
 
 
+def _check_dumbbell_dots(r: list[str], root: Node, cid: str, links: list[Node]):
+    """The ids of a dumbbell chart's dots, {id}-d-{seriesKey}-{xKey}
+    (§3.3, §4.1). A link outside every series group, which joins the dots
+    of several series, tells such a chart from one of plain dots, whose
+    ids are the server's own, if any."""
+    if len(query(root, 'g.hp-series path.hp-link')) == len(links):
+        return
+    for g in query(root, 'g.hp-series'):
+        gid = g.get('id')
+        key = gid[len(cid) + 3:] if gid.startswith(cid + '-s-') else gid
+        pre = f'{cid}-d-{key}-'
+        for d in query(g, '.hp-dot'):
+            if not d.get('id').startswith(pre) or d.get('id') == pre:
+                r.append(f'§4.1: dumbbell dot id {d.get("id")!r} is not {pre}{{xKey}}')
+
+
 def _head_order(root: Node, order: list[int], names: list[str]) -> list[int] | None:
     """order sorted by where the table head names each series, or None
     when it does not name every series exactly once: names[i], the
     data-hp-series of the group with slot order[i], must be distinct and
     each the text of exactly one head cell that heads a series (§3.8): a
     th[scope=colgroup], or a th[scope=col] that is not a part column.
-    Other head cells (the row heading's, a label column's) match no name
-    unless a series shares their text, and then the head does not pin the
-    order. Go's headOrder is the same."""
+    The corner, which heads the row headings, heads no series whatever its
+    text. Other head cells (a label column's) match no name unless a
+    series shares their text, and then the head does not pin the order.
+    Go's headOrder is the same."""
     if len(names) != len(order) or len(set(names)) != len(names):
         return None
-    texts = [th.text() for th in query(root, 'table > thead > tr > th')
+    corner = next((tr.elements()[:1] for tr in query(root, 'table > thead > tr')), [])
+    texts = [th.text() for th in query(root, 'table > thead > tr > th') if not any(th is c for c in corner)
              if th.get('scope') == 'colgroup' or (th.get('scope') == 'col' and th.attr('data-hp-part') is None)]
     at = []
     for n in names:

@@ -46,6 +46,7 @@ func (p *plan) writeLabels(w *svg.Writer) {
 		}
 		w.Elem("text", d.text, mutedText("hp-label hp-direct", s.px[d.i]+s.directGap(), s.pyHi[d.i], direct...)...)
 	}
+	p.writeEndLabels(w)
 	p.writeDotLabels(w)
 	p.writeWaterfallLabels(w)
 	p.writeAnnotLabels(w)
@@ -343,6 +344,9 @@ func (p *plan) placeDotLabels() ([]dotLabel, *boxGrid) {
 	// Rule labels are drawn before dot labels and never move, so a dot
 	// label keeps clear of them as it does of a dot.
 	p.addRuleLabels(placed)
+	for i := range p.ends {
+		placed.add(p.endLabelBox(&p.ends[i]))
+	}
 	n := 0
 	for _, s := range p.series {
 		if s.kind == kindDot {

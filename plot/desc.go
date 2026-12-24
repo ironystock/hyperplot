@@ -23,6 +23,15 @@ func (p *plan) uprightType() string {
 	if p.has(kindBullet) {
 		return "Bullet chart" // drawn alone (checkSharing)
 	}
+	if p.has(kindDumbbell) {
+		return "Dumbbell chart" // drawn only with other dumbbells (checkSharing)
+	}
+	if p.has(kindDiverging) {
+		return "Diverging bar chart" // drawn only with other levels (checkSharing)
+	}
+	if p.slope() {
+		return "Slope chart"
+	}
 	if p.has(kindBox) {
 		return "Box plot" // drawn only with other boxes (checkSharing)
 	}
@@ -97,6 +106,20 @@ func (p *plan) description() string {
 	}
 	if len(p.series) == 1 && p.series[0].kind == kindBullet {
 		b.WriteString(p.describeBullet(p.series[0]))
+		p.describeRules(&b)
+		return b.String()
+	}
+	own := ""
+	switch {
+	case p.has(kindDumbbell):
+		own = p.describeDumbbells()
+	case p.has(kindDiverging):
+		own = p.describeDivergings()
+	case p.slope():
+		own = p.describeSlope()
+	}
+	if own != "" {
+		b.WriteString(own)
 		p.describeRules(&b)
 		return b.String()
 	}
@@ -177,7 +200,11 @@ func (p *plan) describeRules(b *strings.Builder) {
 		if r.Label != "" {
 			b.WriteString(" " + r.Label)
 		}
-		b.WriteString(" at " + p.yValue(r.Y) + ".")
+		at := p.yValue(r.Y)
+		if p.has(kindDiverging) {
+			at = p.fromCenter(r.Y)
+		}
+		b.WriteString(" at " + at + ".")
 	}
 	p.describeAnnots(b)
 }

@@ -861,6 +861,12 @@ func TestMarkInfo(t *testing.T) {
 		{Bullet{Name: "b"}, true, "Bullet", "b"},
 		{&Bullet{Name: "b"}, true, "Bullet", "b"},
 		{(*Bullet)(nil), false, "", ""},
+		{Dumbbell{Name: "d"}, true, "Dumbbell", "d"},
+		{&Dumbbell{Name: "d"}, true, "Dumbbell", "d"},
+		{(*Dumbbell)(nil), false, "", ""},
+		{Diverging{Name: "v"}, true, "Diverging", "v"},
+		{&Diverging{Name: "v"}, true, "Diverging", "v"},
+		{(*Diverging)(nil), false, "", ""},
 		{Gauge{Name: "g"}, true, "Gauge", "g"},
 		{&Gauge{Name: "g"}, true, "Gauge", "g"},
 		{(*Gauge)(nil), false, "", ""},
@@ -921,6 +927,9 @@ func TestMarkInfo(t *testing.T) {
 		Candle{Class: " c"},
 		&Candle{Class: " c"},
 		Bins{Class: " c"},
+		Bullet{Class: " c"},
+		Dumbbell{Class: " c"},
+		&Diverging{Class: " c"},
 	} {
 		if v, _ := markInfo(m); v.s == nil || v.s.css != " c" {
 			t.Errorf("markInfo(%#v) does not carry the mark's Class", m)
