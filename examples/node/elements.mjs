@@ -27,20 +27,45 @@ export function target(id, key, i, cls, d, paint, row) {
   return `<path id="${xmlAttr(id)}-e-${key}" class="${cls}" data-hp-i="${i}" d="${d}" ${paint}><title>${xmlText(reading(row))}</title></path>`
 }
 
+// The widths of the legend's keys that are not 10 px wide; a title of the
+// keys after it (none) has none, so its name stands where a key would.
+const KEY_GAP = 6 // between a key and its name
+const KEY_WIDTHS = { target: 3, none: -KEY_GAP }
+
+// keySvg draws the key of a legend's item at x, centred on y.
+function keySvg({ cls, shape, opacity }, x, y) {
+  const c = `class="hp-key ${cls}"`
+  if (!shape) return `<rect ${c} x="${num(x)}" y="${num(y - 5)}" width="10" height="10" rx="2" fill="currentColor"${opacity ? ` fill-opacity="${opacity}"` : ''}/>`
+  switch (shape) {
+    case 'none':
+      return ''
+    case 'target':
+      return `<rect ${c} x="${num(x)}" y="${num(y - 6)}" width="3" height="12" fill="currentColor"/>`
+    case 'range': // outlined, as the shade alone may be about as light as the page
+      return `<rect ${c} x="${num(x + 0.5)}" y="${num(y - 4.5)}" width="9" height="9" fill="currentColor" fill-opacity="${opacity}" stroke="currentColor" stroke-opacity="0.7"/>`
+    case 'nodata': {
+      const [x0, x1, y0, y1] = [x + 0.5, x + 9.5, y - 4.5, y + 4.5].map(num)
+      return `<path ${c} d="M${x0},${y0}H${x1}V${y1}H${x0}ZM${x0},${y1}L${x1},${y0}" fill="none" stroke="currentColor"/>`
+    }
+    case 'circle':
+      return `<circle ${c} cx="${num(x + 5)}" cy="${num(y)}" r="${DOT_R}" fill="currentColor"/>`
+  }
+  return `<path ${c} d="${symbolKeyPath(shape, x + 5, y, DOT_R)}" fill="currentColor" data-hp-symbol="${shape}"/>`
+}
+
 // legendRows lays the legend's items out in rows of the chart's width,
 // each name at most max px wide.
 function legendRows(items, width, max) {
   let [x, row] = [0, 0]
-  const svg = items.map(({ name, cls, shape }) => {
+  const svg = items.map((it) => {
+    const { name } = it
     const label = truncate(name, F, max)
-    const w = 16 + textWidth(label, F)
+    const text = (KEY_WIDTHS[it.shape] ?? 10) + KEY_GAP // where the name starts
+    const w = text + textWidth(label, F)
     if (x > 0 && x + w > width) [x, row] = [0, row + 1]
     const y = row * LEGEND_ROW + LEGEND_ROW / 2
-    const key = shape === 'circle' ? `<circle class="hp-key ${cls}" cx="${num(x + 5)}" cy="${num(y)}" r="${DOT_R}" fill="currentColor"/>`
-      : shape ? `<path class="hp-key ${cls}" d="${symbolKeyPath(shape, x + 5, y, DOT_R)}" fill="currentColor" data-hp-symbol="${shape}"/>`
-      : `<rect class="hp-key ${cls}" x="${num(x)}" y="${num(y - 5)}" width="10" height="10" rx="2" fill="currentColor"/>`
-    const item = '<g class="hp-legend-item">' + (label === name ? '' : `<title>${xmlText(name)}</title>`) + key +
-      `<text class="hp-legend-label" x="${num(x + 16)}" y="${num(y)}" dy="0.32em" fill="currentColor" fill-opacity="0.7">${xmlText(label)}</text></g>`
+    const item = '<g class="hp-legend-item">' + (label === name ? '' : `<title>${xmlText(name)}</title>`) + keySvg(it, x, y) +
+      `<text class="hp-legend-label" x="${num(x + text)}" y="${num(y)}" dy="0.32em" fill="currentColor" fill-opacity="0.7">${xmlText(label)}</text></g>`
     x += w + 16
     return item
   }).join('')
@@ -49,13 +74,15 @@ function legendRows(items, width, max) {
 
 /**
  * wrapLegend returns a chart's legend and its height: one { name, cls (the
- * key's classes after hp-key), shape (a dot's symbol, or none for a
- * swatch) } per item. Where its rows would take more than budget px, the
- * names are cut short, and where they still would it is left out.
+ * key's classes after hp-key), shape (a dot's symbol, 'target', 'range',
+ * 'nodata', 'none' for a name without a key, or nothing for a swatch),
+ * opacity (of a swatch or a range) } per item. Fewer than least need no
+ * legend. Where its rows would take more than budget px, the names are cut
+ * short, and where they still would it is left out.
  */
-export function wrapLegend(items, width, budget) {
+export function wrapLegend(items, width, budget, least = 2) {
   const longest = Math.max(40, Math.min(200, width - 24))
-  if (items.length < 2) return { svg: '', height: 0 }
+  if (items.length < least) return { svg: '', height: 0 }
   return [longest, Math.min(longest, 60)].map((max) => legendRows(items, width, max)).find((l) => l.height <= budget) ?? { svg: '', height: 0 }
 }
 

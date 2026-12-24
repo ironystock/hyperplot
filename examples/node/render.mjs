@@ -274,6 +274,7 @@ import { renderFunnel } from './funnel.mjs'
 import * as turned from './horizontal.mjs'
 import { checkLog, describeDropped, dropNonPositive, fixedLogDomain, logDomain, logFit, logMap, logTicks, niceLog, spacedTicks, withinDecade } from './log.mjs'
 import { renderPie } from './pie.mjs'
+import { rampClass, rampKeys, RAMP_OPACITY } from './ramp.mjs'
 import { BAND_PAINT, rowAxis, rowBand } from './rows.mjs'
 import { checkSymbols, ringOutside, symbolKeyPath, symbolPath, symbolReach } from './symbols.mjs'
 import { textWidth as fontWidth } from './textwidth.mjs'
@@ -1308,33 +1309,11 @@ export function candleEdges(s) {
 
 const MAX_CELLS = 2000 // the most cells a grid may hold, as Go's maxCells
 
-/**
- * RAMP_CLASSES maps step j (from 1) of n steps, n from 2 to 7, to its ramp
- * class hp-q{N}, N = RAMP_CLASSES[n][j − 1] (spec §3.3's table): the steps
- * spread over the ramp's seven colours, so their lightness stays apart.
- */
-export const RAMP_CLASSES = { 2: [2, 6], 3: [1, 4, 7], 4: [1, 3, 5, 7], 5: [1, 2, 4, 6, 7], 6: [1, 2, 3, 5, 6, 7], 7: [1, 2, 3, 4, 5, 6, 7] }
-
-// RAMP_OPACITY is each ramp class's fallback fill-opacity (spec §3.4),
-// which keeps the steps in order without the stylesheet.
-const RAMP_OPACITY = { 1: '0.15', 2: '0.3', 3: '0.42', 4: '0.55', 5: '0.7', 6: '0.85', 7: '1' }
-
 // gridLine and gridCentre return the data value of grid line k and of the
 // centre of the cells in column (or row) k, computed as Go's edgeX and
 // centerX are (spec §3.3), so every port keys a cell alike.
 const gridLine = (o, size, k) => o + k * size
 const gridCentre = (o, size, k) => o + (k + 0.5) * size
-
-/**
- * rampClass returns the ramp class N (1 to 7) of value v among the
- * thresholds (1 to 6, ascending): v's step is 1 below the first, and one
- * more for each threshold at or under it, so a value on a threshold is in
- * the step above it.
- */
-export function rampClass(v, thresholds) {
-  const step = 1 + thresholds.filter((t) => v >= t).length
-  return RAMP_CLASSES[thresholds.length + 1][step - 1]
-}
 
 /**
  * cellsSeries checks a cells mark, as Go's checkCells does, and returns
@@ -1449,19 +1428,9 @@ function cellHeading(ctx, s, i) {
     axisText(ctx.chart, 'y', gridLine(g.y0, g.size, r), gridLine(g.y0, g.size, r + 1))
 }
 
-// cellLegend returns a cells series' legend keys, one per step with its
-// range ("< 0.1", "0.1–0.2", "≥ 0.4"), as [class, label, opacity]. They
-// depend on the thresholds only, so the legend stays put as values change.
-function cellLegend(s) {
-  const g = s.cells
-  const n = g.edges.length + 1
-  return RAMP_CLASSES[n].map((q, j) => {
-    const label = j === 0 ? `< ${cellNumber(g, g.edges[0])}`
-      : j === n - 1 ? `≥ ${cellNumber(g, g.edges[n - 2])}`
-      : `${cellNumber(g, g.edges[j - 1])}–${cellNumber(g, g.edges[j])}`
-    return [`hp-q${q}`, label, RAMP_OPACITY[q]]
-  })
-}
+// cellLegend returns a cells series' legend keys. They depend on the
+// thresholds only, so the legend stays put as values change.
+const cellLegend = (s) => rampKeys(s.cells.edges, (v) => cellNumber(s.cells, v))
 
 const MAX_CELLS_NAMED = 3 // the highest cells the description names
 
