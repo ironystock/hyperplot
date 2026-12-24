@@ -100,9 +100,9 @@ class Params(unittest.TestCase):
                 got = server.selected(server.query('/?' + c['query']))
                 self.assertEqual(got is not None, want['ok'])
                 if got:
-                    self.assertEqual(got, (want['chart'], want['x'], want['series']))
+                    self.assertEqual(got, (want['chart'], want['x'], want.get('y', ''), want['series']))
                 if 'time' in want:
-                    self.assertEqual(time_value(parse_time_value(got[1])), want['time'])
+                    self.assertEqual(time_value(parse_time_value(got.x)), want['time'])
 
     def test_brush(self):
         for c in self.cases:

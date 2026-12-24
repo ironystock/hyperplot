@@ -46,7 +46,8 @@ SVG = '{http://www.w3.org/2000/svg}'
 NUMBER = r'-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?(e[+-][1-9][0-9]*)?'  # spec §1.1
 SUPPORTED = ['line-time', 'bars-band', 'empty', 'escaping', 'collisions', 'scatter-xy', 'waterfall-band', 'box-band',
              'candle-time', 'series-class', 'annotations-time', 'annotations-linear', 'bubble-xy', 'annotations-shape',
-             'cells-xy', 'dot-symbols-xy', 'bins-linear', 'bins-time', 'log-y', 'log-x', 'pie-el']
+             'cells-xy', 'dot-symbols-xy', 'bins-linear', 'bins-time', 'log-y', 'log-x', 'pie-el',
+             'hbar-el', 'funnel-el', 'treemap-el']
 T0 = parse_time_value('2026-03-03T14:00:00Z')
 
 
@@ -121,7 +122,7 @@ class Fixtures(unittest.TestCase):
         for name in SUPPORTED:
             for doc, (svg, table) in rendered(name).items():
                 with self.subTest(fixture=name, doc=doc):
-                    self.check_document(svg, table, {'log-y': 'log', 'pie-el': None}.get(name, 'linear'))
+                    self.check_document(svg, table, 'log' if name == 'log-y' else None if name.endswith('-el') else 'linear')
 
     def check_document(self, svg: str, table: str, y_kind: Optional[str]):
         """test_documents' checks on one chart and its table, whose y scale is
@@ -203,13 +204,15 @@ class Fixtures(unittest.TestCase):
         """One row per payload row, in order, with the row's key as its id
         (spec §3.8, §4.1), and the en dash written for screen readers."""
         for name in ('line-time', 'bars-band', 'escaping', 'collisions', 'waterfall-band', 'box-band', 'candle-time',
-                     'series-class', 'annotations-time', 'annotations-linear', 'bins-linear', 'bins-time', 'log-y', 'pie-el'):
+                     'series-class', 'annotations-time', 'annotations-linear', 'bins-linear', 'bins-time', 'log-y', 'pie-el', 'hbar-el',
+                     'funnel-el', 'treemap-el'):
             with self.subTest(fixture=name):
                 _, _, root, table = self.render(name)
                 rows = tips(root)['rows']
                 trs = [el for el in table.iter('tr') if el.get('id')]
                 cid = root.get('id')
-                self.assertEqual([tr.get('id') for tr in trs], [f'{cid}-r-{k}' for k in keys(r['k'] for r in rows)])
+                self.assertEqual([tr.get('id') for tr in trs], [f'{cid}-r-{k}' for k in keys(
+                    r['k'] + ('\x1f' + r['ky'] if 'ky' in r else '') for r in rows)])
         _, _, _, table = self.render('bars-band')
         self.assertEqual([el.text for el in table.iter('span') if el.get('class') == 'hp-sr'], [' no data'])
 
@@ -670,6 +673,7 @@ class Stages(unittest.TestCase):
                             ({'bar', 'line', 'dot', 'area'}, 'band'), ({'waterfall'}, 'band')]:
             with self.subTest(kinds=sorted(kinds)):
                 self.assertEqual(choose_mode(kinds), want)
+                self.assertEqual(choose_mode(kinds, horizontal=True), 'el')
 
     def edges(self, marks, x, on=True):
         series = mark_list(marks, x)
@@ -808,16 +812,12 @@ class Stages(unittest.TestCase):
         """The fixtures whose dot or chart sets what this renderer does
         not read are skipped: markers-time (valueTexts, omitMissing),
         above-time (above, every frame), dot-keys-xy (classes, keys),
-        bar-keys-band and dot-keys-x (keys), keyorder-xy (the chart's
-        keyOrder) and hbar-el (the chart's horizontal). So are funnel-el
-        and treemap-el, whose marks it does not draw."""
+        bar-keys-band and dot-keys-x (keys) and keyorder-xy (the chart's
+        keyOrder)."""
         cases = [('markers-time', fixture('markers-time')[0]['chart'], 'valueTexts and omitMissing')]
         cases += [('above-time ' + n, c, 'above') for n, c in fixture('above-time')[0]['frames'].items()]
         cases += [(name, fixture(name)[0]['chart'], 'classes and keys') for name in ('dot-keys-xy', 'bar-keys-band', 'dot-keys-x')]
         cases += [('keyorder-xy', fixture('keyorder-xy')[0]['chart'], 'keyOrder')]
-        cases += [('hbar-el', fixture('hbar-el')[0]['chart'], 'horizontal')]
-        cases += [('funnel-el', fixture('funnel-el')[0]['chart'], 'a funnel mark')]
-        cases += [('treemap-el', fixture('treemap-el')[0]['chart'], 'a treemap mark')]
         cases += [('a mark nobody draws', {'id': 'f', 'marks': [{'type': 'radar'}]}, 'a radar mark is not supported')]
         for name, c, want in cases:
             with self.subTest(name):
@@ -4301,8 +4301,8 @@ class Pies(unittest.TestCase):
         out, before the labels lose their room."""
         def legend(n: int, name: str, **kw) -> list[tuple[str, float, float]]:
             p = plan_el(Chart('p', 'P', [Pie('', [name + c for c in LETTERS[:n]], [1] * n)], **kw))
-            self.assertEqual(p.top, max((y + 9 for *_, y in p.legend), default=0))
-            return [(text, x, y) for _, text, x, y in p.legend]
+            self.assertEqual(p.top, max((it.y + 9 for it in p.legend), default=0))
+            return [(it.text, it.x, it.y) for it in p.legend]
         self.assertEqual(legend(1, ''), [])
         self.assertEqual([(t, y) for t, _, y in legend(3, '')], [('a', 9), ('b', 9), ('c', 9)])
         self.assertEqual([y for *_, y in legend(4, 'a long name ', width=240)], [9, 9, 27, 27])
