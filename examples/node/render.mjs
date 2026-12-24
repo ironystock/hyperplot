@@ -256,10 +256,12 @@
 // only fixes what the client reads.
 import { binAt, checkBins, intervals, numberRange, sameEdges, spanWords, timeRange } from './bins.mjs'
 import { authorClass, assignSlots, cell, classNames, DASH, exponent, finite, FONT, markName, MAX_SERIES, MINUS, num, plainNumber, pow10, round2, th, validSize, valueNumber } from './common.mjs'
+import { renderFunnel } from './funnel.mjs'
 import { checkLog, describeDropped, dropNonPositive, fixedLogDomain, logDomain, logFit, logMap, logTicks, niceLog, spacedTicks, withinDecade } from './log.mjs'
 import { renderPie } from './pie.mjs'
 import { checkSymbols, ringOutside, symbolKeyPath, symbolPath, symbolReach } from './symbols.mjs'
 import { textWidth as fontWidth } from './textwidth.mjs'
+import { renderTreemap } from './treemap.mjs'
 import { joinParts, keys, number, timeValue, tipsJson, wireText, xmlAttr, xmlChars, xmlText } from './wire.mjs'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -363,6 +365,9 @@ export function thinSteps(lo, hi, step, len, room) {
   return all.filter((_, j) => j % k === 0)
 }
 
+// The marks drawn as elements, and what draws a chart that has one.
+const ELEMENT_CHARTS = { pie: renderPie, funnel: renderFunnel, treemap: renderTreemap }
+
 const TIME_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400].map((s) => s * 1000)
 
 /**
@@ -370,9 +375,11 @@ const TIME_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 720
  * <table class="hp-table"> equivalent; show it next to the chart (spec §3.8).
  */
 export function render(chart) {
-  // A pie has no axes: its slices are elements (mode el), drawn alone by
-  // pie.mjs, and none of the pipeline below applies.
-  if (chart.marks?.some((m) => m.type === 'pie')) return renderPie(chart)
+  // A pie, a funnel and a treemap have no axes: their parts are elements
+  // (mode el), drawn by modules of their own, and none of the pipeline
+  // below applies.
+  const elements = chart.marks?.find((m) => Object.hasOwn(ELEMENT_CHARTS, m.type))
+  if (elements) return ELEMENT_CHARTS[elements.type](chart)
   const { id, title = '', width = 640, height = 320, animate = false } = chart
   const unit = chart.y?.unit ?? ''
   // On a log axis values lie decades apart, so they keep about four
