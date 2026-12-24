@@ -3,18 +3,18 @@
     python3 examples/python/render_fixtures.py OUT [--fixtures spec/conformance]
 
 For every fixture in spec/conformance/ (its marks are lines, bars, dots
-and bubbles, waterfalls, boxes, candles and cells, on a time, linear or band axis, and the
-annotations rulex, spanx, spany and shape), it reads
+and bubbles, waterfalls, boxes, candles, cells and bins, on a time, linear, log or band axis,
+the annotations rulex, spanx, spany and shape, and a pie, which has no axes), it reads
 input.json and writes OUT/<fixture>/chart.svg and table.html, or one
 OUT/slide/<frame>.svg per frame. A fixture whose input it cannot read is skipped, with a note:
 markers-time, whose dot sets valueTexts and omitMissing, above-time, whose dot sets above,
-dot-keys-xy, whose dots set classes and keys, dot-symbols-xy, whose dots set symbol and symbols, bar-keys-band and dot-keys-x, whose bars
-and dots set keys, keyorder-xy, whose chart sets keyOrder, log-y and log-x, whose axes set log,
-and bins-linear, bins-time and pie-el, whose marks, bins and a pie, render.py does not draw.
+dot-keys-xy, whose dots set classes and keys, bar-keys-band and dot-keys-x, whose bars
+and dots set keys, and keyorder-xy, whose chart sets keyOrder. dot-symbols-xy is rendered without
+the classes and keys its points set too, which the note on it says.
 The language-neutral checker then runs each fixture's checks.json against
 them:
 
-    python3 spec/hpcheck/hpcheck.py fixtures --out OUT --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy
+    python3 spec/hpcheck/hpcheck.py fixtures --out OUT --require line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ import os
 import sys
 
 from hp_wire import parse_time_value
-from render import (FIGURE_SIZES, Bubble, Cells, Chart, Figure, Mark, Rule, RuleX, Shape, SpanX, SpanY, render,
+from render import (FIGURE_SIZES, Bins, Bubble, Cells, Chart, Figure, Mark, Pie, Rule, RuleX, Shape, SpanX, SpanY, render,
                     shape_arc, shape_circle, shape_line, shape_rect)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -42,6 +42,14 @@ def x_values(x: dict, what: str) -> list:
     if 'categories' in x:
         return list(x['categories'])
     raise ValueError(f'a {what} on {sorted(x)} is not supported')
+
+
+def left_out(c: dict) -> str:
+    """What chart_from_input reads past in a fixture it does not skip, for
+    main()'s note, or '': the classes and keys of points drawn as symbols
+    (dot-symbols-xy), both optional (spec §3.3, §3.5)."""
+    found = [k for k in ('classes', 'keys') if any(k in m for m in c.get('marks', []))]
+    return f" (without its points' {' and '.join(found)})" if found else ''
 
 
 FIGURE_MAKERS = {'line': shape_line, 'circle': shape_circle, 'arc': shape_arc, 'rect': shape_rect}
@@ -89,6 +97,32 @@ def cells_from_input(i: int, m: dict) -> Cells:
                  css=m.get('class') or '')
 
 
+def bins_from_input(i: int, m: dict) -> Bins:
+    """A Bins from a fixture's bins mark: name, edges (an x-value object of
+    floats or times), y (null for a missing value) and class. Raises
+    ValueError for any other key and for edges on categories."""
+    if extra := sorted(set(m) - {'type', 'name', 'class', 'edges', 'y'}):
+        raise ValueError(f'mark {i}: a bins mark has only name, edges, y and class, not {", ".join(extra)}')
+    edges = m.get('edges')
+    if not edges or 'categories' in edges:
+        raise ValueError(f'mark {i}: a bins mark needs edges, floats or times')
+    return Bins(m.get('name'), x_values(edges, 'bins mark'), m.get('y') or [], m.get('class') or '')
+
+
+def pie_from_input(i: int, m: dict) -> Pie:
+    """A Pie from a fixture's pie mark: name, x (categories), y (null for a
+    missing size), slots, other, hole, noLabels and class. Raises ValueError
+    for any other key and for an x that is not categories."""
+    if extra := sorted(set(m) - {'type', 'name', 'class', 'x', 'y', 'slots', 'other', 'hole', 'noLabels'}):
+        raise ValueError(f'mark {i}: a pie mark has only name, x, y, slots, other, hole, noLabels and class, not '
+                         f'{", ".join(extra)}')
+    if 'categories' not in m.get('x', {}):
+        raise ValueError(f'mark {i}: a pie mark needs x on categories')
+    return Pie(m.get('name'), x_values(m['x'], 'pie mark'), m.get('y') or [], slots=m.get('slots'),
+               other=m.get('other') or '', hole=m.get('hole', 0), no_labels=bool(m.get('noLabels', False)),
+               css=m.get('class') or '')
+
+
 def chart_from_input(c: dict) -> Chart:
     """A Chart from a fixture's language-neutral chart description (see
     spec/conformance/README.md). It reads the README's fields (type
@@ -102,20 +136,17 @@ def chart_from_input(c: dict) -> Chart:
     at most one, its label) and class, among them, and type "shape" with
     figures, fill, over, class and at most one label: shape_from_input),
     type "cells" with x0, y0, cellSize, cols, values, thresholds, headings
-    and texts (cells_from_input), plus
+    and texts (cells_from_input), type "bins" with edges and y
+    (bins_from_input), type "pie" with slots, other, hole and noLabels
+    (pie_from_input), a dot's symbol and symbols, an axis's log, plus
     x.domain (which Go's conformance runner reads too) and the fields the Node example's reader
     passes through and no fixture uses yet: type "area" with base, type
     "rule" with y and label, and the chart's stack. Raises ValueError for
     marks this renderer does not draw, and for a dot's valueTexts and
     omitMissing (markers-time), above (above-time), and a mark's classes
-    and keys (dot-keys-xy, bar-keys-band, dot-keys-x), a dot's symbol and
-    symbols (dot-symbols-xy), and for the chart's
-    keyOrder (keyorder-xy) and an axis's log (log-y, log-x), which it does
-    not read."""
-    for axis in ('x', 'y'):
-        if c.get(axis, {}).get('log'):
-            # log-y, log-x: this renderer has linear, time and band axes.
-            raise ValueError(f"a log scale ({axis}.log) is not supported")
+    and keys (dot-keys-xy, bar-keys-band, dot-keys-x) but beside symbols
+    (dot-symbols-xy), and for the chart's keyOrder (keyorder-xy), which it
+    does not read."""
     if 'keyOrder' in c:
         # keyorder-xy: this renderer writes no ko, so the client steps
         # left to right (ko is optional: spec §3.5).
@@ -139,6 +170,12 @@ def chart_from_input(c: dict) -> Chart:
         if m.get('type') == 'cells':
             marks.append(cells_from_input(len(marks), m))
             continue
+        if m.get('type') == 'bins':
+            marks.append(bins_from_input(len(marks), m))
+            continue
+        if m.get('type') == 'pie':
+            marks.append(pie_from_input(len(marks), m))
+            continue
         if m.get('type') == 'spany':
             labels = m.get('labels') or []
             if len(labels) > 1:
@@ -155,20 +192,19 @@ def chart_from_input(c: dict) -> Chart:
             # above-time: this renderer draws every series in g.hp-marks
             # (allowed by spec §3.3).
             raise ValueError("a dot's above is not supported")
-        if 'symbol' in m or 'symbols' in m:
-            # dot-symbols-xy: this renderer draws every dot as a circle
-            # (allowed by spec §3.3).
-            raise ValueError("a dot's symbol and symbols are not supported")
-        if 'classes' in m or 'keys' in m:
+        if ('classes' in m or 'keys' in m) and not ('symbol' in m or 'symbols' in m):
             # dot-keys-xy, bar-keys-band, dot-keys-x: this renderer writes
             # no point classes, no data-hp-key, no row p and no entry
-            # point keys (all optional: spec §3.3, §3.5).
+            # point keys (all optional: spec §3.3, §3.5). Only beside
+            # symbols, which dot-symbols-xy is about, are they left out
+            # without skipping the fixture (left_out reports them).
             raise ValueError("a mark's classes and keys are not supported")
         xs = x_values(x, f"{m.get('type')} mark")
         marks.append(Mark(m['type'], m.get('name'), xs, m.get('y', []), labels=m.get('labels'), base=m.get('base'),
                           totals=m.get('totals'), samples=m.get('samples'), stats=m.get('stats'),
                           min_max=bool(m.get('minMax', False)), open=m.get('open'), high=m.get('high'),
-                          low=m.get('low'), close=m.get('close'), css=m.get('class') or '', size=m.get('size')))
+                          low=m.get('low'), close=m.get('close'), css=m.get('class') or '', size=m.get('size'),
+                          symbol=m.get('symbol') or '', symbols=m.get('symbols')))
     td, xd, yd = c.get('x', {}).get('timeDomain'), c.get('x', {}).get('domain'), c.get('y', {}).get('domain')
     for name, d in (('x.timeDomain', td), ('x.domain', xd), ('y.domain', yd)):
         if d is not None and len(d) != 2:
@@ -189,6 +225,8 @@ def chart_from_input(c: dict) -> Chart:
         y_domain=tuple(yd) if yd else None,
         unit=c.get('y', {}).get('unit', ''),
         stack=bool(c.get('stack', False)),
+        x_log=bool(c.get('x', {}).get('log', False)),
+        y_log=bool(c.get('y', {}).get('log', False)),
         bubble=Bubble(max=b.get('max', 0), radius=b.get('radius', 0), label=b.get('label', ''), unit=b.get('unit', '')),
     )
 
@@ -212,6 +250,7 @@ def main(argv: list[str] | None = None) -> int:
             continue
         with open(path, encoding='utf-8') as f:
             doc = json.load(f)
+        note = ''
         try:
             if 'frames' in doc:  # slide: several frames of one chart
                 for frame, c in doc['frames'].items():
@@ -219,13 +258,14 @@ def main(argv: list[str] | None = None) -> int:
                     write(os.path.join(args.out, name, frame + '.svg'), svg)
             else:
                 svg, table = render(chart_from_input(doc['chart']))
+                note = left_out(doc['chart'])
                 write(os.path.join(args.out, name, 'chart.svg'), svg)
                 if doc.get('table'):
                     write(os.path.join(args.out, name, 'table.html'), table)
         except ValueError as e:
             print(f'skip {name}: {e}')
             continue
-        print(f'rendered {name}')
+        print(f'rendered {name}{note}')
     return 0
 
 

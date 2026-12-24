@@ -76,10 +76,12 @@ nodeex: ## Run the Node example tests (node --test in examples/node).
 # and not only go run. The
 # output goes to a scratch directory that is removed afterwards; pwd -W
 # turns it into a path the Windows Python can start a program from.
+# HPREQUIRE is what both renderers must draw (docs/wiring_test.go holds it
+# and HPREQUIRE_NODE too).
 HPCHECK   = $(PYTHON) spec/hpcheck/hpcheck.py
-HPREQUIRE = line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy
+HPREQUIRE = line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el
 # What the Node renderer draws beyond the shared list.
-HPREQUIRE_NODE = $(HPREQUIRE),dot-keys-xy,dot-keys-x,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el
+HPREQUIRE_NODE = $(HPREQUIRE),dot-keys-xy,dot-keys-x
 
 .PHONY: conformance
 conformance: ## Check the Python and Node fixture output, the gallery and variants exports and the dashboard, variants, Python and Node servers with hpcheck.

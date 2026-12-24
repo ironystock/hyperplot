@@ -4444,9 +4444,9 @@ Python.
   `make conformance` (in `make test`, `make check` and a CI job) runs the
   checker on what those tests never read: the files the Python and Node
   fixture renderers write (`hpcheck fixtures --out DIR --require
-  line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy`,
-  and for Node's files also the eight fixtures it draws beyond those,
-  the Makefile's `HPREQUIRE_NODE`), the
+  line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el`,
+  the Makefile's `HPREQUIRE`, and for Node's files also `dot-keys-xy` and
+  `dot-keys-x`: `HPREQUIRE_NODE`), the
   gallery's and the variants' `-out` exports (`hpcheck file`, every chart
   kind against the universal rules), and the dashboard, variants, Python
   and Node servers through their configs (`spec/hpcheck/targets/` and
@@ -4887,28 +4887,25 @@ open" below.
    `spec/hpcheck/` (one standard-library Python file), rather than a
    script in the example's directory: it runs every fixture's
    `checks.json` and the universal checks of `checkSpec` on any renderer's
-   output, and checks a running server over HTTP. The Python example's fixture
-   output passes every fixture but `markers-time`, `above-time`, `dot-keys-xy`, `dot-symbols-xy`, `keyorder-xy`, `bar-keys-band`, `dot-keys-x`, `log-y`, `log-x`, `bins-linear`, `bins-time` and `pie-el`: `line-time`, `empty`, `bars-band`,
-   `escaping`, `collisions`, `scatter-xy` (required since the
+   output, and checks a running server over HTTP. Both examples also draw
+   dot symbols, bins, log axes and, with Go's text widths ported
+   (`textwidth.py`, `textwidth.mjs`), pies in mode `el` (2026-12-24), so
+   both must pass every fixture of `HPREQUIRE`: `line-time`, `empty`,
+   `bars-band`, `escaping`, `collisions`, `scatter-xy` (required since the
    pipelines, wave W1 of ADR 0007's plan, drew dots on a linear axis),
    `waterfall-band` (W2), `box-band` and `candle-time` (W3),
    `series-class` (author classes, v0.4.0), `annotations-time` and
-   `annotations-linear` (W13), `bubble-xy` (W4), `annotations-shape` (shot map, Phase 1) and `cells-xy`
-   (Phase 2); it skips `markers-time` (v0.14.0), whose short rows and
-   empty value are MAYs it does not use, `above-time` (v0.15.0),
-   whose second `g.hp-marks` is a MAY it does not use, and `dot-keys-xy`
-   (v0.16.0), whose point classes, `data-hp-key` and row `p` are optional
-   too (its reader rejects `classes` and `keys`), and `keyorder-xy`
-   (v0.17.0), whose payload field `ko` is optional (its reader rejects
-   `keyOrder`), and `dot-symbols-xy`, whose symbols are optional (its
-   reader rejects `symbol` and `symbols`), and `bar-keys-band` and `dot-keys-x` (v0.18.0), whose
-   `data-hp-key` and entry keys are optional too (its reader rejects
-   `keys`), and `log-y` and `log-x` (W12), until it has a log
-   mapper (its reader rejects `log`), and `bins-linear` and `bins-time`
-   (W14), whose port is open, and `pie-el`, until W5c ports the pie.
-   The Node example draws dot symbols, point classes and keys, log axes,
-   bins and pies, and skips only `markers-time`, `above-time`,
-   `keyorder-xy` and `bar-keys-band`, for the same reasons;
+   `annotations-linear` (W13), `bubble-xy` (W4), `annotations-shape` (shot
+   map, Phase 1), `cells-xy` (Phase 2), `dot-symbols-xy` (v0.20.0),
+   `log-y` and `log-x` (W12), `bins-linear` and `bins-time` (W14) and
+   `pie-el` (W5). Both skip `markers-time` (v0.14.0), whose short rows and
+   empty value are MAYs they do not use, `above-time` (v0.15.0), whose
+   second `g.hp-marks` is a MAY they do not use, `keyorder-xy` (v0.17.0),
+   whose payload field `ko` is optional, and `bar-keys-band` (v0.18.0),
+   whose `data-hp-key` and entry keys are optional too. Python also skips
+   `dot-keys-xy` (v0.16.0) and `dot-keys-x` (v0.18.0), whose point
+   classes, keys and row `p` are optional; Node draws both
+   (`HPREQUIRE_NODE`). Both renderers pass their fixtures,
    and both servers, like the dashboard, pass the server checks (`make
    conformance`, also a CI job that has not run on GitHub yet). ADR 0005's
    confirmation names this item.
@@ -5135,8 +5132,7 @@ open" below.
   `Dot.Symbols` draw dots as squares, x's, triangles and diamonds, with the
   legend and tooltip keys to match (see "Output structure", "Visual spec").
   Additive within spec 1 (spec.md §2.3), with the fixture `dot-symbols-xy`,
-  which the Node example draws and the Python example skips; its port is
-  open. The core
+  which the Python and Node examples draw too. The core
   budget was raised with it (see "Size budget").
 - **A fixture for the exact-tie rule** (spec.md §6.5, v0.17.0): two
   coincident dots, one series `Above` and earlier in mark order, with a
@@ -5191,9 +5187,9 @@ open" below.
   the spec stays version 1: the released 0.19.0 client, run once against
   a pie in Chrome, shows no tooltip and selects nothing there, without an
   error, and the native titles and the table read it. What the build
-  changed from the plan is in its §15. Of W5c, the ports, Node's is
-  done (`examples/node/pie.mjs`). Open: Python's
-  (it skips `pie-el`); the slice cap (the plan's question 6), where
+  changed from the plan is in its §15. W5c, the ports, is done
+  (`examples/python/render_el.py`, `examples/node/pie.mjs`). Open: the
+  slice cap (the plan's question 6), where
   slots 1, 2, 7, 5 for four slices would pass every simulation, at the
   price of a slot rule of its own; and a check in Firefox and Safari, as
   the browser tests run Chrome only. **W2 (parts and the waterfall)**:
@@ -5277,9 +5273,8 @@ open" below.
   proposes and still to confirm (ADR 0007's plan, §11 items 9 and 10): keys
   at the intervals' centres, not their starts, and even edges only, so
   calendar months, and local days across a clock change, need a `Bar` over
-  `Categories`. The Node example draws bins
-  (`examples/node/bins.mjs`); the Python example does not yet (it
-  skips both fixtures, which are not in `HPREQUIRE`). Left open: a `Bins`
+  `Categories`. The Python and Node examples draw bins too (both fixtures
+  are in `HPREQUIRE`). Left open: a `Bins`
   has no `Keys`, a threshold (`RuleX`) is drawn under the bars like every
   annotation, so it shows only above them, and the newest bucket of a live
   window has no row while the window ends before its middle.
@@ -6084,10 +6079,9 @@ open" below.
   in the brand doc.
 - Horizontal bars. `Bar` draws vertical columns only, and `Box` vertical
   boxes.
-- Log axes (W12: `Axis.Log`, `scale.Log`) are done in the Go server
-  and the Node example. Open:
-  the Python port (`log-y` and `log-x` join `HPREQUIRE` with
-  it), and a brush on a log x axis in `hx-plot-brush.js`.
+- Log axes (W12: `Axis.Log`, `scale.Log`) are done in the Go server and
+  the Python and Node examples. Open: a brush on a log x axis in
+  `hx-plot-brush.js`.
 - Small multiples: a helper that lays out one chart per group with shared
   scales, which `ErrTooManySeries` already recommends.
 - Labeled points: an annotation at one (x, y) with a note, beyond
@@ -6367,8 +6361,8 @@ open" below.
   `size` on another mark (Node ignores it; Go's types have no such
   field) and treats a `bubble.max` or `bubble.radius` beyond 1e300 as
   invalid, where Go accepts such a `Max`.
-- Where the Node example's dot symbols, log axes, bins and pies (the
-  fixtures of `HPREQUIRE_NODE`) differ from Go's. Symbols: the paths are
+- Where the Node example's dot symbols, log axes, bins and pies (`pie.mjs`,
+  `symbols.mjs`, `log.mjs`, `bins.mjs`) differ from Go's. Symbols: the paths are
   Go's; a scatter's legend keys are circles only beside a series with a
   symbol, and squares otherwise. `keys` is read on dots only, not on
   bars or waterfalls, and `keyOrder`, `valueTexts`, `omitMissing` and
@@ -6390,6 +6384,28 @@ open" below.
   data and the table differ there, and nothing drawn does; and there is
   no `Fold`. A value under 1e-4 on a log y axis, or in a pie, is written
   as Go writes it ("1.5×10⁻⁹"), so that it does not read as 0.
+- The Python example's symbols, bins, log axes and pies follow Go but for
+  this. Symbols: `classes` and `keys` are read past beside them, not
+  drawn. Bins: values, ticks and domains are the example's own (so
+  `bins-linear`'s y runs to 8 where Go's runs to 10), and an interval is
+  headed in `Chart.heading`'s form ("14:05:00–14:10:00", or the days while
+  `heading` is the default and the edges are midnights), not in Go's
+  words. Log axes: `x_log` and `y_log` on the chart; a reversed
+  domain is an error, as on its linear axes (Go reverses the axis), and so
+  is one whose ends are equal (Go: automatic); x ticks number one per
+  70 px, as on its linear axes, and fewer, down to one, where labels at
+  7 px a character would crowd; there is no x axis when every x is at or below zero
+  (Go writes `log 1 10`), and `Chart.decimals` still rounds
+  what is shown, but leaves a value under 1 on a log y three significant
+  digits, so that 0.004 never reads 0. Pies: the chart's SVG for
+  `pie-el` is Go's byte for byte, sizes take `Pie.format` rather than an
+  axis's, no label or type size can be set, there is no standalone form,
+  and a pie without slices keeps its rim inside a chart that is taller
+  than wide, where Go's passes the sides. `textwidth.py` takes the
+  wide characters from Unicode's width data where Go lists scripts, so
+  wide punctuation, Bopomofo and emoji below U+1F300 (U+3001, U+231A)
+  count as 1 em (Go: 0.6), and halfwidth katakana and hangul as 0.6
+  (Go: 1).
 - The Node example's zoom URL (`HX-Push-Url: /?from=…&to=…`) drops the
   `theme` parameter, so reloading a zoomed page returns to the system
   theme.
