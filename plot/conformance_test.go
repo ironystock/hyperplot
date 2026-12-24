@@ -48,10 +48,12 @@ type confChart struct {
 	X        struct {
 		TimeDomain []string  `json:"timeDomain"`
 		Domain     []float64 `json:"domain"`
+		Log        bool      `json:"log"`
 	} `json:"x"`
 	Y struct {
 		Domain []float64 `json:"domain"`
 		Unit   string    `json:"unit"`
+		Log    bool      `json:"log"`
 	} `json:"y"`
 	// Bubble is the chart's bubble scale (W4), every key optional.
 	Bubble struct {
@@ -132,6 +134,10 @@ type confMark struct {
 	// circle (data-hp-key) and its mode xy row ("p").
 	Classes []string `json:"classes"`
 	Keys    []string `json:"keys"`
+	// A dot's symbols (spec §3.3): the series' and one per point ("" for
+	// the series').
+	Symbol  string   `json:"symbol"`
+	Symbols []string `json:"symbols"`
 	// A shape's figures, each an object with one key, "line", "circle",
 	// "arc" or "rect", holding its numbers (null for a missing one), and
 	// whether it is filled.
@@ -338,6 +344,7 @@ func (m *confMark) annotation(mi int) (Mark, error) {
 func (in *confChart) chart() (*Chart, error) {
 	c := &Chart{ID: in.ID, Title: in.Title, Width: in.Width, Height: in.Height, Animate: in.Animate, KeyOrder: in.KeyOrder}
 	c.Y.Unit = in.Y.Unit
+	c.X.Log, c.Y.Log = in.X.Log, in.Y.Log
 	b := in.Bubble
 	c.Bubble = BubbleScale{Max: b.Max, Radius: b.Radius, Label: b.Label, Unit: b.Unit}
 	parseTime := func(s string) (time.Time, error) { return time.Parse(time.RFC3339Nano, s) }
@@ -385,6 +392,9 @@ func (in *confChart) chart() (*Chart, error) {
 		}
 		if m.Classes != nil && m.Type != "dot" {
 			return nil, fmt.Errorf("mark %d: classes belong to a dot, not a %s", mi, m.Type)
+		}
+		if (m.Symbol != "" || m.Symbols != nil) && m.Type != "dot" {
+			return nil, fmt.Errorf("mark %d: symbol and symbols belong to a dot, not a %s", mi, m.Type)
 		}
 		if m.Keys != nil && m.Type != "dot" && m.Type != "bar" && m.Type != "waterfall" {
 			return nil, fmt.Errorf("mark %d: keys belong to a dot, a bar or a waterfall, not a %s", mi, m.Type)
@@ -461,7 +471,7 @@ func (in *confChart) chart() (*Chart, error) {
 		case "dot":
 			d := Dot{
 				Name: name, X: x, Y: y, Labels: m.Labels, Class: m.Class, OmitMissing: m.OmitMissing, Above: m.Above,
-				Classes: m.Classes, Keys: m.Keys,
+				Classes: m.Classes, Keys: m.Keys, Symbol: m.Symbol, Symbols: m.Symbols,
 			}
 			if m.Size != nil {
 				d.Size = numbers(m.Size)

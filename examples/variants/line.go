@@ -43,6 +43,10 @@ var linePage = Page{
 				Note: "Linear, monotone and step interpolation of the same readings.",
 			},
 			{
+				Title: "Log scale", Modes: []Mode{Static}, Chart: lineLog,
+				Note: "The percentiles span three decades: on a log y axis each keeps its shape. The p50 reading of 0 has no place there, so it is missing and counted in the description.",
+			},
+			{
 				Title: "Categorical x", Modes: []Mode{Static}, Chart: lineCategorical,
 				Note: "Months as categories: a band axis, which can be selected but not brushed or slid.",
 			},
@@ -176,6 +180,28 @@ func lineCurves(Frame) *plot.Chart {
 			plot.Line{Name: "linear", X: xs, Y: up(20), Curve: plot.CurveLinear},
 			plot.Line{Name: "monotone", X: xs, Y: up(10), Curve: plot.CurveMonotone},
 			plot.Line{Name: "step", X: xs, Y: up(0), Curve: plot.CurveStep},
+		},
+	}
+}
+
+// lineLog draws latencies that span three decades on a log y axis
+// (Axis.Log): each percentile gets the same room, and a doubling is the
+// same height anywhere. A log axis has no zero, so the p50 reading of 0
+// is left out, as a missing value is; the description counts it.
+func lineLog(Frame) *plot.Chart {
+	p50 := []float64{3.1, 3.4, 2.9, 3.6, 0, 3.8, 4.4, 4.1, 3.7, 3.5, 3.9, 3.6}
+	p95 := []float64{14, 16, 13, 22, 19, 35, 60, 48, 27, 21, 18, 17}
+	p99 := []float64{48, 61, 55, 120, 210, 640, 1700, 980, 310, 150, 90, 74}
+	xs := hours(12)
+	return &plot.Chart{
+		ID:    "line-log",
+		Title: "Latency through an incident",
+		Y:     plot.Axis{Label: "ms", Unit: " ms", Log: true},
+		Marks: []plot.Mark{
+			plot.Line{Name: "p50", X: xs, Y: p50},
+			plot.Line{Name: "p95", X: xs, Y: p95},
+			plot.Line{Name: "p99", X: xs, Y: p99},
+			plot.RuleY{Y: 500, Label: "SLO"},
 		},
 	}
 }

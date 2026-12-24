@@ -29,22 +29,26 @@ const (
 	binClip = 1
 )
 
-// setClip sets p.dotMax, the largest radius of the plain dots (a Dot's
-// without Size, and a Line's Points dots), dotRadius when every one is
-// smaller or there are none, and p.clip, the overhang of the plot's clip
-// rect: max(clipPad, min(dotMax+ringReach, maxClip)), so that a plain dot
-// up to r 10 on the plot's edge stays whole with a ring up to 4 px wide; a
+// setClip sets p.dotMax, the farthest the plain dots (a Dot's without
+// Size, and a Line's Points dots) reach from their centers, dotRadius when
+// every one is smaller or there are none, and p.clip, the overhang of the
+// plot's clip rect: max(clipPad, min(dotMax+ringReach, maxClip)), so that
+// a plain dot reaching up to 10 px (a circle of r 10; see dotReach for a
+// symbol) on the plot's edge stays whole with a ring up to 4 px wide; a
 // larger one is cut at the edge, as a bubble is. It is clipPad, 6, for
-// dots of r 4 or less. It follows the marks, not their data, so a live
-// chart's clip rect stays put. Bubbles do not count (the plot's edge cuts
-// them), nor do end dots, which are drawn in hp-labels, outside the clip.
+// circles of r 4 or less. It follows the marks, not their data, so a live
+// chart's clip rect stays put, except that a Dot with Symbols counts the
+// widest symbol its points name, so its clip rect may grow or shrink by up
+// to 6 px, all of it outside the plot, as a triangle comes and goes. Bubbles
+// do not count (the plot's edge cuts them), nor do end dots, which are
+// drawn in hp-labels, outside the clip.
 // Beside a Bins, without plain dots, the overhang is binClip.
 func (p *plan) setClip() {
 	p.dotMax = dotRadius
 	dots := false
 	for _, s := range p.series {
 		if s.kind == kindDot && s.size == nil || s.kind == kindLine && s.points {
-			p.dotMax = math.Max(p.dotMax, s.dotRad)
+			p.dotMax = math.Max(p.dotMax, s.dotReach())
 			dots = true
 		}
 	}
@@ -118,7 +122,11 @@ func (p *plan) writeSeries(w *svg.Writer, above bool) {
 		if s.above != above {
 			continue
 		}
-		w.Open("g", svg.A("id", p.id+"-s-"+s.key), svg.A("class", s.class()), svg.A("data-hp-series", s.label))
+		group := []svg.Attr{svg.A("id", p.id+"-s-"+s.key), svg.A("class", s.class()), svg.A("data-hp-series", s.label)}
+		if s.sym != nil {
+			group = append(group, svg.A("data-hp-symbol", s.sym.name))
+		}
+		w.Open("g", group...)
 		switch s.kind {
 		case kindLine:
 			p.writeLine(w, s)
@@ -200,23 +208,41 @@ func dotAttrs(class string, x, y, r float64) []svg.Attr {
 	}
 }
 
+// symbolAttrs returns the attributes of a dot of radius r drawn as y: a
+// circle's fill and ring, on the symbol's path.
+func symbolAttrs(class string, y *dotSymbol, cx, cy, r float64) []svg.Attr {
+	a := []svg.Attr{
+		svg.A("class", class), svg.A("d", y.path(cx, cy, r)),
+		svg.A("fill", "currentColor"), svg.A("stroke", "#fff"), svg.A("stroke-width", "2"),
+		svg.A("stroke-linejoin", "round"),
+	}
+	if y.ringOutside {
+		a = append(a, svg.A("paint-order", "stroke"))
+	}
+	return append(a, svg.A("data-hp-symbol", y.name))
+}
+
 func (p *plan) writeDots(w *svg.Writer, s *series) {
 	for i := range s.y {
 		if math.IsNaN(s.pyHi[i]) {
 			continue
 		}
 		var a []svg.Attr
+		tag := "circle"
 		if s.rad != nil {
 			a = bubbleAttrs(s.pointCSS("hp-dot hp-bubble", i), s.px[i], s.pyHi[i], s.rad[i])
+		} else if y := s.symbol(i); y != nil {
+			tag = "path"
+			a = symbolAttrs(s.pointCSS("hp-dot", i), y, s.px[i], s.pyHi[i], s.dotRad)
 		} else {
 			a = dotAttrs(s.pointCSS("hp-dot", i), s.px[i], s.pyHi[i], s.dotRad)
 		}
 		if k := s.pointKey(i); k != "" {
 			a = append(a, svg.A("data-hp-key", k))
 		}
-		w.Open("circle", a...)
+		w.Open(tag, a...)
 		w.Elem("title", p.pointTitle(s, i))
-		w.Close("circle")
+		w.Close(tag)
 	}
 }
 

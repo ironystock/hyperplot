@@ -29,6 +29,17 @@ var (
 	chartIDRe = regexp.MustCompile(`^[A-Za-z0-9_:.-]+$`)
 	viewBoxRe = regexp.MustCompile(`^0 0 (\S+) (\S+)$`)
 	slotRe    = regexp.MustCompile(`^hp-s([0-9]+)$`)
+	// symbolRe matches the d of a dot drawn as a symbol (§3.3), and
+	// captures the numbers of its opening M{cx},{cy}H{cx}V{cy}. The
+	// checker of spec/hpcheck/hpcheck.py builds the same expression.
+	symbolRe = func() *regexp.Regexp {
+		const ws, num = `[ \t\n]*`, `-?[0-9]+(?:\.[0-9]+)?`
+		const sep = `(?:[ \t\n]*,[ \t\n]*|[ \t\n]+)`
+		const pt = ws + num + sep + num + ws
+		const corners = `M` + pt + `(?:L` + pt + `){2,}Z` + ws
+		return regexp.MustCompile(`^` + ws + `M` + ws + `(` + num + `)` + sep + `(` + num + `)` + ws +
+			`H` + ws + `(` + num + `)` + ws + `V` + ws + `(` + num + `)` + ws + `(?:` + corners + `)+$`)
+	}()
 )
 
 // wireTipsPayload is the hover metadata, decoded loosely enough to report
@@ -159,6 +170,7 @@ func checkSpec(chart, table []byte) specReport {
 			r.addf("§4.1: link id %q is not %s-l-{xKey}", l.get("id"), id)
 		}
 	}
+	checkSymbolDots(&r, root)
 	checkAnnotations(&r, root, id)
 	for _, s := range []string{"circle.hp-focus", "rect.hp-brush", "[data-hp-active]"} {
 		if len(query(root, s)) > 0 {
@@ -310,6 +322,27 @@ func checkNoTransform(r *specReport, root *xnode) {
 	}
 }
 
+// checkSymbolDots checks the d of every dot drawn as a symbol (§3.3): it
+// opens M{cx},{cy}H{cx}V{cy}, by which a client finds the point's center,
+// and goes on with closed outlines of absolute M, L and Z, whose corners
+// give a client the symbol's reach.
+func checkSymbolDots(r *specReport, root *xnode) {
+	for _, n := range query(root, "path.hp-dot") {
+		m := symbolRe.FindStringSubmatch(n.get("d"))
+		if m == nil {
+			r.addf("§3.3: %s d %q is not M{cx},{cy}H{cx}V{cy} and an outline of absolute M, L and Z", n.path(), n.get("d"))
+			continue
+		}
+		var v [4]float64
+		for i := range v {
+			v[i], _ = strconv.ParseFloat(m[i+1], 64)
+		}
+		if v[2] != v[0] || v[3] != v[1] {
+			r.addf("§3.3: %s d %q does not come back to its center in H and V", n.path(), n.get("d"))
+		}
+	}
+}
+
 // checkAnnotations checks the annotations (§3.3, §4.1, W13): g.hp-annot is a
 // child of the root, before g.hp-marks, clipped by the plot's clip path;
 // every vertical rule (line.hp-rule-x) and shaded range (path.hp-span)
@@ -420,7 +453,7 @@ func checkAbove(r *specReport, root *xnode, id string) {
 type wireGeometry struct {
 	ok         bool
 	l, t, r, b float64
-	xKind      string // "", "time", "linear", "band" or unknown
+	xKind      string // "", "time", "linear", "log", "band" or unknown
 	x0, x1     float64
 }
 
@@ -458,13 +491,16 @@ func checkGeometry(r *specReport, root *xnode) wireGeometry {
 		if !(d0 < d1) {
 			r.addf("§4.2: %s %q has d0 >= d1", attr, root.get(attr))
 		}
+		if f[0] == "log" && !(d0 > 0) {
+			r.addf("§4.2: %s %q starts at or below zero", attr, root.get(attr))
+		}
 		return d0, d1
 	}
 	if x, ok := root.attr("data-hp-x"); ok {
 		f := strings.Split(x, " ")
 		g.xKind = f[0]
 		switch g.xKind {
-		case "time", "linear":
+		case "time", "linear", "log":
 			g.x0, g.x1 = domain("data-hp-x", f)
 		case "band":
 			if len(f) != 1 {
@@ -475,8 +511,8 @@ func checkGeometry(r *specReport, root *xnode) wireGeometry {
 		}
 	}
 	y := strings.Split(root.get("data-hp-y"), " ")
-	if y[0] != "linear" {
-		r.addf("§4.2: data-hp-y %q is not linear", root.get("data-hp-y"))
+	if y[0] != "linear" && y[0] != "log" {
+		r.addf("§4.2: data-hp-y %q is not linear or log", root.get("data-hp-y"))
 	}
 	domain("data-hp-y", y)
 	g.ok = true
@@ -679,8 +715,11 @@ const geometryTolerance = 0.05
 
 // keyX maps a row key through data-hp-x and data-hp-plot (§4.2) as a
 // client would, but in extended precision, so the check measures the
-// renderer and not its own rounding. ok is false for band axes and keys
-// that do not parse.
+// renderer and not its own rounding (on a log axis in float64, whose
+// rounding is far below geometryTolerance over a domain wider than a
+// millionth). ok is false for band axes, keys that do not parse, and a log
+// domain narrower than that, which §4.2 only advises against and whose
+// logarithms are too close to tell where a key lies.
 func keyX(k string, geo wireGeometry) (x float64, ok bool) {
 	if !geo.ok || !(geo.x0 < geo.x1) {
 		return 0, false
@@ -688,6 +727,20 @@ func keyX(k string, geo wireGeometry) (x float64, ok bool) {
 	const prec = 256
 	v := new(big.Float).SetPrec(prec)
 	switch geo.xKind {
+	case "log":
+		f, err := strconv.ParseFloat(k, 64)
+		if err != nil || math.IsInf(f, 0) || !(f > 0 && geo.x0 > 0) || geo.x1-geo.x0 <= 1e-6*geo.x0 {
+			return 0, false
+		}
+		// math.Log misreads subnormal numbers on some platforms.
+		log := func(v float64) float64 {
+			if v < 1e-290 {
+				return math.Log10(v*1e100) - 100
+			}
+			return math.Log10(v)
+		}
+		l0 := log(geo.x0)
+		return geo.l + (log(f)-l0)/(log(geo.x1)-l0)*(geo.r-geo.l), true
 	case "time":
 		t, err := time.Parse(time.RFC3339Nano, k)
 		if err != nil {
@@ -728,7 +781,7 @@ func checkKey(r *specReport, k string, geo wireGeometry) {
 		if ms := epochMS(t); ms < geo.x0 || ms > geo.x1 {
 			r.addf("§3.5: row key %q is outside the x domain", k)
 		}
-	case "linear":
+	case "linear", "log": // a log domain is positive, so a key inside it is
 		v, err := strconv.ParseFloat(k, 64)
 		if err != nil || wireNumber(v) != k {
 			r.addf("§1.1: row key %q is not in the number form", k)
@@ -1519,6 +1572,57 @@ func TestSpecCheckCatchesViolations(t *testing.T) {
 		}
 		if v := checkSpec(bytes.Replace(ov, []byte(m.from), []byte(m.to), 1), nil); len(v) == 0 {
 			t.Errorf("%s: not reported", m.name)
+		}
+	}
+}
+
+// symbolMutations are changes to the d of a dot drawn as a symbol, whose d
+// is M{cx},{cy}H{cx}V{cy}M{x},{y}L{x},{y}…Z, and whether each breaks §3.3.
+// The checker's Python tests have the same ones.
+var symbolMutations = []struct {
+	name     string
+	re, with string
+	bad      bool
+}{
+	{"the outline alone", `^M[^M]*`, "", true},
+	{"the center alone", `^(M[^M]*).*`, "$1", true},
+	{"the center elsewhere", `H`, "H1", true},
+	{"the middle's y elsewhere", `V`, "V1", true},
+	{"no V", `V[^M]*`, "", true},
+	{"relative lines", `L`, "l", true},
+	{"an open outline", `Z$`, "", true},
+	{"a curve", `Z$`, "Q1,1,2,2Z", true},
+	{"an exponent", `Z$`, "L1e1,2Z", true},
+	{"two corners", `(M[^M]*M[^L]*L[^L]*).*`, "${1}Z", true},
+	{"implicit lines", `L`, " ", true},
+	{"spaces for commas", `,`, " ", false},
+	{"spaces between commands", `([HVMLZ])`, " $1 ", false},
+	{"two outlines", `$`, "M1,1L2,1L2,2Z", false},
+}
+
+// mutateSymbols applies m to the d of every path.hp-dot of chart.
+func mutateSymbols(chart []byte, re, with string) []byte {
+	d := regexp.MustCompile(`(<path class="hp-dot[^"]*" d=")([^"]*)`)
+	return d.ReplaceAllFunc(chart, func(b []byte) []byte {
+		m := d.FindSubmatch(b)
+		return append(slices.Clip(m[1]), regexp.MustCompile(re).ReplaceAll(m[2], []byte(with))...)
+	})
+}
+
+// TestSpecCheckSymbols checks the d of dots drawn as symbols (§3.3) on the
+// dot-symbols-xy reference.
+func TestSpecCheckSymbols(t *testing.T) {
+	good := readFile(t, "../spec/conformance/dot-symbols-xy/chart.svg")
+	if v := checkSpec(good, nil); len(v) > 0 {
+		t.Fatalf("the reference reported: %v", v)
+	}
+	for _, m := range symbolMutations {
+		bad := mutateSymbols(good, m.re, m.with)
+		if bytes.Equal(bad, good) {
+			t.Fatalf("%s: nothing changed", m.name)
+		}
+		if v := checkSpec(bad, nil); len(v) > 0 != m.bad {
+			t.Errorf("%s: reported %v, want %v", m.name, v, m.bad)
 		}
 	}
 }

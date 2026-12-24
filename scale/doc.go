@@ -1,10 +1,12 @@
 // Package scale maps data values to pixel positions and generates
 // human-friendly axis ticks.
 //
-// It provides three scales:
+// It provides four scales:
 //
 //   - [Linear] for continuous numbers, with "nice" domain rounding and
 //     1-2-5 tick steps.
+//   - [Log] for positive numbers over several powers of ten, on a base-10
+//     logarithm.
 //   - [Time] for time.Time values, with calendar-aware ticks
 //     (nanoseconds through years) that respect a time.Location and its
 //     daylight-saving changes.

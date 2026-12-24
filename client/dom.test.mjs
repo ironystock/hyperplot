@@ -654,6 +654,43 @@ test('a swap that changes only a series group’s classes refreshes an open tool
   assert.deepEqual(keys(env), ['hp-key hp-s1 team-bos', 'hp-key hp-s2'])
 })
 
+// symbols returns the data-hp-symbol of each tooltip key, in row order.
+const symbols = (env) => env.tip.children.filter((r) => r.className === 'hp-tip-row').map((r) => r.children[0].getAttribute('data-hp-symbol'))
+
+test('in modes x and band a tooltip key carries the symbol of its series group', () => {
+  for (const tips of [TIPS, { ...TIPS, mode: 'band', bw: 40 }]) {
+    const env = load()
+    const svg = env.chart({ tips })
+    const marks = env.el('g', { class: 'hp-marks' }, svg)
+    // One point has a symbol of its own: the row is the series', so its key is too.
+    const g = env.el('g', { class: 'hp-series hp-s1', 'data-hp-symbol': 'triangle' }, marks)
+    env.el('path', { class: 'hp-dot', d: 'M100,50H100V50M99,49L101,49L101,51Z', 'data-hp-symbol': 'square' }, g)
+    env.el('g', { class: 'hp-series hp-s2' }, marks)
+    hover(env, svg)
+    assert.deepEqual(symbols(env), ['triangle', null], tips.mode)
+    assert.deepEqual(keys(env), ['hp-key hp-s1', 'hp-key hp-s2'], 'its class is as before')
+  }
+})
+
+test('a swap that changes only a series group’s symbol refreshes an open tooltip’s key', () => {
+  const env = load()
+  const wrap = env.el('div', {}, env.doc.body)
+  const svg = env.chart({ tips: TIPS, parent: wrap })
+  const g = env.el('g', { class: 'hp-series hp-s1', 'data-hp-symbol': 'x' }, env.el('g', { class: 'hp-marks' }, svg))
+  hover(env, svg)
+  assert.deepEqual(symbols(env), ['x', null])
+  for (const [name, want] of [['diamond', 'diamond'], [null, null]]) {
+    const task = { type: 'main', target: wrap, swapSpec: { style: 'innerMorph' } }
+    const ctx = {}
+    env.ext.htmx_before_swap(wrap, { ctx, tasks: [task] })
+    if (name) g.setAttribute('data-hp-symbol', name)
+    else g.removeAttribute('data-hp-symbol')
+    env.ext.htmx_before_settle(wrap, { task, newContent: [], settleTasks: [] })
+    env.ext.htmx_after_swap(wrap, { ctx })
+    assert.deepEqual(symbols(env), [want, null])
+  }
+})
+
 test('xy mode hits the nearest point within the radius', () => {
   const env = load()
   const tips = { mode: 'xy', pts: [[10, 10], [50, 50]], rows: [row('a', '1', '2'), row('b', '3', '4')] }
@@ -1509,6 +1546,52 @@ test('the pointer passes over dots that CSS hides, for the next nearest in reach
   assert.equal(heading(env), null)
   env.click(svg, 170, 60)
   assert.deepEqual(selects(env), [], 'a hidden dot is never selected')
+})
+
+// asSymbol draws point (x, y) of a dots chart as a symbol in place of el, as
+// the server does: a path whose d opens M{cx},{cy}H{cx}V{cy}.
+function asSymbol(env, el, name) {
+  const [x, y] = [el.getAttribute('cx'), el.getAttribute('cy')]
+  const g = el.parentNode
+  const at = g.children.indexOf(el)
+  const path = env.el('path', { class: 'hp-dot', d: `M${x},${y}H${x}V${y}M${x - 4},${y - 4}L${+x + 4},${y - 4}L${x},${+y + 4}Z`, 'data-hp-symbol': name })
+  const next = g.children[at + 1] ?? null
+  el.remove()
+  g.insertBefore(path, next)
+  return path
+}
+
+test('in mode xy a tooltip key carries the symbol of its own point, and a circle none', () => {
+  const env = load()
+  const { svg, circles, groups } = dots(env, LINE4)
+  groups[1].setAttribute('data-hp-symbol', 'diamond')
+  asSymbol(env, circles[1], 'x')
+  asSymbol(env, circles[2], 'diamond')
+  at(env, svg, 20, 10)
+  assert.deepEqual([heading(env), ...symbols(env)], ['p1', 'x'])
+  at(env, svg, 30, 10)
+  assert.deepEqual([heading(env), ...symbols(env)], ['p2', 'diamond'])
+  at(env, svg, 40, 10)
+  assert.deepEqual([heading(env), ...symbols(env)], ['p3', null], 'a circle in a series drawn as diamonds: not the series’ symbol')
+})
+
+test('dots drawn as symbols are hidden, stepped over and selected as circles are', () => {
+  const env = load()
+  const { svg, circles } = dots(env, LINE4, { keys: ['a', 'b', 'c', 'd'] })
+  const x = asSymbol(env, circles[1], 'x')
+  asSymbol(env, circles[3], 'square')
+  at(env, svg, 21, 10)
+  assert.equal(heading(env), 'p1')
+  x.display = 'none'
+  at(env, svg, 21, 10)
+  assert.equal(heading(env), 'p2', 'the hidden symbol gives way to the next nearest')
+  svg.focus()
+  env.key('Home')
+  env.key('ArrowRight')
+  assert.equal(env.live.textContent, 'p2: s1 10', 'the keyboard passes over it')
+  env.key('End')
+  env.key('Enter')
+  assert.deepEqual(selects(env).map((d) => [d.index, d.key]), [[3, 'd']])
 })
 
 test('the keyboard steps over dots that CSS hides, and never reads them', () => {

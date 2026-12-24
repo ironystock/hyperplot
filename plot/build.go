@@ -100,8 +100,8 @@ type plan struct {
 	// its top and at its bottom, and eqMinLeft is the narrowest left
 	// margin the layout may pick. Both 0 otherwise.
 	eqInset, eqMinLeft float64
-	// dotMax is the largest radius of the plain dots (a Dot's, a Line's
-	// Points), at least dotRadius, and clip the overhang of the plot's
+	// dotMax is the farthest the plain dots (a Dot's, a Line's Points)
+	// reach from their centers, at least dotRadius, and clip the overhang of the plot's
 	// clip rect (see setClip).
 	dotMax, clip float64
 
@@ -127,8 +127,9 @@ type plan struct {
 
 	// yLin and xLin hold the linear scales p.y and p.x.lin point at, so
 	// that storing them in the interface allocates nothing beyond the
-	// plan itself.
+	// plan itself; yLog and xLog the scales of an axis with Axis.Log.
 	yLin, xLin linearAxis
+	yLog, xLog logAxis
 
 	// Layout: content box (inside the standalone margin) and plot box.
 	cl, cr, ct, cb float64
@@ -150,7 +151,7 @@ type plan struct {
 // xScale is the chart's x scale, of whichever kind the data needs.
 type xScale struct {
 	kind xKind
-	lin  axisScale // linear x, and a chart without x values; nil otherwise
+	lin  axisScale // linear or log x, and a chart without x values; nil otherwise
 	tim  scale.Time
 	band scale.Band
 	// ms is the drawn time domain in epoch milliseconds, as data-hp-x
@@ -236,6 +237,10 @@ func newPlan(c *Chart) (*plan, error) {
 	if err := p.checkEqualScale(); err != nil {
 		return nil, err
 	}
+	if err := p.checkLog(); err != nil {
+		return nil, err
+	}
+	p.dropNonPositive()
 	p.setClip()
 	if p.id == "" {
 		p.id = defaultID(p.defaultIDKey())
@@ -354,6 +359,9 @@ func defaultID(key string) string {
 
 func checkDomain(name string, a Axis) error {
 	d := a.Domain
+	if a.Log {
+		return checkLogDomain(name, a)
+	}
 	if d[0] != d[1] && !(valid(d[0]) && valid(d[1])) {
 		return fmt.Errorf("hyperplot: %s.Domain %v must be finite and within ±1e300", name, d)
 	}
@@ -428,7 +436,7 @@ var markTypes = []func(Mark) (markView, bool){
 		return markView{s: &series{kind: kindBar, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, css: m.Class, keys: m.Keys}}
 	}),
 	viewAs(func(m Dot) markView {
-		return markView{s: &series{kind: kindDot, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, labels: m.Labels, labelFmt: m.LabelFormat, valueFmt: m.ValueFormat, xFmt: m.XFormat, omitMissing: m.OmitMissing, above: m.Above, size: m.Size, css: m.Class, dotRad: m.Radius, avoidLines: m.LabelsAvoidLines, classes: m.Classes, keys: m.Keys}}
+		return markView{s: &series{kind: kindDot, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, labels: m.Labels, labelFmt: m.LabelFormat, valueFmt: m.ValueFormat, xFmt: m.XFormat, omitMissing: m.OmitMissing, above: m.Above, size: m.Size, css: m.Class, dotRad: m.Radius, avoidLines: m.LabelsAvoidLines, classes: m.Classes, keys: m.Keys, symName: m.Symbol, symNames: m.Symbols}}
 	}),
 	viewAs(func(m Waterfall) markView {
 		return markView{s: &series{kind: kindWaterfall, name: m.Name, x: m.X, y: m.Y, slot: m.Slot, totals: m.Totals, css: m.Class, keys: m.Keys, headings: m.Headings}}
@@ -776,6 +784,9 @@ func (p *plan) checkSeries(s *series) error {
 	}
 	if s.keys != nil && len(s.keys) != len(s.y) {
 		return fmt.Errorf("hyperplot: %s: Keys has %d values but Y has %d", desc(), len(s.keys), len(s.y))
+	}
+	if err := s.checkSymbols(desc); err != nil {
+		return err
 	}
 	if s.headings != nil && len(s.headings) != len(s.y) {
 		return fmt.Errorf("hyperplot: %s: Headings has %d values but Y has %d", desc(), len(s.headings), len(s.y))
@@ -1303,6 +1314,10 @@ func (p *plan) yDomain() (lo, hi float64, fixed bool) {
 		return d[0], d[1], true
 	}
 	lo, hi = p.yLo, p.yHi
+	if p.c.Y.Log {
+		lo, hi = logDomain(lo, hi)
+		return lo, hi, false
+	}
 	if lo > hi { // no data
 		lo, hi = 0, 1
 	}
@@ -1317,7 +1332,7 @@ func (p *plan) yDomain() (lo, hi float64, fixed bool) {
 	return lo, hi, false
 }
 
-// xDomain returns the linear X domain before Nice, and whether it is
+// xDomain returns the numeric X domain before Nice, and whether it is
 // drawn as it is: a fixed Domain, the domain the bubbles fit in (fitX,
 // see layoutAll), or that of a Bins, whose bars meet the plot's edges.
 func (p *plan) xDomain() (lo, hi float64, fixed bool) {
@@ -1328,6 +1343,10 @@ func (p *plan) xDomain() (lo, hi float64, fixed bool) {
 		return d[0], d[1], true
 	}
 	lo, hi = p.xMin, p.xMax
+	if p.c.X.Log {
+		lo, hi = logDomain(lo, hi)
+		return lo, hi, false
+	}
 	if lo > hi {
 		lo, hi = 0, 1
 	}

@@ -109,6 +109,28 @@ func lineCurves() *plot.Chart {
 	}
 }
 
+// lineLog draws latencies that span three decades on a log y axis
+// (Axis.Log): each percentile gets the same room, and a doubling is the
+// same height anywhere. A log axis has no zero, so the p50 reading of 0
+// is left out, as a missing value is; the description counts it.
+func lineLog() *plot.Chart {
+	p50 := []float64{3.1, 3.4, 2.9, 3.6, 0, 3.8, 4.4, 4.1, 3.7, 3.5, 3.9, 3.6}
+	p95 := []float64{14, 16, 13, 22, 19, 35, 60, 48, 27, 21, 18, 17}
+	p99 := []float64{48, 61, 55, 120, 210, 640, 1700, 980, 310, 150, 90, 74}
+	xs := hours(12)
+	return &plot.Chart{
+		ID:    "line-log",
+		Title: "Latency through an incident",
+		Y:     plot.Axis{Label: "ms", Unit: " ms", Log: true},
+		Marks: []plot.Mark{
+			plot.Line{Name: "p50", X: xs, Y: p50},
+			plot.Line{Name: "p95", X: xs, Y: p95},
+			plot.Line{Name: "p99", X: xs, Y: p99},
+			plot.RuleY{Y: 500, Label: "SLO"},
+		},
+	}
+}
+
 // lineCategorical draws lines over Categories: a band scale, in order of
 // first appearance, with each point at the middle of its band. A series
 // may cover fewer categories than another.
@@ -451,6 +473,69 @@ func scatterLabels() *plot.Chart {
 		Y:     plot.Axis{Label: "errors, %", Unit: "%", Zero: true},
 		Marks: []plot.Mark{
 			plot.Dot{Name: "services", X: rps, Y: errorPct, Labels: services},
+		},
+	}
+}
+
+// scatterSymbols draws single points as symbols (Dot.Symbols), here by how
+// each build ended: a failed one is an x, a canceled one a square, and ""
+// keeps the circle. The legend knows only series, so the card's note says
+// what the symbols mean, the title says it to a screen reader, and
+// ValueFormat says it in the tooltip and the table.
+func scatterSymbols() *plot.Chart {
+	symbols := map[string]string{"failed": "x", "canceled": "square"}
+	const n = 36
+	queue, run := make(plot.Floats, n), make([]float64, n)
+	outcome, symbol := make([]string, n), make([]string, n)
+	for i := range n {
+		queue[i] = round1(0.2 + 5.6*noise("build/queue", i))
+		run[i] = round1(5 + 9*noise("build/run", i))
+		switch p := noise("build/outcome", i); {
+		case p < 0.2:
+			outcome[i], run[i] = "failed", round1(run[i]*0.6)
+		case p < 0.32:
+			outcome[i], run[i] = "canceled", round1(run[i]*0.4)
+		default:
+			outcome[i] = "passed"
+		}
+		symbol[i] = symbols[outcome[i]]
+	}
+	return &plot.Chart{
+		ID:    "scatter-symbols",
+		Title: "Builds: a circle passed, an x failed, a square was canceled",
+		X:     plot.Axis{Label: "minutes in the queue", Unit: " min", Zero: true},
+		Y:     plot.Axis{Label: "minutes to run", Unit: " min", Zero: true},
+		Marks: []plot.Mark{
+			plot.Dot{
+				Name: "builds", X: queue, Y: run, Symbols: symbol, Radius: 5,
+				ValueFormat: func(i int, v float64) string {
+					return strconv.FormatFloat(v, 'f', 1, 64) + " min, " + outcome[i]
+				},
+			},
+		},
+	}
+}
+
+// scatterLog puts both axes on a log scale: response sizes from bytes to
+// megabytes against durations. A straight line here is a power law. The
+// arrow keys and a select work as on any scatter plot.
+func scatterLog() *plot.Chart {
+	return &plot.Chart{
+		ID:    "scatter-log",
+		Title: "Duration by response size",
+		X:     plot.Axis{Label: "bytes", Unit: " B", Log: true},
+		Y:     plot.Axis{Label: "ms", Unit: " ms", Log: true},
+		Marks: []plot.Mark{
+			plot.Dot{
+				Name: "GET",
+				X:    plot.Floats{120, 350, 900, 4200, 31000, 250000, 1.8e6},
+				Y:    []float64{1.2, 1.9, 2.5, 4, 9.5, 41, 260},
+			},
+			plot.Dot{
+				Name: "POST",
+				X:    plot.Floats{300, 2100, 16000, 96000},
+				Y:    []float64{6, 14, 88, 310},
+			},
 		},
 	}
 }

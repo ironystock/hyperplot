@@ -120,17 +120,28 @@ func (p *plan) layout() {
 	// Y scale, which fixes the left margin.
 	count := tickCount(c.Y.Ticks, p.b-p.t, 50)
 	lo, hi, fixed := p.yDomain()
-	ys := scale.NewLinear(lo, hi, p.b, p.t)
-	if !fixed {
-		ys = niceSafe(ys, count)
+	var ticks []float64
+	if c.Y.Log {
+		ys := scale.NewLog(lo, hi, p.b, p.t)
+		if !fixed {
+			ys = niceLog(ys)
+		}
+		p.yLog = logAxis{ys}
+		p.y = &p.yLog
+		ticks, count = p.logYTicks(count, ft)
+	} else {
+		ys := scale.NewLinear(lo, hi, p.b, p.t)
+		if !fixed {
+			ys = niceSafe(ys, count)
+		}
+		p.yLin = linearAxis{ys}
+		p.y = &p.yLin
+		ticks = linearTicks(p.yLin, count, p.stepY, ft) // labels at least their height apart
 	}
-	p.yLin = linearAxis{ys}
-	p.y = &p.yLin
 	p.yCount = count
-	ticks := linearTicks(p.yLin, count, p.stepY, ft) // labels at least their height apart
 	format := c.Y.Format
 	if format == nil {
-		format = scale.TickFormat(ticks)
+		format = p.y.TickFormat(ticks, count)
 	}
 	left := float64(hiddenLeft)
 	if !c.Y.Hide {
@@ -340,6 +351,15 @@ func (p *plan) setXScale() {
 		p.x.band = scale.NewBand(p.cats, p.l, p.r)
 	default:
 		lo, hi, fixed := p.xDomain()
+		if c.X.Log {
+			xs := scale.NewLog(lo, hi, p.l, p.r)
+			if !fixed {
+				xs = niceLog(xs)
+			}
+			p.xLog = logAxis{xs}
+			p.x.lin = &p.xLog
+			break
+		}
 		xs := scale.NewLinear(lo, hi, p.l, p.r)
 		if !fixed {
 			xs = niceSafe(xs, count)
@@ -418,10 +438,15 @@ func (p *plan) xTickLabels() []tickLabel {
 		}
 		return full
 	case xLinear:
-		ticks := linearTicks(p.xLin, p.x.count, p.stepX, 0)
+		var ticks []float64
+		if c.X.Log {
+			ticks = p.x.lin.Ticks(p.x.count)
+		} else {
+			ticks = linearTicks(p.xLin, p.x.count, p.stepX, 0)
+		}
 		format := c.X.Format
 		if format == nil {
-			format = scale.TickFormat(ticks)
+			format = p.x.lin.TickFormat(ticks, p.x.count)
 		}
 		if p.xStepped() {
 			// An extended axis: its multiples thinned here by width,

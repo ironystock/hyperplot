@@ -99,7 +99,11 @@ draws data itself.
   `Class`. The tooltip sits outside the chart, so a page rule that should
   colour the key as well must also match under `.hp-tip`, for example
   `:is(.hp, .hp-spark, .hp-tip) .team-tor`. `hp` and `hp-*` classes are
-  never copied.
+  never copied. When a point is drawn as a symbol (a square, an x, a
+  triangle: `path.hp-dot` with `data-hp-symbol`), the key carries the same
+  `data-hp-symbol` and the stylesheet draws it as that symbol: the point's
+  own in a scatter plot, the series' in other charts. Select dots in your CSS
+  as `.hp-dot`, not `circle.hp-dot`, to match both.
 - **Hidden points.** What the page's CSS hides is never shown, read or
   selected. A dot that is `display: none` or `visibility: hidden` (itself
   or through an ancestor, such as its series group) is left out of the
@@ -265,8 +269,8 @@ mux.HandleFunc("GET /charts/latency", func(w http.ResponseWriter, r *http.Reques
 |---|---|---|
 | [hyperplot](https://github.com/ironystock/hyperplot) (the reference) | Go | 3 |
 | [the server guide's example](../docs/implementing-a-server.md) (line charts on a time axis) | Python, standard library | 3 |
-| [`examples/python`](../examples/python/) (every fixture but `markers-time`, whose forms are optional, `above-time`, whose `g.hp-marks.hp-above` is optional, `dot-keys-xy`, whose point classes, `data-hp-key` and row `p` are optional, `keyorder-xy`, whose payload field `ko` is optional, `bar-keys-band` and `dot-keys-x`, whose `data-hp-key` and entry keys are optional, and `bins-linear` and `bins-time`, as it draws no histograms yet; pages with lines, grouped bars, SSE) | Python, standard library | 3 |
-| [`examples/node`](../examples/node/) (every fixture but `markers-time`, whose forms are optional, `above-time`, whose `g.hp-marks.hp-above` is optional, `dot-keys-xy`, whose point classes, `data-hp-key` and row `p` are optional, `keyorder-xy`, whose payload field `ko` is optional, `bar-keys-band` and `dot-keys-x`, whose `data-hp-key` and entry keys are optional, and `bins-linear` and `bins-time`, as it draws no histograms yet; pages with lines, grouped bars, SSE) | Node, `node:` built-ins | 3 |
+| [`examples/python`](../examples/python/) (every fixture but `markers-time`, whose forms are optional, `above-time`, whose `g.hp-marks.hp-above` is optional, `dot-keys-xy`, whose point classes, `data-hp-key` and row `p` are optional, `dot-symbols-xy`, whose symbols are optional, `keyorder-xy`, whose payload field `ko` is optional, `bar-keys-band` and `dot-keys-x`, whose `data-hp-key` and entry keys are optional, `log-y` and `log-x`, whose log axes it does not draw, and `bins-linear` and `bins-time`, as it draws no histograms yet; pages with lines, grouped bars, SSE) | Python, standard library | 3 |
+| [`examples/node`](../examples/node/) (every fixture but `markers-time`, whose forms are optional, `above-time`, whose `g.hp-marks.hp-above` is optional, `dot-keys-xy`, whose point classes, `data-hp-key` and row `p` are optional, `dot-symbols-xy`, whose symbols are optional, `keyorder-xy`, whose payload field `ko` is optional, `bar-keys-band` and `dot-keys-x`, whose `data-hp-key` and entry keys are optional, `log-y` and `log-x`, whose log axes it does not draw, and `bins-linear` and `bins-time`, as it draws no histograms yet; pages with lines, grouped bars, SSE) | Node, `node:` built-ins | 3 |
 
 To add yours, check it against the
 [conformance fixtures](../spec/conformance/README.md) with
@@ -292,7 +296,8 @@ because a wrapper as tall as its chart would grow on every request.
 ### `hx-plot:brush`
 
 On an ancestor of the charts that may be brushed (needs `hx-plot-brush.js`).
-Only charts whose x axis is a time or linear scale can be brushed. A mouse or
+Only charts whose x axis is a time or linear scale can be brushed, not a
+log one. A mouse or
 pen drag of at least 4 px across the plot, or Shift+ArrowLeft/ArrowRight and
 Shift+Home/End from a keyboard point followed by Enter, dispatches
 `htmx:plot:brush`. Escape cancels. Touch drags keep scrubbing the tooltip.
@@ -478,14 +483,15 @@ against the budgets in `build.mjs`:
 
 | File | Minified (budget) | Minified + gzip (budget) |
 |---|---|---|
-| `hx-plot.js` | 20,456 (20,480) | 8,688 (8,704) |
+| `hx-plot.js` | 20,769 (22,528) | 8,793 (9,728) |
 | `hx-plot-brush.js` | 3,361 (4,096) | 1,736 (2,048) |
-| `hx-plot-tween.js` | 1,843 (2,048) | 1,015 (1,024) |
-| `hx-plot-marks.js` | 1,658 (2,048) | 903 (1,024) |
+| `hx-plot-tween.js` | 1,856 (2,048) | 1,023 (1,024) |
+| `hx-plot-marks.js` | 1,733 (2,048) | 972 (1,024) |
 
 Every script is within its budget, and CI runs the check. The core's
 budget was raised from 13,312 and 5,632 on 2026-11-29 rather than cut by
-about a quarter; trimming it is still on the roadmap
+about a quarter, and from 20,480 and 8,704 on 2026-12-23 for dot symbols
+and the marks planned next; trimming it is still on the roadmap
 ([DESIGN.md, "Size budget"](../docs/DESIGN.md#size-budget)).
 
 ## Development
@@ -538,6 +544,12 @@ dot selects at its centre, a touch tap 20 px off selects, a click up the
 column selects the row with no key, `data-hp-active` follows the pointer
 and the keyboard and survives a morph but not a history-cache copy, and
 the tooltip does not catch a click;
+`symbols.browser.mjs` checks dots drawn as symbols: the pointer, the
+keyboard, select and a CSS filter treat them as circles, the tooltip key is
+painted as the symbol (in forced colours too), a morph that changes symbols
+draws nothing half way, a slide never scales one, the client still finds
+each where `hx-plot-tween.js` runs, and `hx-plot-marks.js`
+marks and selects one in mode `x`;
 `tables.browser.mjs`, `slide.browser.mjs`, `dashboard.browser.mjs` and
 `dashboard-a11y.browser.mjs` build and run the Go dashboard.
 `recipe-sse-events.browser.mjs` runs the sse-events recipe (a named SSE event

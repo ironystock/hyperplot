@@ -291,6 +291,41 @@ func ExampleDot_radius() {
 	// hyperplot: mark 0 (Dot "Goals"): Radius 200 is out of range (0.5 to 100)
 }
 
+// Symbols tell kinds of point apart by shape as well as by color: here a
+// goal is a diamond, a missed shot an x and a saved one the series'
+// circle. A symbol has the area of the circle, and the legend key and the
+// tooltip's key are drawn as the symbol too.
+func ExampleDot_symbols() {
+	chart := &plot.Chart{
+		ID: "shots",
+		Marks: []plot.Mark{
+			plot.Dot{
+				Name: "Home", X: plot.Floats{64, 71, 80}, Y: []float64{10, -5, 3},
+				Symbols: []string{"", "x", "diamond"},
+			},
+			// Every point of this series is a triangle, and so is its key.
+			plot.Dot{Name: "Away", X: plot.Floats{58}, Y: []float64{20}, Symbol: "triangle"},
+		},
+	}
+	svg, err := chart.Render()
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, m := range regexp.MustCompile(`<(circle|path) class="(hp-dot|hp-key[^"]*)"[^>]*?(?: data-hp-symbol="([^"]*)")?/?>`).FindAllStringSubmatch(string(svg), -1) {
+		fmt.Printf("%s.%s %q\n", m[1], m[2], m[3])
+	}
+	_, err = (&plot.Chart{Marks: []plot.Mark{plot.Dot{Name: "Home", Symbol: "star"}}}).Render()
+	fmt.Println(err)
+	// Output:
+	// circle.hp-key hp-s1 ""
+	// path.hp-key hp-s2 "triangle"
+	// circle.hp-dot ""
+	// path.hp-dot "x"
+	// path.hp-dot "diamond"
+	// path.hp-dot "triangle"
+	// hyperplot: mark 0 (Dot "Home"): Symbol "star" is not a symbol (circle, square, x, triangle, triangle-down, diamond)
+}
+
 // Classes and Keys tag single points: a page hides kinds of events with
 // its own CSS on the classes (.hp .blocked { display: none }), and a
 // select of a point sends its key as hp-key, which hx.Selected reads as
@@ -1111,6 +1146,37 @@ func ExampleTraceTheme() {
 	css := plot.TraceTheme().CSS()
 	fmt.Println(strings.Contains(css, "--hp-series-1:#a88d00;"))
 	// Output: true
+}
+
+func ExampleAxis_log() {
+	// Latency percentiles spread over decades: a log Y axis gives each
+	// the same room. A value at or below zero has no place on it, so it
+	// is left out and counted.
+	start := time.Date(2026, 3, 3, 14, 0, 0, 0, time.UTC)
+	x := plot.Times{start, start.Add(time.Minute), start.Add(2 * time.Minute)}
+	chart := &plot.Chart{
+		Title: "Latency",
+		Y:     plot.Axis{Log: true, Unit: " ms"},
+		Marks: []plot.Mark{
+			plot.Line{Name: "p50", X: x, Y: []float64{3.2, 0, 4.1}},
+			plot.Line{Name: "p99", X: x, Y: []float64{120, 1900, 260}},
+		},
+	}
+	svg, err := chart.Render()
+	if err != nil {
+		log.Fatal(err)
+	}
+	_, desc, _ := strings.Cut(string(svg), "Y axis")
+	desc, _, _ = strings.Cut(desc, "</desc>")
+	fmt.Println("Y axis" + desc)
+
+	// Bars are lengths from zero, which a log axis does not have.
+	chart.Marks = []plot.Mark{plot.Bar{Name: "Errors", X: plot.Categories{"eu"}, Y: []float64{3}}}
+	_, err = chart.Render()
+	fmt.Println(err)
+	// Output:
+	// Y axis 2 to 2,000 ms, log scale. 1 value at or below zero is not shown.
+	// hyperplot: mark 0 (Bar "Errors"): bars need a linear Y axis; a log axis has no zero
 }
 
 func ExampleMap() {

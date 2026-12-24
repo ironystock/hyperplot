@@ -334,8 +334,29 @@ type Axis struct {
 	// non-zero; both must then fall in years 1 to 9999 in UTC.
 	TimeDomain [2]time.Time
 	// Zero always includes 0 in a numeric domain. Charts with bars, bins
-	// or areas always include 0 on Y.
+	// or areas always include 0 on Y. It cannot be combined with Log.
 	Zero bool
+	// Log draws the axis on a base-10 logarithmic scale, where equal
+	// ratios span equal distances, for heavy-tailed data such as latency
+	// percentiles. Values at or below zero cannot be placed: they are
+	// missing, as NaN is, and the generated description says how many
+	// were left out. A fixed Domain must be positive; an automatic one is
+	// rounded outward to 1, 2 or 5 times a power of ten, and is never
+	// less than wide enough to read.
+	//
+	// On Y it takes [Line], [Dot] (with or without Size), [Box] (its
+	// statistics are those of the samples above zero) and [Candle].
+	// [Bar], [Bins], [Area] and [Waterfall] need a linear Y axis, since a
+	// log axis has no zero to draw them from. On X it needs [Floats], and
+	// takes Line, Area and Dot. [Cells], [Shape], Zero and
+	// Chart.EqualScale need linear axes. All of these are errors. A
+	// [RuleY] or [RuleX] at or below zero is not drawn, and a [SpanY] or
+	// [SpanX] that starts there runs from the edge of the plot.
+	//
+	// The hover, keyboard and select gestures of the browser extension
+	// work on a log axis. A chart with a log X axis does not slide as its
+	// window moves, and cannot be brushed.
+	Log bool
 	// Hide hides the axis's tick labels. Gridlines stay.
 	Hide bool
 	// NoGrid hides the horizontal gridlines. It applies to Y only.
@@ -384,15 +405,16 @@ var errNilChart = errors.New("hyperplot: nil *Chart")
 // Shape on a chart whose x values are Times or Categories, a Bins whose
 // Edges are not one more than Y, increasing and evenly spaced, or differ
 // from another Bins', or a Bins beside a bar, waterfall, box, candle or
-// cells, or EqualScale without both X.Domain and Y.Domain or on such a chart.
+// cells, or EqualScale without both X.Domain and Y.Domain or on such a chart, or a
+// mark, Domain or option that an axis with Log cannot take (see [Axis]).
 //
 // The output meets Level 3 of the hx-plot wire spec (spec/spec.md), which
 // the hx-plot htmx extension reads. The root carries data-hp="1" (the
 // spec version) and the geometry the extension needs to slide a moving
 // window and to turn a brush into data values: data-hp-plot (the plot
 // rectangle in viewBox units), data-hp-x ("time ms0 ms1" in Unix
-// milliseconds, "linear d0 d1" or "band"; omitted when the chart has no x
-// values) and data-hp-y ("linear y0 y1"), with domain numbers written in
+// milliseconds, "linear d0 d1", "log d0 d1" or "band"; omitted when the
+// chart has no x values) and data-hp-y ("linear y0 y1" or "log y0 y1"), with domain numbers written in
 // full in the spec's number form. Every row of the hover metadata carries
 // its x value's key "k" (an RFC 3339 time in UTC, a number, or the
 // category), which the extension sends back as hp-x on a select; points

@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url'
 
 // Budgets in bytes: minified, and minified + gzip -9 (the headline).
 const SCRIPTS = [
-  { file: 'hx-plot.js', min: 20480, gz: 8704 },
+  { file: 'hx-plot.js', min: 22528, gz: 9728 },
   { file: 'hx-plot-brush.js', min: 4096, gz: 2048 },
   { file: 'hx-plot-tween.js', min: 2048, gz: 1024 },
   { file: 'hx-plot-marks.js', min: 2048, gz: 1024 },

@@ -36,15 +36,20 @@ const CHARTS = [
   'bubble-xy',
   'cells-xy',
   'dot-keys-xy',
+  'dot-symbols-xy',
   'keyorder-xy',
   'bar-keys-band',
   'dot-keys-x',
+  'log-y',
+  'log-x',
   'bins-linear',
 ]
 
 // SLIDES are the fixtures drawn as frames of a sliding window: their client
-// sections hold slide decisions and the anchored elements of a slide.
-const SLIDES = ['slide', 'annotations-time', 'above-time', 'bins-time']
+// sections hold slide decisions and the anchored elements of a slide. The log
+// fixtures are charts too, whose decisions are between their reference and
+// frames given by their attributes.
+const SLIDES = ['slide', 'annotations-time', 'above-time', 'log-y', 'log-x', 'bins-time']
 
 // page loads the client and a fixture's chart (or the chart xml), inside an
 // element with hx-plot:brush that is also the swap target, with the
@@ -198,6 +203,8 @@ for (const name of CHARTS) {
           // slot 0 entry's key is hp-key alone.
           const slot = h.rows[i]?.[0]
           const want = h.keys ? h.keys[i] : slot === 0 ? 'hp-key' : `hp-key hp-s${slot}`
+          // symbols, when given, is each key's data-hp-symbol, null for none.
+          if (h.symbols) assert.equal(key.getAttribute('data-hp-symbol'), h.symbols[i], h.note)
           assert.deepEqual([r.className, key.className, value.localName, label.className], ['hp-tip-row', want, 'b', 'hp-tip-n'])
           return [Number(key.className.match(/hp-s(\d)/)?.[1] ?? 0), label.textContent, value.textContent]
         }),

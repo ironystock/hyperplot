@@ -1,0 +1,85 @@
+{
+  "fixture": "dot-symbols-xy",
+  "about": "Two dot series on a linear x with both domains fixed, whose points are drawn as symbols (the input's symbol and symbols): Shots has circles and three points with a symbol of their own (one with an author class and a key, one with no y, which is not drawn), and Goals is drawn as triangles, with a diamond, a circle and a square among them. A point drawn as a symbol is a path.hp-dot whose d opens M{cx},{cy}H{cx}V{cy} and which names its symbol in data-hp-symbol; the others stay circle.hp-dot (spec §3.3: a MAY, so shoulds, but the universal checks hold the d of every path.hp-dot to its MUST). Goals' group and its legend key carry the series' symbol, Shots' none. The metadata and the table are those of the chart without symbols. The client finds each point, and draws the tooltip's key as the active point's symbol.",
+  "level": 3,
+  "input": "input.json",
+  "reference": { "chart": "chart.svg", "table": "table.html" },
+  "forbid": {
+    "elements": ["script", "foreignObject"], "attrs": ["style"], "attrPrefixes": ["on"],
+    "where": [
+      { "sel": "svg", "attrs": ["transform"] },
+      { "sel": "g.hp-marks", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-labels", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-axis-x", "attrs": ["transform"], "elements": ["svg", "symbol", "use"], "deep": true },
+      { "sel": "g.hp-hover", "attrs": ["transform"], "deep": true },
+      { "sel": "rect.hp-band-hl", "attrs": ["transform"] }
+    ]
+  },
+  "server": [
+    {
+      "sel": "svg", "count": 1, "classes": ["hp"],
+      "attrs": { "id": "ds", "data-hp": "1", "data-hp-x": "linear 0 6", "data-hp-y": "linear 0 30" }
+    },
+    { "sel": "g.hp-marks > g.hp-series", "count": 2 },
+    { "sel": "g.hp-series[data-hp-series=\"Shots\"]", "count": 1 },
+    { "sel": "g.hp-series[data-hp-series=\"Goals\"]", "count": 1 },
+    { "sel": "g.hp-series > .hp-dot", "count": 8, "should": true, "note": "one element per plotted point, circle or symbol" },
+    { "sel": "g.hp-series.hp-s1 > circle.hp-dot", "count": 2, "should": true, "note": "no symbol of its own (\"\"), and \"circle\"" },
+    { "sel": "g.hp-series.hp-s1 > path.hp-dot", "count": 2, "should": true, "note": "the square has no y: not drawn" },
+    { "sel": "g.hp-series.hp-s2 > circle.hp-dot", "count": 1, "should": true, "note": "\"circle\" keeps a circle in a series drawn as triangles" },
+    { "sel": "g.hp-series.hp-s2 > path.hp-dot", "count": 3, "should": true },
+    {
+      "sel": "g.hp-series.hp-s1 > path.hp-dot.missed", "count": 1, "attrs": { "data-hp-symbol": "x", "data-hp-key": "ev-2" }, "should": true,
+      "note": "a point's class and key go on its symbol as on its circle"
+    },
+    { "sel": "g.hp-series.hp-s1 > path.hp-dot[data-hp-symbol=\"triangle-down\"]", "count": 1, "should": true },
+    { "sel": "g.hp-series.hp-s2 > path.hp-dot[data-hp-symbol=\"triangle\"]", "count": 1, "should": true, "note": "a point without a symbol of its own takes the series'" },
+    { "sel": "g.hp-series.hp-s2 > path.hp-dot[data-hp-symbol=\"diamond\"]", "count": 1, "should": true, "note": "a point's own symbol goes before the series'" },
+    { "sel": "g.hp-series.hp-s2 > path.hp-dot[data-hp-symbol=\"square\"]", "count": 1, "should": true },
+    { "sel": "circle[data-hp-symbol]", "count": 0, "should": true },
+    { "sel": "g.hp-series.hp-s2[data-hp-symbol=\"triangle\"]", "count": 1, "should": true, "note": "the series' symbol, for the tooltip's key in modes x and band" },
+    { "sel": "g.hp-series.hp-s1[data-hp-symbol]", "count": 0, "should": true },
+    { "sel": "g.hp-legend path.hp-key.hp-s2[data-hp-symbol=\"triangle\"]", "count": 1, "should": true },
+    { "sel": "g.hp-legend [data-hp-symbol]", "count": 1, "should": true, "note": "single points' symbols leave the legend alone" },
+    {
+      "sel": "g.hp-hover > metadata.hp-tips", "count": 1,
+      "tips": { "mode": "xy", "count": 8, "k": ["1", "2", "3", "4.5", "2", "3", "5", "5.5"], "names": ["Shots", "Goals"] }
+    },
+    { "sel": "g.hp-hover > metadata.hp-tips", "count": 1, "tips": { "slots": [[1, "Shots"], [2, "Goals"]] }, "should": true },
+    { "in": "table", "sel": "table.hp-table", "count": 1, "attrs": { "id": "ds-table" } },
+    { "in": "table", "sel": "tbody > tr", "count": 8 },
+    { "in": "table", "sel": "[data-hp-symbol]", "count": 0, "should": true, "note": "symbols do not change the table" }
+  ],
+  "client": {
+    "geometry": { "plot": [24, 26, 228, 98], "x": ["linear", 0, 6], "y": ["linear", 0, 30] },
+    "tips": { "mode": "xy", "n": 8, "ord": [0, 4, 1, 2, 5, 3, 6, 7], "k": ["1", "2", "3", "4.5", "2", "3", "5", "5.5"] },
+    "hover": [
+      { "at": [92, 50], "index": 1 },
+      { "at": [92, 86], "index": 4 },
+      { "at": [211, 78], "index": 7 }
+    ],
+    "tooltip": [
+      { "at": [92, 50], "heading": "2", "rows": [[1, "Shots", "20"]], "keys": ["hp-key hp-s1"], "symbols": ["x"], "note": "the point's own symbol" },
+      { "at": [58, 74], "heading": "1", "rows": [[1, "Shots", "10"]], "symbols": [null], "note": "a circle: the plain key" },
+      { "at": [92, 86], "heading": "2", "rows": [[2, "Goals", "5"]], "symbols": ["triangle"], "note": "the series' symbol, on the point" },
+      { "at": [126, 38], "heading": "3", "rows": [[2, "Goals", "25"]], "symbols": ["diamond"] },
+      { "at": [194, 50], "heading": "5", "rows": [[2, "Goals", "20"]], "symbols": [null], "note": "a circle in a series drawn as triangles: the plain key, not the series' symbol" }
+    ],
+    "keyboard": [
+      { "keys": ["ArrowRight", "ArrowRight", "ArrowRight"], "live": "2: Shots 20", "note": "a symbol adds nothing to what is announced" }
+    ],
+    "select": [
+      {
+        "click": [92, 50], "target": "path[data-hp-key=\"ev-2\"]",
+        "detail": { "chart": "ds", "x": "2", "series": "Shots", "index": 1, "key": "ev-2" },
+        "params": { "hp-chart": "ds", "hp-x": "2", "hp-series": "Shots", "hp-key": "ev-2" }
+      },
+      {
+        "hide": ["path.hp-dot.missed"], "keys": ["Home", "ArrowRight", "Enter"],
+        "detail": { "chart": "ds", "x": "2", "series": "Goals", "index": 4 },
+        "params": { "hp-chart": "ds", "hp-x": "2", "hp-series": "Goals" },
+        "note": "the page's CSS hides the x: the client finds the point's element among the symbols, and the keyboard passes over it"
+      }
+    ]
+  }
+}

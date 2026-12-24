@@ -28,6 +28,10 @@ import (
 // day is 24 hours, and midnights in a zone that changes its clocks between
 // them are not evenly spaced.
 //
+// Neither axis may have Log: a bar is a length from zero, and even
+// intervals are not even on a log axis. Draw buckets that grow by a factor
+// (1 to 10, 10 to 100) with a Bar over Categories too.
+//
 // Several Bins in one chart share their Edges and are drawn side by side
 // within each interval, or stacked with Chart.Stack (positive values
 // upward, negative values downward). Side by side they leave a wider gap

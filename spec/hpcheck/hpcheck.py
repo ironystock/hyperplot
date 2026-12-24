@@ -62,6 +62,20 @@ MISSING = '\N{EN DASH}'  # how the metadata writes a missing value (spec §3.8)
 CHART_ID = re.compile(r'[A-Za-z0-9_:.-]+')
 VIEWBOX = re.compile(r'0 0 (\S+) (\S+)')
 SLOT = re.compile(r'hp-s([0-9]+)')
+
+
+def _symbol_re():
+    """The d of a dot drawn as a symbol (§3.3), capturing the numbers of
+    its opening M{cx},{cy}H{cx}V{cy}: as Go's symbolRe."""
+    ws, num = r'[ \t\n]*', r'-?[0-9]+(?:\.[0-9]+)?'
+    sep = r'(?:[ \t\n]*,[ \t\n]*|[ \t\n]+)'
+    pt = ws + num + sep + num + ws
+    corners = 'M' + pt + '(?:L' + pt + '){2,}Z' + ws
+    return re.compile(ws + 'M' + ws + '(' + num + ')' + sep + '(' + num + ')' + ws + 'H' + ws + '(' + num + ')' + ws +
+                      'V' + ws + '(' + num + ')' + ws + '(?:' + corners + ')+')
+
+
+SYMBOL = _symbol_re()
 TIME_KEY = re.compile(r'([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.([0-9]+))?Z')
 
 
@@ -488,6 +502,7 @@ def check_spec(chart: bytes, table: bytes | None = None) -> list[str]:
         lid = link.get('id')
         if not lid.startswith(cid + '-l-') or len(lid) == len(cid) + 3:
             r.append(f'§4.1: link id {lid!r} is not {cid}-l-{{xKey}}')
+    _check_symbol_dots(r, root)
     _check_annotations(r, root, cid)
     for s in ('circle.hp-focus', 'rect.hp-brush', '[data-hp-active]'):
         if query(root, s):
@@ -694,6 +709,21 @@ def _check_no_transform(r: list[str], root: Node):
             a = a.parent
 
 
+def _check_symbol_dots(r: list[str], root: Node):
+    """As Go's checkSymbolDots: the d of every dot drawn as a symbol (§3.3)
+    opens M{cx},{cy}H{cx}V{cy}, by which a client finds the point's centre,
+    and goes on with closed outlines of absolute M, L and Z."""
+    for n in query(root, 'path.hp-dot'):
+        d = n.get('d')
+        m = SYMBOL.fullmatch(d)
+        if not m:
+            r.append(f'§3.3: {n.path()} d {d!r} is not M{{cx}},{{cy}}H{{cx}}V{{cy}} and an outline of absolute M, L and Z')
+            continue
+        cx, cy, h, v = (float(g) for g in m.groups())
+        if h != cx or v != cy:
+            r.append(f'§3.3: {n.path()} d {d!r} does not come back to its centre in H and V')
+
+
 def _check_annotations(r: list[str], root: Node, cid: str):
     """W13, as Go's checkAnnotations: g.hp-annot is a child of the root,
     before g.hp-marks, and carries the plot's clip path (§3.3); every
@@ -808,13 +838,15 @@ def _check_geometry(r: list[str], root: Node) -> Geometry:
         d0, d1 = _canonical(r, attr, f[1]), _canonical(r, attr, f[2])
         if not d0 < d1:
             r.append(f'§4.2: {attr} {root.get(attr)!r} has d0 >= d1')
+        if f[0] == 'log' and not d0 > 0:
+            r.append(f'§4.2: {attr} {root.get(attr)!r} starts at or below zero')
         return d0, d1
 
     x = root.attr('data-hp-x')
     if x is not None:
         f = x.split(' ')
         g.x_kind = f[0]
-        if g.x_kind in ('time', 'linear'):
+        if g.x_kind in ('time', 'linear', 'log'):
             g.x0, g.x1 = domain('data-hp-x', f)
         elif g.x_kind == 'band':
             if len(f) != 1:
@@ -822,8 +854,8 @@ def _check_geometry(r: list[str], root: Node) -> Geometry:
         else:
             r.append(f'§4.2: data-hp-x {x!r} has an unknown kind')
     y = root.get('data-hp-y').split(' ')
-    if y[0] != 'linear':
-        r.append(f'§4.2: data-hp-y {root.get("data-hp-y")!r} is not linear')
+    if y[0] not in ('linear', 'log'):
+        r.append(f'§4.2: data-hp-y {root.get("data-hp-y")!r} is not linear or log')
     domain('data-hp-y', y)
     g.ok = True
     return g
@@ -834,7 +866,11 @@ GEOMETRY_TOLERANCE = 0.05  # viewBox units: coordinates and plot are rounded to 
 
 def _key_x(k: str, geo: Geometry):
     """A row key mapped through data-hp-x and data-hp-plot (§4.2), exactly,
-    so the check measures the renderer and not its own rounding."""
+    so the check measures the renderer and not its own rounding; on a log
+    axis in floats, whose rounding is far below GEOMETRY_TOLERANCE over a
+    domain wider than a millionth. None for a narrower one, which §4.2 only
+    advises against: its logarithms are too close to tell where a key lies,
+    or equal."""
     if not geo.ok or not geo.x0 < geo.x1:
         return None
     if geo.x_kind == 'time':
@@ -845,6 +881,15 @@ def _key_x(k: str, geo: Geometry):
         except ValueError:
             return None
         v = Fraction(f) if math.isfinite(f) else None
+    elif geo.x_kind == 'log':
+        try:
+            f = float(k)
+        except ValueError:
+            return None
+        if not (math.isfinite(f) and f > 0 and geo.x0 > 0) or geo.x1 - geo.x0 <= 1e-6 * geo.x0:
+            return None
+        l0 = math.log10(geo.x0)
+        return geo.l + (math.log10(f) - l0) / (math.log10(geo.x1) - l0) * (geo.r - geo.l)
     else:
         return None
     if v is None:
@@ -861,7 +906,7 @@ def _check_key(r: list[str], k: str, geo: Geometry):
             r.append(f'§1.1: row key {k!r} is not a time value')
         elif ms < Fraction(geo.x0) or ms > Fraction(geo.x1):
             r.append(f'§3.5: row key {k!r} is outside the x domain')
-    elif geo.x_kind == 'linear':
+    elif geo.x_kind in ('linear', 'log'):  # a log domain is positive, so a key inside it is
         try:
             v = float(k)
             ok = math.isfinite(v) and number(v) == k

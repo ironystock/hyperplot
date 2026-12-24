@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="log-xy" class="hp" viewBox="0 0 640 320" width="640" height="320" role="img" aria-labelledby="log-xy-title" aria-describedby="log-xy-desc" tabindex="0" data-hp="1" data-hp-plot="44.82 85 612 262" data-hp-x="log 82.4 2000000" data-hp-y="log 0.484 500" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12"><title id="log-xy-title">Duration by response size</title><desc id="log-xy-desc">Bubble chart with 2 series: GET, POST. X axis Response size (bytes), 82.4 to 2M, log scale. Y axis Duration (ms), 0.484 to 500 ms, log scale. 1 value at or below zero is not shown. Size, Requests, 140 to 9,000 (shown as area).</desc><style>.hp,.hp-spark,.hp-tip,.hp-table{--hp-surface:#ffffff;--hp-text:#191919;--hp-text-muted:#666666;--hp-grid:#e7e7e7;--hp-axis:#c2c2c2;--hp-series-1:#257de0;--hp-series-2:#f47230;--hp-series-3:#00b894;--hp-series-4:#f2a600;--hp-series-5:#ee7fac;--hp-series-6:#008a17;--hp-series-7:#6a4ce2;--hp-series-8:#ec4647;--hp-seq-1:#deebf7;--hp-seq-2:#9ecae1;--hp-seq-3:#6baed6;--hp-seq-4:#4292c6;--hp-seq-5:#2171b5;--hp-seq-6:#08519c;--hp-seq-7:#08306b;}
+@media (prefers-color-scheme:dark){:root:where(:not([data-theme="light"])) .hp,:root:where(:not([data-theme="light"])) .hp-spark,:root:where(:not([data-theme="light"])) .hp-tip,:root:where(:not([data-theme="light"])) .hp-table,svg.hp:root:not([data-theme="light"]){--hp-surface:#191919;--hp-text:#efefef;--hp-text-muted:#9c9c9c;--hp-grid:#303030;--hp-axis:#474747;--hp-series-1:#338ced;--hp-series-2:#e76624;--hp-series-3:#00a888;--hp-series-4:#d28e05;--hp-series-5:#e24d8b;--hp-series-6:#0aac23;--hp-series-7:#9887ef;--hp-series-8:#eb6263;--hp-seq-1:#08306b;--hp-seq-2:#08519c;--hp-seq-3:#2171b5;--hp-seq-4:#4292c6;--hp-seq-5:#6baed6;--hp-seq-6:#9ecae1;--hp-seq-7:#deebf7;}}
+:root[data-theme="dark"] .hp,:root[data-theme="dark"] .hp-spark,:root[data-theme="dark"] .hp-tip,:root[data-theme="dark"] .hp-table,svg.hp:root[data-theme="dark"]{--hp-surface:#191919;--hp-text:#efefef;--hp-text-muted:#9c9c9c;--hp-grid:#303030;--hp-axis:#474747;--hp-series-1:#338ced;--hp-series-2:#e76624;--hp-series-3:#00a888;--hp-series-4:#d28e05;--hp-series-5:#e24d8b;--hp-series-6:#0aac23;--hp-series-7:#9887ef;--hp-series-8:#eb6263;--hp-seq-1:#08306b;--hp-seq-2:#08519c;--hp-seq-3:#2171b5;--hp-seq-4:#4292c6;--hp-seq-5:#6baed6;--hp-seq-6:#9ecae1;--hp-seq-7:#deebf7;}
+.hp{color:var(--hp-text);max-width:100%;height:auto;overflow:visible;touch-action:pan-y pinch-zoom}
+.hp-spark{color:var(--hp-text);max-width:100%;height:auto;overflow:visible}
+.hp:focus{outline:none}
+.hp:focus-visible{outline:2px solid var(--hp-series-1);outline-offset:2px;border-radius:2px}
+.hp text{fill:var(--hp-text);fill-opacity:1}
+.hp .hp-tick,.hp .hp-axis-label,.hp .hp-legend-label,.hp .hp-label,.hp .hp-rule-label{fill:var(--hp-text-muted)}
+.hp .hp-tick{font-variant-numeric:tabular-nums}
+.hp .hp-label,.hp .hp-rule-label{paint-order:stroke;stroke:var(--hp-surface);stroke-width:3px;stroke-linejoin:round}
+.hp .hp-bg{fill:var(--hp-surface)}
+.hp .hp-grid{stroke:var(--hp-grid);stroke-opacity:1}
+.hp .hp-baseline{stroke:var(--hp-axis);stroke-opacity:1}
+.hp .hp-rule{stroke:var(--hp-text);stroke-opacity:.5}
+.hp .hp-span{fill:var(--hp-text);fill-opacity:.06;pointer-events:none}
+.hp .hp-shape{fill:none;stroke:var(--hp-axis);stroke-opacity:1;pointer-events:none}
+.hp .hp-shape-fill{fill:var(--hp-text);fill-opacity:.04;stroke:none}
+.hp .hp-dot,.hp .hp-end,.hp-spark .hp-end{stroke:var(--hp-surface)}
+.hp .hp-crosshair{stroke:var(--hp-text-muted);stroke-opacity:1;stroke-width:1.5px;vector-effect:non-scaling-stroke;pointer-events:none}
+.hp .hp-band-hl{fill:var(--hp-text);fill-opacity:.06;stroke:var(--hp-text-muted);stroke-opacity:1;stroke-width:1.5px;vector-effect:non-scaling-stroke;pointer-events:none}
+.hp .hp-brush{fill:currentColor;fill-opacity:.1;stroke:var(--hp-text-muted);stroke-opacity:1;stroke-width:1.5px;vector-effect:non-scaling-stroke;pointer-events:none}
+.hp circle.hp-focus{filter:drop-shadow(1px 0 var(--hp-surface)) drop-shadow(-1px 0 var(--hp-surface)) drop-shadow(0 1px var(--hp-surface)) drop-shadow(0 -1px var(--hp-surface))}
+:is([hx-plot\:brush],[data-hx-plot\:brush]) .hp{cursor:crosshair}
+.hp-s1{color:var(--hp-series-1)}
+.hp-s2{color:var(--hp-series-2)}
+.hp-s3{color:var(--hp-series-3)}
+.hp-s4{color:var(--hp-series-4)}
+.hp-s5{color:var(--hp-series-5)}
+.hp-s6{color:var(--hp-series-6)}
+.hp-s7{color:var(--hp-series-7)}
+.hp-s8{color:var(--hp-series-8)}
+.hp-up{fill:var(--hp-surface);stroke:currentColor;stroke-width:1.5px}
+.hp-down{fill:currentColor}
+.hp-total{color:var(--hp-text-muted)}
+.hp-link{stroke:var(--hp-text-muted);stroke-width:1px}
+.hp-box{fill:currentColor;fill-opacity:.12;stroke:currentColor;stroke-width:1.5px}
+.hp-median{stroke:currentColor;stroke-width:2px}
+.hp-outlier{fill:var(--hp-surface);stroke:currentColor;stroke-width:1.5px}
+.hp-candle{stroke:currentColor;stroke-width:1px}
+.hp-ohlc{fill:none;stroke-width:1.5px}
+.hp .hp-bubble{fill-opacity:.55;stroke-width:1px}
+.hp-q1{fill:var(--hp-seq-1);fill-opacity:1}
+.hp-q2{fill:var(--hp-seq-2);fill-opacity:1}
+.hp-q3{fill:var(--hp-seq-3);fill-opacity:1}
+.hp-q4{fill:var(--hp-seq-4);fill-opacity:1}
+.hp-q5{fill:var(--hp-seq-5);fill-opacity:1}
+.hp-q6{fill:var(--hp-seq-6);fill-opacity:1}
+.hp-q7{fill:var(--hp-seq-7);fill-opacity:1}
+.hp .hp-cell{stroke:var(--hp-surface)}
+@media (prefers-reduced-motion:no-preference){.hp-anim path,.hp-anim circle,.hp-anim rect,.hp-anim text{transition:d .35s ease-out,x .35s ease-out,y .35s ease-out,cx .35s ease-out,cy .35s ease-out,r .35s ease-out,opacity .35s ease-out}.hp-anim .hp-cell{transition:d .35s ease-out,fill .35s ease-out,opacity .35s ease-out}}
+.htmx-request .hp,.hp.htmx-request{opacity:.6;transition:opacity .2s .5s}
+.hp-tip{z-index:1000;box-sizing:border-box;max-width:min(320px,calc(100vw - 16px));padding:8px 10px;border-radius:6px;background:var(--hp-surface);color:var(--hp-text);box-shadow:0 0 0 1px color-mix(in srgb,var(--hp-text) 14%,transparent),0 4px 16px rgb(0 0 0/.14);font:12px/1.4 system-ui,-apple-system,'Segoe UI',sans-serif;font-variant-numeric:tabular-nums;pointer-events:none}
+.hp-tip-t{color:var(--hp-text-muted);margin-bottom:4px;overflow-wrap:anywhere}
+.hp-tip-row{display:flex;align-items:center;gap:6px}
+.hp-tip-v{font-weight:600;color:var(--hp-text);min-width:0;overflow-wrap:anywhere}
+.hp-tip-v:empty{display:none}
+.hp-tip-n{flex:none;max-width:60%;color:var(--hp-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hp-tip-v:empty+.hp-tip-n{max-width:none;flex:0 1 auto;min-width:0}
+.hp-tip .hp-key{flex:none;width:12px;height:2px;border-radius:1px;background:currentColor}
+.hp-tip .hp-key[data-hp-symbol=square]{height:12px;clip-path:polygon(2.46px 2.46px,9.54px 2.46px,9.54px 9.54px,2.46px 9.54px)}
+.hp-tip .hp-key[data-hp-symbol=x]{height:12px;clip-path:polygon(3.76px 1.52px,6px 3.76px,8.24px 1.52px,10.48px 3.76px,8.24px 6px,10.48px 8.24px,8.24px 10.48px,6px 8.24px,3.76px 10.48px,1.52px 8.24px,3.76px 6px,1.52px 3.76px)}
+.hp-tip .hp-key[data-hp-symbol=triangle]{height:12px;clip-path:polygon(6px 1.33px,11.39px 10.67px,0.61px 10.67px)}
+.hp-tip .hp-key[data-hp-symbol=triangle-down]{height:12px;clip-path:polygon(6px 10.67px,3.31px 6px,0.61px 1.33px,6px 1.33px,11.39px 1.33px,8.69px 6px)}
+.hp-tip .hp-key[data-hp-symbol=diamond]{height:12px;clip-path:polygon(6px 0.99px,11.01px 6px,6px 11.01px,0.99px 6px,3.49px 3.49px)}
+.hp-table{border-collapse:collapse;font-variant-numeric:tabular-nums;color:var(--hp-text);background:var(--hp-surface);font-size:.875em}
+.hp-table caption{text-align:left;font-weight:600;padding:0 0 6px}
+.hp-table th,.hp-table td{padding:4px 12px;text-align:right;border-bottom:1px solid var(--hp-grid)}
+.hp-table thead th{color:var(--hp-text-muted);font-weight:600;border-bottom-color:var(--hp-axis)}
+.hp-table th:first-child,.hp-table td:first-child{text-align:left;padding-left:0}
+.hp-table tbody th{font-weight:400}
+.hp-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media (forced-colors:active){.hp,.hp-spark{color:CanvasText}.hp .hp-marks,.hp .hp-key,.hp .hp-end,.hp-spark .hp-end{forced-color-adjust:none}.hp text,.hp .hp-tick,.hp .hp-axis-label,.hp .hp-legend-label,.hp .hp-label,.hp .hp-rule-label{fill:CanvasText}.hp .hp-grid{stroke:GrayText}.hp .hp-baseline,.hp .hp-rule,.hp .hp-crosshair{stroke:CanvasText}.hp .hp-dot,.hp .hp-end,.hp-spark .hp-end,.hp .hp-label,.hp .hp-rule-label{stroke:Canvas}.hp .hp-bg{fill:Canvas}.hp .hp-band-hl{fill:Highlight;fill-opacity:.25;stroke:Highlight;stroke-width:2px}.hp .hp-up{fill:Canvas}.hp .hp-outlier{fill:Canvas}.hp .hp-brush{fill:Highlight;fill-opacity:.25;stroke:Highlight}.hp .hp-span{fill:Highlight;fill-opacity:.25}.hp .hp-shape{stroke:CanvasText}.hp .hp-shape-fill{fill:CanvasText;stroke:none}.hp .hp-cell{stroke:Canvas}.hp circle.hp-focus{filter:drop-shadow(1px 0 Canvas) drop-shadow(-1px 0 Canvas) drop-shadow(0 1px Canvas) drop-shadow(0 -1px Canvas)}.hp-tip{border:1px solid CanvasText;forced-color-adjust:none;background:Canvas;color:CanvasText}.hp-tip-t,.hp-tip-v,.hp-tip-n{color:CanvasText}}
+</style><rect class="hp-bg" width="640" height="320" fill="#fff"/><text class="hp-title" x="16" y="31" font-size="15" font-weight="600" fill="currentColor">Duration by response size</text><defs><clipPath id="log-xy-clip"><rect x="38.82" y="79" width="579.18" height="189"/></clipPath></defs><g class="hp-legend" aria-hidden="true"><g class="hp-legend-item"><circle class="hp-key hp-s1" cx="20" cy="50" r="4" fill="currentColor"/><text class="hp-legend-label" x="30" y="50" dy="0.32em" fill="currentColor" fill-opacity="0.7">GET</text></g><g class="hp-legend-item"><circle class="hp-key hp-s2" cx="75.66" cy="50" r="4" fill="currentColor"/><text class="hp-legend-label" x="85.66" y="50" dy="0.32em" fill="currentColor" fill-opacity="0.7">POST</text></g></g><text class="hp-axis-label hp-ylabel" x="16" y="68" dy="0.32em" fill="currentColor" fill-opacity="0.7">Duration (ms)</text><g class="hp-grid" aria-hidden="true" stroke="currentColor" stroke-opacity="0.12"><line x1="44.82" x2="612" y1="243.5" y2="243.5"/><line x1="44.82" x2="612" y1="185.5" y2="185.5"/><line x1="44.82" x2="612" y1="126.5" y2="126.5"/></g><g class="hp-marks" clip-path="url(#log-xy-clip)"><g id="log-xy-s-96e6be77" class="hp-series hp-s1" data-hp-series="GET"><circle class="hp-dot hp-bubble" cx="65.93" cy="238.84" r="20" fill="currentColor" fill-opacity="0.55" stroke="#fff" stroke-width="1"><title>GET · health · 120: 1.2 ms; Requests 9K</title></circle><circle class="hp-dot hp-bubble" cx="179.12" cy="220.12" r="17.89" fill="currentColor" fill-opacity="0.55" stroke="#fff" stroke-width="1"><title>GET · 900: 2.5 ms; Requests 7.2K</title></circle><circle class="hp-dot hp-bubble" cx="265.65" cy="208.14" r="13.5" fill="currentColor" fill-opacity="0.55" stroke="#fff" stroke-width="1"><title>GET · 4,200: 4 ms; Requests 4.1K</title></circle><circle class="hp-dot hp-bubble" cx="377.93" cy="186.08" r="9.19" fill="currentColor" fill-opacity="0.55" stroke="#fff" stroke-width="1"><title>GET · 31,000: 9.5 ms; Requests 1.9K</title></circle><circle class="hp-dot hp-bubble" cx="495.19" cy="148.78" r="5.16" fill="currentColor" fill-opacity="0.55" stroke="#fff" stroke-width="1"><title>GET · 250K: 41 ms; Requests 600</title></circle><circle class="hp-dot hp-bubble" cx="606.08" cy="101.68" r="2.49" fill="currentColor" fill-opacity="0.55" stroke="#fff" stroke-width="1"><title>GET · export · 1.8M: 260 ms; Requests 140</title></circle></g><g id="log-xy-s-7302a987" class="hp-series hp-s2" data-hp-series="POST"><circle class="hp-dot hp-bubble" cx="117.4" cy="197.8" r="9.89" fill="currentColor" fill-opacity="0.55" stroke="#fff" stroke-width="1"><title>POST · 300: 6 ms; Requests 2.2K</title></circle><circle class="hp-dot hp-bubble" cx="226.71" cy="176.19" r="8.16" fill="currentColor" fill-opacity="0.55" stroke="#fff" stroke-width="1"><title>POST · 2,100: 14 ms; Requests 1.5K</title></circle><circle class="hp-dot hp-bubble" cx="340.78" cy="129.31" r="3.65" fill="currentColor" fill-opacity="0.55" stroke="#fff" stroke-width="1"><title>POST · 16,000: 88 ms; Requests 300</title></circle></g></g><g class="hp-axis hp-axis-x" aria-hidden="true"><line class="hp-baseline" x1="44.82" x2="612" y1="262.5" y2="262.5" stroke="currentColor" stroke-opacity="0.3"/><text class="hp-tick" x="55.69" y="278" text-anchor="middle" fill="currentColor" fill-opacity="0.7">100</text><text class="hp-tick" x="185.03" y="278" text-anchor="middle" fill="currentColor" fill-opacity="0.7">1K</text><text class="hp-tick" x="314.38" y="278" text-anchor="middle" fill="currentColor" fill-opacity="0.7">10K</text><text class="hp-tick" x="443.72" y="278" text-anchor="middle" fill="currentColor" fill-opacity="0.7">100K</text><text class="hp-tick" x="573.06" y="278" text-anchor="middle" fill="currentColor" fill-opacity="0.7">1M</text><text class="hp-axis-label hp-xlabel" x="612" y="298" text-anchor="end" fill="currentColor" fill-opacity="0.7">Response size (bytes)</text></g><g class="hp-axis hp-axis-y" aria-hidden="true"><text class="hp-tick" x="36.82" y="243.49" dy="0.32em" text-anchor="end" fill="currentColor" fill-opacity="0.7">1</text><text class="hp-tick" x="36.82" y="184.77" dy="0.32em" text-anchor="end" fill="currentColor" fill-opacity="0.7">10</text><text class="hp-tick" x="36.82" y="126.05" dy="0.32em" text-anchor="end" fill="currentColor" fill-opacity="0.7">100</text></g><g class="hp-labels" aria-hidden="true"><text class="hp-label hp-dot-label" x="88.93" y="238.84" dy="0.32em" text-anchor="start" fill="currentColor" fill-opacity="0.7">health</text><text class="hp-label hp-dot-label" x="600.59" y="101.68" dy="0.32em" text-anchor="end" fill="currentColor" fill-opacity="0.7">export</text></g><g class="hp-hover" aria-hidden="true"><line class="hp-crosshair" visibility="hidden" x1="44.82" x2="44.82" y1="85" y2="262" stroke="currentColor" stroke-opacity="0.4"/><metadata class="hp-tips">{"mode":"xy","pts":[[65.93,238.84],[179.12,220.12],[265.65,208.14],[377.93,186.08],[495.19,148.78],[606.08,101.68],[117.4,197.8],[226.71,176.19],[340.78,129.31]],"rows":[{"t":"health · 120","k":"120","v":[[1,"GET","1.2 ms; Requests 9K"]]},{"t":"900","k":"900","v":[[1,"GET","2.5 ms; Requests 7.2K"]]},{"t":"4,200","k":"4200","v":[[1,"GET","4 ms; Requests 4.1K"]]},{"t":"31,000","k":"31000","v":[[1,"GET","9.5 ms; Requests 1.9K"]]},{"t":"250K","k":"250000","v":[[1,"GET","41 ms; Requests 600"]]},{"t":"export · 1.8M","k":"1800000","v":[[1,"GET","260 ms; Requests 140"]]},{"t":"300","k":"300","v":[[2,"POST","6 ms; Requests 2.2K"]]},{"t":"2,100","k":"2100","v":[[2,"POST","14 ms; Requests 1.5K"]]},{"t":"16,000","k":"16000","v":[[2,"POST","88 ms; Requests 300"]]}]}</metadata></g></svg>

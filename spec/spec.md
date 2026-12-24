@@ -60,7 +60,7 @@ them exactly; consumers MUST accept the wider input stated.
 | **number** | a finite JSON number (RFC 8259 §6) in its shortest round-trip form, formatted like ECMAScript `Number.prototype.toString`: `1`, `2.5`, `0.001`, `1e+21`, `1e-7` | any finite JSON number |
 | **epoch ms** | a number: milliseconds since 1970-01-01T00:00:00Z, fractional when needed | the same |
 | **time value** | an RFC 3339 `date-time` in UTC with `Z`, in years 0001 to 9999; fractional seconds only when non-zero, without trailing zeros, at most 9 digits: `2026-03-03T14:05:00Z`, `2026-03-03T14:05:00.25Z` | any RFC 3339 `date-time` (any offset, any number of fraction digits) |
-| **linear value** | a number | a number |
+| **linear value** (an x value on a linear or a log axis) | a number | a number |
 | **category** | the category string itself | the same |
 | **key** (of an x value) | the time value, linear value or category of that x, by axis kind | the same; clients treat keys as opaque strings |
 
@@ -110,7 +110,8 @@ The reference client implements every level. Another client claiming spec 1
 MUST implement §6 for each level it claims and MUST ignore attributes,
 classes, JSON fields, entry elements (§3.5) and parameters it does not
 know (apart from copying a series' author classes onto its tooltip keys,
-§6.5).
+§6.5). It MUST treat an x kind it does not know like `band`, and a y kind
+it does not know as no y geometry (§4.2).
 
 ### 2.3 Versions
 
@@ -127,7 +128,16 @@ entry's point key as its 4th element, and `hp-key` sent from it; §3.3,
 §3.5, §5.1, §6.6), which a version-1 client ignores, as it ignores any
 entry element past the value, so that it selects without a key; and so
 were the select detail's modifier flags `ctrlKey`, `metaKey`, `shiftKey`
-and `altKey` (§6.6), which no parameter carries. Client behaviour that
+and `altKey` (§6.6), which no parameter carries; and so were dots drawn
+as symbols (`path.hp-dot` and `data-hp-symbol`; §3.3, §6.5), whose `d` is
+written so that a version-1 client of before them finds, hovers and
+selects each point (it shows the plain key in the tooltip, and squeezes a
+symbol while a slide changes the scale, both cosmetic; the
+`hx-plot-marks.js` of v0.19.0 counts only circles as keyed dots, and its
+`hx-plot-tween.js`, which works only where CSS cannot set `d` (Safari),
+makes the client lose the symbols' elements after a value change, so that
+it shows and selects points the page's CSS hides: a page takes the core and
+its companions from one release). Client behaviour that
 changes no markup stays within version 1 too, as the v0.17.0 tie rule
 did (§6.5); since v0.19.0: Ctrl+Enter and Meta+Enter select (§6.5,
 §6.6); the tooltip takes no pointer events, and the pointer's hold on it
@@ -142,11 +152,17 @@ chart as before. Since v0.19.0 too, a mode `band` row's heading `t` MAY
 be the server's words for the band in place of its category, the table's
 row header, the native titles and `k` keeping the category (§3.5, §3.8):
 a version-1 client shows `t` as any heading, and a server that writes
-the category, as before, is unchanged. So were bars over the intervals of
+the category, as before, is unchanged. The `log` kinds of `data-hp-x`
+and `data-hp-y` (§4.2) were added within version 1 as well: a version-1
+client already had to treat an x kind it does not know like `band`, so it
+hovers, steps and selects on a log x axis, whose positions it reads from
+the metadata, and neither slides nor brushes it; and it has no use for
+the y kind, no behaviour in §6 reading `data-hp-y`. So were bars over the
+intervals of
 a time or linear axis (`hp-bin`, a histogram; §3.3, §3.5, §4.1, §4.2),
 which a version-1 client reads as any chart in mode `x`: the tooltip, the
-keyboard, the slide and the brush need nothing new. Any change that would make a
-version-1 client misread a chart increments it. A client that meets a chart
+keyboard, the slide and the brush need nothing new. Any change that
+would make a version-1 client misread a chart increments it. A client that meets a chart
 whose `data-hp` is a version it does not know MUST NOT use that chart's
 geometry (§4.2) and MAY still offer Level 1 behaviour if the metadata
 parses. A chart whose `data-hp` is empty or missing is pre-spec output
@@ -265,7 +281,7 @@ write them on an annotation's label, which keeps the muted label colour,
 as series labels do.
 
 **Point classes and keys.** A data element that draws one point (a dot or
-a bubble, `circle.hp-dot`) MAY carry author classes of its own, after its
+a bubble, `circle.hp-dot`, or a symbol, `path.hp-dot`, below) MAY carry author classes of its own, after its
 `hp-*` classes and under the same rules, so that a page can style or hide
 single points from its own stylesheet (`.hp .missed{display:none}`); a
 server that writes them on a point SHOULD write the same classes, after
@@ -289,6 +305,53 @@ classes, the client leaves out (§6.5), by reading the computed visibility,
 never the class names. Point classes and keys, and the keys of bars and
 of points in modes `x` and `band`, were added within spec version 1.
 
+**Dot symbols.** A server MAY draw a dot (not a bubble) as a **symbol** in
+place of its circle, so that kinds of point differ by shape and not by
+colour alone: a `path.hp-dot`, in the circle's place in the series group,
+with the circle's `fill`, `stroke` and `stroke-width`, its `<title>` and
+its author classes and key. Its `d` MUST be
+
+```
+M{cx},{cy}H{cx}V{cy}M{x},{y}L{x},{y}L{x},{y}…Z
+```
+
+that is, the point's centre three times over, which draws nothing, then
+one or more closed outlines, each an absolute `M`, two or more absolute
+`L` and a `Z`. Every pair is written out, as plain decimals without
+an exponent, with a comma or a space between x and y; more white space
+around a command or a number changes nothing. A client finds the
+point by the opening (the numbers a circle has in `cx` and `cy`; to a
+client that knows only cells, below, they are an empty rectangle there),
+and how far the symbol reaches by the outline's corners. The element
+SHOULD carry `data-hp-symbol="{name}"`, the symbol's name, one of the
+reference's where its outline is:
+
+| Name | Outline, for a dot of radius r | Farthest corner |
+|---|---|---|
+| `square` | an upright square | 1.253 r |
+| `x` | a cross of two bars, turned by 45° | 1.253 r |
+| `triangle` | an equilateral triangle, apex up | 1.555 r |
+| `triangle-down` | the same, apex down | 1.555 r |
+| `diamond` | a square on its corner | 1.253 r |
+
+A symbol SHOULD have the area of the circle it stands for, πr², and its
+centroid at the point, so that symbols of one radius weigh about the same;
+`stroke-linejoin="round"` keeps its ring even. A ring centred on the
+edge eats into thin arms, so the reference draws an `x`, and no other
+symbol, with `paint-order="stroke"` (a small `x` then shows more ink than
+the others, whose edge the ring covers). Labels and the clip path SHOULD
+allow for the farthest corner as they do for a circle's radius. When a
+whole series is drawn as one symbol, its series group SHOULD carry the
+name in `data-hp-symbol` too, and so SHOULD its legend key, a
+`path.hp-key` of the outline alone; symbols of single points change
+neither. The attribute is for the tooltip's key (§6.5) and the page's
+styles: a circle has none, and a client MUST read a chart alike with any
+value of it, or without it. Symbols change nothing in the metadata or the
+table, so a page SHOULD name in its text or legend what they mean. A morph
+that gives an element another symbol shows it at once where the two `d`
+have different commands; the reference gives each symbol its own number
+of corners for that. Dot symbols were added within spec version 1.
+
 **Annotations.** Vertical rules (at an x value) and shaded ranges (an x
 range, or a y range across the plot) are annotations, not data: they take
 no slot and have no legend entry, no metadata row and no table row. A
@@ -308,7 +371,7 @@ label of an annotation outside the plot, and MAY name the annotations
 inside it in the description. Their ids are in §4.1.
 
 **Shapes** are annotations too: lines, arcs, circles and rectangles placed
-in data units on a linear x axis, such as the markings of a rink, a court
+in data units on linear axes, such as the markings of a rink, a court
 or a floor plan drawn under the data. A server SHOULD draw them in
 `g.hp-annot`, before its rules and ranges so that they paint under them,
 each as a `path.hp-shape` with `hp-xa` (so that, on a sliding linear x,
@@ -363,7 +426,7 @@ these series as it does the others. A client that moved only the first
 ends, a cosmetic difference, not a misreading.
 
 **Cells** are a data mark for binned positions (a shot map's counts or
-rates): a grid of square cells in data units on a linear x axis, each
+rates): a grid of square cells in data units on linear axes, each
 coloured by the step its value falls in. A series of cells is drawn as
 one `path.hp-cell` per cell with a value, in its series group, in
 row-major order with the bottom row first, each a rectangle
@@ -430,7 +493,8 @@ moves a tick's lines with its `text`.
 What the stylesheet and the slide (§6.8.3) rely on, and so what a server
 SHOULD use when it draws these things: `path.hp-line`, `path.hp-area`,
 `path.hp-bar`, `circle.hp-dot` inside series groups, with `hp-bubble` on a
-dot drawn with a size (a bubble); a bar over an interval of a time or
+dot drawn with a size (a bubble), or `path.hp-dot` for a dot drawn as a
+symbol; a bar over an interval of a time or
 linear axis (§4.2) as `path.hp-bar.hp-bin`; a waterfall's steps as
 `path.hp-bar` with one of `hp-up`, `hp-down` or `hp-total`, and its
 connectors as `path.hp-link`; a box as `path.hp-box`, its median as
@@ -849,12 +913,15 @@ draw the frame.
 data-hp-plot = left SP top SP right SP bottom        ; viewBox units, left < right, top < bottom
 data-hp-x    = "time" SP d0 SP d1                    ; epoch ms, d0 < d1
              / "linear" SP d0 SP d1                  ; linear values, d0 < d1
+             / "log" SP d0 SP d1                     ; linear values, 0 < d0 < d1
              / "band"                                ; categories; no numeric domain
 data-hp-y    = "linear" SP y0 SP y1                  ; y0 < y1
+             / "log" SP y0 SP y1                     ; 0 < y0 < y1
 ```
 
 All numbers are in the **number** form. `d0` maps to `left` and `d1` to
-`right`, `y0` to `bottom` and `y1` to `top`; values between map linearly. A
+`right`, `y0` to `bottom` and `y1` to `top`; values between map linearly
+(on a `log` scale, linearly in their logarithm, below). A
 degenerate domain (one point, or all values equal) MUST be widened, in any
 way, so that `d0 < d1` and `y0 < y1`. Plot coordinates SHOULD be rounded to
 2 decimals like other coordinates; domain values MUST NOT be rounded (a
@@ -868,8 +935,27 @@ writes (the reference server rounds the ends outward to representable
 numbers). For example, the reference `line-time` fixture has
 `data-hp-plot="24 8 228 98" data-hp-x="time 1772546400000 1772547600000" data-hp-y="linear 40 46"`.
 
-New kinds (`log`, for example) will be new keywords; a client MUST treat an
-unknown kind like `band` (no slide, no brush). Spec 1 defines mode `band`
+On a `log` scale both ends are above zero and values map linearly in
+their base-10 logarithm: `x = left + (log10 v − log10 d0) / (log10 d1 −
+log10 d0) × (right − left)`, and the same for y. The ends SHOULD differ
+by more than one part in a million, as the difference of two logarithms
+keeps too few digits below that to describe the scale. A value at or below
+zero has no place on it: it is missing, in the metadata, the table and the
+marks alike (§3.5, §3.8), never drawn at an edge, and a server SHOULD say
+in the description how many it left out, and that the scale is
+logarithmic. Marks that are lengths from zero (bars, areas and waterfall
+steps over a log y axis) are not defined on a log scale, which has no
+zero, nor are candles or bars over intervals (below) over a log x axis,
+which would not draw them evenly wide; cells and shapes need linear axes
+(§3.3). Log x values are linear values (§1.1) wherever they are sent or
+compared. See the [`log-y`](../spec/conformance/log-y/checks.json) and
+[`log-x`](../spec/conformance/log-x/checks.json) fixtures.
+
+A client treats a `log` x axis like `band`, with no slide (§6.8.3) and
+no brush (§6.6), and MUST NOT map positions on a log axis as if it were
+linear. Later kinds will be new keywords; a client MUST treat an x
+kind it does not know the same way, and a y kind it does not know as no y
+geometry. Spec 1 defines mode `band`
 only with `data-hp-x="band"`.
 
 Bars on a time or linear axis (a histogram, time-bucketed counts) use mode
@@ -1019,9 +1105,9 @@ in the body otherwise). An author's own `hp-*` values always win (§6.7).
 A select means "the reader chose this x (and maybe this series)". A Level 3
 server:
 
-- MUST parse `hp-x` by the chart's x kind (a time value, a linear value or
-  a category) and MAY match it against its data exactly, because the value
-  is a key the server itself wrote;
+- MUST parse `hp-x` by the chart's x kind (a time value, a linear value, on a
+  log axis too, or a category) and MAY match it against its data exactly,
+  because the value is a key the server itself wrote;
 - SHOULD treat a missing or unknown value as no selection, not an error.
 - MAY use `hp-key`, when its charts write point keys (§3.3), to find the
   one point selected among several at that x (or the bar of the series
@@ -1206,7 +1292,7 @@ value is a value: the client tests for presence, not truthiness.
 | Attribute | On | Values | Meaning |
 |---|---|---|---|
 | `hx-plot:autosize` | the element whose content box sizes the chart (usually the swap target) | empty or `width`; `both` | watch the element's size: dispatch `htmx:plot:resize` when it changes, and add `hp-w` (and for `both`, `hp-h`) to requests whose target is this element or inside it |
-| `hx-plot:brush` | a chart's ancestor | empty or `x` | allow brushing the x axis of the charts inside (time and linear axes only) |
+| `hx-plot:brush` | a chart's ancestor | empty or `x` | allow brushing the x axis of the charts inside (time and linear axes only, not log) |
 
 Unknown values MUST be treated as the default. Changing any `hx-*`
 attribute in a morph makes htmx re-initialize the element; servers that
@@ -1260,10 +1346,12 @@ malformed JSON (the chart is then inert) and MUST NOT throw.
   the earlier point; this is client behaviour within spec version 1.)
 - **Hover by keyed dots in mode `x`** (the reference client with its
   optional companion `hx-plot-marks.js`, §6.1; client behaviour within
-  spec version 1, §2.3). A **keyed dot** is a `circle.hp-dot` that is a
+  spec version 1, §2.3). A **keyed dot** is a `circle.hp-dot`, or a
+  symbol's `path.hp-dot` (§3.3), that is a
   child of a `g.hp-series`, is rendered (as under Hidden points, below:
   a dot that the page's CSS hides, through its own classes or its
-  series', is none), has a `cx` within 0.03 units of an `xs[j]` (both are
+  series', is none), has a `cx` (a symbol: the first number of its `d`)
+  within 0.03 units of an `xs[j]` (both are
   written to 2 decimals, §1.1), and whose series' entry in row `j` (the
   entry whose slot's series group, the `g.hp-series` whose class is
   `hp-s{slot}`, is the dot's parent) has a point key (§3.5). The key
@@ -1272,8 +1360,9 @@ malformed JSON (the chart is then inert) and MUST NOT throw.
   different keys share an entry with no key (§3.5), so their dots are no
   keyed dots. A keyed dot's **reach** is 6 CSS px from its centre (`cx`,
   `cy`) for a mouse or pen pointer, or 24 CSS px for a touch, or, when
-  that is more, its drawn radius plus half its stroke width (its `r` and
-  `stroke-width` attributes, in CSS px at the chart's scale), so that a
+  that is more, its drawn radius plus half its stroke width (its `r`,
+  or the distance to a symbol's farthest corner, and its
+  `stroke-width` attribute, in CSS px at the chart's scale), so that a
   click anywhere on a large dot reaches it. In mode `x`, the keyed dot
   nearest the pointer (by distance to its centre) among those whose
   reach the pointer is within is the **active dot**, and its row `j` is
@@ -1295,9 +1384,10 @@ malformed JSON (the chart is then inert) and MUST NOT throw.
   row's x) of the row's one keyed entry among those the reader sees, the
   entry whose key Enter sends (§6.6); in mode `xy`, the element of the
   pointer's or the keyboard's point (found as under Hidden points) when
-  its row has a key `p` and the element is rendered. A row with two or
-  more keyed entries, a point without a key, and mode `band` mark
-  nothing. The client removes the attribute when the point is hidden and
+  its row has a key `p` and the element is rendered. For a keyboard point
+  in mode `x`, a row with two or more keyed entries marks nothing; the
+  pointer's active dot is marked however many keyed entries its row has. A
+  point without a key, and mode `band`, mark nothing. The client removes the attribute when the point is hidden and
   before it marks another element, and sets it again after every swap
   (§6.8.8).
 - **Tooltip.** One `div.hp-tip` (`aria-hidden="true"`) for the page:
@@ -1305,7 +1395,14 @@ malformed JSON (the chart is then inert) and MUST NOT throw.
   `span.hp-key.hp-s{slot}`, `b.hp-tip-v` (value) and `span.hp-tip-n` (name).
   The key's `hp-s{slot}` is followed by the author classes (§3.3) of the
   series group whose classes include `hp-s{slot}`: a client SHOULD copy them and
-  MUST NOT copy `hp` or `hp-*`.
+  MUST NOT copy `hp` or `hp-*`. The key SHOULD also carry the symbol its
+  point is drawn as (§3.3), as `data-hp-symbol`: in mode `xy` that of the
+  point's element (found as under Hidden points, below), and none when the
+  element has none, whatever its series group has; in modes `x` and
+  `band`, whose entries are per series, that of the series group. The
+  reference stylesheet draws a key with a name it knows (the table of §3.3)
+  as that symbol, at the legend key's size, in forced colours too, and
+  any other as the plain bar.
   All text MUST be inserted with `textContent`. The tooltip and the status
   region (below) go in the open `<dialog>` or popover that holds the active
   chart, else in `<body>`: a modal dialog or a popover is in the top layer
@@ -1375,12 +1472,13 @@ malformed JSON (the chart is then inert) and MUST NOT throw.
   hidden when it, or an ancestor up to the root `svg`, is not rendered:
   computed `display: none`, or `visibility` `hidden` or `collapse` (the
   reference client asks `Element.checkVisibility({visibilityProperty:
-  true})`). In mode `xy` a point is hidden when its element is. The client
+  true})`, and the computed `display` of each `g` at or above the element,
+  since Chrome's answer is true inside a `g` with `display: none`). In mode `xy` a point is hidden when its element is. The client
   finds point i's element from the payload: it walks the children of the
   series group whose class is `hp-s{slot}` for the row's first entry (for
   slot 0, the `path.hp-cell` elements) in document order to the next
   element at the point's position (a circle whose `cx` and `cy` are within
-  0.03 units of it, or a cell whose rectangle, §3.3, contains it), passing
+  0.03 units of it, a symbol whose `d` opens there, §3.3, or a cell whose rectangle, §3.3, contains it), passing
   over elements drawn but not listed, such as a dot outside the x domain
   (§3.5); a point with no such element is shown. In modes `x` and `band`
   an entry is hidden when the series group whose class is `hp-s{slot}` is;
@@ -1597,9 +1695,12 @@ For each pair the client chooses one outcome:
   transitions (on `d`, `x`, `y`, `cx`, `cy`, `r`, `opacity`) animate value
   changes in browsers that support them.
 
-A frame whose x window changed never gets **none**: interpolating a path's
-`d` across a moved window moves every vertex toward its neighbour's value,
-so the line wobbles in place.
+A frame whose time or linear x window changed never gets **none**:
+interpolating a path's `d` across a moved window moves every vertex
+toward its neighbour's value, so the line wobbles in place. On a log x
+axis it does get **none**, as in any chart rule 1 below calls unsupported,
+so a server that moves the window of one live SHOULD leave out `hp-anim`,
+which makes its frames appear at once.
 
 #### 6.8.3 Sliding windows
 
@@ -1673,7 +1774,9 @@ client:
    `0 0`, the SVG default). For every other element (`text`, `circle`,
    `line`, …) it is the translation alone, `translateX(Δ(x) px)`, with `x`
    the element's own `x` (its first value), `cx` or `x1`, so glyphs and dots
-   are never squeezed;
+   are never squeezed. A dot drawn as a symbol (`path.hp-dot`, §3.3)
+   SHOULD take the translation alone too, with `x` the first number of its
+   `d`, its centre's: a symbol moves in a slide, and keeps its form;
 4. clears its inline styles when the slide ends; a later morph also strips
    them, because the server sends no `style`.
 
@@ -1718,7 +1821,9 @@ engine. An OPTIONAL companion script, `hx-plot-tween.js`, loaded after
 `hx-plot.js`, tweens `d` in JavaScript for outcome **none** (on a chart with
 `hp-anim`, with motion allowed) in browsers where CSS cannot set a path's
 `d`, for the series paths whose old and new `d` have the same command
-sequence; others snap. It suppresses the CSS `d` transition on the paths it
+sequence; others snap, and so does a dot drawn as a symbol
+(`path.hp-dot`), because its `d` is where a client finds the point (§3.3)
+and must say so at every moment. It suppresses the CSS `d` transition on the paths it
 handles while it runs, with the duration and easing of §6.3. It tests this
 once by drawing, not with a feature query (Safari parses `d`, so
 `CSS.supports` may accept it): a path whose `d` attribute is a point gets a
@@ -2172,8 +2277,8 @@ pages may style them.
 | `hp` † | `svg` | every chart |
 | `hp-anim` † | `svg` | animated updates (§6.8) |
 | `hp-s1` … `hp-s8` † | series groups, keys, end dots | the series colour |
-| *(author classes)* | the root `svg`; series groups, legend keys, end dots, tooltip keys; vertical rules, shaded ranges and shapes (`line.hp-rule-x`, `path.hp-span`, `path.hp-shape`); single points (`circle.hp-dot`) and their labels (`text.hp-dot-label`) | a page's own chart, series, annotation and point styles (§3.2, §3.3, §3.4); never `hp` or `hp-*` |
-| `hp-legend`, `hp-legend-item`, `hp-legend-label`, `hp-key` | `g`, `g`, `text`, `rect` | the legend and its colour keys |
+| *(author classes)* | the root `svg`; series groups, legend keys, end dots, tooltip keys; vertical rules, shaded ranges and shapes (`line.hp-rule-x`, `path.hp-span`, `path.hp-shape`); single points (`circle.hp-dot`, `path.hp-dot`) and their labels (`text.hp-dot-label`) | a page's own chart, series, annotation and point styles (§3.2, §3.3, §3.4); never `hp` or `hp-*` |
+| `hp-legend`, `hp-legend-item`, `hp-legend-label`, `hp-key` | `g`, `g`, `text`, `rect` | the legend and its colour keys (a symbol's key is a `path`, §3.3) |
 | `hp-grid` | `g` of `line` | gridlines |
 | `hp-axis`, `hp-axis-x` †, `hp-axis-y` | `g` | axes |
 | `hp-tick` † | `text` | tick labels |
@@ -2181,7 +2286,7 @@ pages may style them.
 | `hp-axis-label`, `hp-ylabel` | `text` | axis titles |
 | `hp-marks` † | `g` | the clipped data group; with `hp-above`, a second one for series over the axes and rules (§3.3) |
 | `hp-series` † | `g` | one series |
-| `hp-line`, `hp-area`, `hp-bar`, `hp-dot` | `path`, `path`, `path`, `circle` | data marks |
+| `hp-line`, `hp-area`, `hp-bar`, `hp-dot` | `path`, `path`, `path`, `circle` | data marks; a dot drawn as a symbol is a `path.hp-dot` (§3.3) |
 | `hp-bin` | `path` (with `hp-bar`) | a bar over an interval of a time or linear axis: a histogram, time-bucketed counts (§4.2) |
 | `hp-bubble` | `circle` (with `hp-dot`) | a dot drawn with a size, a bubble: its area shows the size; hovered by its centre like any dot (§3.7) |
 | `hp-up`, `hp-down`, `hp-total` | bar-like `path` (with `hp-bar` or `hp-candle`), and the legend keys (`rect.hp-key`) that show them | direction without hue: an increase drawn hollow, a decrease filled, a total in neutral ink (waterfall steps; candles use `hp-up` and `hp-down`) |

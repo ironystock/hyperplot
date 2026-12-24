@@ -340,6 +340,12 @@ func crossCorpus(t *testing.T) map[string]crossInput {
 		bytes.Replace(bubbles, []byte(`"42; Requests 200"`), []byte(`"42; Requests –"`), 1),
 		[]byte(strings.Replace(bubTable, `<td>200</td>`, `<td>`+missingCell+`</td>`, 1)), true)
 
+	// Dots drawn as symbols (§3.3): changes to their d.
+	symbols := readFile(t, "../spec/conformance/dot-symbols-xy/chart.svg")
+	for _, m := range symbolMutations {
+		add("symbols/"+m.name, mutateSymbols(symbols, m.re, m.with), nil, m.bad)
+	}
+
 	// Annotations (W13): mutations of the annotations-linear reference that
 	// break the g.hp-annot rule (§3.3: a child of the root, before
 	// g.hp-marks, clipped by the plot clip, no transform on it, in it or
@@ -492,6 +498,20 @@ func crossCorpus(t *testing.T) map[string]crossInput {
 		t.Fatal("keyorder/mode x: no mode x payload in the line-time reference")
 	}
 	add("keyorder/mode x", bytes.Replace(lineX, lineMode, []byte(`{"mode":"x","ko":"y",`), 1), nil, true)
+
+	// Log axes (§4.2): the log-y and log-x references, and mutations of
+	// their domains and row keys.
+	for name, muts := range logMutations {
+		chart := readFile(t, "../spec/conformance/"+name+"/chart.svg")
+		table := readFile(t, "../spec/conformance/"+name+"/table.html")
+		add(name, chart, table, false)
+		for _, m := range muts {
+			if !bytes.Contains(chart, []byte(m.from)) {
+				t.Fatalf("%s/%s: %q not in the chart", name, m.name, m.from)
+			}
+			add(name+"/"+m.name, bytes.Replace(chart, []byte(m.from), []byte(m.to), 1), nil, true)
+		}
+	}
 
 	// Sparse series (§3.5) and the table's series order (§3.8): charts
 	// whose rows leave series out, with series groups drawn in reverse,

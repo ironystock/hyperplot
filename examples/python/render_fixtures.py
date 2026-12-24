@@ -8,9 +8,9 @@ annotations rulex, spanx, spany and shape), it reads
 input.json and writes OUT/<fixture>/chart.svg and table.html, or one
 OUT/slide/<frame>.svg per frame. A fixture whose input it cannot read is skipped, with a note:
 markers-time, whose dot sets valueTexts and omitMissing, above-time, whose dot sets above,
-dot-keys-xy, whose dots set classes and keys, bar-keys-band and dot-keys-x, whose bars
-and dots set keys, keyorder-xy, whose chart sets keyOrder, and bins-linear and bins-time,
-whose mark is bins, which render.py does not draw.
+dot-keys-xy, whose dots set classes and keys, dot-symbols-xy, whose dots set symbol and symbols, bar-keys-band and dot-keys-x, whose bars
+and dots set keys, keyorder-xy, whose chart sets keyOrder, log-y and log-x, whose axes set log,
+and bins-linear and bins-time, whose mark is bins, which render.py does not draw.
 The language-neutral checker then runs each fixture's checks.json against
 them:
 
@@ -108,8 +108,14 @@ def chart_from_input(c: dict) -> Chart:
     "rule" with y and label, and the chart's stack. Raises ValueError for
     marks this renderer does not draw, and for a dot's valueTexts and
     omitMissing (markers-time), above (above-time), and a mark's classes
-    and keys (dot-keys-xy, bar-keys-band, dot-keys-x), and for the chart's
-    keyOrder (keyorder-xy), which it does not read."""
+    and keys (dot-keys-xy, bar-keys-band, dot-keys-x), a dot's symbol and
+    symbols (dot-symbols-xy), and for the chart's
+    keyOrder (keyorder-xy) and an axis's log (log-y, log-x), which it does
+    not read."""
+    for axis in ('x', 'y'):
+        if c.get(axis, {}).get('log'):
+            # log-y, log-x: this renderer has linear, time and band axes.
+            raise ValueError(f"a log scale ({axis}.log) is not supported")
     if 'keyOrder' in c:
         # keyorder-xy: this renderer writes no ko, so the client steps
         # left to right (ko is optional: spec §3.5).
@@ -149,6 +155,10 @@ def chart_from_input(c: dict) -> Chart:
             # above-time: this renderer draws every series in g.hp-marks
             # (allowed by spec §3.3).
             raise ValueError("a dot's above is not supported")
+        if 'symbol' in m or 'symbols' in m:
+            # dot-symbols-xy: this renderer draws every dot as a circle
+            # (allowed by spec §3.3).
+            raise ValueError("a dot's symbol and symbols are not supported")
         if 'classes' in m or 'keys' in m:
             # dot-keys-xy, bar-keys-band, dot-keys-x: this renderer writes
             # no point classes, no data-hp-key, no row p and no entry

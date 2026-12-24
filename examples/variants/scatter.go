@@ -37,6 +37,10 @@ var scatterPage = Page{
 				Note: "With a line in the chart, the hover snaps by x and lists every series, as a line chart's does.",
 			},
 			{
+				Title: "Log scales", Modes: []Mode{Static}, Chart: scatterLog,
+				Note: "Both axes on a log scale, where a power law is a straight line. Hover, the arrow keys and select work as on any scatter plot; a log x axis is not brushed or slid.",
+			},
+			{
 				Title: "Bubbles", Modes: []Mode{Static}, Chart: scatterBubbles,
 				Note: "Size makes the dots bubbles: each one's area is a cluster's node count, on one scale for both series. The automatic domains keep their round ends while every bubble fits inside them, and otherwise widen just past the bubbles that do not, never across zero. The tooltip and the table read the size as its own part.",
 			},
@@ -170,6 +174,30 @@ func scatterFit(Frame) *plot.Chart {
 		Marks: []plot.Mark{
 			plot.Dot{Name: "requests", X: kb, Y: ms},
 			plot.Line{Name: "fit", X: kb, Y: fit},
+		},
+	}
+}
+
+// scatterLog puts both axes on a log scale: response sizes from bytes to
+// megabytes against durations. A straight line here is a power law. The
+// arrow keys and a select work as on any scatter plot.
+func scatterLog(Frame) *plot.Chart {
+	return &plot.Chart{
+		ID:    "scatter-log",
+		Title: "Duration by response size",
+		X:     plot.Axis{Label: "bytes", Unit: " B", Log: true},
+		Y:     plot.Axis{Label: "ms", Unit: " ms", Log: true},
+		Marks: []plot.Mark{
+			plot.Dot{
+				Name: "GET",
+				X:    plot.Floats{120, 350, 900, 4200, 31000, 250000, 1.8e6},
+				Y:    []float64{1.2, 1.9, 2.5, 4, 9.5, 41, 260},
+			},
+			plot.Dot{
+				Name: "POST",
+				X:    plot.Floats{300, 2100, 16000, 96000},
+				Y:    []float64{6, 14, 88, 310},
+			},
 		},
 	}
 }
