@@ -490,7 +490,7 @@ func (p *plan) annotLayout() {
 			lo, hi := math.Min(d[0], d[1]), math.Max(d[0], d[1])
 			add(annotItem{
 				a: a, d: fp.String(), in: a.yFrom <= hi && a.yTo >= lo, label: a.label,
-				x: y0, x1: y1, top: y1, v0: p.yValue(a.yFrom), v1: p.yValue(a.yTo),
+				x: y0, x1: y1, top: y1, v0: p.valueAt(a.yFrom), v1: p.valueAt(a.yTo),
 			}, wireNumber(a.yFrom)+"/"+wireNumber(a.yTo))
 		}
 	}

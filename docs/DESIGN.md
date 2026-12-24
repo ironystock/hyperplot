@@ -1898,8 +1898,9 @@ the Go renderer's exact output, which meets Level 3.
   does. Description: `"Horizontal diverging bar chart of 5 levels from
   Strongly disagree to Strongly agree, Neutral centered, for 4 categories
   from Quick service to Would return. 1 value missing. Values up to 100% on
-  either side of the center line."`; a rule or a range on the axis reads
-  `"at 50% right of the center line"`.
+  either side of the center line."`; a rule on the axis reads
+  `"at 50% right of the center line"`, and a range `"from 30% left of the
+  center line to 20% right of the center line"`.
 - **Heatmap (`Heatmap`, W10).** One series group with the heatmap's name
   and slot 1's class, holding a target for every cell of the grid, in
   row-major order,

@@ -200,11 +200,7 @@ func (p *plan) describeRules(b *strings.Builder) {
 		if r.Label != "" {
 			b.WriteString(" " + r.Label)
 		}
-		at := p.yValue(r.Y)
-		if p.has(kindDiverging) {
-			at = p.fromCenter(r.Y)
-		}
-		b.WriteString(" at " + at + ".")
+		b.WriteString(" at " + p.valueAt(r.Y) + ".")
 	}
 	p.describeAnnots(b)
 }

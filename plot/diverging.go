@@ -149,6 +149,15 @@ func (p *plan) yTickFormat(ticks []float64, count int) func(float64) string {
 	return func(v float64) string { return format(math.Abs(v)) }
 }
 
+// valueAt names a place on the Y axis, a rule's or an end of a range, for
+// the description.
+func (p *plan) valueAt(v float64) string {
+	if p.has(kindDiverging) {
+		return p.fromCenter(v)
+	}
+	return p.yValue(v)
+}
+
 // fromCenter says where v lies on the axis of Diverging marks, whose
 // labels give no sign: "20% below the center line".
 func (p *plan) fromCenter(v float64) string {
