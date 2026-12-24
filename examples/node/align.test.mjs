@@ -97,6 +97,24 @@ test('a shared domain holds what each chart asks of its own, rounded once', () =
   }
 })
 
+test('charts of one size have the same ticks on a shared axis, though a legend left one less room alone', () => {
+  const l = (name, k) => line(name, xs(0, 7 * k), [0, 159 * k])
+  for (const [width, height] of [[240, 160], [320, 200], [640, 320], [undefined, undefined]]) {
+    const small = of(l('p', 1))
+    const large = { y: { unit: ' MB' }, ...of(l('p', 0.4), l('q', 0.7)) }
+    const { out, docs } = aligned('xy', { width, height, ...small }, { width, height, ...large }, { width, height, ...of() })
+    const [first, ...others] = docs.map((d) => [ticks(d, 'x'), ticks(d, 'y')])
+    assert.ok(first.every((t) => t.length > 1))
+    for (const t of others) assert.deepEqual(t, first, `${width} by ${height}`)
+    // One more chart, aligned with the copies, has theirs.
+    const more = aligned('xy', ...out, { width, height, title: 'More', ...small }).docs
+    for (const d of more) assert.deepEqual([ticks(d, 'x'), ticks(d, 'y')], first, `${width} by ${height}, and one more`)
+  }
+  // Another size has another plot, and as many ticks as fit it.
+  const { docs } = aligned('xy', { height: 120, ...of(l('p', 1)) }, { height: 600, ...of(l('p', 1)) })
+  assert.ok(ticks(docs[0], 'y').length < ticks(docs[1], 'y').length)
+})
+
 test('every bubble of every chart is whole in the shared domains, on one size scale', () => {
   const bubbles = (x, y, size) => of({ type: 'dot', name: 'l', x: xs(...x), y, size })
   for (const log of [false, true]) {
@@ -131,7 +149,7 @@ test('one list of categories, in which a chart keeps the places of those it lack
   const charts = [bars('Jan', 'Mar'), bars('Jan', 'Feb', 'Mar'), bars('Dec', 'Jan'), bars('x')]
   let { out, docs } = aligned('xy', ...charts)
   for (const c of out) assert.deepEqual(c.x.categories, ['Dec', 'Jan', 'Feb', 'Mar', 'x'])
-  assert.equal(new Set(out.map((c) => c.x.categories)).size, 4) // no two share a list
+  for (const of of [(c) => c.x.categories, (c) => c.y.domain, (c) => c.minMargins]) assert.equal(new Set(out.map(of)).size, 4) // no two share one
   same(docs, PLOT, X, Y)
   assert.deepEqual(docs[0].tips.rows.map((r) => [r.k, r.v[0][2]]), [['Dec', '–'], ['Jan', '10'], ['Feb', '–'], ['Mar', '20'], ['x', '–']])
   assert.equal(select(docs[0].table, 'tbody > tr').length, 5)

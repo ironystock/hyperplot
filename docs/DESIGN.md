@@ -7482,8 +7482,8 @@ open" below.
   too, but where labels are written differently ("1000" for "1,000") and
   leave another width for ticks or icons. The domain of an upright linear
   axis holds the same data, rounded once by the example's own rule, so its
-  ends and ticks can differ; each upright chart keeps the step of its own
-  ticks on it. The margins are the widest that the example's own charts
+  ends and ticks can differ; the upright charts of one size have the same
+  ticks on it, at the largest of the steps they were rounded to. The margins are the widest that the example's own charts
   need, whose labels beside upright charts are estimated at one width a
   character: the plots of a figure line up as Go's do, not at Go's place,
   except where `minMargins` asks for more than either needs, which gives

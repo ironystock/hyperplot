@@ -340,22 +340,29 @@ function scaleOf(box, axis, { chart }) {
 }
 
 // unite gives the charts at is the union of the domains they drew on an
-// axis. An automatic one ends on the step of the ticks it was rounded to, so
-// each upright chart keeps its own step (sharedTicks). A horizontal one picks
-// its ticks from the domain, as Go does, but where bubbles widened it: then
-// they share the largest.
+// axis. An automatic one ends on the step of the ticks it was rounded to,
+// which upright charts keep (sharedTicks): those of one size have one plot
+// (lineUp), and so the largest step among them, though a legend or a label
+// left one more room alone. A horizontal one picks its ticks from the domain,
+// as Go does, but where bubbles widened it: then they share the largest.
 function unite(a, is, drawn, { axis, field, fixed }) {
   const domain = union(drawn.map((d) => d[axis].domain))
   if (!domain) return
-  const turned = (k) => a.out[is[k]].horizontal
   const extended = drawn.some((d) => d[axis].extended)
-  const widest = Math.max(0, ...drawn.map((d, k) => (turned(k) && d[axis].extended ? d[axis].step ?? 0 : 0)))
+  const largest = new Map() // step of the charts of a size
+  const own = drawn.map((d, k) => {
+    const { horizontal, width = 640, height = 320, [axis]: given } = a.out[is[k]]
+    const before = fixed && equal(given?.[SHARED]?.of, domain) ? given[SHARED] : null // aligned before
+    const step = (fixed ? before?.step : !horizontal || d[axis].extended ? d[axis].step : 0) ?? 0
+    const size = horizontal ? 'horizontal' : axis === 'x' ? width : height
+    largest.set(size, Math.max(largest.get(size) ?? 0, step))
+    return { size, thin: Boolean(before?.thin) }
+  })
   drawn.forEach((d, k) => {
     d[axis].domain = domain
     const chart = a.out[is[k]]
-    if (fixed && equal(chart[axis]?.[SHARED]?.of, domain)) return // aligned before
-    const step = fixed ? 0 : turned(k) ? widest : d[axis].step
-    chart[axis] = { ...chart[axis], [field]: [...domain], [SHARED]: { ...chart[axis]?.[SHARED], of: domain, step, thin: extended || is.length > 1 } }
+    const { size, thin } = own[k]
+    chart[axis] = { ...chart[axis], [field]: [...domain], [SHARED]: { ...chart[axis]?.[SHARED], of: domain, step: largest.get(size), thin: thin || extended || is.length > 1 } }
   })
 }
 
@@ -455,7 +462,7 @@ function lineUp(a) {
     plans.forEach((p, i) => {
       const chart = a.out[i]
       const m = margins[boxOf(p)]
-      if (!sameMargins(chart.minMargins, m)) [chart.minMargins, done] = [m, false]
+      if (!sameMargins(chart.minMargins, m)) [chart.minMargins, done] = [{ ...m }, false]
       if (a.y && p.type === 'units' && p.asked !== per) {
         chart.marks.forEach((_, k) => setMark(chart, k, { per })) // all of them units
         done = false
