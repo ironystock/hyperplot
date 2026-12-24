@@ -242,9 +242,9 @@ const roomFor = (label, shareW) => Math.max(label - shareW, 0)
 function layout(slices, m, width, height, top, labelled) {
   const h = height - top
   let r = h / 2 - REACH
-  if (!labelled) {
+  if (!labelled || !slices.length) {
     r = Math.min(r, width / 2 - REACH)
-  } else if (slices.length) {
+  } else {
     r -= F // half a label above the rim, and room to breathe
     // Room for names only down to two fifths of the width.
     const labelW = Math.min(MAX_LABEL, Math.max(width / 2 - COLUMN - Math.min(r, width / 5), 40))

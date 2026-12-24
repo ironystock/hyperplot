@@ -122,3 +122,8 @@ test('structure errors, as in Go', () => {
   assert.throws(bad(pie([1, 1, 1]), { height: 40 }), /too small for 3 slice labels/)
   assert.throws(bad({ type: 'pie', x: { floats: [1] }, y: [1] }), /needs x categories/)
 })
+
+test('a pie without slices keeps its rim inside a chart taller than wide', () => {
+  const f = draw({ type: 'pie', x: { categories: [] }, y: [] }, { width: 100, height: 300 })
+  assert.equal(f.root.attrs['data-hp-plot'], '0 100 100 200')
+})
