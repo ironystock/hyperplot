@@ -6683,14 +6683,20 @@ open" below.
   charts, values have no thousands separators, K or M, "-" stands for "−",
   and bars and dots without `y.format` have one decimal; tick labels have
   no trailing zeros ("1" for "1.0"), so that where the last one widens the
-  right margin the plot ends elsewhere. No axis titles are drawn (`x.label`
+  right margin the plot ends elsewhere, and like the upright charts' they
+  do not take `y.format`; the description writes a domain widened for
+  bubbles to more digits. No axis titles are drawn (`x.label`
   and `y.label` name the columns and the description's axes), dots do not
   snap onto a rule or the zero line, dot labels are placed by the example's
-  own rule, and a legend's dots are swatches unless a series has a symbol.
+  own rule, and a legend's dots are swatches unless a series has a symbol, 2 px
+  wider than Go's dots, so that its rows can break earlier and the plot
+  start a row lower. The clip of a chart whose series with a symbol have no
+  point yet is a plain dot's.
   A rulex lies on its row's half pixel; Go draws it 1 px higher in the
   rare chart where the row's place down equals the plot's right edge
   (`annot.go` holds it to `p.r`, meant for upright rules). Under about 100 px of width, value ticks that a
-  bubble's domain leaves too close are thinned where Go lets them touch.
+  bubble's domain leaves too close are thinned where Go lets them touch,
+  so the plot's right edge can differ there too.
   `Hide`, `CategoryFormat`, `KeepTick`, `WrapLabels` and a bar's `keys`
   are not read. A mark that
   cannot be turned is the same error as Go's, with the marks named as the
