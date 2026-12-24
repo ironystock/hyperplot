@@ -76,8 +76,12 @@ nodeex: ## Run the Node example tests (node --test in examples/node).
 # and not only go run. The
 # output goes to a scratch directory that is removed afterwards; pwd -W
 # turns it into a path the Windows Python can start a program from.
+# HPREQUIRE is what both renderers must draw (docs/wiring_test.go holds it
+# and HPREQUIRE_NODE too).
 HPCHECK   = $(PYTHON) spec/hpcheck/hpcheck.py
-HPREQUIRE = line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy
+HPREQUIRE = line-time,empty,bars-band,escaping,collisions,scatter-xy,waterfall-band,box-band,candle-time,series-class,annotations-time,annotations-linear,bubble-xy,annotations-shape,cells-xy,dot-symbols-xy,log-y,log-x,bins-linear,bins-time,pie-el
+# What the Node renderer draws beyond the shared list.
+HPREQUIRE_NODE = $(HPREQUIRE),dot-keys-xy,dot-keys-x
 
 .PHONY: conformance
 conformance: ## Check the Python and Node fixture output, the gallery and variants exports and the dashboard, variants, Python and Node servers with hpcheck.
@@ -88,7 +92,7 @@ conformance: ## Check the Python and Node fixture output, the gallery and varian
 	$(PYTHON) examples/python/render_fixtures.py "$$out/python"; \
 	$(HPCHECK) fixtures --out "$$out/python" --require $(HPREQUIRE); \
 	node examples/node/render-fixtures.mjs "$$out/node"; \
-	$(HPCHECK) fixtures --out "$$out/node" --require $(HPREQUIRE); \
+	$(HPCHECK) fixtures --out "$$out/node" --require $(HPREQUIRE_NODE); \
 	$(GO) run ./examples/gallery -out "$$out/gallery"; \
 	$(HPCHECK) file "$$out/gallery/index.html" "$$out/gallery/light.html" "$$out/gallery/dark.html"; \
 	$(GO) run ./examples/variants -out "$$out/variants" -now 2026-03-03T14:20:30Z -utc; \
@@ -122,8 +126,8 @@ size: ## Check the client scripts' minified and gzipped sizes against their budg
 # The real-browser tests build and run the Go examples, start the Python
 # and Node examples (with $(PYTHON) and node), and drive an installed
 # Chrome (CHROME_PATH) through playwright-core, a dev-only dependency: run
-# `npm ci` in client/ first. client/browser/examples.browser.mjs opens
-# every example. Not part of `make test`.
+# `npm ci` in client/ first. client/browser/examples.browser.mjs and
+# variants*.browser.mjs open every example. Not part of `make test`.
 .PHONY: browser
 browser: ## Run the real-browser tests, every example included (needs Chrome, and npm ci in client/).
 	cd client && PYTHON=$(PYTHON) npm run test:browser

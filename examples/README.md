@@ -157,7 +157,10 @@ and checker READMEs and at the top of their scripts, and pass
 
 The browser test, [`examples.browser.mjs`](../client/browser/examples.browser.mjs),
 starts every example but `basic` on a free port in turn (the variants
-once per page) and opens it in one Chrome: the page must draw all its
+once per page, in
+[`variants.browser.mjs`](../client/browser/variants.browser.mjs) and
+[`variants-shapes.browser.mjs`](../client/browser/variants-shapes.browser.mjs)) and
+opens it in one Chrome: the page must draw all its
 charts with no console error,
 failed request or Content Security Policy violation; it must load
 `hx-plot.js` (all but sparkline-table) and answer the keyboard; a live
