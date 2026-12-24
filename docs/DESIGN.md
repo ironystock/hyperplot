@@ -3646,7 +3646,7 @@ below the table):
 | `hx-plot-marks.js` (v0.19.0, 2026-12-20) | 5,570 | 1,575 | 860 |
 | `hx-plot-marks.js` with a large dot's reach (its r plus half its stroke) | 6,064 | 1,658 | 903 |
 | `hx-plot-marks.js` with dot symbols (2026-12-23) | 6,696 | 1,784 | 990 |
-| `hx-plot-marks.js` using the core's visibility check (2026-12-23) | 6,537 | 1,733 | 972 |
+| `hx-plot-marks.js` using the core's visibility check (2026-12-23) | 6,537 | 1,733 | 971 |
 | htmx 4.0.2 `htmx.js` | | 37,541 | 13,414 |
 | htmx 4.0.2 `hx-sse.js` | 17,482 | 5,918 | 2,363 |
 | htmx 4.0.2 `hx-live.js` | 35,656 | 15,011 | 5,775 |
@@ -3805,7 +3805,7 @@ the core measures 21,986 and 9,291, leaving 542 and 437, of which the
 plan's estimates for W9 and W10 (260 / 125) would leave about 282 and
 312. The marks companion reads a symbol's centre and corners
 from its `d`, +126 / +87, and now calls the core's visibility check
-instead of its own: 1,733 and 972, leaving 315 and 52. The tween
+instead of its own: 1,733 and 971, leaving 315 and 53. The tween
 companion leaves symbols out, +13 / +8: 1,856 and 1,023, 1 byte gzipped
 under its budget, so its next change needs a trim or a decision.
 
@@ -6163,7 +6163,7 @@ open" below.
   for dot symbols, W5, W9 and W10 together (see "Size budget"). With dot
   symbols, W5 and W6 the core measures 21,986 bytes minified and 9,291 gzipped,
   542 and 437 under it, which W9 and W10 are to use; the marks companion
-  has 315 and 52 left, the tween companion 192 and 1.
+  has 315 and 53 left, the tween companion 192 and 1.
 - **Keyed dot ids.** Dots have no ids, so a morph matches them by
   position within their series group: when a filter on the server drops
   one event from a live chart, every later dot of the series morphs into

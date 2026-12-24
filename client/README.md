@@ -491,7 +491,7 @@ against the budgets in `build.mjs`:
 | `hx-plot.js` | 21,986 (22,528) | 9,291 (9,728) |
 | `hx-plot-brush.js` | 3,361 (4,096) | 1,736 (2,048) |
 | `hx-plot-tween.js` | 1,856 (2,048) | 1,023 (1,024) |
-| `hx-plot-marks.js` | 1,733 (2,048) | 972 (1,024) |
+| `hx-plot-marks.js` | 1,733 (2,048) | 971 (1,024) |
 
 Every script is within its budget, and CI runs the check. The core's
 budget was raised from 13,312 and 5,632 on 2026-11-29 rather than cut by

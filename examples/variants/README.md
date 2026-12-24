@@ -164,7 +164,8 @@ renders in every theme with its cards, every fragment endpoint answers,
 the matrix's links resolve, and `TestClock`, `TestUTCFlag` and
 `TestExport` (twice with the same `-now`, the same bytes; a second later,
 other bytes). Each page's own test file (`line_test.go`, `area_test.go`,
-`bar_test.go`, `histogram_test.go`, `waterfall_test.go`, `box_test.go`, `candle_test.go`, `pie_test.go`,
+`bar_test.go`, `horizontal_test.go` (the horizontal and the funnel page),
+`histogram_test.go`, `waterfall_test.go`, `box_test.go`, `candle_test.go`, `pie_test.go`,
 `scatter_test.go`, `annotations_test.go`, `compact_test.go`) drives its stream, polls (`304` on an unchanged tag),
 select, brush and autosize endpoints, and checks what its static cards
 claim. `make conformance` runs hpcheck on the export and on the server
