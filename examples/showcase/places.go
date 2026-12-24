@@ -166,12 +166,16 @@ func (s stretch) length(noon time.Time) time.Duration {
 }
 
 // above returns the stretch around noon in which the sun is higher than
-// level, in degrees.
+// level, in degrees. At the poles noon means nothing: there the sun climbs
+// or sinks all day, and comes up or goes down once a year.
 func (p place) above(noon time.Time, level float64) stretch {
 	f := func(t time.Time) float64 { return sunAltitude(t, p.Lat, p.Lon) - level }
 	var s stretch
 	from, okFrom := crossing(f, noon.Add(-12*time.Hour), noon)
 	to, okTo := crossing(f, noon, noon.Add(12*time.Hour))
+	if f(noon) < 0 { // what is crossed after noon, if anything, is a sunrise
+		from, okFrom, to, okTo = to, okTo, from, okFrom
+	}
 	if okFrom {
 		s.From = from
 	}

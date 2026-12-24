@@ -109,7 +109,10 @@ func sunInWords(p place, d sunDay) string {
 	day := d.Day
 	switch {
 	case day.Always:
-		s := fmt.Sprintf("The sun does not set. At its lowest it stands %.0f° over the horizon.", sunAltitude(d.Noon.Add(12*time.Hour), p.Lat, p.Lon))
+		s := "The sun does not set. At its lowest it touches the horizon."
+		if low := sunAltitude(d.Noon.Add(12*time.Hour), p.Lat, p.Lon); low >= 0.5 {
+			s = fmt.Sprintf("The sun does not set. At its lowest it stands %.0f° over the horizon.", low)
+		}
 		if next, ok := p.nextDay(d.Date, func(s stretch) bool { return !s.Always }); ok {
 			s += " The next sunset is on " + shortDate(next) + "."
 		}
@@ -255,12 +258,20 @@ func clockNote(p place, day time.Time) string {
 	}
 	_, now := p.at(day, 12).Zone()
 	s := "Times are what a clock in " + p.Name + " shows: " + offset(now) + " on this date"
-	_, winter := p.at(newYear(day.Year()), 12).Zone()
-	_, summer := p.at(newYear(day.Year()).AddDate(0, 6, 0), 12).Zone()
-	if winter != summer {
-		return s + ". The two steps in the year chart are the clocks changing for daylight saving time."
+	steps := 0
+	_, before := p.at(newYear(day.Year()), 12).Zone()
+	for d := newYear(day.Year()); d.Year() == day.Year(); d = d.AddDate(0, 0, 1) {
+		if _, after := p.at(d, 12).Zone(); after != before {
+			steps, before = steps+1, after
+		}
 	}
-	return s + "."
+	switch steps {
+	case 0:
+		return s + "."
+	case 1: // a country began or ended daylight saving time, or changed its zone
+		return s + ". The step in the year chart is the clocks changing."
+	}
+	return s + ". The two steps in the year chart are the clocks changing for daylight saving time."
 }
 
 // offset writes seconds east of Greenwich as "UTC+5:30".

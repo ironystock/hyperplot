@@ -168,9 +168,12 @@ func TestWords(t *testing.T) {
 	}{
 		{"place=quito&date=2027-03-20", []string{"The sun rises at 06:", "Every day has about 12 hours of sun", "UTC−5 on this date."}},
 		{"place=tromso&date=2027-06-21", []string{"The sun does not set. At its lowest it stands 3° over the horizon. The next sunset is on 26 July.", "all 24 h", "The sun does not set from 19 May to 25 July, and it does not rise from 28 November to 14 January."}},
+		{"place=tromso&date=2027-05-20", []string{"The sun does not set. At its lowest it touches the horizon."}},
 		{"place=tromso&date=2027-12-21", []string{"The sun does not rise. There is twilight to see by from 09:31 to 13:53. The sun is back on 15 January."}},
 		{"place=longyearbyen&date=2027-12-21", []string{"The sun does not rise. Around noon there is a deep twilight and no more. The sun is back on 16 February."}},
 		{"lat=90&date=2027-12-21", []string{"Even at noon it is night.", "sun time"}},
+		{"lat=90&date=2027-03-18", []string{"The sun rises at 17:50 and stays up through the night.", "6 h 10 min"}}, // for half a year
+		{"lat=90&date=2027-09-25", []string{"The sun, up since the day before, sets at 09:17.", "9 h 17 min"}},
 		{"lat=-90&date=2027-12-21", []string{"The sun does not set.", "90.0° S, 2027"}},
 		{"place=reykjavik&date=2027-06-21", []string{"sets at 00:04 after midnight: 21 hours and 9 minutes of daylight.", "All night it stays light enough to see by."}},
 		{"place=mcmurdo&date=2027-06-21", []string{"The sun does not rise.", "from 24 October to 18 February", "two steps"}},
@@ -179,6 +182,8 @@ func TestWords(t *testing.T) {
 		{"place=mumbai&date=2027-12-21", []string{"UTC+5:30 on this date."}},
 		{"place=london&date=2027-03-27", []string{"rises at 05:48", "UTC+0 on this date"}}, // the day before the clocks change
 		{"place=london&date=2027-03-28", []string{"rises at 06:46", "UTC+1 on this date"}},
+		{"place=quito&date=1993-06-01", []string{"UTC−5 on this date. The step in the year chart is the clocks changing."}},
+		{"place=buenos-aires&date=1974-12-01", []string{"The two steps in the year chart"}}, // both before July
 		{"place=london&date=2028-02-29", []string{"Tuesday, 29 February 2028"}},
 		{"place=london&date=2027-01-22", []string{"Full moon"}},
 		{"lat=0&date=2027-01-22", []string{"0°, the equator, 2027"}},
