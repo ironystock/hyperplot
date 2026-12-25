@@ -6067,9 +6067,7 @@ open" below.
   preview or reference byte changed.
 - **Done:** `v0.21.0` (2026-12-24): waves W5 to W12, W14 and W15 of
   [new-marks.md](design/new-marks.md) (see "Charts"), with their Python and
-  Node ports, and the showcase. To do: README captions of 13 chart types link
-  to `examples/variants` until the website has their pages (`awaitingPage` in
-  `examples/charttypes/main_test.go`).
+  Node ports, and the showcase.
 - **Done:** `v0.20.0` (2026-12-23): dot symbols (Puckdelta's request): `Dot.Symbol` and
   `Dot.Symbols` draw dots as squares, x's, triangles and diamonds, with the
   legend and tooltip keys to match (see "Output structure", "Visual spec").
