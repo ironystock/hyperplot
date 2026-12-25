@@ -76,7 +76,7 @@ heat-map cells and shapes.
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/horizontal-dark.svg">
   <img src="examples/charttypes/preview/horizontal.svg" alt="First response by queue, hours" width="260">
 </picture><br>
-<a href="examples/variants/horizontal.go">Horizontal bar</a><br>
+<a href="https://hyperplot.vibehyper.media/charts/horizontal/">Horizontal bar</a><br>
 <code>plot.Bar</code> + <code>Horizontal</code>
 </td>
 <td align="center">
@@ -84,7 +84,7 @@ heat-map cells and shapes.
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/histogram-dark.svg">
   <img src="examples/charttypes/preview/histogram.svg" alt="Requests by latency, ms" width="260">
 </picture><br>
-<a href="examples/variants/histogram.go">Histogram</a><br>
+<a href="https://hyperplot.vibehyper.media/charts/histogram/">Histogram</a><br>
 <code>plot.Bins</code>
 </td>
 <td align="center">
@@ -118,7 +118,7 @@ heat-map cells and shapes.
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/pie-dark.svg">
   <img src="examples/charttypes/preview/pie.svg" alt="Budget by team" width="260">
 </picture><br>
-<a href="examples/variants/pie.go">Pie</a><br>
+<a href="https://hyperplot.vibehyper.media/charts/pie/">Pie</a><br>
 <code>plot.Pie</code>
 </td>
 </tr>
@@ -128,7 +128,7 @@ heat-map cells and shapes.
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/donut-dark.svg">
   <img src="examples/charttypes/preview/donut.svg" alt="Visits by source" width="260">
 </picture><br>
-<a href="examples/variants/pie.go">Donut</a><br>
+<a href="https://hyperplot.vibehyper.media/charts/donut/">Donut</a><br>
 <code>plot.Pie</code> + <code>Hole</code>
 </td>
 <td align="center">
@@ -136,7 +136,7 @@ heat-map cells and shapes.
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/funnel-dark.svg">
   <img src="examples/charttypes/preview/funnel.svg" alt="Signups, last week" width="260">
 </picture><br>
-<a href="examples/variants/funnel.go">Funnel</a><br>
+<a href="https://hyperplot.vibehyper.media/charts/funnel/">Funnel</a><br>
 <code>plot.Funnel</code>
 </td>
 <td align="center">
@@ -144,7 +144,7 @@ heat-map cells and shapes.
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/treemap-dark.svg">
   <img src="examples/charttypes/preview/treemap.svg" alt="Disk use, GB" width="260">
 </picture><br>
-<a href="examples/variants/treemap.go">Treemap</a><br>
+<a href="https://hyperplot.vibehyper.media/charts/treemap/">Treemap</a><br>
 <code>plot.Treemap</code>
 </td>
 </tr>
@@ -154,7 +154,7 @@ heat-map cells and shapes.
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/bullet-dark.svg">
   <img src="examples/charttypes/preview/bullet.svg" alt="Revenue against target, $k" width="260">
 </picture><br>
-<a href="examples/variants/bullet.go">Bullet</a><br>
+<a href="https://hyperplot.vibehyper.media/charts/bullet/">Bullet</a><br>
 <code>plot.Bullet</code>
 </td>
 <td align="center">
@@ -162,7 +162,7 @@ heat-map cells and shapes.
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/gauge-dark.svg">
   <img src="examples/charttypes/preview/gauge.svg" alt="CPU load" width="260">
 </picture><br>
-<a href="examples/variants/gauge.go">Gauge</a><br>
+<a href="https://hyperplot.vibehyper.media/charts/gauge/">Gauge</a><br>
 <code>plot.Gauge</code>
 </td>
 <td align="center">
@@ -180,7 +180,7 @@ heat-map cells and shapes.
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/radar-dark.svg">
   <img src="examples/charttypes/preview/radar.svg" alt="Two laptops, scored" width="260">
 </picture><br>
-<a href="examples/variants/radar.go">Radar</a><br>
+<a href="https://hyperplot.vibehyper.media/charts/radar/">Radar</a><br>
 <code>plot.Radar</code>
 </td>
 <td align="center">
@@ -188,7 +188,7 @@ heat-map cells and shapes.
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/units-dark.svg">
   <img src="examples/charttypes/preview/units.svg" alt="Seats on the 8:15" width="260">
 </picture><br>
-<a href="examples/variants/units.go">Units</a><br>
+<a href="https://hyperplot.vibehyper.media/charts/units/">Units</a><br>
 <code>plot.Units</code>
 </td>
 <td align="center">
@@ -196,7 +196,7 @@ heat-map cells and shapes.
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/dumbbell-dark.svg">
   <img src="examples/charttypes/preview/dumbbell.svg" alt="Commute in 2020 and 2025, min" width="260">
 </picture><br>
-<a href="examples/variants/dumbbell.go">Dumbbell</a><br>
+<a href="https://hyperplot.vibehyper.media/charts/dumbbell/">Dumbbell</a><br>
 <code>plot.Dumbbell</code>
 </td>
 </tr>
@@ -206,7 +206,7 @@ heat-map cells and shapes.
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/slope-dark.svg">
   <img src="examples/charttypes/preview/slope.svg" alt="Share of energy by source" width="260">
 </picture><br>
-<a href="examples/variants/slope.go">Slope</a><br>
+<a href="https://hyperplot.vibehyper.media/charts/slope/">Slope</a><br>
 <code>plot.Line</code> + <code>EndLabels</code>
 </td>
 <td align="center">
@@ -214,7 +214,7 @@ heat-map cells and shapes.
   <source media="(prefers-color-scheme: dark)" srcset="examples/charttypes/preview/diverging-dark.svg">
   <img src="examples/charttypes/preview/diverging.svg" alt="Survey answers" width="260">
 </picture><br>
-<a href="examples/variants/diverging.go">Diverging bars</a><br>
+<a href="https://hyperplot.vibehyper.media/charts/diverging/">Diverging bars</a><br>
 <code>plot.Diverging</code>
 </td>
 <td align="center">
